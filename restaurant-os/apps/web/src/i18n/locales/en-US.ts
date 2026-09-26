@@ -171,11 +171,14 @@ const enUS: TranslationResource = {
     stopError: "Could not end support access.",
   },
   safeError: {
-    staleBundleBody: "Some files for this screen could not be loaded. Reload the latest version to continue. Unsaved changes on this screen may need to be entered again.",
+    staleBundleBody:
+      "Some files for this screen could not be loaded. Reload the latest version to continue. Unsaved changes on this screen may need to be entered again.",
     reloadLatest: "Reload screen",
     checkingUpdate: "Checking the latest version…",
-    offline: "You are offline. Reconnect and try again; this tab has not been reloaded.",
-    updateUnavailable: "The latest version is temporarily unavailable. Try again in a moment; this tab has not been reloaded.",
+    offline:
+      "You are offline. Reconnect and try again; this tab has not been reloaded.",
+    updateUnavailable:
+      "The latest version is temporarily unavailable. Try again in a moment; this tab has not been reloaded.",
     eyebrow: "Restaurant OS · safe mode",
     title: "This screen encountered a failure",
     body: "The screen stopped before running new actions. Server-confirmed data remains preserved; review local drafts after trying again.",
@@ -5409,11 +5412,16 @@ const enUS: TranslationResource = {
       preview: "Check on map",
       confirmAndSave: "Save confirmed point",
       confirmPoint: "Confirm displayed point",
-      pointHint: "Check the store entrance. Tap the map or drag the pin to the couriers’ departure and return point.",
-      pointConfirmed: "Entrance confirmed. Couriers will depart from and return to this point.",
-      numberRequired: "Add the number after a comma (e.g. Main Street, 111, city), or mark the address as unnumbered.",
-      mapRequired: "The map must load to confirm a new point. The saved origin remains unchanged.",
-      savePointError: "Could not save this point. Check your connection and retry.",
+      pointHint:
+        "Check the store entrance. Tap the map or drag the pin to the couriers’ departure and return point.",
+      pointConfirmed:
+        "Entrance confirmed. Couriers will depart from and return to this point.",
+      numberRequired:
+        "Add the number after a comma (e.g. Main Street, 111, city), or mark the address as unnumbered.",
+      mapRequired:
+        "The map must load to confirm a new point. The saved origin remains unchanged.",
+      savePointError:
+        "Could not save this point. Check your connection and retry.",
       notFound: "Address not found. Be more specific (street, number, city).",
       zonesTitle: "Delivery zones (fee by distance)",
       maxRadius: "Max radius",
@@ -5466,9 +5474,12 @@ const enUS: TranslationResource = {
     address: {
       houseNumber: "House or building number",
       withoutNumber: "Address without a number (S/N)",
-      numberRequired: "Enter a number or mark this address as unnumbered before confirming.",
-      houseNumberHint: "After changing the number, select the address again and check the entrance.",
-      confirmApproximate: "I checked the street and number with the customer. The point is still approximate.",
+      numberRequired:
+        "Enter a number or mark this address as unnumbered before confirming.",
+      houseNumberHint:
+        "After changing the number, select the address again and check the entrance.",
+      confirmApproximate:
+        "I checked the street and number with the customer. The point is still approximate.",
       quotePending: "Calculating the fee for this address…",
       quoteFailed: "Unable to calculate the fee. The address was kept.",
       quoteRetry: "Try calculating delivery again",
@@ -5495,7 +5506,8 @@ const enUS: TranslationResource = {
         "The map found the street, not the door. Check the number or drag the pin.",
       map: {
         dragHint: "Drag the pin or click the map to adjust the door.",
-        sketchNote: "Map unavailable. This sketch only shows distance and cannot identify the entrance.",
+        sketchNote:
+          "Map unavailable. This sketch only shows distance and cannot identify the entrance.",
       },
     },
   },
@@ -5911,6 +5923,10 @@ const enUS: TranslationResource = {
       linkHeldChannelItem: "Link the item in Integrations › iFood",
       linkHeldChannelItemElsewhere:
         "Only someone who manages integrations can link the item. Call them now: iFood cancels the order in 8 minutes.",
+      // iFood production grant expiring or expired (26/09/2026): renewal
+      // lives in the platform console, not on any screen here.
+      renewIfoodGrantInConsole:
+        "Renewal happens in iFood Orders, in the platform console. Without a valid grant, polling stops and the store goes offline on iFood.",
       targetElsewhere:
         "Your profile can't open the screen for this action. Call whoever handles it.",
     },
@@ -6234,21 +6250,27 @@ const enUS: TranslationResource = {
       cashReceived: "Cash received",
       cashReceivedNet: "Cash received after reversals",
       receipts: "Receipts linked to this register",
-      closedDrawerBasis: "Drawer values are recorded at closing. Later reversals appear in receipts without rewriting the completed count.",
-      linkedBasis: "Payments linked to this register, including their confirmed reversals. This is not the drawer balance.",
+      closedDrawerBasis:
+        "Drawer values are recorded at closing. Later reversals appear in receipts without rewriting the completed count.",
+      linkedBasis:
+        "Payments linked to this register, including their confirmed reversals. This is not the drawer balance.",
       grossReceived: "Gross received",
       confirmedReversals: "Confirmed reversals",
       netReceived: "Received after reversals",
-      methodBreakdown: "Gross {{gross}} · reversals {{refunded}} · net alongside",
+      methodBreakdown:
+        "Gross {{gross}} · reversals {{refunded}} · net alongside",
       breakdownUnavailable: "Reversal breakdown unavailable in this response.",
-      drawerHint: "Pix and card reversals reduce receipts without taking physical cash from the drawer.",
+      drawerHint:
+        "Pix and card reversals reduce receipts without taking physical cash from the drawer.",
       periodReversals: "Reversals during this register period",
-      periodBasis: "By reversal date, including payments from other registers. Do not deduct this total from the receipts above again.",
+      periodBasis:
+        "By reversal date, including payments from other registers. Do not deduct this total from the receipts above again.",
       reversalsCount_one: "{{count}} confirmed reversal",
       reversalsCount_other: "{{count}} confirmed reversals",
       electronicReversals: "Pix, cards and other methods",
       cashReversals: "Cash returned",
-      otherDrawer: "{{amount}} in cash reversals relates to another register or unlinked payments. Check where the cash came from: there is no automatic outflow in this drawer.",
+      otherDrawer:
+        "{{amount}} in cash reversals relates to another register or unlinked payments. Check where the cash came from: there is no automatic outflow in this drawer.",
       cashIn: "Cash in",
       cashOut: "Cash out",
       withdrawals: "Withdrawals",
@@ -6275,7 +6297,8 @@ const enUS: TranslationResource = {
       confirmedReversals_one: "Confirmed reversal ({{count}})",
       confirmedReversals_other: "Confirmed reversals ({{count}})",
       netReceived: "Received after reversals",
-      paymentBasis: "Receipts use the payment date; reversals use the refund or void date. Net receipts may be negative when an earlier payment is reversed in this period.",
+      paymentBasis:
+        "Receipts use the payment date; reversals use the refund or void date. Net receipts may be negative when an earlier payment is reversed in this period.",
       topProducts: "Best-selling products",
       product: "Product",
       quantity: "Qty",

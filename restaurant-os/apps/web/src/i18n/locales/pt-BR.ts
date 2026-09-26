@@ -176,11 +176,14 @@ const ptBR = {
     stopError: "Não foi possível encerrar o acesso de suporte.",
   },
   safeError: {
-    staleBundleBody: "Não foi possível carregar alguns arquivos desta tela. Recarregue a versão mais recente para continuar. Alterações não salvas nesta tela podem precisar ser preenchidas novamente.",
+    staleBundleBody:
+      "Não foi possível carregar alguns arquivos desta tela. Recarregue a versão mais recente para continuar. Alterações não salvas nesta tela podem precisar ser preenchidas novamente.",
     reloadLatest: "Recarregar tela",
     checkingUpdate: "Verificando a versão mais recente…",
-    offline: "Você está sem conexão. Reconecte e tente novamente; esta aba não foi recarregada.",
-    updateUnavailable: "A versão mais recente está temporariamente indisponível. Tente novamente em instantes; esta aba não foi recarregada.",
+    offline:
+      "Você está sem conexão. Reconecte e tente novamente; esta aba não foi recarregada.",
+    updateUnavailable:
+      "A versão mais recente está temporariamente indisponível. Tente novamente em instantes; esta aba não foi recarregada.",
     eyebrow: "Restaurant OS · modo seguro",
     title: "Esta tela encontrou uma falha",
     body: "O conteúdo foi interrompido antes de executar novas ações. Dados já confirmados no servidor permanecem preservados; revise rascunhos locais depois de tentar novamente.",
@@ -5718,11 +5721,16 @@ const ptBR = {
       preview: "Conferir no mapa",
       confirmAndSave: "Salvar ponto confirmado",
       confirmPoint: "Confirmar ponto exibido",
-      pointHint: "Confira a entrada da loja. Toque no mapa ou arraste o pino até o local de saída e retorno dos entregadores.",
-      pointConfirmed: "Entrada confirmada. Os entregadores sairão e retornarão a este ponto.",
-      numberRequired: "Informe o número após a vírgula (ex.: Rua das Flores, 111, cidade) ou marque endereço sem número.",
-      mapRequired: "O mapa precisa carregar para confirmar um novo ponto. A origem salva continua mantida.",
-      savePointError: "Não foi possível salvar o ponto. Confira a conexão e tente novamente.",
+      pointHint:
+        "Confira a entrada da loja. Toque no mapa ou arraste o pino até o local de saída e retorno dos entregadores.",
+      pointConfirmed:
+        "Entrada confirmada. Os entregadores sairão e retornarão a este ponto.",
+      numberRequired:
+        "Informe o número após a vírgula (ex.: Rua das Flores, 111, cidade) ou marque endereço sem número.",
+      mapRequired:
+        "O mapa precisa carregar para confirmar um novo ponto. A origem salva continua mantida.",
+      savePointError:
+        "Não foi possível salvar o ponto. Confira a conexão e tente novamente.",
       notFound:
         "Endereço não encontrado. Seja mais específico (rua, número, cidade).",
       zonesTitle: "Zonas de entrega (taxa por distância)",
@@ -5775,9 +5783,12 @@ const ptBR = {
     address: {
       houseNumber: "Número da casa ou prédio",
       withoutNumber: "Endereço sem número (S/N)",
-      numberRequired: "Informe o número ou marque endereço sem número antes de confirmar.",
-      houseNumberHint: "Ao alterar o número, escolha novamente o endereço encontrado e confira a entrada.",
-      confirmApproximate: "Conferi rua e número com o cliente. O ponto ainda é aproximado.",
+      numberRequired:
+        "Informe o número ou marque endereço sem número antes de confirmar.",
+      houseNumberHint:
+        "Ao alterar o número, escolha novamente o endereço encontrado e confira a entrada.",
+      confirmApproximate:
+        "Conferi rua e número com o cliente. O ponto ainda é aproximado.",
       quotePending: "Calculando a taxa para este endereço…",
       quoteFailed: "Não foi possível calcular a taxa. O endereço foi mantido.",
       quoteRetry: "Tentar calcular a entrega novamente",
@@ -6253,6 +6264,11 @@ const ptBR = {
       // O mesmo alerta para quem não abre Integrações: diz quem chamar.
       linkHeldChannelItemElsewhere:
         "Só quem gerencia as integrações vincula o item. Chame essa pessoa agora: o iFood cancela o pedido em 8 minutos.",
+      // Autorização de produção do iFood vencendo ou vencida (26/09/2026):
+      // a renovação mora no console da plataforma, não numa tela daqui. Sem
+      // botão que leve a lugar nenhum: a frase diz onde renovar.
+      renewIfoodGrantInConsole:
+        "A renovação é feita em Pedidos do iFood, no console da plataforma. Sem autorização vigente o polling para e a loja fica offline no iFood.",
       targetElsewhere:
         "Seu perfil não abre a tela desta ação. Chame quem cuida dela.",
     },
@@ -6583,21 +6599,28 @@ const ptBR = {
       cashReceived: "Dinheiro recebido",
       cashReceivedNet: "Dinheiro recebido após estornos",
       receipts: "Recebimentos deste caixa",
-      closedDrawerBasis: "Gaveta consolidada no fechamento. Estornos posteriores aparecem nos recebimentos sem reescrever a contagem encerrada.",
-      linkedBasis: "Pagamentos vinculados a este caixa, com os estornos já confirmados desses pagamentos. Não é o saldo da gaveta.",
+      closedDrawerBasis:
+        "Gaveta consolidada no fechamento. Estornos posteriores aparecem nos recebimentos sem reescrever a contagem encerrada.",
+      linkedBasis:
+        "Pagamentos vinculados a este caixa, com os estornos já confirmados desses pagamentos. Não é o saldo da gaveta.",
       grossReceived: "Recebido bruto",
       confirmedReversals: "Estornos confirmados",
       netReceived: "Recebido após estornos",
-      methodBreakdown: "Bruto {{gross}} · estornos {{refunded}} · líquido ao lado",
-      breakdownUnavailable: "Detalhamento de estornos indisponível nesta consulta.",
-      drawerHint: "Estornos de Pix e cartão reduzem os recebimentos sem retirar dinheiro físico da gaveta.",
+      methodBreakdown:
+        "Bruto {{gross}} · estornos {{refunded}} · líquido ao lado",
+      breakdownUnavailable:
+        "Detalhamento de estornos indisponível nesta consulta.",
+      drawerHint:
+        "Estornos de Pix e cartão reduzem os recebimentos sem retirar dinheiro físico da gaveta.",
       periodReversals: "Estornos no período do caixa",
-      periodBasis: "Pela data do estorno, inclusive de pagamentos de outros caixas. Não desconte este total novamente dos recebimentos acima.",
+      periodBasis:
+        "Pela data do estorno, inclusive de pagamentos de outros caixas. Não desconte este total novamente dos recebimentos acima.",
       reversalsCount_one: "{{count}} estorno confirmado",
       reversalsCount_other: "{{count}} estornos confirmados",
       electronicReversals: "Pix, cartão e outros meios",
       cashReversals: "Devoluções em dinheiro",
-      otherDrawer: "{{amount}} em devoluções se referem a pagamentos de outro caixa ou sem caixa. Confira a origem do dinheiro: não há saída automática nesta gaveta.",
+      otherDrawer:
+        "{{amount}} em devoluções se referem a pagamentos de outro caixa ou sem caixa. Confira a origem do dinheiro: não há saída automática nesta gaveta.",
       cashIn: "Entradas",
       cashOut: "Saídas",
       withdrawals: "Sangrias",
@@ -6624,7 +6647,8 @@ const ptBR = {
       confirmedReversals_one: "Estorno confirmado ({{count}})",
       confirmedReversals_other: "Estornos confirmados ({{count}})",
       netReceived: "Recebido após estornos",
-      paymentBasis: "Recebimentos pela data do pagamento e estornos pela data da devolução ou anulação. O líquido pode ser negativo quando um pagamento anterior é estornado neste período.",
+      paymentBasis:
+        "Recebimentos pela data do pagamento e estornos pela data da devolução ou anulação. O líquido pode ser negativo quando um pagamento anterior é estornado neste período.",
       topProducts: "Produtos mais vendidos",
       product: "Produto",
       quantity: "Qtd",

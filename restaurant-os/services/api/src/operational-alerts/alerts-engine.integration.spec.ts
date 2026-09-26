@@ -564,11 +564,165 @@ describe('AlertsEngine transactional database boundary', () => {
     },
   );
 
+  ti(
+    'grant do iFood: avisa a cinco dias, vira vencido e some ao renovar',
+    async () => {
+      const branchId = await createBranch();
+      // 14/07 02:00 em Brasilia; o grant vence no fim de 16/07 em Brasilia
+      // (como o console grava), ou seja, faltam 2 dias inteiros.
+      const t1 = new Date('2026-07-14T05:00:00.000Z');
+      const t2 = new Date('2026-07-14T06:00:00.000Z');
+      const t3 = new Date('2026-07-17T05:00:00.000Z');
+      const t4 = new Date('2026-07-17T06:00:00.000Z');
+      const vence = new Date('2026-07-16T23:59:00.000-03:00');
+      const connection = await prismaA.integrationConnection.create({
+        data: {
+          tenantId,
+          branchId,
+          provider: 'ifood',
+          displayName: 'iFood Centro',
+          status: IntegrationConnectionStatus.ACTIVE,
+          executionRevision: 1,
+        },
+      });
+      // Conexao em configuracao com grant ja vencido: nao e viva, nao alerta.
+      const draft = await prismaA.integrationConnection.create({
+        data: {
+          tenantId,
+          branchId,
+          provider: 'ifood',
+          displayName: 'iFood em configuracao',
+          status: IntegrationConnectionStatus.DRAFT,
+          executionRevision: 1,
+        },
+      });
+      // `grantedAt` explicito: o banco exige `expiresAt > grantedAt`, e o
+      // relogio destes casos e o de julho, nao o de agora.
+      const grantFor = (connectionId: string, expiresAt: Date) =>
+        prismaA.integrationProductionGrant.create({
+          data: {
+            tenantId,
+            branchId,
+            connectionId,
+            provider: 'ifood',
+            grantedAt: new Date(expiresAt.getTime() - 20 * 86_400_000),
+            clientId: 'app-1',
+            merchantId: 'loja-1',
+            adapterVersion: 1,
+            executionRevision: 1,
+            credentialFingerprint: 'fp-1',
+            applicationApprovalEvidence: 'Aprovacao do app registrada',
+            merchantAuthorizationEvidence: 'Loja autorizou no Portal',
+            reason: 'Piloto de pedidos reais',
+            grantedBy: 'super-admin',
+            expiresAt,
+          },
+        });
+      const grant = await grantFor(connection.id, vence);
+      await grantFor(draft.id, new Date('2026-07-01T02:59:00.000Z'));
+      const engine = buildEngine(
+        prismaA,
+        auditA,
+        branchId,
+        undefined,
+        productionConfig(),
+      );
+      const grantAlerts = () =>
+        prismaA.operationalAlert.findMany({
+          where: {
+            tenantId,
+            branchId,
+            type: { in: ['CHANNEL_GRANT_EXPIRING', 'CHANNEL_GRANT_EXPIRED'] },
+          },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        });
+
+      await expect(
+        engine.runAllChecks({ throwOnFailure: true, now: t1 }),
+      ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
+      const [aviso, ...outros] = await grantAlerts();
+      expect(outros).toEqual([]);
+      expect(aviso).toMatchObject({
+        type: 'CHANNEL_GRANT_EXPIRING',
+        status: AlertStatus.OPEN,
+        severity: AlertSeverity.WARNING,
+        entity: 'IntegrationConnection',
+        entityId: connection.id,
+        title: 'Autorização do iFood vence em 2 dias',
+      });
+      expect(aviso.message).toContain('iFood Centro');
+      expect(aviso.message).toContain('vence em 16/07/2026 (2 dias)');
+      expect(aviso.message).toContain('Renove em Pedidos do iFood');
+      expect(aviso.metadata).toMatchObject({
+        module: 'SYSTEM',
+        grantId: grant.id,
+        daysLeft: 2,
+      });
+
+      // Uma hora depois, a mesma varredura: a MESMA linha, nao uma segunda.
+      await expect(
+        engine.runAllChecks({ throwOnFailure: true, now: t2 }),
+      ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
+      const repetido = await grantAlerts();
+      expect(repetido).toHaveLength(1);
+      expect(repetido[0]).toMatchObject({
+        id: aviso.id,
+        status: AlertStatus.OPEN,
+      });
+
+      // Venceu: o aviso se resolve sozinho e o vencido nasce, critico.
+      await expect(
+        engine.runAllChecks({ throwOnFailure: true, now: t3 }),
+      ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
+      const [avisoFechado, vencido, ...demais] = await grantAlerts();
+      expect(demais).toEqual([]);
+      expect(avisoFechado).toMatchObject({
+        id: aviso.id,
+        status: AlertStatus.RESOLVED,
+        autoResolved: true,
+      });
+      expect(vencido).toMatchObject({
+        type: 'CHANNEL_GRANT_EXPIRED',
+        status: AlertStatus.OPEN,
+        severity: AlertSeverity.CRITICAL,
+        entity: 'IntegrationConnection',
+        entityId: connection.id,
+        title: 'Autorização do iFood vencida',
+      });
+      expect(vencido.message).toContain('venceu em 16/07/2026');
+      expect(vencido.metadata).toMatchObject({
+        module: 'SYSTEM',
+        reason: 'EXPIRED',
+        grantId: grant.id,
+      });
+
+      // Renovado no console (mesma identidade: a linha e atualizada, como em
+      // `IfoodProductionGrantsService.issue`): o vencido some no ciclo seguinte.
+      await prismaA.integrationProductionGrant.update({
+        where: { id: grant.id, tenantId, branchId },
+        data: { expiresAt: new Date(t4.getTime() + 20 * 86_400_000) },
+      });
+      await expect(
+        engine.runAllChecks({ throwOnFailure: true, now: t4 }),
+      ).resolves.toMatchObject({ checked: 1, failed: 0, superseded: 0 });
+      const renovado = await grantAlerts();
+      expect(renovado).toHaveLength(2);
+      expect(renovado[1]).toMatchObject({
+        id: vencido.id,
+        status: AlertStatus.RESOLVED,
+        autoResolved: true,
+      });
+    },
+  );
+
   function buildEngine(
     prisma: PrismaService,
     audit: Pick<AuditLogService, 'createWithin'>,
     branchId: string,
     settingsOverride?: TestSettingsService,
+    // So o caso do grant do iFood passa um: a checagem do vencimento usa o
+    // MESMO teste de producao do agendador do polling, e fora dela nao le nada.
+    configOverride?: ConfigService,
   ): AlertsEngineService {
     const scopedPrisma = scopeBranchEnumeration(prisma, tenantId, branchId);
     const realtime = { emitToBranch: jest.fn() };
@@ -586,7 +740,7 @@ describe('AlertsEngine transactional database boundary', () => {
       settings as never,
     );
     const engine = new AlertsEngineService(
-      { get: jest.fn() } as unknown as ConfigService,
+      configOverride ?? ({ get: jest.fn() } as unknown as ConfigService),
       scopedPrisma,
       settings as never,
       alerts,
@@ -718,6 +872,18 @@ function scopeBranchEnumeration(
         Reflect.apply(callable, target, args);
     },
   });
+}
+
+/**
+ * O motor visto como em producao — so o `NODE_ENV`. E o unico ajuste que a
+ * checagem do grant do iFood le, e ela le pelo mesmo caminho do agendador.
+ */
+function productionConfig(): ConfigService {
+  return {
+    get: jest.fn((key: string, fallback?: unknown) =>
+      key === 'NODE_ENV' ? 'production' : fallback,
+    ),
+  } as unknown as ConfigService;
 }
 
 function configService(databaseUrl: string): ConfigService {

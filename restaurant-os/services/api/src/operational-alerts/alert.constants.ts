@@ -87,6 +87,29 @@ export const CHANNEL_TOKEN_REFRESH_FAILING = 'CHANNEL_TOKEN_REFRESH_FAILING';
 export const CHANNEL_ORDER_HELD = 'CHANNEL_ORDER_HELD';
 
 /**
+ * AUTORIZACAO DE PRODUCAO DO IFOOD VENCENDO (26/09/2026).
+ *
+ * O grant (`IntegrationProductionGrant`) vale no maximo 30 dias e, vencido, o
+ * agendador do polling apenas pula a conexao: nao ha erro, nao ha falha para
+ * `CHANNEL_POLLING_FAILING` contar, e o unico aviso era o "Vence em breve" do
+ * console da plataforma — visto so por quem abre a tela. A loja saia do ar no
+ * iFood em silencio. Esta e a FAIXA DE AVISO: grant valido que vence em ate
+ * `IFOOD_GRANT_WARNING_DAYS` (5, a mesma conta do console).
+ *
+ * Tipo separado do vencido, pela mesma razao de `CHANNEL_API_MISUSE_WARNING`:
+ * quando o aviso vira vencimento o cartao precisa trocar de cara.
+ */
+export const CHANNEL_GRANT_EXPIRING = 'CHANNEL_GRANT_EXPIRING';
+
+/**
+ * AUTORIZACAO DE PRODUCAO DO IFOOD VENCIDA — conexao ACTIVE/DEGRADED de
+ * iFood, em producao, sem grant vigente (vencido, ou revogado sem substituto).
+ * A partir daqui o polling nao roda e nenhum pedido chega; a saida e renovar
+ * em Pedidos do iFood, no console da plataforma.
+ */
+export const CHANNEL_GRANT_EXPIRED = 'CHANNEL_GRANT_EXPIRED';
+
+/**
  * Comanda chegando e NENHUM navegador consumindo o feed de impressao.
  *
  * Quem imprime a comanda automatica e o navegador ligado na impressora — a
@@ -183,6 +206,11 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // de canal — pedido do marketplace expirando nao e assunto de um cargo so.
   // O destino da acao e proprio (Integracoes), ver `targetFor`.
   [CHANNEL_ORDER_HELD]: 'SYSTEM',
+  // Grant de producao vencendo ou vencido: 'SYSTEM' como os outros de canal
+  // (a loja inteira sai do ar no iFood) e com o mesmo escopo de permissao —
+  // visivel a todo usuario autenticado; a acao mora no console da plataforma.
+  [CHANNEL_GRANT_EXPIRING]: 'SYSTEM',
+  [CHANNEL_GRANT_EXPIRED]: 'SYSTEM',
   // Pressao de comandos ambiguos e 'SYSTEM' pela mesma razao dos de canal: o
   // teto e da CONTA, nao de um cargo. E quando ele fecha, quem descobre e o
   // caixa — entao o aviso nao pode ficar visivel so para quem cuida de

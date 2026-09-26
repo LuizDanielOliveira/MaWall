@@ -38,6 +38,8 @@ import { SettingsService } from '../settings/settings.service';
 import {
   CHANNEL_API_MISUSE,
   CHANNEL_API_MISUSE_WARNING,
+  CHANNEL_GRANT_EXPIRED,
+  CHANNEL_GRANT_EXPIRING,
   CHANNEL_ORDER_HELD,
   CHANNEL_POLLING_FAILING,
   CHANNEL_TOKEN_REFRESH_FAILING,
@@ -61,6 +63,12 @@ import {
   type IfoodMisuseWarning,
 } from '../integrations/ifood-misuse-metrics';
 import { ifoodApplicationMaterial } from '../integrations/ifood-application-identity';
+import {
+  formatIfoodGrantDate,
+  IFOOD_GRANT_WARNING_DAYS,
+  ifoodGrantBand,
+  ifoodGrantDaysLeft,
+} from '../integrations/ifood-production-grant-expiry';
 import { IfoodMisuseMetricsService } from '../integrations/ifood-misuse-metrics.service';
 import {
   OperationalAlertsService,
@@ -101,6 +109,12 @@ const CHANNEL_ORDER_HELD_NAMES = 3;
  * o "e mais N" da mensagem e numero de verdade, nunca o tamanho da amostra.
  */
 const CHANNEL_ORDER_HELD_SAMPLE = 20;
+/**
+ * O que fazer, literal nos dois alertas de grant: renovar mora no console da
+ * plataforma (Pedidos do iFood), e nao em nenhuma tela do restaurante.
+ */
+const IFOOD_GRANT_RENEW_HINT =
+  'Renove em Pedidos do iFood no console da plataforma.';
 /**
  * Patamares da pressao de comandos ambiguos, em fracao do teto do tenant.
  *
@@ -436,6 +450,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkWaitlist(ctx, settings, now, claim);
           await this.checkChannelIntegration(ctx, now, claim);
           await this.checkChannelOrdersHeld(ctx, now, claim);
+          await this.checkIfoodGrantExpiry(ctx, now, claim);
           await this.checkIfoodApiMisuse(ctx, now, claim);
           await this.checkIdempotencyPressure(ctx, claim);
           await this.checkPrintFeedUnattended(ctx, now, claim);
@@ -1259,6 +1274,165 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       });
     }
     await this.resolveStaleAlerts(claim, [CHANNEL_ORDER_HELD], held);
+  }
+
+  // ---- Autorizacao de producao do iFood vencendo ou vencida ---------------
+
+  /**
+   * O GRANT QUE VENCE SEM NINGUEM VER (26/09/2026).
+   *
+   * O grant de producao do iFood vale no maximo 30 dias. Vencido, o agendador
+   * do polling apenas pula a conexao (`continue` em `enqueueDueConnections`):
+   * nao ha erro, `CHANNEL_POLLING_FAILING` conta FALHA e nao ausencia, e o
+   * unico aviso era o "Vence em breve" do console da plataforma — que so
+   * aparece para quem abre a tela. A loja saia do ar no iFood em silencio.
+   *
+   * O motor LE o grant vivo mais recente da conexao e o poe numa faixa, com a
+   * MESMA conta do console (`ifoodGrantBand`): vale, vence em ate cinco dias
+   * (WARNING) ou nao ha grant vigente (CRITICAL — vencido, ou revogado sem
+   * substituto). Um alerta por conexao e por faixa (`entityId` = conexao,
+   * como os outros CHANNEL_*): a varredura de cada minuto atualiza a mesma
+   * linha em vez de abrir outra, e quando o aviso vira vencimento o de aviso
+   * se resolve e o vencido nasce — dois tipos, pela razao escrita em
+   * `CHANNEL_API_MISUSE_WARNING`. Renovar resolve os dois no ciclo seguinte.
+   *
+   * SO EM PRODUCAO, pelo mesmo teste do agendador: fora dela o grant nao
+   * governa o polling (nem pode ser emitido), e um alerta ali seria mentira.
+   */
+  private async checkIfoodGrantExpiry(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    if (!this.isProduction()) return;
+    const connections = await this.prisma.integrationConnection.findMany({
+      where: {
+        // Literais (nao spread): a catraca de escopo de tenant le o texto.
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        provider: 'ifood',
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      select: { id: true, displayName: true },
+    });
+    const expiring: string[] = [];
+    const expired: string[] = [];
+    for (const connection of connections) {
+      // O grant vivo que vence por ultimo. `issue` revoga os anteriores ao
+      // substituir, entao normalmente ha um so; a ordem cobre o resto.
+      const grant = await this.prisma.integrationProductionGrant.findFirst({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          connectionId: connection.id,
+          provider: 'ifood',
+          revokedAt: null,
+        },
+        orderBy: [{ expiresAt: 'desc' }, { id: 'asc' }],
+        select: { id: true, expiresAt: true },
+      });
+      const band = ifoodGrantBand(grant, now);
+      if (band === 'VALID') continue;
+      if (!grant) {
+        // Sem grant vivo: revogado sem substituto, ou nunca emitido. O ultimo
+        // grant da conexao diz qual dos dois — e a data que o dono reconhece.
+        const last = await this.prisma.integrationProductionGrant.findFirst({
+          where: {
+            tenantId: ctx.tenantId,
+            branchId: ctx.branchId,
+            connectionId: connection.id,
+            provider: 'ifood',
+          },
+          orderBy: [{ grantedAt: 'desc' }, { id: 'asc' }],
+          select: { id: true, expiresAt: true, revokedAt: true },
+        });
+        expired.push(connection.id);
+        await this.upsertAlert(claim, {
+          ...ctx,
+          type: CHANNEL_GRANT_EXPIRED,
+          severity: AlertSeverity.CRITICAL,
+          title: last
+            ? 'Autorização do iFood revogada sem substituta'
+            : 'iFood sem autorização de produção',
+          message: `${connection.displayName}: a conexão está ativa, mas ${
+            last?.revokedAt
+              ? `a autorização de produção do iFood foi revogada em ${formatIfoodGrantDate(last.revokedAt)} e nenhuma a substituiu`
+              : 'não há autorização de produção do iFood'
+          }. O polling não roda e nenhum pedido chega. ${IFOOD_GRANT_RENEW_HINT}`,
+          entity: 'IntegrationConnection',
+          entityId: connection.id,
+          metadata: {
+            reason: last ? 'REVOKED' : 'MISSING',
+            grantId: last?.id ?? null,
+            expiresAt: last?.expiresAt.toISOString() ?? null,
+            revokedAt: last?.revokedAt?.toISOString() ?? null,
+          },
+        });
+        continue;
+      }
+      const expiresOn = formatIfoodGrantDate(grant.expiresAt);
+      if (band === 'EXPIRED') {
+        expired.push(connection.id);
+        await this.upsertAlert(claim, {
+          ...ctx,
+          type: CHANNEL_GRANT_EXPIRED,
+          severity: AlertSeverity.CRITICAL,
+          title: 'Autorização do iFood vencida',
+          message: `${connection.displayName}: a autorização de produção do iFood venceu em ${expiresOn}. O polling não roda e nenhum pedido chega. ${IFOOD_GRANT_RENEW_HINT}`,
+          entity: 'IntegrationConnection',
+          entityId: connection.id,
+          metadata: {
+            reason: 'EXPIRED',
+            grantId: grant.id,
+            expiresAt: grant.expiresAt.toISOString(),
+          },
+        });
+        continue;
+      }
+      const daysLeft = ifoodGrantDaysLeft(grant.expiresAt, now);
+      const prazo =
+        daysLeft === 0
+          ? `hoje (${expiresOn})`
+          : `em ${expiresOn} (${daysLeft} dia${daysLeft === 1 ? '' : 's'})`;
+      expiring.push(connection.id);
+      await this.upsertAlert(claim, {
+        ...ctx,
+        type: CHANNEL_GRANT_EXPIRING,
+        severity: AlertSeverity.WARNING,
+        title:
+          daysLeft === 0
+            ? 'Autorização do iFood vence hoje'
+            : `Autorização do iFood vence em ${daysLeft} dia${daysLeft === 1 ? '' : 's'}`,
+        message: `${connection.displayName}: a autorização de produção do iFood vence ${prazo}. Vencida, o polling para e a loja fica offline no iFood. ${IFOOD_GRANT_RENEW_HINT}`,
+        entity: 'IntegrationConnection',
+        entityId: connection.id,
+        metadata: {
+          grantId: grant.id,
+          expiresAt: grant.expiresAt.toISOString(),
+          daysLeft,
+          warningDays: IFOOD_GRANT_WARNING_DAYS,
+        },
+      });
+    }
+    await this.resolveStaleAlerts(claim, [CHANNEL_GRANT_EXPIRING], expiring);
+    await this.resolveStaleAlerts(claim, [CHANNEL_GRANT_EXPIRED], expired);
+  }
+
+  /**
+   * O MESMO teste do agendador do polling (`IntegrationSyncService`): e la que
+   * o grant decide se a conexao roda, entao e a mesma pergunta que decide se o
+   * vencimento dele merece alerta.
+   */
+  private isProduction(): boolean {
+    return (
+      (this.config.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+      'production'
+    );
   }
 
   // ---- Uso indevido da API do iFood --------------------------------------
