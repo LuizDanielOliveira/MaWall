@@ -304,6 +304,113 @@ describe('casador do relatorio de liberacoes', () => {
     });
   });
 
+  it('SOURCE_ID liberado DUAS vezes no arquivo: a segunda linha e AMOUNT_MISMATCH DUPLICATE_RELEASE, com aviso, e conta como diferenca do dia', () => {
+    const parsed = report([
+      OPENING,
+      paymentLine('1'),
+      paymentLine('1'),
+      paymentLine('2'),
+      CLOSING,
+    ]);
+    const { rows, summary } = matchSettlementRows(
+      parsed,
+      [
+        charge({ providerChargeId: '1', feeCents: 2 }),
+        charge({ providerChargeId: '2', feeCents: 2 }),
+      ],
+      [],
+      window,
+    );
+    expect(rows[1]).toMatchObject({
+      matchStatus: 'MATCHED',
+      paymentChargeId: 'charge-1',
+      mismatchDetail: null,
+    });
+    expect(rows[2]).toMatchObject({
+      matchStatus: 'AMOUNT_MISMATCH',
+      paymentChargeId: 'charge-1',
+      mismatchDetail: 'DUPLICATE_RELEASE',
+    });
+    expect(rows[3]).toMatchObject({ matchStatus: 'MATCHED' });
+    expect(summary.byStatus).toMatchObject({
+      MATCHED: 2,
+      AMOUNT_MISMATCH: 1,
+    });
+    expect(summary.warnings).toEqual(['DUPLICATE_SOURCE_ID:1']);
+    // O liquido do arquivo e o que o arquivo diz (3 x 0,96); a diferenca
+    // aparece na coluna certa do dia, nao escondida no total.
+    expect(summary.creditsCents).toBe(288);
+    expect(summary.days[0]).toMatchObject({
+      day: '2026-09-21',
+      rows: 3,
+      matched: 2,
+      amountMismatch: 1,
+    });
+    // Um arquivo do proprio provedor com a dobra fecharia o saldo: o casador e
+    // o unico ponto que acusa (a linha vale 0,32 + 3 x 0,96 = 3,20 e o
+    // fechamento diz 0,32, entao aqui o saldo NAO fecha — o que so reforca).
+    expect(summary.balanceConsistent).toBe(false);
+  });
+
+  it('SOURCE_ID liberado duas vezes SEM cobranca: as duas sao UNMATCHED_NO_CHARGE, a segunda com DUPLICATE_RELEASE e aviso', () => {
+    const parsed = report([
+      OPENING,
+      paymentLine('9'),
+      paymentLine('9'),
+      CLOSING,
+    ]);
+    const { rows, summary } = matchSettlementRows(parsed, [], [], window);
+    expect(rows[1]).toMatchObject({
+      matchStatus: 'UNMATCHED_NO_CHARGE',
+      mismatchDetail: null,
+    });
+    expect(rows[2]).toMatchObject({
+      matchStatus: 'UNMATCHED_NO_CHARGE',
+      mismatchDetail: 'DUPLICATE_RELEASE',
+    });
+    expect(summary.byStatus.UNMATCHED_NO_CHARGE).toBe(2);
+    expect(summary.warnings).toEqual(['DUPLICATE_SOURCE_ID:9']);
+  });
+
+  it('estorno do mesmo SOURCE_ID duas vezes: o primeiro casa o RefundIntent, o segundo e REFUND_MISMATCH DUPLICATE_RELEASE', () => {
+    const parsed = report([
+      OPENING,
+      paymentLine('1'),
+      refundLine('1'),
+      refundLine('1'),
+      CLOSING,
+    ]);
+    const charges = [charge({ providerChargeId: '1', feeCents: 2 })];
+    const { rows, summary } = matchSettlementRows(
+      parsed,
+      charges,
+      [refund({ paymentChargeId: 'charge-1' })],
+      window,
+    );
+    expect(rows[2]).toMatchObject({
+      matchStatus: 'REFUND_MATCHED',
+      refundIntentId: 'refund-charge-1',
+    });
+    expect(rows[3]).toMatchObject({
+      matchStatus: 'REFUND_MISMATCH',
+      paymentChargeId: 'charge-1',
+      refundIntentId: 'refund-charge-1',
+      mismatchDetail: 'DUPLICATE_RELEASE',
+    });
+    expect(summary.byStatus).toMatchObject({
+      MATCHED: 1,
+      REFUND_MATCHED: 1,
+      REFUND_MISMATCH: 1,
+    });
+    expect(summary.warnings).toEqual(['DUPLICATE_SOURCE_ID:1']);
+    // O par de reservas da fixture (mesmo id, credito e debito) NAO e dobra:
+    // reservas ficam fora da conta.
+    const fixture = parseReleasedMoneyCsv(readFileSync(FIXTURE, 'utf8'));
+    expect(
+      matchSettlementRows(fixture, [], [], window).summary.warnings,
+    ).toEqual([]);
+  });
+
   it('cobranca paga dentro da janela e ausente do relatorio = cobranca sem liberacao, no dia do pagamento (offset do relatorio)', () => {
     const parsed = report([OPENING, paymentLine('1'), CLOSING]);
     const charges = [

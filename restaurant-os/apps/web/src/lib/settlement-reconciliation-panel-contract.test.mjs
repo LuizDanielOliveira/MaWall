@@ -173,6 +173,8 @@ test("cada chave do painel existe nos DOIS catalogos, na parte settings", () => 
     "BALANCE_ROW",
     "IGNORED",
     "csvInvalid",
+    "csvInvalidLine",
+    "importInProgress",
     "headerUnknown",
     "tooLarge",
     "hashMismatch",
@@ -271,4 +273,31 @@ test("o parser do servidor le por lista fechada de quinze colunas e devolve so N
   assert.equal((list.match(/'[A-Z_]+'/g) ?? []).length, 15);
   assert.match(parser, /ignoredColumns\.push\(name\.slice\(0, 64\)\);/);
   assert.doesNotMatch(list, /PAYER|NAME|EMAIL|DOC/);
+  // Largura diferente do cabecalho e ERRO (a posicao das colunas deixa de
+  // valer), nunca aviso: e o que faz a lista valer para toda linha.
+  assert.doesNotMatch(parser, /ROW_WIDTH_MISMATCH/);
+  assert.match(
+    parser,
+    /if \(cells\.length !== headerCells\.length\) \{\s*(?:\/\/[^\n]*\n\s*)*throw new SettlementCsvError\(/,
+  );
+  // Campo textual persistido tem teto, como ignoredColumns.
+  assert.match(parser, /export const SETTLEMENT_MAX_TEXT_CELL = 64;/);
+  assert.match(parser, /trimmed\.slice\(0, SETTLEMENT_MAX_TEXT_CELL\)/);
+});
+
+test("a recusa de uma linha chega ao operador com o NUMERO da linha (nunca a celula) e o arquivo em voo com 409 proprio", () => {
+  assert.match(
+    panel,
+    /const line = serverErrorInteger\(erro, "line"\);\s*return line !== null\s*\? t\("settings\.settlement\.errors\.csvInvalidLine", \{ line \}\)\s*: t\("settings\.settlement\.errors\.csvInvalid"\);/,
+  );
+  assert.match(
+    panel,
+    /if \(code === "SETTLEMENT_IMPORT_IN_PROGRESS"\) \{\s*return t\("settings\.settlement\.errors\.importInProgress"\);/,
+  );
+  // O painel nunca interpola texto do servidor: so o inteiro `line`.
+  assert.doesNotMatch(panel, /serverOperatorPhrase|\.payload\b/);
+  for (const catalog of [ptBR, enUS]) {
+    const block = catalog.slice(catalog.indexOf("    settlement: {"));
+    assert.match(block, /csvInvalidLine:\s*\n?\s*"[^"]*\{\{line\}\}[^"]*"/);
+  }
 });

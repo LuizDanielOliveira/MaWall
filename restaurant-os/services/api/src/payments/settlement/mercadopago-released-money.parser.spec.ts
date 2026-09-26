@@ -6,6 +6,7 @@ import {
   REQUIRED_COLUMNS,
   SETTLEMENT_MAX_LINES,
   SETTLEMENT_MAX_TEXT_BYTES,
+  SETTLEMENT_MAX_TEXT_CELL,
   SettlementCsvError,
   sha256Hex,
   splitSemicolonLine,
@@ -216,6 +217,109 @@ describe('relatorio de liberacoes do Mercado Pago: parser', () => {
     }
   }
 
+  /** O erro inteiro do parser; falha o teste se ele NAO lancar. */
+  function errorOf(text: string): SettlementCsvError {
+    try {
+      parseReleasedMoneyCsv(text);
+    } catch (error) {
+      if (error instanceof SettlementCsvError) return error;
+      throw error;
+    }
+    throw new Error('o parser aceitou um arquivo que devia recusar');
+  }
+
+  describe('linha do razao que o banco nao aceitaria e recusada AQUI, com o numero da linha e nunca a celula', () => {
+    const BR_DATE = '21/09/2026 23:02:28';
+
+    it('pagamento sem DATE: SETTLEMENT_CSV_INVALID na linha 3, nada de aviso-e-segue', () => {
+      const error = errorOf(
+        csv([
+          OPENING,
+          ';180264030918;payment;0.96;0.00;1.00;-0.02;0.00;visa;;Mercado Pago;Checkouts;1.28;credit_card;',
+          CLOSING,
+        ]),
+      );
+      expect(error.code).toBe('SETTLEMENT_CSV_INVALID');
+      expect(error.line).toBe(3);
+      expect(error.message).toContain('linha 3');
+      expect(error.message).toContain('DATE');
+      expect(error.message).not.toContain('180264030918');
+    });
+
+    it('DATE no formato que o Excel grava ao salvar de novo (21/09/2026 23:02:28) e recusada, e a celula nao vai na mensagem', () => {
+      const error = errorOf(
+        csv([
+          OPENING,
+          `${BR_DATE};180264030918;payment;0.96;0.00;1.00;-0.02;0.00;visa;${BR_DATE};Mercado Pago;Checkouts;1.28;credit_card;`,
+          CLOSING,
+        ]),
+      );
+      expect(error.code).toBe('SETTLEMENT_CSV_INVALID');
+      expect(error.line).toBe(3);
+      expect(error.message).not.toContain(BR_DATE);
+      expect(error.message).not.toContain('21/09');
+    });
+
+    it('SOURCE_ID presente e DESCRIPTION vazia: recusada na linha, em vez de IGNORED com descricao vazia', () => {
+      const error = errorOf(
+        csv([
+          OPENING,
+          '2026-09-21T23:02:28.000-03:00;180264030918;;0.96;0.00;1.00;-0.02;0.00;visa;;Mercado Pago;Checkouts;1.28;credit_card;',
+          CLOSING,
+        ]),
+      );
+      expect(error.code).toBe('SETTLEMENT_CSV_INVALID');
+      expect(error.line).toBe(3);
+      expect(error.message).toContain('DESCRIPTION');
+    });
+
+    it('refund, reserve e linha ignorada tambem exigem data; a descricao desconhecida nao abre excecao', () => {
+      for (const description of [
+        'refund',
+        'reserve_for_refund',
+        'chargeback',
+      ]) {
+        const error = errorOf(
+          csv([
+            OPENING,
+            `;9;${description};0.00;0.96;-1.00;0.02;0.00;;;;;0.32;;`,
+            CLOSING,
+          ]),
+        );
+        expect(error.code).toBe('SETTLEMENT_CSV_INVALID');
+        expect(error.line).toBe(3);
+      }
+    });
+
+    it('linha de SALDO com data ilegivel continua gravavel: aviso UNREADABLE_DATE, sem erro', () => {
+      const report = parseReleasedMoneyCsv(
+        csv([
+          `${BR_DATE};;;0.32;0.00;0.32;0.00;0.00;;;;;0.32;;`,
+          PAYMENT,
+          CLOSING,
+        ]),
+      );
+      expect(report.rows[0]).toMatchObject({
+        kind: 'BALANCE_ROW',
+        occurredAt: null,
+        settlementDay: null,
+      });
+      expect(report.warnings).toContainEqual({
+        line: 2,
+        code: 'UNREADABLE_DATE',
+      });
+      // A linha de pagamento (bem formada) nao foi tocada.
+      expect(report.rows[1]).toMatchObject({
+        kind: 'PAYMENT',
+        settlementDay: '2026-09-21',
+      });
+    });
+
+    it('a fixture inteira continua passando: nenhuma linha do razao dela cai na recusa', () => {
+      expect(codeOf(fixtureText())).toBeNull();
+    });
+  });
+
   it('texto vazio, sem `;` ou sem linhas responde SETTLEMENT_CSV_INVALID', () => {
     for (const text of ['', '\n\n', 'DATE,SOURCE_ID\n', `${HEADER}\n`]) {
       expect(codeOf(text)).toBe('SETTLEMENT_CSV_INVALID');
@@ -301,23 +405,97 @@ describe('relatorio de liberacoes do Mercado Pago: parser', () => {
     );
   });
 
-  it('largura diferente do cabecalho e avisada, e a celula ausente vale vazio', () => {
-    const report = parseReleasedMoneyCsv(
+  it('largura diferente do cabecalho e RECUSADA com o numero da linha e as contagens — a posicao das colunas deixa de valer', () => {
+    const error = errorOf(
       csv([
         OPENING,
         '2026-09-21T23:02:28.000-03:00;7;payment;0.96;0.00;1.00;-0.02',
         CLOSING,
       ]),
     );
-    expect(report.warnings).toContainEqual({
-      line: 3,
-      code: 'ROW_WIDTH_MISMATCH',
-    });
-    expect(report.rows[1]).toMatchObject({
-      kind: 'PAYMENT',
-      paymentMethod: null,
-      balanceCents: null,
-    });
+    expect(error.code).toBe('SETTLEMENT_CSV_INVALID');
+    expect(error.line).toBe(3);
+    expect(error.message).toBe('A linha 3 tem 7 colunas e o cabecalho tem 15.');
+    // Uma coluna a MAIS tambem: a celula extra empurraria as seguintes.
+    expect(errorOf(csv([OPENING, `${PAYMENT};extra`, CLOSING])).message).toBe(
+      'A linha 3 tem 16 colunas e o cabecalho tem 15.',
+    );
+  });
+
+  it('PROVA DE NAO-VAZAMENTO em linha DESALINHADA: um `;` a menos com PAYER_* depois da lista, ou um `;` a mais com PAYER_* antes — o sentinela nao sobrevive nem na mensagem', () => {
+    const payerName = 'FULANO SENTINELA DA SILVA';
+    const payerEmail = 'sentinela@example.test';
+
+    // (a) Pagador DEPOIS da lista e a linha perde um `;`: sem a recusa, o nome
+    // deslizaria para a posicao de PURCHASE_ID e seria persistido.
+    const after = [
+      `${HEADER};PAYER_NAME;PAYER_EMAIL`,
+      `${OPENING};;`,
+      `${PAYMENT.replace(/;$/u, '')};${payerName};${payerEmail}`,
+      `${CLOSING};;`,
+      '',
+    ].join('\n');
+    const errorAfter = errorOf(after);
+    expect(errorAfter.code).toBe('SETTLEMENT_CSV_INVALID');
+    expect(errorAfter.line).toBe(3);
+
+    // (b) Pagador ANTES da lista e a linha ganha um `;`: o valor do pagador
+    // empurraria as celulas seguintes para dentro da lista.
+    const before = [
+      `PAYER_NAME;${HEADER}`,
+      `;${OPENING}`,
+      `${payerName};;${PAYMENT}`,
+      `;${CLOSING}`,
+      '',
+    ].join('\n');
+    const errorBefore = errorOf(before);
+    expect(errorBefore.code).toBe('SETTLEMENT_CSV_INVALID');
+    expect(errorBefore.line).toBe(3);
+
+    for (const error of [errorAfter, errorBefore]) {
+      const serialized = JSON.stringify({
+        code: error.code,
+        line: error.line,
+        message: error.message,
+        name: error.name,
+      });
+      for (const secret of [
+        payerName,
+        payerEmail,
+        'SENTINELA',
+        'example.test',
+      ]) {
+        expect(serialized).not.toContain(secret);
+      }
+    }
+  });
+
+  it('campo textual vindo do arquivo tem teto de 64 caracteres, como ignoredColumns', () => {
+    const longDescription = 'x'.repeat(100_000);
+    const longMethod = 'm'.repeat(200);
+    const longSourceId = '9'.repeat(300);
+    const report = parseReleasedMoneyCsv(
+      csv([
+        OPENING,
+        `2026-09-21T23:02:28.000-03:00;${longSourceId};${longDescription};0.00;0.00;0.00;0.00;0.00;${longMethod};;${longMethod};${longMethod};0.32;${longMethod};${longMethod}`,
+        CLOSING,
+      ]),
+    );
+    const row = report.rows[1];
+    expect(row.kind).toBe('IGNORED');
+    expect(row.description).toBe('x'.repeat(SETTLEMENT_MAX_TEXT_CELL));
+    expect(row.sourceId).toBe('9'.repeat(SETTLEMENT_MAX_TEXT_CELL));
+    for (const field of [
+      row.paymentMethod,
+      row.paymentMethodType,
+      row.businessUnit,
+      row.subUnit,
+      row.purchaseId,
+    ]) {
+      expect(field).toBe('m'.repeat(SETTLEMENT_MAX_TEXT_CELL));
+    }
+    // 100 mil caracteres entraram; menos de 4 mil saem (3 linhas + cabecalho).
+    expect(JSON.stringify(report).length).toBeLessThan(4_000);
   });
 
   it('splitSemicolonLine respeita aspas e aspas duplicadas', () => {

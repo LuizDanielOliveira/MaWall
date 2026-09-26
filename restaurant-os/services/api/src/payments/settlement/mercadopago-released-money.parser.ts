@@ -17,6 +17,20 @@ import { decimalTextToCents } from './money-text';
  * "Sem dado pessoal" vira assim algo que um teste prova (ver o spec), e nao
  * uma promessa sobre o arquivo que alguem escolheu enviar.
  *
+ * A lista e POSICIONAL (indice do cabecalho), e por isso a propriedade so
+ * vale para linha com a MESMA largura do cabecalho: numa linha com um `;` a
+ * menos, o valor de uma coluna de pagador que venha depois da lista desliza
+ * para a posicao de `PURCHASE_ID`. Linha de largura diferente e portanto
+ * RECUSADA (erro com o numero da linha, nunca com a celula), e nao avisada.
+ *
+ * O CONTRATO COM O BANCO tambem e do parser: a tabela exige data e descricao
+ * em toda linha do razao (`PaymentSettlementEntry_ledger_dated_check` e
+ * `_description_check`). Uma linha do razao sem data legivel (o Excel regrava
+ * `DATE` como `21/09/2026 23:02:28` ao salvar) ou com `SOURCE_ID` e sem
+ * `DESCRIPTION` e recusada AQUI, com o numero da linha, para o operador
+ * receber 400 e nao um 500 do CHECK na gravacao. Campo textual que persiste
+ * tem teto de `SETTLEMENT_MAX_TEXT_CELL` caracteres, como `ignoredColumns`.
+ *
  * As colunas e a forma das linhas vem de
  * docs/releases/evidence/mercadopago-released-money-report-transcription-2026-09-25.json.
  * Ate o titular fornecer o CSV real (B4), essa transcricao e a unica fonte, e
@@ -58,6 +72,13 @@ export const REQUIRED_COLUMNS: readonly ReleasedMoneyColumn[] = [
 /** 5 MiB de texto: um mes de loja grande cabe com folga; um dump nao. */
 export const SETTLEMENT_MAX_TEXT_BYTES = 5 * 1024 * 1024;
 export const SETTLEMENT_MAX_LINES = 50_000;
+/**
+ * Teto de um campo textual vindo do arquivo (sourceId, description de linha
+ * ignorada, metodo, unidade, purchaseId): o maior valor real tem ~15
+ * caracteres; 64 e o mesmo corte de `ignoredColumns`. Sem isto uma celula de
+ * 100 mil caracteres seria gravada e devolvida inteira pela leitura paginada.
+ */
+export const SETTLEMENT_MAX_TEXT_CELL = 64;
 
 export type SettlementRowKind =
   'PAYMENT' | 'REFUND' | 'RESERVE' | 'BALANCE_ROW' | 'IGNORED';
@@ -87,10 +108,16 @@ export type NormalizedSettlementRow = {
   purchaseId: string | null;
 };
 
+/**
+ * Avisos sao para o que PODE ser gravado e conferido depois. Largura de linha
+ * diferente do cabecalho e linha do razao sem data ou descricao nao estao
+ * aqui de proposito: sao erros (ver `SettlementCsvError`), porque o banco nao
+ * as aceita e a posicao das colunas deixa de valer.
+ */
 export type SettlementParseWarningCode =
   | 'UNKNOWN_DESCRIPTION'
-  | 'ROW_WIDTH_MISMATCH'
   | 'UNREADABLE_AMOUNT'
+  /** So em linha de SALDO: no razao, data ilegivel e erro. */
   | 'UNREADABLE_DATE'
   | 'RUNNING_BALANCE_BREAK'
   | 'BALANCE_ROWS_MISSING';
@@ -127,12 +154,15 @@ export type SettlementCsvErrorCode =
 
 /**
  * Erro do parser com codigo estavel. A mensagem so cita NOMES de colunas (os
- * nossos, da lista fechada) e contagens — nunca uma celula do arquivo.
+ * nossos, da lista fechada), contagens e o NUMERO da linha — nunca uma celula
+ * do arquivo. `line` e a linha fisica (cabecalho = 1) quando a recusa e de
+ * uma linha, para a tela apontar onde olhar.
  */
 export class SettlementCsvError extends Error {
   constructor(
     readonly code: SettlementCsvErrorCode,
     message: string,
+    readonly line: number | null = null,
   ) {
     super(message);
     this.name = 'SettlementCsvError';
@@ -179,9 +209,10 @@ export function splitSemicolonLine(line: string): string[] {
   return cells.map((cell) => cell.trim());
 }
 
+/** Celula textual aparada e CORTADA no teto; vazia vira `null`. */
 function textOrNull(value: string): string | null {
   const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  return trimmed.length > 0 ? trimmed.slice(0, SETTLEMENT_MAX_TEXT_CELL) : null;
 }
 
 function parseInstant(value: string): Date | null {
@@ -284,7 +315,15 @@ export function parseReleasedMoneyCsv(text: string): ParsedReleasedMoneyReport {
     const lineNumber = index + 1;
     const cells = splitSemicolonLine(raw);
     if (cells.length !== headerCells.length) {
-      warnings.push({ line: lineNumber, code: 'ROW_WIDTH_MISMATCH' });
+      // Posicao so vale com a mesma largura: com um `;` a menos, a celula de
+      // uma coluna ignorada (de pagador, por exemplo) cairia numa posicao da
+      // lista. Recusar e a unica forma de a lista fechada valer para TODA
+      // linha; a mensagem leva contagens e o numero da linha, nunca a celula.
+      throw new SettlementCsvError(
+        'SETTLEMENT_CSV_INVALID',
+        `A linha ${lineNumber} tem ${cells.length} colunas e o cabecalho tem ${headerCells.length}.`,
+        lineNumber,
+      );
     }
 
     const amount = (column: ReleasedMoneyColumn): number => {
@@ -310,7 +349,10 @@ export function parseReleasedMoneyCsv(text: string): ParsedReleasedMoneyReport {
     };
 
     const sourceId = textOrNull(cellOf(cells, 'SOURCE_ID'));
-    const description = cellOf(cells, 'DESCRIPTION').trim().toLowerCase();
+    const description = cellOf(cells, 'DESCRIPTION')
+      .trim()
+      .toLowerCase()
+      .slice(0, SETTLEMENT_MAX_TEXT_CELL);
     const kind = classify(sourceId, description);
     if (kind === 'IGNORED') {
       warnings.push({ line: lineNumber, code: 'UNKNOWN_DESCRIPTION' });
@@ -318,12 +360,37 @@ export function parseReleasedMoneyCsv(text: string): ParsedReleasedMoneyReport {
 
     const dateText = cellOf(cells, 'DATE');
     const occurredAt = parseInstant(dateText);
-    if (dateText.trim() !== '' && occurredAt === null) {
-      warnings.push({ line: lineNumber, code: 'UNREADABLE_DATE' });
-    }
     const settlementDay = DAY_PREFIX.test(dateText.trim())
       ? dateText.trim().slice(0, 10)
       : null;
+
+    if (kind !== 'BALANCE_ROW') {
+      /*
+       * O que o banco exige de toda linha do razao, cobrado AQUI para virar
+       * 400 com o numero da linha (e nao 500 do CHECK dentro da transacao):
+       * descricao presente (`SOURCE_ID` sem `DESCRIPTION` nao e classificavel)
+       * e data legivel em `DATE`, com o dia no prefixo `AAAA-MM-DD` — o
+       * `21/09/2026 23:02:28` que o Excel grava ao salvar de novo cai aqui.
+       */
+      if (description === '') {
+        throw new SettlementCsvError(
+          'SETTLEMENT_CSV_INVALID',
+          `A linha ${lineNumber} tem SOURCE_ID e nao tem DESCRIPTION.`,
+          lineNumber,
+        );
+      }
+      if (occurredAt === null || settlementDay === null) {
+        throw new SettlementCsvError(
+          'SETTLEMENT_CSV_INVALID',
+          `A linha ${lineNumber} nao tem data legivel em DATE (esperado AAAA-MM-DDTHH:MM:SS.mmm-03:00).`,
+          lineNumber,
+        );
+      }
+    } else if (dateText.trim() !== '' && occurredAt === null) {
+      // Linha de saldo pode vir sem data (o fechamento vem); com data ilegivel
+      // ela ainda e gravavel, entao e aviso.
+      warnings.push({ line: lineNumber, code: 'UNREADABLE_DATE' });
+    }
     if (occurredAt && utcOffset === null) {
       utcOffset = OFFSET_SUFFIX.exec(dateText.trim())?.[1] ?? null;
     }

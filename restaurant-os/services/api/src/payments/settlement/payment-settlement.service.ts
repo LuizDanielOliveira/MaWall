@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../../auth/auth.types';
 import { PrismaService } from '../../database/prisma.service';
 import type {
@@ -40,6 +40,19 @@ import {
  * ESTE IMPORT SO RELATA. Nao escreve `feeCents`/`netCents`/`settlementDate` na
  * cobranca casada (ver o comentario das tabelas no schema).
  *
+ * IDEMPOTENCIA POR CONTEUDO, sem corrida. O mesmo arquivo (sha256) na mesma
+ * filial e importado uma vez; a segunda chamada devolve `duplicate: true`.
+ * Dois envios do MESMO arquivo em voo, com `Idempotency-Key` diferentes,
+ * passariam ambos pelo `findUnique` e o segundo estouraria P2002 no unique —
+ * um 500 dentro da transacao. Por isso a unidade de trabalho abre com
+ * `pg_try_advisory_xact_lock` sobre (tenant, filial, sha256): quem nao pega o
+ * lock recebe 409 `SETTLEMENT_IMPORT_IN_PROGRESS` na hora, e ao tentar de
+ * novo encontra o import ja gravado. O lock e NAO bloqueante de proposito:
+ * `statement_timeout` e 10 s e o kernel do recibo tem a propria transacao;
+ * esperar la dentro trocaria um 500 por outro. Um P2002 residual (nunca
+ * esperado com o lock) ainda vira `duplicate: true` fora da transacao ou 409
+ * dentro dela — nunca 500 (`translateStorageFailure`).
+ *
  * Todo `where` e `data` carrega `tenantId` LITERAL: e assim que o portao de
  * escopo (`scripts/check-tenant-query-scoping.mjs`) enxerga a consulta, e e
  * assim que o guard em runtime confere a linha.
@@ -55,8 +68,44 @@ export const SETTLEMENT_REASON_MAX = 200;
 export const SETTLEMENT_DAYS_MAX_RANGE = 92;
 /** O relatorio e impresso em horario de Brasilia. */
 export const SETTLEMENT_REPORT_UTC_OFFSET = '-03:00';
+/** 409 quando o MESMO arquivo esta sendo importado por outro envio em voo. */
+export const SETTLEMENT_IMPORT_IN_PROGRESS = 'SETTLEMENT_IMPORT_IN_PROGRESS';
 
 const SUMMARY_VERSION = 1;
+
+/**
+ * A violacao de CHECK das duas tabelas, como o adapter pg a entrega: o codigo
+ * 23514 nao tem P-code proprio, entao ela chega como erro de request (conhecido
+ * ou nao) com a mensagem original do PostgreSQL dentro. So as constraints das
+ * tabelas DESTE modulo contam; qualquer outra continua sendo o erro que e.
+ */
+const SETTLEMENT_CHECK_VIOLATION =
+  /violates check constraint\W{0,4}PaymentSettlement(?:Import|Entry)_\w+/u;
+
+function isPrismaRequestError(
+  error: unknown,
+): error is
+  | Prisma.PrismaClientKnownRequestError
+  | Prisma.PrismaClientUnknownRequestError {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError ||
+    error instanceof Prisma.PrismaClientUnknownRequestError
+  );
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  );
+}
+
+function isSettlementCheckViolation(error: unknown): boolean {
+  return (
+    isPrismaRequestError(error) &&
+    SETTLEMENT_CHECK_VIOLATION.test(error.message)
+  );
+}
 
 /** O que fica em `PaymentSettlementImport.summary`. So numeros, codigos e ids. */
 export type StoredSettlementSummary = {
@@ -268,13 +317,91 @@ export class PaymentSettlementService {
   /**
    * Abre a unidade de trabalho e importa. Dentro de um recibo HTTP
    * (`execution: 'http'`) o proxy do Prisma encaminha este `$transaction` ao
-   * tx ambiente; chamado direto (specs), abre a propria.
+   * tx ambiente; chamado direto (specs), abre a propria. O que o banco recusar
+   * na gravacao e traduzido AQUI, ja fora (ou na borda) da transacao.
    */
-  import(
+  async import(
     user: JwtPayload,
     dto: ImportMercadoPagoSettlementDto,
   ): Promise<SettlementImportReceipt> {
-    return this.prisma.$transaction((tx) => this.importWithin(tx, user, dto));
+    try {
+      return await this.prisma.$transaction((tx) =>
+        this.importWithin(tx, user, dto),
+      );
+    } catch (error) {
+      return this.translateStorageFailure(error, user, dto);
+    }
+  }
+
+  /**
+   * O que a gravacao recusou vira resposta HTTP, nunca 500.
+   *
+   * - P2002 no unique do arquivo: chamado direto, a transacao ja desfez e o
+   *   import vencedor pode ser relido — `duplicate: true`, o mesmo recibo que
+   *   a segunda chamada normal recebe. Dentro de uma transacao ambiente
+   *   (recibo `http`) a conexao esta abortada e nada pode ser relido nela:
+   *   409 `SETTLEMENT_IMPORT_IN_PROGRESS`, e a proxima tentativa encontra o
+   *   import gravado.
+   * - CHECK das tabelas de conciliacao: uma linha que o parser deixou passar
+   *   e o banco nao aceita e defeito de ARQUIVO para o operador (400), e a
+   *   mensagem fica sem celula — so o motivo.
+   */
+  private async translateStorageFailure(
+    error: unknown,
+    user: JwtPayload,
+    dto: ImportMercadoPagoSettlementDto,
+  ): Promise<SettlementImportReceipt> {
+    if (isUniqueViolation(error) && user.branchId) {
+      if (this.prisma.hasAmbientTransaction()) {
+        throw new ConflictException({
+          code: SETTLEMENT_IMPORT_IN_PROGRESS,
+          message:
+            'Este arquivo esta sendo importado agora por outro envio. Aguarde alguns segundos e recarregue a conciliacao.',
+        });
+      }
+      const existing =
+        typeof dto.csvText === 'string' && dto.csvText.length > 0
+          ? await this.prisma.paymentSettlementImport.findUnique({
+              where: {
+                tenantId_branchId_provider_fileSha256: {
+                  tenantId: user.tenantId,
+                  branchId: user.branchId,
+                  provider: SETTLEMENT_PROVIDER,
+                  fileSha256: sha256Hex(dto.csvText),
+                },
+              },
+              select: IMPORT_SELECT,
+            })
+          : null;
+      if (existing) {
+        return { ...toView(existing), duplicate: true };
+      }
+    }
+    if (isSettlementCheckViolation(error)) {
+      throw new BadRequestException({
+        code: 'SETTLEMENT_CSV_INVALID',
+        message:
+          'O relatorio tem uma linha sem data legivel ou sem descricao, e o banco a recusou. Nada foi gravado.',
+      });
+    }
+    throw error;
+  }
+
+  /**
+   * Um import por (tenant, filial, arquivo) em voo. Lock de transacao, nao
+   * bloqueante: `false` quer dizer que OUTRA transacao esta importando este
+   * mesmo arquivo agora (ver o comentario do modulo).
+   */
+  private async tryLockFile(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    fileSha256: string,
+  ): Promise<boolean> {
+    const rows = await tx.$queryRaw<Array<{ acquired: boolean }>>(
+      Prisma.sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${`payment-settlement-import:${tenantId}:${branchId}:${fileSha256}`}, 0)) AS "acquired"`,
+    );
+    return rows[0]?.acquired === true;
   }
 
   async importWithin(
@@ -309,6 +436,14 @@ export class PaymentSettlementService {
       });
     }
 
+    if (!(await this.tryLockFile(tx, user.tenantId, branchId, fileSha256))) {
+      throw new ConflictException({
+        code: SETTLEMENT_IMPORT_IN_PROGRESS,
+        message:
+          'Este arquivo esta sendo importado agora por outro envio. Aguarde alguns segundos e recarregue a conciliacao.',
+      });
+    }
+
     const existing = await tx.paymentSettlementImport.findUnique({
       where: {
         tenantId_branchId_provider_fileSha256: {
@@ -331,9 +466,12 @@ export class PaymentSettlementService {
       report = parseReleasedMoneyCsv(dto.csvText);
     } catch (error) {
       if (error instanceof SettlementCsvError) {
+        // `line` e o numero da linha fisica (cabecalho = 1) quando a recusa e
+        // de uma linha; a tela aponta onde olhar. Nunca uma celula.
         throw new BadRequestException({
           code: error.code,
           message: error.message,
+          ...(error.line !== null ? { line: error.line } : {}),
         });
       }
       throw error;
@@ -618,10 +756,17 @@ export class PaymentSettlementService {
   /**
    * COMO FECHOU CADA DIA — recomputado na leitura.
    *
-   * As linhas do razao vem das importacoes (deduplicadas por operacao, porque
-   * dois relatorios podem se sobrepor); as cobrancas sem liberacao sao
-   * conferidas AGORA contra TODAS as importacoes da filial, e so dentro dos
-   * periodos que algum relatorio cobre — fora deles a ausencia nao prova nada.
+   * As linhas do razao vem das importacoes; dois relatorios podem se sobrepor
+   * (o mesmo mes exportado duas vezes), entao a mesma operacao presente em
+   * mais de um import conta UMA vez — a do import MAIS RECENTE vence, e o
+   * import vencedor entra INTEIRO. E por isso que a chave de dedupe nao
+   * colapsa duas linhas identicas do mesmo arquivo: uma liberacao em dobro
+   * (duas linhas `payment` do mesmo id) e a diferenca que o casador acusou
+   * como AMOUNT_MISMATCH, e o dia precisa mostra-la, nao esconde-la.
+   *
+   * As cobrancas sem liberacao sao conferidas AGORA contra TODAS as
+   * importacoes da filial, e so dentro dos periodos que algum relatorio cobre
+   * — fora deles a ausencia nao prova nada.
    */
   async listDays(
     user: JwtPayload,
@@ -671,9 +816,10 @@ export class PaymentSettlementService {
         settlementDay: { gte: from, lte: to },
         matchStatus: { not: 'BALANCE_ROW' },
       },
-      orderBy: [{ createdAt: 'desc' }, { lineNumber: 'asc' }],
+      orderBy: [{ lineNumber: 'asc' }],
       select: {
         importId: true,
+        lineNumber: true,
         sourceId: true,
         description: true,
         occurredAt: true,
@@ -711,9 +857,23 @@ export class PaymentSettlementService {
       return entry;
     };
 
-    // Dedupe por operacao: a linha do relatorio mais recente vence.
-    const seen = new Set<string>();
-    for (const entry of entries) {
+    // Import mais recente primeiro (pela data do IMPORT, nao pelo relogio de
+    // cada linha), linhas na ordem do arquivo dentro de cada import.
+    const importRank = new Map(
+      imports.map((record, index) => [record.id, index]),
+    );
+    const ordered = [...entries].sort(
+      (a, b) =>
+        (importRank.get(a.importId) ?? Number.MAX_SAFE_INTEGER) -
+          (importRank.get(b.importId) ?? Number.MAX_SAFE_INTEGER) ||
+        a.lineNumber - b.lineNumber,
+    );
+
+    // Dedupe por operacao ENTRE imports: a chave vista num import mais
+    // recente e pulada nos anteriores; dentro do mesmo import, toda linha
+    // conta (a dobra e diferenca, nao repeticao).
+    const ownerImportByKey = new Map<string, string>();
+    for (const entry of ordered) {
       if (!entry.settlementDay) continue;
       const key = [
         entry.sourceId ?? '',
@@ -723,8 +883,9 @@ export class PaymentSettlementService {
         entry.netCreditCents,
         entry.netDebitCents,
       ].join('|');
-      if (seen.has(key)) continue;
-      seen.add(key);
+      const owner = ownerImportByKey.get(key);
+      if (owner !== undefined && owner !== entry.importId) continue;
+      ownerImportByKey.set(key, entry.importId);
       const day = dayOf(entry.settlementDay);
       day.rows += 1;
       switch (entry.matchStatus) {

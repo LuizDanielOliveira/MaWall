@@ -1687,6 +1687,10 @@ const ptBRSettings = {
       errors: {
         csvInvalid:
           "O arquivo não é um CSV separado por ponto e vírgula, ou está vazio.",
+        csvInvalidLine:
+          "A linha {{line}} do arquivo não pôde ser lida: ela tem um número de colunas diferente do cabeçalho, ou está sem data legível ou sem descrição. Exporte o relatório de novo, sem abrir e salvar no Excel. Nada foi gravado.",
+        importInProgress:
+          "Este mesmo arquivo está sendo importado agora por outro envio. Aguarde alguns segundos e recarregue a conciliação.",
         headerUnknown:
           "O cabeçalho não tem as colunas do relatório de liberações (DATE, SOURCE_ID, DESCRIPTION, GROSS_AMOUNT…). Exporte o relatório certo.",
         tooLarge: "O arquivo passa de 5 MB ou de 50 mil linhas. Exporte um período menor.",

@@ -519,8 +519,85 @@ describe('conciliacao D+1: import do relatorio de liberacoes do Mercado Pago', (
     }
   });
 
-  it('recusa: hash esperado diferente (409), motivo curto (400), sessao sem filial (400), cabecalho desconhecido (400)', async () => {
+  it('SOURCE_ID liberado duas vezes no mesmo arquivo: as duas linhas contam no dia (a segunda como DUPLICATE_RELEASE), e o mesmo conteudo reimportado com CRLF nao dobra de novo', async () => {
     const own = await seed(false);
+    const lines = csvText.trimEnd().split('\n');
+    const header = lines[0];
+    const opening = lines[1];
+    const closing = lines.at(-1) as string;
+    const twice =
+      '2026-09-24T10:00:00.000-03:00;777777777777;payment;0.96;0.00;1.00;-0.02;0.00;visa;2026-09-24T10:00:00.000-03:00;Mercado Pago;Checkouts;1.28;credit_card;';
+    const text = [header, opening, twice, twice, closing, ''].join('\n');
+
+    const receipt = await harness.runInTenant(own.tenantId, () =>
+      service.import(own.user, dto(text, { fileName: 'dobrado.csv' })),
+    );
+    expect(receipt.byStatus).toMatchObject({ UNMATCHED_NO_CHARGE: 2 });
+    expect(receipt.warnings).toContain('DUPLICATE_SOURCE_ID:777777777777');
+    const entries = await harness.runInTenant(own.tenantId, () =>
+      prisma.paymentSettlementEntry.findMany({
+        where: { tenantId: own.tenantId, importId: receipt.id },
+        orderBy: { lineNumber: 'asc' },
+        select: { lineNumber: true, mismatchDetail: true },
+      }),
+    );
+    expect(entries.map((entry) => entry.mismatchDetail)).toEqual([
+      null,
+      null,
+      'DUPLICATE_RELEASE',
+      null,
+    ]);
+
+    const before = await harness.runInTenant(own.tenantId, () =>
+      service.listDays(own.user, { from: '2026-09-24', to: '2026-09-24' }),
+    );
+    expect(before.days).toEqual([
+      expect.objectContaining({
+        day: '2026-09-24',
+        rows: 2,
+        unmatchedNoCharge: 2,
+        creditsCents: 192,
+      }),
+    ]);
+
+    // Outro arquivo (CRLF), mesmo conteudo: o import mais recente vence
+    // INTEIRO — continua 2 linhas no dia, nem 4 nem 1.
+    const crlf = await harness.runInTenant(own.tenantId, () =>
+      service.import(own.user, dto(text.replace(/\n/gu, '\r\n'))),
+    );
+    expect(crlf.duplicate).toBe(false);
+    const after = await harness.runInTenant(own.tenantId, () =>
+      service.listDays(own.user, { from: '2026-09-24', to: '2026-09-24' }),
+    );
+    expect(after.imports).toBe(2);
+    expect(after.days).toEqual([
+      expect.objectContaining({
+        day: '2026-09-24',
+        rows: 2,
+        creditsCents: 192,
+      }),
+    ]);
+  });
+
+  it('recusa: hash esperado diferente (409), motivo curto (400), sessao sem filial (400), cabecalho desconhecido (400), linha do razao sem data (400 com a linha)', async () => {
+    const own = await seed(false);
+    // A linha 3 da fixture (o primeiro pagamento) com DATE apagada — o que o
+    // banco recusaria pelo CHECK, cobrado antes, com o numero da linha.
+    const lines = csvText.trimEnd().split('\n');
+    const withoutDate = [
+      lines[0],
+      lines[1],
+      lines[2].replace(/^[^;]*;/u, ';'),
+      lines.at(-1),
+      '',
+    ].join('\n');
+    await expect(
+      harness.runInTenant(own.tenantId, () =>
+        service.import(own.user, dto(withoutDate)),
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'SETTLEMENT_CSV_INVALID', line: 3 },
+    });
     await expect(
       harness.runInTenant(own.tenantId, () =>
         service.import(

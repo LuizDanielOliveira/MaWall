@@ -722,6 +722,18 @@ para o operador saber que ela existia. O spec do parser prova isso com valores
 sentinela em `PAYER_NAME`/`PAYER_EMAIL`/`PAYER_DOC` e exige que nenhum deles
 sobreviva em nenhum campo do resultado.
 
+A lista é lida pela **posição** de cada coluna no cabeçalho, e por isso a
+propriedade só vale para linhas com a **mesma largura** do cabeçalho: numa
+linha com um separador a menos, o valor de uma coluna de pagador posicionada
+depois da lista deslizaria para a posição de `PURCHASE_ID`. Desde 26/09/2026
+uma linha de largura diferente é **recusada** (400 com o número da linha e as
+duas contagens, nunca a célula), e não apenas avisada — o spec prova o
+sentinela numa linha desalinhada nos dois sentidos (separador a menos com
+`PAYER_*` depois da lista; separador a mais com `PAYER_*` antes) e exige que
+ele não sobreviva nem na mensagem de erro. Pelo mesmo desenho, todo campo
+textual que persiste (`sourceId`, `description`, método, unidade,
+`purchaseId`) tem teto de 64 caracteres, como `ignoredColumns`.
+
 A trilha de auditoria (`AuditLog`, ação `payment.settlement.imported`) guarda
 sha256, contagens, motivo e nome do arquivo — nunca uma linha do relatório. As
 respostas HTTP devolvem ids de operação, datas, centavos e status.

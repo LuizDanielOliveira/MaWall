@@ -17,6 +17,15 @@ import type {
  * pagamento continua MATCHED (o bruto bate com a cobranca) e o refund vira
  * REFUND_MATCHED contra o `RefundIntent` SUCCEEDED — o liquido do dia e zero e
  * nada e "valor divergente".
+ *
+ * O segundo caso que um casador ingenuo erra: o MESMO `SOURCE_ID` liberado
+ * duas vezes no arquivo. Uma cobranca so pode casar UMA linha de pagamento
+ * (e um `RefundIntent`, uma de estorno); a segunda ocorrencia e uma liberacao
+ * em dobro — exatamente a diferenca que a conciliacao existe para acusar — e
+ * vira AMOUNT_MISMATCH / REFUND_MISMATCH com `DUPLICATE_RELEASE`, mais o aviso
+ * `DUPLICATE_SOURCE_ID:<id>` no resumo. Num arquivo do proprio provedor o
+ * saldo fecharia, entao `balanceConsistent` nao acusaria: e este o unico ponto
+ * que acusa.
  */
 export const SETTLEMENT_MATCH_STATUSES = [
   'MATCHED',
@@ -60,9 +69,15 @@ export type MatchedSettlementRow = NormalizedSettlementRow & {
   matchStatus: SettlementMatchStatus;
   paymentChargeId: string | null;
   refundIntentId: string | null;
-  /** `GROSS:<csv>/<cobranca>`, `FEE:<csv>/<cobranca>`, `STATUS:<x>`... */
+  /**
+   * `GROSS:<csv>/<cobranca>`, `FEE:<csv>/<cobranca>`, `STATUS:<x>`,
+   * `DUPLICATE_RELEASE` (segunda linha do mesmo SOURCE_ID no arquivo)...
+   */
   mismatchDetail: string | null;
 };
+
+/** Detalhe da segunda (terceira...) linha do mesmo `SOURCE_ID` e tipo. */
+export const DUPLICATE_RELEASE_DETAIL = 'DUPLICATE_RELEASE';
 
 export type ChargeWithoutRelease = {
   id: string;
@@ -188,6 +203,9 @@ export function matchSettlementRows(
 
   const warnings: string[] = [];
   const releasedSourceIds = new Set<string>();
+  // SOURCE_IDs ja casados como pagamento e como estorno NESTE arquivo: a
+  // segunda linha do mesmo id e liberacao em dobro, nao um segundo casamento.
+  const seen = { payments: new Set<string>(), refunds: new Set<string>() };
   const rows: MatchedSettlementRow[] = report.rows.map((row) =>
     matchRow(
       row,
@@ -195,6 +213,7 @@ export function matchSettlementRows(
       refundByChargeId,
       warnings,
       releasedSourceIds,
+      seen,
     ),
   );
 
@@ -210,12 +229,32 @@ export function matchSettlementRows(
   };
 }
 
+/**
+ * Registra o `SOURCE_ID` no conjunto do tipo e diz se ele JA estava la. A
+ * primeira ocorrencia casa normalmente; da segunda em diante e liberacao em
+ * dobro, com aviso no resumo (um por linha repetida).
+ */
+function duplicateOf(
+  sourceId: string | null,
+  bucket: Set<string>,
+  warnings: string[],
+): boolean {
+  if (!sourceId) return false;
+  if (bucket.has(sourceId)) {
+    warnings.push(`DUPLICATE_SOURCE_ID:${sourceId}`);
+    return true;
+  }
+  bucket.add(sourceId);
+  return false;
+}
+
 function matchRow(
   row: NormalizedSettlementRow,
   chargeBySourceId: Map<string, SettlementChargeSnapshot>,
   refundByChargeId: Map<string, SettlementRefundSnapshot>,
   warnings: string[],
   releasedSourceIds: Set<string>,
+  seen: { payments: Set<string>; refunds: Set<string> },
 ): MatchedSettlementRow {
   const base = {
     ...row,
@@ -241,6 +280,23 @@ function matchRow(
 
   if (row.kind === 'PAYMENT') {
     if (row.sourceId) releasedSourceIds.add(row.sourceId);
+    if (duplicateOf(row.sourceId, seen.payments, warnings)) {
+      // A cobranca ja casou a primeira linha. Esta e dinheiro liberado DE NOVO
+      // pelo mesmo id: diferenca de valor do dia, apontando para a cobranca
+      // quando ela existe.
+      return charge
+        ? {
+            ...base,
+            matchStatus: 'AMOUNT_MISMATCH',
+            paymentChargeId: charge.id,
+            mismatchDetail: DUPLICATE_RELEASE_DETAIL,
+          }
+        : {
+            ...base,
+            matchStatus: 'UNMATCHED_NO_CHARGE',
+            mismatchDetail: DUPLICATE_RELEASE_DETAIL,
+          };
+    }
     if (!charge) {
       return { ...base, matchStatus: 'UNMATCHED_NO_CHARGE' };
     }
@@ -281,14 +337,26 @@ function matchRow(
   }
 
   // REFUND
+  const duplicateRefund = duplicateOf(row.sourceId, seen.refunds, warnings);
   if (!charge) {
     return {
       ...base,
       matchStatus: 'UNMATCHED_NO_CHARGE',
-      mismatchDetail: 'REFUND',
+      mismatchDetail: duplicateRefund ? DUPLICATE_RELEASE_DETAIL : 'REFUND',
     };
   }
   const intent = refundByChargeId.get(charge.id);
+  if (duplicateRefund) {
+    // Um `RefundIntent` por cobranca (unique no schema): a primeira linha de
+    // estorno ja o casou; a segunda e devolucao em dobro.
+    return {
+      ...base,
+      matchStatus: 'REFUND_MISMATCH',
+      paymentChargeId: charge.id,
+      refundIntentId: intent?.id ?? null,
+      mismatchDetail: DUPLICATE_RELEASE_DETAIL,
+    };
+  }
   if (!intent) {
     return {
       ...base,

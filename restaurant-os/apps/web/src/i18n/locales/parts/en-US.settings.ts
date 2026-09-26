@@ -1626,6 +1626,10 @@ const enUSSettings = {
       errors: {
         csvInvalid:
           "The file is not a semicolon-separated CSV, or it is empty.",
+        csvInvalidLine:
+          "Line {{line}} of the file could not be read: it has a different number of columns than the header, or it is missing a readable date or a description. Export the report again, without opening and saving it in Excel. Nothing was recorded.",
+        importInProgress:
+          "This same file is being imported right now by another upload. Wait a few seconds and reload the reconciliation.",
         headerUnknown:
           "The header does not have the released-money report columns (DATE, SOURCE_ID, DESCRIPTION, GROSS_AMOUNT…). Export the right report.",
         tooLarge: "The file exceeds 5 MB or 50,000 lines. Export a shorter period.",

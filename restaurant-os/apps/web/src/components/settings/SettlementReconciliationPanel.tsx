@@ -17,6 +17,7 @@ import {
 import {
   operatorErrorMessage,
   serverErrorCode,
+  serverErrorInteger,
 } from "../../lib/operator-error";
 /*
  * `formatCurrency`/`formatDate`/`formatDateTime` e nunca a formatacao local
@@ -171,7 +172,15 @@ export function SettlementReconciliationPanel({ token, canManage }: Props) {
   function mensagemDe(erro: unknown): string {
     const code = serverErrorCode(erro);
     if (code === "SETTLEMENT_CSV_INVALID") {
-      return t("settings.settlement.errors.csvInvalid");
+      // O servidor manda so o NUMERO da linha recusada (nunca a celula); com
+      // ele a mensagem aponta onde olhar, sem ele e o arquivo inteiro.
+      const line = serverErrorInteger(erro, "line");
+      return line !== null
+        ? t("settings.settlement.errors.csvInvalidLine", { line })
+        : t("settings.settlement.errors.csvInvalid");
+    }
+    if (code === "SETTLEMENT_IMPORT_IN_PROGRESS") {
+      return t("settings.settlement.errors.importInProgress");
     }
     if (code === "SETTLEMENT_CSV_HEADER_UNKNOWN") {
       return t("settings.settlement.errors.headerUnknown");
