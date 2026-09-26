@@ -301,6 +301,14 @@ const ptBRPlatform = {
         },
         closed:
           "Conexão pausada ou encerrada: retome a configuração antes de emitir.",
+        // 26/09: o iFood pode negar o módulo Merchant (consulta de lojas)
+        // mesmo com a loja autorizada. O grant então exige a confirmação do
+        // dono, e a primeira leitura de eventos confirma a autorização.
+        probeRefused:
+          "Consulta de lojas recusada pelo iFood (módulo Merchant).",
+        confirmedAt:
+          "Autorização da loja confirmada pela leitura do iFood em {{date}}.",
+        waiver: "Emitido com a confirmação do dono em {{date}}: {{reason}}",
         issue: "Autorizar pedidos reais",
         renew: "Renovar",
         revoke: "Revogar",
@@ -321,6 +329,15 @@ const ptBRPlatform = {
           reasonPlaceholder: "Ex.: piloto de pedidos reais na loja X.",
           checkNote:
             "Antes de emitir, o servidor verifica o acesso no iFood de novo. Se a listagem de lojas falhar, nada é emitido.",
+          waiverNote:
+            "O iFood não deixa consultar esta loja. O grant libera a conexão e a primeira leitura de eventos confirma a autorização.",
+          waiverCheck:
+            "Confirmo que a loja autorizou o MaWall no Portal do Parceiro (Order e Events)",
+          waiverReason: "Motivo da confirmação",
+          waiverReasonHint:
+            "Pelo menos {{min}} caracteres. Fica auditado no grant.",
+          waiverKept:
+            "A confirmação do dono registrada no grant vivo continua valendo: renovar não pede outra.",
           submit: "Emitir grant",
           sending: "Emitindo…",
           cancel: "Cancelar",

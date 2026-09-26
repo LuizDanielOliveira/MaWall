@@ -13,8 +13,10 @@ import {
   grantDaysLeft,
   grantDefaultExpiryDate,
   grantExpiryIso,
+  grantNeedsWaiver,
   grantRowState,
   GRANT_MAX_DAYS,
+  GRANT_WAIVER_REASON_MIN,
 } from "./ifood-production-grant-ui.js";
 
 /*
@@ -142,6 +144,54 @@ const overview = () => ({
       clientId: null,
       identityError: "IFOOD_PRODUCTION_KEY_MISSING",
       grant: null,
+    },
+    // 26/09: o iFood nao liberou a consulta de lojas (modulo Merchant).
+    {
+      branchId: "branch-4",
+      branchName: "Sem Merchant",
+      publicId: "pub-4",
+      displayName: "Loja sem modulo",
+      status: "DRAFT",
+      executionRevision: 2,
+      adapterVersion: 2,
+      merchantId: "merchant-4",
+      clientId: "client-aprovado",
+      identityError: null,
+      merchantProbe: "MODULE_REFUSED",
+      merchantAuthorizationConfirmedAt: null,
+      grant: null,
+    },
+    {
+      branchId: "branch-5",
+      branchName: "Confirmada",
+      publicId: "pub-5",
+      displayName: "Loja confirmada",
+      status: "ACTIVE",
+      executionRevision: 3,
+      adapterVersion: 2,
+      merchantId: "merchant-5",
+      clientId: "client-aprovado",
+      identityError: null,
+      merchantProbe: "MODULE_REFUSED",
+      merchantAuthorizationConfirmedAt: "2026-09-25T13:00:00.000Z",
+      grant: {
+        id: "grant-5",
+        grantedAt: "2026-09-25T12:00:00.000Z",
+        expiresAt: "2026-10-20T12:00:00.000Z",
+        valid: true,
+        expired: false,
+        clientId: "client-aprovado",
+        merchantId: "merchant-5",
+        executionRevision: 3,
+        adapterVersion: 2,
+        applicationApprovalEvidence: "E-mail do iFood de 25/09/2026.",
+        merchantAuthorizationEvidence: "Loja autorizou no Portal.",
+        reason: "Piloto de pedidos reais.",
+        merchantProbeWaiver: {
+          reason: "Dono confirmou a autorizacao por telefone.",
+          grantedAt: "2026-09-25T12:00:00.000Z",
+        },
+      },
     },
   ],
 });
@@ -285,6 +335,8 @@ test("issuing sends the tested revision, the effective identity and the evidence
       "E-mail do iFood de 25/09/2026: aprovado.",
     );
     assert.equal(body.reason, "Piloto de pedidos reais na loja piloto.");
+    // Com a consulta de lojas em dia, nenhum waiver vai no corpo.
+    assert.equal("merchantProbeWaiver" in body, false);
     await waitFor(() =>
       subject.view.element.textContent.includes(prefix + "notice.granted"),
     );
@@ -334,5 +386,115 @@ test("revoking needs a reason and sends it with the grant id", async () => {
     ]);
   } finally {
     await subject.cleanup();
+  }
+});
+
+test("the Merchant module refusal is shown per store, with the confirmation and the waiver of the live grant", async () => {
+  // A mesma regra do servidor: sair do DRAFT sempre pede a confirmacao; na
+  // conexao viva, so a renovacao sob grant ja dispensado passa sem outra.
+  const waived = { valid: true, merchantProbeWaiver: { reason: "ok" } };
+  const needs = (extra) =>
+    grantNeedsWaiver({ merchantProbe: "MODULE_REFUSED", ...extra });
+  assert.equal(needs({ status: "DRAFT", grant: null }), true);
+  assert.equal(needs({ status: "DRAFT", grant: waived }), true);
+  assert.equal(needs({ status: "ACTIVE", grant: null }), true);
+  assert.equal(needs({ status: "ACTIVE", grant: { valid: true } }), true);
+  assert.equal(
+    needs({ status: "ACTIVE", grant: { ...waived, valid: false } }),
+    true,
+  );
+  assert.equal(needs({ status: "ACTIVE", grant: waived }), false);
+  assert.equal(grantNeedsWaiver({ merchantProbe: "OWNED" }), false);
+  assert.equal(grantNeedsWaiver({}), false);
+  const subject = await panel();
+  try {
+    const refused = subject.row("Loja sem modulo");
+    assert.ok(refused.textContent.includes(prefix + "probeRefused"));
+    assert.equal(refused.textContent.includes(prefix + "confirmedAt"), false);
+    // Sem grant e sem identidade quebrada: emitir continua possivel.
+    assert.equal(subject.button(refused, "issue").disabled, false);
+
+    const confirmed = subject.row("Loja confirmada");
+    assert.ok(confirmed.textContent.includes(prefix + "confirmedAt"));
+    assert.ok(confirmed.textContent.includes(prefix + "waiver"));
+    assert.equal(
+      subject.row("Loja piloto").textContent.includes(prefix + "probeRefused"),
+      false,
+    );
+  } finally {
+    await subject.cleanup();
+  }
+});
+
+test("with the Merchant module refused, issuing needs the owner's confirmation and a reason of 20+ characters", async () => {
+  const subject = await panel();
+  try {
+    await click(subject.button(subject.row("Loja sem modulo"), "issue"));
+    const form = subject.row("Loja sem modulo").querySelector("form");
+    assert.ok(form.textContent.includes(prefix + "form.waiverNote"));
+    const submit = [...form.querySelectorAll("button")].find(
+      (node) => node.type === "submit",
+    );
+    const check = form.querySelector('input[type="checkbox"]');
+    const [approval, merchant, reason, waiver] =
+      form.querySelectorAll("textarea");
+    await input(approval, "E-mail do iFood de 25/09/2026: aprovado.");
+    await input(merchant, "Loja autorizou o app no Portal em 25/09.");
+    await input(reason, "Piloto de pedidos reais na loja sem modulo.");
+    assert.equal(submit.disabled, true, "sem a confirmacao nada sai");
+    await click(check);
+    assert.equal(check.checked, true);
+    assert.equal(submit.disabled, true, "sem motivo nada sai");
+    await input(waiver, "x".repeat(GRANT_WAIVER_REASON_MIN - 1));
+    assert.equal(submit.disabled, true, "motivo curto nao sai");
+    await input(waiver, "Dono confirmou a autorizacao por telefone.");
+    assert.equal(submit.disabled, false);
+    await click(submit);
+    await waitFor(() =>
+      subject.calls.some(
+        ({ method }) => method === "platformIssueIfoodProductionGrant",
+      ),
+    );
+    const call = subject.calls.find(
+      ({ method }) => method === "platformIssueIfoodProductionGrant",
+    );
+    const [, , branchId, publicId, body] = call.args;
+    assert.deepEqual([branchId, publicId], ["branch-4", "pub-4"]);
+    assert.equal(body.expectedExecutionRevision, 2);
+    assert.deepEqual(body.merchantProbeWaiver, {
+      reason: "Dono confirmou a autorizacao por telefone.",
+    });
+  } finally {
+    await subject.cleanup();
+  }
+
+  // Renovar sob o grant ja dispensado nao pede outra confirmacao e nao manda
+  // waiver: a dispensa gravada continua valendo (regra do servidor).
+  const renewing = await panel();
+  try {
+    await click(renewing.button(renewing.row("Loja confirmada"), "renew"));
+    const form = renewing.row("Loja confirmada").querySelector("form");
+    assert.equal(form.querySelector('input[type="checkbox"]'), null);
+    assert.equal(form.querySelectorAll("textarea").length, 3);
+    assert.ok(form.textContent.includes(prefix + "form.waiverKept"));
+    assert.equal(form.textContent.includes(prefix + "form.checkNote"), false);
+    const submit = [...form.querySelectorAll("button")].find(
+      (node) => node.type === "submit",
+    );
+    assert.equal(submit.disabled, false);
+    await click(submit);
+    await waitFor(() =>
+      renewing.calls.some(
+        ({ method }) => method === "platformIssueIfoodProductionGrant",
+      ),
+    );
+    const [, , branchId, publicId, body] = renewing.calls.find(
+      ({ method }) => method === "platformIssueIfoodProductionGrant",
+    ).args;
+    assert.deepEqual([branchId, publicId], ["branch-5", "pub-5"]);
+    assert.equal(body.expectedExecutionRevision, 3);
+    assert.equal("merchantProbeWaiver" in body, false);
+  } finally {
+    await renewing.cleanup();
   }
 });

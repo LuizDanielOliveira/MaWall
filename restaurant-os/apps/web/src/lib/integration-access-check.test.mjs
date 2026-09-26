@@ -19,6 +19,9 @@ test("502 com code do adapter e a recusa do parceiro: o codigo chega ao painel",
   for (const code of [
     "IFOOD_MERCHANT_NOT_OWNED",
     "IFOOD_MERCHANT_PROBE_FAILED",
+    "IFOOD_MERCHANT_NOT_AUTHORIZED",
+    // 26/09: o token saiu, mas o iFood nao liberou o modulo Merchant.
+    "IFOOD_MERCHANT_MODULE_REFUSED",
   ]) {
     assert.equal(
       accessCheckRefusalCode(
@@ -97,4 +100,36 @@ test("o codigo da recusa alimenta o passo a passo igual ao ok:false do adapter",
     now: Date.now(),
   });
   assert.equal(stored.steps[1].hint, "journey.authorization.notOwned");
+});
+
+test("modulo Merchant recusado: o passo a passo espera, nao trava, nesta sessao e depois", () => {
+  const code = accessCheckRefusalCode(
+    http(502, {
+      code: "IFOOD_MERCHANT_MODULE_REFUSED",
+      message: "Sondagem recusada com HTTP 403.",
+      retryable: false,
+    }),
+  );
+  assert.equal(code, "IFOOD_MERCHANT_MODULE_REFUSED");
+  const connection = {
+    publicId: "c1",
+    status: "DRAFT",
+    executionRevision: 3,
+    config: { merchantId: "merchant-1" },
+    lastHealthAt: null,
+    lastErrorCode: null,
+  };
+  const now = ifoodPilotJourney({
+    connection,
+    check: { ok: false, revision: 3, code },
+    now: Date.now(),
+  });
+  assert.equal(now.steps[1].state, "waiting");
+  assert.equal(now.steps[1].hint, "journey.authorization.moduleRefused");
+  const stored = ifoodPilotJourney({
+    connection: { ...connection, lastErrorCode: code },
+    now: Date.now(),
+  });
+  assert.equal(stored.steps[1].state, "waiting");
+  assert.equal(stored.steps[1].hint, "journey.authorization.moduleRefused");
 });

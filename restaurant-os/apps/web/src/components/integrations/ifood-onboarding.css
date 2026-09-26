@@ -300,6 +300,10 @@
   line-height: 1.5;
   margin-block-start: 4px;
 }
+a.ifood-journey-owner {
+  font-weight: 600;
+  color: var(--ros-info);
+}
 .ifood-journey-owner {
   margin-block-start: 6px;
   color: var(--ros-text-soft);
@@ -1096,6 +1100,9 @@
   color: var(--ros-text-soft);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
+}
+.integration-authority-default > button {
+  margin-block-start: 10px;
 }
 .ifood-prepare-confirm {
   display: grid;

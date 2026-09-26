@@ -5,8 +5,10 @@ import { serverErrorCode } from "./operator-error.ts";
  * "Verificar acesso" que FALHOU: o codigo da recusa do parceiro, ou null.
  *
  * A rota `POST /integrations/connections/:publicId/test` responde a recusa
- * do adapter (IFOOD_MERCHANT_NOT_OWNED, IFOOD_MERCHANT_PROBE_FAILED, ...)
- * como **502 com `{code, message, retryable}`** — a mesma forma da
+ * do adapter (IFOOD_MERCHANT_NOT_OWNED, IFOOD_MERCHANT_PROBE_FAILED,
+ * IFOOD_MERCHANT_NOT_AUTHORIZED e, desde 26/09, IFOOD_MERCHANT_MODULE_REFUSED:
+ * o token saiu, mas o iFood nao liberou a consulta de lojas) como **502 com
+ * `{code, message, retryable}`** — a mesma forma da
  * importacao e da publicacao de catalogo. Antes da tarefa 356 (26/09) ela caia
  * no 500 generico, o painel dizia "servico indisponivel" e o codigo so
  * aparecia depois, em `lastErrorCode`, quando a lista era relida.

@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, Clock3 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "../../auth/use-auth";
 import { api, type IntegrationConnection } from "../../lib/api";
 import { ifoodPilotJourney } from "../../lib/ifood-pilot-journey";
+import { isPlatformConsoleAllowed } from "../../lib/section-access";
 import { formatDateTime } from "../../ui/formatters";
 
 const PREFIX = "integrations.center.onboarding";
@@ -19,6 +21,14 @@ const PREFIX = "integrations.center.onboarding";
  * de preparo), pelas MESMAS chaves de cache dela: quem abre o preparo nao
  * paga uma segunda leitura. Sem esse acesso, os dois passos dizem onde isso
  * se faz, sem inventar estado.
+ *
+ * Quem abre o console da plataforma (super-admin, pelo MESMO portao do menu
+ * do usuario, `isPlatformConsoleAllowed`) ve no passo "Liberacao do MaWall" o
+ * atalho para a aba de grants desta conta, que so existe com o piloto ligado.
+ * O caminho e o de `platformTenantTabPath` (platform-tenant-route.js), escrito
+ * aqui porque importar aquele modulo traria o parser e a lista de abas para a
+ * rota de Integracoes, que esta no teto de bytes; o teste de componente confere
+ * os dois.
  */
 export function IfoodPilotJourney({
   token,
@@ -34,6 +44,11 @@ export function IfoodPilotJourney({
   ordersPilot: boolean;
 }) {
   const { t } = useTranslation();
+  const { user } = useAuth();
+  const consoleHref =
+    ordersPilot && user && isPlatformConsoleAllowed(user)
+      ? `/platform/tenants/${encodeURIComponent(user.tenantId)}/ifood-orders`
+      : null;
   const live =
     connection.status === "ACTIVE" || connection.status === "DEGRADED";
   const authority = useQuery({
@@ -102,11 +117,18 @@ export function IfoodPilotJourney({
                   time: step.values.at ? formatDateTime(step.values.at) : "",
                 })}
               </small>
-              {step.state !== "done" && (
-                <em className="ifood-journey-owner">
-                  {t(`${PREFIX}.journey.owner.${step.owner}`)}
-                </em>
-              )}
+              {/* Para o super-admin, a linha "com o MaWall" da liberacao
+                  vira a propria acao: o atalho para o grant no console. */}
+              {step.state !== "done" &&
+                (step.key === "release" && consoleHref ? (
+                  <a className="ifood-journey-owner" href={consoleHref}>
+                    {t(`${PREFIX}.journey.release.console`)}
+                  </a>
+                ) : (
+                  <em className="ifood-journey-owner">
+                    {t(`${PREFIX}.journey.owner.${step.owner}`)}
+                  </em>
+                ))}
             </div>
           </li>
         ))}

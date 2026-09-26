@@ -59,6 +59,7 @@ import {
   buildIntegrationConnectionPayload,
   commissionBpsToPercentText,
   IFOOD_FEE_PRESETS,
+  IFOOD_PILOT_AUTHORITY_REASON,
   integrationRequiresSealedSecret,
   isCommissionBpsValid,
   isIntegrationConfigReady,
@@ -2508,11 +2509,14 @@ function IntegrationAuthorityPanel({
   connection,
   onNotice,
   onError,
+  pilotDefault = false,
 }: {
   token: string;
   connection: IntegrationConnection;
   onNotice: (message: string) => void;
   onError: (value: unknown) => void;
+  /** Oferece "Usar o padrao do piloto" enquanto a politica e a padrao. */
+  pilotDefault?: boolean;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -2568,6 +2572,9 @@ function IntegrationAuthorityPanel({
       }),
     onSuccess: (saved) => {
       queryClient.setQueryData<IntegrationAuthorityPolicy>(queryKey, saved);
+      // O passo a passo e o preparo leem a mesma chave: reler garante que os
+      // efeitos calculados no servidor sao os que aparecem.
+      void queryClient.invalidateQueries({ queryKey });
       setDraft(authorityDraftFrom(saved));
       setBaseline({ updatedAt: saved.updatedAt });
       setTouched(false);
@@ -2668,6 +2675,37 @@ function IntegrationAuthorityPanel({
                 {t("integrations.center.authority.default.badge")}
               </strong>
               <p>{t("integrations.center.authority.default.body")}</p>
+              {/* O padrao do piloto (26/09/2026), pelo MESMO PUT da matriz:
+                  a venda e nossa, o pedido abre aqui e abre comanda; o resto
+                  (estoque, conta, nota) fica como o padrao do sistema, que e
+                  o que esta gravado (`isDefault`) — e o `expectedUpdatedAt:
+                  null` do salvar afirma isso ao servidor. Confirma no dialogo
+                  nativo, o mesmo do "Desconectar" desta tela: a rota de
+                  Integracoes esta no teto de bytes, e o que o padrao liga
+                  esta escrito logo acima (`prepare.authority.hint`). */}
+              {pilotDefault && (
+                <button
+                  type="button"
+                  className="cust-primary"
+                  disabled={save.isPending}
+                  onClick={() =>
+                    window.confirm(
+                      `${t("integrations.center.prepare.authority.pilot")}?`,
+                    ) &&
+                    save.mutate({
+                      draft: {
+                        ...authorityDraftFrom(policy.data),
+                        authorityMode: "RESTAURANT_OS_SOR",
+                        ownsOrderLifecycle: true,
+                        ownsKitchenTickets: true,
+                      },
+                      reason: IFOOD_PILOT_AUTHORITY_REASON,
+                    })
+                  }
+                >
+                  {t("integrations.center.prepare.authority.pilot")}
+                </button>
+              )}
             </div>
           ) : (
             <p className="integration-authority-meta">

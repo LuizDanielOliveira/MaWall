@@ -13,12 +13,14 @@ import {
   parseExplicitInstant,
 } from "@restaurant-os/money-core";
 import {
+  grantNeedsWaiver,
   grantRowState,
   grantDefaultExpiryDate,
   grantExpiryIso,
   GRANT_EVIDENCE_MAX,
   GRANT_EVIDENCE_MIN,
   GRANT_MAX_DAYS,
+  GRANT_WAIVER_REASON_MIN,
 } from "../../lib/ifood-production-grant-ui";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import "./platform-tenant-panels.css";
@@ -30,6 +32,9 @@ type Draft = {
   applicationApprovalEvidence: string;
   merchantAuthorizationEvidence: string;
   reason: string;
+  /** So com o modulo Merchant recusado: a confirmacao do dono e o motivo. */
+  waiverConfirmed: boolean;
+  waiverReason: string;
 };
 
 /**
@@ -42,6 +47,13 @@ type Draft = {
  * dias: vencido, a loja para de receber pedidos sem aviso nenhum. Este painel
  * mostra a validade de cada loja e emite pelas MESMAS rotas; quem decide
  * continua sendo o servidor (ele repete o diagnostico no iFood antes).
+ *
+ * 26/09: o iFood pode negar a consulta de lojas (modulo Merchant) mesmo com a
+ * loja autorizada. Nesse estado (`merchantProbe: MODULE_REFUSED`) o grant
+ * exige a confirmacao do dono com motivo (`merchantProbeWaiver`), libera a
+ * conexao, e a primeira leitura de eventos confirma a autorizacao
+ * (`merchantAuthorizationConfirmedAt`). Renovar sob um grant que ja tem a
+ * confirmacao nao pede outra nem manda waiver: e a regra do servidor.
  */
 export function PlatformTenantIfoodOrdersPanel({
   token,
@@ -95,6 +107,15 @@ export function PlatformTenantIfoodOrdersPanel({
           merchantAuthorizationEvidence:
             input.draft.merchantAuthorizationEvidence.trim(),
           reason: input.draft.reason.trim(),
+          // Fora do estado certo o servidor recusa o waiver (400): so vai
+          // quando a consulta de lojas foi recusada.
+          ...(grantNeedsWaiver(input.connection)
+            ? {
+                merchantProbeWaiver: {
+                  reason: input.draft.waiverReason.trim(),
+                },
+              }
+            : {}),
         },
       ),
     onSuccess: (result) => {
@@ -145,6 +166,9 @@ export function PlatformTenantIfoodOrdersPanel({
       merchantAuthorizationEvidence:
         connection.grant?.merchantAuthorizationEvidence ?? "",
       reason: connection.grant?.reason ?? "",
+      // A confirmacao nunca vem marcada: e uma afirmacao do dono, a cada vez.
+      waiverConfirmed: false,
+      waiverReason: connection.grant?.merchantProbeWaiver?.reason ?? "",
     });
   }
 
@@ -230,6 +254,15 @@ export function PlatformTenantIfoodOrdersPanel({
               !connection.identityError &&
               Boolean(connection.clientId && connection.merchantId);
             const formOpen = issuing === connection.publicId && draft;
+            const probeRefused = connection.merchantProbe === "MODULE_REFUSED";
+            const needsWaiver = grantNeedsWaiver(connection);
+            const waiverReady =
+              !needsWaiver ||
+              Boolean(
+                draft?.waiverConfirmed &&
+                draft.waiverReason.trim().length >= GRANT_WAIVER_REASON_MIN &&
+                draft.waiverReason.length <= GRANT_EVIDENCE_MAX,
+              );
             return (
               <li
                 key={connection.publicId}
@@ -286,6 +319,28 @@ export function PlatformTenantIfoodOrdersPanel({
                 {closed && (
                   <p className="pt-form-note">
                     {t("platformPage.tenant.ifoodOrders.closed")}
+                  </p>
+                )}
+                {probeRefused && (
+                  <p className="pt-form-note pt-ifood-probe">
+                    {t("platformPage.tenant.ifoodOrders.probeRefused")}
+                  </p>
+                )}
+                {connection.merchantAuthorizationConfirmedAt && (
+                  <p className="pt-form-note pt-ifood-confirmed">
+                    {t("platformPage.tenant.ifoodOrders.confirmedAt", {
+                      date: formatDate(
+                        connection.merchantAuthorizationConfirmedAt,
+                      ),
+                    })}
+                  </p>
+                )}
+                {grant?.merchantProbeWaiver && (
+                  <p className="pt-form-note pt-ifood-waiver">
+                    {t("platformPage.tenant.ifoodOrders.waiver", {
+                      date: formatDate(grant.merchantProbeWaiver.grantedAt),
+                      reason: grant.merchantProbeWaiver.reason,
+                    })}
                   </p>
                 )}
 
@@ -366,9 +421,58 @@ export function PlatformTenantIfoodOrdersPanel({
                         />
                       </label>
                     ))}
-                    <p className="pt-form-note">
-                      {t("platformPage.tenant.ifoodOrders.form.checkNote")}
-                    </p>
+                    {needsWaiver ? (
+                      <>
+                        <p className="pt-form-note">
+                          {t("platformPage.tenant.ifoodOrders.form.waiverNote")}
+                        </p>
+                        <label className="is-wide pt-ifood-waiver-check">
+                          <input
+                            type="checkbox"
+                            checked={draft.waiverConfirmed}
+                            onChange={(event) =>
+                              setDraft({
+                                ...draft,
+                                waiverConfirmed: event.target.checked,
+                              })
+                            }
+                          />
+                          {t(
+                            "platformPage.tenant.ifoodOrders.form.waiverCheck",
+                          )}
+                        </label>
+                        <label className="is-wide">
+                          {t(
+                            "platformPage.tenant.ifoodOrders.form.waiverReason",
+                          )}
+                          <textarea
+                            value={draft.waiverReason}
+                            maxLength={GRANT_EVIDENCE_MAX}
+                            required
+                            onChange={(event) =>
+                              setDraft({
+                                ...draft,
+                                waiverReason: event.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <p className="pt-form-note">
+                          {t(
+                            "platformPage.tenant.ifoodOrders.form.waiverReasonHint",
+                            { min: GRANT_WAIVER_REASON_MIN },
+                          )}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="pt-form-note">
+                        {t(
+                          probeRefused
+                            ? "platformPage.tenant.ifoodOrders.form.waiverKept"
+                            : "platformPage.tenant.ifoodOrders.form.checkNote",
+                        )}
+                      </p>
+                    )}
                     <div className="pt-admin-actions">
                       <button
                         type="submit"
@@ -377,7 +481,8 @@ export function PlatformTenantIfoodOrdersPanel({
                           !draft.date ||
                           !textReady(draft.applicationApprovalEvidence) ||
                           !textReady(draft.merchantAuthorizationEvidence) ||
-                          !textReady(draft.reason)
+                          !textReady(draft.reason) ||
+                          !waiverReady
                         }
                       >
                         {issue.isPending
