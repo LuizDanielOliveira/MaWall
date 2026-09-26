@@ -1,4 +1,9 @@
 import type { PaymentMethod, PublicOrderPaymentIntent } from '@prisma/client';
+import {
+  needsCourierDeclaration,
+  readCourierDeclaration,
+  type CourierStopDeclaration,
+} from './courier-run';
 
 /**
  * QUANTO O MOTOBOY RECEBE NESTA PORTA — uma definicao, dois leitores.
@@ -12,6 +17,11 @@ import type { PaymentMethod, PublicOrderPaymentIntent } from '@prisma/client';
  * verdades sobre dinheiro que divergiriam na primeira mudanca.
  *
  * Mover foi a operacao inteira: nenhuma linha de logica mudou de forma.
+ *
+ * Em 26/09/2026 a conta ganhou duas perguntas a mais, lidas pelo portal e
+ * pelo recolhimento: o que o motoboy DECLAROU na porta (`declared`) e se a
+ * parada ainda precisa dessa declaracao (`needsDeclaration`). As duas nascem
+ * em `courier-run.ts` e sao so calculadas aqui, sobre a mesma linha.
  */
 
 /**
@@ -38,6 +48,17 @@ export type CourierStopPayment = {
   changeForCents: number | null;
   /** Quanto receber na porta: o que falta da conta, ou o total. Pago = null. */
   totalCents: number | null;
+  /**
+   * O QUE O MOTOBOY DECLAROU no "Entreguei" (26/09/2026), ou `null`. E
+   * declaracao, nao recebimento: quem fecha a gaveta e o recolhimento.
+   */
+  declared: CourierStopDeclaration | null;
+  /**
+   * A tela deve pedir a declaracao junto do "Entreguei"? Verdadeiro so onde o
+   * recolhimento nao consegue calcular a especie sem perguntar a alguem
+   * (ver `needsCourierDeclaration`). NUNCA bloqueia o toque: e um convite.
+   */
+  needsDeclaration: boolean;
 };
 
 /**
@@ -49,6 +70,10 @@ export type CourierStopPayment = {
  * a forma gravada na entrega. `totalCents` e o que FALTA da conta quando ela
  * existe — o mesmo numero que a baixa cobra sob trava — e o total do pedido
  * quando nao ha conta. Nada aqui e recalculado: e o que a Central mostra.
+ *
+ * As colunas `courierDeclared*` sao OPCIONAIS na linha porque o despacho
+ * (`delivery.service`) chama esta funcao com uma linha que nao as traz —
+ * ali a pergunta e so "quanto e como", e ausencia vale como "nao declarado".
  */
 export function stopPayment(
   row:
@@ -56,6 +81,9 @@ export function stopPayment(
         totalCents: number;
         paymentStatus: string;
         paymentMethod: PaymentMethod | null;
+        courierDeclaredPaymentMethod?: PaymentMethod | null;
+        courierDeclaredTenderedCents?: number | null;
+        courierDeclaredAt?: Date | null;
       }
     | undefined,
   ticket:
@@ -67,8 +95,20 @@ export function stopPayment(
     | undefined,
   bill: { totalCents: number; paidCents: number } | undefined,
 ): CourierStopPayment {
-  if (!row)
-    return { method: 'UNKNOWN', changeForCents: null, totalCents: null };
+  // Sem linha nao ha o que declarar nem o que perguntar.
+  if (!row) {
+    return {
+      method: 'UNKNOWN',
+      changeForCents: null,
+      totalCents: null,
+      declared: null,
+      needsDeclaration: false,
+    };
+  }
+  // A declaracao vem da linha mesmo nos ramos "pago" e "cortesia": o servico
+  // recusa declarar nessas portas, mas se uma linha a tiver (empate antigo,
+  // conta paga depois do toque) o portal mostra o que foi dito, e nao esconde.
+  const declared = readCourierDeclaration(row);
   const remaining = bill
     ? Math.max(0, bill.totalCents - bill.paidCents)
     : row.totalCents;
@@ -77,10 +117,23 @@ export function stopPayment(
     ticket?.paymentIntent === 'PIX_ONLINE' ||
     ticket?.paymentIntent === 'CARD_ONLINE' ||
     (bill !== undefined && remaining === 0);
-  if (paid)
-    return { method: 'PREPAID', changeForCents: null, totalCents: null };
+  if (paid) {
+    return {
+      method: 'PREPAID',
+      changeForCents: null,
+      totalCents: null,
+      declared,
+      needsDeclaration: false,
+    };
+  }
   if (row.paymentMethod === 'COURTESY') {
-    return { method: 'COURTESY', changeForCents: null, totalCents: null };
+    return {
+      method: 'COURTESY',
+      changeForCents: null,
+      totalCents: null,
+      declared,
+      needsDeclaration: false,
+    };
   }
   const method: CourierStopPaymentMethod =
     ticket?.paymentIntent === 'CASH_ON_DELIVERY' ||
@@ -98,6 +151,8 @@ export function stopPayment(
             : row.paymentMethod === 'VOUCHER'
               ? 'VOUCHER_ON_DELIVERY'
               : 'UNKNOWN';
+  const changeForCents =
+    method === 'CASH_ON_DELIVERY' ? (ticket?.cashTenderedCents ?? null) : null;
   return {
     method,
     /*
@@ -123,10 +178,12 @@ export function stopPayment(
      * chamador que ainda nao o traga; nesse caso a linha continua ausente, que
      * e o comportamento de hoje — nunca um numero inventado.
      */
-    changeForCents:
-      method === 'CASH_ON_DELIVERY'
-        ? (ticket?.cashTenderedCents ?? null)
-        : null,
+    changeForCents,
     totalCents: remaining,
+    declared,
+    needsDeclaration: needsCourierDeclaration(
+      { method, changeForCents, totalCents: remaining },
+      declared,
+    ),
   };
 }

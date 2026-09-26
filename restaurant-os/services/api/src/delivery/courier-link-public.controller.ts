@@ -23,9 +23,11 @@ import { runCriticalPublicCommand } from '../domain-events/critical-command';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { CourierDeliveredDeclarationDto } from './courier-link.dto';
 import { CourierLinkGuard, type CourierRunContext } from './courier-link.guard';
 import {
   CourierLinkService,
+  type CourierDeliveredDeclaration,
   type CourierPortalView,
   type CourierPositionReceipt,
 } from './courier-link.service';
@@ -126,6 +128,25 @@ const PUBLIC_HEADERS = {
 } as const;
 
 /**
+ * SO AS CHAVES QUE VIERAM. O DTO pode chegar como `{}` (toque sem corpo) ou
+ * com um campo `undefined`; espalhar `undefined` no `request` do kernel faria
+ * o fingerprint de "sem corpo" e o de "corpo vazio" divergirem por um detalhe
+ * de serializacao, e a retentativa de um toque antigo deixaria de casar.
+ */
+function declarationOf(
+  body: CourierDeliveredDeclarationDto | undefined,
+): CourierDeliveredDeclaration {
+  const declaration: CourierDeliveredDeclaration = {};
+  if (body?.paymentMethod !== undefined) {
+    declaration.paymentMethod = body.paymentMethod;
+  }
+  if (body?.tenderedCents !== undefined) {
+    declaration.tenderedCents = body.tenderedCents;
+  }
+  return declaration;
+}
+
+/**
  * O PORTAL DO ENTREGADOR — a fronteira anonima do motoboy.
  *
  * Seis rotas, todas declaradas em `EXPECTED_PUBLIC_ROUTES` do contrato de
@@ -173,9 +194,11 @@ const PUBLIC_HEADERS = {
   'Portal do entregador, que nao possui conta no sistema. Autorizada pelo ' +
     'CourierLinkGuard: token opaco de 32 bytes no caminho, so o hash no banco, ' +
     'conferido em tempo constante, com prazo e revogacao; tenant e filial vem ' +
-    'da linha do token. Escreve apenas relatos (chegada, entrega relatada, ' +
-    'retorno relatado, posicao) em entregas do proprio entregador; a baixa e ' +
-    'a confirmacao de retorno continuam nas rotas autenticadas do operador. ' +
+    'da linha do token. Escreve apenas relatos (chegada, entrega — com a ' +
+    'declaracao opcional de como o cliente pagou, que e declaracao e nao ' +
+    'recebimento —, retorno relatado, posicao) em entregas do proprio ' +
+    'entregador; o acerto do dinheiro e a confirmacao de retorno continuam ' +
+    'nas rotas autenticadas do operador (recolhimento). ' +
     'UM desses relatos sai da casa: "Cheguei" grava arrivedAt, e num pedido ' +
     'de canal isso faz o restaurante avisar o canal externo (iFood) que o ' +
     'entregador chegou ao cliente. ' +
@@ -302,7 +325,18 @@ export class CourierLinkPublicController {
     );
   }
 
-  /** "Entreguei" numa parada: relato, nunca a baixa. */
+  /**
+   * "Entreguei" numa parada: a entrega, nunca a baixa.
+   *
+   * O CORPO E OPCIONAL (26/09/2026): a declaracao de como o cliente pagou
+   * (`CourierDeliveredDeclarationDto`). Ela ENTRA NO FINGERPRINT do kernel
+   * junto com o alvo, e isso e deliberado: a chave do portal e deterministica
+   * (`courier.delivered.<id>`), entao a retentativa do MESMO toque — mesma
+   * forma, mesma nota — rele o recibo e devolve a vista, enquanto a mesma
+   * chave com OUTRA declaracao recebe o conflito do kernel em vez de fingir
+   * que gravou o que nao gravou. A tela ja trata esse conflito relendo a
+   * rota, e a rota mostra o que de fato ficou.
+   */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.delivered)
   @Header(...PUBLIC_HEADERS.cache)
@@ -313,14 +347,16 @@ export class CourierLinkPublicController {
   delivered(
     @CurrentCourierRun() run: CourierRunContext,
     @Param('deliveryId') deliveryId: string,
+    @Body() body: CourierDeliveredDeclarationDto,
     @Headers('idempotency-key') key?: string,
   ): Promise<CourierPortalView> {
+    const declaration = declarationOf(body);
     return this.command(
       run,
       COURIER_RUN_IDEMPOTENCY.delivered,
       key,
-      { deliveryId },
-      () => this.links.reportDelivered(run, deliveryId),
+      { deliveryId, ...declaration },
+      () => this.links.reportDelivered(run, deliveryId, new Date(), declaration),
     );
   }
 

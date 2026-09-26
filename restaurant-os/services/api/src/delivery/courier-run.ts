@@ -31,6 +31,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
+import type { PaymentMethod } from '@prisma/client';
 
 /**
  * Tempo de vida do LINK do entregador: 30 dias.
@@ -346,6 +347,112 @@ export function readItemLines(
     });
   }
   return lines;
+}
+
+/*
+ * ===========================================================================
+ * O QUE O MOTOBOY DECLAROU NA PORTA (26/09/2026)
+ * ===========================================================================
+ *
+ * O recolhimento da corrida calcula a ESPECIE esperada no retorno somando o
+ * que cada parada recebeu em dinheiro. Ha tres portas em que o sistema nao
+ * sabe como o cliente pagou: a intencao "cartao" do pedido publico nao diz se
+ * a maquininha rodou credito ou debito; a entrega de balcao criada sem forma
+ * (`UNKNOWN`) nao diz nada; e o dinheiro sem nota combinada nao diz quanto o
+ * cliente estendeu. Quem sabe essas tres coisas e quem estava na porta, no
+ * segundo em que aconteceram — entao o "Entreguei" aceita a declaracao dele.
+ *
+ * E DECLARACAO, NAO RECEBIMENTO. Ela nao grava `settledAt`, nao cria
+ * `ExternalPaymentRecord` e nao move dinheiro: e o que o recolhimento le para
+ * nao pedir ao operador que redigite o que ja foi informado, e o que a
+ * auditoria le para saber o que o motoboy afirmou. A gaveta continua sendo
+ * fechada por quem recebe a moto de volta.
+ */
+
+/**
+ * As formas que o motoboy pode declarar — e SO elas.
+ *
+ * Sao os cinco valores de `PaymentMethod` que existem numa porta: `COURTESY`
+ * e `PENDING` nao sao coisa que se recebe, e o dinheiro do marketplace nunca
+ * passa pela mao dele. O DTO do controller e o servico leem esta lista para
+ * que a validacao e a escrita nunca discordem sobre o que e declaravel.
+ */
+export const COURIER_DECLARED_PAYMENT_METHODS = [
+  'CASH',
+  'CREDIT_MACHINE',
+  'DEBIT_MACHINE',
+  'PIX_EXTERNAL',
+  'VOUCHER',
+] as const satisfies readonly PaymentMethod[];
+
+export type CourierDeclaredPaymentMethod =
+  (typeof COURIER_DECLARED_PAYMENT_METHODS)[number];
+
+/** A declaracao como o portal a le: forma, a nota (so em dinheiro) e a hora. */
+export type CourierStopDeclaration = {
+  method: PaymentMethod;
+  tenderedCents: number | null;
+  at: string;
+};
+
+/**
+ * A declaracao gravada na linha, ou `null`.
+ *
+ * Forma E hora sao exigidas juntas: a escrita as grava no mesmo `data`, entao
+ * uma linha com so uma das duas e uma linha que ninguem desta casa escreveu, e
+ * a resposta honesta para ela e "nao declarado" — nunca uma declaracao com a
+ * hora inventada. Campos ausentes (chamador antigo) valem como nulos.
+ */
+export function readCourierDeclaration(
+  row:
+    | {
+        courierDeclaredPaymentMethod?: PaymentMethod | null;
+        courierDeclaredTenderedCents?: number | null;
+        courierDeclaredAt?: Date | null;
+      }
+    | undefined,
+): CourierStopDeclaration | null {
+  const method = row?.courierDeclaredPaymentMethod ?? null;
+  const at = row?.courierDeclaredAt ?? null;
+  if (method === null || at === null) return null;
+  return {
+    method,
+    tenderedCents: row?.courierDeclaredTenderedCents ?? null,
+    at: at.toISOString(),
+  };
+}
+
+/**
+ * ESTA PARADA AINDA PRECISA QUE O MOTOBOY DIGA COMO O CLIENTE PAGOU?
+ *
+ * Verdadeiro em exatamente tres situacoes, e as tres sao as em que o
+ * recolhimento nao consegue calcular a especie sem perguntar a alguem:
+ *
+ *   - `CARD_ON_DELIVERY`: a intencao do pedido diz "cartao", e credito x
+ *     debito e o que a maquininha decidiu na porta;
+ *   - `UNKNOWN` com saldo a receber: a entrega de balcao sem forma nenhuma;
+ *   - `CASH_ON_DELIVERY` sem a nota combinada (`changeForCents` nulo): o
+ *     troco a devolver depende do que o cliente estendeu.
+ *
+ * Falso quando ja pago ou cortesia (nao ha o que declarar) e quando ja
+ * declarado (a primeira declaracao vale; a correcao e do recolhimento). Pix e
+ * vale na porta nao entram: a forma ja esta dita e nao ha nota.
+ */
+export function needsCourierDeclaration(
+  payment: {
+    method: string;
+    changeForCents: number | null;
+    totalCents: number | null;
+  },
+  declared: CourierStopDeclaration | null,
+): boolean {
+  if (declared !== null) return false;
+  if (payment.method === 'CARD_ON_DELIVERY') return true;
+  if (payment.method === 'UNKNOWN') return (payment.totalCents ?? 0) > 0;
+  if (payment.method === 'CASH_ON_DELIVERY') {
+    return payment.changeForCents === null;
+  }
+  return false;
 }
 
 /**
