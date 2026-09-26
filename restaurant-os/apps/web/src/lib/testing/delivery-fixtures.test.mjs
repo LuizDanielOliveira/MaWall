@@ -351,18 +351,15 @@ test("stats e o resumo de recolhimento seguem os predicados do servidor", () => 
     assert.equal(collect.changeFundCents, run.changeFundCents ?? 0);
     assert.match(collect.summaryVersion, /^[0-9a-f]{16}$/);
     /*
-     * Fase derivada dos carimbos, como `deriveRunPhase` — INCLUSIVE a
-     * assimetria do servidor no grupo legado: `buildDeliveryRunDto` deriva
-     * `courierReportedReturnAt` das paradas ("todas as entregues tem o
-     * relato"), mas `deriveRunPhase` recebe `legacyRunHead`, cujos carimbos
-     * sao todos nulos, e devolve RETURNING. O fixture reproduz o servidor
-     * como ele e (a doca ja poe essa corrida em "Recolher" pelo relato); a
-     * divergencia esta registrada como follow-up do servidor, nao corrigida
-     * aqui por baixo dos panos.
+     * Fase derivada dos carimbos PUBLICADOS, como `buildDeliveryRunDto` faz
+     * desde 26/09/2026 tambem no grupo legado: a cabeca sintetica nao tem
+     * carimbo, mas o relato/a presenca derivados das paradas ("todas as
+     * entregues tem") decidem a fase. Antes disso o servidor devolvia RETURNING
+     * para uma corrida legada cujo motoboy ja tinha dito que voltou.
      */
     if (stops.some((s) => s.status === "DISPATCHED"))
       assert.equal(run.phase, "ON_ROUTE");
-    else if (run.courierReportedReturnAt && !run.legacy)
+    else if (run.courierReportedReturnAt || run.returnedAt)
       assert.equal(run.phase, "AT_STORE");
     else assert.equal(run.phase, "RETURNING");
     // Legado: sem linha, versao zero, sem fundo; persistida: runId nas paradas.

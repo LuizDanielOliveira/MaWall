@@ -709,6 +709,16 @@ export function buildDeliveryRunDto(
       ? latest(delivered.map(pick))
       : null;
   const { collect } = buildCollectSummary(ordered, head);
+  // Os carimbos que o DTO publica sao os MESMOS que decidem a fase: no grupo
+  // legado a cabeca e sintetica (tudo nulo) e o relato/a presenca vem das
+  // paradas — derivar a fase da cabeca crua devolvia RETURNING para uma corrida
+  // cujo motoboy ja disse que voltou (assimetria apontada pelo benchmark,
+  // 26/09/2026).
+  const courierReportedReturnAt =
+    head.courierReportedReturnAt ??
+    allDeliveredHave((stop) => stop.courierReportedReturnAt);
+  const returnedAt =
+    head.returnedAt ?? allDeliveredHave((stop) => stop.returnedAt);
   return {
     id: head.id ?? legacyRunKey(head.courierId, head.dispatchedAt),
     legacy: head.id === null,
@@ -721,20 +731,16 @@ export function buildDeliveryRunDto(
       (
         head.returnDueAt ?? latest(ordered.map((stop) => stop.returnDueAt))
       )?.toISOString() ?? null,
-    courierReportedReturnAt:
-      (
-        head.courierReportedReturnAt ??
-        allDeliveredHave((stop) => stop.courierReportedReturnAt)
-      )?.toISOString() ?? null,
-    returnedAt:
-      (
-        head.returnedAt ?? allDeliveredHave((stop) => stop.returnedAt)
-      )?.toISOString() ?? null,
+    courierReportedReturnAt: courierReportedReturnAt?.toISOString() ?? null,
+    returnedAt: returnedAt?.toISOString() ?? null,
     collectedAt: head.collectedAt?.toISOString() ?? null,
     collectionReceiptId: head.collectionReceiptId,
     settlementPendingReason: head.settlementPendingReason,
     closedAt: head.closedAt?.toISOString() ?? null,
-    phase: deriveRunPhase(head, ordered),
+    phase: deriveRunPhase(
+      { ...head, courierReportedReturnAt, returnedAt },
+      ordered,
+    ),
     collect,
   };
 }

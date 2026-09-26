@@ -489,6 +489,21 @@ describe('o DTO da corrida', () => {
     expect(dto.collect.expectedCashCents).toBe(7_000);
   });
 
+  it('a corrida legada cujo motoboy disse que voltou em TODAS as paradas esta na loja', () => {
+    // A cabeca legada e sintetica (carimbos nulos); o relato vem das paradas.
+    // A fase tem de ler o MESMO carimbo que o DTO publica — senao a doca ve
+    // "voltou · recolher" e a fase diz RETURNING (assimetria de 26/09/2026).
+    const voltou = new Date('2026-09-26T19:30:00.000Z');
+    const dto = buildDeliveryRunDto(legacyRunHead('courier-1', SAIDA), [
+      { ...B_ONLINE, courierReportedReturnAt: voltou },
+      { ...A_DINHEIRO, courierReportedReturnAt: voltou },
+    ]);
+    expect(dto.legacy).toBe(true);
+    expect(dto.courierReportedReturnAt).toBe(voltou.toISOString());
+    expect(dto.returnedAt).toBeNull();
+    expect(dto.phase).toBe('AT_STORE');
+  });
+
   it('a corrida persistida le os fatos da linha dela', () => {
     const dto = buildDeliveryRunDto(
       head({

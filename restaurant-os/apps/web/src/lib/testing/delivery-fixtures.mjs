@@ -1265,6 +1265,13 @@ export function generateDeliverySnapshot(profile, seed = 1, options = {}) {
       delivered.length > 0 && delivered.every((stop) => pick(stop) !== null)
         ? latest(delivered.map(pick))
         : null;
+    // Como o servidor (26/09/2026): os carimbos publicados sao os que decidem a
+    // fase, tambem no grupo legado (cabeca sintetica + relato das paradas).
+    const courierReportedReturnAt =
+      head.courierReportedReturnAt ??
+      allDeliveredHave((stop) => stop.courierReportedReturnAt);
+    const returnedAt =
+      head.returnedAt ?? allDeliveredHave((stop) => stop.returnedAt);
     const runDto = {
       id: runId ?? `legacy:${courier.id}@${dispatchedAt}`,
       legacy,
@@ -1275,16 +1282,16 @@ export function generateDeliverySnapshot(profile, seed = 1, options = {}) {
       changeFundCents: head.changeFundCents,
       returnDueAt:
         head.returnDueAt ?? latest(ordered.map((stop) => stop.returnDueAt)),
-      courierReportedReturnAt:
-        head.courierReportedReturnAt ??
-        allDeliveredHave((stop) => stop.courierReportedReturnAt),
-      returnedAt:
-        head.returnedAt ?? allDeliveredHave((stop) => stop.returnedAt),
+      courierReportedReturnAt,
+      returnedAt,
       collectedAt: null,
       collectionReceiptId: null,
       settlementPendingReason: null,
       closedAt: null,
-      phase: deriveRunPhase(head, ordered),
+      phase: deriveRunPhase(
+        { ...head, courierReportedReturnAt, returnedAt },
+        ordered,
+      ),
       collect: buildCollectSummary(ordered, head),
     };
     runs.push(runDto);

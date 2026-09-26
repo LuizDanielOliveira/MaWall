@@ -2862,7 +2862,7 @@ function authenticatedQualityFixtureScript() {
           returnDueAt: null,
           returnLate: false,
           paymentStatus: "PREPAID",
-          paymentMethod: "PIX",
+          paymentMethod: "PIX_EXTERNAL",
           amountReceivedCents: 6840,
           changeCents: 0,
           dispatchedAt: "2026-07-14T11:55:00.000Z",
