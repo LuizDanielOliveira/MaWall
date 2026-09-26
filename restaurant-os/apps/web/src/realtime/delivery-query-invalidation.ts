@@ -15,7 +15,7 @@ export const DELIVERY_OPERATIONAL_QUERY_KEYS = [
  * `courier.position` chega a cada 30 s por entregador com o portal aberto. Ate
  * 26/09/2026 o roteador nao o reconhecia (so `delivery.*`), e a posicao real
  * so entrava no mapa no poll seguinte ou de carona num evento de entrega —
- * o marcador "ao vivo" atrasava ate 30 s. A saida errada seria roteá-lo como
+ * o marcador "ao vivo" atrasava ate 30 s. A saida errada seria rotea-lo como
  * evento de entrega: isso refaria `overview`, `summary` e `route-options` (a
  * cotacao do roteirizador, paga) a cada batida de GPS de cada motoboy.
  *

@@ -199,7 +199,7 @@ export function invalidateOperationalQueries(
      *
      * `courier.position` e a batida de GPS do portal (a cada 30 s por
      * entregador). Ate aqui ele nao casava com prefixo nenhum e caia no chao:
-     * o marcador "ao vivo" so mudava no poll seguinte. Roteá-lo como evento
+     * o marcador "ao vivo" so mudava no poll seguinte. Rotea-lo como evento
      * de ENTREGA consertaria o atraso ao preco de refazer overview, summary e
      * a cotacao do roteirizador a cada quarteirao de cada motoboy. Posicao
      * muda o instantaneo do mapa e a lista de entregadores — e so isso.
