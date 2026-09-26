@@ -1530,7 +1530,7 @@
               ],
               [
                 "Observação 26/09 (leitura da sessão local)",
-                "26/09 ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)): o importador do relatório de liberações e a conciliação D+1 por dia (D1, branch `claude/mp-conciliacao-d1`) estão em implementação: parser por lista fechada de colunas (nenhum dado de pagador sobrevive), casamento com `PaymentCharge`/`RefundIntent` e tela na aba Recebimento; sem PR, sem merge. A leitura B4 (GET READ ONLY ao Pix 180817615060 e ao cartão 180561088968) não rodou: o script de 23/09 é privado e depende de o dono autorizar um `scripts/psp-payment-readonly.mjs` versionado e o uso em memória de `DATABASE_URL` e `SECRETS_MASTER_KEY*` do serviço api. Estado inalterado."
+                "26/09 ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)): o importador do relatório de liberações e a conciliação D+1 por dia (D1, branch `claude/mp-conciliacao-d1`, PR #374 em rascunho) estão corrigido após revisão adversarial (8cc29c76) e verificado com integração em Postgres real; sem PR, sem merge. A leitura B4 (GET READ ONLY ao Pix 180817615060 e ao cartão 180561088968) não rodou: o script de 23/09 é privado e depende de o dono autorizar um `scripts/psp-payment-readonly.mjs` versionado e o uso em memória de `DATABASE_URL` e `SECRETS_MASTER_KEY*` do serviço api. Estado inalterado."
               ]
             ]
           },
