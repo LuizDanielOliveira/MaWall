@@ -281,6 +281,59 @@ pnpm observability:validate
 O procedimento completo de subida, canary e fault injection está em
 [observabilidade local e de homologação](./observabilidade-homologacao.md).
 
+### Portão local em Windows e macOS: `ACTIONLINT_BIN` e `CHROME_BIN`
+
+Duas etapas do `pnpm gate:local` dependem de ferramenta fora do workspace.
+Até 26/09/2026 a etapa 11 só rodava em Linux (baixava sempre o asset
+`linux_amd64`) e a etapa 40 só conhecia caminhos de Chrome de Linux e macOS.
+As duas seguem a mesma regra: "não consegui medir" reprova, nunca sai como
+verde.
+
+**Etapa 11, lint de workflows (`scripts/check-workflow-lint.mjs`).** Exige o
+actionlint na versão pinada em `.github/workflows/ci.yml` (`ACTIONLINT_VERSION`)
+e o shellcheck do sistema (`SHELLCHECK_BIN` ou PATH; sem ele o actionlint pula a
+checagem de shell em silêncio, por isso a ausência reprova).
+
+- `ACTIONLINT_BIN`: caminho de um actionlint já instalado. Se responder a
+  `--version`, é usado e nada é baixado; se a variável estiver escrita mas o
+  caminho não executar, a etapa reprova citando a variável, sem cair para o
+  PATH nem para o download. A versão precisa ser a do CI.
+- Sem a variável e sem `actionlint` no PATH, a etapa baixa a release pinada
+  para `node_modules/.cache/actionlint/<versão>/`. O asset é escolhido pela
+  plataforma e arquitetura do Node (`linux_amd64`, `linux_arm64`,
+  `darwin_amd64`, `darwin_arm64`, `windows_amd64`) e o sha256 conferido é o
+  pinado por asset em `scripts/lib/actionlint-asset.mjs`, obtido do
+  `actionlint_<versão>_checksums.txt` da release; o de `linux_amd64` tem de ser
+  igual ao `ACTIONLINT_SHA256` do CI, e essa igualdade é conferida em toda
+  plataforma. Asset sem digest pinado (por exemplo `windows_arm64`), digest que
+  não bate ou download que falha reprovam — nunca baixa sem conferir. Ao subir
+  a versão no CI, traga os digests novos para a tabela.
+- Extração: o `.tar.gz` sai pelo `tar` do sistema (Linux/macOS, como no CI); o
+  `.zip` do Windows é lido pelo leitor estrito do repositório
+  (`scripts/lib/strict-zip.mjs`), que grava só `actionlint.exe` — não depende
+  de `tar.exe` nem de PowerShell.
+
+**Etapa 40, salão 3D no navegador (`scripts/check-salon-studio-console.mjs`).**
+Sobe o showroom num Chromium com WebGL por software. O executável é procurado
+nesta ordem, em `scripts/lib/headless-browser.mjs`:
+
+- `CHROME_BIN`: caminho do executável (Chrome, Chromium ou Edge). Um valor sem
+  separador de caminho é procurado no PATH. Vem sempre primeiro.
+- Linux/macOS: `/opt/pw-browsers/chromium`, `/usr/bin/google-chrome[-stable]`,
+  `/usr/bin/chromium[-browser]` e o `Google Chrome.app` de `/Applications`.
+- Windows: `chrome.exe` e `msedge.exe` em `Program Files`,
+  `Program Files (x86)` e `LocalAppData` (`Google\Chrome\Application` e
+  `Microsoft\Edge\Application`).
+
+Sem navegador em nenhum desses lugares a etapa reprova com
+`HEADLESS_BROWSER_NOT_FOUND`, citando `CHROME_BIN` e os caminhos olhados.
+
+```powershell
+$env:ACTIONLINT_BIN = 'C:\tools\actionlint\actionlint.exe'   # opcional
+$env:CHROME_BIN = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+pnpm gate:local
+```
+
 ## Como classificar novos testes
 
 - Use um teste unitário quando todas as fronteiras externas puderem ser mockadas.

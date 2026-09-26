@@ -15,25 +15,49 @@
  * portao REPROVA com a instrucao de instalar — em vez de pular.
  *
  * Onde procura as ferramentas, nesta ordem: `ACTIONLINT_BIN` / `SHELLCHECK_BIN`
- * no ambiente; depois o PATH. A versao do actionlint tem que ser a mesma de
- * `.github/workflows/ci.yml` (ACTIONLINT_VERSION), lida de la — para o portao
- * local nao poder discordar do CI por diferenca de release.
+ * no ambiente; depois o PATH. `ACTIONLINT_BIN` apontando para um executavel
+ * que responde `--version` e usado como esta e NADA e baixado; apontando para
+ * algo que nao executa, reprova com a instrucao — nao cai para o PATH nem para
+ * o download, porque a variavel foi escrita de proposito. A versao do
+ * actionlint tem que ser a mesma de `.github/workflows/ci.yml`
+ * (ACTIONLINT_VERSION), lida de la — para o portao local nao poder discordar do
+ * CI por diferenca de release.
  *
  * SEM ACTIONLINT NO PATH, ELE BAIXA O QUE O CI PINA. O runner do GitHub nao
  * traz actionlint, e este portao roda dentro do `gate:local --required` em todo
  * pull_request: exigir instalacao manual ali seria reprovar o CI inteiro por
- * uma ferramenta ausente. Entao a ausencia vira download da MESMA release, com
- * o MESMO sha256 que o passo do CI confere (os dois lidos de `ci.yml`), num
- * cache em `node_modules/.cache`. Download que falha ou digest que nao bate
- * reprova — nunca cai para "pula".
+ * uma ferramenta ausente. Entao a ausencia vira download da MESMA release, num
+ * cache em `node_modules/.cache`. O asset e escolhido pela plataforma e
+ * arquitetura do Node (linux/darwin/windows x amd64/arm64) e o sha256 conferido
+ * e o pinado POR ASSET em `scripts/lib/actionlint-asset.mjs`; o de
+ * `linux_amd64` tem de ser o mesmo `ACTIONLINT_SHA256` de `ci.yml`, e essa
+ * igualdade e conferida em toda plataforma. Download que falha, digest que nao
+ * bate ou asset sem digest pinado reprova — nunca cai para "pula" nem para
+ * "baixa sem conferir".
+ *
+ * EXTRACAO SEM `tar` NO WINDOWS. O `.tar.gz` de Linux/macOS sai pelo `tar` do
+ * sistema, como no CI. O `.zip` do Windows e lido pelo leitor estrito do
+ * proprio repositorio (`scripts/lib/strict-zip.mjs`, o mesmo que autentica os
+ * artefatos de release): so `actionlint.exe` e gravado, sem depender do
+ * `tar.exe` do Windows 10+ nem de PowerShell — os dois existem, mas um leitor
+ * ja testado aqui e mais previsivel do que um binario cujo comportamento varia
+ * por versao do sistema.
  *
  * shellcheck nao e baixado: o runner ja traz, e na maquina de quem desenvolve
  * a instalacao e do sistema. Ausente, reprova com a instrucao.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
+import { actionlintAsset } from "./lib/actionlint-asset.mjs";
+import { parseStrictZip } from "./lib/strict-zip.mjs";
 
 const REPO = resolve(import.meta.dirname, "..", "..");
 const WORKFLOWS = join(REPO, ".github", "workflows");
@@ -54,9 +78,24 @@ function pinned() {
 
 /**
  * Baixa a release pinada para o cache e devolve o caminho do binario. Espelha
- * o passo do CI: mesma URL, mesmo digest, `tar` extraindo so o executavel.
+ * o passo do CI: mesma URL da release, digest conferido antes de extrair, e so
+ * o executavel sai do arquivo.
  */
-function fetchPinnedActionlint({ version, sha256 }) {
+function fetchPinnedActionlint({ version, sha256: ciSha256 }) {
+  let asset;
+  try {
+    asset = actionlintAsset({
+      version,
+      platform: process.platform,
+      arch: process.arch,
+      ciSha256,
+    });
+  } catch (error) {
+    process.stderr.write(
+      `lint de workflows: ${error.message}\nSem a ferramenta nao ha medicao, e isso NAO e verde.\n`,
+    );
+    process.exit(1);
+  }
   const dir = join(
     REPO,
     "restaurant-os",
@@ -65,11 +104,10 @@ function fetchPinnedActionlint({ version, sha256 }) {
     "actionlint",
     version,
   );
-  const bin = join(dir, "actionlint");
+  const bin = join(dir, asset.binary);
   if (existsSync(bin)) return bin;
   mkdirSync(dir, { recursive: true });
-  const archive = join(dir, `actionlint_${version}_linux_amd64.tar.gz`);
-  const url = `https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz`;
+  const archive = join(dir, asset.name);
   const download = spawnSync(
     "curl",
     [
@@ -82,52 +120,111 @@ function fetchPinnedActionlint({ version, sha256 }) {
       "--location",
       "--retry",
       "3",
-      url,
+      asset.url,
       "--output",
       archive,
     ],
-    { encoding: "utf8" },
+    { encoding: "utf8", windowsHide: true },
   );
   if (download.status !== 0) {
     process.stderr.write(
-      `lint de workflows: nao consegui baixar actionlint ${version} (${url}): ${(download.stderr || download.error?.message || "").trim()}\n` +
+      `lint de workflows: nao consegui baixar actionlint ${version} (${asset.url}): ${(download.stderr || download.error?.message || "").trim()}\n` +
         "Sem a ferramenta nao ha medicao, e isso NAO e verde. Instale e aponte ACTIONLINT_BIN.\n",
     );
     process.exit(1);
   }
-  const digest = createHash("sha256")
-    .update(readFileSync(archive))
-    .digest("hex");
-  if (digest !== sha256) {
+  const bytes = readFileSync(archive);
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (digest !== asset.sha256) {
     process.stderr.write(
-      `lint de workflows: o arquivo baixado tem sha256 ${digest}, o CI pina ${sha256}. Recusado.\n`,
+      `lint de workflows: ${asset.name} baixado tem sha256 ${digest}, o pinado para este asset e ${asset.sha256}. Recusado.\n`,
     );
     process.exit(1);
   }
-  const extract = spawnSync("tar", ["-xzf", archive, "-C", dir, "actionlint"], {
-    encoding: "utf8",
-  });
-  if (extract.status !== 0 || !existsSync(bin)) {
+  extractActionlint({ archive, bytes, asset, dir, bin });
+  if (!existsSync(bin)) {
     process.stderr.write(
-      `lint de workflows: falha ao extrair actionlint: ${(extract.stderr || "").trim()}\n`,
+      `lint de workflows: ${asset.binary} nao apareceu apos extrair ${asset.name}.\n`,
     );
     process.exit(1);
   }
   return bin;
 }
 
+/**
+ * `.tar.gz` sai pelo `tar` do sistema (Linux/macOS). `.zip` do Windows e lido
+ * pelo leitor estrito do repositorio: sem `tar.exe`, sem PowerShell.
+ */
+function extractActionlint({ archive, bytes, asset, dir, bin }) {
+  if (asset.extension === "zip") {
+    let parsed;
+    try {
+      parsed = parseStrictZip(bytes);
+    } catch (error) {
+      process.stderr.write(
+        `lint de workflows: ${asset.name} nao e um zip aceito pelo leitor estrito (${error.code ?? error.message}).\n`,
+      );
+      process.exit(1);
+    }
+    const executable = parsed.files.get(asset.binary);
+    if (!executable) {
+      process.stderr.write(
+        `lint de workflows: ${asset.name} nao contem ${asset.binary} (entradas: ${[...parsed.files.keys()].join(", ")}).\n`,
+      );
+      process.exit(1);
+    }
+    writeFileSync(bin, executable);
+    return;
+  }
+  const extract = spawnSync("tar", ["-xzf", archive, "-C", dir, asset.binary], {
+    encoding: "utf8",
+  });
+  if (extract.status !== 0) {
+    process.stderr.write(
+      `lint de workflows: falha ao extrair actionlint: ${(extract.stderr || extract.error?.message || "").trim()}\n`,
+    );
+    process.exit(1);
+  }
+}
+
+function executes(candidate) {
+  const probe = spawnSync(candidate, ["--version"], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  return !probe.error;
+}
+
 function locate(name, envVar) {
   // Um caminho apontado por env tambem e SONDADO: apontar para um binario que
   // nao existe nao pode virar "instalado".
   const candidate = process.env[envVar] || name;
-  const probe = spawnSync(candidate, ["--version"], { encoding: "utf8" });
-  return probe.error ? null : candidate;
+  return executes(candidate) ? candidate : null;
+}
+
+/**
+ * actionlint: `ACTIONLINT_BIN` valido vence e nada e baixado; `ACTIONLINT_BIN`
+ * escrito mas invalido reprova (a variavel foi posta de proposito — cair para
+ * o download esconderia o erro de quem a escreveu); sem a variavel, PATH e
+ * depois o download da release pinada.
+ */
+function locateActionlint(pin) {
+  const configured = process.env.ACTIONLINT_BIN;
+  if (configured) {
+    if (executes(configured)) return configured;
+    process.stderr.write(
+      `lint de workflows: ACTIONLINT_BIN=${configured} nao executa (--version falhou). ` +
+        "Corrija a variavel ou remova-a para o portao baixar a release pinada.\n",
+    );
+    process.exit(1);
+  }
+  if (executes("actionlint")) return "actionlint";
+  return fetchPinnedActionlint(pin);
 }
 
 const pin = pinned();
 const version = pin.version;
-const actionlint =
-  locate("actionlint", "ACTIONLINT_BIN") ?? fetchPinnedActionlint(pin);
+const actionlint = locateActionlint(pin);
 const shellcheck = locate("shellcheck", "SHELLCHECK_BIN");
 const faltando = [];
 if (!actionlint) {
@@ -151,7 +248,10 @@ if (faltando.length > 0) {
   process.exit(1);
 }
 
-const versao = spawnSync(actionlint, ["-version"], { encoding: "utf8" });
+const versao = spawnSync(actionlint, ["-version"], {
+  encoding: "utf8",
+  windowsHide: true,
+});
 const instalada = (versao.stdout ?? "").trim().split(/\s+/u)[0];
 if (instalada !== version) {
   process.stderr.write(
@@ -167,6 +267,7 @@ const arquivos = readdirSync(WORKFLOWS)
 const lint = spawnSync(actionlint, ["-shellcheck", shellcheck, ...arquivos], {
   encoding: "utf8",
   stdio: ["ignore", "pipe", "pipe"],
+  windowsHide: true,
 });
 if (lint.error) {
   process.stderr.write(
