@@ -9,6 +9,17 @@ export const GRANT_EVIDENCE_MIN = 12;
 export const GRANT_EVIDENCE_MAX = 2000;
 /** Com cinco dias ou menos, a linha pede renovacao. */
 export const GRANT_WARNING_DAYS = 5;
+/** Motivo da confirmacao do dono quando o iFood recusa o modulo Merchant. */
+export const GRANT_WAIVER_REASON_MIN = 20;
+
+/**
+ * O ultimo Verificar acesso obteve o token, mas o iFood nao liberou a consulta
+ * de lojas (26/09/2026). O grant so sai com a confirmacao do dono de que a
+ * loja autorizou o MaWall no Portal, e e ele que libera a conexao.
+ */
+export function grantNeedsWaiver(connection) {
+  return connection.merchantProbe === "MODULE_REFUSED";
+}
 
 const DAY_MS = 86_400_000;
 /** Horario de Brasilia (sem horario de verao desde 2019). */

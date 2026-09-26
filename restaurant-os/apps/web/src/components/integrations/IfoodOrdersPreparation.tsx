@@ -38,6 +38,12 @@ export type AuthoritySlotProps = {
   connection: IntegrationConnection;
   onNotice: (message: string) => void;
   onError: (value: unknown) => void;
+  /**
+   * Oferece "Usar o padrao do piloto" enquanto a politica e a padrao. So o
+   * piloto pede (este componente monta com `integration-orders-prepare`, o
+   * gate do PUT); a central operacional nao.
+   */
+  pilotDefault?: boolean;
 };
 
 type Product = IntegrationProductLinks["products"][number];
@@ -376,6 +382,7 @@ export function IfoodOrdersPreparation({
               connection={connection}
               onNotice={say}
               onError={fail}
+              pilotDefault
             />
           </li>
         )}

@@ -77,6 +77,11 @@ const enUSIntegrations: IntegrationsResource = {
               "The store has not approved MaWall in the Partner Portal yet, or the ID is different.",
             probeFailed:
               "iFood refused the store lookup. This is on MaWall's side, not the store's.",
+            moduleRefused:
+              "iFood did not enable the store lookup (Merchant module). The store's authorization in the Partner Portal counts; MaWall confirms it on the first read.",
+            notAuthorized:
+              "The store has not authorized MaWall in the Partner Portal yet.",
+            confirmed: "Confirmed by the iFood read on {{time}}",
             failed: "iFood did not confirm the access. Code: {{code}}.",
           },
           authority: {
@@ -106,6 +111,7 @@ const enUSIntegrations: IntegrationsResource = {
             done: "Activated: the connection is live.",
             waiting: "The store is ready. MaWall checks and activates.",
             todo: "After the steps above.",
+            console: "Authorize real orders in the console",
           },
           orders: {
             done: "Last iFood read: {{time}}.",
@@ -181,8 +187,6 @@ const enUSIntegrations: IntegrationsResource = {
       },
       setup: {
         step: "Step {{step}} of 2",
-        title: "Connect your restaurant",
-        subtitle: "Add your store details and check access to iFood.",
         emptyTitle: "Start with your store",
         emptyBody:
           "Select New connection to enter your store name and iFood store ID.",
@@ -233,6 +237,7 @@ const enUSIntegrations: IntegrationsResource = {
         authority: {
           step: "1. Who handles the order",
           hint: "For the order to enter the acceptance queue and reach the kitchen, choose “The sale is ours” and turn on “Open the order here” and “Open a kitchen ticket when the order arrives”. Keep “Issue the tax invoice” off during the pilot.",
+          pilot: "Use the pilot default",
         },
         menu: {
           step: "2. iFood menu",
@@ -316,12 +321,9 @@ const enUSIntegrations: IntegrationsResource = {
         },
       },
       hub: {
-        connectionsTitle: "Connections",
         openConnection: "Open connection",
         backToHub: "Back to Hub",
         tabNavAria: "Connection areas",
-        genericProvider: "Generic provider",
-        unavailableTab: "Area not offered by this adapter",
         asOf: "Consistent snapshot at {{value}}",
         asOfUnavailable: "Snapshot not available yet",
         tabs: {
@@ -1144,8 +1146,6 @@ const enUSIntegrations: IntegrationsResource = {
           "No commission configured: iFood orders come in without a fee estimate and the channels report warns about it.",
         save: "Save commission",
         saving: "Saving…",
-        saved:
-          "Channel commission saved: {{percent}}%. Applies to upcoming orders.",
         ifoodDeliveryLabel: "Commission — iFood delivery (%)",
         paymentFeeLabel: "Online payment fee (%)",
         paymentFeeHint:

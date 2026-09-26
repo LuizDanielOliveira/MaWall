@@ -1032,6 +1032,24 @@ export type IntegrationConnection = {
   lastSuccessfulSyncAt: string | null;
   lastErrorCode: string | null;
   /**
+   * Ultimo "Verificar acesso" do iFood, resumido pelo servidor (26/09/2026):
+   * `MODULE_REFUSED` = o token saiu, mas o iFood nao liberou a consulta de
+   * lojas (modulo Merchant, 403/404); a conexao fica em rascunho e so o grant
+   * com a confirmacao do dono a libera. Opcional: backend anterior nao manda.
+   */
+  merchantProbe?:
+    | "OWNED"
+    | "MODULE_REFUSED"
+    | "NOT_OWNED"
+    | "FAILED"
+    | "UNKNOWN";
+  /**
+   * Primeira leitura de eventos do iFood com sucesso (200/204) depois de um
+   * grant com a confirmacao do dono; `null` antes disso. E a prova de que a
+   * loja autorizou o MaWall quando o iFood nao deixa consultar a loja.
+   */
+  merchantAuthorizationConfirmedAt?: string | null;
+  /**
    * Espelho do config editavel da conexao, em basis points inteiros
    * (1250 = 12,5%) — estimativas configuradas, congeladas por pedido na
    * materializacao; ausente = "nao configurada" (nunca 0). Opcional porque
@@ -2502,6 +2520,11 @@ export type PlatformIfoodProductionGrant = {
   applicationApprovalEvidence: string;
   merchantAuthorizationEvidence: string;
   reason: string;
+  /**
+   * Grant emitido com a consulta de lojas recusada pelo iFood (modulo
+   * Merchant): o dono confirmou a autorizacao da loja e deixou o motivo.
+   */
+  merchantProbeWaiver?: { reason: string; grantedAt: string } | null;
 };
 
 export type PlatformIfoodProductionOverview = {
@@ -2517,6 +2540,8 @@ export type PlatformIfoodProductionOverview = {
     merchantId: string | null;
     clientId: string | null;
     identityError: string | null;
+    merchantProbe?: IntegrationConnection["merchantProbe"];
+    merchantAuthorizationConfirmedAt?: string | null;
     grant: PlatformIfoodProductionGrant | null;
   }>;
 };
@@ -2530,6 +2555,13 @@ export type PlatformIssueIfoodProductionGrantBody = {
   applicationApprovalEvidence: string;
   merchantAuthorizationEvidence: string;
   reason: string;
+  /**
+   * So com a conexao em rascunho por IFOOD_MERCHANT_MODULE_REFUSED: o dono
+   * confirma que a loja autorizou o MaWall (motivo >= 20 caracteres) e o
+   * grant a libera. Fora desse estado o servidor recusa com 400
+   * IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE.
+   */
+  merchantProbeWaiver?: { reason: string };
 };
 
 export type PlatformIntegrationDataHealth = {

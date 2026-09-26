@@ -84,6 +84,13 @@ const ptBRIntegrations = {
               "A loja ainda não aprovou o MaWall no Portal do Parceiro, ou o ID está diferente.",
             probeFailed:
               "O iFood recusou a consulta de lojas. Isto é com o MaWall, não com a loja.",
+            // 26/09: o token saiu, mas o iFood não liberou o módulo Merchant.
+            // Não trava: vale a autorização no Portal, e o grant confirma.
+            moduleRefused:
+              "O iFood não liberou a consulta de lojas (módulo Merchant). Vale a autorização da loja no Portal do Parceiro; o MaWall confirma na primeira leitura.",
+            notAuthorized:
+              "A loja ainda não autorizou o MaWall no Portal do Parceiro.",
+            confirmed: "Confirmado pela leitura do iFood em {{time}}",
             failed: "O iFood não confirmou o acesso. Código: {{code}}.",
           },
           authority: {
@@ -113,6 +120,7 @@ const ptBRIntegrations = {
             done: "Liberada: a conexão está ativa.",
             waiting: "A loja está pronta. O MaWall confere e libera.",
             todo: "Depois dos passos acima.",
+            console: "Autorizar pedidos reais no console",
           },
           orders: {
             done: "Última leitura do iFood: {{time}}.",
@@ -191,8 +199,6 @@ const ptBRIntegrations = {
       },
       setup: {
         step: "Etapa {{step}} de 2",
-        title: "Conecte seu restaurante",
-        subtitle: "Cadastre os dados da loja e confira o acesso ao iFood.",
         emptyTitle: "Sua loja começa por aqui",
         emptyBody:
           "Use Nova conexão para informar o nome e o ID da sua loja no iFood.",
@@ -245,6 +251,9 @@ const ptBRIntegrations = {
         authority: {
           step: "1. Quem cuida do pedido",
           hint: "Para o pedido entrar na fila de aceite e sair na cozinha, escolha “A venda é nossa” e ligue “Abrir o pedido aqui” e “Abrir comanda quando o pedido chega”. Deixe “Emitir a nota fiscal” desligado no piloto.",
+          // Um clique grava a matriz do piloto pelo PUT de sempre (o que ela
+          // liga está no hint acima; a confirmação repete este rótulo).
+          pilot: "Usar o padrão do piloto",
         },
         menu: {
           step: "2. Cardápio do iFood",
@@ -328,12 +337,9 @@ const ptBRIntegrations = {
         },
       },
       hub: {
-        connectionsTitle: "Conexões",
         openConnection: "Abrir conexão",
         backToHub: "Voltar ao Hub",
         tabNavAria: "Áreas da conexão",
-        genericProvider: "Provedor genérico",
-        unavailableTab: "Área não oferecida por este adapter",
         asOf: "Leitura consistente em {{value}}",
         asOfUnavailable: "Snapshot ainda não disponível",
         tabs: {
@@ -1171,8 +1177,6 @@ const ptBRIntegrations = {
           "Sem comissão configurada: os pedidos do iFood entram sem estimativa de taxa e o relatório de canais avisa.",
         save: "Salvar comissão",
         saving: "Salvando…",
-        saved:
-          "Comissão do canal salva: {{percent}}%. Vale para os próximos pedidos.",
         ifoodDeliveryLabel: "Comissão — entrega pelo iFood (%)",
         paymentFeeLabel: "Taxa de pagamento online (%)",
         paymentFeeHint:

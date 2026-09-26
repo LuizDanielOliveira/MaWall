@@ -11,6 +11,7 @@ import {
 } from "./test-support/component-harness.mjs";
 import { sectionAllowsAction, sectionAllowsQuery } from "./section-access.js";
 import { partnerNameKey, sameNameCandidates } from "./ifood-product-links.js";
+import { platformTenantTabPath } from "./platform-tenant-route.js";
 
 const require = createRequire(import.meta.url);
 const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
@@ -37,6 +38,7 @@ async function setup({
   catalogProvider = "ifood",
   handlers: extraHandlers = {},
   stubs: extraStubs = {},
+  user = { id: "user-fixture", tenantId: "tenant-1" },
 } = {}) {
   const calls = [];
   let current = rows;
@@ -153,6 +155,7 @@ async function setup({
       },
       "../../auth/permissions": { usePermissions: () => ({ can: () => true }) },
       "../auth/permissions": { usePermissions: () => ({ can: () => true }) },
+      "../../auth/use-auth": { useAuth: () => ({ user }) },
       ...extraStubs,
     },
   );
@@ -1409,5 +1412,168 @@ test("conexao encerrada nao mostra passo a passo", async () => {
     );
   } finally {
     await view.cleanup();
+  }
+});
+
+test("modulo Merchant recusado: o acesso espera, a loja confirmada fica feita, e o atalho do console e so do super-admin", async () => {
+  const refused = await setup({
+    rows: [
+      {
+        ...connection,
+        lastHealthAt: "2026-09-26T09:00:00.000Z",
+        lastErrorCode: "IFOOD_MERCHANT_MODULE_REFUSED",
+      },
+    ],
+  });
+  try {
+    assert.equal(journeyStates(refused)[1], "is-waiting");
+    assert.ok(
+      journeySteps(refused)[1].textContent.includes(
+        prefix + "onboarding.journey.authorization.moduleRefused",
+      ),
+    );
+    // Sem acesso ao console, nenhum atalho para o grant.
+    assert.equal(refused.element.querySelector(".ifood-journey-steps a"), null);
+  } finally {
+    await refused.cleanup();
+  }
+
+  const confirmed = await setup({
+    rows: [
+      {
+        ...connection,
+        status: "ACTIVE",
+        lastErrorCode: "IFOOD_MERCHANT_MODULE_REFUSED",
+        merchantAuthorizationConfirmedAt: "2026-09-26T10:00:00.000Z",
+      },
+    ],
+    props: { canManage: true },
+  });
+  try {
+    assert.equal(journeyStates(confirmed)[1], "is-done");
+    assert.ok(
+      journeySteps(confirmed)[1].textContent.includes(
+        prefix + "onboarding.journey.authorization.confirmed",
+      ),
+    );
+  } finally {
+    await confirmed.cleanup();
+  }
+
+  // Super-admin com o piloto ligado: o atalho para a aba de grants da conta,
+  // pelo mesmo caminho que a rota do console reconhece.
+  const admin = await setup({
+    rows: [connection],
+    props: { ordersPilot: true },
+    user: { id: "root", tenantId: "tenant 1", isSuperAdmin: true },
+  });
+  try {
+    const link = journeySteps(admin)[4].querySelector("a");
+    assert.equal(
+      link?.getAttribute("href"),
+      platformTenantTabPath("tenant 1", "ifood-orders"),
+    );
+    assert.ok(
+      link.textContent.includes(prefix + "onboarding.journey.release.console"),
+    );
+    // So o passo da liberacao tem o atalho.
+    assert.equal(
+      admin.element.querySelectorAll(".ifood-journey-steps a").length,
+      1,
+    );
+  } finally {
+    await admin.cleanup();
+  }
+
+  // Sem o piloto ligado nao ha aba; e `isSuperAdmin` como texto nao abre nada.
+  for (const [props, user] of [
+    [{}, { id: "root", tenantId: "tenant-1", isSuperAdmin: true }],
+    [
+      { ordersPilot: true },
+      { id: "u", tenantId: "tenant-1", isSuperAdmin: "true" },
+    ],
+  ]) {
+    const denied = await setup({ rows: [connection], props, user });
+    try {
+      assert.equal(
+        denied.element.querySelector(".ifood-journey-steps a"),
+        null,
+      );
+    } finally {
+      await denied.cleanup();
+    }
+  }
+});
+
+test("usar o padrao do piloto confirma antes e grava a matriz fixa pelo PUT de sempre", async () => {
+  const bodies = [];
+  let policy = defaultAuthority;
+  // O mesmo dialogo nativo do "Desconectar": a primeira resposta e "nao".
+  const originalConfirm = window.confirm;
+  const answers = [false, true];
+  const asked = [];
+  window.confirm = (message) => {
+    asked.push(message);
+    return answers.shift();
+  };
+  const { view } = await preparationSetup({
+    handlers: {
+      fetchIntegrationAuthority: () => policy,
+      saveIntegrationAuthority: (_token, publicId, body) => {
+        bodies.push({ publicId, body });
+        policy = savedAuthority;
+        return savedAuthority;
+      },
+    },
+  });
+  try {
+    const pilot = () =>
+      view.element.querySelector(".integration-authority") &&
+      button(view, "prepare.authority.pilot");
+    await waitFor(() => pilot());
+    // Recusar a confirmacao nao grava nada.
+    await click(pilot());
+    assert.deepEqual(asked, [prefix + "prepare.authority.pilot?"]);
+    assert.equal(bodies.length, 0);
+    await click(pilot());
+    await waitFor(() => bodies.length === 1);
+    assert.deepEqual(bodies[0], {
+      publicId: "connection-fixture",
+      body: {
+        authorityMode: "RESTAURANT_OS_SOR",
+        ownsOrderLifecycle: true,
+        ownsStockEffects: false,
+        ownsKitchenTickets: true,
+        ownsBilling: false,
+        ownsFiscal: false,
+        reason: "Padrão do piloto",
+        expectedUpdatedAt: null,
+      },
+    });
+    await waitFor(() =>
+      view.element.textContent.includes(prefix + "authority.saved"),
+    );
+    // A matriz e relida (invalidacao) e, gravada, o botao some.
+    await waitFor(
+      () =>
+        view.calls.filter(
+          ({ method }) => method === "fetchIntegrationAuthority",
+        ).length >= 2,
+    );
+    await waitFor(() => !pilot());
+  } finally {
+    window.confirm = originalConfirm;
+    await view.cleanup();
+  }
+
+  // Politica ja decidida: nada de botao.
+  const decided = await preparationSetup({
+    handlers: { fetchIntegrationAuthority: () => savedAuthority },
+  });
+  try {
+    await waitFor(() => journeyStates(decided.view)[2] === "is-done");
+    assert.equal(button(decided.view, "prepare.authority.pilot"), undefined);
+  } finally {
+    await decided.view.cleanup();
   }
 });

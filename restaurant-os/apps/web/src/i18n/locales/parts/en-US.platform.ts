@@ -290,6 +290,10 @@ const enUSPlatform: PlatformResource = {
           unknown: "The connection identity could not be read ({{code}}).",
         },
         closed: "Connection paused or closed: resume the setup before issuing.",
+        probeRefused: "Store lookup refused by iFood (Merchant module).",
+        confirmedAt:
+          "Store authorization confirmed by the iFood read on {{date}}.",
+        waiver: "Issued with the owner's confirmation on {{date}}: {{reason}}",
         issue: "Authorize real orders",
         renew: "Renew",
         revoke: "Revoke",
@@ -310,6 +314,12 @@ const enUSPlatform: PlatformResource = {
           reasonPlaceholder: "E.g.: real-order pilot at store X.",
           checkNote:
             "Before issuing, the server checks iFood access again. If the store listing fails, nothing is issued.",
+          waiverNote:
+            "iFood does not allow looking up this store. The grant activates the connection and the first events read confirms the authorization.",
+          waiverCheck:
+            "I confirm the store authorized MaWall in the Partner Portal (Order and Events)",
+          waiverReason: "Reason for the confirmation",
+          waiverReasonHint: "At least {{min}} characters. Audited on the grant.",
           submit: "Issue grant",
           sending: "Issuing…",
           cancel: "Cancel",

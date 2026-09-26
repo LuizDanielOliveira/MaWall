@@ -8,12 +8,20 @@
  *
  *   1. store         conexao salva com o ID da loja (config.merchantId);
  *   2. authorization Verificar acesso passou: nesta sessao, ou gravado na
- *                    conexao (lastHealthAt sem lastErrorCode), ou conexao viva;
+ *                    conexao (lastHealthAt sem lastErrorCode), ou conexao viva,
+ *                    ou a primeira leitura de eventos do iFood confirmou a loja
+ *                    (merchantAuthorizationConfirmedAt). Quando o iFood nao
+ *                    libera a consulta de lojas (IFOOD_MERCHANT_MODULE_REFUSED,
+ *                    26/09), o passo ESPERA em vez de travar: vale a
+ *                    autorizacao no Portal do Parceiro, e o MaWall confirma na
+ *                    primeira leitura;
  *   3. authority     politica gravada (isDefault = false) que abre o pedido
  *                    aqui (effects.mayMaterializeOrder);
  *   4. menu          ao menos um vinculo e nenhum item retido agora;
  *   5. release       conexao viva (ACTIVE/DEGRADED), que em producao so existe
- *                    com o grant valido emitido pelo MaWall;
+ *                    com o grant valido emitido pelo MaWall. Espera o MaWall
+ *                    quando os passos da loja estao prontos, inclusive com o
+ *                    acesso so esperando o modulo Merchant;
  *   6. orders        leitura do iFood com sucesso nos ultimos 10 minutos. Viva
  *                    sem essa prova e "aguardando", nunca "recebendo".
  *
@@ -31,11 +39,13 @@ export const PILOT_SYNC_FRESH_MS = 10 * 60_000;
 
 const ACCESS_REFUSED = {
   IFOOD_MERCHANT_NOT_OWNED: "notOwned",
+  IFOOD_MERCHANT_NOT_AUTHORIZED: "notAuthorized",
   IFOOD_MERCHANT_PROBE_FAILED: "probeFailed",
+  IFOOD_MERCHANT_MODULE_REFUSED: "moduleRefused",
 };
 
 const refused = (code) => [
-  "blocked",
+  code === "IFOOD_MERCHANT_MODULE_REFUSED" ? "waiting" : "blocked",
   `journey.authorization.${ACCESS_REFUSED[code] ?? "failed"}`,
   { code },
 ];
@@ -69,8 +79,12 @@ export function ifoodPilotJourney({
       ? ["done", "savedHint"]
       : ["current", "journey.store.missing"];
 
-  const access =
-    check && check.revision === c.executionRevision
+  // A leitura de eventos com sucesso e a prova mais forte: vale acima de
+  // qualquer sondagem, inclusive a desta sessao.
+  const confirmedAt = c.merchantAuthorizationConfirmedAt;
+  const access = confirmedAt
+    ? ["done", "journey.authorization.confirmed", { at: confirmedAt }]
+    : check && check.revision === c.executionRevision
       ? check.ok
         ? ["done", "accessChecked"]
         : refused(check.code ?? "IFOOD_ACCESS_UNCONFIRMED")
@@ -114,9 +128,13 @@ export function ifoodPilotJourney({
             : ["done", "journey.menu.done", { linked, total }];
   }
 
+  // "waiting" so existe no acesso, com o modulo Merchant recusado: ai quem
+  // confirma a loja e o MaWall, no grant, e a liberacao ja pode esperar.
   const release = live
     ? ["done", "journey.release.done"]
-    : [store, access, policy, menu].every(([state]) => state === "done")
+    : [store, access, policy, menu].every(
+          ([state]) => state === "done" || state === "waiting",
+        )
       ? ["waiting", "journey.release.waiting"]
       : ["todo", "journey.release.todo"];
 

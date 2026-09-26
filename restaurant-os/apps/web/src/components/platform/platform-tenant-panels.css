@@ -207,3 +207,7 @@
 .pt-ifood-row dd { margin: 2px 0 0; font-size: 0.6875rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .pt-ifood-row .pt-admin-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--ros-border); border-radius: 8px; background: var(--ros-surface); color: var(--ros-text); cursor: pointer; }
 .pt-ifood-row .pt-admin-actions button:disabled { opacity: .55; cursor: not-allowed; }
+/* Consulta de lojas recusada (borda de cima = categoria, nao estado). */
+.pt-ifood-row .pt-ifood-probe { border-block-start: 2px solid var(--ros-warning); padding-block-start: 6px; }
+.pt-ifood-row .pt-ifood-confirmed { border-block-start: 2px solid var(--ros-success); padding-block-start: 6px; }
+.pt-ifood-row .pt-ifood-waiver-check { grid-template-columns: auto 1fr; align-items: center; font-size: 0.6875rem; font-weight: 600; text-transform: none; }

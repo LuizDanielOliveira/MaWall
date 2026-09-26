@@ -227,6 +227,66 @@ test("sem sessao, vale o que a conexao gravou na ultima verificacao", () => {
   assert.equal(failed.next, "authorization");
 });
 
+test("modulo Merchant recusado: o acesso espera o grant em vez de travar", () => {
+  // Nesta sessao, pelo codigo do Verificar acesso.
+  const now = ifoodPilotJourney({
+    connection: draft(),
+    check: { ok: false, revision: 3, code: "IFOOD_MERCHANT_MODULE_REFUSED" },
+    now: NOW,
+  });
+  assert.equal(now.steps[1].state, "waiting");
+  assert.equal(now.steps[1].hint, "journey.authorization.moduleRefused");
+  assert.deepEqual(now.steps[1].values, {
+    code: "IFOOD_MERCHANT_MODULE_REFUSED",
+  });
+  assert.equal(now.next, "authorization");
+
+  // Depois da releitura, gravado na conexao.
+  const stored = ifoodPilotJourney({
+    connection: draft({
+      lastHealthAt: minutesAgo(5),
+      lastErrorCode: "IFOOD_MERCHANT_MODULE_REFUSED",
+    }),
+    now: NOW,
+  });
+  assert.equal(stored.steps[1].state, "waiting");
+  assert.equal(stored.steps[1].hint, "journey.authorization.moduleRefused");
+
+  // A loja ainda nao autorizou: isso trava, e e com a loja.
+  const notAuthorized = ifoodPilotJourney({
+    connection: draft({ lastErrorCode: "IFOOD_MERCHANT_NOT_AUTHORIZED" }),
+    now: NOW,
+  });
+  assert.equal(notAuthorized.steps[1].state, "blocked");
+  assert.equal(
+    notAuthorized.steps[1].hint,
+    "journey.authorization.notAuthorized",
+  );
+  assert.equal(notAuthorized.steps[1].owner, "store");
+});
+
+test("a primeira leitura do iFood confirma a loja acima de qualquer sondagem", () => {
+  const confirmed = ifoodPilotJourney({
+    connection: draft({
+      status: "ACTIVE",
+      lastErrorCode: "IFOOD_MERCHANT_MODULE_REFUSED",
+      merchantAuthorizationConfirmedAt: minutesAgo(3),
+    }),
+    check: { ok: false, revision: 3, code: "IFOOD_MERCHANT_MODULE_REFUSED" },
+    now: NOW,
+  });
+  assert.equal(confirmed.steps[1].state, "done");
+  assert.equal(confirmed.steps[1].hint, "journey.authorization.confirmed");
+  assert.deepEqual(confirmed.steps[1].values, { at: minutesAgo(3) });
+
+  // `null` (backend anterior ou antes da leitura) nao confirma nada.
+  const before = ifoodPilotJourney({
+    connection: draft({ merchantAuthorizationConfirmedAt: null }),
+    now: NOW,
+  });
+  assert.equal(before.steps[1].state, "current");
+});
+
 test("quem cuida do pedido: padrao pede decisao, e so abrir o pedido aqui conta", () => {
   const fresh = ifoodPilotJourney({
     connection: draft(),
@@ -323,6 +383,42 @@ test("a liberacao so espera o MaWall quando os passos da loja estao prontos", ()
     now: NOW,
   });
   assert.equal(stateOf(unread).release, "todo");
+
+  // Modulo Merchant recusado com o resto pronto: e o MaWall que confirma a
+  // loja no grant, entao a liberacao ja espera por ele.
+  const moduleRefused = ifoodPilotJourney({
+    connection: draft({
+      lastHealthAt: minutesAgo(10),
+      lastErrorCode: "IFOOD_MERCHANT_MODULE_REFUSED",
+    }),
+    authority: policy(),
+    links: links({ linked: 2 }),
+    now: NOW,
+  });
+  assert.deepEqual(stateOf(moduleRefused), {
+    store: "done",
+    authorization: "waiting",
+    authority: "done",
+    menu: "done",
+    release: "waiting",
+    orders: "todo",
+  });
+  // ... mas nao antes de a loja terminar o cardapio.
+  const moduleRefusedPartial = ifoodPilotJourney({
+    connection: draft({ lastErrorCode: "IFOOD_MERCHANT_MODULE_REFUSED" }),
+    authority: policy(),
+    links: links({ linked: 0 }),
+    now: NOW,
+  });
+  assert.equal(stateOf(moduleRefusedPartial).release, "todo");
+  // Acesso travado (loja nao autorizou) nunca deixa a liberacao esperar.
+  const blocked = ifoodPilotJourney({
+    connection: draft({ lastErrorCode: "IFOOD_MERCHANT_NOT_AUTHORIZED" }),
+    authority: policy(),
+    links: links({ linked: 2 }),
+    now: NOW,
+  });
+  assert.equal(stateOf(blocked).release, "todo");
 });
 
 test("recebendo pedidos exige leitura recente; viva sem leitura e aguardando", () => {
