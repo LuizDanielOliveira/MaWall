@@ -5743,6 +5743,22 @@ export type DeliveryDto = {
   requiresCode: boolean;
   codeReason: string | null;
   codeAttemptsLeft: number | null;
+  /**
+   * A CORRIDA DESTA PARADA E O QUE O MOTOBOY DECLAROU NA PORTA (26/09/2026).
+   *
+   * `runId` liga a parada a `DeliveryOverview.runs[]` — a identidade
+   * persistida da corrida (ou a legada, `legacy:<courierId>@<dispatchedAt>`,
+   * para linhas de antes da tabela existir). `null` fora da rua.
+   *
+   * Os tres `courierDeclared*` sao o RELATO do portal sobre o dinheiro: a
+   * forma que o cliente usou e, em dinheiro, quanto entregou. Sao declaracao,
+   * nunca recebimento — quem recebe e a loja, no recolhimento da corrida, e e
+   * la que estes campos entram como pre-preenchimento (nunca como fato).
+   */
+  runId: string | null;
+  courierDeclaredPaymentMethod: PaymentMethod | null;
+  courierDeclaredTenderedCents: number | null;
+  courierDeclaredAt: string | null;
 };
 /**
  * UMA PARADA DA CORRIDA QUE ACABOU DE SAIR — o que o despacho devolve.
@@ -6253,6 +6269,135 @@ export type DeliveryOverview = {
     routes: DeliveryRoutePlan[];
     late: DeliveryLate[];
   };
+  /**
+   * AS CORRIDAS NA RUA, uma por moto (26/09/2026).
+   *
+   * Persistidas ou legadas (`legacy: true`, id `legacy:<courierId>@<ISO>`),
+   * cada uma ja traz o RESUMO DO RECOLHIMENTO (`collect`) calculado pelo
+   * servidor sobre o mesmo instantaneo: a doca nao soma dinheiro por conta
+   * propria. Um servidor anterior a esta frente nao manda o campo, e a tela
+   * trata a ausencia como "resumo indisponivel" — nunca como zero.
+   */
+  runs: DeliveryRunDto[];
+};
+
+/** A fase FISICA da corrida, decidida pelo servidor a partir dos carimbos. */
+export type DeliveryRunPhase = "ON_ROUTE" | "RETURNING" | "AT_STORE" | "CLOSED";
+
+/**
+ * O QUE IMPEDE O RECOLHIMENTO AGORA, por codigo. `deliveryId` aponta a parada
+ * quando o bloqueio e de uma parada (codigo pendente, entrega ainda na rua).
+ */
+export type DeliveryRunCollectBlocker = {
+  code:
+    | "STOP_PENDING"
+    | "CODE_PENDING"
+    | "ALREADY_COLLECTED"
+    | "PAYMENT_UNKNOWN";
+  deliveryId?: string;
+  message: string;
+};
+
+/**
+ * O RESUMO DO RECOLHIMENTO, calculado pelo servidor.
+ *
+ * `expectedCashCents` e `null` quando alguma parada tem metodo DESCONHECIDO
+ * (`unknown`): sem saber como o cliente pagou, nao existe "especie esperada"
+ * — e a tela pede a resolucao em vez de mostrar um numero. `summaryVersion`
+ * viaja de volta no POST para o servidor recusar um recolhimento montado
+ * sobre um resumo que ja mudou.
+ */
+export type DeliveryRunCollectSummary = {
+  eligible: boolean;
+  blockers: DeliveryRunCollectBlocker[];
+  expectedCashCents: number | null;
+  cashSalesCents: number;
+  changeFundCents: number;
+  electronic: Array<{
+    deliveryId: string;
+    method: PaymentMethod;
+    cents: number;
+    /** Declarado pelo motoboy no portal, ainda nao conferido pela loja. */
+    declared: boolean;
+  }>;
+  prepaidCents: number;
+  alreadySettledCents: number;
+  unknown: Array<{ deliveryId: string; remainingCents: number }>;
+  summaryVersion: string;
+};
+
+export type DeliveryRunDto = {
+  /** Id persistido, ou `legacy:<courierId>@<dispatchedAt ISO>`. */
+  id: string;
+  legacy: boolean;
+  /** Versao otimista: vai em `If-Match` (com aspas; `"0"` no legado). */
+  version: number;
+  courierId: string;
+  dispatchedAt: string;
+  /** Ids das paradas na ORDEM DA RUA. */
+  stopIds: string[];
+  changeFundCents: number | null;
+  returnDueAt: string | null;
+  courierReportedReturnAt: string | null;
+  returnedAt: string | null;
+  collectedAt: string | null;
+  collectionReceiptId: string | null;
+  /** Ex.: `CASH_REGISTER_CLOSED` — retorno registrado, acerto ainda pendente. */
+  settlementPendingReason: string | null;
+  closedAt: string | null;
+  phase: DeliveryRunPhase;
+  collect: DeliveryRunCollectSummary;
+};
+
+/** A forma que o operador escolhe ao resolver uma parada de metodo desconhecido. */
+export type DeliveryRunResolutionMethod =
+  | "CASH"
+  | "CREDIT_MACHINE"
+  | "DEBIT_MACHINE"
+  | "PIX_EXTERNAL"
+  | "VOUCHER";
+
+export type DeliveryRunCollectBody = {
+  summaryVersion: string;
+  expectedCashCents: number | null;
+  /** So quando o operador contou OUTRO valor ("Registrar diferenca"). */
+  receivedCashCents?: number;
+  resolutions?: Array<{
+    deliveryId: string;
+    paymentMethod?: DeliveryRunResolutionMethod;
+    tenderedCents?: number;
+  }>;
+  note?: string;
+};
+
+export type DeliveryRunCollectResult = {
+  ok: true;
+  receiptId: string;
+  runId: string;
+  collectedAt: string;
+  returnedAt: string;
+  /** `PENDING` = retorno registrado, acerto adiado (ex.: caixa fechado). */
+  settlement: "SETTLED" | "PENDING";
+  settlementPendingReason: string | null;
+  cashCollectedCents: number;
+  changeFundReturnedCents: number;
+  differenceCents: number;
+  closed: boolean;
+  stops: Array<{
+    deliveryId: string;
+    settled: boolean;
+    paymentStatus: string;
+    receivedCents: number | null;
+    changeCents: number;
+  }>;
+};
+
+export type DeliveryRunReceipt = {
+  receiptId: string;
+  runId: string;
+  collectedAt: string;
+  collectedBy: string;
+  summary: DeliveryRunCollectSummary;
 };
 
 // Passo 2 (atribuicao de credito): o que a IA aprendeu que funciona por
@@ -9827,6 +9972,73 @@ export const api = {
       returnMeters: number;
       totalTravelMeters: number;
     }>(`/delivery/${id}/return`, { token, method: "POST", body: body ?? {} });
+  },
+  /**
+   * A CORRIDA, LIDA SOZINHA (26/09/2026). Serve a doca depois de um resultado
+   * INCERTO do recolhimento (timeout, rede caiu com o POST no ar): antes de
+   * qualquer novo gesto a tela releia o `run` e decida pelo que o servidor
+   * gravou, nunca pelo que ela achou que mandou.
+   */
+  deliveryRun(token: string, runId: string, options: { signal?: AbortSignal } = {}) {
+    return apiFetch<DeliveryRunDto>(
+      `/delivery/runs/${encodeURIComponent(runId)}`,
+      { token, signal: options.signal },
+    );
+  },
+  /**
+   * RECOLHER A CORRIDA EM UM COMANDO (26/09/2026): o entregador voltou, o
+   * dinheiro e os materiais entram, as paradas acertam de uma vez.
+   *
+   * DUAS TRAVAS VIAJAM NO CABECALHO, e as duas sao de quem chama:
+   *
+   *  - `If-Match: "<version>"` (com aspas; `"0"` na corrida legada) e a
+   *    versao da corrida que a tela MOSTROU. Dois tablets recolhendo a mesma
+   *    moto: o segundo recebe 409 `DELIVERY_RUN_VERSION_CONFLICT` com o
+   *    `current` dentro, e a tela redesenha o cartao com ele.
+   *  - `Idempotency-Key` e a chave DO GESTO (`run-collect.ts`,
+   *    `createRunCollectAttempts`): o duplo clique e a retentativa depois de
+   *    um timeout carregam a MESMA chave e o servidor grava UM recolhimento.
+   *    `apiFetch` sortearia uma chave nova por chamada, e cada retentativa
+   *    viraria um segundo recibo sobre dinheiro ja contado.
+   *
+   * `summaryVersion` no corpo e a terceira trava: o resumo que o operador
+   * viu. Mudou o resumo (outra parada foi baixada, o motoboy declarou outra
+   * forma), o servidor recusa com 409 `DELIVERY_RUN_SUMMARY_CHANGED` e
+   * devolve o `current` para a tela mostrar o valor novo e pedir OUTRO gesto.
+   *
+   * Caixa fechado NAO e erro: 200 com `settlement: "PENDING"` e
+   * `settlementPendingReason: "CASH_REGISTER_CLOSED"` — o retorno fica
+   * registrado, o acerto espera o caixa abrir. A tela nunca marca isso como
+   * recolhido.
+   */
+  deliveryRunCollect(
+    token: string,
+    runId: string,
+    body: DeliveryRunCollectBody,
+    options: { version: number; idempotencyKey: string; signal?: AbortSignal },
+  ) {
+    return apiFetch<DeliveryRunCollectResult>(
+      `/delivery/runs/${encodeURIComponent(runId)}/collect`,
+      {
+        token,
+        method: "POST",
+        body,
+        idempotencyKey: options.idempotencyKey,
+        headers: { "If-Match": `"${options.version}"` },
+        signal: options.signal,
+      },
+    );
+  },
+  /** O recibo do recolhimento: quem recebeu, quando e o resumo conferido. */
+  deliveryRunReceipt(
+    token: string,
+    runId: string,
+    options: { signal?: AbortSignal } = {},
+  ) {
+    return apiFetch<DeliveryRunReceipt>(
+      `/delivery/runs/${encodeURIComponent(runId)}/receipt`,
+      { token, signal: options.signal },
+    );
   },
   /**
    * O LINK DO ENTREGADOR (18/09/2026). Mandar garante um link vivo (cria ou

@@ -1,0 +1,383 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import ts from "typescript";
+
+/**
+ * O ORCAMENTO VISUAL ADAPTATIVO (lib/map-quality.ts) — executado, nao lido.
+ *
+ * O medidor decide se o aparelho paga a decoracao do mapa. Errar para um
+ * lado deixa o tablet fraco travando; errar para o outro tira o tracejado e
+ * o vidro de quem nao precisava. Por isso cada regra e testada com o relogio
+ * na mao: janela de 2 s, p95 relativo ao passo previsto, tarefas longas,
+ * histerese 3/10, preferencia que vence, e ausencia de medida que nao conta.
+ */
+
+async function importTs(url) {
+  const source = await readFile(url, "utf8");
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ES2022,
+    },
+  });
+  return outputText;
+}
+
+// map-quality importa a constante do passo de map-animation: os dois modulos
+// entram no mesmo bundle transpilado para o import relativo resolver.
+const animation = await importTs(new URL("./map-animation.ts", import.meta.url));
+const quality = (
+  await importTs(new URL("./map-quality.ts", import.meta.url))
+).replace(
+  /import \{ MAP_LOOP_STEP_MS \} from "\.\/map-animation";/,
+  `import { MAP_LOOP_STEP_MS } from "data:text/javascript;base64,${Buffer.from(animation).toString("base64")}";`,
+);
+const {
+  MAX_RICH_MARKERS,
+  MAP_QUALITY_WINDOW_MS,
+  MAP_QUALITY_BAD_WINDOWS_TO_LITE,
+  MAP_QUALITY_GOOD_WINDOWS_TO_FULL,
+  MAP_QUALITY_STEP_P95_FACTOR,
+  MAP_QUALITY_LONG_TASK_LIMIT_MS,
+  MAP_QUALITY_ATTRIBUTE,
+  createMapQualityMeter,
+  observeLongTasks,
+  pickRichMarkers,
+  applyMapQualityAttribute,
+  clearMapQualityAttribute,
+} = await import(
+  `data:text/javascript;base64,${Buffer.from(quality).toString("base64")}`
+);
+
+const STEP = 125;
+
+/** Um medidor com gravador de transicoes. */
+function meterWithLog(options = {}) {
+  const log = [];
+  const meter = createMapQualityMeter({
+    onChange: (mode, reason) => log.push(`${mode}:${reason}`),
+    ...options,
+  });
+  return { meter, log };
+}
+
+/**
+ * Anda `windows` janelas inteiras a partir de `from`, com passos de `gapMs`, e
+ * devolve o relogio do ULTIMO passo. A proxima caminhada comeca em
+ * `ultimo + gapDela`: o intervalo de transicao entre cadencias e o da nova
+ * cadencia, nao o da velha. (Com 16 amostras por janela o p95 e o maximo:
+ * um unico intervalo lento carregado de uma caminhada para a outra bastaria
+ * para reprovar a janela — e isso e o medidor certo, nao um teste certo.)
+ */
+function walk(meter, from, windows, gapMs, expected = STEP) {
+  let now = from;
+  let last = from;
+  const end = from + windows * MAP_QUALITY_WINDOW_MS;
+  while (now <= end) {
+    meter.recordStep(now, expected);
+    last = now;
+    now += gapMs;
+  }
+  return last;
+}
+
+test("as constantes do orcamento sao as combinadas", () => {
+  assert.equal(MAX_RICH_MARKERS, 12);
+  assert.equal(MAP_QUALITY_WINDOW_MS, 2_000);
+  assert.equal(MAP_QUALITY_BAD_WINDOWS_TO_LITE, 3);
+  assert.equal(MAP_QUALITY_GOOD_WINDOWS_TO_FULL, 10);
+  assert.equal(MAP_QUALITY_STEP_P95_FACTOR, 2);
+  assert.equal(MAP_QUALITY_LONG_TASK_LIMIT_MS, 200);
+  assert.equal(MAP_QUALITY_ATTRIBUTE, "data-map-quality");
+});
+
+test("nasce 'full' e anuncia uma vez; passos no ritmo nunca baixam a qualidade", () => {
+  const { meter, log } = meterWithLog();
+  assert.deepEqual(log, ["full:initial"]);
+  // Um minuto de passos a 125 ms (com o jitter normal de 8 ms).
+  let now = 0;
+  for (let i = 0; i < 480; i += 1) {
+    meter.recordStep(now, STEP);
+    now += STEP + (i % 2 ? 8 : 0);
+  }
+  assert.equal(meter.effective(), "full");
+  assert.deepEqual(log, ["full:initial"]);
+});
+
+test("3 janelas ruins seguidas baixam para 'lite' pelo p95; 2 ruins e 1 boa nao", () => {
+  const { meter, log } = meterWithLog();
+  // Passos de 400 ms contra 125 previstos: p95 = 400 > 250 -> janela ruim.
+  let last = walk(meter, 0, 2, 400);
+  assert.equal(meter.effective(), "full", "duas ruins ainda nao decidem");
+  // Uma janela boa zera a sequencia.
+  last = walk(meter, last + STEP, 1, STEP);
+  last = walk(meter, last + 400, 2, 400);
+  assert.equal(meter.effective(), "full", "a boa no meio zerou a contagem");
+  // Tres seguidas: cai.
+  walk(meter, last + 400, 3, 400);
+  assert.equal(meter.effective(), "lite");
+  assert.deepEqual(log, ["full:initial", "lite:step-p95"]);
+});
+
+test("um unico soluco por janela, tres janelas seguidas, e engasgo — e o p95 o pega", () => {
+  /*
+   * A 8 passos por segundo uma janela tem ~16 intervalos: o p95 e o MAXIMO.
+   * Um intervalo de 300 ms (mais que o dobro do passo) por janela, tres
+   * janelas seguidas, e a moto tropecando a cada 2 s na frente do operador.
+   * O medidor tem de ver isso — e ver que UM soluco isolado nao decide nada.
+   */
+  const { meter } = meterWithLog();
+  let now = 0;
+  for (let janela = 0; janela < 3; janela += 1) {
+    for (let i = 0; i < 14; i += 1) {
+      meter.recordStep(now, STEP);
+      now += STEP;
+    }
+    meter.recordStep(now, STEP);
+    now += 300;
+  }
+  // Fecha a terceira janela com o primeiro passo da quarta.
+  meter.recordStep(now, STEP);
+  assert.equal(meter.automatic(), "lite");
+  const { meter: isolado } = meterWithLog();
+  now = 0;
+  for (let i = 0; i < 40; i += 1) {
+    isolado.recordStep(now, STEP);
+    now += i === 5 ? 300 : STEP;
+  }
+  assert.equal(isolado.automatic(), "full");
+});
+
+test("o p95 e relativo ao passo PREVISTO: no modo leve 250 ms de passo e ritmo normal", () => {
+  const { meter } = meterWithLog();
+  // Passos de 260 ms com 250 previstos (o modo leve): p95 = 260 < 500.
+  walk(meter, 0, 6, 260, 250);
+  assert.equal(meter.automatic(), "full");
+  // Os mesmos 260 ms com 125 previstos (o modo cheio): 260 > 250, ruim.
+  const { meter: cheio } = meterWithLog();
+  walk(cheio, 0, 4, 260, 125);
+  assert.equal(cheio.automatic(), "lite");
+});
+
+test("tarefas longas somando mais que o limite na janela tambem baixam", () => {
+  const { meter, log } = meterWithLog();
+  // A janela abre na PRIMEIRA medida (100 ms) e fecha com a primeira medida
+  // 2 s depois dela — e por isso a ultima janela precisa de um empurrao.
+  let now = 0;
+  for (let janela = 0; janela < 3; janela += 1) {
+    meter.recordLongTask(120, now + 100);
+    meter.recordLongTask(120, now + 900);
+    now += MAP_QUALITY_WINDOW_MS;
+  }
+  meter.recordLongTask(1, now + 100);
+  assert.equal(meter.effective(), "lite");
+  assert.deepEqual(log, ["full:initial", "lite:long-tasks"]);
+  // Tarefas somando MENOS que o limite nao contam como ruim.
+  const { meter: leve } = meterWithLog();
+  now = 0;
+  for (let janela = 0; janela < 6; janela += 1) {
+    leve.recordLongTask(60, now + 100);
+    leve.recordLongTask(60, now + 900);
+    now += MAP_QUALITY_WINDOW_MS;
+  }
+  leve.recordLongTask(1, now + 100);
+  assert.equal(leve.effective(), "full");
+});
+
+test("volta a 'full' so depois de 10 janelas boas SEGUIDAS", () => {
+  const { meter, log } = meterWithLog();
+  let last = walk(meter, 0, 3, 400);
+  assert.equal(meter.effective(), "lite");
+  // Nove boas e uma ruim: continua leve.
+  last = walk(meter, last + STEP, 9, STEP);
+  last = walk(meter, last + 400, 1, 400);
+  assert.equal(meter.effective(), "lite", "uma ruim zerou as nove boas");
+  last = walk(meter, last + STEP, 9, STEP);
+  assert.equal(meter.effective(), "lite", "nove ainda nao sao dez");
+  walk(meter, last + STEP, 2, STEP);
+  assert.equal(meter.effective(), "full");
+  assert.deepEqual(log, ["full:initial", "lite:step-p95", "full:recovered"]);
+});
+
+test("a preferencia explicita vence o medidor, e 'auto' devolve o veredito vigente", () => {
+  const { meter, log } = meterWithLog({ preference: "lite" });
+  assert.deepEqual(log, ["lite:initial"]);
+  // O medidor continua medindo por baixo: tudo no ritmo.
+  let last = walk(meter, 0, 3, STEP);
+  assert.equal(meter.effective(), "lite", "'lite' explicito ignora o ritmo bom");
+  assert.equal(meter.automatic(), "full");
+  meter.setPreference("full");
+  assert.equal(meter.effective(), "full");
+  // Trava em 'full' mesmo com o aparelho engasgando.
+  last = walk(meter, last + 400, 4, 400);
+  assert.equal(meter.automatic(), "lite");
+  assert.equal(meter.effective(), "full", "'full' explicito ignora o engasgo");
+  // De volta ao automatico: o veredito fresco do medidor e o que vale.
+  meter.setPreference("auto");
+  assert.equal(meter.effective(), "lite");
+  assert.deepEqual(log, [
+    "lite:initial",
+    "full:preference",
+    "lite:preference",
+  ]);
+  // Repetir a mesma preferencia nao anuncia nada.
+  meter.setPreference("auto");
+  assert.equal(log.length, 3);
+});
+
+test("uma janela sem medida nao conta; um intervalo maior que a janela e sono, nao atraso", () => {
+  const { meter } = meterWithLog();
+  // Duas ruins...
+  let last = walk(meter, 0, 2, 400);
+  // ...a aba fica oculta por 30 s (nenhum passo)...
+  last += 30_000;
+  // ...e volta: o primeiro intervalo (30 s) e descartado, nao vira "ruim".
+  walk(meter, last, 1, STEP);
+  assert.equal(meter.effective(), "full");
+  // Uma janela com UM passo so nao tem intervalo: nao conta para nenhum lado.
+  const { meter: solitario } = meterWithLog();
+  solitario.recordStep(0);
+  solitario.recordStep(MAP_QUALITY_WINDOW_MS + 1);
+  solitario.recordStep(2 * MAP_QUALITY_WINDOW_MS + 2);
+  assert.equal(solitario.automatic(), "full");
+});
+
+test("depois de dispose nada muda nem anuncia; entradas invalidas sao ignoradas", () => {
+  const { meter, log } = meterWithLog();
+  meter.recordStep(Number.NaN);
+  meter.recordLongTask(-5, 0);
+  meter.recordLongTask(50, Number.NaN);
+  meter.dispose();
+  walk(meter, 0, 5, 400);
+  meter.setPreference("lite");
+  assert.equal(meter.effective(), "full");
+  assert.deepEqual(log, ["full:initial"]);
+});
+
+test("observeLongTasks so observa quando o navegador declara 'longtask'; sem suporte, nada", () => {
+  const recorded = [];
+  // Sem PerformanceObserver: no-op que se desliga sem erro.
+  assert.doesNotThrow(() =>
+    observeLongTasks((d, at) => recorded.push([d, at]), {
+      PerformanceObserver: undefined,
+      now: () => 0,
+    })(),
+  );
+  // Com suporte declarado sem 'longtask' (Firefox/Safari hoje): nao observa.
+  class SemLongTask {
+    static supportedEntryTypes = ["paint", "measure"];
+    constructor() {
+      assert.fail("nao devia instanciar o observador");
+    }
+  }
+  observeLongTasks(() => {}, { PerformanceObserver: SemLongTask, now: () => 0 })();
+  // Com suporte: recebe as entradas e desliga no dispose.
+  let instance;
+  class ComLongTask {
+    static supportedEntryTypes = ["longtask"];
+    constructor(callback) {
+      this.callback = callback;
+      this.disconnected = false;
+      instance = this;
+    }
+    observe(options) {
+      assert.deepEqual(options, { type: "longtask", buffered: false });
+    }
+    disconnect() {
+      this.disconnected = true;
+    }
+  }
+  const stop = observeLongTasks((d, at) => recorded.push([d, at]), {
+    PerformanceObserver: ComLongTask,
+    now: () => 0,
+  });
+  instance.callback({
+    getEntries: () => [{ duration: 80, startTime: 1000 }],
+  });
+  assert.deepEqual(recorded, [[80, 1080]]);
+  stop();
+  assert.equal(instance.disconnected, true);
+});
+
+test("pickRichMarkers: selecionado e focado sempre; depois os mais proximos do centro; teto respeitado", () => {
+  const candidates = [];
+  for (let i = 0; i < 30; i += 1) {
+    // Uma linha de pinos indo para o leste, 0,01 grau por passo.
+    candidates.push({ id: `p${i}`, lng: -46.6 + i * 0.01, lat: -23.55 });
+  }
+  const rich = pickRichMarkers(candidates, {
+    selectedId: "p29",
+    focusedId: "p28",
+    center: { lng: -46.6, lat: -23.55 },
+  });
+  assert.equal(rich.size, MAX_RICH_MARKERS);
+  assert.ok(rich.has("p29"), "o selecionado e sempre rico");
+  assert.ok(rich.has("p28"), "o focado e sempre rico");
+  // Os outros dez sao os dez mais proximos do centro (p0..p9).
+  for (let i = 0; i < 10; i += 1) assert.ok(rich.has(`p${i}`), `p${i}`);
+  assert.equal(rich.has("p10"), false);
+  // Sem centro: a ordem de entrada decide, deterministicamente.
+  const semCentro = pickRichMarkers(candidates, {
+    selectedId: null,
+    focusedId: null,
+    center: null,
+    max: 3,
+  });
+  assert.deepEqual([...semCentro], ["p0", "p1", "p2"]);
+  // Selecionado que nao existe entre os candidatos nao ocupa vaga.
+  const fantasma = pickRichMarkers(candidates.slice(0, 2), {
+    selectedId: "nao-existe",
+    focusedId: null,
+    center: { lng: -46.6, lat: -23.55 },
+    max: 2,
+  });
+  assert.deepEqual([...fantasma], ["p0", "p1"]);
+  // Teto zero: ninguem.
+  assert.equal(
+    pickRichMarkers(candidates, {
+      selectedId: "p1",
+      focusedId: null,
+      center: null,
+      max: 0,
+    }).size,
+    0,
+  );
+  // A latitude corrige a distancia em longitude: perto do polo, um grau de
+  // longitude vale menos que um de latitude.
+  const polar = pickRichMarkers(
+    [
+      { id: "leste", lng: 1, lat: 80 },
+      { id: "norte", lng: 0, lat: 80.5 },
+    ],
+    { selectedId: null, focusedId: null, center: { lng: 0, lat: 80 }, max: 1 },
+  );
+  assert.deepEqual([...polar], ["leste"]);
+});
+
+test("o atributo do modo e escrito so na transicao e limpo na saida", () => {
+  const writes = [];
+  const attrs = new Map();
+  const root = {
+    getAttribute: (name) => attrs.get(name) ?? null,
+    setAttribute: (name, value) => {
+      writes.push(`${name}=${value}`);
+      attrs.set(name, value);
+    },
+    removeAttribute: (name) => {
+      writes.push(`-${name}`);
+      attrs.delete(name);
+    },
+  };
+  applyMapQualityAttribute(root, "full");
+  applyMapQualityAttribute(root, "full");
+  applyMapQualityAttribute(root, "lite");
+  clearMapQualityAttribute(root);
+  assert.deepEqual(writes, [
+    "data-map-quality=full",
+    "data-map-quality=lite",
+    "-data-map-quality",
+  ]);
+  assert.doesNotThrow(() => applyMapQualityAttribute(null, "lite"));
+  assert.doesNotThrow(() => clearMapQualityAttribute(null));
+});

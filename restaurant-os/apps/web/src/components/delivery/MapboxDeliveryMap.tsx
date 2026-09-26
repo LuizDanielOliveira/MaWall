@@ -23,7 +23,9 @@ import {
 } from "../../lib/mapbox-gl-loader";
 import {
   createMapAnimationLoop,
+  MAP_LOOP_STEP_LITE_MS,
   MAP_LOOP_STEP_MS,
+  MAP_POSITION_STEP_LITE_MS,
   MAP_POSITION_STEP_MS,
 } from "../../lib/map-animation";
 import {
@@ -31,6 +33,18 @@ import {
   mapBusyTarget,
   type MapBusyFlag,
 } from "../../lib/map-busy";
+import { mapDiagnostics } from "../../lib/map-diagnostics";
+import {
+  applyMapQualityAttribute,
+  clearMapQualityAttribute,
+  createMapQualityMeter,
+  MAX_RICH_MARKERS,
+  observeLongTasks,
+  pickRichMarkers,
+  type EffectiveMapQuality,
+  type MapQualityMeter,
+  type MapQualityMode,
+} from "../../lib/map-quality";
 import {
   withinViewport,
   routeBounds,
@@ -53,9 +67,11 @@ import {
   brl,
   capRoutePoints,
   courierLiveMarkerHtml,
+  createRouteGeometryCache,
   cumulative,
   deliveryPalette,
   deliveryPinHtml,
+  type DeliveryRun,
   escapeHtml,
   framePadding,
   type MapFrame,
@@ -64,8 +80,14 @@ import {
   originMarkerHtml,
   planRuns,
   pointAt,
+  ROUTE_DETAIL_FULL,
+  ROUTE_DETAIL_MIN_LEVEL,
+  type RouteGeometryCache,
+  routeDetailLevel,
+  routeToleranceMeters,
   RUN_LINE_MAX_POINTS,
   routeGeometrySignature,
+  simplifyRoutePath,
   simTargetMarkerHtml,
   unwrapBearing,
   vehicleMarkerHtml,
@@ -82,9 +104,34 @@ import {
  * Estilo flagship `mapbox/standard`: vetorial, predios 3D, projecao globo e
  * iluminacao dinamica por tema. O tema NAO recria o Map: observamos data-theme
  * via MutationObserver e trocamos so o lightPreset via setConfigProperty. As
- * camadas de vetor (zonas/rotas) sao GeoJSON sources; origem/pins/veiculo sao
+ * camadas de vetor (zonas/rotas) sao GeoJSON sources; origem/veiculo sao
  * mapboxgl.Marker com elemento HTML proprio. Reconciliacao por assinatura: um
  * refetch com os mesmos dados nao recria markers nem reescreve sources.
+ *
+ * O QUE MUDOU EM 26/09/2026 (lib/map-quality.ts, lib/map-diagnostics.ts):
+ *
+ *  - UMA INSTANCIA. O `Map` nasce uma vez por montagem (e renasce so quando a
+ *    loja muda de lugar ou o contexto WebGL morre sem voltar — no maximo duas
+ *    vezes). Refetch, dinheiro, selecao, tema, GPS e relogio nunca criam
+ *    outro `Map` nem recarregam o SDK; com `data-map-diag="on"` na raiz do
+ *    documento os contadores em `window.__mawallMapDiag` provam isso.
+ *  - FONTES POR FREQUENCIA. A geometria das corridas so e reescrita quando o
+ *    PLANO muda (assinatura de `planRuns`, que nao le dinheiro nem baixa),
+ *    quando a selecao muda (a rota selecionada sobe para detalhe cheio) ou
+ *    quando o zoom troca de NIVEL (detalhe progressivo, um `setData` por
+ *    nivel, do cache). Posicao das motos e `line-trim-offset`: paint, nunca
+ *    fonte.
+ *  - TETO DE MARCADORES RICOS. No maximo `MAX_RICH_MARKERS` pinos de destino
+ *    sao elemento HTML: o selecionado, o focado e os mais proximos do centro.
+ *    Os demais sao circulos/rotulos da camada `rd-pins-light`, com a mesma
+ *    cor de estado e uma lista textual completa para teclado e leitor de
+ *    tela. Motos, ponto ao vivo e loja continuam HTML: sao uma por
+ *    entregador em operacao, e a arte SVG nao cabe num circulo.
+ *  - QUALIDADE ADAPTATIVA. `qualityMode` ('auto' | 'full' | 'lite'); em
+ *    'auto' o medidor de janelas de 2 s decide, com histerese, e o modo
+ *    efetivo volta por `onEffectiveQualityChange`. 'lite' desliga decoracao
+ *    (tracejado, pulso de parado, blur do vidro, rotulos secundarios, 3D) e
+ *    reduz a frequencia da interpolacao — nunca dado, controle ou valor.
  */
 
 export interface MapboxDeliveryMapHandle {
@@ -151,12 +198,24 @@ interface MapboxDeliveryMapProps {
   perspective?: DeliveryMapPerspective;
   clockOffsetMs: number;
   simSpeed: number;
+  /**
+   * Movimento reduzido pedido pelo PAI. O motor tambem observa a media query
+   * ao vivo (`matchMedia` change): a preferencia do sistema vale mesmo que o
+   * pai ainda nao a tenha propagado. Qualquer um dos dois desliga a animacao.
+   */
   reduceMotion: boolean;
   /**
    * Area coberta pela doca e pelos controles. Orienta o enquadramento e
    * mantem a selecao visivel quando o operador abre ou recolhe a doca.
    */
   frame: MapFrame;
+  /**
+   * A qualidade pedida (lib/map-quality.ts). 'auto' (padrao) deixa o medidor
+   * decidir; 'full'/'lite' sao a escolha do operador por aparelho e vencem.
+   */
+  qualityMode?: MapQualityMode;
+  /** O modo EFETIVO, a cada transicao, com a razao curta (ver o medidor). */
+  onEffectiveQualityChange?: (mode: EffectiveMapQuality, reason: string) => void;
   /**
    * F13(a). Chamado UMA vez quando este motor nao consegue operar: o script do
    * CDN nao veio (rede da loja, bloqueio corporativo, CDN fora) ou o estilo
@@ -253,11 +312,105 @@ interface VehicleEntry {
  * A LINHA DA CORRIDA no source compartilhado: o caminho encadeado e a cor do
  * entregador. Ela nao depende de haver moto — a rota e o tracado do OSRM, e
  * ela continua na tela quando a parada da vez nao tem relogio para andar.
+ *
+ * Desde 26/09/2026 a linha e pedida POR NIVEL DE DETALHE (`lineAt`): a
+ * corrida selecionada em detalhe cheio, as outras simplificadas para o zoom
+ * (Douglas-Peucker com as paradas de ancora — ver `simplifyRoutePath` no
+ * geo-sim). O resultado fica num cache por (assinatura da corrida, nivel),
+ * entao trocar de selecao ou de nivel nao refaz geometria ja feita.
  */
 interface RunLine {
-  line: LngLatLike[];
   color: string;
+  lineAt(level: number): LngLatLike[];
 }
+
+/**
+ * O registro das linhas por corrida, com o NIVEL de detalhe vigente para as
+ * corridas que nao estao selecionadas. E um `Map` (a limpeza do Map do GL o
+ * esvazia como sempre esvaziou) que carrega o nivel junto, porque
+ * `routesCollection` recebe o registro e decide sozinha o nivel de cada
+ * feature — a selecionada em cheio, as outras no nivel do zoom.
+ */
+class RunLineRegistry extends Map<string, RunLine> {
+  level = ROUTE_DETAIL_MIN_LEVEL;
+}
+
+/** A linha de uma corrida com cache por nivel; a geometria so e refeita no miss. */
+function runLineFor(
+  run: DeliveryRun,
+  color: string,
+  cache: RouteGeometryCache<LngLatLike[]>,
+  onRebuild: () => void,
+): RunLine {
+  const anchorLat = run.path[0]?.[1] ?? 0;
+  return {
+    color,
+    lineAt(level) {
+      const key = `${run.signature}#${level}`;
+      const cached = cache.get(key);
+      if (cached) return cached;
+      onRebuild();
+      const latLng = run.path.map(([lng, lat]) => [lat, lng] as [number, number]);
+      const simplified = simplifyRoutePath(latLng, {
+        toleranceMeters: routeToleranceMeters(level, anchorLat),
+        maxPoints: RUN_LINE_MAX_POINTS,
+        anchors: run.junctions,
+      });
+      return cache.set(key, simplified.map(toLngLat));
+    },
+  };
+}
+
+/**
+ * O PINO DE DESTINO, tal como o reconcile o descreveu — rico (HTML) ou leve
+ * (camada do GL), quem decide e `reconcileRichPins`, pelo teto
+ * `MAX_RICH_MARKERS` e pela distancia ao centro da tela.
+ */
+interface PinRecord {
+  id: string;
+  lng: number;
+  lat: number;
+  status: DeliveryDto["status"];
+  /** `<b>N</b>`, `<b>✓</b>` ou vazio — o mesmo rotulo do pino rico. */
+  label: string;
+  /** So o texto do rotulo, para a camada de simbolo do pino leve. */
+  labelText: string;
+  waitingLong: boolean;
+  aria: string;
+  tipHtml: string;
+  signature: string;
+}
+
+/**
+ * O NASCIMENTO de um pino rico, visto pelo reconcile que o descreveu: e com
+ * isto que `reconcileRichPins` decide se o pino CAI (`is-new`) — so depois
+ * do enquadramento inicial, so na mesma camada (`showDelivered`) e so se o id
+ * nao estava no snapshot anterior. Fora do reconcile (moveend, selecao) nao
+ * ha nascimento: um destino que virou rico porque a camera chegou perto nao
+ * e novidade.
+ */
+interface PinBirth {
+  settled: boolean;
+  sameLayer: boolean;
+  prevSnapshot: { ids: ReadonlySet<string> };
+}
+const NO_BIRTH: PinBirth = Object.freeze({
+  settled: false,
+  sameLayer: false,
+  prevSnapshot: { ids: new Set<string>() },
+});
+
+/**
+ * Recuperacao do contexto WebGL (26/09/2026). O navegador pode tirar o
+ * contexto do canvas (troca de GPU, memoria, aba de fundo por muito tempo) e
+ * devolve-lo em seguida — o GL JS re-cria o que e dele no `webglcontextrestored`.
+ * Quando o restaurado NAO chega dentro da carencia, este motor recria o `Map`
+ * (mesmo motor, mesma camera), no maximo `MAX_CONTEXT_RECOVERIES` vezes por
+ * montagem; depois desiste (`onFail`) e o pai troca para o Leaflet — uma vez,
+ * sem oscilar de volta.
+ */
+const MAX_CONTEXT_RECOVERIES = 2;
+const CONTEXT_RESTORE_GRACE_MS = 6_000;
 
 const STANDARD_STYLE = "mapbox://styles/mapbox/standard";
 const SATELLITE_STYLE = "mapbox://styles/mapbox/standard-satellite";
@@ -352,6 +505,17 @@ const CAMERA_EVENTS = [
   "zoomend",
   "idle",
 ] as const;
+/*
+ * OS PINOS LEVES (26/09/2026). Acima do teto de marcadores HTML, o destino e
+ * um circulo na cor do estado com o numero da parada por cima, desenhado pelo
+ * proprio GL: zero elementos, zero listeners, e o arraste nao paga nada por
+ * ele. O clique chega por `queryRenderedFeatures` no clique do mapa.
+ */
+const PINS_LIGHT_SOURCE = "rd-pins-light";
+const PINS_LIGHT_CIRCLE = "rd-pins-light-circle";
+const PINS_LIGHT_LABEL = "rd-pins-light-label";
+/** A borda branca do pino rico (`.rd-pin-drop`), no pino leve. */
+const LIGHT_PIN_STROKE = "rgb(255, 255, 255)";
 const PREVIEW_SOURCE = "rd-preview";
 const PREVIEW_HALO = "rd-preview-halo";
 const PREVIEW_LINE = "rd-preview-line";
@@ -436,6 +600,13 @@ function readThemeAttribute(): "dark" | "light" {
     : "light";
 }
 
+/** A preferencia de movimento do SISTEMA, lida na hora (o effect a observa). */
+function readReducedMotionMedia(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function")
+    return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 /**
  * A ARESTA NEUTRA DA ROTA, por tema.
  *
@@ -465,11 +636,16 @@ const lightPresetFor = (theme: "dark" | "light") =>
  * de fabrica — a camada operacional salta) + sem POI/transito. A perspectiva
  * 3D e uma escolha independente e explicita. Satelite nao
  * suporta theme/3D (doc do Standard Satellite); os demais toggles valem.
+ *
+ * `lite` (modo leve, 26/09/2026): predios 3D e rotulos secundarios (POI,
+ * transito) saem por `setConfigProperty` — o estilo Standard permite isso
+ * sem recriar o mapa. A camera (pitch) NAO muda: e do operador.
  */
 function applyMapKindConfig(
   target: MapboxMap,
   kind: MapKind,
   perspective: DeliveryMapPerspective,
+  lite = false,
 ): void {
   try {
     target.setConfigProperty(
@@ -486,18 +662,18 @@ function applyMapKindConfig(
       target.setConfigProperty(
         "basemap",
         "show3dObjects",
-        perspective === "tilted",
+        perspective === "tilted" && !lite,
       );
     }
     target.setConfigProperty(
       "basemap",
       "showPointOfInterestLabels",
-      kind === "operational",
+      kind === "operational" && !lite,
     );
     target.setConfigProperty(
       "basemap",
       "showTransitLabels",
-      kind === "operational",
+      kind === "operational" && !lite,
     );
   } catch {
     // estilo em transicao; o proximo style.load/effect reaplica.
@@ -756,13 +932,16 @@ function uniformGradient(color: string): unknown[] {
  * `setPaintProperty`, e nada por quadro.
  */
 function routesCollection(
-  runs: ReadonlyMap<string, RunLine>,
+  runs: RunLineRegistry,
   focusRunId: string | null,
 ): FeatureCollection {
   const features: GeoFeature[] = [];
   for (const [id, run] of runs) {
+    // A selecionada em detalhe CHEIO; as outras no nivel do zoom. A poda e
+    // do desenho: o plano (`planRuns`) continua inteiro, com todas as paradas.
+    const level = id === focusRunId ? ROUTE_DETAIL_FULL : runs.level;
     features.push(
-      lineFeature(run.line, {
+      lineFeature(run.lineAt(level), {
         color: run.color,
         selected: id === focusRunId ? 1 : 0,
         muted: focusRunId !== null && id !== focusRunId ? 1 : 0,
@@ -770,6 +949,23 @@ function routesCollection(
     );
   }
   return { type: "FeatureCollection", features };
+}
+
+/** A colecao dos pinos LEVES: um ponto por destino fora do teto de ricos. */
+function lightPinsCollection(records: readonly PinRecord[]): FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: records.map((record) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [record.lng, record.lat] },
+      properties: {
+        id: record.id,
+        color: STATUS_META[record.status].color,
+        label: record.labelText,
+        waiting: record.waitingLong ? 1 : 0,
+      },
+    })),
+  };
 }
 
 export const MapboxDeliveryMap = memo(
@@ -795,14 +991,17 @@ export const MapboxDeliveryMap = memo(
         perspective = "flat",
         clockOffsetMs,
         simSpeed,
-        reduceMotion,
+        reduceMotion: reduceMotionProp,
         frame,
         onFail,
         reachability = null,
+        qualityMode = "auto",
+        onEffectiveQualityChange,
       },
       ref,
     ) {
       const { t } = useTranslation();
+      const diag = mapDiagnostics();
       const hostRef = useRef<HTMLDivElement | null>(null);
       const [gl, setGl] = useState<MapboxGL | null>(null);
       const [map, setMap] = useState<MapboxMap | null>(null);
@@ -810,22 +1009,70 @@ export const MapboxDeliveryMap = memo(
       const [styleReady, setStyleReady] = useState(false);
       const [styleEpoch, setStyleEpoch] = useState(0);
       const [vehicleEpoch, setVehicleEpoch] = useState(0);
+      /**
+       * Sobe quando o contexto WebGL morreu e nao voltou: o effect do Map
+       * recria a instancia (mesma camera). E a UNICA razao, alem da loja
+       * mudar de lugar, para um segundo `new gl.Map` nesta montagem.
+       */
+      const [mapEpoch, setMapEpoch] = useState(0);
       const [surfaceVisible, setSurfaceVisible] = useState(true);
       const [loadFailed, setLoadFailed] = useState(false);
       const [mapAccessDenied, setMapAccessDenied] = useState(false);
       const [theme, setTheme] = useState<"dark" | "light">(readThemeAttribute);
+      // A media query do sistema, observada ao vivo; o prop do pai OU ela.
+      const [reducedByMedia, setReducedByMedia] = useState(
+        readReducedMotionMedia,
+      );
+      const reduceMotion = reduceMotionProp || reducedByMedia;
+      /**
+       * O MODO EFETIVO de qualidade. Nasce da preferencia (so 'lite'
+       * explicito nasce leve); depois quem o move e o medidor, em 'auto'.
+       */
+      const [quality, setQuality] = useState<EffectiveMapQuality>(
+        qualityMode === "lite" ? "lite" : "full",
+      );
+      const lite = quality === "lite";
+      const liteRef = useRef(lite);
+      liteRef.current = lite;
+      const qualityMeter = useRef<MapQualityMeter | null>(null);
+      const qualityModeRef = useRef(qualityMode);
+      qualityModeRef.current = qualityMode;
+      const onQualityChangeRef = useRef(onEffectiveQualityChange);
+      /**
+       * O nivel de detalhe do zoom vigente (ver `routeDetailLevel`). Estado,
+       * e nao ref, de proposito: e a troca dele que faz o effect de selecao
+       * reescrever a colecao de rotas — um `setData` por nivel, do cache.
+       */
+      const [detailLevel, setDetailLevel] = useState(ROUTE_DETAIL_MIN_LEVEL);
+      const detailLevelRef = useRef(detailLevel);
+      detailLevelRef.current = detailLevel;
+      /** Os pinos LEVES, para a lista textual (teclado e leitor de tela). */
+      const [lightPins, setLightPins] = useState<
+        ReadonlyArray<{ id: string; label: string }>
+      >([]);
 
       const originShape = useRef<{
         signature: string;
         marker: MarkerHandle;
       } | null>(null);
+      /** Os pinos RICOS (HTML) vivos — nunca mais que `MAX_RICH_MARKERS`. */
       const pinMarkers = useRef<Map<string, MarkerHandle>>(new Map());
       const pinSignatures = useRef<Map<string, string>>(new Map());
+      /** TODOS os destinos do snapshot, ricos ou leves, como o reconcile os viu. */
+      const pinData = useRef<Map<string, PinRecord>>(new Map());
+      /** Assinatura do que esta escrito em PINS_LIGHT_SOURCE. */
+      const lightWritten = useRef("");
       const vehicles = useRef<Map<string, VehicleEntry>>(new Map());
       /** As linhas encadeadas por corrida, na ordem em que foram escritas. */
-      const runLines = useRef<Map<string, RunLine>>(new Map());
+      const runLines = useRef<RunLineRegistry>(new RunLineRegistry());
+      /** Geometria simplificada por (assinatura da corrida, nivel). */
+      const routeCache = useRef<RouteGeometryCache<LngLatLike[]>>(
+        createRouteGeometryCache(),
+      );
       /** Assinatura do que esta escrito em ROUTES_SOURCE (corridas + cores). */
       const routesWritten = useRef("");
+      /** O nivel de detalhe com que ROUTES_SOURCE foi escrito por ultimo. */
+      const routeLevelWritten = useRef(ROUTE_DETAIL_MIN_LEVEL);
       /**
        * O ENTREGADOR ONDE ELE ESTA, por id de entregador.
        *
@@ -911,9 +1158,21 @@ export const MapboxDeliveryMap = memo(
       // oculta ou host 0x0 pausam o relogio (ver arm() no effect do Map).
       const failedRef = useRef(false);
       const onFailRef = useRef(onFail);
+      /** Recriacoes por contexto WebGL perdido nesta montagem (teto: 2). */
+      const recoveryAttempts = useRef(0);
+      /** A camera do Map que morreu, para o substituto nascer no mesmo lugar. */
+      const recoveryCamera = useRef<{
+        center: LngLatLike;
+        zoom: number;
+        pitch: number;
+        bearing: number;
+      } | null>(null);
       useEffect(() => {
         clockOffsetRef.current = clockOffsetMs;
       }, [clockOffsetMs]);
+      useEffect(() => {
+        onQualityChangeRef.current = onEffectiveQualityChange;
+      }, [onEffectiveQualityChange]);
       useEffect(() => {
         simSpeedRef.current = simSpeed;
       }, [simSpeed]);
@@ -1004,25 +1263,76 @@ export const MapboxDeliveryMap = memo(
         return () => observer.disconnect();
       }, []);
 
+      // A preferencia de movimento do sistema, ao vivo: o operador liga
+      // "reduzir movimento" com o mapa aberto e a animacao para na hora.
+      useEffect(() => {
+        if (typeof window.matchMedia !== "function") return;
+        const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+        const sync = () => setReducedByMedia(preference.matches);
+        sync();
+        preference.addEventListener("change", sync);
+        return () => preference.removeEventListener("change", sync);
+      }, []);
+
+      /*
+       * O MEDIDOR DE QUALIDADE vive a montagem inteira (nao morre com o Map:
+       * um contexto recriado herda o veredito). O laco de rotas alimenta os
+       * passos; o observador de tarefas longas do navegador, quando existe,
+       * alimenta o resto. Cada transicao do modo efetivo vira estado aqui e
+       * aviso ao pai.
+       */
+      useEffect(() => {
+        // A preferencia inicial vem por ref (a vigente no nascimento); as
+        // seguintes entram pelo effect abaixo, sem recriar o medidor.
+        const meter = createMapQualityMeter({
+          preference: qualityModeRef.current,
+          onChange: (mode, reason) => {
+            setQuality(mode);
+            diag.setQuality(mode);
+            diag.note(`quality:${mode}:${reason}`);
+            onQualityChangeRef.current?.(mode, reason);
+          },
+        });
+        qualityMeter.current = meter;
+        const stopLongTasks = observeLongTasks((durationMs, nowMs) =>
+          meter.recordLongTask(durationMs, nowMs),
+        );
+        return () => {
+          stopLongTasks();
+          meter.dispose();
+          if (qualityMeter.current === meter) qualityMeter.current = null;
+        };
+      }, [diag]);
+      useEffect(() => {
+        qualityMeter.current?.setPreference(qualityMode);
+      }, [qualityMode]);
+
       // Cria o Map UMA vez (o tema nao recria — trocamos so o lightPreset).
       useEffect(() => {
         const host = hostRef.current;
         if (!gl || !host) return;
         const mountedPinMarkers = pinMarkers.current;
         const mountedPinSignatures = pinSignatures.current;
+        const mountedPinData = pinData.current;
         const mountedVehicles = vehicles.current;
         const mountedRunLines = runLines.current;
+        const mountedRouteCache = routeCache.current;
         const mountedLiveMarkers = liveMarkers.current;
         const mountedLiveSignatures = liveSignatures.current;
         const canvas = document.createElement("div");
         canvas.className = "rd-mbx-canvas";
         host.appendChild(canvas);
+        // Depois de um contexto WebGL perdido o substituto nasce onde o
+        // anterior estava: a camera e do operador, nao da recriacao.
+        const resumed = recoveryCamera.current;
+        recoveryCamera.current = null;
         const created = new gl.Map({
           container: canvas,
           style: activeStyleRef.current,
-          center: [originLng, originLat],
-          zoom: 13,
-          pitch: perspectiveRef.current === "tilted" ? 48 : 0,
+          center: resumed?.center ?? [originLng, originLat],
+          zoom: resumed?.zoom ?? 13,
+          pitch: resumed?.pitch ?? (perspectiveRef.current === "tilted" ? 48 : 0),
+          bearing: resumed?.bearing ?? 0,
           projection: "globe",
           attributionControl: { compact: true },
           antialias: true,
@@ -1030,8 +1340,50 @@ export const MapboxDeliveryMap = memo(
           // Cross-fade curto dos tiles: percebido como carregamento mais rapido.
           fadeDuration: 150,
         });
+        diag.count("mapCreated");
+        diag.note(resumed ? "map:recreated-after-context-loss" : "map:created");
+        // O enquadramento inicial ja aconteceu na vida anterior deste mapa.
+        if (resumed) initialFitDone.current = true;
         liveMapRef.current = created;
         setMapAccessDenied(false);
+        /*
+         * CONTEXTO WEBGL PERDIDO. O GL JS restaura sozinho quando o navegador
+         * devolve o contexto (`webglcontextrestored`); o que este motor cobre
+         * e o contexto que NAO volta dentro da carencia: recria o Map (no
+         * maximo `MAX_CONTEXT_RECOVERIES` vezes) e, esgotado o teto, desiste
+         * uma vez so — o pai troca de motor e nao volta por conta propria.
+         */
+        const contextLoss = { timer: 0 };
+        const onContextLost = () => {
+          if (liveMapRef.current !== created) return;
+          diag.note("webgl:context-lost");
+          window.clearTimeout(contextLoss.timer);
+          contextLoss.timer = window.setTimeout(() => {
+            contextLoss.timer = 0;
+            if (liveMapRef.current !== created || failedRef.current) return;
+            if (recoveryAttempts.current >= MAX_CONTEXT_RECOVERIES) {
+              diag.note("webgl:gave-up");
+              giveUp();
+              return;
+            }
+            recoveryAttempts.current += 1;
+            const center = created.getCenter();
+            recoveryCamera.current = {
+              center: [center.lng, center.lat],
+              zoom: created.getZoom(),
+              pitch: created.getPitch(),
+              bearing: created.getBearing(),
+            };
+            setMapEpoch((epoch) => epoch + 1);
+          }, CONTEXT_RESTORE_GRACE_MS);
+        };
+        const onContextRestored = () => {
+          window.clearTimeout(contextLoss.timer);
+          contextLoss.timer = 0;
+          diag.note("webgl:context-restored");
+        };
+        created.on("webglcontextlost", onContextLost);
+        created.on("webglcontextrestored", onContextRestored);
         const mountedGpsMotion = createCourierGpsMotion({
           now: () => performance.now(),
           wallNow: () => Date.now() + clockOffsetRef.current,
@@ -1054,7 +1406,25 @@ export const MapboxDeliveryMap = memo(
           current.onClearSelection();
           return true;
         };
-        const onMapClick = () => {
+        const onMapClick = (event?: unknown) => {
+          // Um clique num pino LEVE (camada do GL, sem elemento) seleciona a
+          // entrega dele; so o fundo limpa a selecao.
+          const point = (event as { point?: { x: number; y: number } } | null)
+            ?.point;
+          if (
+            point &&
+            typeof created.queryRenderedFeatures === "function" &&
+            created.getLayer(PINS_LIGHT_CIRCLE)
+          ) {
+            const hit = created.queryRenderedFeatures(point, {
+              layers: [PINS_LIGHT_CIRCLE],
+            })[0];
+            const id = hit?.properties?.id;
+            if (typeof id === "string") {
+              onSelectRef.current(id);
+              return;
+            }
+          }
           clearSelection();
         };
         const onMapKeyDown = (event: KeyboardEvent) => {
@@ -1064,6 +1434,7 @@ export const MapboxDeliveryMap = memo(
         };
         created.on("click", onMapClick);
         host.addEventListener("keydown", onMapKeyDown);
+        diag.count("listeners");
         /**
          * F13(a) — o script pode vir do cache e o ESTILO nao vir.
          *
@@ -1115,6 +1486,7 @@ export const MapboxDeliveryMap = memo(
           arm(deadline.ms);
         };
         document.addEventListener("visibilitychange", refreshDeadline);
+        diag.count("listeners");
         arm(8_000);
         const onMapError = (event?: unknown) => {
           if (liveMapRef.current !== created) return;
@@ -1149,6 +1521,7 @@ export const MapboxDeliveryMap = memo(
             created,
             mapKindRef.current,
             perspectiveRef.current,
+            liteRef.current,
           );
           for (const [, entry] of mountedVehicles)
             removeVehicleEntry(created, entry);
@@ -1160,6 +1533,9 @@ export const MapboxDeliveryMap = memo(
           // vazio e o traco so voltaria quando a corrida mudasse.
           mountedRunLines.clear();
           routesWritten.current = "";
+          // A camada dos pinos leves tambem morre com o estilo; os pinos
+          // ricos sao DOM e sobrevivem.
+          lightWritten.current = "";
           previewDataSignature.current = "";
           setStyleReady(true);
           setStyleEpoch((epoch) => epoch + 1);
@@ -1178,10 +1554,21 @@ export const MapboxDeliveryMap = memo(
         // O contrato de fluidez pina a forma `new ResizeObserver(() => X.resize())`;
         // este proxy preserva a forma e aproveita o MESMO observador para manter
         // o estado de area do canvas — 0x0 e "oculto" para o arm() acima.
+        // O tamanho e lido no callback do observador (uma vez por quadro em
+        // que a casca mudou, pelo proprio navegador), nunca no laco; e
+        // `resize()` do GL so roda quando a dimensao de fato mudou — o
+        // observador tambem dispara por mudancas que nao alteram o canvas.
+        const lastSize = { width: -1, height: -1 };
         const watchedCanvas = {
           resize() {
-            created.resize();
-            const hasArea = canvas.clientWidth > 0 && canvas.clientHeight > 0;
+            const width = canvas.clientWidth;
+            const height = canvas.clientHeight;
+            if (width !== lastSize.width || height !== lastSize.height) {
+              lastSize.width = width;
+              lastSize.height = height;
+              created.resize();
+            }
+            const hasArea = width > 0 && height > 0;
             if (hasArea !== canvasHasArea.value) {
               canvasHasArea.value = hasArea;
               refreshDeadline();
@@ -1195,7 +1582,9 @@ export const MapboxDeliveryMap = memo(
           // Holder mutavel: limpa o timer VIGENTE (nao o id de quando o effect
           // rodou) e desregistra o arbitro de visibilidade.
           window.clearTimeout(deadline.id);
+          window.clearTimeout(contextLoss.timer);
           document.removeEventListener("visibilitychange", refreshDeadline);
+          diag.count("listeners", -1);
           // React disposes this effect before the animation effect. Mapbox
           // deletes its style in remove(), so later cleanup must not query it.
           if (liveMapRef.current === created) liveMapRef.current = null;
@@ -1205,7 +1594,10 @@ export const MapboxDeliveryMap = memo(
           animationLoop.current = null;
           created.off("error", onMapError);
           created.off("click", onMapClick);
+          created.off("webglcontextlost", onContextLost);
+          created.off("webglcontextrestored", onContextRestored);
           host.removeEventListener("keydown", onMapKeyDown);
+          diag.count("listeners", -1);
           resizeObserver.disconnect();
           setMap(null);
           setStyleReady(false);
@@ -1215,11 +1607,21 @@ export const MapboxDeliveryMap = memo(
           for (const [, marker] of mountedPinMarkers) marker.destroy();
           mountedPinMarkers.clear();
           mountedPinSignatures.clear();
+          mountedPinData.clear();
+          lightWritten.current = "";
           for (const [, marker] of mountedLiveMarkers) marker.destroy();
           mountedLiveMarkers.clear();
           mountedLiveSignatures.clear();
           originShape.current?.marker.destroy();
           originShape.current = null;
+          // O pino do ensaio tem effect proprio sem limpeza de desmontagem:
+          // e aqui que ele morre junto com o mapa.
+          simMarker.current?.destroy();
+          simMarker.current = null;
+          simDataSignature.current = "";
+          mountedRunLines.clear();
+          mountedRouteCache.clear();
+          routesWritten.current = "";
           lastZonesSignature.current = "";
           lastReachSignature.current = "";
           previewFitSignature.current = "";
@@ -1230,8 +1632,9 @@ export const MapboxDeliveryMap = memo(
           previewDataSignature.current = "";
           created.remove();
           canvas.remove();
+          diag.count("mapDestroyed");
         };
-      }, [gl, originLat, originLng, giveUp]);
+      }, [gl, originLat, originLng, giveUp, mapEpoch, diag]);
 
       // Tema + tipo de mapa: operacional<->foco e so setConfigProperty (nada e
       // recriado); satelite troca o style (setStyle) e o style.load acima purga
@@ -1246,7 +1649,7 @@ export const MapboxDeliveryMap = memo(
           map.setStyle(desiredStyle);
           return;
         }
-        applyMapKindConfig(map, mapKind, perspective);
+        applyMapKindConfig(map, mapKind, perspective, lite);
         /*
          * A ARESTA DA ROTA SEGUE O TEMA, e precisa ser reescrita AQUI.
          *
@@ -1264,7 +1667,23 @@ export const MapboxDeliveryMap = memo(
             map.setPaintProperty(layerId, "line-color", casingColor);
           }
         }
-      }, [map, styleReady, theme, mapKind, perspective]);
+      }, [map, styleReady, theme, mapKind, perspective, lite]);
+
+      /*
+       * O MODO EFETIVO NA RAIZ. `data-map-quality` para a folha desligar a
+       * decoracao (radar da origem, pulso de parado, rotulo secundario do
+       * balao); a razao `quality` de `data-map-busy` para o vidro perder o
+       * blur pela MESMA lista de superficies que a camera ja usa. O alvo e
+       * capturado na montagem porque na desmontagem o ref ja esta nulo.
+       */
+      useEffect(() => {
+        const target = mapBusyTarget(hostRef.current);
+        applyMapQualityAttribute(target, quality);
+        busyFlag.current?.set("quality", quality === "lite");
+        return () => {
+          clearMapQualityAttribute(target);
+        };
+      }, [quality, map]);
 
       // Viewport refs prevent pan/zoom from rendering the React tree. Pins outside
       // the area leave the DOM/Mapbox listeners, preserving selection and keyboard focus.
@@ -1308,6 +1727,119 @@ export const MapboxDeliveryMap = memo(
           animationLoop.current?.wake();
       }, [map]);
 
+      /*
+       * QUEM E RICO E QUEM E LEVE (26/09/2026).
+       *
+       * Um `mapboxgl.Marker` por destino era um elemento HTML posicionado
+       * por `transform` a cada quadro de arraste — com trinta pedidos na tela
+       * eram trinta elementos, trinta listeners e trinta baloes, e o arraste
+       * engasgava num tablet. Agora no maximo `MAX_RICH_MARKERS` destinos sao
+       * HTML: o selecionado, o que carrega o foco do teclado e os mais
+       * proximos do centro da tela. Os demais vao para `PINS_LIGHT_SOURCE`
+       * — circulo na cor do estado e numero da parada, desenhados pelo GL.
+       *
+       * Roda no reconcile (o snapshot mudou), no `moveend` (o centro mudou)
+       * e na selecao (o selecionado tem de ser HTML: e nele que o balao abre
+       * e a camera mede visibilidade). Nunca por quadro. Quem sai do conjunto
+       * rico e DESTRUIDO, nao escondido: nao sobra elemento com listener vivo.
+       *
+       * Os registros `pinMarkers`/`pinSignatures` continuam sendo a verdade
+       * sobre os pinos ricos vivos; `pinData` e a verdade sobre TODOS os
+       * destinos do snapshot, e e daqui que a lista textual (teclado, leitor
+       * de tela) e a camada leve nascem.
+       */
+      const reconcileRichPins = useCallback(
+        (reason: string, birth: PinBirth | null = null) => {
+          if (!map || !gl || liveMapRef.current !== map) return;
+          const { settled, sameLayer, prevSnapshot } = birth ?? NO_BIRTH;
+          const records = [...pinData.current.values()];
+          const focusedEl = document.activeElement;
+          let focusedId: string | null = null;
+          if (focusedEl) {
+            for (const [id, marker] of pinMarkers.current) {
+              if (marker.root.contains(focusedEl)) {
+                focusedId = id;
+                break;
+              }
+            }
+          }
+          const center = map.getCenter();
+          const rich = pickRichMarkers(records, {
+            selectedId: selectedIdRef.current,
+            focusedId,
+            center: { lng: center.lng, lat: center.lat },
+            max: MAX_RICH_MARKERS,
+          });
+          for (const [id, marker] of pinMarkers.current) {
+            if (rich.has(id) && pinData.current.has(id)) continue;
+            marker.destroy();
+            pinMarkers.current.delete(id);
+            pinSignatures.current.delete(id);
+          }
+          for (const deliveryId of rich) {
+            const record = pinData.current.get(deliveryId);
+            if (!record) continue;
+            const meta = STATUS_META[record.status];
+            const { label, waitingLong } = record;
+            let marker = pinMarkers.current.get(deliveryId);
+            if (!marker) {
+              marker = createMarker(gl, map, {
+                lng: record.lng,
+                lat: record.lat,
+                html: deliveryPinHtml(meta.color, label, waitingLong),
+                anchor: "bottom",
+                interactive: true,
+                label: record.aria,
+                tipHtml: record.tipHtml,
+                onPress: () => onSelectRef.current(deliveryId),
+                bounds: viewportBounds.current,
+                keepVisible: deliveryId === selectedIdRef.current,
+                enter: settled && sameLayer && !prevSnapshot.ids.has(deliveryId),
+              });
+              pinMarkers.current.set(deliveryId, marker);
+            } else if (
+              pinSignatures.current.get(deliveryId) !== record.signature
+            ) {
+              marker.setLngLat(record.lng, record.lat);
+              marker.setHtml(deliveryPinHtml(meta.color, label, waitingLong));
+              marker.setTip(record.tipHtml);
+              marker.setLabel(record.aria);
+            }
+            pinSignatures.current.set(deliveryId, record.signature);
+            marker.setSelected(deliveryId === selectedIdRef.current);
+          }
+          diag.note(`pins:${reason}:rich=${rich.size}`);
+          const light = records.filter((record) => !rich.has(record.id));
+          const lightSignature = light
+            .map(
+              (record) =>
+                `${record.id}:${record.lng}:${record.lat}:${record.status}:${record.labelText}:${record.waitingLong ? "w" : ""}`,
+            )
+            .join("|");
+          if (lightWritten.current !== lightSignature) {
+            const source = map.getSource(PINS_LIGHT_SOURCE);
+            if (source) {
+              lightWritten.current = lightSignature;
+              source.setData(lightPinsCollection(light));
+              diag.count("setDataCalls");
+            }
+          }
+          setLightPins((current) =>
+            current.length === light.length &&
+            current.every(
+              (entry, index) =>
+                entry.id === light[index].id &&
+                entry.label === light[index].aria,
+            )
+              ? current
+              : light.map((record) => ({ id: record.id, label: record.aria })),
+          );
+          diag.gauge("markersRich", pinMarkers.current.size);
+          diag.gauge("markersLight", light.length);
+        },
+        [map, gl, diag],
+      );
+
       useEffect(() => {
         if (!map || liveMapRef.current !== map) return;
         let viewportFrame: number | null = null;
@@ -1333,6 +1865,26 @@ export const MapboxDeliveryMap = memo(
          */
         const busy = createMapBusyFlag(mapBusyTarget(hostRef.current));
         busyFlag.current = busy;
+        // O modo leve ja vigente entra na razao `quality` ao nascer a flag.
+        busy.set("quality", liteRef.current);
+        /*
+         * O ZOOM TROCA DE NIVEL -> a colecao de rotas e reescrita UMA vez, do
+         * cache (effect de selecao, dep `detailLevel`). `zoomend`, nunca
+         * `zoom`: durante o gesto o GL escala o que ja tem, e reescrever no
+         * meio seria pagar tesselacao por quadro para desenhar o mesmo traco.
+         */
+        const syncDetailLevel = () => {
+          if (liveMapRef.current !== map) return;
+          const level = routeDetailLevel(map.getZoom());
+          if (level !== detailLevelRef.current) setDetailLevel(level);
+        };
+        syncDetailLevel();
+        map.on("zoomend", syncDetailLevel);
+        // Os pinos ricos sao os mais proximos do CENTRO: um arraste que parou
+        // reescolhe quem e HTML e quem e circulo — no fim do gesto, nunca
+        // por quadro dele.
+        const refreshRichPins = () => reconcileRichPins("moveend");
+        map.on("moveend", refreshRichPins);
         const syncCamera = (event?: unknown) => {
           const type = (event as { type?: string } | undefined)?.type;
           if (liveMapRef.current !== map) return;
@@ -1351,13 +1903,15 @@ export const MapboxDeliveryMap = memo(
             window.cancelAnimationFrame(viewportFrame);
           map.off("move", scheduleViewportRefresh);
           map.off("moveend", refreshMarkerVisibility);
+          map.off("moveend", refreshRichPins);
+          map.off("zoomend", syncDetailLevel);
           map.off("resize", refreshMarkerVisibility);
           for (const type of CAMERA_EVENTS) map.off(type, syncCamera);
           cameraMoving.current = false;
           busy.clear();
           if (busyFlag.current === busy) busyFlag.current = null;
         };
-      }, [map, refreshMarkerVisibility]);
+      }, [map, refreshMarkerVisibility, reconcileRichPins]);
 
       // Suspende o trabalho proprio quando a aba/painel esta oculto. Ao reaparecer,
       // a posicao volta diretamente ao relogio sincronizado, sem replay de frames.
@@ -1408,6 +1962,7 @@ export const MapboxDeliveryMap = memo(
       // recria nada. Requer o estilo pronto (sources/layers so apos style.load).
       useEffect(() => {
         if (!map || !gl || !styleReady || liveMapRef.current !== map) return;
+        diag.count("reconciles");
         const palette = deliveryPalette();
 
         // --- ZONAS (raio + taxa) como um unico source GeoJSON, cor por feature.
@@ -1441,6 +1996,7 @@ export const MapboxDeliveryMap = memo(
             type: "FeatureCollection",
             features: zoneFeatures,
           });
+          diag.count("setDataCalls");
         }
 
         // --- ALCANCE REAL (isochrone). Vem pronto do pai, ja ordenado do maior
@@ -1467,6 +2023,7 @@ export const MapboxDeliveryMap = memo(
             type: "FeatureCollection",
             features: reachFeatures,
           });
+          diag.count("setDataCalls");
         }
 
         const boundsPoints: LngLatLike[] = [[originLng, originLat]];
@@ -1579,6 +2136,7 @@ export const MapboxDeliveryMap = memo(
         let routesChanged = !map.getSource(ROUTES_SOURCE);
         let vehiclesChanged = false;
         ensureRouteLayers(map);
+        ensureLightPinLayers(map);
 
         /*
          * AS LINHAS, UMA POR CORRIDA.
@@ -1589,27 +2147,36 @@ export const MapboxDeliveryMap = memo(
          * depende de haver moto: rota e tracado do OSRM, e uma parada sem
          * relogio para andar continua tendo caminho desenhado.
          *
-         * O teto de pontos e o mesmo por perna que sempre existiu (350) vezes
-         * duas: uma corrida de muitas paradas nao pode virar uma malha que o
-         * WebGL tesselha a cada escrita.
+         * A geometria e pedida POR NIVEL na escrita (`runLineFor`): a
+         * corrida selecionada em cheio, as outras simplificadas para o zoom,
+         * com as paradas de ancora e o teto de `RUN_LINE_MAX_POINTS`. O
+         * cache por (assinatura, nivel) faz um refetch com o mesmo plano nao
+         * refazer geometria nenhuma — e a assinatura do plano nao le dinheiro,
+         * baixa nem conta.
          */
         // O registro e MUTADO, nao trocado: a limpeza do Map prende esta
         // mesma referencia, e um registro trocado por baixo dela sobreviveria
         // ao remount cheio de linhas de um mapa morto.
         const nextRunLines = runLines.current;
         nextRunLines.clear();
+        nextRunLines.level = detailLevelRef.current;
+        const rebuilt = () => diag.count("sourceGeometryRebuilds");
         let routeSignature = "";
         for (const run of runPlan.runs) {
           if (run.path.length < 2) continue;
           const color = run.courierId
             ? (courierColor.get(run.courierId) ?? STATUS_META.ASSIGNED.color)
             : STATUS_META.DISPATCHED.color;
-          nextRunLines.set(run.id, {
-            line: capRoutePoints(run.path, RUN_LINE_MAX_POINTS),
-            color,
-          });
+          nextRunLines.set(
+            run.id,
+            runLineFor(run, color, routeCache.current, rebuilt),
+          );
           routeSignature += `${run.signature}#${color}|`;
         }
+        // Os destinos deste snapshot, do zero: quem e rico e quem e leve e
+        // decisao de `reconcileRichPins`, ao fim.
+        const nextPinData = pinData.current;
+        nextPinData.clear();
         // Depois do enquadramento inicial, o que chega e novidade: pino novo
         // cai, veiculo novo dispara o anel da origem. Na primeira carga nada
         // disso — trinta pinos caindo juntos e desfile, nao informacao.
@@ -1666,32 +2233,26 @@ export const MapboxDeliveryMap = memo(
             waitingLong ? "wait" : "",
           ].join(":");
           const deliveryId = d.id;
-          let marker = pinMarkers.current.get(deliveryId);
-          if (!marker) {
-            marker = createMarker(gl, map, {
-              lng: d.lng,
-              lat: d.lat,
-              html: deliveryPinHtml(meta.color, label, waitingLong),
-              anchor: "bottom",
-              interactive: true,
-              label: markerLabel,
-              tipHtml: markerTooltip,
-              onPress: () => onSelectRef.current(deliveryId),
-              bounds: viewportBounds.current,
-              keepVisible: deliveryId === selectedIdRef.current,
-              enter: settled && sameLayer && !prevSnapshot.ids.has(deliveryId),
-            });
-            pinMarkers.current.set(deliveryId, marker);
-          } else if (
-            pinSignatures.current.get(deliveryId) !== markerSignature
-          ) {
-            marker.setLngLat(d.lng, d.lat);
-            marker.setHtml(deliveryPinHtml(meta.color, label, waitingLong));
-            marker.setTip(markerTooltip);
-            marker.setLabel(markerLabel);
-          }
-          pinSignatures.current.set(deliveryId, markerSignature);
-          marker.setSelected(deliveryId === selectedIdRef.current);
+          // O pino e DESCRITO aqui e MATERIALIZADO em `reconcileRichPins`:
+          // rico (HTML) ou leve (camada do GL), conforme o teto e o centro
+          // da tela. A queda do pino novo (`is-new`) e decidida la, com o
+          // nascimento deste snapshot (`PinBirth`).
+          nextPinData.set(deliveryId, {
+            id: deliveryId,
+            lng: d.lng,
+            lat: d.lat,
+            status: d.status,
+            label,
+            labelText: d.routeSeq
+              ? String(d.routeSeq)
+              : d.status === "DELIVERED"
+                ? "✓"
+                : "",
+            waitingLong,
+            aria: markerLabel,
+            tipHtml: markerTooltip,
+            signature: markerSignature,
+          });
 
           // --- VEICULO SIMULADO para entregas em rota com geometria real.
           //
@@ -1832,6 +2393,8 @@ export const MapboxDeliveryMap = memo(
                   type: "FeatureCollection",
                   features: [lineFeature(fullLine)],
                 });
+                diag.count("setDataCalls");
+                diag.count("sourceGeometryRebuilds");
               }
               if (colorChanged) {
                 map.setPaintProperty(
@@ -1951,12 +2514,14 @@ export const MapboxDeliveryMap = memo(
 
         prevSnapshotIds.current = { ids: desiredDeliveryIds, showDelivered };
 
-        for (const [id, marker] of pinMarkers.current) {
-          if (desiredDeliveryIds.has(id)) continue;
-          marker.destroy();
-          pinMarkers.current.delete(id);
-          pinSignatures.current.delete(id);
-        }
+        // Os pinos: quem sumiu do snapshot morre, quem ficou e rico ou leve
+        // pelo teto e pelo centro da tela — e a camada leve e reescrita so se
+        // o conjunto dela mudou. O nascimento deste snapshot decide a queda.
+        reconcileRichPins("reconcile", {
+          settled,
+          sameLayer,
+          prevSnapshot: prevSnapshot ?? NO_BIRTH.prevSnapshot,
+        });
         for (const [id, entry] of vehicles.current) {
           if (desiredVehicleIds.has(id)) continue;
           removeVehicleEntry(map, entry);
@@ -1967,6 +2532,7 @@ export const MapboxDeliveryMap = memo(
         if (vehiclesChanged) setVehicleEpoch((epoch) => epoch + 1);
         if (routesChanged || routesWritten.current !== routeSignature) {
           routesWritten.current = routeSignature;
+          routeLevelWritten.current = runLines.current.level;
           const selected = selectedIdRef.current;
           // A selecao acende a CORRIDA, nao a entrega: a linha e uma so, e
           // selecionar a segunda parada tem de acender o caminho inteiro.
@@ -1982,10 +2548,13 @@ export const MapboxDeliveryMap = memo(
           map
             .getSource(ROUTES_SOURCE)
             ?.setData(routesCollection(runLines.current, focusRunId));
+          diag.count("setDataCalls");
         }
 
         // Apenas o enquadramento inicial e automatico. Atualizacao de pedido,
         // filtros e refetch nunca tomam a camera de quem esta arrastando o mapa.
+        // (Um Map recriado apos contexto perdido ja nasce enquadrado: ver o
+        // effect de criacao.)
         if (!initialFitDone.current) {
           initialFitDone.current = true;
           if (boundsPoints.length > 1) {
@@ -2025,6 +2594,8 @@ export const MapboxDeliveryMap = memo(
         reduceMotion,
         t,
         refreshMarkerVisibility,
+        reconcileRichPins,
+        diag,
       ]);
 
       // --- PREVIEW da opcao de rota destacada no planner (halo + traco + fluxo).
@@ -2141,7 +2712,7 @@ export const MapboxDeliveryMap = memo(
         if (!simRoute) {
           if (simDataSignature.current) source.setData(emptyCollection());
           simDataSignature.current = "";
-          simMarker.current?.marker.remove();
+          simMarker.current?.destroy();
           simMarker.current = null;
           return;
         }
@@ -2151,8 +2722,10 @@ export const MapboxDeliveryMap = memo(
         if (assinatura === simDataSignature.current) return;
         simDataSignature.current = assinatura;
 
-        // O PINO SEMPRE; a linha so quando ha rua medida.
-        simMarker.current?.marker.remove();
+        // O PINO SEMPRE; a linha so quando ha rua medida. `destroy()` e nao
+        // `marker.remove()`: o handle tambem solta os listeners de animacao
+        // pendentes do elemento.
+        simMarker.current?.destroy();
         simMarker.current = createMarker(gl, map, {
           lng: simRoute.lng,
           lat: simRoute.lat,
@@ -2189,6 +2762,9 @@ export const MapboxDeliveryMap = memo(
       // tooltip suprimidos durante o planner.
       useEffect(() => {
         if (!map || liveMapRef.current !== map) return;
+        // O selecionado tem de ser RICO (e nele que o balao abre e que a
+        // camera mede visibilidade): a troca de selecao reescolhe o conjunto.
+        reconcileRichPins("selection");
         for (const [id, marker] of pinMarkers.current) {
           marker.setSelected(id === selectedId);
           if (id !== selectedId) marker.setTipOpen(false);
@@ -2197,7 +2773,9 @@ export const MapboxDeliveryMap = memo(
          * REALCE: a rota selecionada acende, as outras esmaecem. UM setData
          * em ROUTES_SOURCE quando a selecao gravada nas features muda (o
          * reconcile ja grava a selecao vigente ao reescrever rotas, entao
-         * aqui so entra a troca de selecao com rotas paradas). O percorrido
+         * aqui so entra a troca de selecao com rotas paradas) — ou quando o
+         * zoom trocou de NIVEL de detalhe (a colecao vem do cache). A rota
+         * selecionada sobe para detalhe cheio na mesma escrita. O percorrido
          * de cada veiculo so recebe escrita quando o SEU estado muda.
          */
         const selectedRun =
@@ -2208,11 +2786,17 @@ export const MapboxDeliveryMap = memo(
           selectedRun !== null && runLines.current.has(selectedRun)
             ? selectedRun
             : null;
-        if (routesFocusWritten.current !== focusRunId) {
+        if (
+          routesFocusWritten.current !== focusRunId ||
+          routeLevelWritten.current !== detailLevel
+        ) {
           routesFocusWritten.current = focusRunId;
+          routeLevelWritten.current = detailLevel;
+          runLines.current.level = detailLevel;
           map
             .getSource(ROUTES_SOURCE)
             ?.setData(routesCollection(runLines.current, focusRunId));
+          diag.count("setDataCalls");
         }
         for (const entry of vehicles.current.values()) {
           const dimmed = focusRunId !== null && entry.runId !== focusRunId;
@@ -2301,7 +2885,10 @@ export const MapboxDeliveryMap = memo(
         theme,
         styleEpoch,
         frame,
+        detailLevel,
         refreshMarkerVisibility,
+        reconcileRichPins,
+        diag,
       ]);
 
       // Assinatura de quem esta em movimento — reinicia o loop so quando muda.
@@ -2365,6 +2952,16 @@ export const MapboxDeliveryMap = memo(
           const now = Date.now() + clockOffsetRef.current;
           const focused = document.activeElement;
           const simSpeed = simSpeedRef.current;
+          // O MODO LEVE, lido por passo: ele alonga o passo e o intervalo da
+          // posicao e cala o tracejado; nao mexe em dado nenhum.
+          const lite = liteRef.current;
+          const loopStepMs = lite ? MAP_LOOP_STEP_LITE_MS : MAP_LOOP_STEP_MS;
+          const positionStepMs = lite
+            ? MAP_POSITION_STEP_LITE_MS
+            : MAP_POSITION_STEP_MS;
+          // O medidor de qualidade ve cada passo (relogio monotono) e o passo
+          // que se tentou cumprir; e dele que o veredito 'lite' nasce.
+          qualityMeter.current?.recordStep(performance.now(), loopStepMs);
           // Alguem em rota NA TELA: e so isto que mantem o laco vivo.
           let activeVisible = false;
           for (const [id, entry] of animatedVehicles) {
@@ -2436,7 +3033,7 @@ export const MapboxDeliveryMap = memo(
             if (
               frac === 1 ||
               entry.lastFrac < 0 ||
-              now - entry.lastPositionMs >= MAP_POSITION_STEP_MS
+              now - entry.lastPositionMs >= positionStepMs
             ) {
               entry.lastPositionMs = now;
               const { pos, brg } = pointAt(
@@ -2485,8 +3082,14 @@ export const MapboxDeliveryMap = memo(
           }
           // O tracejado so escorre com alguem EM ROTA NA TELA. Sem isso a
           // tela ficaria com uma rota "viva" sem entrega nenhuma andando, que
-          // e enfeite — e gastaria repaint para nao dizer nada.
-          if (activeVisible && !reduceMotion && map.getLayer(ROUTES_FLOW)) {
+          // e enfeite — e gastaria repaint para nao dizer nada. No modo leve
+          // ele fica em repouso: e a primeira decoracao a sair.
+          if (
+            activeVisible &&
+            !reduceMotion &&
+            !lite &&
+            map.getLayer(ROUTES_FLOW)
+          ) {
             const step =
               Math.floor(now / MAP_LOOP_STEP_MS) % ROUTE_FLOW_STEPS.length;
             if (step !== routeFlowStep.current) {
@@ -2518,14 +3121,18 @@ export const MapboxDeliveryMap = memo(
           setTimer: (tick, delay) => window.setTimeout(tick, delay),
           clearTimer: (timer) => window.clearTimeout(timer),
           reducedMotion: reduceMotion,
-          // Cadencia maxima por construcao: um passo a cada 125 ms, por timer.
-          getDelayMs: () => MAP_LOOP_STEP_MS,
+          // Cadencia maxima por construcao: um passo a cada 125 ms, por timer;
+          // no modo leve, 250 ms. Lido por passo — o modo troca sem rearmar.
+          getDelayMs: () =>
+            liteRef.current ? MAP_LOOP_STEP_LITE_MS : MAP_LOOP_STEP_MS,
         });
         animationLoop.current = loop;
+        diag.count("loopsAlive");
         // No meio de um arraste o laco nasce suspenso; `moveend` o acorda.
         if (!cameraMoving.current) loop.wake();
         return () => {
           loop.dispose();
+          diag.count("loopsAlive", -1);
           animationHasFrames.current = false;
           busyFlag.current?.set("routes", false);
           if (animationLoop.current === loop) animationLoop.current = null;
@@ -2557,6 +3164,7 @@ export const MapboxDeliveryMap = memo(
         courierColor,
         showDelivered,
         t,
+        diag,
       ]);
 
       useImperativeHandle(
@@ -2619,11 +3227,85 @@ export const MapboxDeliveryMap = memo(
               {t("delivery.map.accessError")}
             </div>
           ) : null}
+          {/* OS PINOS LEVES EM TEXTO. Acima do teto de marcadores HTML o
+              destino e um circulo na camada do GL, sem elemento — e um circulo
+              nao entra no Tab nem e lido. Esta lista (visualmente oculta, nunca
+              `display: none`) devolve a cada um deles o mesmo rotulo do pino
+              rico e o mesmo clique: a lista do mapa continua completa. */}
+          {lightPins.length > 0 ? (
+            <ul className="ros-sr-only rd-map-light-list">
+              {lightPins.map((pin) => (
+                <li key={pin.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectRef.current(pin.id)}
+                  >
+                    {pin.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       );
     },
   ),
 );
+
+/**
+ * A camada dos pinos LEVES: circulo na cor do estado (a mesma `--rd` do pino
+ * rico), borda branca (a mesma borda) — mais grossa quando a espera e longa,
+ * que e o anel do pino rico — e o numero da parada por cima. Slot "top":
+ * acima do basemap, abaixo dos marcadores HTML. `circle-emissive-strength`
+ * pela mesma razao das rotas: o preset `night` escureceria a cor do estado.
+ */
+function ensureLightPinLayers(map: MapboxMap): void {
+  if (map.getSource(PINS_LIGHT_SOURCE)) return;
+  map.addSource(PINS_LIGHT_SOURCE, {
+    type: "geojson",
+    data: emptyCollection(),
+  });
+  map.addLayer({
+    id: PINS_LIGHT_CIRCLE,
+    type: "circle",
+    source: PINS_LIGHT_SOURCE,
+    slot: "top",
+    paint: {
+      "circle-color": ["get", "color"],
+      "circle-radius": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        10,
+        4,
+        14,
+        6.5,
+        17,
+        8,
+      ],
+      "circle-stroke-color": LIGHT_PIN_STROKE,
+      "circle-stroke-width": ["case", ["==", ["get", "waiting"], 1], 3, 2],
+      "circle-emissive-strength": 1,
+    },
+  });
+  map.addLayer({
+    id: PINS_LIGHT_LABEL,
+    type: "symbol",
+    source: PINS_LIGHT_SOURCE,
+    slot: "top",
+    layout: {
+      "text-field": ["get", "label"],
+      "text-font": ["DIN Pro Bold", "Arial Unicode MS Bold"],
+      "text-size": 10,
+      "text-allow-overlap": true,
+      "text-ignore-placement": true,
+    },
+    paint: {
+      "text-color": LIGHT_PIN_STROKE,
+      "text-emissive-strength": 1,
+    },
+  });
+}
 
 // Sources/layers estaticos criados uma vez por Map (idempotente por getSource).
 function ensureRouteLayers(map: MapboxMap): void {

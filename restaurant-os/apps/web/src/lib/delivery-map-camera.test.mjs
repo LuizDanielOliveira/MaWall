@@ -75,6 +75,9 @@ const { animationCleanup } = await import(
     const animatedVehicles = new Map();
     const ROUTES_FLOW = "routes-flow";
     const ROUTE_FLOW_REST = [1, 3];
+    // O diagnostico (lib/map-diagnostics.ts) so conta lacos vivos; aqui e um
+    // duble que registra a baixa para a assercao de eventos.
+    const diag = { count: (key, delta = 1) => events.push(\`\${key}:\${delta}\`) };
     ${mapSource.slice(cleanupStart, cleanupEnd)}
     };
   }
@@ -205,7 +208,8 @@ test("animation cleanup never queries a removed Mapbox style, including remount"
     const phase = { current: 3 };
     const events = [];
     animationCleanup(deadMap, currentMap, phase, events)();
-    assert.deepEqual(events, ["disposed"]);
+    // O laco e disposto e o diagnostico da baixa em `loopsAlive` (26/09).
+    assert.deepEqual(events, ["disposed", "loopsAlive:-1"]);
     assert.equal(phase.current, -1);
   }
   const events = [];
@@ -214,7 +218,7 @@ test("animation cleanup never queries a removed Mapbox style, including remount"
     setPaintProperty: () => events.push("restored"),
   };
   animationCleanup(aliveMap, aliveMap, { current: 3 }, events)();
-  assert.deepEqual(events, ["disposed", "restored"]);
+  assert.deepEqual(events, ["disposed", "loopsAlive:-1", "restored"]);
   const invalidated = mapSource.indexOf(
     "if (liveMapRef.current === created) liveMapRef.current = null;",
   );

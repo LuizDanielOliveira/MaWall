@@ -431,8 +431,13 @@ async function importTs(sourceText) {
 
 const { createMapBusyFlag, mapBusyTarget, MAP_BUSY_ATTRIBUTE } =
   await importTs(busySource);
-const { createMapAnimationLoop, MAP_LOOP_STEP_MS, MAP_POSITION_STEP_MS } =
-  await importTs(animationSource);
+const {
+  createMapAnimationLoop,
+  MAP_LOOP_STEP_MS,
+  MAP_POSITION_STEP_MS,
+  MAP_LOOP_STEP_LITE_MS,
+  MAP_POSITION_STEP_LITE_MS,
+} = await importTs(animationSource);
 // geo-sim importa o formatador de moeda (../../ui/formatters): so o helper
 // puro do rumo e transpilado, sem a arvore de dependencias.
 const { unwrapBearing } = await importTs(
@@ -753,9 +758,22 @@ test("a cadencia do laco e de 8 passos por segundo, por timer; a posicao a 4 Hz;
   assert.equal(MAP_LOOP_STEP_MS, 125);
   assert.equal(MAP_POSITION_STEP_MS, 250);
   assert.ok(MAP_POSITION_STEP_MS >= 2 * MAP_LOOP_STEP_MS);
-  // Mapbox: o laco pede a constante, nunca 0 (que seria rAF a 60 Hz).
-  assert.match(mapboxLoop, /getDelayMs: \(\) => MAP_LOOP_STEP_MS,/);
-  assert.doesNotMatch(mapboxLoop, /getDelayMs: \(\) =>[^\n]*(?:\? 0|simSpeed)/);
+  /*
+   * O MODO LEVE (26/09/2026, lib/map-quality.ts) alonga os dois passos — e
+   * so isso: metade do ritmo, nunca dado, valor ou atualizacao. O laco le
+   * a constante certa POR PASSO (`liteRef.current`), entao o modo troca sem
+   * rearmar o scheduler; e continua pedindo uma constante, nunca 0 (que seria
+   * rAF a 60 Hz) nem algo que a velocidade da simulacao multiplique.
+   */
+  assert.equal(MAP_LOOP_STEP_LITE_MS, 250);
+  assert.equal(MAP_POSITION_STEP_LITE_MS, 500);
+  assert.ok(MAP_LOOP_STEP_LITE_MS >= MAP_LOOP_STEP_MS);
+  assert.ok(MAP_POSITION_STEP_LITE_MS >= 2 * MAP_LOOP_STEP_LITE_MS);
+  assert.match(
+    mapboxLoop,
+    /getDelayMs: \(\) =>\s*liteRef\.current \? MAP_LOOP_STEP_LITE_MS : MAP_LOOP_STEP_MS,/,
+  );
+  assert.doesNotMatch(mapboxLoop, /getDelayMs: \(\) =>[\s\S]{0,120}(?:\? 0|simSpeed)/);
   assert.doesNotMatch(mapboxSource, /ROUTE_FLOW_STEP_MS/);
   assert.match(
     mapboxLoop,
@@ -767,8 +785,9 @@ test("a cadencia do laco e de 8 passos por segundo, por timer; a posicao a 4 Hz;
   );
   assert.match(
     mapboxLoop,
-    /now - entry\.lastPositionMs >= MAP_POSITION_STEP_MS/,
+    /const positionStepMs = lite\s*\? MAP_POSITION_STEP_LITE_MS\s*: MAP_POSITION_STEP_MS;/,
   );
+  assert.match(mapboxLoop, /now - entry\.lastPositionMs >= positionStepMs/);
   assert.match(mapboxLoop, /entry\.lastPositionMs = now;/);
   // Runtime: o laco de verdade, com um scheduler falso — so timers de 125 ms,
   // nenhum quadro; um segundo simulado = 8 passos.
@@ -808,12 +827,17 @@ test("a cadencia do laco e de 8 passos por segundo, por timer; a posicao a 4 Hz;
   assert.equal(frames.size, 0);
   loop.dispose();
   assert.equal(timers.size, 0);
-  // Leaflet: a mesma cadencia no rAF de sempre (gated), e a posicao a 4 Hz.
-  assert.match(leafletSource, /timestamp - lastFrameAt >= MAP_LOOP_STEP_MS/);
+  // Leaflet: a mesma cadencia no rAF de sempre (gated), e a posicao a 4 Hz —
+  // e o mesmo modo leve, lido por quadro do rAF.
+  assert.match(
+    leafletSource,
+    /const loopStepMs = liteRef\.current\s*\? MAP_LOOP_STEP_LITE_MS\s*: MAP_LOOP_STEP_MS;\s*if \(timestamp - lastFrameAt >= loopStepMs\)/,
+  );
   assert.match(
     leafletLoop,
-    /now - vehicle\.lastPositionMs < MAP_POSITION_STEP_MS/,
+    /const positionStepMs = lite\s*\? MAP_POSITION_STEP_LITE_MS\s*: MAP_POSITION_STEP_MS;/,
   );
+  assert.match(leafletLoop, /now - vehicle\.lastPositionMs < positionStepMs/);
   assert.match(leafletLoop, /vehicle\.lastPositionMs = now;/);
   // A velocidade da simulacao so multiplica o tempo decorrido.
   for (const engine of [mapboxLoop, leafletLoop]) {
@@ -838,11 +862,14 @@ test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera s
   // em `ROUTES_FLOW`, camada propria e fina por cima do nucleo SOLIDO: o
   // tracejado no proprio nucleo tirava 61% da tinta da rota e a deixava em
   // 1,29:1 contra o basemap. O que este assert guarda nao e o nome da camada,
-  // e a condicao — o laco nao escreve nada sem alguem em rota na tela.
+  // e a condicao — o laco nao escreve nada sem alguem em rota na tela. E
+  // desde 26/09 tambem nao escreve no MODO LEVE (`lite`): o tracejado e a
+  // primeira decoracao que o aparelho fraco deixa de pagar.
   assert.match(
     mapboxLoop,
-    /activeVisible &&\s*!reduceMotion &&\s*map\.getLayer\(ROUTES_FLOW\)/,
+    /activeVisible &&\s*!reduceMotion &&\s*!lite &&\s*map\.getLayer\(ROUTES_FLOW\)/,
   );
+  assert.match(mapboxLoop, /const lite = liteRef\.current;/);
   // E o nucleo NAO pode voltar a ser tracejado: o defeito que o #297 fechou
   // estava exatamente ai.
   assert.doesNotMatch(

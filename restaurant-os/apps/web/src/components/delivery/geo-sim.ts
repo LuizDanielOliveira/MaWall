@@ -386,17 +386,249 @@ export function pointAt(
  */
 export const RUN_LINE_MAX_POINTS = 700;
 
+/*
+ * DETALHE PROGRESSIVO (26/09/2026): Douglas-Peucker no lugar de "um vertice a
+ * cada N".
+ *
+ * O QUE ESTAVA ERRADO. `capRoutePoints` cortava a rota pegando um vertice a
+ * cada N, cego para a forma: numa avenida reta ele guardava dezenas de pontos
+ * colineares e num retorno apertado jogava fora exatamente a curva — a linha
+ * atravessava o quarteirao onde a moto contornou. E o corte era o mesmo em
+ * qualquer zoom: a 350 pontos por perna, uma tela com dez corridas mandava
+ * milhares de vertices para o desenhista tesselar, a maioria abaixo de um
+ * pixel.
+ *
+ * O QUE ISTO FAZ. Cada vertice ganha uma IMPORTANCIA em metros
+ * (`routeVertexImportance`): a distancia perpendicular com que o
+ * Douglas-Peucker o removeria. Extremos e ANCORAS (as emendas entre pernas
+ * da corrida — as paradas) valem infinito: a linha desenhada passa SEMPRE
+ * pela loja e por cada casa, em qualquer nivel. Com a importancia em mao:
+ *
+ *  - `simplifyRoutePath` guarda quem passa da tolerancia do nivel de zoom
+ *    (`routeToleranceMeters`: meio pixel no zoom mais fino do nivel) e, se
+ *    ainda sobrar demais, os mais importantes ate o teto;
+ *  - `capRoutePoints` e o corte por teto sozinho (tolerancia zero): a mesma
+ *    quantidade de antes, mas guardando as curvas em vez de amostrar as
+ *    posicoes. Continua sendo o que o preview do planner e o ensaio usam.
+ *
+ * O QUE ISTO NAO TOCA: distancia cobrada, remuneracao, ETA. A simplificacao e
+ * do DESENHO; `cumulative`/`pointAt` da moto recebem a perna em detalhe cheio
+ * (so o teto), e dinheiro nunca passou por aqui.
+ */
+
+/** Projecao local (metros) para o Douglas-Peucker: equiretangular no centro. */
+function localMeters(points: readonly [number, number][]): Float64Array {
+  const xy = new Float64Array(points.length * 2);
+  const lat0 = points[0]?.[0] ?? 0;
+  const lng0 = points[0]?.[1] ?? 0;
+  const kx = 111_320 * Math.cos(toRad(lat0));
+  const ky = 110_574;
+  for (let i = 0; i < points.length; i += 1) {
+    xy[i * 2] = (points[i][1] - lng0) * kx;
+    xy[i * 2 + 1] = (points[i][0] - lat0) * ky;
+  }
+  return xy;
+}
+
+/**
+ * A importancia Douglas-Peucker de cada vertice, em metros. Extremos e
+ * `anchors` = Infinity. Iterativa (pilha), nunca recursiva: uma perna de OSRM
+ * pode ter milhares de pontos. A importancia de um filho nunca passa a do
+ * pai que o expos — assim "guardar quem passa de X" e exatamente o resultado
+ * do Douglas-Peucker com tolerancia X, e os niveis ficam aninhados.
+ */
+export function routeVertexImportance(
+  points: readonly [number, number][],
+  anchors: Iterable<number> = [],
+): Float64Array {
+  const n = points.length;
+  const importance = new Float64Array(n);
+  if (n === 0) return importance;
+  importance[0] = Number.POSITIVE_INFINITY;
+  importance[n - 1] = Number.POSITIVE_INFINITY;
+  const bounds = new Set<number>([0, n - 1]);
+  for (const anchor of anchors) {
+    if (Number.isInteger(anchor) && anchor > 0 && anchor < n - 1) {
+      importance[anchor] = Number.POSITIVE_INFINITY;
+      bounds.add(anchor);
+    }
+  }
+  if (n < 3) return importance;
+  const xy = localMeters(points);
+  const sorted = [...bounds].sort((a, b) => a - b);
+  const stack: Array<[number, number, number]> = [];
+  for (let i = 0; i + 1 < sorted.length; i += 1) {
+    if (sorted[i + 1] - sorted[i] >= 2)
+      stack.push([sorted[i], sorted[i + 1], Number.POSITIVE_INFINITY]);
+  }
+  while (stack.length > 0) {
+    const [from, to, ceiling] = stack.pop() as [number, number, number];
+    const ax = xy[from * 2];
+    const ay = xy[from * 2 + 1];
+    const bx = xy[to * 2];
+    const by = xy[to * 2 + 1];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const length2 = dx * dx + dy * dy;
+    let farthest = -1;
+    let farthestDistance = -1;
+    for (let k = from + 1; k < to; k += 1) {
+      const px = xy[k * 2] - ax;
+      const py = xy[k * 2 + 1] - ay;
+      let distance: number;
+      if (length2 === 0) {
+        distance = Math.hypot(px, py);
+      } else {
+        const t = Math.max(0, Math.min(1, (px * dx + py * dy) / length2));
+        distance = Math.hypot(px - t * dx, py - t * dy);
+      }
+      if (distance > farthestDistance) {
+        farthestDistance = distance;
+        farthest = k;
+      }
+    }
+    if (farthest < 0) continue;
+    const value = Math.min(farthestDistance, ceiling);
+    importance[farthest] = value;
+    if (farthest - from >= 2) stack.push([from, farthest, value]);
+    if (to - farthest >= 2) stack.push([farthest, to, value]);
+  }
+  return importance;
+}
+
+/** Os indices que sobrevivem: acima da tolerancia, e no maximo `maxPoints`. */
+function surviving(
+  importance: Float64Array,
+  toleranceMeters: number,
+  maxPoints: number,
+): number[] {
+  const kept: number[] = [];
+  for (let i = 0; i < importance.length; i += 1) {
+    if (importance[i] >= toleranceMeters) kept.push(i);
+  }
+  if (kept.length <= maxPoints) return kept;
+  // Ainda demais: ficam os mais importantes. Os infinitos (extremos e
+  // ancoras) vem primeiro, entao nunca saem — a menos que so eles ja passem
+  // do teto, e ai o teto e que esta errado para esta corrida.
+  return kept
+    .sort((a, b) => importance[b] - importance[a] || a - b)
+    .slice(0, Math.max(2, maxPoints))
+    .sort((a, b) => a - b);
+}
+
+export interface SimplifyRouteOptions {
+  /** Vertices abaixo disto (metros) saem. 0 = so o teto. */
+  toleranceMeters: number;
+  maxPoints: number;
+  /** Indices que ficam SEMPRE (as emendas entre pernas: as paradas). */
+  anchors?: Iterable<number>;
+}
+
+export function simplifyRoutePath(
+  points: [number, number][],
+  options: SimplifyRouteOptions,
+): [number, number][] {
+  const max = Math.max(2, options.maxPoints);
+  const tolerance = Math.max(0, options.toleranceMeters);
+  if (points.length <= 2) return points;
+  if (tolerance === 0 && points.length <= max) return points;
+  const importance = routeVertexImportance(points, options.anchors ?? []);
+  const kept = surviving(importance, tolerance, max);
+  if (kept.length === points.length) return points;
+  return kept.map((index) => points[index]);
+}
+
+/**
+ * Corte por TETO (tolerancia zero). Linhas dentro do teto voltam intactas —
+ * e por isso a checagem vem antes de qualquer conta: e o caminho quente do
+ * preview e do ensaio, quase sempre curtos.
+ */
 export function capRoutePoints(
   points: [number, number][],
   max = 350,
 ): [number, number][] {
   if (points.length <= max) return points;
-  const result: [number, number][] = [points[0]];
-  const step = (points.length - 1) / (max - 1);
-  for (let i = 1; i < max - 1; i += 1)
-    result.push(points[Math.round(i * step)]);
-  result.push(points[points.length - 1]);
-  return result;
+  const importance = routeVertexImportance(points);
+  return surviving(importance, 0, Math.max(2, max)).map(
+    (index) => points[index],
+  );
+}
+
+/**
+ * NIVEIS DE DETALHE POR ZOOM. O nivel e o zoom inteiro (piso), preso entre
+ * 9 e 18: e a chave do cache, e e por isso que e discreto — um `setData` por
+ * troca de nivel, nunca por quadro de zoom. `ROUTE_DETAIL_FULL` e o nivel da
+ * rota SELECIONADA e da perna que a moto anda: sem tolerancia, so o teto.
+ */
+export const ROUTE_DETAIL_FULL = -1;
+export const ROUTE_DETAIL_MIN_LEVEL = 9;
+export const ROUTE_DETAIL_MAX_LEVEL = 18;
+
+export function routeDetailLevel(zoom: number): number {
+  if (!Number.isFinite(zoom)) return ROUTE_DETAIL_MIN_LEVEL;
+  return Math.min(
+    ROUTE_DETAIL_MAX_LEVEL,
+    Math.max(ROUTE_DETAIL_MIN_LEVEL, Math.floor(zoom)),
+  );
+}
+
+/**
+ * Meio pixel no zoom mais FINO do nivel (`level + 1`), na latitude dada.
+ * 156543,03 m/px no zoom 0 no equador (Web Mercator). No nivel 13 em Sao
+ * Paulo da ~4,4 m; no 11, ~17,5 m; no 18, ~14 cm — abaixo disso e o teto que
+ * manda. `ROUTE_DETAIL_FULL` devolve 0.
+ */
+export function routeToleranceMeters(level: number, lat: number): number {
+  if (level === ROUTE_DETAIL_FULL) return 0;
+  const metersPerPixel =
+    (156_543.03 * Math.cos(toRad(Math.max(-85, Math.min(85, lat))))) /
+    2 ** (level + 1);
+  return metersPerPixel / 2;
+}
+
+/**
+ * Cache limitado por chave de texto (assinatura da geometria + nivel). Quando
+ * enche, o mais antigo sai — a tela toca dois ou tres niveis por corrida.
+ * Cada motor prende o seu e o esvazia junto com o mapa.
+ */
+export interface RouteGeometryCache<T> {
+  get(key: string): T | undefined;
+  set(key: string, value: T): T;
+  clear(): void;
+  readonly size: number;
+}
+
+export function createRouteGeometryCache<T>(
+  limit = 64,
+): RouteGeometryCache<T> {
+  const entries = new Map<string, T>();
+  return {
+    get(key) {
+      const value = entries.get(key);
+      if (value !== undefined) {
+        // Reinsere para virar o mais recente (Map preserva ordem de insercao).
+        entries.delete(key);
+        entries.set(key, value);
+      }
+      return value;
+    },
+    set(key, value) {
+      entries.delete(key);
+      entries.set(key, value);
+      while (entries.size > limit) {
+        const oldest = entries.keys().next().value;
+        if (oldest === undefined) break;
+        entries.delete(oldest);
+      }
+      return value;
+    },
+    clear() {
+      entries.clear();
+    },
+    get size() {
+      return entries.size;
+    },
+  };
 }
 
 // A API/React Query publica geometrias imutaveis. Reutilizar a mesma referencia
@@ -521,6 +753,14 @@ export interface DeliveryRun {
   stops: RunStop[];
   /** loja -> p1 -> p2 (-> loja quando a volta esta no ar), em [lng, lat]. */
   path: [number, number][];
+  /**
+   * AS EMENDAS: o indice em `path` onde cada perna termina (a casa de cada
+   * parada, e a loja no fim da volta). Sao as ancoras da simplificacao
+   * (`simplifyRoutePath`): em qualquer nivel de detalhe a linha desenhada
+   * passa por cada parada — podar o desenho nunca tira a parada A de onde a
+   * perna B nasce.
+   */
+  junctions: number[];
   /** Muda quando muda qualquer coisa que desenha ou move esta corrida. */
   signature: string;
 }
@@ -758,6 +998,7 @@ export function planRuns(
 
     const stops: RunStop[] = [];
     const path: [number, number][] = [];
+    const junctions: number[] = [];
     let previous: { lat: number; lng: number } | null = null;
     let previousEtaMinutes: number | null = null;
     let offsetSec: number | null = 0;
@@ -818,11 +1059,15 @@ export function planRuns(
       };
       stops.push(stop);
       appendLeg(path, leg);
+      // A emenda desta perna: onde a proxima nasce. Fica de ancora do desenho.
+      if (leg.length > 0 && path.length > 0) junctions.push(path.length - 1);
       // A VOLTA SO ENTRA NO TRACO QUANDO ELA ESTA NO AR: a entrega concluida
       // e ainda nao confirmada de volta. Antes disso, desenhar o caminho de
       // casa diria que a moto ja esta voltando enquanto ela ainda entrega.
-      if (returnLeg && delivery.status === "DELIVERED")
+      if (returnLeg && delivery.status === "DELIVERED") {
         appendLeg(path, returnLeg);
+        junctions.push(path.length - 1);
+      }
       previous = { lat: delivery.lat, lng: delivery.lng };
       previousEtaMinutes = delivery.etaMinutes ?? previousEtaMinutes;
       offsetSec =
@@ -858,6 +1103,7 @@ export function planRuns(
       departedAt,
       stops,
       path,
+      junctions,
       signature,
     };
     runs.push(run);

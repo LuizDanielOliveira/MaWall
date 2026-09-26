@@ -764,14 +764,19 @@ test("o filtro de status e a ABA, com aria-pressed, tom e alvo de 44px", () => {
   assert.match(chip, /type="button"/);
   assert.match(chip, /aria-pressed=\{active\}/);
   assert.match(chip, /data-tone=\{tone\}/);
+  /* QUATRO ABAS desde 26/09/2026: "Saidas", "Na rua", "Recolher" e
+     "Entregues". "Recolher" e a custodia do dinheiro na volta — uma vista de
+     TRABALHO, com um comando proprio (recolher a corrida), nao um segundo
+     recorte do historico; e por isso ela e aba e nao filtro dentro de
+     "Entregues". O dinheiro parado continua sem filtrar nada. */
   assert.equal(
     (tela.match(/<QueueTab\b/g) ?? []).length,
-    3,
-    "pendentes, em rota e entregues hoje filtram; o dinheiro parado nao",
+    4,
+    "saidas, na rua, recolher e entregues filtram; o dinheiro parado nao",
   );
   /* E o gemeo nao volta: um `StatFilter` novo seria a duplicacao de novo. */
   assert.doesNotMatch(tela, /<StatFilter\b/);
-  for (const tom of ["pending", "dispatched", "delivered"]) {
+  for (const tom of ["pending", "dispatched", "collect", "delivered"]) {
     assert.ok(tela.includes(`tone="${tom}"`), `a aba ${tom} perdeu o tom`);
     assert.match(
       folha,
@@ -825,9 +830,11 @@ test("o filtro de status e a ABA, com aria-pressed, tom e alvo de 44px", () => {
     /\.rd-tab\[aria-pressed="true"\]\[data-zero\] \{\s*--rd-tone: var\(--ros-text-soft\);/,
   );
   // O filtro e uma dimensao a MAIS sobre busca e entregador, nunca no lugar.
+  /* "Recolher" (26/09/2026) e a terceira vista que RECORTA: a expressao
+     ganhou um termo e quebrou linha; a regra e a mesma. */
   assert.match(
     listas,
-    /statusFilter === "DISPATCHED" \|\| statusFilter === "DELIVERED"/,
+    /statusFilter === "COLLECT" \|\|\s*statusFilter === "DISPATCHED" \|\|\s*statusFilter === "DELIVERED"/,
   );
   assert.match(listas, /courierId: courierFilter,/);
   // "Entregues hoje" inclui quem ja voltou: o filtro liga o historico do
@@ -842,16 +849,21 @@ test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
    * "Entregues" sao um fio com a contagem DO SERVIDOR (`stats` do overview,
    * o mesmo numero do contador do topo) — nunca a contagem da pagina.
    */
-  assert.equal((tela.match(/className="rd-band-head"/g) ?? []).length, 2);
+  /*
+   * TRES FIOS desde 26/09/2026: "Na rua", "Recolher" e "Entregues". A fila
+   * de saida continua sem cabecalho. A faixa "Voltando" (entregues sem
+   * retorno) deixou de existir como lista de PARADAS: quem volta e a
+   * CORRIDA, e ela mora em "Recolher" como cartao — a vista e decidida em
+   * `delivery-dock-views.ts` (`viewOf`), por fato do servidor.
+   */
+  assert.equal((tela.match(/className="rd-band-head"/g) ?? []).length, 3);
   assert.match(tela, /data-band="queue"/);
   assert.match(tela, /data-band="dispatched"/);
-  assert.match(tela, /data-band=\{home \? "returning" : "delivered"\}/);
+  assert.match(tela, /data-band="collect"/);
+  assert.match(tela, /data-band="delivered"/);
+  assert.doesNotMatch(tela, /data-band="returning"/);
   assert.match(tela, /counts: DeliveryOverview\["stats"\] \| undefined;/);
-  assert.match(listas, /bandCount\(dispatched\.length, counts\.dispatched\)/);
-  assert.match(
-    listas,
-    /home \? counts\.awaitingReturn : counts\.deliveredToday/,
-  );
+  assert.match(listas, /bandCount\(done\.length, counts\.deliveredToday\)/);
   assert.doesNotMatch(
     listas,
     /bandCount\([a-z]+\.length, [a-z]+All\.length\)/,
@@ -861,19 +873,38 @@ test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
   assert.match(folha, /\.rd-band-head i \{\s*flex: 1;/);
   /* "EM ROTA · 2 ————" (mockup): a contagem cola no rotulo e a linha vem
      por ultimo, preenchendo o resto. */
-  /* O FIO GANHOU UM SEGUNDO NUMERO (19/09/2026): quantas MOTOS a faixa
-     desenhou. Ele entra ENTRE a contagem do servidor e a linha — a contagem
-     continua colada no rotulo e a linha continua por ultimo, preenchendo o
-     resto. E ele e da FAIXA (`runBands.onRoute`), nunca do snapshot: contar
-     corridas que esta faixa nao desenhou seria o mesmo erro de contar a
-     pagina no lugar do servidor, de cabeca para baixo. */
+  /*
+   * O FIO DAS CORRIDAS DIZ A UNIDADE (26/09/2026): "3 corridas · 7 paradas".
+   * O numero de 19/09 ("· 2 motos", so quando havia agrupamento) virou a
+   * contagem principal, porque a faixa agora DESENHA corridas, nao paradas:
+   * um numero sem unidade ao lado de cartoes de corrida seria lido como
+   * paradas por metade dos operadores e como motos pela outra metade. As
+   * duas contagens vem da MESMA projecao que a lista desenha
+   * (`countRuns`), e o instantaneo do mapa traz todas as entregas vivas da
+   * filial numa consulta so — por isso contar a projecao e contar o
+   * servidor, e por isso o "N de M" com filtro continua verdadeiro.
+   */
   assert.match(
     listas,
-    /<span>\{t\("delivery\.routes\.tabDispatched"\)\}<\/span>\s*\{counts && <b>\{bandCount\(dispatched\.length, counts\.dispatched\)\}<\/b>\}\s*\{bandRuns\(runBands\.onRoute, dispatched\.length\)\}\s*<i aria-hidden="true" \/>/,
+    /<span>\{t\("delivery\.routes\.tabDispatched"\)\}<\/span>\s*<b>\{runsHead\(onRoadFiltered, onRoadAll\)\}<\/b>\s*<i aria-hidden="true" \/>/,
   );
-  /* E ele so fala quando tem o que dizer: sete entregas em sete motos nao
-     ganham "· 7 motos" ao lado de "· 7". */
-  assert.match(listas, /clusters\.length > 0 && clusters\.length < rows \?/);
+  assert.match(
+    listas,
+    /<span>\{t\("delivery\.routes\.tabCollect"\)\}<\/span>\s*<b>\{runsHead\(collectFiltered, collectAll\)\}<\/b>/,
+  );
+  assert.match(
+    listas,
+    /t\("delivery\.dock\.runsCount", \{ count: allCounts\.runs \}\)/,
+    "a unidade 'corridas' e do catalogo, com plural",
+  );
+  assert.match(
+    listas,
+    /t\("delivery\.dock\.stopsCount", \{ count: stops \}\)/,
+    "a unidade 'paradas' e do catalogo, com plural",
+  );
+  /* E o atraso do retorno continua sendo do SERVIDOR, agora no fio de
+     "Recolher": a tela repete `awaitingReturnLate`, nunca subtrai datas. */
+  assert.match(listas, /counts && counts\.awaitingReturnLate > 0 && \(/);
   assert.match(
     folha,
     /\.rd-band-head b::before \{\s*content: "·";\s*margin-inline-end: var\(--ros-space-2\);/,
@@ -1242,15 +1273,39 @@ test("sob o filtro 'entregues hoje' a lista mostra o mesmo dia que o numero cont
    * procura quem ja acertou. O ramo do FILTRO nao muda: "entregues hoje"
    * conta pelo relogio da porta, que e o que a frase quer dizer.
    */
+  /*
+   * O RAMO DE FORA DO FILTRO SAIU (26/09/2026) — junto com a faixa que ele
+   * alimentava. "Voltando" era uma lista de PARADAS entregues sem retorno,
+   * e a parada nunca foi a unidade certa para "quem esta voltando": quem
+   * volta e a CORRIDA (uma moto, N paradas, um retorno, um recolhimento).
+   * Ela virou cartao em "Recolher", e o que decide se uma corrida esta
+   * voltando, na loja ou com acerto pendente e `viewOf` em
+   * `delivery-dock-views.ts` — SO por fato do servidor (`phase`,
+   * `collect.eligible`, `courierReportedReturnAt`, `returnLate`,
+   * `settlementPendingReason`), nunca por `settledAt` deduzido na tela.
+   * Sob DELIVERED, o historico continua contando pelo relogio da porta.
+   */
   assert.match(
     listas,
-    /statusFilter === "DELIVERED"\s*\? delivery\.deliveredAt !== null &&\s*Date\.parse\(delivery\.deliveredAt\) >= localDayStartMs\(\)/,
-    "sob DELIVERED, `deliveredAt` no dia civil local do navegador (o do balcao)",
+    /statusFilter === "DELIVERED"\s*\? deliveries\.filter\(\s*\(delivery\) =>\s*delivery\.status === "DELIVERED" &&\s*delivery\.deliveredAt !== null &&\s*Date\.parse\(delivery\.deliveredAt\) >= localDayStartMs\(\),?\s*\)\s*: EMPTY_DELIVERIES,/,
+    "sob DELIVERED, `deliveredAt` no dia civil local do navegador (o do balcao); fora dele, nada",
   );
-  assert.match(
+  assert.doesNotMatch(
     listas,
-    /!delivery\.returnedAt && delivery\.settledAt !== null\)/,
-    "fora do filtro, so quem nao voltou E ja teve o dinheiro conferido",
+    /delivery\.settledAt !== null/,
+    "a tela nao deduz mais 'voltando' de settledAt: a vista da corrida e do servidor",
+  );
+  const vistas = ler(lib, "..", "components", "delivery", "delivery-dock-views.ts");
+  assert.match(vistas, /if \(run\.phase === "CLOSED"\) return "closed";/);
+  assert.match(vistas, /if \(run\.settlementPendingReason\) return "collect";/);
+  assert.match(vistas, /if \(run\.phase === "AT_STORE"\) return "collect";/);
+  assert.match(vistas, /if \(run\.collect\?\.eligible\) return "collect";/);
+  assert.match(vistas, /if \(run\.courierReportedReturnAt\) return "collect";/);
+  assert.match(vistas, /if \(run\.returnLate\) return "collect";/);
+  assert.doesNotMatch(
+    vistas,
+    /settledAt/,
+    "a projecao das vistas nao le settledAt: presenca e custodia vem do servidor",
   );
   assert.match(telaCrua, /o navegador que abre esta tela e o do balcao/);
 });
@@ -1503,8 +1558,10 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
 });
 
 test("a fila limpa e uma silhueta sem caixa; so o vazio do mapa tem caixa", () => {
-  /* Tres vazios de fila (fila de saida, em rota, entregues), nenhum em caixa. */
-  assert.equal((tela.match(/className="rd-empty"/g) ?? []).length, 3);
+  /* Quatro vazios de fila (fila de saida, na rua, recolher, entregues),
+     nenhum em caixa. "Recolher" ganhou o seu em 26/09/2026: "Nenhuma corrida
+     para recolher agora." — dito em palavras, so com instantaneo valido. */
+  assert.equal((tela.match(/className="rd-empty"/g) ?? []).length, 4);
   assert.match(tela, /className="rd-map-empty"/);
   assert.match(
     tokens,

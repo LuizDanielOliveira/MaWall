@@ -5106,7 +5106,6 @@ const ptBR = {
     routes: {
       dockTitle: "Entregas",
       dockSubtitle: "Da saída à chegada",
-      dockCount: "{{count}} na fila",
       sortLabel: "Ordenar",
       sortBackend: "Ordem da operação",
       sortUrgencyOption: "Maior urgência",
@@ -5169,7 +5168,13 @@ const ptBR = {
       activeCount_other: "{{count}} ativas",
       optimizeTitle: "Otimizar a rota deste entregador",
       optimize: "Otimizar",
-      pendingSection: "Pendentes",
+      /*
+       * AS TRÊS VISTAS DE TRABALHO (26/09/2026): "Saídas" (o que ainda não
+       * saiu), "Na rua" (corridas em andamento) e "Recolher" (corridas que
+       * voltaram ou estão para voltar). "Entregues" é histórico do dia. São
+       * agrupamentos sobre os eixos do domínio, não estados novos.
+       */
+      pendingSection: "Saídas",
       emptyPending: "Fila limpa — nada esperando saída",
       /*
        * O MAPA E A TELA (17/09/2026): os textos do vidro que flutua sobre o
@@ -5181,8 +5186,9 @@ const ptBR = {
       dockAria: "Despacho",
       dockExpand: "Abrir a fila",
       dockCollapse: "Recolher a fila",
-      tabsAria: "Filtrar a fila por estado",
-      tabDispatched: "Em rota",
+      tabsAria: "Vistas de trabalho da doca",
+      tabDispatched: "Na rua",
+      tabCollect: "Recolher",
       tabDelivered: "Entregues",
       couriersOnStreet_one: "{{count}} na rua",
       couriersOnStreet_other: "{{count}} na rua",
@@ -5197,10 +5203,20 @@ const ptBR = {
       dispatchedAgo_one: "saiu há {{count}} min",
       dispatchedAgo_other: "saiu há {{count}} min",
       dispatchCta: "Saiu",
-      returningSection: "Voltando",
-      emptyActive: "Nada em rota agora.",
-      emptyDelivered: "Nenhuma entrega baixada hoje ainda.",
+      emptyActive: "Nenhuma corrida na rua agora.",
+      emptyCollect: "Nenhuma corrida para recolher agora.",
+      emptyDelivered: "Nenhuma entrega concluída hoje ainda.",
       selectDeliveryAria: "Selecionar entrega {{code}} de {{customer}}",
+      /*
+       * A PARADA DENTRO DA CORRIDA (26/09/2026). Estas quatro chaves já eram
+       * lidas pela linha ativa desde o incremento anterior e não existiam em
+       * catálogo nenhum: o leitor de tela ouvia a chave crua.
+       */
+      selectRunStopAria:
+        "Selecionar entrega {{code}} de {{customer}} — parada {{index}} de {{total}} de {{courier}}",
+      runStepTitle: "Parada {{index}} de {{total}} da corrida de {{courier}}",
+      runStepAria: "parada {{index}} de {{total}}",
+      runStepLeadAria: "parada {{index}} de {{total}} — a moto está aqui",
       courierPlaceholder: "Entregador…",
       assign: "Atribuir",
       moreActions: "Mais ações",
@@ -5340,27 +5356,34 @@ const ptBR = {
       bandCountFiltered: "{{shown}} de {{total}}",
       statFilterTitle: "Filtrar a lista por este estado",
       chooseRoute: "Escolher rota",
-      deliver: "Entregar",
-      confirmReturn: "Confirmar retorno",
+      /*
+       * A BAIXA E O RETORNO POR PARADA VIRARAM EXCEÇÃO (26/09/2026). No
+       * caminho normal o operador recolhe a CORRIDA inteira, num clique; estes
+       * dois botões vivem só no inspetor, atrás de "Mais", para o caso raro
+       * em que uma parada precisa acertar ou registrar retorno sozinha.
+       */
+      deliver: "Acertar só esta parada",
+      confirmReturn: "Registrar retorno desta parada",
       /*
        * O RELATO DO MOTOBOY (18/09/2026) — todo rótulo abaixo nasce de um
        * campo do servidor, nunca de simulação e nunca do relógio do tablet.
        *
-       * "Entregue pelo motoboy" é `courierReportedDeliveredAt` com a entrega
-       * ainda DISPATCHED: ele disse que entregou, a BAIXA (dinheiro, conta)
-       * continua sendo do operador e é ela que o botão faz. "Chegou ao
-       * cliente" é `arrivedAt`, o carimbo do "Cheguei" no portal — ele não
-       * pede nada do operador, só conta onde a moto está, e por isso perde
-       * para "entregue pelo motoboy" no mesmo cartão. "Previsto" é
-       * `returnDueAt`. "Atrasado" só existe com `returnLate`, que o servidor
-       * decide no relógio dele — a tela não subtrai datas para inventá-lo.
+       * "Entregue pelo motoboy" é `courierReportedDeliveredAt`: ele disse que
+       * entregou, e desde 26/09/2026 a ação que fecha o dinheiro é RECOLHER A
+       * CORRIDA, não confirmar a parada — por isso a frase perdeu o
+       * "· confirmar". "Chegou ao cliente" é `arrivedAt`, o carimbo do
+       * "Cheguei" no portal — ele não pede nada do operador, só conta onde a
+       * moto está, e por isso perde para "entregue pelo motoboy" no mesmo
+       * cartão. "Previsto" é `returnDueAt`. "Atrasado" só existe com
+       * `returnLate`, que o servidor decide no relógio dele — a tela não
+       * subtrai datas para inventá-lo.
        */
-      courierReportedDelivered: "Entregue pelo motoboy · confirmar",
+      courierReportedDelivered: "Entregue pelo motoboy",
       courierReportedArrived:
         "Chegou ao cliente {{time}} · relatado pelo motoboy",
-      courierReportedReturn: "Motoboy disse que voltou · confirmar",
-      returnLate: "Retorno atrasado, confirmar",
-      returningDue: "Voltando · previsto {{time}}",
+      courierReportedReturn: "Motoboy disse que voltou",
+      returnLate: "Retorno atrasado",
+      returningDue: "Retorno estimado {{time}}",
       bandReturnLate_one: "{{count}} atrasado",
       bandReturnLate_other: "{{count}} atrasados",
       courierLive: "ao vivo",
@@ -5382,6 +5405,185 @@ const ptBR = {
       courierLastPositionHours_other: "última posição há {{count}} h",
       courierLastPositionDays_one: "última posição há {{count}} d",
       courierLastPositionDays_other: "última posição há {{count}} d",
+      /*
+       * QUALIDADE DO MAPA POR APARELHO (26/09/2026): preferência local, não
+       * regra de negócio. "Automático" deixa o motor decidir pelo aparelho;
+       * "Leve" reduz efeitos para manter a fluidez num tablet fraco.
+       */
+      mapQuality: "Desempenho do mapa",
+      mapQualityAuto: "Automático",
+      mapQualityFull: "Completo",
+      mapQualityLite: "Leve",
+      mapQualityHint:
+        "Automático escolhe pelo aparelho; Leve reduz efeitos e mantém o mapa fluido.",
+      mapQualityLiteActive: "Modo leve ativo neste aparelho.",
+    },
+    /*
+     * A DOCA DIZ O QUE SABE, COM A UNIDADE (26/09/2026). Contadores lêem a
+     * mesma projeção que a lista ("3 corridas · 7 paradas", nunca "3 na rua"
+     * solto); carregamento, vazio confirmado, dado velho e servidor fora do
+     * ar são estados distintos, cada um com a própria frase — nunca um zero
+     * no lugar de "ainda não sei".
+     */
+    dock: {
+      countDepartures_one: "{{count}} saída",
+      countDepartures_other: "{{count}} saídas",
+      runsCount_one: "{{count}} corrida",
+      runsCount_other: "{{count}} corridas",
+      stopsCount_one: "{{count}} parada",
+      stopsCount_other: "{{count}} paradas",
+      countDelivered_one: "{{count}} entregue hoje",
+      countDelivered_other: "{{count}} entregues hoje",
+      loading: "Carregando operação",
+      loadingHint: "Buscando o instantâneo das entregas…",
+      loadError: "Não foi possível carregar a operação.",
+      retry: "Tentar de novo",
+      staleSince: "Dados de {{time}}",
+      staleAge_one: "sem atualizar há {{count}} min",
+      staleAge_other: "sem atualizar há {{count}} min",
+      offline: "Sem conexão em tempo real",
+      reconnect: "Reconectar",
+      refresh: "Atualizar agora",
+      commandsBlocked:
+        "Servidor indisponível: os comandos voltam quando a conexão voltar.",
+      newEntries_one: "{{count}} nova",
+      newEntries_other: "{{count}} novas",
+      newEntriesAction: "Reordenar",
+      newEntriesTitle:
+        "A ordem foi mantida enquanto você trabalha; toque para reordenar.",
+    },
+    /*
+     * O CARTÃO DE CORRIDA (26/09/2026): uma moto, uma saída, N paradas, um
+     * retorno, um recolhimento. Nenhuma frase aqui afirma presença, dinheiro
+     * ou comprovante que o servidor não gravou.
+     */
+    run: {
+      cardAria:
+        "Corrida de {{courier}} · {{done}} de {{total}} paradas · {{phase}}",
+      code: "Corrida {{code}}",
+      legacyCode: "legado",
+      legacyTitle:
+        "Corrida de antes do registro de corridas: sem código e sem resumo do servidor.",
+      stopsProgress: "{{done}}/{{total}} paradas",
+      stopsProgressAria: "{{done}} de {{total}} paradas concluídas",
+      phase: {
+        onRoute: "Na rua",
+        returning: "Voltando",
+        atStore: "Na loja",
+        pendingSettlement: "Acerto pendente",
+        closed: "Fechada",
+      },
+      pendingSettlement: "Acerto pendente · {{reason}}",
+      pendingReason: {
+        CASH_REGISTER_CLOSED: "caixa fechado",
+      },
+      nextStop: "Próxima parada: {{code}} · {{customer}}",
+      returnDue: "Retorno estimado {{time}}",
+      returnReported: "Motoboy disse que voltou",
+      allDelivered: "Todas as paradas entregues pelo motoboy",
+      openInspector: "Detalhes da corrida",
+      closeInspector: "Fechar detalhes",
+      inspectorAria: "Detalhes da corrida de {{courier}}",
+      more: "Mais",
+      summaryUnavailable:
+        "Resumo do recolhimento indisponível nesta versão do servidor.",
+      line: {
+        aria: "Trajeto da corrida: loja e {{count}} paradas",
+        store: "Loja",
+        stop: "Parada {{index}} de {{total}} · {{code}} · {{customer}}",
+        stopDone: "entregue",
+        stopLead: "próxima parada",
+        stopNext: "a seguir",
+        returnLeg: "volta para a loja",
+      },
+      facts: {
+        items: "Itens",
+        noItems: "Sem itens informados",
+        payment: "Pagamento",
+        paymentPending: "A receber na entrega",
+        paymentPaidAtDoor: "Recebido na porta",
+        paymentPrepaid: "Pré-pago",
+        declared: "Motoboy declarou: {{method}}",
+        declaredTendered: "Motoboy declarou: {{method}} · cliente entregou {{amount}}",
+        report: "Relato do motoboy",
+        code: "Código da porta",
+        address: "Endereço",
+        exceptions: "Exceções desta parada",
+      },
+      receipt: {
+        title: "Recibo do recolhimento",
+        short: "Recibo {{code}}",
+        collectedBy: "Recebido por {{name}}",
+        collectedAt: "em {{time}}",
+        loading: "Carregando recibo…",
+        error: "Não foi possível carregar o recibo.",
+        view: "Ver recibo",
+        recentTitle: "Recolhidas nesta sessão",
+      },
+    },
+    /*
+     * RECOLHER EM UMA AÇÃO (26/09/2026). O botão diz o compromisso e o valor
+     * final; zero é "sem dinheiro em espécie"; sem forma de pagamento não há
+     * número, há uma pergunta. Diferença registra o que entrou — nunca ajusta
+     * receita. Caixa fechado não é erro: o retorno fica registrado e o acerto
+     * espera. Conflito volta ao MESMO cartão, com o valor novo.
+     */
+    collect: {
+      cta: "Recolher {{amount}}",
+      ctaNoCash: "Recolher · sem dinheiro em espécie",
+      ctaResolve: "Resolver pagamento e recolher",
+      ctaBlocked: "Recolher",
+      ctaSettleNow: "Acertar agora",
+      collecting: "Recolhendo…",
+      confirming: "Confirmando…",
+      confirmingHint:
+        "A resposta não chegou. Conferindo com o servidor antes de repetir.",
+      confirmAgain: "Conferir de novo",
+      expectedCash: "Espécie esperada",
+      composition: "{{sales}} em vendas + {{fund}} de fundo de troco",
+      electronic: "Eletrônicos",
+      declaredTag: "declarado pelo motoboy",
+      prepaid: "Pré-pagos",
+      alreadySettled: "Já acertado por parada",
+      pendingTitle: "Pendências",
+      blocker: {
+        STOP_PENDING: "{{code}} ainda na rua",
+        CODE_PENDING: "{{code}} espera o código da porta",
+        ALREADY_COLLECTED: "Corrida já recolhida",
+        PAYMENT_UNKNOWN: "{{code}} sem forma de pagamento",
+      },
+      unknownTitle: "Como o cliente pagou em {{code}}? {{amount}} a receber",
+      resolveHint:
+        "Escolha a forma de cada parada; o valor entra no resumo antes de recolher.",
+      methodCash: "Dinheiro",
+      methodCredit: "Crédito",
+      methodDebit: "Débito",
+      methodPix: "Pix",
+      methodVoucher: "Vale",
+      tendered: "Dinheiro entregue pelo cliente",
+      tenderedAria: "Dinheiro entregue pelo cliente na parada {{code}}",
+      differenceToggle: "Registrar diferença",
+      differenceReceived: "Valor contado em espécie",
+      differenceReason: "Motivo da diferença",
+      differenceReasonAria: "Motivo da diferença no recolhimento",
+      differenceHint:
+        "Registra o que entrou de fato na gaveta. Nunca ajusta a receita.",
+      differenceCancel: "Sem diferença",
+      summaryChanged: "O resumo mudou: confira o novo valor.",
+      versionConflict:
+        "A corrida mudou em outro aparelho: confira o novo valor.",
+      stopsPending: "Ainda na rua: {{codes}}",
+      paymentUnknown: "Falta a forma de pagamento em: {{codes}}",
+      alreadyCollected: "Esta corrida já foi recolhida.",
+      differenceUnresolved:
+        "Registre o valor contado e o motivo antes de recolher.",
+      error: "Não foi possível recolher a corrida.",
+      done: "Corrida recolhida",
+      doneToast: "Corrida de {{courier}} recolhida · recibo {{code}}",
+      pendingSettlement: "Retorno registrado · acerto pendente: {{reason}}",
+      pendingReasonUnknown: "{{reason}}",
+      apiUnavailable:
+        "Sem conexão com o servidor: recolha quando a conexão voltar.",
     },
     /*
      * O PORTAL DO ENTREGADOR POR LINK (18/09/2026).

@@ -4882,7 +4882,6 @@ const enUS: TranslationResource = {
     routes: {
       dockTitle: "Deliveries",
       dockSubtitle: "From dispatch to arrival",
-      dockCount: "{{count}} in queue",
       sortLabel: "Sort",
       sortBackend: "Operation order",
       sortUrgencyOption: "Most urgent",
@@ -4940,14 +4939,18 @@ const enUS: TranslationResource = {
       activeCount_other: "{{count}} active",
       optimizeTitle: "Optimize this courier's route",
       optimize: "Optimize",
-      pendingSection: "Pending",
+      /* The three work views (26/09/2026): Departures, On the road and
+         Collect; Delivered is the day's history. Groupings over domain axes,
+         never new states. */
+      pendingSection: "Departures",
       emptyPending: "Queue clear — nothing waiting to leave",
       countersAria: "Day summary",
       dockAria: "Dispatch",
       dockExpand: "Open the queue",
       dockCollapse: "Collapse the queue",
-      tabsAria: "Filter the queue by state",
-      tabDispatched: "On route",
+      tabsAria: "Dock work views",
+      tabDispatched: "On the road",
+      tabCollect: "Collect",
       tabDelivered: "Delivered",
       couriersOnStreet_one: "{{count}} on the street",
       couriersOnStreet_other: "{{count}} on the street",
@@ -4962,10 +4965,17 @@ const enUS: TranslationResource = {
       dispatchedAgo_one: "left {{count}} min ago",
       dispatchedAgo_other: "left {{count}} min ago",
       dispatchCta: "Left",
-      returningSection: "Returning",
-      emptyActive: "Nothing on route right now.",
-      emptyDelivered: "No delivery settled today yet.",
+      emptyActive: "No run on the road right now.",
+      emptyCollect: "No run to collect right now.",
+      emptyDelivered: "No delivery completed today yet.",
       selectDeliveryAria: "Select delivery {{code}} for {{customer}}",
+      /* The stop inside its run (26/09/2026): read by the active row since
+         the previous increment and missing from both catalogs. */
+      selectRunStopAria:
+        "Select delivery {{code}} for {{customer}} — stop {{index}} of {{total}} of {{courier}}",
+      runStepTitle: "Stop {{index}} of {{total}} on {{courier}}'s run",
+      runStepAria: "stop {{index}} of {{total}}",
+      runStepLeadAria: "stop {{index}} of {{total}} — the courier is here",
       courierPlaceholder: "Courier…",
       assign: "Assign",
       moreActions: "More actions",
@@ -5077,8 +5087,11 @@ const enUS: TranslationResource = {
       bandCountFiltered: "{{shown}} of {{total}}",
       statFilterTitle: "Filter the list by this state",
       chooseRoute: "Choose route",
-      deliver: "Deliver",
-      confirmReturn: "Confirm return",
+      /* Per-stop settlement and return became exceptions (26/09/2026): the
+         normal path collects the whole run in one click; these live in the
+         inspector behind "More". */
+      deliver: "Settle only this stop",
+      confirmReturn: "Record this stop's return",
       /*
        * The courier's own report (18/09/2026). Every label below comes from a
        * server field: the courier says "delivered" and "back" through the
@@ -5088,12 +5101,12 @@ const enUS: TranslationResource = {
        * "says delivered" on the same card. "Late" exists only when the server
        * says so.
        */
-      courierReportedDelivered: "Courier says delivered · confirm",
+      courierReportedDelivered: "Courier says delivered",
       courierReportedArrived:
         "Arrived at the customer {{time}} · courier's report",
-      courierReportedReturn: "Courier says they are back · confirm",
-      returnLate: "Return overdue, confirm",
-      returningDue: "Returning · expected {{time}}",
+      courierReportedReturn: "Courier says they are back",
+      returnLate: "Return overdue",
+      returningDue: "Estimated return {{time}}",
       bandReturnLate_one: "{{count}} overdue",
       bandReturnLate_other: "{{count}} overdue",
       courierLive: "live",
@@ -5106,6 +5119,172 @@ const enUS: TranslationResource = {
       courierLastPositionHours_other: "last position {{count}} h ago",
       courierLastPositionDays_one: "last position {{count}} d ago",
       courierLastPositionDays_other: "last position {{count}} d ago",
+      /* Map quality per device (26/09/2026): a local preference, not a
+         business rule. */
+      mapQuality: "Map performance",
+      mapQualityAuto: "Automatic",
+      mapQualityFull: "Full",
+      mapQualityLite: "Lite",
+      mapQualityHint:
+        "Automatic lets the device decide; Lite trims effects to keep the map fluid.",
+      mapQualityLiteActive: "Lite mode active on this device.",
+    },
+    /* The dock says what it knows, with the unit (26/09/2026): counters read
+       the same projection as the list; loading, confirmed empty, stale data
+       and server down are distinct states with their own phrases. */
+    dock: {
+      countDepartures_one: "{{count}} departure",
+      countDepartures_other: "{{count}} departures",
+      runsCount_one: "{{count}} run",
+      runsCount_other: "{{count}} runs",
+      stopsCount_one: "{{count}} stop",
+      stopsCount_other: "{{count}} stops",
+      countDelivered_one: "{{count}} delivered today",
+      countDelivered_other: "{{count}} delivered today",
+      loading: "Loading the operation",
+      loadingHint: "Fetching the delivery snapshot…",
+      loadError: "Could not load the operation.",
+      retry: "Try again",
+      staleSince: "Data from {{time}}",
+      staleAge_one: "not updated for {{count}} min",
+      staleAge_other: "not updated for {{count}} min",
+      offline: "No realtime connection",
+      reconnect: "Reconnect",
+      refresh: "Refresh now",
+      commandsBlocked:
+        "Server unavailable: commands come back when the connection returns.",
+      newEntries_one: "{{count}} new",
+      newEntries_other: "{{count}} new",
+      newEntriesAction: "Reorder",
+      newEntriesTitle:
+        "The order was kept while you work; tap to reorder.",
+    },
+    /* The run card (26/09/2026): one courier, one departure, N stops, one
+       return, one collection. Nothing here claims presence, money or a
+       receipt the server did not record. */
+    run: {
+      cardAria: "{{courier}}'s run · {{done}} of {{total}} stops · {{phase}}",
+      code: "Run {{code}}",
+      legacyCode: "legacy",
+      legacyTitle:
+        "Run from before run records existed: no code and no server summary.",
+      stopsProgress: "{{done}}/{{total}} stops",
+      stopsProgressAria: "{{done}} of {{total}} stops completed",
+      phase: {
+        onRoute: "On the road",
+        returning: "Returning",
+        atStore: "At the store",
+        pendingSettlement: "Settlement pending",
+        closed: "Closed",
+      },
+      pendingSettlement: "Settlement pending · {{reason}}",
+      pendingReason: {
+        CASH_REGISTER_CLOSED: "cash register closed",
+      },
+      nextStop: "Next stop: {{code}} · {{customer}}",
+      returnDue: "Estimated return {{time}}",
+      returnReported: "Courier says they are back",
+      allDelivered: "Every stop delivered by the courier",
+      openInspector: "Run details",
+      closeInspector: "Close details",
+      inspectorAria: "Details of {{courier}}'s run",
+      more: "More",
+      summaryUnavailable:
+        "Collection summary unavailable on this server version.",
+      line: {
+        aria: "Run path: store and {{count}} stops",
+        store: "Store",
+        stop: "Stop {{index}} of {{total}} · {{code}} · {{customer}}",
+        stopDone: "delivered",
+        stopLead: "next stop",
+        stopNext: "upcoming",
+        returnLeg: "back to the store",
+      },
+      facts: {
+        items: "Items",
+        noItems: "No items listed",
+        payment: "Payment",
+        paymentPending: "To collect on delivery",
+        paymentPaidAtDoor: "Received at the door",
+        paymentPrepaid: "Prepaid",
+        declared: "Courier declared: {{method}}",
+        declaredTendered: "Courier declared: {{method}} · customer handed {{amount}}",
+        report: "Courier's report",
+        code: "Door code",
+        address: "Address",
+        exceptions: "Exceptions for this stop",
+      },
+      receipt: {
+        title: "Collection receipt",
+        short: "Receipt {{code}}",
+        collectedBy: "Received by {{name}}",
+        collectedAt: "at {{time}}",
+        loading: "Loading receipt…",
+        error: "Could not load the receipt.",
+        view: "View receipt",
+        recentTitle: "Collected this session",
+      },
+    },
+    /* Collect in one action (26/09/2026). The button states the commitment
+       and the final amount; zero is "no cash"; an unknown method is a
+       question, not a number. A difference records what came in — never
+       adjusts revenue. A closed register is not an error. */
+    collect: {
+      cta: "Collect {{amount}}",
+      ctaNoCash: "Collect · no cash",
+      ctaResolve: "Resolve payment and collect",
+      ctaBlocked: "Collect",
+      ctaSettleNow: "Settle now",
+      collecting: "Collecting…",
+      confirming: "Confirming…",
+      confirmingHint:
+        "The reply did not arrive. Checking with the server before repeating.",
+      confirmAgain: "Check again",
+      expectedCash: "Expected cash",
+      composition: "{{sales}} in sales + {{fund}} change fund",
+      electronic: "Electronic",
+      declaredTag: "declared by the courier",
+      prepaid: "Prepaid",
+      alreadySettled: "Already settled per stop",
+      pendingTitle: "Pending",
+      blocker: {
+        STOP_PENDING: "{{code}} still on the road",
+        CODE_PENDING: "{{code}} awaits the door code",
+        ALREADY_COLLECTED: "Run already collected",
+        PAYMENT_UNKNOWN: "{{code}} without payment method",
+      },
+      unknownTitle: "How did the customer pay at {{code}}? {{amount}} due",
+      resolveHint:
+        "Choose the method for each stop; the amount enters the summary before collecting.",
+      methodCash: "Cash",
+      methodCredit: "Credit",
+      methodDebit: "Debit",
+      methodPix: "Pix",
+      methodVoucher: "Voucher",
+      tendered: "Cash handed over by the customer",
+      tenderedAria: "Cash handed over by the customer at stop {{code}}",
+      differenceToggle: "Record a difference",
+      differenceReceived: "Cash counted",
+      differenceReason: "Reason for the difference",
+      differenceReasonAria: "Reason for the collection difference",
+      differenceHint:
+        "Records what actually went into the drawer. Never adjusts revenue.",
+      differenceCancel: "No difference",
+      summaryChanged: "The summary changed: check the new amount.",
+      versionConflict:
+        "The run changed on another device: check the new amount.",
+      stopsPending: "Still on the road: {{codes}}",
+      paymentUnknown: "Payment method missing at: {{codes}}",
+      alreadyCollected: "This run was already collected.",
+      differenceUnresolved:
+        "Record the counted amount and the reason before collecting.",
+      error: "The run could not be collected.",
+      done: "Run collected",
+      doneToast: "{{courier}}'s run collected · receipt {{code}}",
+      pendingSettlement: "Return recorded · settlement pending: {{reason}}",
+      pendingReasonUnknown: "{{reason}}",
+      apiUnavailable:
+        "No connection to the server: collect when the connection returns.",
     },
     /*
      * The courier link portal (18/09/2026). Nothing is sent by the system: it

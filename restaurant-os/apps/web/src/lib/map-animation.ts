@@ -16,6 +16,18 @@ export const MAP_LOOP_STEP_MS = 125;
  * o olho ve entre escritas e o halo e o sinal, que sao animacao CSS.
  */
 export const MAP_POSITION_STEP_MS = 250;
+/**
+ * A CADENCIA DO MODO LEVE (26/09/2026, lib/map-quality.ts).
+ *
+ * Quando o medidor de qualidade conclui que o aparelho nao acompanha (p95 do
+ * intervalo entre passos acima do dobro do previsto, ou tarefas longas na
+ * janela), o laco passa a andar a METADE do ritmo: 4 passos por segundo e a
+ * posicao do marcador a 2 Hz. O que muda e so a frequencia da interpolacao —
+ * dado, controle, valor e atualizacao continuam iguais; e a velocidade da
+ * simulacao continua multiplicando o tempo decorrido, nunca estas constantes.
+ */
+export const MAP_LOOP_STEP_LITE_MS = 250;
+export const MAP_POSITION_STEP_LITE_MS = 500;
 
 type MapAnimationOptions = {
   /** Render the current wall-clock position and report whether movement remains. */

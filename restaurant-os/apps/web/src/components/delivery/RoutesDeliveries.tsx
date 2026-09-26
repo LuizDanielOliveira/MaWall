@@ -5,6 +5,7 @@ import {
   memo,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -72,8 +73,11 @@ import {
   type DeliveryDto,
   type DeliveryOverview,
   type DeliveryRouteOption,
+  type DeliveryRunCollectBody,
+  type DeliveryRunDto,
   type PaymentMethod,
 } from "../../lib/api";
+import { RealtimeConnectionContext } from "../../realtime/use-realtime";
 import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { emberPointerDown } from "../../ui/press-ember";
@@ -118,13 +122,27 @@ import {
   type MapFrame,
   type RunStopIndex,
   brl,
-  compareRunStops,
   deliveryPalette,
   indexRunStops,
   km,
   promisedFromStoreSec,
   simulationArrived,
 } from "./geo-sim";
+import {
+  anchorOrder,
+  countRuns,
+  courierIndex,
+  dockRunMatches,
+  projectDockRuns,
+  runOfStopIndex,
+  type DockRun,
+} from "./delivery-dock-views";
+import {
+  IDLE_COLLECT_STATE,
+  collectFailure,
+  createRunCollectAttempts,
+  type RunCollectUiState,
+} from "./run-collect";
 import { createLiveClock, type LiveClock } from "../../lib/live-clock.js";
 import type {
   LeafletDeliveryMapHandle,
@@ -144,6 +162,22 @@ const CourierOperationsModal = retryableLazyComponent(() =>
 const IfoodDriverModal = retryableLazyComponent(() =>
   import("./IfoodDriverModal").then((module) => ({
     default: module.IfoodDriverModal,
+  })),
+);
+/*
+ * O CARTAO DE CORRIDA E O INSPETOR FICAM FORA DA TRANSFERENCIA INICIAL
+ * (26/09/2026). A rota de entregas ja encostava no teto de 400 KiB de script
+ * (check-web-bundle-budget.mjs); a vista de casa e "Saidas", que nao desenha
+ * corrida nenhuma, e o inspetor so existe depois de um toque. O chunk chega na
+ * primeira troca para "Na rua"/"Recolher" — com o esqueleto da lista no lugar,
+ * nunca uma lista vazia fingindo "nenhuma corrida".
+ */
+const RunCard = retryableLazyComponent(() =>
+  import("./RunCard").then((module) => ({ default: module.RunCard })),
+);
+const RunInspector = retryableLazyComponent(() =>
+  import("./RunInspector").then((module) => ({
+    default: module.RunInspector,
   })),
 );
 import "./delivery-v2.css";
@@ -295,6 +329,104 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    */
   const [statusFilter, setStatusFilter] =
     useState<DeliveryStatusFilter>("PENDING");
+  /*
+   * O INSPETOR DA CORRIDA (26/09/2026): UM painel, aberto no contexto de um
+   * cartao, nunca modal sobre modal. `receiptId` o poe no modo recibo. O
+   * botao que o abriu fica guardado para o foco voltar a ele ao fechar.
+   */
+  const [inspector, setInspector] = useState<{
+    runId: string;
+    receiptId: string | null;
+  } | null>(null);
+  const inspectorTriggerRef = useRef<HTMLElement | null>(null);
+  /*
+   * O ESTADO DO RECOLHIMENTO, POR CORRIDA. Bloqueia SO os comandos daquela
+   * corrida; o resto da doca segue operavel. Nenhum estado de sucesso nasce
+   * aqui antes da resposta do servidor (`collectMut.onSuccess`).
+   */
+  const [collectStates, setCollectStates] = useState<
+    Record<string, RunCollectUiState>
+  >({});
+  const setCollectState = useCallback(
+    (runId: string, state: RunCollectUiState) =>
+      setCollectStates((current) => ({ ...current, [runId]: state })),
+    [],
+  );
+  /*
+   * OS RECIBOS DESTA SESSAO. A corrida recolhida sai de `runs[]` no refetch
+   * seguinte (esta fechada), e com ela sairia o unico caminho ate o recibo.
+   * A lista curta em "Recolher" mantem o caminho aberto ate o operador
+   * fechar a tela; nada aqui e persistido.
+   */
+  const [recentReceipts, setRecentReceipts] = useState<
+    Array<{
+      runId: string;
+      receiptId: string;
+      courierId: string;
+      courierName: string | null;
+      collectedAt: string;
+    }>
+  >([]);
+  /*
+   * ANCORAGEM: enquanto o ponteiro esta apertado sobre a doca, a lista nao
+   * reordena debaixo do dedo (com selecao ou inspetor aberto tambem nao). O
+   * `pointerup` e ouvido na janela porque o dedo pode soltar fora da doca.
+   */
+  const [pointerActive, setPointerActive] = useState(false);
+  useEffect(() => {
+    if (!pointerActive) return;
+    const release = () => setPointerActive(false);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  }, [pointerActive]);
+  /*
+   * QUALIDADE DO MAPA, POR APARELHO. Preferencia LOCAL (nao e regra de
+   * negocio): um tablet fraco escolhe "Leve" uma vez e o motor le daqui. O
+   * modo EFETIVO volta do motor (`onEffectiveQualityChange`) e so e mostrado
+   * quando o automatico caiu para "leve" — o operador precisa saber por que o
+   * mapa esta mais simples.
+   */
+  const [mapQuality, setMapQuality] = useState<MapQualityMode>(() => {
+    try {
+      const stored = window.localStorage.getItem("rd-map-quality");
+      return stored === "full" || stored === "lite" ? stored : "auto";
+    } catch {
+      return "auto";
+    }
+  });
+  const changeMapQuality = (mode: MapQualityMode) => {
+    setMapQuality(mode);
+    try {
+      window.localStorage.setItem("rd-map-quality", mode);
+    } catch {
+      // storage cheio/bloqueado: preferencia so nao persiste.
+    }
+  };
+  const [effectiveQuality, setEffectiveQuality] = useState<{
+    mode: "full" | "lite";
+    reason: string;
+  } | null>(null);
+  const onEffectiveQualityChange = useCallback(
+    (mode: "full" | "lite", reason: string) =>
+      setEffectiveQuality((current) =>
+        current?.mode === mode && current.reason === reason
+          ? current
+          : { mode, reason },
+      ),
+    [],
+  );
+  /*
+   * O ESTADO DA CONEXAO EM TEMPO REAL, para a doca dizer quando os dados
+   * podem estar velhos. `useContext` direto, e nao `useRealtimeConnection`,
+   * porque o hook lanca sem provedor e esta tela tambem monta em harness sem
+   * ele: sem provedor, a conexao e "desconhecida" e so a idade do snapshot
+   * fala.
+   */
+  const realtime = useContext(RealtimeConnectionContext);
   const panelRef = useRef<HTMLElement | null>(null);
   const mapOptionsRef = useRef<HTMLDetailsElement | null>(null);
   const revealPending = useRef<string | null>(null);
@@ -432,6 +564,12 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    */
   const canWaiveCode = permissions.includes("delivery.code.waive");
   const canConfirmReturn = permissions.includes("delivery.return");
+  /*
+   * RECOLHER A CORRIDA exige as DUAS permissoes que o comando substitui: a da
+   * baixa (dinheiro) e a do retorno (presenca). O servidor cobra as duas; sem
+   * uma delas o botao nao nasce — nada de 403 previsivel.
+   */
+  const canCollect = canDeliver && canConfirmReturn;
   const canManageCouriers = permissions.includes("delivery.courier.manage");
   // Sob Demanda escreve no parceiro (cotar, chamar e cancelar entregador) — o
   // backend cobra 'delivery.manage' nas quatro rotas de /channel-shipping.
@@ -497,7 +635,12 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     preference.addEventListener("change", sync);
     return () => preference.removeEventListener("change", sync);
   }, []);
-  const mapFrame = useMapFrame(panelRef, dockOpen, Boolean(token));
+  const mapFrame = useMapFrame(
+    panelRef,
+    dockOpen,
+    Boolean(token),
+    inspector !== null,
+  );
   /*
    * O ESPELHO ATRASADO DO CAMPO. A fila filtra na tecla; a rede espera.
    * `trim()` aqui e nao no consumidor: o espaco no fim de "rua sao bento "
@@ -866,6 +1009,188 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     onSuccess: invalidate,
     onError: failed("delivery.routes.returnError"),
   });
+  /*
+   * A CORRIDA DEVOLVIDA NUM CONFLITO ENTRA NO MESMO CARTAO (26/09/2026).
+   *
+   * O servidor recusa com 409 e manda `current` — a corrida como ela ESTA.
+   * Escrever isso no cache do instantaneo e o que faz o cartao redesenhar na
+   * hora com o valor novo, em vez de esperar o refetch (que tambem e pedido)
+   * mostrando um numero que o servidor acabou de dizer que nao vale mais.
+   */
+  const applyRunCurrent = useCallback(
+    (current: DeliveryRunDto) => {
+      queryClient.setQueriesData<DeliveryOverview>(
+        { queryKey: ["delivery", "map-snapshot"] },
+        (old) => {
+          if (!old) return old;
+          const runs = old.runs ?? [];
+          const present = runs.some((run) => run.id === current.id);
+          return {
+            ...old,
+            runs: present
+              ? runs.map((run) => (run.id === current.id ? current : run))
+              : [...runs, current],
+          };
+        },
+      );
+    },
+    [queryClient],
+  );
+  /*
+   * RECOLHER EM UMA ACAO (26/09/2026): o comando que substitui "Entregar" e
+   * "Confirmar retorno" por parada no caminho normal.
+   *
+   * A CHAVE E DO GESTO (`createRunCollectAttempts`): duplo clique e
+   * retentativa depois de timeout carregam a mesma, e so o fechamento do
+   * gesto — sucesso ou recusa NOMEADA — a troca. `If-Match` leva a versao
+   * que o cartao mostrou; `summaryVersion` no corpo, o resumo que ele mostrou.
+   *
+   * CADA RECUSA TEM UM CAMINHO NO CARTAO, nenhuma vira modal generico:
+   * conflito de versao/resumo redesenha o cartao com `current` e pede outro
+   * gesto; paradas pendentes sao listadas; metodo desconhecido pede a
+   * resolucao inline; ja recolhida refaz a leitura. Rede/timeout e
+   * INCERTEZA: o cartao diz "Confirmando..." e a corrida e relida antes de
+   * qualquer novo gesto — a chave continua a mesma para a retentativa.
+   *
+   * CAIXA FECHADO NAO E ERRO: 200 com `settlement: "PENDING"`. O cartao fica
+   * em "Retorno registrado · acerto pendente" com "Acertar agora"; nunca
+   * marca como recolhido.
+   */
+  const collectAttempts = useRef(createRunCollectAttempts()).current;
+  const collectMut = useMutation({
+    mutationFn: (value: { dock: DockRun; body: DeliveryRunCollectBody }) => {
+      requireCurrentPermission("delivery.deliver");
+      requireCurrentPermission("delivery.return");
+      return api.deliveryRunCollect(
+        token as string,
+        value.dock.id,
+        value.body,
+        {
+          version: value.dock.version,
+          idempotencyKey: collectAttempts.key(value.dock.id),
+        },
+      );
+    },
+    onSuccess: (result, value) => {
+      collectAttempts.settle(value.dock.id);
+      if (result.settlement === "PENDING") {
+        setCollectState(value.dock.id, {
+          status: "pending",
+          reason: result.settlementPendingReason,
+          receiptId: result.receiptId,
+        });
+      } else {
+        setCollectState(value.dock.id, {
+          status: "done",
+          receiptId: result.receiptId,
+        });
+        setRecentReceipts((current) => [
+          {
+            runId: value.dock.id,
+            receiptId: result.receiptId,
+            courierId: value.dock.courierId,
+            courierName: value.dock.courierName,
+            collectedAt: result.collectedAt,
+          },
+          ...current.filter((entry) => entry.runId !== value.dock.id),
+        ]);
+        toast.success(
+          t("delivery.collect.doneToast", {
+            courier: value.dock.courierName ?? t("delivery.routes.noCourier"),
+            code: result.receiptId.slice(-6).toUpperCase(),
+          }),
+        );
+      }
+      void invalidate();
+    },
+    onError: (error: unknown, value) => {
+      const failure = collectFailure(error);
+      const runId = value.dock.id;
+      switch (failure.kind) {
+        case "uncertain":
+          setCollectState(runId, { status: "confirming" });
+          void confirmRunAfterUncertainty(runId);
+          return;
+        case "versionConflict":
+        case "summaryChanged":
+          collectAttempts.settle(runId);
+          if (failure.current) applyRunCurrent(failure.current);
+          setCollectState(runId, { status: "conflict", kind: failure.kind });
+          break;
+        case "stopsPending":
+          collectAttempts.settle(runId);
+          setCollectState(runId, {
+            status: "stopsPending",
+            deliveryIds: failure.deliveryIds,
+          });
+          break;
+        case "paymentUnknown":
+          collectAttempts.settle(runId);
+          setCollectState(runId, {
+            status: "paymentUnknown",
+            deliveryIds: failure.deliveryIds,
+          });
+          break;
+        case "alreadyCollected":
+          collectAttempts.settle(runId);
+          setCollectState(runId, { status: "alreadyCollected" });
+          break;
+        case "differenceUnresolved":
+          collectAttempts.settle(runId);
+          setCollectState(runId, { status: "differenceUnresolved" });
+          break;
+        default:
+          collectAttempts.settle(runId);
+          setCollectState(runId, {
+            status: "failed",
+            message: operatorErrorMessage(
+              error,
+              t,
+              t("delivery.collect.error"),
+            ),
+          });
+          failed("delivery.collect.error")(error);
+      }
+      void invalidate();
+    },
+  });
+  /*
+   * DEPOIS DE UM RESULTADO INCERTO A VERDADE E RELIDA DO SERVIDOR. Se a
+   * corrida ja tem `collectedAt`, o comando entrou (a resposta e que se
+   * perdeu) e o cartao segue para "recolhida" ou "acerto pendente" conforme o
+   * servidor gravou. Se nao tem, o cartao volta a oferecer o botao — com a
+   * MESMA chave, porque e o mesmo gesto. Se nem a releitura chega, o cartao
+   * diz isso e oferece conferir de novo; nada e afirmado.
+   */
+  const confirmRunAfterUncertainty = useCallback(
+    async (runId: string) => {
+      try {
+        const run = await api.deliveryRun(token as string, runId);
+        applyRunCurrent(run);
+        if (run.collectedAt) {
+          collectAttempts.settle(runId);
+          if (run.settlementPendingReason) {
+            setCollectState(runId, {
+              status: "pending",
+              reason: run.settlementPendingReason,
+              receiptId: run.collectionReceiptId ?? "",
+            });
+          } else {
+            setCollectState(runId, {
+              status: "done",
+              receiptId: run.collectionReceiptId ?? "",
+            });
+          }
+        } else {
+          setCollectState(runId, IDLE_COLLECT_STATE);
+        }
+        void invalidate();
+      } catch {
+        setCollectState(runId, { status: "uncertain" });
+      }
+    },
+    [applyRunCurrent, collectAttempts, invalidate, setCollectState, token],
+  );
   const optimizeMut = useMutation({
     mutationFn: (courierId: string) => {
       requireCurrentPermission("delivery.dispatch");
@@ -980,6 +1305,55 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   const stats = data?.stats;
   const allDeliveries = data?.deliveries ?? EMPTY_DELIVERIES;
   const couriers = data?.couriers ?? EMPTY_COURIERS;
+  /*
+   * AS CORRIDAS DA DOCA, UMA PROJECAO SO (26/09/2026). `runs[]` do servidor
+   * manda; um servidor anterior a esta frente nao o manda (`?? EMPTY_RUNS`) e
+   * as paradas na rua viram corridas sem resumo — nunca com zero. Contadores,
+   * cartoes e a selecao do mapa leem DAQUI; nao ha segunda definicao de
+   * corrida nesta tela.
+   */
+  const serverRuns = data?.runs ?? EMPTY_RUNS;
+  const dockRuns = useMemo(
+    () => projectDockRuns(allDeliveries, serverRuns),
+    [allDeliveries, serverRuns],
+  );
+  const runByStop = useMemo(() => runOfStopIndex(dockRuns), [dockRuns]);
+  const couriersById = useMemo(() => courierIndex(couriers), [couriers]);
+  /*
+   * O POSTO DE CADA PARADA NA CORRIDA (`indexRunStops`, a MESMA regra do
+   * mapa), para a linha de parada do inspetor e do historico dizer "2/3" com
+   * o entregador. Uma parada sozinha na corrida nao ganha pilula: "1/1" nao
+   * responde nada.
+   */
+  const runStopSlots = useMemo(() => {
+    const posts = indexRunStops(allDeliveries);
+    const slots = new Map<string, RunStopSlot>();
+    for (const delivery of allDeliveries) {
+      const post = posts.get(delivery.id);
+      if (!post || post.total < 2) continue;
+      slots.set(delivery.id, {
+        index: post.index,
+        total: post.total,
+        lead: post.lead,
+        courierName: delivery.courierName ?? "",
+      });
+    }
+    return slots;
+  }, [allDeliveries]);
+  /*
+   * A API ESTA FORA DO AR COM DADO VELHO NA TELA: a ultima consulta falhou.
+   * A doca continua mostrando o que tem (com a idade dita), mas o cartao nao
+   * oferece o recolhimento: um comando que vai falhar antes de sair nao e um
+   * comando, e uma resposta que nao vem e pior que uma recusa.
+   */
+  const apiUnavailable = overviewQuery.isError && data !== null;
+  /*
+   * A LISTA NAO REORDENA DEBAIXO DA MAO: com um cartao selecionado, o
+   * inspetor aberto ou o ponteiro apertado, a ordem congela e o que chegar
+   * depois entra no fim, contado ("N novas"), ate o operador soltar.
+   */
+  const anchorFrozen =
+    pointerActive || selectedId !== null || inspector !== null;
   const assignableCouriers = useMemo(
     () => couriers.filter((courier) => courier.status !== "OFFLINE"),
     [couriers],
@@ -1088,15 +1462,26 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       if (!delivery) return;
       setQuery("");
       setCourierFilter("");
+      /*
+       * A VISTA CERTA PARA ESTA PARADA (26/09/2026): se ela pertence a uma
+       * corrida na rua, a doca abre "Na rua" ou "Recolher" — a MESMA
+       * projecao que desenha os cartoes decide, para o pino do mapa nunca
+       * apontar para uma vista onde a parada nao esta.
+       */
+      const run = runByStop.get(id);
       const returned = delivery.status === "DELIVERED" && delivery.returnedAt;
-      setStatusFilter(returned ? "DELIVERED" : "PENDING");
+      if (run && run.view !== "closed") {
+        setStatusFilter(run.view === "collect" ? "COLLECT" : "DISPATCHED");
+      } else {
+        setStatusFilter(returned ? "DELIVERED" : "PENDING");
+      }
       if (returned) setShowDelivered(true);
       if (window.matchMedia("(max-width: 760px)").matches) setDockOpen(true);
       revealPending.current = id;
       setSelectedId(id);
       setRevealRequest((value) => value + 1);
     },
-    [allDeliveries],
+    [allDeliveries, runByStop],
   );
 
   useEffect(() => {
@@ -1104,9 +1489,21 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       return;
     const frame = window.requestAnimationFrame(() => {
       const panel = panelRef.current;
-      const row = panel?.querySelector<HTMLElement>(
-        `[data-delivery-id="${CSS.escape(selectedId)}"]`,
-      );
+      /*
+       * A parada pode ser uma LINHA (fila, historico) ou um NO da linha de
+       * uma corrida (`data-stop-id`, RunLine): no segundo caso quem rola e
+       * recebe o foco e o CARTAO da corrida, que e a unidade da vista.
+       */
+      const row =
+        panel?.querySelector<HTMLElement>(
+          `[data-delivery-id="${CSS.escape(selectedId)}"]`,
+        ) ??
+        panel
+          ?.querySelector<HTMLElement>(
+            `[data-stop-id="${CSS.escape(selectedId)}"]`,
+          )
+          ?.closest<HTMLElement>(".rd-run-card") ??
+        null;
       const scroll = panel?.querySelector<HTMLElement>(".rd-dock-scroll");
       if (!row || !scroll) return;
       revealPending.current = null;
@@ -1261,6 +1658,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       ?.closest(".rd-page")
       ?.querySelector<HTMLDetailsElement>(".rd-map-options");
     if (options) options.open = false;
+    // Um painel de cada vez: o planejador e o inspetor disputariam o mesmo
+    // canto do mapa.
+    setInspector(null);
     setSelectedId(id);
     setSelectedRouteIndex(0);
     setDockOpen(true);
@@ -1270,6 +1670,150 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     (id: string) => returnDelivery(id),
     [returnDelivery],
   );
+  /*
+   * SELECIONAR UMA PARADA PELA LINHA DA CORRIDA: acende o pino no mapa e a
+   * parada no inspetor, sem trocar de vista nem mexer nos filtros — o
+   * operador ja esta olhando para a corrida certa.
+   */
+  const selectStop = useCallback((id: string) => {
+    revealPending.current = null;
+    setSelectedId(id);
+  }, []);
+  const toggleInspector = useCallback((runId: string) => {
+    inspectorTriggerRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setRoutePlanningId(null);
+    setInspector((current) =>
+      current?.runId === runId && current.receiptId === null
+        ? null
+        : { runId, receiptId: null },
+    );
+  }, []);
+  const closeInspector = useCallback(() => setInspector(null), []);
+  const openReceipt = useCallback((runId: string, receiptId: string) => {
+    inspectorTriggerRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setRoutePlanningId(null);
+    setInspector({ runId, receiptId });
+  }, []);
+  const collectRun = useCallback(
+    (dock: DockRun, body: DeliveryRunCollectBody) => {
+      // Duplo envio (mouse ou teclado) morre aqui: a corrida ja em voo nao
+      // recebe um segundo comando. O botao tambem esta desabilitado; a guarda
+      // e a segunda tranca.
+      const current = collectStates[dock.id]?.status;
+      if (current === "collecting" || current === "confirming") return;
+      setCollectState(dock.id, { status: "collecting" });
+      collectMut.mutate({ dock, body });
+    },
+    [collectMut, collectStates, setCollectState],
+  );
+  const confirmAgain = useCallback(
+    (runId: string) => {
+      setCollectState(runId, { status: "confirming" });
+      void confirmRunAfterUncertainty(runId);
+    },
+    [confirmRunAfterUncertainty, setCollectState],
+  );
+  const inspectorDock = inspector
+    ? (dockRuns.find((run) => run.id === inspector.runId) ?? null)
+    : null;
+  const inspectorReceipt = inspector
+    ? (recentReceipts.find((entry) => entry.runId === inspector.runId) ?? null)
+    : null;
+  const inspectorCourier = inspector
+    ? (couriersById.get(
+        inspectorDock?.courierId ?? inspectorReceipt?.courierId ?? "",
+      ) ?? null)
+    : null;
+  /*
+   * O inspetor fecha sozinho quando a corrida que ele mostrava saiu do
+   * instantaneo sem deixar recibo (foi recolhida noutro aparelho, ou
+   * cancelada): um painel aberto sobre nada e o operador olhando para o
+   * vazio sem saber por que.
+   */
+  useEffect(() => {
+    if (inspector && !inspectorDock && !inspector.receiptId) setInspector(null);
+  }, [inspector, inspectorDock]);
+  /*
+   * A LINHA DE CADA PARADA DENTRO DO INSPETOR e a `ActiveRow` de sempre, com
+   * os mesmos handlers: "Acertar so esta parada" e "Registrar retorno desta
+   * parada" moram atras do "Mais" dela — excecao, nunca acao primaria.
+   */
+  const renderInspectorStop = (d: DeliveryDto) => (
+    <ActiveRow
+      key={d.id}
+      d={d}
+      runStop={runStopSlots.get(d.id) ?? null}
+      selected={d.id === selectedId}
+      couriers={assignableCouriers}
+      busy={busy}
+      clock={clock}
+      simSpeed={simSpeed}
+      canAssign={canAssign}
+      canDispatch={canDispatch}
+      canDeliver={canDeliver}
+      canConfirmReturn={canConfirmReturn}
+      canWaiveCode={canWaiveCode}
+      noticeHref={noticeHrefFor(d)}
+      onSelect={selectStop}
+      onWaiveCode={waiveCode}
+      onReassign={reassign}
+      onUnassign={unassign}
+      onDispatch={planDispatch}
+      onDeliver={openSettlement}
+      onReturn={confirmReturn}
+    />
+  );
+  const reportTextFor = useCallback(
+    (d: DeliveryDto) => {
+      const report = courierReportState(d);
+      return report ? courierReportText(report, t) : null;
+    },
+    [t],
+  );
+
+  /*
+   * A QUALIDADE DO MAPA VIAJA COMO OBJETO ESPALHADO (26/09/2026). Os dois
+   * motores ganham `qualityMode` e `onEffectiveQualityChange` numa frente
+   * paralela; enquanto a prop nao existir la, um atributo explicito reprovaria
+   * o typecheck da tela inteira por uma prop OPCIONAL que o motor ignora em
+   * runtime. O espalhamento mantem a passagem sem prender a doca ao ritmo do
+   * motor. Quando os dois declararem a prop, isto pode voltar a ser atributo.
+   */
+  const mapQualityProps: MapQualityProps = {
+    qualityMode: mapQuality,
+    onEffectiveQualityChange,
+  };
+  /*
+   * OS CONTADORES DA DOCA DIZEM A UNIDADE, e leem a MESMA projecao que a
+   * lista desenha: quantas corridas e quantas paradas, nunca "3 na rua" solto.
+   * Sem instantaneo nao ha numero — o cabecalho fica sem contagem.
+   */
+  const onRoadCounts = countRuns(dockRuns.filter((run) => run.view === "onRoad"));
+  const collectCounts = countRuns(
+    dockRuns.filter((run) => run.view === "collect"),
+  );
+  const runsUnit = (counts: { runs: number; stops: number }) =>
+    `${t("delivery.dock.runsCount", { count: counts.runs })} · ${t(
+      "delivery.dock.stopsCount",
+      { count: counts.stops },
+    )}`;
+  const viewCount = !stats
+    ? null
+    : statusFilter === "PENDING"
+      ? t("delivery.dock.countDepartures", {
+          count: stats.pending + stats.assigned,
+        })
+      : statusFilter === "DISPATCHED"
+        ? runsUnit(onRoadCounts)
+        : statusFilter === "COLLECT"
+          ? runsUnit(collectCounts)
+          : t("delivery.dock.countDelivered", { count: stats.deliveredToday });
 
   if (!token) return null;
 
@@ -1279,6 +1823,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       data-dock={dockOpen ? "open" : "closed"}
       data-perspective={usingMapbox ? perspective : "flat"}
       data-planning={routePlanningId ? "true" : undefined}
+      data-inspector={inspector ? "true" : undefined}
     >
       {/* O MAPA E A TELA: ocupa a pagina inteira sob a barra do app. Tudo o
           mais flutua sobre ele em vidro. */}
@@ -1312,6 +1857,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             frame={mapFrame}
             onFail={onMapboxFail}
             reachability={reachabilityFeatures}
+            {...mapQualityProps}
           />
         ) : leafletData?.origin ? (
           <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
@@ -1331,6 +1877,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               clockOffsetMs={clockOffsetMs}
               simSpeed={simSpeed}
               frame={mapFrame}
+              {...mapQualityProps}
             />
           </Suspense>
         ) : (
@@ -1455,6 +2002,24 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               if (!dispatchMut.isPending) setRoutePlanningId(null);
             }}
           />
+        )}
+        {/* O INSPETOR DA CORRIDA: um painel so, no contexto do cartao, nunca
+            sobre o planejador (os dois disputariam o mesmo canto). */}
+        {inspector && !routePlanningId && (
+          <Suspense fallback={null}>
+            <RunInspector
+              runId={inspector.runId}
+              dock={inspectorDock}
+              courier={inspectorCourier}
+              receiptId={inspector.receiptId}
+              token={token}
+              selectedStopId={selectedId}
+              reportTextFor={reportTextFor}
+              renderStop={renderInspectorStop}
+              onClose={closeInspector}
+              returnFocusRef={inspectorTriggerRef}
+            />
+          </Suspense>
         )}
       </div>
 
@@ -1600,14 +2165,16 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             </span>
             <h2>{t("delivery.routes.dockTitle")}</h2>
           </div>
-          {stats && (
-            <span className="rd-dock-count">
-              {t("delivery.routes.dockCount", {
-                count: stats.pending + stats.assigned,
-              })}
-            </span>
-          )}
+          {viewCount && <span className="rd-dock-count">{viewCount}</span>}
         </header>
+        {/*
+          AS QUATRO ABAS SAO AS TRES VISTAS DE TRABALHO E O HISTORICO
+          (26/09/2026): Saidas, Na rua, Recolher e Entregues. A contagem de
+          cada aba e da MESMA projecao que a lista abaixo desenha; as duas de
+          corrida dizem a unidade no nome acessivel ("3 corridas · 7 paradas")
+          e o numero visivel e o de corridas — a unidade que o operador conta
+          quando olha para a porta.
+        */}
         <div
           className="rd-tabs"
           role="group"
@@ -1617,20 +2184,43 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             tone="pending"
             label={t("delivery.routes.pendingSection")}
             count={stats ? stats.pending + stats.assigned : undefined}
+            unit={
+              stats
+                ? t("delivery.dock.countDepartures", {
+                    count: stats.pending + stats.assigned,
+                  })
+                : undefined
+            }
             active={statusFilter === "PENDING"}
             onClick={() => toggleStatusFilter("PENDING")}
           />
           <QueueTab
             tone="dispatched"
             label={t("delivery.routes.tabDispatched")}
-            count={stats?.dispatched}
+            count={data ? onRoadCounts.runs : undefined}
+            unit={data ? runsUnit(onRoadCounts) : undefined}
             active={statusFilter === "DISPATCHED"}
             onClick={() => toggleStatusFilter("DISPATCHED")}
+          />
+          <QueueTab
+            tone="collect"
+            label={t("delivery.routes.tabCollect")}
+            count={data ? collectCounts.runs : undefined}
+            unit={data ? runsUnit(collectCounts) : undefined}
+            active={statusFilter === "COLLECT"}
+            onClick={() => toggleStatusFilter("COLLECT")}
           />
           <QueueTab
             tone="delivered"
             label={t("delivery.routes.tabDelivered")}
             count={stats?.deliveredToday}
+            unit={
+              stats
+                ? t("delivery.dock.countDelivered", {
+                    count: stats.deliveredToday,
+                  })
+                : undefined
+            }
             active={statusFilter === "DELIVERED"}
             onClick={() => toggleStatusFilter("DELIVERED")}
           />
@@ -1689,7 +2279,38 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           </button>
         )}
 
-        <div className="rd-dock-scroll">
+        <div
+          className="rd-dock-scroll"
+          /* A ancoragem comeca no primeiro toque na lista: enquanto o dedo
+             estiver apertado, nada reordena debaixo dele. */
+          onPointerDown={() => setPointerActive(true)}
+        >
+          {/*
+            OS ESTADOS HONESTOS DA DOCA (26/09/2026). Sem instantaneo e
+            carregando: esqueleto localizado, sem zero em lugar nenhum. Sem
+            instantaneo e com falha: o erro e a saida (tentar de novo). Com
+            instantaneo, a lista — e, quando os dados envelhecem ou a conexao
+            cai, a idade e a recuperacao, por cima e sem esconder o conteudo.
+          */}
+          {!data && overviewQuery.isLoading && <DockSkeleton />}
+          {!data && overviewQuery.isError && (
+            <DockLoadError
+              fetching={overviewQuery.isFetching}
+              onRetry={() => void overviewQuery.refetch()}
+            />
+          )}
+          {data && (
+            <DockFreshness
+              clock={clock}
+              updatedAt={overviewQuery.dataUpdatedAt}
+              serverNow={data.serverNow}
+              failed={overviewQuery.isError}
+              fetching={overviewQuery.isFetching}
+              realtimeStatus={realtime?.status ?? null}
+              onRefresh={() => void overviewQuery.refetch()}
+              onReconnect={realtime?.reconnect ?? null}
+            />
+          )}
           {data &&
             (data.intel.batches.length > 0 || data.intel.late.length > 0) && (
               <section className="rd-intel">
@@ -1790,38 +2411,55 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               </section>
             )}
 
-          <DeliveryLists
-            deliveries={allDeliveries}
-            counts={stats}
-            assignableCouriers={assignableCouriers}
-            query={query}
-            courierFilter={courierFilter}
-            statusFilter={statusFilter}
-            sort={sort}
-            selectedId={selectedId}
-            busy={busy}
-            clock={clock}
-            simSpeed={simSpeed}
-            canAssign={canAssign}
-            canCancel={canCancel}
-            canCallIfoodDriver={canCallIfoodDriver}
-            canDispatch={canDispatch}
-            canDeliver={canDeliver}
-            canConfirmReturn={canConfirmReturn}
-            canWaiveCode={canWaiveCode}
-            ifoodDriverStatus={ifoodDriverStatus}
-            noticeHrefFor={noticeHrefFor}
-            onSelect={setSelectedId}
-            onAssign={assign}
-            onCancel={giveUp}
-            onWaiveCode={waiveCode}
-            onReassign={reassign}
-            onUnassign={unassign}
-            onCallIfoodDriver={openIfoodDriver}
-            onDispatch={planDispatch}
-            onDeliver={openSettlement}
-            onReturn={confirmReturn}
-          />
+          {data && (
+            <DeliveryLists
+              deliveries={allDeliveries}
+              counts={stats}
+              dockRuns={dockRuns}
+              runStopSlots={runStopSlots}
+              couriersById={couriersById}
+              collectStates={collectStates}
+              recentReceipts={recentReceipts}
+              inspectorRunId={inspector?.runId ?? null}
+              anchorFrozen={anchorFrozen}
+              apiUnavailable={apiUnavailable}
+              assignableCouriers={assignableCouriers}
+              query={query}
+              courierFilter={courierFilter}
+              statusFilter={statusFilter}
+              sort={sort}
+              selectedId={selectedId}
+              busy={busy}
+              clock={clock}
+              simSpeed={simSpeed}
+              canAssign={canAssign}
+              canCancel={canCancel}
+              canCallIfoodDriver={canCallIfoodDriver}
+              canCollect={canCollect}
+              canDispatch={canDispatch}
+              canDeliver={canDeliver}
+              canConfirmReturn={canConfirmReturn}
+              canWaiveCode={canWaiveCode}
+              ifoodDriverStatus={ifoodDriverStatus}
+              noticeHrefFor={noticeHrefFor}
+              onSelect={setSelectedId}
+              onSelectStop={selectStop}
+              onToggleInspector={toggleInspector}
+              onCloseInspector={closeInspector}
+              onCollect={collectRun}
+              onConfirmAgain={confirmAgain}
+              onOpenReceipt={openReceipt}
+              onAssign={assign}
+              onCancel={giveUp}
+              onWaiveCode={waiveCode}
+              onReassign={reassign}
+              onUnassign={unassign}
+              onCallIfoodDriver={openIfoodDriver}
+              onDispatch={planDispatch}
+              onDeliver={openSettlement}
+              onReturn={confirmReturn}
+            />
+          )}
         </div>
 
         {/* ENTREGADORES como fichas de 44px na base do dock: anel no tom do
@@ -2064,6 +2702,43 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                 </p>
               </section>
             )}
+            {/* QUALIDADE POR APARELHO (26/09/2026): preferencia local, ao
+                lado do estilo e da velocidade. O modo efetivo so e dito
+                quando o automatico caiu para "leve" — o operador precisa
+                saber por que o mapa esta mais simples. */}
+            <section className="rd-options-section">
+              <h4 className="rd-options-label">
+                {t("delivery.routes.mapQuality")}
+              </h4>
+              <div
+                className="rd-map-quality rd-glass"
+                role="group"
+                aria-label={t("delivery.routes.mapQuality")}
+              >
+                {MAP_QUALITY_MODES.map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={mapQuality === mode}
+                    onClick={() => changeMapQuality(mode)}
+                  >
+                    {t(MAP_QUALITY_LABEL_KEY[mode])}
+                  </button>
+                ))}
+              </div>
+              <p className="rd-options-hint">
+                {t("delivery.routes.mapQualityHint")}
+              </p>
+              {mapQuality === "auto" && effectiveQuality?.mode === "lite" && (
+                <p
+                  className="rd-options-hint rd-map-quality-effective"
+                  role="status"
+                  title={effectiveQuality.reason}
+                >
+                  {t("delivery.routes.mapQualityLiteActive")}
+                </p>
+              )}
+            </section>
             {stats && stats.dispatched > 0 && (
               <section className="rd-options-section">
                 <h4 className="rd-options-label">
@@ -2301,14 +2976,49 @@ function useThemeName() {
 
 const EMPTY_DELIVERIES: DeliveryDto[] = [];
 const EMPTY_COURIERS: DeliveryCourier[] = [];
+/* Um servidor anterior a esta frente nao manda `runs`: a referencia estavel
+   evita que a projecao das corridas seja refeita a cada render por um `[]`
+   novo. */
+const EMPTY_RUNS: DeliveryRunDto[] = [];
 const EMPTY_ZONES: NonNullable<LeafletMapData["deliveryConfig"]>["zones"] = [];
 /* Referencia estavel: um `[]` novo por render remontaria a lista do ensaio. */
 const EMPTY_CANDIDATES: AddressCandidate[] = [];
 const subscribeNever = () => () => {};
 const getInactiveClockSnapshot = () => 0;
 
-/** Filtro de estado dos contadores do topo; `""` mostra as duas faixas. */
-type DeliveryStatusFilter = "PENDING" | "DISPATCHED" | "DELIVERED";
+/**
+ * A VISTA DA DOCA (26/09/2026): "Saidas" (PENDING: pendentes e atribuidas),
+ * "Na rua" (DISPATCHED: corridas em andamento), "Recolher" (COLLECT: corridas
+ * na loja, elegiveis, relatadas ou com acerto pendente) e o historico de
+ * "Entregues" (DELIVERED). Os nomes das tres primeiras sao herdados das abas
+ * que existiam; o significado e o da projecao em `delivery-dock-views.ts`.
+ */
+type DeliveryStatusFilter = "PENDING" | "DISPATCHED" | "COLLECT" | "DELIVERED";
+
+/** A preferencia de qualidade do mapa, por aparelho (localStorage). */
+type MapQualityMode = "auto" | "full" | "lite";
+const MAP_QUALITY_MODES: readonly MapQualityMode[] = ["auto", "full", "lite"];
+const MAP_QUALITY_LABEL_KEY: Record<MapQualityMode, string> = {
+  auto: "delivery.routes.mapQualityAuto",
+  full: "delivery.routes.mapQualityFull",
+  lite: "delivery.routes.mapQualityLite",
+};
+/**
+ * O que a doca passa aos dois motores sobre qualidade. Declarado como tipo
+ * proprio porque os motores recebem estas props numa frente paralela; o
+ * contrato combinado e este: `qualityMode?: 'auto'|'full'|'lite'` e
+ * `onEffectiveQualityChange?(mode: 'full'|'lite', reason: string)`.
+ */
+type MapQualityProps = {
+  qualityMode: MapQualityMode;
+  onEffectiveQualityChange: (mode: "full" | "lite", reason: string) => void;
+};
+/*
+ * A LARGURA QUE O INSPETOR RESERVA A DIREITA do mapa no largo (24rem + a
+ * calha), para o enquadramento nao pousar pino atras dele. No estreito ele e
+ * folha inferior e a doca ja reserva a banda de baixo.
+ */
+const INSPECTOR_RESERVE_PX = 24 * 16 + 24;
 
 /*
  * TROCAR O ENTREGADOR TROCA A LISTA INTEIRA — com transicao de vista.
@@ -2446,6 +3156,7 @@ function useMapFrame(
   panelRef: RefObject<HTMLElement | null>,
   dockOpen: boolean,
   enabled: boolean,
+  inspectorOpen = false,
 ): MapFrame {
   const [frame, setFrame] = useState(readMapFrame);
   useLayoutEffect(() => {
@@ -2469,6 +3180,10 @@ function useMapFrame(
             Math.ceil(panelBounds.right - pageBounds.left) + 16,
           );
           next.bottom = 24;
+          // O inspetor aberto cobre a direita do mapa: o enquadramento
+          // desvia dele como desvia da doca.
+          if (inspectorOpen)
+            next.right = Math.max(next.right, INSPECTOR_RESERVE_PX);
         }
       }
       setFrame((previous) =>
@@ -2492,7 +3207,7 @@ function useMapFrame(
       window.removeEventListener("resize", sync);
       for (const query of queries) query.removeEventListener("change", sync);
     };
-  }, [panelRef, dockOpen, enabled]);
+  }, [panelRef, dockOpen, enabled, inspectorOpen]);
   return frame;
 }
 
@@ -2511,12 +3226,19 @@ function QueueTab({
   tone,
   label,
   count,
+  unit,
   active,
   onClick,
 }: {
-  tone: "pending" | "dispatched" | "delivered";
+  tone: "pending" | "dispatched" | "collect" | "delivered";
   label: string;
   count: number | undefined;
+  /**
+   * A CONTAGEM COM UNIDADE ("3 corridas · 7 paradas"), para o nome acessivel
+   * e o `title`: o numero visivel sozinho nao diz o que conta, e a aba nao
+   * pode dizer "3 na rua" solto (26/09/2026).
+   */
+  unit?: string;
   active: boolean;
   onClick: () => void;
 }) {
@@ -2527,12 +3249,152 @@ function QueueTab({
       data-tone={tone}
       data-zero={count === 0 ? "" : undefined}
       aria-pressed={active}
+      aria-label={unit ? `${label} · ${unit}` : undefined}
+      title={unit}
       onPointerDown={emberPointerDown}
       onClick={onClick}
     >
       {label}
       {count != null && <b>{count}</b>}
     </button>
+  );
+}
+
+/**
+ * O ESQUELETO DO PRIMEIRO CARREGAMENTO (26/09/2026): a doca ainda nao tem
+ * instantaneo, e diz isso em palavras — "Carregando operacao", nunca "fila
+ * limpa", nunca zero. As tres barras sao forma, nao dado; sob movimento
+ * reduzido elas ficam paradas.
+ */
+function DockSkeleton() {
+  const { t } = useTranslation();
+  return (
+    <div className="rd-dock-skeleton" role="status" aria-busy="true">
+      <p>{t("delivery.dock.loading")}</p>
+      <small>{t("delivery.dock.loadingHint")}</small>
+      <div className="rd-skeleton-card" aria-hidden="true" />
+      <div className="rd-skeleton-card" aria-hidden="true" />
+      <div className="rd-skeleton-card" aria-hidden="true" />
+    </div>
+  );
+}
+
+/**
+ * O CHUNK DO CARTAO DE CORRIDA AINDA NAO CHEGOU (primeira troca para "Na
+ * rua"/"Recolher"): barras de forma no lugar dos cartoes, com o instantaneo
+ * ja em maos — por isso sem a frase "Carregando operacao", que seria mentira.
+ * Nunca a lista vazia: "nenhuma corrida" e um fato do instantaneo, nao um
+ * estado de rede.
+ */
+function RunListLoading() {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="rd-dock-skeleton"
+      role="status"
+      aria-busy="true"
+      aria-label={t("delivery.dock.loading")}
+    >
+      <div className="rd-skeleton-card" aria-hidden="true" />
+      <div className="rd-skeleton-card" aria-hidden="true" />
+    </div>
+  );
+}
+
+/** Sem instantaneo E com falha: o erro e a unica coisa honesta a mostrar. */
+function DockLoadError({
+  fetching,
+  onRetry,
+}: {
+  fetching: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="rd-dock-error" role="alert">
+      <TriangleAlert size={16} aria-hidden="true" />
+      <p>{t("delivery.dock.loadError")}</p>
+      <button
+        type="button"
+        className="rd-btn"
+        onPointerDown={emberPointerDown}
+        disabled={fetching}
+        onClick={onRetry}
+      >
+        {t("delivery.dock.retry")}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * A IDADE DOS DADOS E A RECUPERACAO (26/09/2026), por cima da lista e sem
+ * esconde-la. So aparece quando ha o que dizer: a ultima consulta falhou, a
+ * conexao em tempo real caiu, ou o instantaneo passou de dois minutos sem
+ * renovar. E FOLHA do relogio de proposito: a idade envelhece aqui, e so
+ * este aviso repinta no tique.
+ *
+ * `serverNow` e a hora que o SERVIDOR carimbou no instantaneo — e a que a
+ * frase mostra, porque e o unico relogio que a tela confia; a idade e a
+ * diferenca entre o relogio sincronizado e o momento em que a resposta
+ * chegou.
+ */
+function DockFreshness({
+  clock,
+  updatedAt,
+  serverNow,
+  failed,
+  fetching,
+  realtimeStatus,
+  onRefresh,
+  onReconnect,
+}: {
+  clock: LiveClock;
+  updatedAt: number;
+  serverNow: string;
+  failed: boolean;
+  fetching: boolean;
+  realtimeStatus: string | null;
+  onRefresh: () => void;
+  onReconnect: (() => void) | null;
+}) {
+  const { t } = useTranslation();
+  const nowMs = useDeliveryClock(clock, true);
+  const ageMinutes = Math.max(0, Math.floor((nowMs - updatedAt) / 60_000));
+  const disconnected =
+    realtimeStatus === "disconnected" || realtimeStatus === "error";
+  const stale = ageMinutes >= 2;
+  if (!failed && !disconnected && !stale) return null;
+  return (
+    <p className="rd-dock-stale" role="status" data-failed={failed ? "" : undefined}>
+      <TriangleAlert size={14} aria-hidden="true" />
+      <span>
+        {t("delivery.dock.staleSince", { time: formatTime(serverNow) })}
+        {ageMinutes >= 1
+          ? ` · ${t("delivery.dock.staleAge", { count: ageMinutes })}`
+          : null}
+        {disconnected ? ` · ${t("delivery.dock.offline")}` : null}
+      </span>
+      {disconnected && onReconnect && (
+        <button
+          type="button"
+          className="rd-btn"
+          onPointerDown={emberPointerDown}
+          onClick={onReconnect}
+        >
+          {t("delivery.dock.reconnect")}
+        </button>
+      )}
+      <button
+        type="button"
+        className="rd-btn"
+        onPointerDown={emberPointerDown}
+        disabled={fetching}
+        onClick={onRefresh}
+      >
+        {t("delivery.dock.refresh")}
+      </button>
+    </p>
   );
 }
 
@@ -2726,72 +3588,32 @@ function localDayStartMs(): number {
 // DO subscribe (DeliveryRow): they measure the age of `placedAt` to say
 // "ha N min" and to raise `data-waiting="long"`.
 /**
- * A CORRIDA NA DOCA — ela sempre esteve ali, so estava DESMONTADA.
+ * A CORRIDA NA DOCA E UM CARTAO (26/09/2026).
  *
- * O servidor despacha por corrida desde a1846d8d: tres entregas do mesmo
- * entregador saem numa ida so, com pernas encadeadas e o MESMO `dispatchedAt`
- * nas tres. Os dois mapas ja desenhavam uma moto e uma linha. A doca nao: ela
- * fazia `dispatched.map(activeRow)` e o operador via tres motoboys onde havia
- * um, sem saber qual casa vinha primeiro.
+ * Ate aqui a corrida era uma PILHA: um cabecalho-irmao (`RunHead`) seguido de
+ * uma `ActiveRow` por parada, cada uma com "Entregar" e "Confirmar retorno".
+ * Era honesto sobre a estrutura e errado sobre o TRABALHO: o operador da
+ * central nao confirma cada entrega no cliente nem da baixa por parada — ele
+ * despacha a corrida e RECOLHE o entregador quando ele volta. A pilha
+ * multiplicava botoes por parada para uma acao que e da corrida inteira.
  *
- * POR QUE ESTA FORMA, e nao um contentor.
+ * Agora as vistas "Na rua" e "Recolher" desenham UM `RunCard` por corrida
+ * (`delivery-dock-views.ts` decide qual corrida cai onde; `runs[]` do servidor
+ * e a identidade), com a linha da corrida, o resumo do recolhimento e um
+ * botao. A linha de parada continua existindo — no INSPETOR da corrida e no
+ * historico de "Entregues" — e e la que "acertar so esta parada" e "registrar
+ * o retorno desta parada" vivem, atras de "Mais", como excecao.
  *
- * A mudanca de estrutura que faz a ida existir na tela NAO E UM ELEMENTO
- * NOVO, E O VAO. `.rd-list` separa os cartoes com `gap: .5rem` e cada
- * `.rd-row` pinta, na aresta esquerda, 4px que dizem o ESTADO daquela entrega
- * (`.rd-row::before`). Encostados, esses 4px EMENDAM sozinhos: o fio da
- * viagem passa a existir sem uma gota de tinta nova, e continua segmentado
- * por estado — porque cada parada tem o seu. A borda esquerda segue sendo
- * ESTADO (uma parada travada no codigo da porta dentro de uma ida saudavel
- * precisa continuar gritando sozinha) e a de cima segue sendo CATEGORIA (a
- * faixa). O agrupamento e dito por PROXIMIDADE, canal que a casa ainda nao
- * tinha gasto.
- *
- * Um `<div>` de corrida por fora custaria tres regressoes de uma vez:
- * `.ros-cascade > *` passaria a escalonar blocos em vez de cartoes,
- * `.rd-list > .rd-row { content-visibility: auto }` (a economia que segura a
- * doca longa) pararia de casar, e a transicao de vista das linhas perderia o
- * seletor. O cabecalho e IRMAO das linhas, nunca pai.
- *
- * E ELE PAGA O PROPRIO ESPACO. Tres fatos eram identicos nas tres linhas: o
- * avatar, o nome do entregador e "saiu ha 17 min". Os dois primeiros eram
- * redundancia; o terceiro era pior — "saiu ha 17 min" e verdade sobre a MOTO,
- * nao sobre a terceira casa, para a qual ela nem comecou a andar. Os tres
- * sobem. A linha ganha em troca a unica coisa que nao sabia dizer: a posicao
- * na cadeia.
- *
- * O NOME: o cabecalho NAO nomeia a coisa. "Corrida"/"run" ja tem dono neste
- * catalogo (`alerts.*.noRunTitle`, "Pedido aceito SEM corrida de entrega",
- * fala do REGISTRO de entrega) e "ida" tambem (`kpiKmOut: "KM de ida"`). Um
- * segundo sentido para a mesma palavra seria a patologia desta tarefa por via
- * do vocabulario. O cabecalho diz QUEM e QUANTAS PARADAS; o resto e desenho —
- * que e o que a faixa ja faz ("Em rota", nunca "faixa das entregas em rota").
+ * `clusterRuns`/`RunHead` sairam com a pilha. A definicao de corrida continua
+ * sendo UMA (`groupRuns`/`runKeyOf`, geo-sim.ts) e e a que `projectDockRuns`
+ * usa quando o servidor nao manda `runs`.
  */
-interface RunCluster {
-  /** `runKeyOf`: `courierId@dispatchedAt`. */
-  key: string;
-  /**
-   * O tamanho da corrida INTEIRA, nao o pedaco que caiu nesta faixa.
-   *
-   * A CORRIDA SE RASGA ENTRE FAIXAS e este numero e o que torna o rasgo
-   * legivel em vez de escondido. Baixada a parada 1 de uma ida de tres, ela
-   * vai para "Voltando" enquanto a moto segue para a parada 2. Mover a ida
-   * inteira de faixa foi considerado e RECUSADO: o fio "Voltando · N" conta
-   * o numero do SERVIDOR, e a faixa passaria a dizer 3 mostrando 2; e sob o
-   * recorte "Entregues" a linha movida sumiria da tela. Dizer a verdade custa
-   * menos: o cabecalho diz "3 paradas", as linhas dizem 2/3 e 3/3, e o
-   * operador le sozinho que uma das tres ja desceu.
-   */
-  total: number;
-  /** As paradas DESTA faixa, na ordem da rua (`compareRunStops`). */
-  stops: DeliveryDto[];
-}
 
 /**
- * O POSTO DA LINHA DENTRO DA PILHA. `null` = entrega solta, e ai o cartao e
- * byte a byte o de hoje (regra da casa: a esmagadora maioria das entregas e
- * solo, e encher a tela de moldura para elas seria piorar o comum para
- * melhorar o raro).
+ * O POSTO DA LINHA DENTRO DA CORRIDA. `null` = entrega solta, e ai o cartao
+ * de parada e byte a byte o de hoje (regra da casa: a esmagadora maioria das
+ * entregas e solo, e encher a tela de moldura para elas seria piorar o comum
+ * para melhorar o raro). Lido pela `ActiveRow` do inspetor e do historico.
  */
 interface RunStopSlot {
   /** Posicao na CADEIA — `routeSeq` asc, contra o total da corrida inteira. */
@@ -2799,101 +3621,8 @@ interface RunStopSlot {
   total: number;
   /** A parada que a moto faz AGORA: `leadIndexOf`, a mesma regra do mapa. */
   lead: boolean;
-  /**
-   * Onde a linha cai na PILHA DESTA FAIXA: cantos e emenda, nunca a cadeia.
-   * Os dois nao sao a mesma coisa — com a parada 1 ja baixada, a pilha de
-   * "Em rota" COMECA na linha que diz 2/3.
-   */
-  place: "start" | "mid" | "end";
   courierName: string;
 }
-
-/**
- * A FAIXA JA ORDENADA VIRA UMA FILA DE CORRIDAS.
- *
- * Para a ida existir, as paradas dela precisam ser VIZINHAS. A regra: a
- * corrida herda o POSTO da parada mais urgente dela (a primeira aparicao na
- * lista que `triageDeliveries` ja ordenou); dentro dela manda a rua. A
- * ordenacao existente continua no comando — ela so passa a ordenar IDAS em
- * vez de linhas soltas.
- *
- * Parada sem posto (fora da rua, ou entrega sem entregador) e um aglomerado
- * de uma so: a lista degrada para exatamente o que ela e hoje.
- */
-function clusterRuns(
-  list: readonly DeliveryDto[],
-  posts: ReadonlyMap<string, RunStopIndex>,
-): RunCluster[] {
-  const clusters: RunCluster[] = [];
-  const byKey = new Map<string, RunCluster>();
-  for (const delivery of list) {
-    const post = posts.get(delivery.id);
-    if (!post) {
-      clusters.push({ key: `row:${delivery.id}`, total: 1, stops: [delivery] });
-      continue;
-    }
-    const open = byKey.get(post.runKey);
-    if (open) {
-      open.stops.push(delivery);
-      continue;
-    }
-    const cluster: RunCluster = {
-      key: post.runKey,
-      total: post.total,
-      stops: [delivery],
-    };
-    byKey.set(post.runKey, cluster);
-    clusters.push(cluster);
-  }
-  for (const cluster of clusters)
-    if (cluster.stops.length > 1) cluster.stops.sort(compareRunStops);
-  return clusters;
-}
-
-/**
- * O FIO DA PILHA: o MESMO idioma de `.rd-band-head` (rotulo + numero mono +
- * linha de 1px), uma altura abaixo e sem caixa-alta, porque ele carrega um
- * nome de gente. Quem ja le "Em rota · 3" le "JC Joao Carlos · 3 paradas ——
- * saiu ha 17 min" sem instrucao.
- *
- * Ele tem RELOGIO PROPRIO de proposito: o da lista so bate com ordenacao por
- * urgencia, e "saiu ha N min" congelado no cabecalho seria a repeticao, com
- * outra roupa, da mentira que ele veio tirar das linhas.
- */
-const RunHead = memo(function RunHead({
-  cluster,
-  clock,
-}: {
-  cluster: RunCluster;
-  clock: LiveClock;
-}) {
-  const { t } = useTranslation();
-  const nowMs = useDeliveryClock(clock, true);
-  const head = cluster.stops[0];
-  const departedAt = head.dispatchedAt;
-  const outMinutes = departedAt
-    ? Math.max(0, Math.floor((nowMs - Date.parse(departedAt)) / 60_000))
-    : null;
-  return (
-    <h4 className="rd-run-head">
-      <span className="rd-courier-av is-sm" aria-hidden="true">
-        {head.courierName ? initialsOf(head.courierName) : "—"}
-      </span>
-      <span className="rd-run-who">
-        {head.courierName ?? t("delivery.routes.noCourier")}
-      </span>
-      <b className="rd-run-count">
-        {t("delivery.routes.runStops", { count: cluster.total })}
-      </b>
-      <i aria-hidden="true" />
-      {outMinutes != null && (
-        <span className="rd-run-ago">
-          {t("delivery.routes.dispatchedAgo", { count: outMinutes })}
-        </span>
-      )}
-    </h4>
-  );
-});
 
 function useDeliveryClock(clock: LiveClock, enabled: boolean) {
   return useSyncExternalStore(
@@ -2903,10 +3632,94 @@ function useDeliveryClock(clock: LiveClock, enabled: boolean) {
   );
 }
 
+/** As chaves de dominio das duas listas — nunca indice de array. */
+const deliveryKeyOf = (delivery: DeliveryDto) => delivery.id;
+const dockRunKeyOf = (run: DockRun) => run.id;
+
+/**
+ * A ORDEM CONGELADA ENQUANTO O OPERADOR TRABALHA (26/09/2026).
+ *
+ * `frozen` liga com selecao, inspetor aberto ou ponteiro apertado. A base e a
+ * ordem do instante em que congelou; enquanto congelada, o que chegou depois
+ * entra no FIM e e contado ("N novas") — a lista so volta a ordem natural
+ * quando o operador solta ou pede (`release`). Sem isto um refetch no meio do
+ * toque trocava o cartao debaixo do dedo, e o operador recolhia a corrida
+ * errada.
+ */
+function useAnchoredOrder<T>(
+  items: T[],
+  keyOf: (item: T) => string,
+  frozen: boolean,
+): { items: T[]; newCount: number; release: () => void } {
+  const [base, setBase] = useState<string[] | null>(null);
+  const naturalKeys = useMemo(() => items.map(keyOf), [items, keyOf]);
+  useEffect(() => {
+    if (!frozen) {
+      setBase(null);
+      return;
+    }
+    setBase((current) => current ?? naturalKeys);
+  }, [frozen, naturalKeys]);
+  const anchored = useMemo(
+    () =>
+      frozen && base
+        ? anchorOrder(base, items, keyOf)
+        : { items, newKeys: [] as string[] },
+    [base, frozen, items, keyOf],
+  );
+  const release = useCallback(() => setBase(naturalKeys), [naturalKeys]);
+  return { items: anchored.items, newCount: anchored.newKeys.length, release };
+}
+
+/**
+ * SETAS, HOME E END ANDAM PELA LISTA (26/09/2026). So quando o foco esta no
+ * PROPRIO cartao (linha de parada ou cartao de corrida), nunca num controle
+ * dentro dele — um campo de valor precisa das setas para si. Nenhuma tecla
+ * aqui recolhe, cancela ou despacha: mover o foco e tudo o que ela faz.
+ */
+function moveFocusInList(event: ReactKeyboardEvent<HTMLElement>) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || !target.classList.contains("rd-row"))
+    return;
+  const cards = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>(":scope > .rd-row"),
+  ];
+  const index = cards.indexOf(target);
+  if (index < 0) return;
+  let next: number | null = null;
+  if (event.key === "ArrowDown") next = Math.min(cards.length - 1, index + 1);
+  else if (event.key === "ArrowUp") next = Math.max(0, index - 1);
+  else if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = cards.length - 1;
+  if (next === null || next === index) {
+    if (next !== null) event.preventDefault();
+    return;
+  }
+  event.preventDefault();
+  cards[next]?.focus();
+}
+
+interface RecentReceipt {
+  runId: string;
+  receiptId: string;
+  courierId: string;
+  courierName: string | null;
+  collectedAt: string;
+}
+
 interface DeliveryListsProps {
   deliveries: DeliveryDto[];
-  /** `stats` do overview: as contagens dos fios vem daqui, nunca da pagina. */
+  /** `stats` do overview: as contagens do historico vem daqui, nunca da pagina. */
   counts: DeliveryOverview["stats"] | undefined;
+  /** As corridas projetadas (`projectDockRuns`): a unidade de "Na rua" e "Recolher". */
+  dockRuns: DockRun[];
+  runStopSlots: ReadonlyMap<string, RunStopSlot>;
+  couriersById: ReadonlyMap<string, DeliveryCourier>;
+  collectStates: Record<string, RunCollectUiState>;
+  recentReceipts: RecentReceipt[];
+  inspectorRunId: string | null;
+  anchorFrozen: boolean;
+  apiUnavailable: boolean;
   assignableCouriers: DeliveryCourier[];
   query: string;
   courierFilter: string;
@@ -2919,6 +3732,8 @@ interface DeliveryListsProps {
   canAssign: boolean;
   canCancel: boolean;
   canCallIfoodDriver: boolean;
+  /** `delivery.deliver` E `delivery.return`: o botao de recolher so nasce com as duas. */
+  canCollect: boolean;
   canDispatch: boolean;
   canDeliver: boolean;
   canConfirmReturn: boolean;
@@ -2927,6 +3742,12 @@ interface DeliveryListsProps {
   ifoodDriverStatus: Record<string, ChannelDriverRequestStatus | null>;
   noticeHrefFor: (delivery: DeliveryDto) => string | null;
   onSelect: (id: string) => void;
+  onSelectStop: (id: string) => void;
+  onToggleInspector: (runId: string) => void;
+  onCloseInspector: () => void;
+  onCollect: (dock: DockRun, body: DeliveryRunCollectBody) => void;
+  onConfirmAgain: (runId: string) => void;
+  onOpenReceipt: (runId: string, receiptId: string) => void;
   onAssign: (id: string, courierId: string) => void;
   onCancel: (id: string, reason: string) => void;
   onWaiveCode: (id: string, reason: string) => void;
@@ -2946,6 +3767,14 @@ interface DeliveryListsProps {
 const DeliveryLists = memo(function DeliveryLists({
   deliveries,
   counts,
+  dockRuns,
+  runStopSlots,
+  couriersById,
+  collectStates,
+  recentReceipts,
+  inspectorRunId,
+  anchorFrozen,
+  apiUnavailable,
   assignableCouriers,
   query,
   courierFilter,
@@ -2958,6 +3787,7 @@ const DeliveryLists = memo(function DeliveryLists({
   canAssign,
   canCancel,
   canCallIfoodDriver,
+  canCollect,
   canDispatch,
   canDeliver,
   canConfirmReturn,
@@ -2965,6 +3795,12 @@ const DeliveryLists = memo(function DeliveryLists({
   ifoodDriverStatus,
   noticeHrefFor,
   onSelect,
+  onSelectStop,
+  onToggleInspector,
+  onCloseInspector,
+  onCollect,
+  onConfirmAgain,
+  onOpenReceipt,
   onAssign,
   onCancel,
   onWaiveCode,
@@ -2978,15 +3814,17 @@ const DeliveryLists = memo(function DeliveryLists({
   const { t } = useTranslation();
   const nowMs = useDeliveryClock(clock, sort === "urgency");
   /*
-   * A COMPOSICAO DO MOCKUP. "Pendentes" e a vista de casa: a FILA DE SAIDA
-   * (pendentes E atribuidas — a atribuida ainda nao saiu) vem logo abaixo
-   * das abas, sem cabecalho; depois um fio "Em rota · N" com quem esta na
-   * rua e, se houver, "Voltando · N" com quem ja entregou e ainda nao
-   * retornou ("Retornou" continua sendo uma acao). "Em rota" e "Entregues"
-   * RECORTAM: so aquela faixa, com o vazio dito em palavras.
+   * A COMPOSICAO (26/09/2026): quatro vistas, uma por vez. "Saidas" e a vista
+   * de casa — a FILA DE SAIDA (pendentes E atribuidas — a atribuida ainda nao
+   * saiu), sem cabecalho. "Na rua" e "Recolher" desenham cartoes de CORRIDA;
+   * "Entregues" e o historico do dia, em linhas de parada. As tres ultimas
+   * RECORTAM (`cutting`): so aquela faixa, com o vazio dito em palavras.
    */
   const home = statusFilter === "PENDING";
-  const cutting = statusFilter === "DISPATCHED" || statusFilter === "DELIVERED";
+  const cutting =
+    statusFilter === "COLLECT" ||
+    statusFilter === "DISPATCHED" ||
+    statusFilter === "DELIVERED";
   const queueAll = useMemo(
     () =>
       deliveries.filter(
@@ -2996,49 +3834,27 @@ const DeliveryLists = memo(function DeliveryLists({
     [deliveries],
   );
   /*
-   * "EM ROTA" PASSOU A SER UMA PERGUNTA DE DINHEIRO (19/09/2026).
-   *
-   * Desde que o toque do motoboy marca a entrega, amarrar esta faixa a
-   * `DISPATCHED` tiraria dela, no segundo do toque, justamente a entrega cujo
-   * dinheiro esta na rua: quem filtrasse "Em rota" para varrer o que esta na
-   * rua nao acharia mais a unica linha que precisa de acao. Enquanto o
-   * operador nao recebeu, a entrega esta em rota — e e nesta faixa que mora o
-   * botao da baixa.
+   * "ENTREGUES HOJE" conta o MESMO que o numero do servidor: `deliveredAt` no
+   * dia civil de hoje (quem ja voltou inclusive). A antiga faixa "Voltando"
+   * — entregues sem retorno — deixou de ser uma lista de paradas: quem volta e
+   * a CORRIDA, e ela mora em "Recolher" como cartao (`projectDockRuns`).
    */
-  const dispatchedAll = useMemo(
-    () =>
-      deliveries.filter(
-        (delivery) =>
-          delivery.status === "DISPATCHED" ||
-          (delivery.status === "DELIVERED" && !delivery.settledAt),
-      ),
-    [deliveries],
-  );
   const doneAll = useMemo(
     () =>
-      deliveries.filter(
-        (delivery) =>
-          delivery.status === "DELIVERED" &&
-          // Sob o filtro "entregues hoje" a lista conta o MESMO que o numero
-          // do topo: `deliveredAt` no dia civil de hoje (quem ja voltou
-          // inclusive). Fora do filtro, so quem ainda nao voltou — de
-          // qualquer dia, porque "Retornou" continua sendo uma acao.
-          (statusFilter === "DELIVERED"
-            ? delivery.deliveredAt !== null &&
-              Date.parse(delivery.deliveredAt) >= localDayStartMs()
-            : // "VOLTANDO" E DEPOIS DA GAVETA. Sem `settledAt` a entrega que o
-              // motoboy acabou de tocar cairia aqui, e o painel afirmaria que
-              // ele esta voltando de uma entrega cujo dinheiro ele ainda tem
-              // no bolso — na faixa onde o operador procura quem ja acertou.
-              // Ela fica em "Em rota" ate a baixa, com o botao dela.
-              !delivery.returnedAt && delivery.settledAt !== null),
-      ),
+      statusFilter === "DELIVERED"
+        ? deliveries.filter(
+            (delivery) =>
+              delivery.status === "DELIVERED" &&
+              delivery.deliveredAt !== null &&
+              Date.parse(delivery.deliveredAt) >= localDayStartMs(),
+          )
+        : EMPTY_DELIVERIES,
     [deliveries, statusFilter],
   );
   // Search normalization and courier filtering do not depend on time. Urgency
   // alone is refreshed by the clock, including deadline/minutesOut crossings.
   // O filtro de estado e uma dimensao a MAIS sobre busca e entregador, nunca
-  // no lugar deles: "em rota do Joao que casa com 98765" continua valida.
+  // no lugar deles: "na rua do Joao que casa com 98765" continua valida.
   const queueFiltered = useMemo(
     () =>
       triageDeliveries({
@@ -3047,15 +3863,6 @@ const DeliveryLists = memo(function DeliveryLists({
         courierId: courierFilter,
       }),
     [queueAll, query, courierFilter],
-  );
-  const dispatchedFiltered = useMemo(
-    () =>
-      triageDeliveries({
-        deliveries: dispatchedAll,
-        query,
-        courierId: courierFilter,
-      }),
-    [dispatchedAll, query, courierFilter],
   );
   const doneFiltered = useMemo(
     () =>
@@ -3077,19 +3884,33 @@ const DeliveryLists = memo(function DeliveryLists({
       ...sorted.filter((delivery) => delivery.status === "ASSIGNED"),
     ];
   }, [queueFiltered, sort, nowMs]);
-  const dispatched = useMemo(
-    () =>
-      sort === "urgency"
-        ? triageDeliveries({ deliveries: dispatchedFiltered, sort, nowMs })
-        : dispatchedFiltered,
-    [dispatchedFiltered, sort, nowMs],
-  );
   const done = useMemo(
     () =>
       sort === "urgency"
         ? triageDeliveries({ deliveries: doneFiltered, sort, nowMs })
         : doneFiltered,
     [doneFiltered, sort, nowMs],
+  );
+  /*
+   * AS CORRIDAS DE CADA VISTA, da MESMA projecao que os contadores do topo
+   * leem. A busca e o entregador valem para a corrida inteira
+   * (`dockRunMatches`): sem geocodificar, sobre texto que ja esta na memoria.
+   */
+  const onRoadAll = useMemo(
+    () => dockRuns.filter((run) => run.view === "onRoad"),
+    [dockRuns],
+  );
+  const collectAll = useMemo(
+    () => dockRuns.filter((run) => run.view === "collect"),
+    [dockRuns],
+  );
+  const onRoadFiltered = useMemo(
+    () => onRoadAll.filter((run) => dockRunMatches(run, query, courierFilter)),
+    [onRoadAll, query, courierFilter],
+  );
+  const collectFiltered = useMemo(
+    () => collectAll.filter((run) => dockRunMatches(run, query, courierFilter)),
+    [collectAll, query, courierFilter],
   );
   const filtering = query.trim().length > 0 || courierFilter !== "";
   const notices = useMemo(
@@ -3099,67 +3920,65 @@ const DeliveryLists = memo(function DeliveryLists({
       ),
     [deliveries, noticeHrefFor],
   );
+  const queueAnchored = useAnchoredOrder(queue, deliveryKeyOf, anchorFrozen);
+  const onRoadAnchored = useAnchoredOrder(
+    onRoadFiltered,
+    dockRunKeyOf,
+    anchorFrozen,
+  );
+  const collectAnchored = useAnchoredOrder(
+    collectFiltered,
+    dockRunKeyOf,
+    anchorFrozen,
+  );
   /*
-   * O POSTO DE CADA PARADA vem do INSTANTANEO INTEIRO, nunca da faixa: e por
-   * isso que "3 paradas" e o tamanho da ida, e nao o pedaco dela que coube
-   * aqui. Mesma chave, mesma ordem e mesma parada da vez que os dois mapas
-   * usam — `indexRunStops` e `planRuns` leem a mesma `groupRuns`.
-   */
-  const runStops = useMemo(() => indexRunStops(deliveries), [deliveries]);
-  /*
-   * As duas faixas viram filas de corridas numa passada so, e os POSTOS de
-   * pilha nascem aqui — nao no JSX. Montar o objeto na hora de renderizar
-   * daria a `ActiveRow` (que e `memo`) uma identidade nova a cada quadro do
-   * relogio, e o `memo` de todas as linhas da doca pararia de valer.
-   */
-  const runBands = useMemo(() => {
-    const onRoute = clusterRuns(dispatched, runStops);
-    const back = clusterRuns(done, runStops);
-    const slots = new Map<string, RunStopSlot>();
-    for (const cluster of [...onRoute, ...back]) {
-      // UMA PARADA NA FAIXA NAO E UMA PILHA. Sem cabecalho em cima, "2/3"
-      // seria uma charada: nao ha nada na tela dizendo o que e o 3.
-      if (cluster.stops.length < 2) continue;
-      const last = cluster.stops.length - 1;
-      const courierName = cluster.stops[0].courierName ?? "";
-      cluster.stops.forEach((delivery, i) => {
-        const post = runStops.get(delivery.id);
-        slots.set(delivery.id, {
-          index: post?.index ?? i + 1,
-          total: cluster.total,
-          lead: post?.lead ?? false,
-          place: i === 0 ? "start" : i === last ? "end" : "mid",
-          courierName,
-        });
-      });
-    }
-    return { onRoute, back, slots };
-  }, [dispatched, done, runStops]);
-  /*
-   * O FIO DE FAIXA: eyebrow + linha de 1px + contagem DO SERVIDOR (`stats`
-   * do overview, o mesmo numero do contador do topo) — nunca a contagem da
-   * pagina. Com busca ou entregador pressionado, "N de M": N e o que a
-   * pagina mostra desse recorte; M continua sendo o do servidor.
+   * O FIO DO HISTORICO: eyebrow + linha de 1px + contagem DO SERVIDOR
+   * (`stats.deliveredToday`) — nunca a contagem da pagina. Com busca ou
+   * entregador pressionado, "N de M": N e o que a pagina mostra desse
+   * recorte; M continua sendo o do servidor.
    */
   const bandCount = (shown: number, total: number) =>
     filtering
       ? t("delivery.routes.bandCountFiltered", { shown, total })
       : String(total);
-  // Em casa, uma faixa sem cartao nao aparece (a ausencia ja e a resposta);
-  // recortada, a faixa fica e diz o vazio em palavras.
-  const showDispatched = cutting
-    ? statusFilter === "DISPATCHED"
-    : dispatched.length > 0;
-  const showDone = cutting ? statusFilter === "DELIVERED" : done.length > 0;
-  // Com filtro, a fila vazia so avisa se nenhuma faixa abaixo casou.
-  const queueEmpty =
-    queue.length === 0 &&
-    (!filtering || (dispatched.length === 0 && done.length === 0));
+  /*
+   * O FIO DAS CORRIDAS DIZ A UNIDADE: "3 corridas · 7 paradas". As duas
+   * contagens sao da projecao (o instantaneo do mapa traz TODAS as entregas
+   * vivas da filial numa consulta so, e e por isso que contar a projecao e
+   * contar o servidor). Com filtro, "2 de 3 corridas · 5 paradas".
+   */
+  const runsHead = (shown: readonly DockRun[], all: readonly DockRun[]) => {
+    const shownCounts = countRuns(shown);
+    const allCounts = countRuns(all);
+    const runsText = filtering
+      ? t("delivery.routes.bandCountFiltered", {
+          shown: shownCounts.runs,
+          total: t("delivery.dock.runsCount", { count: allCounts.runs }),
+        })
+      : t("delivery.dock.runsCount", { count: allCounts.runs });
+    const stops = filtering ? shownCounts.stops : allCounts.stops;
+    return `${runsText} · ${t("delivery.dock.stopsCount", { count: stops })}`;
+  };
+  /* "N novas · Reordenar": o que chegou enquanto a ordem estava congelada. */
+  const newChip = (anchored: { newCount: number; release: () => void }) =>
+    anchored.newCount > 0 ? (
+      <button
+        type="button"
+        className="rd-btn rd-band-new"
+        title={t("delivery.dock.newEntriesTitle")}
+        onPointerDown={emberPointerDown}
+        onClick={anchored.release}
+      >
+        {t("delivery.dock.newEntries", { count: anchored.newCount })}
+        {" · "}
+        {t("delivery.dock.newEntriesAction")}
+      </button>
+    ) : null;
   const activeRow = (d: DeliveryDto) => (
     <ActiveRow
       key={d.id}
       d={d}
-      runStop={runBands.slots.get(d.id) ?? null}
+      runStop={runStopSlots.get(d.id) ?? null}
       selected={d.id === selectedId}
       couriers={assignableCouriers}
       busy={busy}
@@ -3180,48 +3999,40 @@ const DeliveryLists = memo(function DeliveryLists({
       onReturn={onReturn}
     />
   );
-  /*
-   * A FAIXA DESENHA CORRIDAS, e cada corrida de uma parada so desenha o que
-   * ela sempre desenhou. O cabecalho entra como IRMAO das linhas (nada de
-   * `<div>` por fora: `.rd-list > .rd-row` e `.ros-cascade > *` continuam
-   * casando), e a pilha e fechada pela folha, que come o vao entre irmaos da
-   * mesma moto.
-   */
-  const runBand = (clusters: RunCluster[]) =>
-    clusters.flatMap((cluster) =>
-      cluster.stops.length < 2
-        ? [activeRow(cluster.stops[0])]
-        : [
-            <RunHead
-              key={`run:${cluster.key}`}
-              cluster={cluster}
-              clock={clock}
-            />,
-            ...cluster.stops.map((d) => activeRow(d)),
-          ],
-    );
-  /*
-   * O SEGUNDO NUMERO DO FIO: quantas MOTOS a faixa desenhou. O primeiro
-   * continua sendo a contagem do SERVIDOR (entregas), intocada — sao coisas
-   * diferentes, e por isso uma leva unidade e a outra nao.
-   *
-   * Ele so nasce quando DIZ algo novo: com sete entregas em sete motos,
-   * "Em rota · 7 · 7 motos" seria ruido no caso comum. Aparece exatamente
-   * quando houve encadeamento.
-   */
-  const bandRuns = (clusters: RunCluster[], rows: number) =>
-    clusters.length > 0 && clusters.length < rows ? (
-      <em className="rd-band-runs" title={t("delivery.routes.bandRunsTitle")}>
-        {t("delivery.routes.bandRuns", { count: clusters.length })}
-      </em>
-    ) : null;
+  const runCard = (dock: DockRun, view: "onRoad" | "collect") => (
+    <RunCard
+      key={dock.id}
+      dock={dock}
+      courier={couriersById.get(dock.courierId) ?? null}
+      view={view}
+      selectedStopId={selectedId}
+      inspectorOpen={inspectorRunId === dock.id}
+      canCollect={canCollect}
+      apiUnavailable={apiUnavailable}
+      collectState={collectStates[dock.id] ?? IDLE_COLLECT_STATE}
+      clock={clock}
+      onSelectStop={onSelectStop}
+      onToggleInspector={onToggleInspector}
+      onCloseInspector={onCloseInspector}
+      onCollect={onCollect}
+      onConfirmAgain={onConfirmAgain}
+      onOpenReceipt={onOpenReceipt}
+    />
+  );
   /* As faixas levam `key` por filtro: trocar de aba REMONTA a faixa e os
-     cartoes chegam em cascata (`ros-cascade`), como no mockup. */
+     cartoes chegam em cascata (`ros-cascade`), como no mockup; um refetch
+     dentro da mesma vista NAO remonta nada (as chaves sao de dominio). */
   return (
     <>
       {home && (
-        <section key="queue" className="rd-list ros-cascade" data-band="queue">
-          {queue.map((d) =>
+        <section
+          key="queue"
+          className="rd-list ros-cascade"
+          data-band="queue"
+          onKeyDown={moveFocusInList}
+        >
+          {newChip(queueAnchored)}
+          {queueAnchored.items.map((d) =>
             d.status === "PENDING" ? (
               <DeliveryRow
                 key={d.id}
@@ -3246,8 +4057,9 @@ const DeliveryLists = memo(function DeliveryLists({
           )}
           {/* FILA LIMPA nao e frase numa caixa: e a moto em baixo-relevo e
               uma frase curta — e o mapa segue protagonista. Com filtro, so a
-              frase (a moto diria "nada esperando" sobre um recorte). */}
-          {queueEmpty && (
+              frase (a moto diria "nada esperando" sobre um recorte). So com
+              instantaneo valido: sem ele esta lista nem monta. */}
+          {queue.length === 0 && (
             <div
               className="rd-empty"
               data-empty={filtering ? "filtered" : "queue"}
@@ -3263,20 +4075,23 @@ const DeliveryLists = memo(function DeliveryLists({
         </section>
       )}
 
-      {showDispatched && (
+      {cutting && statusFilter === "DISPATCHED" && (
         <section
           key={`dispatched-${statusFilter}`}
-          className="rd-list ros-cascade"
+          className="rd-list rd-list-runs ros-cascade"
           data-band="dispatched"
+          onKeyDown={moveFocusInList}
         >
           <h3 className="rd-band-head">
             <span>{t("delivery.routes.tabDispatched")}</span>
-            {counts && <b>{bandCount(dispatched.length, counts.dispatched)}</b>}
-            {bandRuns(runBands.onRoute, dispatched.length)}
+            <b>{runsHead(onRoadFiltered, onRoadAll)}</b>
             <i aria-hidden="true" />
           </h3>
-          {runBand(runBands.onRoute)}
-          {dispatched.length === 0 && (
+          {newChip(onRoadAnchored)}
+          <Suspense fallback={<RunListLoading />}>
+            {onRoadAnchored.items.map((dock) => runCard(dock, "onRoad"))}
+          </Suspense>
+          {onRoadFiltered.length === 0 && (
             <div className="rd-empty" data-empty="dispatched">
               <p>
                 {filtering
@@ -3288,41 +4103,88 @@ const DeliveryLists = memo(function DeliveryLists({
         </section>
       )}
 
-      {showDone && (
+      {statusFilter === "COLLECT" && (
         <section
-          key={`done-${statusFilter}`}
-          className="rd-list ros-cascade"
-          data-band={home ? "returning" : "delivered"}
+          key="collect"
+          className="rd-list rd-list-runs ros-cascade"
+          data-band="collect"
+          onKeyDown={moveFocusInList}
         >
           <h3 className="rd-band-head">
-            <span>
-              {home
-                ? t("delivery.routes.returningSection")
-                : t("delivery.routes.tabDelivered")}
-            </span>
-            {counts && (
-              <b>
-                {bandCount(
-                  done.length,
-                  home ? counts.awaitingReturn : counts.deliveredToday,
-                )}
-              </b>
-            )}
+            <span>{t("delivery.routes.tabCollect")}</span>
+            <b>{runsHead(collectFiltered, collectAll)}</b>
             {/* O SERVIDOR CONTA O ATRASO, a faixa so repete.
                 `awaitingReturnLate` e quantos passaram do previsto + 10 min
                 sem confirmacao, medido no relogio dele; a tela nunca subtrai
                 datas para chegar a esse numero. */}
-            {home && counts && counts.awaitingReturnLate > 0 && (
+            {counts && counts.awaitingReturnLate > 0 && (
               <em className="rd-band-late">
                 {t("delivery.routes.bandReturnLate", {
                   count: counts.awaitingReturnLate,
                 })}
               </em>
             )}
-            {bandRuns(runBands.back, done.length)}
             <i aria-hidden="true" />
           </h3>
-          {runBand(runBands.back)}
+          {/* OS RECIBOS DESTA SESSAO: a corrida recolhida saiu da vista, o
+              caminho ate o recibo fica. */}
+          {recentReceipts.length > 0 && (
+            <section
+              className="rd-recent-receipts"
+              aria-label={t("delivery.run.receipt.recentTitle")}
+            >
+              <span className="rd-eyebrow">
+                {t("delivery.run.receipt.recentTitle")}
+              </span>
+              <ul>
+                {recentReceipts.map((entry) => (
+                  <li key={entry.receiptId}>
+                    <span>
+                      {entry.courierName ?? t("delivery.routes.noCourier")}
+                    </span>
+                    <small>{formatTime(entry.collectedAt)}</small>
+                    <button
+                      type="button"
+                      className="rd-btn"
+                      onPointerDown={emberPointerDown}
+                      onClick={() => onOpenReceipt(entry.runId, entry.receiptId)}
+                    >
+                      {t("delivery.run.receipt.view")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {newChip(collectAnchored)}
+          <Suspense fallback={<RunListLoading />}>
+            {collectAnchored.items.map((dock) => runCard(dock, "collect"))}
+          </Suspense>
+          {collectFiltered.length === 0 && (
+            <div className="rd-empty" data-empty="collect">
+              <p>
+                {filtering
+                  ? t("delivery.routes.emptyFiltered")
+                  : t("delivery.routes.emptyCollect")}
+              </p>
+            </div>
+          )}
+        </section>
+      )}
+
+      {statusFilter === "DELIVERED" && (
+        <section
+          key="delivered"
+          className="rd-list ros-cascade"
+          data-band="delivered"
+          onKeyDown={moveFocusInList}
+        >
+          <h3 className="rd-band-head">
+            <span>{t("delivery.routes.tabDelivered")}</span>
+            {counts && <b>{bandCount(done.length, counts.deliveredToday)}</b>}
+            <i aria-hidden="true" />
+          </h3>
+          {done.map((d) => activeRow(d))}
           {done.length === 0 && (
             <div className="rd-empty" data-empty="delivered">
               <p>
@@ -4850,10 +5712,9 @@ const ActiveRow = memo(function ActiveRow({
          que diz "e este cartao" e nao "este cartao esta preso". `locked` e a
          entrega que so a loja destrava. */
       data-code={codeLocked ? "locked" : awaitsCode ? "waiting" : undefined}
-      /* Onde a linha cai na PILHA: a folha come o vao acima, tira os cantos
-         da emenda e deixa as colunas de 4px emendarem num fio so. Nao diz
-         nada sobre a cadeia — quem diz e a pilula. */
-      data-run={runStop?.place}
+      /* A parada de uma corrida nao e mais empilhada com as irmas: a corrida
+         virou cartao (`RunCard`), e esta linha so aparece no inspetor e no
+         historico. A cadeia continua dita pela pilula "2/3" abaixo. */
       style={{ "--rd-vt": `rd-${d.id}` } as CSSProperties}
       role="button"
       tabIndex={0}
