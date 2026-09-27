@@ -773,3 +773,344 @@ test("todo alvo do cartao e um `.rd-btn` (piso de 44px da folha), nenhum literal
   assert.doesNotMatch(tsx, /[áâãàéêíóôõúçÁÂÃÀÉÊÍÓÔÕÚÇ]/, "sem acento no TSX");
   assert.doesNotMatch(tsx, /setInterval\(/, "sem relogio proprio");
 });
+
+/* ------------------------------------------------------------------------ */
+/* E05 / P16 / R2-B6 do roteiro (27/09/2026)                                 */
+/* ------------------------------------------------------------------------ */
+
+const { ApiError } = await import("./api-error.ts");
+
+/** Uma promessa que o teste solta quando quiser. */
+function held() {
+  let release;
+  const promise = new Promise((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
+test("E05 (roteiro): 409 SINAPSE_PLAN_EXPIRED no ACCEPTED diz 'plano expirado, atualizando', nao prepara nada e refaz a consulta ate a decisao nova", async (t) => {
+  const refetch = held();
+  let departuresCalls = 0;
+  const view = await mount(t, {
+    departures: async () => {
+      departuresCalls += 1;
+      if (departuresCalls === 1) return departNow();
+      await refetch.promise;
+      // O servidor calculou outro plano: outra decisao, outro entregador.
+      return departNow({
+        decisionId: "dec-2",
+        computedAt: iso(1),
+        suggestion: {
+          kind: "DEPART_NOW",
+          courierId: "courier-b",
+          stopIds: ["s3"],
+          departAt: iso(1),
+          waitingForStopIds: [],
+          reasons: [],
+        },
+      });
+    },
+    action: async () => {
+      throw new ApiError("conflict", 409, {
+        code: "SINAPSE_PLAN_EXPIRED",
+        message: "O plano desta decisao expirou",
+        decisionId: "dec-1",
+      });
+    },
+  });
+  await view.click(view.buttonNamed("Preparar despacho"));
+  const note = view.$(".rd-sinapse [data-conflict]");
+  assert.ok(note, "a recusa nomeada aparece dentro do cartao");
+  assert.equal(text(note), "plano expirado, atualizando");
+  assert.equal(note.getAttribute("role"), "status");
+  assert.equal(
+    view.$(".rd-sinapse-action-error"),
+    null,
+    "nenhum erro generico ('Nao foi possivel registrar a decisao')",
+  );
+  assert.equal(
+    view.buttonNamed("Preparar despacho"),
+    undefined,
+    "o aceite recusado nao e oferecido de novo sobre a mesma decisao",
+  );
+  assert.deepEqual(
+    view.prepared,
+    [],
+    "a doca NAO foi levada a preparar um plano que o servidor recusou",
+  );
+  assert.equal(departuresCalls, 2, "a recusa pediu a sugestao de novo");
+  // A consulta volta com a decisao nova: a frase sai, o cartao e o novo.
+  await React.act(async () => refetch.release());
+  await view.flush();
+  assert.equal(
+    text(view.$(".rd-sinapse-title")),
+    "Sair agora com Bruno · 1 pedido",
+  );
+  assert.equal(view.$(".rd-sinapse [data-conflict]"), null);
+  assert.equal(view.$(".rd-sinapse-action-error"), null);
+  assert.ok(view.buttonNamed("Preparar despacho"));
+});
+
+test("E05 (roteiro): 409 SINAPSE_STOPS_ALREADY_ACCEPTED diz 'Estas paradas ja foram aceitas em outra sugestao', rele e nao reoferece o aceite da mesma decisao", async (t) => {
+  let departuresCalls = 0;
+  const view = await mount(t, {
+    departures: async () => {
+      departuresCalls += 1;
+      // O registro ainda e o mesmo (mesmo digest): a mesma decisao volta.
+      return departNow();
+    },
+    action: async (_token, _decisionId, body) => {
+      if (body.action === "ACCEPTED")
+        throw new ApiError("conflict", 409, {
+          code: "SINAPSE_STOPS_ALREADY_ACCEPTED",
+          message: "Parada desta sugestao ja esta numa sugestao aceita",
+          decisionId: "dec-1",
+          acceptedDecisionId: "dec-0",
+          stopIds: ["s1"],
+        });
+      return {
+        decisionId: "dec-1",
+        operatorAction: body.action,
+        overrideReason: body.overrideReason ?? null,
+      };
+    },
+  });
+  await view.click(view.buttonNamed("Preparar despacho"));
+  await view.flush();
+  assert.equal(departuresCalls, 2, "a recusa pediu a sugestao de novo");
+  const note = view.$(".rd-sinapse [data-conflict]");
+  assert.ok(note);
+  assert.equal(text(note), "Estas paradas já foram aceitas em outra sugestão");
+  assert.equal(note.getAttribute("role"), "status");
+  assert.equal(view.$(".rd-sinapse-action-error"), null);
+  assert.equal(view.$('.rd-sinapse [role="alert"]'), null);
+  assert.deepEqual(view.prepared, [], "nenhuma paradas reservadas por outra sugestao e preparada");
+  assert.equal(view.buttonNamed("Preparar despacho"), undefined);
+  // Dispensar continua possivel, e e registro, nao uso: sai normalmente.
+  await view.click(view.buttonNamed("Agora não"));
+  await view.click(view.buttonNamed("outro"));
+  assert.deepEqual(
+    view.calls
+      .filter((call) => call.method === "sinapseDecisionAction")
+      .map((call) => call.args[2].action),
+    ["ACCEPTED", "OVERRIDDEN"],
+  );
+  assert.equal(view.$(".rd-sinapse"), null);
+});
+
+test("P16 (roteiro): resposta com `computedAt` mais antigo que a exibida nao a substitui; a mais nova de verdade substitui", async (t) => {
+  const answers = [
+    departNow({ computedAt: iso(2) }),
+    // Registro velho servido depois (replica atrasada, plano obsoleto).
+    departNow({
+      computedAt: iso(-1),
+      decisionId: "dec-velha",
+      suggestion: {
+        kind: "DEPART_NOW",
+        courierId: "courier-b",
+        stopIds: ["s3"],
+        departAt: iso(-1),
+        waitingForStopIds: [],
+        reasons: [],
+      },
+    }),
+    departNow({
+      computedAt: iso(3),
+      decisionId: "dec-3",
+      suggestion: {
+        kind: "DEPART_NOW",
+        courierId: "courier-b",
+        stopIds: ["s3"],
+        departAt: iso(3),
+        waitingForStopIds: [],
+        reasons: [],
+      },
+    }),
+  ];
+  let served = 0;
+  const view = await mount(t, {
+    departures: async () => answers[Math.min(served++, answers.length - 1)],
+  });
+  const cached = () =>
+    view.client.getQueryData(["delivery", "sinapse", "departures"]);
+  assert.equal(text(view.$(".rd-sinapse-title")), "Sair agora com Ana · 2 pedidos");
+  await view.tickSnapshot();
+  assert.equal(served, 2, "a resposta velha chegou");
+  assert.equal(
+    text(view.$(".rd-sinapse-title")),
+    "Sair agora com Ana · 2 pedidos",
+    "o plano calculado antes nao volta para a tela",
+  );
+  assert.equal(cached().decisionId, "dec-1");
+  assert.equal(cached().computedAt, iso(2));
+  await view.tickSnapshot();
+  assert.equal(served, 3);
+  assert.equal(text(view.$(".rd-sinapse-title")), "Sair agora com Bruno · 1 pedido");
+  assert.equal(cached().decisionId, "dec-3");
+});
+
+/** A sugestao DEPART_NOW com os motivos como codigo, e as frases do servidor. */
+function withCodes() {
+  return departNow({
+    suggestion: {
+      kind: "DEPART_NOW",
+      courierId: "courier-a",
+      stopIds: ["s1", "s2"],
+      departAt: iso(0),
+      waitingForStopIds: [],
+      reasons: [
+        "2 parada(s) pronta(s) e entregador courier-a disponivel agora",
+        "prefixo executado mantido: 1 parada(s)",
+      ],
+      reasonCodes: [
+        { code: "DEPART_NOW", params: { courierId: "courier-a", count: 2 } },
+        { code: "PREFIX_LOCKED", params: { count: 1 } },
+        { code: "ARC_ESTIMATED", params: { count: 3 } },
+        { code: "TIME_BUDGET", params: {} },
+      ],
+    },
+  });
+}
+
+/** A espera, com hora, entregador e parada — inclusive uma fora do instantaneo. */
+function waitingWithCodes() {
+  return departNow({
+    suggestion: {
+      kind: "WAIT_FOR_READY",
+      courierId: "courier-b",
+      stopIds: ["s3"],
+      departAt: iso(6),
+      waitingForStopIds: ["s3"],
+      reasons: ["aguardando prontidao de s3 (forecast: ...)"],
+      reasonCodes: [
+        { code: "WAIT_READY", params: { stopId: "s3", readyAt: iso(5) } },
+        {
+          code: "WAIT_COURIER",
+          params: { courierId: "courier-b", availableAt: iso(7) },
+        },
+        {
+          code: "COURIER_RETURN_OVERDUE",
+          params: { courierId: "courier-b", returnDueAt: iso(-3) },
+        },
+        { code: "READY_UNKNOWN", params: { stopId: "s9" } },
+        { code: "NO_COURIER", params: {} },
+      ],
+    },
+    stops: [
+      {
+        id: "s3",
+        readyAt: iso(5),
+        readyBasis: "forecast",
+        promisedAt: null,
+        quality: "ATTENTION",
+      },
+    ],
+    missing: [],
+  });
+}
+
+const reasonLines = (view) => view.$$(".rd-sinapse-reasons li").map(text);
+
+test("R2-B6 (roteiro, pt-BR): cada codigo vira a frase do catalogo — nome e codigo do instantaneo, hora no fuso, plural pela contagem", async (t) => {
+  const view = await mount(t, { data: withCodes() });
+  assert.deepEqual(reasonLines(view), [
+    "2 pedidos prontos e Ana na loja",
+    "1 parada já feita mantida",
+    "3 trechos estimados",
+    "cálculo parou no limite de tempo",
+  ]);
+  // O id cru do servidor nunca chega a tela.
+  assert.doesNotMatch(text(view.$(".rd-sinapse")), /courier-a|parada\(s\)/);
+  await view.flush();
+  const waiting = await mount(t, { data: waitingWithCodes() });
+  assert.deepEqual(reasonLines(waiting), [
+    `aguardando 1003 (pronto ~${hhmm(iso(5))})`,
+    `Bruno livre às ${hhmm(iso(7))}`,
+    `Bruno devia voltar às ${hhmm(iso(-3))} e segue em rota`,
+    "pedido fora do instantâneo sem previsão de prontidão",
+    "nenhum entregador disponível",
+  ]);
+});
+
+test("R2-B6 (roteiro): codigo desconhecido, parametro ilegivel ou servidor antigo (sem `reasonCodes`) caem no texto de `reasons`, inteiro", async (t) => {
+  const serverText = [
+    "2 parada(s) pronta(s) e entregador courier-a disponivel agora",
+    "prefixo executado mantido: 1 parada(s)",
+  ];
+  const unknown = withCodes();
+  unknown.suggestion.reasonCodes = [
+    { code: "DEPART_NOW", params: { courierId: "courier-a", count: 2 } },
+    { code: "COURIER_AVAILABILITY_UNKNOWN", params: { courierId: "courier-a" } },
+  ];
+  const view = await mount(t, { data: unknown });
+  assert.deepEqual(reasonLines(view), serverText, "codigo novo: a frase do servidor, sem motivo sumido");
+  const unreadable = waitingWithCodes();
+  unreadable.suggestion.reasonCodes[0].params.readyAt = "nunca";
+  const view2 = await mount(t, { data: unreadable });
+  assert.deepEqual(reasonLines(view2), [
+    "aguardando prontidao de s3 (forecast: ...)",
+  ], "hora ilegivel nao vira '~--:--' inventado");
+  const old = withCodes();
+  delete old.suggestion.reasonCodes;
+  const view3 = await mount(t, { data: old });
+  assert.deepEqual(reasonLines(view3), serverText);
+  const empty = withCodes();
+  empty.suggestion.reasonCodes = [];
+  const view4 = await mount(t, { data: empty });
+  assert.deepEqual(reasonLines(view4), serverText);
+});
+
+test("R2-B6 (roteiro, en-US): com codigos, nenhuma frase em portugues nos motivos; hora no locale en-US e no fuso da filial", async (t) => {
+  const { default: i18next } = await import("i18next");
+  const { default: enUS } = await import("../i18n/locales/en-US.ts");
+  i18next.addResourceBundle("en-US", "translation", enUS, true, true);
+  await i18next.changeLanguage("en-US");
+  configureFormatting({
+    locale: "en-US",
+    currency: "BRL",
+    timeZone: "America/Sao_Paulo",
+  });
+  t.after(async () => {
+    await i18next.changeLanguage("pt-BR");
+    configureFormatting({
+      locale: "pt-BR",
+      currency: "BRL",
+      timeZone: "America/Sao_Paulo",
+    });
+  });
+  const enTime = (value) =>
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Sao_Paulo",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(value));
+  const view = await mount(t, { data: withCodes() });
+  const departLines = reasonLines(view);
+  assert.deepEqual(departLines, [
+    "2 orders ready and Ana at the store",
+    "1 completed stop kept",
+    "3 legs estimated",
+    "calculation stopped at the time limit",
+  ]);
+  const waiting = await mount(t, { data: waitingWithCodes() });
+  const waitLines = reasonLines(waiting);
+  assert.deepEqual(waitLines, [
+    `waiting for 1003 (ready ~${enTime(iso(5))})`,
+    `Bruno free at ${enTime(iso(7))}`,
+    `Bruno was due back at ${enTime(iso(-3))}, still out`,
+    "order outside the snapshot has no readiness forecast",
+    "no courier available",
+  ]);
+  const PORTUGUESE =
+    /[ãõçáéíóúâêô]|\b(aguardando|pronto|prontos|pedidos?|entregador|paradas?|livre|loja|trechos?|prontidao|disponivel|mantid[oa]s?)\b/i;
+  for (const line of [...departLines, ...waitLines]) {
+    assert.doesNotMatch(line, PORTUGUESE, `portugues no en-US: "${line}"`);
+  }
+  // O proprio titulo tambem esta em ingles (catalogo), para o motivo nao
+  // ser a unica linha traduzida.
+  assert.equal(
+    text(view.$(".rd-sinapse-title")),
+    "Leave now with Ana · 2 orders",
+  );
+});

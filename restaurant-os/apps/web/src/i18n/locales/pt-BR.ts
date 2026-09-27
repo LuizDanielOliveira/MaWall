@@ -5503,9 +5503,27 @@ const ptBR = {
       },
       closeReasons: "Fechar sem motivo",
       expired: "plano expirado, atualizando",
+      alreadyAccepted: "Estas paradas já foram aceitas em outra sugestão",
       loadError: "Não foi possível carregar a sugestão de saída.",
       retry: "tentar de novo",
       actionError: "Não foi possível registrar a decisão.",
+      // R2-B6: os motivos como codigo, traduzidos aqui; a hora vem formatada
+      // no fuso da filial e os ids viram codigo do pedido/nome do motoboy.
+      reasonCode: {
+        WAIT_READY: "aguardando {{code}} (pronto ~{{time}})",
+        WAIT_COURIER: "{{courier}} livre às {{time}}",
+        COURIER_RETURN_OVERDUE:
+          "{{courier}} devia voltar às {{time}} e segue em rota",
+        READY_UNKNOWN: "{{code}} sem previsão de prontidão",
+        ARC_ESTIMATED_one: "{{count}} trecho estimado",
+        ARC_ESTIMATED_other: "{{count}} trechos estimados",
+        PREFIX_LOCKED_one: "{{count}} parada já feita mantida",
+        PREFIX_LOCKED_other: "{{count}} paradas já feitas mantidas",
+        TIME_BUDGET: "cálculo parou no limite de tempo",
+        NO_COURIER: "nenhum entregador disponível",
+        DEPART_NOW_one: "{{count}} pedido pronto e {{courier}} na loja",
+        DEPART_NOW_other: "{{count}} pedidos prontos e {{courier}} na loja",
+      },
     },
     /*
      * A DOCA DIZ O QUE SABE, COM A UNIDADE (26/09/2026). Contadores lêem a

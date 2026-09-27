@@ -14,6 +14,7 @@ import {
 } from "../../lib/api";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
+import { serverErrorCode } from "../../lib/operator-error";
 import { emberPointerDown } from "../../ui/press-ember";
 import { formatTime } from "../../ui/formatters";
 import {
@@ -22,8 +23,10 @@ import {
   departureState,
   lateMinutes,
   matrixSourceKey,
+  newerDepartures,
   overrideReasonKey,
   qualityKey,
+  type DepartureReason,
   type DepartureSnapshot,
   type OverrideReason,
 } from "./sinapse-departures";
@@ -55,6 +58,16 @@ import {
 
 const SINAPSE_QUERY_KEY = ["delivery", "sinapse"] as const;
 const REFETCH_MS = 30_000;
+/*
+ * AS DUAS RECUSAS DE "PREPARAR DESPACHO" QUE O SERVIDOR NOMEIA (E05,
+ * 27/09/2026): o plano venceu entre a tela e o toque, ou outra sugestao ja
+ * aceita reservou estas paradas. Nenhuma das duas e "nao deu": cada uma tem a
+ * frase dela, e as duas pedem a sugestao de novo.
+ */
+const ACCEPT_CONFLICTS: Record<string, string> = {
+  SINAPSE_PLAN_EXPIRED: "delivery.sinapse.expired",
+  SINAPSE_STOPS_ALREADY_ACCEPTED: "delivery.sinapse.alreadyAccepted",
+};
 /*
  * O TETO DO `setTimeout`: acima de 2^31-1 ms o navegador dispara na hora, e
  * um `expiresAt` distante viraria um laco de invalidacoes. O relogio do
@@ -104,7 +117,16 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
   );
   const query = useQuery({
     queryKey: [...SINAPSE_QUERY_KEY, "departures"],
-    queryFn: ({ signal }) => api.sinapseDepartures(token, { signal }),
+    // P16 (27/09/2026): a resposta calculada ANTES da que esta na tela nao a
+    // substitui (`newerDepartures`, por `computedAt`). O cache e lido DEPOIS
+    // do await: o que vale e o que ele tem na chegada.
+    queryFn: async ({ signal, queryKey }) => {
+      const arrived = await api.sinapseDepartures(token, { signal });
+      return newerDepartures(
+        queryClient.getQueryData<SinapseDeparturesDto>(queryKey),
+        arrived,
+      );
+    },
     enabled: Boolean(token) && policy === "mount",
     refetchInterval: REFETCH_MS,
     placeholderData: keepPreviousData,
@@ -169,8 +191,19 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
     mutationFn: (value: {
       decisionId: string;
       body: SinapseDecisionActionBody;
+      /** So em ACCEPTED: o que a doca pre-seleciona quando o servidor aceitar. */
+      prepare?: { courierId: string | null; stopIds: string[] };
     }) => api.sinapseDecisionAction(token, value.decisionId, value.body),
     onSuccess: (_result, value) => {
+      /*
+       * PREPARAR SO DEPOIS DO "SIM" DO SERVIDOR (E05, 27/09/2026). Ate aqui a
+       * doca ia ao cartao sugerido no toque, antes da resposta — e com o
+       * plano vencido, ou com as paradas ja reservadas por outra sugestao
+       * aceita, o operador era levado a despachar exatamente o que o
+       * servidor acabava de recusar.
+       */
+      if (value.prepare)
+        onPrepare(value.prepare.courierId, value.prepare.stopIds);
       // O cartao vai sumir: se o foco esta nele — ou ja caiu no `body`,
       // porque o seletor fechou sobre um "Agora nao" desabilitado em voo —
       // vai para o porto da doca. Se o operador ja esta noutro lugar
@@ -187,6 +220,12 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
       setAnsweredDecisionId(value.decisionId);
       setReasonsOpen(false);
       void queryClient.invalidateQueries({ queryKey: SINAPSE_QUERY_KEY });
+    },
+    onError: (error) => {
+      // Plano vencido ou paradas ja aceitas: a sugestao atual e outra, e so
+      // o servidor sabe qual. Erro sem nome nao rele (a frase generica fica).
+      if (ACCEPT_CONFLICTS[serverErrorCode(error) ?? ""])
+        void queryClient.invalidateQueries({ queryKey: SINAPSE_QUERY_KEY });
     },
   });
 
@@ -278,11 +317,40 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
     dataParts.push(t(`delivery.sinapse.planStatus.${card.planStatus}`));
   }
 
+  /*
+   * A RECUSA NOMEADA E DESTA DECISAO: enquanto o servidor mostrar a mesma, a
+   * frase fica e "Preparar despacho" nao volta (aceitar de novo daria a mesma
+   * recusa). Uma decisao nova apaga as duas coisas sozinha.
+   */
+  const failedHere =
+    decision.isError && decision.variables?.decisionId === card.decisionId;
+  const conflictKey = failedHere
+    ? (ACCEPT_CONFLICTS[serverErrorCode(decision.error) ?? ""] ?? null)
+    : null;
   const canAct = card.decisionId !== null && !decision.isPending;
-  const act = (body: SinapseDecisionActionBody) => {
+  const act = (
+    body: SinapseDecisionActionBody,
+    prepare?: { courierId: string | null; stopIds: string[] },
+  ) => {
     if (card.decisionId === null || decision.isPending) return;
-    decision.mutate({ decisionId: card.decisionId, body });
+    decision.mutate({ decisionId: card.decisionId, body, prepare });
   };
+  /*
+   * OS MOTIVOS NA LINGUA DA TELA (R2-B6): com codigo, a frase e do catalogo —
+   * nome e codigo do pedido do instantaneo, hora no fuso da filial, plural
+   * pela contagem. Sem codigo (servidor antigo) ou com um codigo que esta
+   * tela nao conhece, o texto do servidor, como sempre foi.
+   */
+  const reasonText = (reason: DepartureReason) =>
+    t(`delivery.sinapse.reasonCode.${reason.code}`, {
+      code: reason.stopCode ?? t("delivery.sinapse.stopFallback"),
+      courier: reason.courierName ?? t("delivery.sinapse.courierFallback"),
+      time: reason.at ? formatTime(reason.at) : "",
+      count: reason.count ?? undefined,
+    });
+  const reasons = card.reasonCodes
+    ? card.reasonCodes.map(reasonText)
+    : card.reasons;
   const closeReasons = () => {
     focusNotNowPending.current = true;
     setReasonsOpen(false);
@@ -336,10 +404,10 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
         </div>
       )}
 
-      {card.reasons.length > 0 && (
+      {reasons.length > 0 && (
         <ul className="rd-sinapse-reasons">
-          {card.reasons.map((reason) => (
-            <li key={reason}>{reason}</li>
+          {reasons.map((reason, index) => (
+            <li key={`${index}:${reason}`}>{reason}</li>
           ))}
         </ul>
       )}
@@ -396,19 +464,21 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
 
       {card.decisionId !== null && (
         <div className="rd-sinapse-actions">
-          {!reasonsOpen && card.kind !== "NO_COURIER" && (
+          {!reasonsOpen && card.kind !== "NO_COURIER" && !conflictKey && (
             <button
               type="button"
               className="rd-btn rd-btn-primary"
               disabled={!canAct}
               onPointerDown={emberPointerDown}
-              onClick={() => {
-                act({ action: "ACCEPTED" });
-                onPrepare(
-                  card.courierId,
-                  card.stops.map((stop) => stop.id),
-                );
-              }}
+              onClick={() =>
+                act(
+                  { action: "ACCEPTED" },
+                  {
+                    courierId: card.courierId,
+                    stopIds: card.stops.map((stop) => stop.id),
+                  },
+                )
+              }
             >
               {t("delivery.sinapse.prepare")}
             </button>
@@ -481,10 +551,18 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
           )}
         </div>
       )}
-      {decision.isError && (
-        <p className="rd-sinapse-action-error" role="alert">
-          {t("delivery.sinapse.actionError")}
+      {/* A recusa nomeada e informacao (tom de atencao, `status`); so o
+          erro sem nome e alerta. */}
+      {conflictKey ? (
+        <p className="rd-sinapse-missing" role="status" data-conflict="">
+          {t(conflictKey)}
         </p>
+      ) : (
+        failedHere && (
+          <p className="rd-sinapse-action-error" role="alert">
+            {t("delivery.sinapse.actionError")}
+          </p>
+        )
       )}
     </article>
   );

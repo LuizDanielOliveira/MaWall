@@ -6440,6 +6440,17 @@ export type SinapsePlanStopDto = {
   metersFromPrev: number | null;
 };
 
+/**
+ * MOTIVO COMO CODIGO (R2-B6, 27/09/2026): o que o painel TRADUZ. `reasons`
+ * continua vindo em portugues (registro e servidor antigo); `reasonCodes` traz
+ * o nome fechado e os parametros crus (ids, contagens, horas ISO). Opcional:
+ * servidor anterior nao o manda, e ai a tela cai para `reasons`.
+ */
+export type SinapseReasonCodeDto = {
+  code: string;
+  params: Record<string, string | number>;
+};
+
 export type SinapsePlanRunDto = {
   courierId: string;
   departAt: string;
@@ -6448,6 +6459,8 @@ export type SinapsePlanRunDto = {
   totalLateSec: number;
   loadUnits: number;
   reasons: string[];
+  /** Paralelo a `reasons` (mesmo tamanho e ordem) quando existe. */
+  reasonCodes?: SinapseReasonCodeDto[];
   stops: SinapsePlanStopDto[];
 };
 
@@ -6482,6 +6495,8 @@ export type SinapseSuggestionDto = {
   departAt: string | null;
   waitingForStopIds: string[];
   reasons: string[];
+  /** Sem repeticao e NAO paralelo a `reasons`; ausente em servidor antigo. */
+  reasonCodes?: SinapseReasonCodeDto[];
 };
 
 export type SinapseDepartureStopDto = {

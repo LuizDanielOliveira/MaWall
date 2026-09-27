@@ -5206,9 +5206,26 @@ const enUS: TranslationResource = {
       },
       closeReasons: "Close without a reason",
       expired: "plan expired, refreshing",
+      alreadyAccepted: "These stops were already accepted in another suggestion",
       loadError: "Could not load the departure suggestion.",
       retry: "try again",
       actionError: "Could not record the decision.",
+      // R2-B6: reasons as codes, translated here; times in the branch time
+      // zone, ids replaced by the order code and the courier name.
+      reasonCode: {
+        WAIT_READY: "waiting for {{code}} (ready ~{{time}})",
+        WAIT_COURIER: "{{courier}} free at {{time}}",
+        COURIER_RETURN_OVERDUE: "{{courier}} was due back at {{time}}, still out",
+        READY_UNKNOWN: "{{code}} has no readiness forecast",
+        ARC_ESTIMATED_one: "{{count}} leg estimated",
+        ARC_ESTIMATED_other: "{{count}} legs estimated",
+        PREFIX_LOCKED_one: "{{count}} completed stop kept",
+        PREFIX_LOCKED_other: "{{count}} completed stops kept",
+        TIME_BUDGET: "calculation stopped at the time limit",
+        NO_COURIER: "no courier available",
+        DEPART_NOW_one: "{{count}} order ready and {{courier}} at the store",
+        DEPART_NOW_other: "{{count}} orders ready and {{courier}} at the store",
+      },
     },
     /* The dock says what it knows, with the unit (26/09/2026): counters read
        the same projection as the list; loading, confirmed empty, stale data
