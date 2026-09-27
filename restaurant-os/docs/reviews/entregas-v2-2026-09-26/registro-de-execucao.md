@@ -467,6 +467,27 @@ medição. Nesta máquina havia Node 22.22.2 e nenhum `shellcheck`: o Node 22.23
 baixado de nodejs.org com o SHA-256 conferido contra `SHASUMS256.txt` e usado só no PATH do gate;
 o `shellcheck` 0.9.0 veio do apt. Nada no repositório mudou por isso.
 
+### Validação final da árvore (27/09)
+
+- **Gate completo do CI rodado localmente** — `pnpm gate:local -- --required --fail-fast`, com
+  Node 22.23.2, Postgres 16 e Redis reais: **53/53 etapas verdes em 24,4 min**. Inclui build e
+  unitários da API (**632 suítes / 8.545 testes**), lint da API e do painel, typecheck, build e
+  contratos do painel (**3.487 testes**), vitrine pública (**865**), salão 3D com WebGL real,
+  i18n, tokens, design, acessibilidade, segurança, orçamento de bundle, exposição de segredo,
+  contratos de deploy, recovery, observabilidade, backup e watchdog, **integração com Postgres
+  real (110 suítes / 860 testes)** e conta nova ponta a ponta (Postgres + Redis). Um teste
+  aparece pulado de propósito (o do fingerprint em Postgres, que exige `RECOVERY_PG_TEST`): foi
+  rodado à parte, 2/2, num banco com as 260 migrações aplicadas do zero por `prisma migrate
+  deploy`.
+- Duas rodadas anteriores do gate reprovaram e ficam registradas: a primeira por ferramenta
+  ausente (sem `shellcheck` o lint de workflows recusa medir) e a segunda por um **defeito real
+  deste PR** — o dinheiro novo da corrida fora do drill de restore — corrigido em `b794742` com
+  prova.
+- **Gate de navegador** (o gate local avisa que layout exige a matriz de navegador):
+  `/app/delivery` nos temas claro e escuro, `/app/orders` e `/app/settings` — todos PASS, 0
+  falhas, 0 erros de runtime.
+- **Inspetor remedido** com dois ciclos de GC: nós estáveis após 20 aberturas nas 3 execuções.
+
 ### Autorização de merge
 
 Em 27/09 o dono do repositório autorizou explicitamente o merge (squash) na `main` **depois** da

@@ -4,7 +4,7 @@ Gerado por `scripts/bench-delivery-scenarios.mjs` (ver o cabecalho do script: o 
 
 ## Ambiente
 
-- **Commit**: c01b78923a6e7ab2bf9c09d9acb0b1a1e2c01476
+- **Commit**: b794742269ed8c2cf13fbbf18898024d014360bf
 - **Node**: v22.22.2
 - **Sistema**: linux 6.18.44-fc-v37 x64
 - **CPU**: Intel(R) Xeon(R) Processor @ 2.80GHz × 4
@@ -12,9 +12,9 @@ Gerado por `scripts/bench-delivery-scenarios.mjs` (ver o cabecalho do script: o 
 - **Chromium**: Chrome/141.0.7390.37 (/opt/pw-browsers/chromium-1194/chrome-linux/chrome)
 - **Viewport**: 1440×900, headless, `--disable-gpu`
 - **Modo do mapa**: leaflet (sem token Mapbox; tiles indisponiveis sem rede)
-- **Build (dist/index.html)**: 2026-09-27T07:50:49.472Z
-- **Execucao**: 2026-09-27T07:55:09.123Z -> 2026-09-27T07:56:51.483Z
-- **Capturado em**: 2026-09-27T07:51:37.643Z
+- **Build (dist/index.html)**: 2026-09-27T09:41:06.488Z
+- **Execucao**: 2026-09-27T09:53:47.131Z -> 2026-09-27T09:55:27.678Z
+- **Capturado em**: 2026-09-27T09:53:43.121Z
 
 ## Inspetor e doca abertos repetidamente (P21)
 
@@ -22,9 +22,9 @@ Perfil **operacao** (60 entregas, 17 corridas), vista "Na rua". Por execucao: 20
 
 | execucao | ciclos ok | abrir (ms, med / max) | fechar (ms, med / max) | foco volta ao gatilho | heap JS | nos DOM | ouvintes JS | documentos | erros |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 20/20 | 41.30 / 383 | 11.75 / 19.10 | 10/20 | 12.6 MiB -> 13.7 MiB -> 14.3 MiB | 2175 -> 2457 -> 2470 | 688 -> 702 -> 741 | 1 -> 1 | 0 |
-| 2 | 20/20 | 69.45 / 374 | 19.55 / 53.50 | 17/20 | 12.6 MiB -> 14.3 MiB -> 13.8 MiB | 2178 -> 6913 -> 2468 | 686 -> 952 -> 710 | 1 -> 1 | 0 |
-| 3 | 20/20 | 44.50 / 355 | 11.40 / 44.10 | 16/20 | 12.6 MiB -> 14.0 MiB -> 13.8 MiB | 2174 -> 5539 -> 2469 | 688 -> 874 -> 710 | 1 -> 1 | 0 |
+| 1 | 20/20 | 45.15 / 353 | 13.05 / 18.40 | 14/20 | 13.3 MiB -> 13.7 MiB -> 13.8 MiB | 2175 -> 2172 -> 2469 | 717 -> 686 -> 710 | 1 -> 1 | 0 |
+| 2 | 20/20 | 43.65 / 352 | 12.05 / 20.40 | 15/20 | 12.6 MiB -> 13.7 MiB -> 13.8 MiB | 2175 -> 2176 -> 2469 | 686 -> 686 -> 710 | 1 -> 1 | 0 |
+| 3 | 20/20 | 41.55 / 358 | 11.35 / 15.80 | 16/20 | 12.7 MiB -> 13.7 MiB -> 14.4 MiB | 2175 -> 2176 -> 2468 | 686 -> 686 -> 741 | 1 -> 1 | 0 |
 
 ## Limitacoes
 

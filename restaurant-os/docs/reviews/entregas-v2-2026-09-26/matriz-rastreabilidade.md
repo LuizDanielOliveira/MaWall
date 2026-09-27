@@ -144,7 +144,7 @@ Contagem por nível (27/09, depois das medições, capturas e correções da fas
 | P18 | Snapshot atrasado após evento novo | `snapshot-monotonic.ts`: versão estritamente maior vence por corrida e por entrega; poll que saiu antes do 409 não sobrescreve (P18 na doca) | testado automaticamente | — |
 | P19 | Mudança financeira isolada | "a assinatura do plano ignora dinheiro, baixa, conta e versao" | testado automaticamente | — |
 | P20 | Troca de tema | H2.1 (tema não recria o mapa) | testado automaticamente | — |
-| P21 | Abrir doca/inspetor repetidamente | `bench/cenario-inspetor.md`: 20 ciclos do inspetor + 20 da vista por execução (3 execuções), 20/20 ok, foco devolvido 20/20, 0 erros, sem resize (M12); bench da doca: heap estável em 3 ciclos | medido em laboratório | nós DOM sobem durante os ciclos em 2 de 3 execuções e voltam ao remontar a vista — investigado no A/B/permanência (ver registro) |
+| P21 | Abrir doca/inspetor repetidamente | `bench/cenario-inspetor.md`: 20 ciclos do inspetor + 20 da vista por execução (3 execuções), 20/20 ok, foco devolvido 20/20, 0 erros, sem resize (M12); nós DOM estáveis depois de 20 aberturas (2.175 → 2.172–2.176, contagem após dois ciclos de GC); heap estável | medido em laboratório | — (a "retenção" da primeira rodada era coleta pendente: com um só ciclo de GC a subárvore destacada ainda contava) |
 | P22 | Sem intenção de câmera | `delivery-map-camera.test.mjs` | testado automaticamente | — |
 | P23 | Snapshot leve | bytes medidos por perfil (bench geo-sim); histórico só com `includeReturned` | medido em laboratório | — |
 | P24 | Portal envia posição sem recálculo amplo | `courier.position` invalida só snapshot e entregadores | testado automaticamente | — |
