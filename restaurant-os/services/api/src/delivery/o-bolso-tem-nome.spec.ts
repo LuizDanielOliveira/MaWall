@@ -90,13 +90,27 @@ function cenarioToque(options: {
       count: jest.fn().mockResolvedValue(0),
     },
     courierRunToken: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    // V3: o toque trava a entrega (`FOR UPDATE`) numa transacao e so entao
+    // escreve; o duble roda o callback sobre o proprio Prisma dublado.
+    $queryRaw: jest.fn().mockResolvedValue([{ id: DELIVERY_ID }]),
+    $transaction: jest.fn((run: (tx: AnyRecord) => Promise<unknown>) =>
+      run(prisma),
+    ),
   };
   const service = new CourierLinkService(
     prisma as never,
     { get: jest.fn() } as never,
     { create: jest.fn().mockResolvedValue(undefined) } as never,
     { emitToBranch: jest.fn() } as never,
-    { announceCourierReport: jest.fn() } as never,
+    {
+      announceCourierReport: jest.fn(),
+      // O nucleo da conclusao fisica tem prova propria; aqui so a escrita.
+      physical: {
+        applyEffectsWithin: jest.fn().mockResolvedValue(null),
+        recordStockAudit: jest.fn().mockResolvedValue(undefined),
+        announce: jest.fn(),
+      },
+    } as never,
   );
   // `readRun` remonta a vista inteira do portal com cinco consultas; o que
   // este arquivo trava e a ESCRITA.
@@ -457,6 +471,15 @@ function cenarioTirarEntregador(delivery: {
   const tx: AnyRecord = {
     $queryRaw: jest.fn().mockResolvedValue([{ id: DELIVERY_ID }]),
     deliveryOrder: {
+      // V3 (R1): a retirada de uma entrega relatada sem acerto trava a linha
+      // e a rele antes de reverter o que o fato concluiu. Sem pedido aqui, o
+      // nucleo nao tem o que reverter.
+      findFirst: jest.fn().mockResolvedValue({
+        status: delivery.status,
+        settledAt: delivery.settledAt,
+        deliveredAt: PORTA,
+        orderId: null,
+      }),
       updateMany: jest.fn((args: EscritaPrisma) => {
         escritas.push(args);
         return Promise.resolve({ count: 1 });

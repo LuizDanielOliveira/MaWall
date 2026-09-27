@@ -17,6 +17,7 @@ import { InventoryModule } from '../inventory/inventory.module';
 import { RealtimeModule } from '../realtime/realtime.module';
 import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 import { PaymentsModule } from '../payments/payments.module';
+import { OperationalAlertsModule } from '../operational-alerts/operational-alerts.module';
 
 /**
  * Rotas & Entregas (delivery): módulo da nova Central de entregas com mapa real.
@@ -63,6 +64,16 @@ import { PaymentsModule } from '../payments/payments.module';
      * Mail, e nenhum deles conhece delivery.
      */
     CommercialModule,
+    /*
+     * `OperationalAlertsModule` entra pela conclusao fisica (V3): a recusa da
+     * regra de estoque depois do fato aceito vira o alerta
+     * `DELIVERY_PHYSICAL_EFFECT_PENDING` na MESMA transacao. O servico e
+     * `@Optional()` no `DeliveryService` (specs por posicao) e a presenca em
+     * producao e travada por `grafo-de-injecao.spec.ts`. Nao fecha ciclo: o
+     * modulo de alertas importa Auth, Settings, DomainEvents, as metricas do
+     * iFood e a impressao, e nenhum deles conhece delivery.
+     */
+    OperationalAlertsModule,
   ],
   /*
    * O PORTAL DO ENTREGADOR mora aqui, e nao em `PublicStoreModule`, porque a

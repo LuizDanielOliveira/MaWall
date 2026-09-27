@@ -73,6 +73,23 @@ function cenario(codigo: EstadoDoCodigo) {
         ...codigo,
         order: { bill: { id: 'bill-1' } },
       }),
+      // V3: a leitura do nucleo da conclusao fisica, sob a trava, DEPOIS do
+      // claim. Pedido INTERNAL: o nucleo so registra o fato (quem conclui e o
+      // passe), entao este spec continua medindo so a guarda do codigo.
+      findFirst: jest.fn().mockResolvedValue({
+        id: DELIVERY_ID,
+        code: 'ENT-1',
+        status: 'DELIVERED',
+        deliveredAt: new Date('2026-09-19T20:00:00.000Z'),
+        runId: null,
+        orderId: 'order-1',
+        order: {
+          id: 'order-1',
+          origin: 'INTERNAL',
+          channel: 'DELIVERY',
+          status: 'READY',
+        },
+      }),
       updateMany: jest.fn(
         (args: {
           where: Record<string, unknown>;

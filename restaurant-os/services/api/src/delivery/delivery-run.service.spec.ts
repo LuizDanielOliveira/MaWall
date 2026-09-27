@@ -72,6 +72,17 @@ type DeliveryFake = {
     Promise<string[]>,
     [unknown, unknown, readonly string[]]
   >;
+  /** V3: as paradas que ja aconteceram e nao concluiram (o seletor unico). */
+  pendingPhysicalEffectsWithin: jest.Mock<
+    Promise<Array<{ deliveryId: string; orderId: string; evidence: string }>>,
+    [unknown, string, string, readonly string[]]
+  >;
+  /** V3: o nucleo da conclusao fisica, para a recuperacao do legado. */
+  physical: {
+    applyEffectsWithin: jest.Mock;
+    recordStockAudit: jest.Mock;
+    announce: jest.Mock;
+  };
 };
 
 type AuditFake = {
@@ -242,6 +253,8 @@ function cenario(
     caixaAberto?: boolean;
     legacy?: boolean;
     metrics?: { observeDeliveryRunCollectLegacyNullExpected: jest.Mock };
+    /** V3: ids das paradas que o seletor diz ja entregues e nao concluidas. */
+    pendentesFisicos?: string[];
   } = {},
 ) {
   const run = runHead(options.run ?? {});
@@ -395,6 +408,41 @@ function cenario(
     lockSettlementStockWithin: jest
       .fn<Promise<string[]>, [unknown, unknown, readonly string[]]>()
       .mockResolvedValue([]),
+    // Sem pendencia fisica por padrao: os casos daqui sao de dinheiro. A
+    // recuperacao do legado tem casos proprios no fim do arquivo.
+    pendingPhysicalEffectsWithin: jest.fn(
+      (
+        _tx: unknown,
+        _tenant: string,
+        _branch: string,
+        ids: readonly string[],
+      ) =>
+        Promise.resolve(
+          (options.pendentesFisicos ?? [])
+            .filter((id) => ids.includes(id))
+            .map((id) => ({
+              deliveryId: id,
+              orderId: `order-${id}`,
+              evidence: 'COURIER_REPORT',
+            })),
+        ),
+    ),
+    physical: {
+      applyEffectsWithin: jest.fn(
+        (_tx: unknown, params: { deliveryId: string }) =>
+          Promise.resolve({
+            deliveryId: params.deliveryId,
+            concludedTickets: [{ id: `ticket-${params.deliveryId}` }],
+            concludedItemIds: [`item-${params.deliveryId}`],
+            orderStatusChange: null,
+            consumedItemIds: [`item-${params.deliveryId}`],
+            stockChanges: [],
+            pending: null,
+          }),
+      ),
+      recordStockAudit: jest.fn().mockResolvedValue(undefined),
+      announce: jest.fn(),
+    },
   };
   const audit: AuditFake = {
     createWithin: jest
@@ -1771,5 +1819,87 @@ describe('o grupo legado', () => {
     const ordemTravas = h.queryRaw.mock.invocationCallOrder;
     const ordemCriacao = h.tx.deliveryRun.create.mock.invocationCallOrder[0];
     expect(ordemCriacao).toBeGreaterThan(ordemTravas[3]);
+  });
+});
+
+describe('a recuperacao do legado no recolhimento (V3)', () => {
+  it('caixa fechado: a parada entregue e nao concluida e recuperada pelo nucleo, com os insumos pre-travados', async () => {
+    const h = cenario({ caixaAberto: false, pendentesFisicos: ['d-a'] });
+
+    await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto),
+      ATOR,
+      CHAVE,
+      3,
+    );
+
+    // O dinheiro fica pendente (caixa fechado), mas a comida ja chegou: o
+    // pedido conclui e o estoque sai AGORA, nesta transacao.
+    expect(h.delivery.settleDeliveryWithin).not.toHaveBeenCalled();
+    expect(h.delivery.pendingPhysicalEffectsWithin).toHaveBeenCalledWith(
+      h.tx,
+      TENANT,
+      BRANCH,
+      expect.arrayContaining(['d-a', 'd-b']),
+    );
+    expect(h.delivery.lockSettlementStockWithin).toHaveBeenCalledTimes(1);
+    expect(h.delivery.lockSettlementStockWithin.mock.calls[0][2]).toEqual([
+      'order-d-a',
+    ]);
+    expect(h.delivery.physical.applyEffectsWithin).toHaveBeenCalledTimes(1);
+    expect(h.delivery.physical.applyEffectsWithin).toHaveBeenCalledWith(h.tx, {
+      tenantId: TENANT,
+      branchId: BRANCH,
+      deliveryId: 'd-a',
+      actor: {
+        kind: 'USER',
+        sub: ATOR.sub,
+        tenantId: TENANT,
+        branchId: BRANCH,
+      },
+      source: 'RUN_COLLECT',
+      ingredientsPreLocked: true,
+    });
+    // A pre-trava vem ANTES do nucleo.
+    expect(
+      h.delivery.lockSettlementStockWithin.mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      h.delivery.physical.applyEffectsWithin.mock.invocationCallOrder[0],
+    );
+    // Trilha de estoque e avisos, DEPOIS do commit, uma vez.
+    expect(h.delivery.physical.recordStockAudit).toHaveBeenCalledTimes(1);
+    expect(h.delivery.physical.announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('parada pendente que baixa AGORA passa so pela baixa (que chama o nucleo): nada de segunda aplicacao', async () => {
+    const h = cenario({ pendentesFisicos: ['d-a'] });
+
+    await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto),
+      ATOR,
+      CHAVE,
+      3,
+    );
+
+    expect(h.delivery.settleDeliveryWithin).toHaveBeenCalledWith(
+      h.tx,
+      expect.objectContaining({
+        deliveryId: 'd-a',
+        source: 'RUN_COLLECT',
+        ingredientsPreLocked: true,
+      }),
+    );
+    expect(h.delivery.physical.applyEffectsWithin).not.toHaveBeenCalled();
+    // A pre-trava e UMA, e o pedido pendente nao entra duas vezes.
+    expect(h.delivery.lockSettlementStockWithin).toHaveBeenCalledTimes(1);
+    expect(
+      [...h.delivery.lockSettlementStockWithin.mock.calls[0][2]].sort(),
+    ).toEqual(['order-d-a', 'order-d-b']);
   });
 });

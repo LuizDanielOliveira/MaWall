@@ -10,6 +10,7 @@ import {
   Query,
   HttpException,
   HttpStatus,
+  Optional,
   ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
@@ -21,6 +22,9 @@ import {
 } from '../config/release-capability.guard';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { normalizeIdempotencyKey } from '../domain-events/idempotency-key';
+import { runCriticalBranchCommand } from '../domain-events/critical-command';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -105,6 +109,12 @@ export class DeliveryController {
      * este controller a mao.
      */
     private readonly runs?: DeliveryRunService,
+    /*
+     * O KERNEL DE COMANDOS CRITICOS, para a recuperacao dos efeitos fisicos
+     * (V3). Mesmo contrato dos vizinhos: o Nest injeta o real; construido a
+     * mao sem ele, a rota responde 503 `IDEMPOTENCY_KERNEL_UNAVAILABLE`.
+     */
+    @Optional() private readonly idempotency?: IdempotencyService,
   ) {}
 
   @RequirePermissions('delivery.view')
@@ -583,6 +593,43 @@ export class DeliveryController {
       user,
       idempotencyKey,
     );
+  }
+
+  /**
+   * REAPLICAR OS EFEITOS DE UMA ENTREGA JA ENTREGUE (V3, incremento 2).
+   *
+   * A saida da pendencia `DELIVERY_PHYSICAL_EFFECT_PENDING`: a regra de
+   * estoque recusou a baixa depois do fato (piso sem saldo, insumo ausente),
+   * alguem registrou a entrada, e agora o mesmo nucleo do "Entreguei" roda de
+   * novo — ou a entrega e legada, de antes da V3. `delivery.deliver` porque e
+   * a mesma autoridade de quem baixa a entrega; nada de dinheiro passa por
+   * aqui.
+   *
+   * Comando CRITICO de dominio (`runCriticalBranchCommand`, execucao
+   * `domain`): o kernel abre a transacao ambiente, o nucleo trava conta ->
+   * entrega e aplica, o recibo guarda so contagens e ids, e os avisos saem
+   * depois do commit. A mesma chave repete o recibo; outra chave e um no-op
+   * quando nao ha mais nada pendente.
+   */
+  @RequirePermissions('delivery.deliver')
+  @RequireIdempotency({
+    scope: 'delivery.physical-effects.apply',
+    execution: 'domain',
+  })
+  @Post(':id/physical-effects/apply')
+  applyPhysicalEffects(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    return runCriticalBranchCommand(this.idempotency, user, {
+      scope: 'delivery.physical-effects.apply',
+      key,
+      request: { deliveryId: id },
+      resourceType: 'DeliveryOrder',
+      resourceId: id,
+      handler: () => this.delivery.applyPhysicalEffects(user, id),
+    });
   }
 
   @RequirePermissions('delivery.return')

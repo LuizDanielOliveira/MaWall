@@ -352,11 +352,22 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // NAO e skip: o inventario pede que toda mutacao declare sua politica, e o
   // recibo e o que impede um duplo clique de gravar duas trilhas da mesma
   // decisao. Nao despacha, nao atribui e nao toca a entrega.
-  total: 296,
-  required: 246,
+  //
+  // +1 em `total` e `required` (27/09/2026, Entregas V3):
+  // `POST /delivery/:id/physical-effects/apply`, a RECUPERACAO dos efeitos de
+  // uma entrega que ja aconteceu (conclusao do pedido e baixa
+  // `ON_ITEM_DELIVERED` que a regra de estoque recusou, ou linha legada).
+  // REQUIRED com `execution: 'domain'` (`delivery.physical-effects.apply`),
+  // como os comandos criticos do portal: o controller abre o kernel
+  // (`runCriticalBranchCommand`), o servico trava conta -> entrega DENTRO da
+  // transacao ambiente e os avisos saem depois do commit. O recibo guarda so
+  // contagens e ids. Nao e skip: e escrita de estoque, e um duplo clique nao
+  // pode baixar duas vezes (o nucleo e idempotente, e o recibo e a prova).
+  total: 297,
+  required: 247,
   explicitSkip: 50,
   legacy: 0,
-  sha256: 'b4fe453fde994e5b45add48a4b7d302962fdd5af9dc1f1a14c586cc631bb16f2',
+  sha256: '14037613b5866a62eb984e71483069211dd6df50f52575e10a410446ea8f1b60',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -495,6 +506,11 @@ const CRITICAL_COMMAND_ROUTES = {
   // `unique(provider, eventId)`, e um replay com corpo diferente e recusado.
   'POST /commercial/subscription/plan-change':
     'commercial-subscription.change-plan',
+  // Entregas V3 (27/09/2026): reaplicar os efeitos fisicos de uma entrega ja
+  // entregue. O kernel e aberto pelo controller para o servico travar conta ->
+  // entrega dentro da transacao ambiente, como a baixa canonica.
+  'POST /delivery/:id/physical-effects/apply':
+    'delivery.physical-effects.apply',
   'POST /orders': 'order.create',
   'POST /orders/:id/items': 'order.item.add',
   'POST /orders/direct': 'order.direct.create',

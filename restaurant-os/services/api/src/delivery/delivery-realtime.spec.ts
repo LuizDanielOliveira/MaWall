@@ -291,6 +291,22 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
           courierId: COURIER_ID,
           order: { bill: { id: 'bill-1' } },
         }),
+        // V3: a leitura do nucleo da conclusao fisica, sob a trava. Pedido
+        // INTERNAL (o passe conclui): so o fato, e o spec mede a ORDEM do aviso.
+        findFirst: jest.fn().mockResolvedValue({
+          id: DELIVERY_ID,
+          code: 'ENT-1',
+          status: 'DELIVERED',
+          deliveredAt: new Date('2026-09-19T20:00:00.000Z'),
+          runId: null,
+          orderId: 'order-1',
+          order: {
+            id: 'order-1',
+            origin: 'INTERNAL',
+            channel: 'DELIVERY',
+            status: 'READY',
+          },
+        }),
         update: jest.fn().mockResolvedValue(settled),
       },
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'bill-1' }]),

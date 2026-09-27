@@ -30,6 +30,7 @@ import { SettingsService } from '../settings/settings.service';
 import {
   ALERT_MODULE_PERMISSIONS,
   CHANNEL_ORDER_HELD,
+  DELIVERY_PHYSICAL_EFFECT_PENDING,
   MODULES,
   PAYMENT_CHARGE_DISPUTED,
   PAYMENT_REFUND_DEAD_LETTER,
@@ -39,6 +40,7 @@ import {
   type AlertModule,
 } from './alert.constants';
 import { PrintFeedWatchService } from '../edge-print/print-feed-watch.service';
+import { findPendingPhysicalEffects } from '../delivery/physical-completion-selector';
 
 export type AlertInput = {
   tenantId: string;
@@ -1039,6 +1041,33 @@ export class OperationalAlertsService {
         : emDisputa
           ? 'A contestação continua aberta no Mercado Pago. Responda lá, dentro do prazo, com os comprovantes do pedido; a cobrança volta ao normal sozinha se a disputa for ganha.'
           : 'A cobrança não está mais em disputa: ou a contestação foi ganha, ou já foi encerrada.';
+    } else if (alert.type === DELIVERY_PHYSICAL_EFFECT_PENDING) {
+      /*
+       * A PENDENCIA E RELIDA AGORA, pelo MESMO predicado do nucleo, do
+       * recolhimento, do reparo e do detector — nunca presumida do metadata
+       * gravado quando o alerta nasceu. Entre um e outro a entrada do insumo
+       * pode ter acontecido e os efeitos, reaplicados.
+       */
+      const pending = alert.entityId
+        ? await findPendingPhysicalEffects(
+            this.prisma,
+            { tenantId: user.tenantId, branchId },
+            { deliveryIds: [alert.entityId], limit: 1 },
+          )
+        : [];
+      const row = pending[0];
+      conditionActive = Boolean(row);
+      details = {
+        deliveryId: alert.entityId,
+        orderStatus: row?.orderStatus ?? null,
+        evidence: row?.evidence ?? null,
+        readyTickets: row?.readyTickets ?? 0,
+        readyItems: row?.readyItems ?? 0,
+        dueUnconsumedItems: row?.dueUnconsumedItems ?? 0,
+      };
+      message = conditionActive
+        ? 'A entrega aconteceu e a conclusao do pedido ou a baixa de estoque continua pendente. Registre a entrada do insumo que faltou e reaplique os efeitos da entrega em Rotas & Entregas.'
+        : 'Os efeitos desta entrega ja foram aplicados.';
     } else if (alert.type === PRINT_FEED_UNATTENDED) {
       // A condicao e VERIFICADA AGORA, e nao lida do alerta: entre a varredura
       // e o clique do operador o aparelho pode ter voltado, e o padrao do
@@ -1084,6 +1113,15 @@ export class OperationalAlertsService {
         ...base,
         section: 'integrations',
         label: 'Vincular o item em Integrações',
+      };
+    }
+    // A entrega que nao concluiu: o modulo e INVENTORY (quem age e o estoque),
+    // mas o alvo e a ENTREGA, e nao um ingrediente.
+    if (alert.type === DELIVERY_PHYSICAL_EFFECT_PENDING) {
+      return {
+        ...base,
+        section: 'inventory',
+        label: 'Registrar a entrada do insumo e reaplicar a entrega',
       };
     }
     switch (moduleOfType(alert.type)) {

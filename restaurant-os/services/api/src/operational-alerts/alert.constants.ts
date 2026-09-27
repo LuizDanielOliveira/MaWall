@@ -157,6 +157,28 @@ export const PAYMENT_REFUND_DEAD_LETTER = 'PAYMENT_REFUND_DEAD_LETTER';
  */
 export const PAYMENT_CHARGE_DISPUTED = 'PAYMENT_CHARGE_DISPUTED';
 
+/**
+ * ENTREGA QUE ACONTECEU E NAO CONCLUIU POR DENTRO (V3, 27/09/2026).
+ *
+ * Desde a V3 o "Entreguei" do motoboy conclui pedido, itens e comanda e baixa o
+ * estoque `ON_ITEM_DELIVERED` no MESMO commit do fato. Duas coisas ainda deixam
+ * a entrega sem esse efeito, e as duas acendem este alerta por entrega:
+ *
+ *   - a regra de estoque RECUSOU a baixa depois de o fato ser aceito (piso da
+ *     filial ligado sem saldo, insumo inexistente). O fato fica — nao se
+ *     inventa que o cliente nao recebeu — e a pendencia e gravada no mesmo
+ *     commit, com evento e este alerta;
+ *   - linha LEGADA, de antes da V3, que o detector do motor encontra e o
+ *     reparo (`delivery:physical-repair`) resolve.
+ *
+ * Modulo INVENTORY: quem resolve e quem registra a entrada do insumo e
+ * reaplica. CRITICAL porque o estoque do sistema esta mentindo sobre o que ja
+ * saiu da cozinha. Sem dado pessoal: codigo da entrega e ids, nunca nome,
+ * telefone ou endereco do cliente. Resolve sozinho quando a pendencia some.
+ */
+export const DELIVERY_PHYSICAL_EFFECT_PENDING =
+  'DELIVERY_PHYSICAL_EFFECT_PENDING';
+
 export type AlertModule =
   | 'KITCHEN'
   | 'BAR'
@@ -179,6 +201,9 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   TABLE_WAITING_PAYMENT_TOO_LONG: 'BILLS',
   LOW_STOCK: 'INVENTORY',
   OUT_OF_STOCK: 'INVENTORY',
+  // A baixa que a entrega deveria ter feito e nao fez: quem age e quem cuida
+  // do estoque (entrada do insumo e reaplicacao), nao a Central.
+  [DELIVERY_PHYSICAL_EFFECT_PENDING]: 'INVENTORY',
   RESERVATION_UPCOMING: 'RESERVATIONS',
   RESERVATION_ARRIVAL_DELAYED: 'RESERVATIONS',
   RESERVATION_NO_SHOW_SUGGESTED: 'RESERVATIONS',
