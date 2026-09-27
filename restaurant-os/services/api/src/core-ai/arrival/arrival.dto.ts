@@ -39,14 +39,21 @@ export interface SinapseReasonCodeDto {
   params: Record<string, string | number>;
 }
 
+/**
+ * `arriveAt`, `departAt` e `lateSec` sao `null` a partir do primeiro
+ * ARC_MISSING da corrida, e `travelSecFromPrev` e `null` no trecho ausente
+ * (8.1): sem o trecho nao ha hora que seja estimativa. `planRuns` nunca
+ * entrega corrida assim — so o replan de quem ja saiu —, mas o contrato diz
+ * a verdade para quando entregar. A doca ja le `null` como "sem previsao".
+ */
 export interface SinapsePlannedStopDto {
   id: string;
   sequence: number;
-  arriveAt: string;
-  departAt: string;
+  arriveAt: string | null;
+  departAt: string | null;
   waitSec: number;
-  lateSec: number;
-  travelSecFromPrev: number;
+  lateSec: number | null;
+  travelSecFromPrev: number | null;
   metersFromPrev: number | null;
 }
 
@@ -82,6 +89,34 @@ export interface SinapsePlanDto {
   };
 }
 
+/**
+ * O QUE SEGURA A SAIDA, por fonte (V3-AI04, 8.1). Nao e motivo para o painel
+ * traduzir (isso e `reasonCodes`); e o fato estruturado que o botao de
+ * despachar (8.7), a dica da cozinha e o resultado (8.8) vao ler:
+ *  - KITCHEN_FORECAST: prontidao PREVISTA para depois de agora (`at`);
+ *  - KITCHEN_FORECAST_EXPIRED: a previsao ja passou (`at` <= agora) e a
+ *    comanda nao foi vista pronta — previsao vencida nao e prontidao;
+ *  - KITCHEN_UNKNOWN: sem hora de prontidao;
+ *  - COURIER_RETURN_FORECAST: entregador na rua, retorno previsto (`at`);
+ *  - COURIER_RETURN_OVERDUE: retorno previsto ja passou e ele nao voltou;
+ *  - COURIER_UNKNOWN: entregador sem hora de disponibilidade.
+ */
+export type SinapseBlockerKind =
+  | 'KITCHEN_FORECAST'
+  | 'KITCHEN_FORECAST_EXPIRED'
+  | 'KITCHEN_UNKNOWN'
+  | 'COURIER_RETURN_FORECAST'
+  | 'COURIER_RETURN_OVERDUE'
+  | 'COURIER_UNKNOWN';
+
+export interface SinapseSuggestionBlockerDto {
+  kind: SinapseBlockerKind;
+  stopId?: string;
+  courierId?: string;
+  /** ISO da previsao a que o bloqueio se refere, quando ha uma. */
+  at?: string;
+}
+
 export interface SinapseSuggestionDto {
   kind: SinapseSuggestionKind;
   courierId: string | null;
@@ -96,6 +131,21 @@ export interface SinapseSuggestionDto {
    * mesma parada), e o codigo aparece uma vez.
    */
   reasonCodes: SinapseReasonCodeDto[];
+  /**
+   * A sugestao PODE ser aplicada como esta (8.1; desenho §3.6): modo ASSIST,
+   * DEPART_NOW (toda parada com prontidao OBSERVADA e entregador presente
+   * por fato) e plano dentro da validade. Registro gravado antes deste campo
+   * volta `false`: a regra antiga aceitava previsao, e nao se prova o
+   * contrario depois.
+   */
+  applicable: boolean;
+  /**
+   * O que segura a corrida sugerida, na ordem das paradas e depois o
+   * entregador; vazio em DEPART_NOW. Sugestao sem corrida (NO_COURIER,
+   * espera sem corrida) tem lista vazia: o que falta ali e restricao do
+   * plano, dita em `reasonCodes` (STOP_UNPLACED, NO_COURIER).
+   */
+  blockers: SinapseSuggestionBlockerDto[];
 }
 
 export interface SinapseStopDto {

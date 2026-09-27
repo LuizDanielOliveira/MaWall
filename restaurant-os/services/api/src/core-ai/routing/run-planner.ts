@@ -63,6 +63,33 @@ export interface PlanStopInput {
   units: number;
   /** Ids que precisam sair na MESMA corrida desta parada. */
   mustGoWith?: string[];
+  /**
+   * PARADA FIXADA (V3, 8.1 — desenho §3.4/PD5): ja esta atribuida a este
+   * entregador (atribuicao manual), e so ele a leva. Nenhuma construcao ou
+   * busca a poe em outra corrida, e a funcao de custo unica (`evaluateRun`)
+   * acusa violacao dura se ela aparecer sob outro entregador — assim o
+   * oraculo honra o pino pela mesma conta. Entregador fora da entrada: a
+   * parada fica de fora como NO_COURIER, dito. Se o entregador fixado nao
+   * consegue leva-la (capacidade, paradas, prontidao...), ela fica de fora
+   * com o codigo dessa restricao — nunca numa corrida que a viola. Opcional:
+   * ausente, nada muda. Replan: a parada A BORDO fica com quem a leva (o
+   * fato fisico vence o pino).
+   */
+  pinnedCourierId?: string;
+  /**
+   * Limite (segundos) entre a prontidao e a chegada ao cliente. So vira
+   * restricao dura (QUALITY_LIMIT) com `PlanConfig.enforceQualityLimit`;
+   * sem `readyAt` ou sem chegada (arco ausente), nao ha como medir, e nao se
+   * acusa nada. Ausente ou `null` = sem limite.
+   */
+  qualityLimitSec?: number | null;
+  /** Marcas da carga desta parada (ex.: perfis de embalagem). */
+  loadTags?: string[];
+  /**
+   * Marcas com que esta parada NAO pode dividir a corrida. So vira restricao
+   * dura (LOAD_INCOMPATIBLE) com `PlanConfig.separateIncompatibleLoads`.
+   */
+  incompatibleLoadTags?: string[];
 }
 
 export interface PlanCourierInput {
@@ -95,6 +122,19 @@ export interface PlanConfig {
    * `inputsVersion`, e nenhum calculo passa por ele.
    */
   timeZone?: string;
+  /**
+   * TRAVAS OPCIONAIS (V3, 8.1; desenho §2.1 ENFORCE/SEPARATE). Desligadas
+   * por padrao — o comportamento e o de sempre. Ligadas, viram restricoes
+   * duras da funcao de custo unica, entao construcao, busca local, replan e
+   * oraculo as respeitam juntos:
+   *  - `enforceQualityLimit`: chegada alem de `readyAt + qualityLimitSec` e
+   *    QUALITY_LIMIT;
+   *  - `separateIncompatibleLoads`: duas paradas na mesma corrida em que as
+   *    `incompatibleLoadTags` de uma cruzam as `loadTags` da outra e
+   *    LOAD_INCOMPATIBLE.
+   */
+  enforceQualityLimit?: boolean;
+  separateIncompatibleLoads?: boolean;
 }
 
 export interface PlanInput {
@@ -138,6 +178,20 @@ interface Stop {
   group: number;
   /** Replan: parada a bordo de um entregador; nao sai dessa corrida. */
   lockedToCourier: number | null;
+  /** Entregador (indice) a que a parada esta fixada; `null` = livre. */
+  pinnedTo: number | null;
+  /** Pino que nao se resolve (entregador fora da entrada): o motivo. */
+  pinProblem: string | null;
+  qualityLimitSec: number | null;
+  loadTags: string[];
+  incompatibleLoadTags: string[];
+}
+
+/** O pino de um grupo `mustGoWith`: o grupo inteiro vai com o entregador fixado. */
+interface GroupPin {
+  courierIdx: number | null;
+  /** Grupo impossivel de fixar (entregador ausente, membros em entregadores diferentes). */
+  problem: string | null;
 }
 
 interface Courier {
@@ -166,6 +220,23 @@ interface Ctx {
   stops: Stop[];
   couriers: Courier[];
   groups: number[][];
+  /** Paralelo a `groups`. */
+  groupPins: GroupPin[];
+  /**
+   * Id da parada por indice da matriz - 1, INCLUSIVE as executadas que o
+   * replan tira de `stops`: a posicao atual de quem esta na rua e uma delas.
+   */
+  pointIds: string[];
+  /**
+   * A instancia tem combinacao PROIBIDA alem de capacidade/paradas/prontidao:
+   * arco sem tempo na matriz, pino, ou trava opcional ligada. So entao a busca
+   * gasta o esforco extra de 8.1 (reparo e reordenacao exata): com matriz
+   * completa e sem pino nem trava — o caso de hoje em producao — ela e a de
+   * sempre, passo a passo.
+   */
+  constrainedSearch: boolean;
+  /** `entregador:sequencia` ja provadas otimas na ordem (`permuteMoves`). */
+  permutationOptimal: Set<string>;
   matrix: DirectionalMatrix;
   config: PlanConfig;
   nowMs: number;
@@ -399,6 +470,7 @@ function buildCtx(
     if (!courier) continue;
     for (const id of o.onBoardStopIds) lockedTo.set(id, courier.idx);
   }
+  const courierIdxById = new Map(couriers.map((c) => [c.id, c.idx] as const));
   const stops: Stop[] = [];
   const rootToGroup = new Map<number, number>();
   const groups: number[][] = [];
@@ -412,6 +484,22 @@ function buildCtx(
     }
     const idx = stops.length;
     groups[group].push(idx);
+    const lockedToCourier = lockedTo.get(s.id) ?? null;
+    // A bordo (replan) vence o pino: o fato fisico nao se desfaz no papel.
+    const pinned =
+      lockedToCourier === null && typeof s.pinnedCourierId === 'string'
+        ? s.pinnedCourierId
+        : null;
+    const pinnedTo = pinned === null ? null : courierIdxById.get(pinned);
+    const qualityLimitSec = s.qualityLimitSec ?? null;
+    if (
+      qualityLimitSec !== null &&
+      !(Number.isFinite(qualityLimitSec) && qualityLimitSec >= 0)
+    ) {
+      throw new Error(
+        `run-planner: stops[${s.id}].qualityLimitSec precisa ser >= 0 (recebeu ${String(qualityLimitSec)})`,
+      );
+    }
     stops.push({
       idx,
       matrixIndex: i + 1,
@@ -427,14 +515,59 @@ function buildCtx(
       serviceSec: s.serviceSec,
       units: s.units,
       group,
-      lockedToCourier: lockedTo.get(s.id) ?? null,
+      lockedToCourier,
+      pinnedTo: pinnedTo ?? null,
+      pinProblem:
+        pinned !== null && pinnedTo === undefined
+          ? `${s.id} fixada em ${pinned}, que nao esta na entrada`
+          : null,
+      qualityLimitSec,
+      loadTags: [...(s.loadTags ?? [])],
+      incompatibleLoadTags: [...(s.incompatibleLoadTags ?? [])],
     });
   });
+  const groupPins: GroupPin[] = groups.map((members) => {
+    let courierIdx: number | null = null;
+    for (const m of members) {
+      const stop = stops[m];
+      if (stop.pinProblem !== null) {
+        return { courierIdx: null, problem: stop.pinProblem };
+      }
+      if (stop.pinnedTo === null) continue;
+      if (courierIdx === null) {
+        courierIdx = stop.pinnedTo;
+      } else if (courierIdx !== stop.pinnedTo) {
+        return {
+          courierIdx: null,
+          problem: `paradas que saem juntas fixadas em entregadores diferentes (${couriers[courierIdx].id} e ${couriers[stop.pinnedTo].id})`,
+        };
+      }
+    }
+    return { courierIdx, problem: null };
+  });
+  let missingArc = false;
+  for (let i = 0; i < matrix.size && !missingArc; i++) {
+    for (let j = 0; j < matrix.size; j++) {
+      if (i !== j && arcDurationSec(matrix, i, j) === null) {
+        missingArc = true;
+        break;
+      }
+    }
+  }
+  const constrainedSearch =
+    missingArc ||
+    config.enforceQualityLimit === true ||
+    config.separateIncompatibleLoads === true ||
+    stops.some((s) => s.pinnedTo !== null || s.pinProblem !== null);
   const clock = input.clock ?? (() => Date.now());
   return {
     stops,
     couriers,
     groups,
+    groupPins,
+    pointIds: input.stops.map((s) => s.id),
+    constrainedSearch,
+    permutationOptimal: new Set<string>(),
     matrix,
     config,
     nowMs,
@@ -463,10 +596,16 @@ function over(ctx: Ctx, phase: string): boolean {
 
 // ----------------------------------------------------------------- avaliacao
 
+/*
+ * Nome de um ponto da matriz. Ate 8.1 procurava em `ctx.stops`, de onde o
+ * replan TIRA as executadas — e a posicao atual de quem esta na rua e
+ * justamente a ultima executada: o ARC_MISSING saia com `fromStopId:
+ * 'ponto#1'` (a doca nao acha esse pedido) e o motivo do prefixo dizia
+ * "recalculado a partir de ponto#1". O nome vem da ordem da entrada.
+ */
 function pointLabel(ctx: Ctx, matrixIndex: number): string {
   if (matrixIndex === 0) return 'loja';
-  const stop = ctx.stops.find((s) => s.matrixIndex === matrixIndex);
-  return stop ? stop.id : `ponto#${matrixIndex}`;
+  return ctx.pointIds[matrixIndex - 1] ?? `ponto#${matrixIndex}`;
 }
 
 /**
@@ -533,6 +672,52 @@ function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
       detail: `${courier.id}: maximo ${courier.maxStops} paradas por corrida, corrida ficaria com ${totalStops}`,
     });
   }
+  // Pino (8.1): parada fixada so viaja com o seu entregador. Sem pino, nada.
+  for (const s of seq) {
+    const stop = ctx.stops[s];
+    if (stop.pinProblem !== null) {
+      violations.push({
+        code: 'NO_COURIER',
+        courierId: courier.id,
+        stopId: stop.id,
+        detail: stop.pinProblem,
+      });
+    } else if (stop.pinnedTo !== null && stop.pinnedTo !== courier.idx) {
+      violations.push({
+        code: 'NO_COURIER',
+        courierId: courier.id,
+        stopId: stop.id,
+        detail: `${stop.id} fixada em ${ctx.couriers[stop.pinnedTo].id}; ${courier.id} nao pode leva-la`,
+      });
+    }
+  }
+  if (ctx.config.separateIncompatibleLoads) {
+    for (let a = 0; a < seq.length; a++) {
+      for (let b = a + 1; b < seq.length; b++) {
+        const first = ctx.stops[seq[a]];
+        const second = ctx.stops[seq[b]];
+        const clash = new Set([
+          ...first.incompatibleLoadTags.filter((t) =>
+            second.loadTags.includes(t),
+          ),
+          ...second.incompatibleLoadTags.filter((t) =>
+            first.loadTags.includes(t),
+          ),
+        ]);
+        if (clash.size === 0) continue;
+        violations.push({
+          code: 'LOAD_INCOMPATIBLE',
+          courierId: courier.id,
+          stopId: second.id,
+          detail: `${first.id} e ${second.id} nao podem sair na mesma corrida (carga incompativel: ${[
+            ...clash,
+          ]
+            .sort()
+            .join(', ')})`,
+        });
+      }
+    }
+  }
   const departMs = maxReadyMs;
   const idleSec = (departMs - baseMs) / 1000;
   const waitMax = ctx.config.waitAtStoreForReadyMaxSec;
@@ -574,11 +759,19 @@ function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
   let prev = courier.startIndex;
   let travelSec = 0;
   let lateSec = 0;
+  /*
+   * O RELOGIO PARA NO PRIMEIRO ARCO AUSENTE (8.1). Ate aqui o arco ausente
+   * somava zero segundo e as horas seguiam — "chegada ~HH:MM" sem o trecho.
+   * Agora, da parada do primeiro ARC_MISSING em diante, chegada, saida e
+   * atraso sao `null`; o trecho ausente nao tem duracao (nem metros); os
+   * trechos medidos depois dele continuam com a sua. So o replan mantem uma
+   * corrida assim (a de quem ja saiu): a construcao recusa toda insercao com
+   * violacao dura, entao `planRuns` nunca entrega uma.
+   */
   let scheduleBroken = false;
   seq.forEach((s, position) => {
     const stop = ctx.stops[s];
     const arc = arcDurationSec(ctx.matrix, prev, stop.matrixIndex);
-    let legSec = 0;
     if (arc === null) {
       violations.push({
         code: 'MISSING_ARC',
@@ -587,7 +780,6 @@ function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
         detail: `sem tempo de viagem na matriz para ${pointLabel(ctx, prev)} -> ${stop.id}`,
       });
       if (!scheduleBroken) {
-        scheduleBroken = true;
         explain(
           `arco ${pointLabel(ctx, prev)} -> ${stop.id} ausente: horarios desta parada em diante nao sao estimativa`,
           {
@@ -599,34 +791,66 @@ function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
           },
         );
       }
+      scheduleBroken = true;
     } else {
-      legSec = arc;
+      travelSec += arc;
     }
-    travelSec += legSec;
-    const arriveMs = t + legSec * 1000;
+    const wait =
+      courier.onBoard || stop.readyMs === null
+        ? 0
+        : Math.max(0, (stop.readyMs - baseMs) / 1000);
+    const sequence = courier.lockedPrefix.length + position + 1;
+    const metersFromPrev =
+      arc === null ? null : arcMeters(ctx.matrix, prev, stop.matrixIndex);
+    prev = stop.matrixIndex;
+    if (arc === null || scheduleBroken) {
+      stops.push({
+        id: stop.id,
+        sequence,
+        arriveAt: null,
+        departAt: null,
+        waitSec: Math.round(wait),
+        lateSec: null,
+        travelSecFromPrev: arc === null ? null : Math.round(arc),
+        metersFromPrev,
+      });
+      return;
+    }
+    const arriveMs = t + arc * 1000;
     const late =
       stop.promisedMs === null
         ? 0
         : Math.max(0, (arriveMs - stop.promisedMs) / 1000);
     lateSec += late;
-    const wait =
-      courier.onBoard || stop.readyMs === null
-        ? 0
-        : Math.max(0, (stop.readyMs - baseMs) / 1000);
+    if (
+      ctx.config.enforceQualityLimit &&
+      stop.qualityLimitSec !== null &&
+      stop.readyMs !== null
+    ) {
+      const sinceReadySec = (arriveMs - stop.readyMs) / 1000;
+      if (sinceReadySec > stop.qualityLimitSec + 1e-9) {
+        violations.push({
+          code: 'QUALITY_LIMIT',
+          courierId: courier.id,
+          stopId: stop.id,
+          detail: `${stop.id} chegaria ${minutes(sinceReadySec)} depois de pronta, acima do limite de ${minutes(
+            stop.qualityLimitSec,
+          )}`,
+        });
+      }
+    }
     const departStopMs = arriveMs + stop.serviceSec * 1000;
     stops.push({
       id: stop.id,
-      sequence: courier.lockedPrefix.length + position + 1,
+      sequence,
       arriveAt: iso(arriveMs),
       departAt: iso(departStopMs),
       waitSec: Math.round(wait),
       lateSec: Math.round(late),
-      travelSecFromPrev: Math.round(legSec),
-      metersFromPrev:
-        arc === null ? null : arcMeters(ctx.matrix, prev, stop.matrixIndex),
+      travelSecFromPrev: Math.round(arc),
+      metersFromPrev,
     });
     t = departStopMs;
-    prev = stop.matrixIndex;
   });
 
   let returnAt: string | null = null;
@@ -642,16 +866,19 @@ function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
     } else {
       travelSec += back;
       returnSec = Math.round(back);
-      returnAt = iso(t + back * 1000);
+      // A volta tem duracao medida, mas hora so se o relogio nao parou antes.
+      returnAt = scheduleBroken ? null : iso(t + back * 1000);
     }
   }
 
+  // Prefixo copiado de um plano anterior: trecho ou atraso desconhecido la
+  // continua desconhecido aqui — nao entra na soma como zero, nao entra.
   const prefixTravel = courier.lockedPrefix.reduce(
-    (acc, s) => acc + s.travelSecFromPrev,
+    (acc, s) => acc + (s.travelSecFromPrev ?? 0),
     0,
   );
   const prefixLate = courier.lockedPrefix.reduce(
-    (acc, s) => acc + s.lateSec,
+    (acc, s) => acc + (s.lateSec ?? 0),
     0,
   );
   const objective: PlanObjective = {
@@ -734,10 +961,14 @@ function bestInsertion(
   group: number,
 ): Insertion | null {
   const members = ctx.groups[group];
+  const pin = ctx.groupPins[group];
+  if (pin.problem !== null) return null;
   const open = openRuns(sol);
   let best: Insertion | null = null;
   for (const courier of ctx.couriers) {
     if (courier.onBoard) continue;
+    // Grupo fixado: so o entregador dele e candidato (8.1).
+    if (pin.courierIdx !== null && courier.idx !== pin.courierIdx) continue;
     const seq = sol.seqs[courier.idx];
     if (seq.length === 0 && open >= ctx.maxPlanRuns) continue;
     const trial = tryInsertGroup(ctx, courier, seq, members);
@@ -773,11 +1004,20 @@ function diagnose(
 ): { code: ViolationCode; detail: string } {
   const members = ctx.groups[group];
   const label = members.map((m) => ctx.stops[m].id).join('+');
-  const eligible = ctx.couriers.filter((c) => !c.onBoard);
+  const pin = ctx.groupPins[group];
+  if (pin.problem !== null) {
+    return { code: 'NO_COURIER', detail: `${label}: ${pin.problem}` };
+  }
+  const eligible = ctx.couriers.filter(
+    (c) => !c.onBoard && (pin.courierIdx === null || c.idx === pin.courierIdx),
+  );
   if (eligible.length === 0) {
     return {
       code: 'NO_COURIER',
-      detail: `${label}: nenhum entregador disponivel para receber paradas`,
+      detail:
+        pin.courierIdx === null
+          ? `${label}: nenhum entregador disponivel para receber paradas`
+          : `${label}: fixada em ${ctx.couriers[pin.courierIdx].id}, que ja esta em rota`,
     };
   }
   const open = openRuns(sol);
@@ -1018,6 +1258,8 @@ function relocateMoves(
           continue;
         }
         if (source.onBoard || stop.lockedToCourier !== null) continue;
+        // Grupo fixado nao muda de entregador (8.1).
+        if (ctx.groupPins[stop.group].courierIdx !== null) continue;
         // Entre corridas o grupo inteiro vai junto (mustGoWith).
         if (members.length > 1 && members[0] !== stop.idx) continue;
         const remaining = seq.filter((s) => !members.includes(s));
@@ -1079,6 +1321,11 @@ function swapMoves(
           )
             continue;
           if (sa.lockedToCourier !== null || sb.lockedToCourier !== null)
+            continue;
+          if (
+            ctx.groupPins[sa.group].courierIdx !== null ||
+            ctx.groupPins[sb.group].courierIdx !== null
+          )
             continue;
           const newA = [...seqA];
           newA[i] = seqB[j];
@@ -1168,8 +1415,203 @@ function twoOptMoves(
   return best;
 }
 
+/** Teto de paradas para a reordenacao exata de uma corrida (6! = 720 ordens). */
+const PERMUTE_MAX_STOPS = 6;
+
+/**
+ * Reordenacao EXATA de cada corrida pequena (<= PERMUTE_MAX_STOPS paradas):
+ * toda permutacao da sequencia, avaliada pela funcao de custo unica.
+ *
+ * Por que (8.1, oraculo direcional): com celulas SEM ROTA na matriz,
+ * relocate/swap/or-opt/2-opt deixam de ser conexos — o caminho de uma ordem
+ * boa para a otima passa por ordens que cruzam um arco ausente (violacao
+ * dura), e a busca, que so aceita melhoria estrita sem violacao nova, fica
+ * presa. O oraculo achou uma corrida de 6 paradas 11% acima do otimo assim.
+ * Corrida pequena e o caso comum (maxStops padrao 4 = 24 ordens); e so
+ * roda quando as outras vizinhancas nao melhoram mais nada, entao corrida ja
+ * otima na ordem nao muda. So em busca restrita (`ctx.constrainedSearch`):
+ * com matriz completa as quatro vizinhancas ja achavam o otimo (oraculo
+ * original, 30 de 30), e o plano de hoje nao muda.
+ */
+function permuteMoves(
+  ctx: Ctx,
+  sol: Solution,
+  current: PlanObjective,
+): Move | null {
+  if (!ctx.constrainedSearch) return null;
+  let best: Move | null = null;
+  for (const courier of ctx.couriers) {
+    const seq = sol.seqs[courier.idx];
+    if (seq.length < 3 || seq.length > PERMUTE_MAX_STOPS) continue;
+    // O custo de uma corrida so depende do entregador e da sequencia: se ja
+    // se provou que nenhuma ordem dela e melhor, nao se prova de novo.
+    const key = `${courier.idx}:${seq.join(',')}`;
+    if (ctx.permutationOptimal.has(key)) continue;
+    let own: Move | null = null;
+    // Heap, iterativo: cada permutacao difere da anterior por uma troca.
+    const perm = [...seq];
+    const counters = perm.map(() => 0);
+    let i = 1;
+    while (i < perm.length) {
+      if (counters[i] < i) {
+        const j = i % 2 === 0 ? 0 : counters[i];
+        [perm[j], perm[i]] = [perm[i], perm[j]];
+        counters[i] += 1;
+        i = 1;
+        if (over(ctx, 'busca local (permutacao)'))
+          return better(own, best, current);
+        own = better(
+          tryMove(ctx, sol, current, [
+            { courierIdx: courier.idx, seq: [...perm] },
+          ]),
+          own,
+          current,
+        );
+      } else {
+        counters[i] = 0;
+        i += 1;
+      }
+    }
+    if (own === null) ctx.permutationOptimal.add(key);
+    best = better(own, best, current);
+  }
+  return best;
+}
+
+/**
+ * Insere o grupo `group` levando JUNTO outro grupo ja atribuido (`carried`)
+ * para o entregador `target`: a melhor combinacao viavel, ou `null`. E o
+ * reparo para a parada que so e alcancavel a partir de OUTRA parada (a loja
+ * nao chega nela) e cuja antecessora foi parar num entregador sem espaco.
+ */
+function bestCarriedInsertion(
+  ctx: Ctx,
+  sol: Solution,
+  group: number,
+): Move | null {
+  const pin = ctx.groupPins[group];
+  if (pin.problem !== null) return null;
+  const current = solutionObjective(sol);
+  let best: Move | null = null;
+  for (const target of ctx.couriers) {
+    if (target.onBoard) continue;
+    if (pin.courierIdx !== null && target.idx !== pin.courierIdx) continue;
+    for (const source of ctx.couriers) {
+      if (source.idx === target.idx || source.onBoard) continue;
+      const seq = sol.seqs[source.idx];
+      const carriedGroups = [...new Set(seq.map((s) => ctx.stops[s].group))];
+      for (const carried of carriedGroups) {
+        if (over(ctx, 'reparo')) return best;
+        const carriedMembers = ctx.groups[carried];
+        const carriedPin = ctx.groupPins[carried].courierIdx;
+        if (carriedPin !== null && carriedPin !== target.idx) continue;
+        if (carriedMembers.some((m) => ctx.stops[m].lockedToCourier !== null))
+          continue;
+        const remaining = seq.filter((s) => !carriedMembers.includes(s));
+        const opensTarget = sol.seqs[target.idx].length === 0;
+        const closesSource = remaining.length === 0;
+        if (
+          opensTarget &&
+          openRuns(sol) - (closesSource ? 1 : 0) + 1 > ctx.maxPlanRuns
+        )
+          continue;
+        const trial = tryInsertGroup(ctx, target, sol.seqs[target.idx], [
+          ...carriedMembers,
+          ...ctx.groups[group],
+        ]);
+        if (!trial) continue;
+        const sourceEval = closesSource
+          ? null
+          : evaluateRun(ctx, source, remaining);
+        if (sourceEval && sourceEval.hard > 0) continue;
+        const total = addObjective(
+          subtractObjective(
+            subtractObjective(
+              current,
+              sol.evals[source.idx]?.objective ?? emptyObjective(),
+            ),
+            sol.evals[target.idx]?.objective ?? emptyObjective(),
+          ),
+          addObjective(
+            trial.eval.objective,
+            sourceEval?.objective ?? emptyObjective(),
+          ),
+        );
+        const move: Move = {
+          changes: [
+            {
+              courierIdx: source.idx,
+              seq: remaining,
+              eval: sourceEval ?? evaluateRun(ctx, source, []),
+            },
+            { courierIdx: target.idx, seq: trial.seq, eval: trial.eval },
+          ],
+          total,
+        };
+        if (!best || compareObjective(move.total, best.total) < 0) best = move;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * REPARO (8.1): tenta de novo, depois da busca local, os grupos que ficaram
+ * de fora. Com arco ausente, a ordem de insercao importa: uma parada que a
+ * loja nao alcanca (so outra parada alcanca) era julgada com as corridas
+ * ainda vazias, ficava "sem tempo de viagem loja -> s1" para sempre — e o
+ * oraculo achava o plano completo. Primeiro a insercao simples contra as
+ * corridas ja formadas; se nao entra, levando junto um grupo de outra
+ * corrida (`bestCarriedInsertion`). `true` quando algum grupo entrou; a
+ * razao dos que continuam de fora e recalculada contra as corridas de agora.
+ * So em busca restrita (`ctx.constrainedSearch`); fora dela — ou sem nenhum
+ * grupo reinserido —, nada muda (nem o texto dos motivos).
+ */
+function repair(ctx: Ctx, sol: Solution): boolean {
+  if (!ctx.constrainedSearch) return false;
+  let placedAny = false;
+  let progress = true;
+  while (progress) {
+    progress = false;
+    const pending = [...sol.unassigned.entries()]
+      .filter(([, diag]) => diag.code !== 'TIME_BUDGET')
+      .map(([group]) => group)
+      .sort((a, b) => a - b);
+    for (const group of pending) {
+      if (over(ctx, 'reparo')) return placedAny;
+      const ins = bestInsertion(ctx, sol, group);
+      if (ins) {
+        apply(sol, ins);
+      } else {
+        const carried = bestCarriedInsertion(ctx, sol, group);
+        if (!carried) continue;
+        for (const change of carried.changes) {
+          sol.seqs[change.courierIdx] = change.seq;
+          sol.evals[change.courierIdx] = change.eval;
+        }
+      }
+      sol.unassigned.delete(group);
+      progress = true;
+      placedAny = true;
+    }
+  }
+  if (placedAny) {
+    for (const [group, diag] of [...sol.unassigned.entries()]) {
+      if (diag.code === 'TIME_BUDGET') continue;
+      sol.unassigned.set(group, diagnose(ctx, sol, group));
+    }
+  }
+  return placedAny;
+}
+
 function improve(ctx: Ctx, sol: Solution): void {
-  const neighborhoods = [relocateMoves, swapMoves, orOptMoves, twoOptMoves];
+  const neighborhoods = [
+    relocateMoves,
+    swapMoves,
+    orOptMoves,
+    twoOptMoves,
+    permuteMoves,
+  ];
   let guard = 0;
   while (guard < 10_000) {
     guard += 1;
@@ -1256,6 +1698,11 @@ function assemble(
   for (const item of built) {
     if (ctx.budget.hitPhase !== null) break;
     improve(ctx, item.sol);
+    // Reparo: quem ficou de fora tenta de novo contra as corridas ja
+    // formadas; entrando alguem, a busca local roda outra vez.
+    while (ctx.budget.hitPhase === null && repair(ctx, item.sol)) {
+      improve(ctx, item.sol);
+    }
   }
   built.sort(
     (a, b) =>
