@@ -187,7 +187,7 @@ describe('Recibo da corrida (e2e HTTP)', () => {
     });
 
     const response = await collect(f.runId, shown.version, body);
-    expect({ status: response.status, body: response.body }).toMatchObject({
+    expect(outcome(response)).toMatchObject({
       status: 201,
       body: {
         ok: true,
@@ -285,7 +285,7 @@ describe('Recibo da corrida (e2e HTTP)', () => {
         },
       ],
     });
-    expect({ status: response.status, body: response.body }).toMatchObject({
+    expect(outcome(response)).toMatchObject({
       status: 201,
       body: {
         settlement: 'SETTLED',
@@ -322,6 +322,11 @@ describe('Recibo da corrida (e2e HTTP)', () => {
       .set('Idempotency-Key', `delivery.run.collect.${runId}.${randomUUID()}`)
       .set('If-Match', `"${version}"`)
       .send(body);
+  }
+
+  /** Status e corpo juntos: a falha mostra o corpo da recusa, nao so o numero. */
+  function outcome(response: Response) {
+    return { status: response.status, body: response.body as unknown };
   }
 
   /** A credencial emitida pelo servico de login real, depois da senha conferida. */
