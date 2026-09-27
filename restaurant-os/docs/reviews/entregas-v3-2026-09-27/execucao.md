@@ -269,6 +269,93 @@ não mudaram (o gate de navegador do portal registra as mesmas chaves).
 - 3.7: descartar o rascunho de pagamento quando a base muda.
 - Teclado virtual e IME reais: bloqueado sem aparelho (V3-UX03).
 
+## Incremento 3 — subpasso 3.3: tentativa no servidor, envelope v2 e envio incerto
+
+Commits `cd9766e0` (API), `da1df500` (portal) e `63931e5b` (captura).
+
+**Servidor**
+- Os corpos de "Cheguei", "Entreguei", código e "Voltei" aceitam `runId`
+  (uuid) e `attempt` (inteiro), opcionais. Os dois entram no fingerprint do
+  kernel só quando vêm, então o fingerprint do portal antigo não muda. O
+  código da porta continua fora do fingerprint.
+- `assertCurrentAttempt` roda depois da leitura da própria entrega (que agora
+  lê `attemptNo`):
+  - tentativa ou corrida diferente: 409 `COURIER_STOP_ATTEMPT_STALE` com
+    `current: {runId, attempt}`, mesmo com o token válido (V3-RUN03);
+  - toque sem tentativa numa saída seguinte (`attemptNo > 1`): 409
+    `COURIER_CLIENT_OUTDATED`. Linha legada (0) e primeira saída (1)
+    continuam valendo sem o campo.
+- "Entreguei": a guarda roda de novo sob a trava da entrega, e o CAS (e o do
+  empate com a baixa) só casa a tentativa conferida. O segundo aparelho na
+  mesma tentativa recebe `already-applied` com a vista (V3-CMD08). Ordem de
+  travas e avisos pós-commit do incremento 2 intactos.
+- "Cheguei" e os dois CAS do código também só escrevem na tentativa
+  conferida. O código de uma tentativa velha é recusado antes de gastar
+  tentativa.
+- "Voltei" com `runId` fica dentro da corrida (bloqueio de parada pendente e
+  carimbo). Sem `runId`, como sempre.
+- `command.target` devolve a corrida e a tentativa que o toque disse (nulas no
+  portal antigo).
+
+**Portal**
+- Chave da intenção
+  `courier.v2.<tipo>.<corrida|legacy>.<entrega|run>.<tentativa>.<gesto>` e
+  corpo com `runId`/`attempt`, montados uma vez e congelados no envelope. Todo
+  reenvio da mesma intenção leva a mesma chave e os mesmos bytes.
+- Só quando a view anuncia a tentativa (`sync` e `stop.attempt`). Contra a API
+  anterior, chave e corpo de antes, byte a byte. Supõe que a API 3.1 e a 3.3
+  sobem juntas: nenhuma das duas está na `main`.
+- Rede, timeout, 5xx, `IDEMPOTENCY_COMMAND_PENDING`, 2xx ilegível e exceção
+  sem status deixam o comando **incerto**, com o envelope intacto. O cartão do
+  alvo diz "Sem confirmação do envio. Ainda não sabemos se o restaurante
+  recebeu." e oferece **Conferir envio**. O alvo trava mostrando o que foi
+  enviado.
+- A frase "Não foi registrado. Confira a internet e toque de novo." saiu do
+  portal.
+- A conferência roda no foco, na aba visível e no botão (e, sem rede, depois
+  de toda view admitida):
+  1. a view admitida já mostra o efeito na mesma tentativa: confirmado por
+     observação, sem reenvio e com um anúncio só;
+  2. outra tentativa ou corrida (ou a parada sumiu ou foi cancelada): recusado,
+     "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.",
+     sem reenvio;
+  3. senão o mesmo envelope sai de novo, com 1, 2, 4 e 8 s entre cinco envios
+     enquanto o kernel responder `PENDING`, e depois volta a incerto.
+- Nada do envelope vai para o armazenamento do aparelho.
+
+**Vermelho → verde**
+- API: com a guarda desligada, V3-RUN03 e o caso da tela desatualizada de
+  `courier-portal-commands.integration.spec.ts` falham (2 de 6).
+- Portal: com o código do portal da base e os testes novos, V3-CMD01 falha em
+  "Sem confirmação" (a base mostrava "Não foi registrado"), e também CMD02
+  (reenvio), CMD05, observação, tentativa velha e backoff. CMD06 passa na base
+  e fica como guarda.
+
+**Mudanças que valem revisão**
+- Oito testes existentes afirmavam a frase antiga ou a retentativa tocando
+  "Entreguei" de novo. Eles passaram a afirmar o incerto e a retentativa pelo
+  "Conferir envio" (com a mesma chave e o mesmo corpo). Os dois de erro no
+  cartão usam agora uma recusa do servidor (409), porque a queda de rede não
+  produz mais erro.
+- `CourierDeliveryCodeDto` mudou de `delivery.dto.ts` para
+  `courier-link.dto.ts` (só o portal o usa).
+- O gate de navegador não mudou: a fixture dele é a da API anterior, então ele
+  percorre o envelope legado. O envelope v2 é provado nos testes jsdom.
+
+**Evidência**
+- [`evidencias/portal-depois-3.3/`](evidencias/portal-depois-3.3/indice.md):
+  em `17-envio-caiu` e `15-servidor-fora` a faixa de incerto e o "Conferir
+  envio" ficam no cartão, logo abaixo do "Entreguei" travado, dentro da tela.
+  Em `portal-antes/17` o aviso antigo tinha rolado para fora.
+- Peso do JS do portal: 82.890 → 87.637 bytes (brotli 23.996 → 25.197). Todo
+  o JS do `dist` do menu: 150.995 → 152.196 de 155.648 bytes brotli.
+
+**Ainda não feito, com o subpasso em que entra**
+- 3.4: agrupar a vista pela corrida ativa (V3-RUN01).
+- 3.6: canal de mudanças (a conferência ainda não acorda por ele).
+- 3.7: `paymentBasis` no corpo e a intenção combinada código → entrega
+  (V3-CMD04).
+
 ## Incremento 6, subpasso 6.0: defeitos do Recolher e do recibo corrigidos antes da feature
 
 Commits `45a8e13`, `a058b55` e `e03d85a`.
