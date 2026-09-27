@@ -794,6 +794,22 @@ test("o filtro de status e a ABA, com aria-pressed, tom e alvo de 44px", () => {
   );
   /* E o gemeo nao volta: um `StatFilter` novo seria a duplicacao de novo. */
   assert.doesNotMatch(tela, /<StatFilter\b/);
+  /* A DOCA EM ANDARES (27/09/2026): a fileira tem as TRES etapas de trabalho
+     e so elas (a quarta quebrava a grade de tres e caia sozinha na linha de
+     baixo — foto do dono); "Entregues" e o livro do dia e mora no cabecalho,
+     ao lado do titulo. */
+  const fileira = tela.slice(
+    tela.indexOf('className="rd-tabs"'),
+    tela.indexOf("</div>", tela.indexOf('className="rd-tabs"')),
+  );
+  assert.equal((fileira.match(/<QueueTab\b/g) ?? []).length, 3);
+  assert.doesNotMatch(fileira, /tone="delivered"/);
+  const cabecalho = tela.slice(
+    tela.indexOf('<header className="rd-dock-header">'),
+    tela.indexOf("</header>", tela.indexOf('<header className="rd-dock-header">')),
+  );
+  assert.match(cabecalho, /<QueueTab\s+tone="delivered"/);
+  assert.doesNotMatch(tela, /rd-dock-count|rd-dock-kicker/);
   for (const tom of ["pending", "dispatched", "collect", "delivered"]) {
     assert.ok(tela.includes(`tone="${tom}"`), `a aba ${tom} perdeu o tom`);
     assert.match(
@@ -902,14 +918,23 @@ test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
    * filial numa consulta so — por isso contar a projecao e contar o
    * servidor, e por isso o "N de M" com filtro continua verdadeiro.
    */
+  /* O rotulo da faixa repete a aba pressionada: desde 27/09/2026 fica so
+     para leitor de tela (o cabecalho continua dizendo "Na rua · 3
+     corridas"), e a contagem abre a linha na vista. */
   assert.match(
     listas,
-    /<span>\{t\("delivery\.routes\.tabDispatched"\)\}<\/span>\s*<b>\{runsHead\(onRoadFiltered, onRoadAll\)\}<\/b>\s*<i aria-hidden="true" \/>/,
+    /<span className="ros-sr-only">\s*\{t\("delivery\.routes\.tabDispatched"\)\}\s*<\/span>\s*<b>\{runsHead\(onRoadFiltered, onRoadAll\)\}<\/b>\s*<i aria-hidden="true" \/>/,
   );
   assert.match(
     listas,
-    /<span>\{t\("delivery\.routes\.tabCollect"\)\}<\/span>\s*<b>\{runsHead\(collectFiltered, collectAll\)\}<\/b>/,
+    /<span className="ros-sr-only">\s*\{t\("delivery\.routes\.tabCollect"\)\}\s*<\/span>\s*<b>\{runsHead\(collectFiltered, collectAll\)\}<\/b>/,
   );
+  assert.match(
+    listas,
+    /<span className="ros-sr-only">\s*\{t\("delivery\.routes\.tabDelivered"\)\}\s*<\/span>/,
+  );
+  /* "37" solto nao diz o que conta: o fio do historico leva a unidade. */
+  assert.match(listas, /t\("delivery\.dock\.countDelivered", \{ count: total \}\)/);
   assert.match(
     listas,
     /t\("delivery\.dock\.runsCount", \{ count: allCounts\.runs \}\)/,
@@ -923,10 +948,9 @@ test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
   /* E o atraso do retorno continua sendo do SERVIDOR, agora no fio de
      "Recolher": a tela repete `awaitingReturnLate`, nunca subtrai datas. */
   assert.match(listas, /counts && counts\.awaitingReturnLate > 0 && \(/);
-  assert.match(
-    folha,
-    /\.rd-band-head b::before \{\s*content: "·";\s*margin-inline-end: var\(--ros-space-2\);/,
-  );
+  /* Sem o rotulo visivel, o ponto que colava a contagem nele abriria a
+     linha sozinho ("· 3 corridas"): ele saiu junto. */
+  assert.doesNotMatch(folha, /\.rd-band-head b::before/);
   /*
    * A PREMISSA do "N de M" com filtro: N e o que a pagina mostra do recorte,
    * e so e verdadeiro porque o snapshot do mapa traz TODAS as entregas vivas
@@ -1340,6 +1364,14 @@ test("o dinheiro parado e leitura: a regra existe e nao tem hover nem pressionad
    * `.rd-stat.is-info` para `.rd-dock-money`; a regra, nao.
    */
   assert.match(tela, /<div\s+className="rd-dock-money"/);
+  /* So em Saidas e so com valor (27/09/2026): "R$ 0,00" sobre a fila limpa
+     pedia atencao para o nada, e em "Na rua"/"Recolher" o numero falava de
+     outra lista. */
+  assert.match(
+    tela,
+    /const showMoney =\s*statusFilter === "PENDING" && Boolean\(stats\?\.pendingValueCents\);/,
+  );
+  assert.match(tela, /\{showMoney && stats && \(\s*<div className="rd-dock-money">/);
   assert.match(
     bloco(folha, '[data-ui-version="2"] .rd-dock-money {'),
     /cursor: default;/,
