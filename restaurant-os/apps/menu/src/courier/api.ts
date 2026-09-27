@@ -30,6 +30,11 @@
  *      "Conferir" e um comando proprio; o recibo existe para a retentativa do
  *      MESMO envio (ver `verifyDeliveryCode`).
  *      A POSICAO e a unica sem chave nenhuma: o kernel a le como leitura.
+ *      ENVELOPE V2 (Entregas V3 3.3): quando a view anuncia a tentativa
+ *      (`sync` + `stop.attempt`), os quatro comandos levam a chave da
+ *      INTENCAO (`commandKey` com a tentativa) e o corpo com `runId`/`attempt`
+ *      que o envelope congelou (`deps.body`); as regras acima valem para a
+ *      API que ainda nao anuncia.
  *
  * O que se ASSUME alem do contrato combinado (registrado para a reconciliacao):
  *   - `sequence` e `number | null`, como em `courier-run.ts` (rota ainda nao
@@ -369,6 +374,16 @@ export type CourierRunFailureKind =
 
 /** O 409 do "Voltei" quando ainda ha parada sem relato de entrega. */
 export const STOPS_PENDING_CODE = "COURIER_RUN_STOPS_PENDING";
+/**
+ * O 409 do kernel com o MESMO comando ainda em processamento (outra copia do
+ * envio segura a chave). Nao e recusa: o desfecho ainda nao existe, e a tela
+ * o trata como incerto (Entregas V3 3.3).
+ */
+export const COMMAND_PENDING_CODE = "IDEMPOTENCY_COMMAND_PENDING";
+/** O 409 da intencao de outra tentativa ou corrida (V3-RUN03). */
+export const ATTEMPT_STALE_CODE = "COURIER_STOP_ATTEMPT_STALE";
+/** O 409 da API nova para um toque sem tentativa numa saida seguinte. */
+export const CLIENT_OUTDATED_CODE = "COURIER_CLIENT_OUTDATED";
 /** O 400 da posicao que o servidor nao consegue usar (coordenada impossivel). */
 export const POSITION_UNUSABLE_CODE = "COURIER_POSITION_UNUSABLE";
 
@@ -562,28 +577,85 @@ export function newIntentId(): string {
 export type CommandKind = "arrive" | "deliver" | "code" | "return";
 
 /**
- * A CHAVE QUE O COMANDO LEVA — a MESMA de hoje, byte a byte (Entregas V3.2).
+ * A TENTATIVA QUE O GESTO QUER ATINGIR (envelope v2, Entregas V3 3.3): a
+ * corrida e o numero da tentativa da parada como a tela os mostrava. `null`
+ * inteiro = o envelope legado (a API nao anunciou tentativa).
+ */
+export type CommandIdentity = Readonly<{
+  runId: string | null;
+  attempt: number | null;
+}>;
+
+/** Um pedaco da chave: so o alfabeto do kernel, sem o ponto que separa. */
+const keySegment = (value: string) =>
+  value.replace(/[^A-Za-z0-9_:-]/g, "-").slice(0, 64) || "-";
+
+/**
+ * A CHAVE QUE O COMANDO LEVA.
  *
- * Os tres relatos continuam deterministicos (`idempotencyKeyFor`); o codigo
- * continua sorteado, agora com o sorteio do proprio gesto — uma chave por
- * "Conferir", como antes. A chave nova com corrida e tentativa espera a API
- * aceitar esses campos.
+ * ENVELOPE V2 (3.3), quando a API anuncia a tentativa: a chave e da INTENCAO
+ * — `courier.v2.<tipo>.<corrida|legacy>.<entrega|run>.<tentativa>.<gesto>`.
+ * O gesto (`intentId`, 128 bits) nasce uma vez por toque explicito; o reenvio
+ * de uma intencao incerta leva a MESMA chave, e um toque novo, outra. A
+ * tentativa esta na chave para que a mesma intencao nunca atinja outra saida
+ * da mesma entrega (V3-RUN03).
+ *
+ * LEGADO, contra a API que ainda nao manda `stop.attempt`: a de antes, byte a
+ * byte — os relatos deterministicos (`idempotencyKeyFor`) e o codigo sorteado
+ * pelo gesto. Uma API antiga recusaria os campos novos no corpo (400 de campo
+ * a mais), entao a tela nova so os manda a quem os anunciou.
  */
 export function commandKey(
   kind: CommandKind,
   deliveryId: string,
   intentId: string,
+  identity: CommandIdentity | null = null,
 ): string {
-  return kind === "code"
-    ? `courier.code.${intentId}`
-    : idempotencyKeyFor(
-        kind === "arrive"
-          ? "arrived"
-          : kind === "deliver"
-            ? "delivered"
-            : "return",
-        deliveryId,
-      );
+  if (identity === null)
+    return kind === "code"
+      ? `courier.code.${intentId}`
+      : idempotencyKeyFor(
+          kind === "arrive"
+            ? "arrived"
+            : kind === "deliver"
+              ? "delivered"
+              : "return",
+          deliveryId,
+        );
+  const key = `courier.v2.${kind}.${
+    identity.runId === null ? "legacy" : keySegment(identity.runId)
+  }.${kind === "return" ? "run" : keySegment(deliveryId)}.${
+    identity.attempt ?? 0
+  }.${keySegment(intentId)}`;
+  // O kernel recusaria com 400 — melhor nao sair do aparelho.
+  if (!IDEMPOTENCY_KEY_PATTERN.test(key))
+    throw new TypeError("courier_command_key_invalid");
+  return key;
+}
+
+/**
+ * O CORPO DO COMANDO, montado uma vez no gesto e congelado no envelope.
+ *
+ *   v2 ...... a tentativa (`runId` so quando existe; `attempt` sempre nas
+ *             paradas) mais o conteudo do toque — a declaracao do "Entreguei"
+ *             ou o codigo. O "Voltei" leva so a corrida, quando ha uma.
+ *   legado .. exatamente o de antes: "Cheguei" e "Voltei" sem corpo, o
+ *             "Entreguei" so com a declaracao, o codigo so com o codigo.
+ *
+ * Nulo = POST sem corpo. A serializacao do envelope (`JSON.stringify` sobre o
+ * objeto congelado) e a que viaja em todo envio da mesma intencao.
+ */
+export function commandBody(
+  kind: CommandKind,
+  identity: CommandIdentity | null,
+  payload: Readonly<Record<string, unknown>> | null,
+): Readonly<Record<string, unknown>> | null {
+  if (identity === null) return payload;
+  const body: Record<string, unknown> = {};
+  if (identity.runId !== null) body.runId = identity.runId;
+  if (kind !== "return") body.attempt = identity.attempt ?? 0;
+  Object.assign(body, payload);
+  return Object.keys(body).length > 0 ? body : null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -951,6 +1023,13 @@ export type CourierRunClientDeps = Readonly<{
    * rota calcula a mesma de sempre.
    */
   idempotencyKey?: string;
+  /**
+   * O CORPO que o envelope ja carrega, serializado uma vez no gesto
+   * (`null` = sem corpo). Presente, ele viaja como esta — e e por isso que o
+   * reenvio de uma intencao incerta leva os MESMOS bytes (V3-CMD02). Ausente,
+   * a rota monta o corpo legado de sempre.
+   */
+  body?: string | null;
 }>;
 
 function toCourierError(error: unknown): CourierRunError {
@@ -1029,6 +1108,8 @@ async function request(
   deps: CourierRunClientDeps,
   idempotencyKey: string | null = null,
 ): Promise<CourierRunView> {
+  // O corpo do envelope, quando ha um, vence o corpo legado da rota.
+  if (deps.body !== undefined) init = { ...init, body: deps.body ?? undefined };
   try {
     return await fetchJson<CourierRunView>(
       `${BASE}${path}`,

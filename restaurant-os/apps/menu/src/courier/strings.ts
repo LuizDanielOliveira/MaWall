@@ -326,7 +326,13 @@ export const ct = {
       "O sistema do restaurante está fora do ar. Tente em instantes.",
     malformed: "Não consegui ler a rota. Tente de novo em instantes.",
     other: "Não deu para concluir agora. Tente de novo.",
-    actionFailed: "Não foi registrado. Confira a internet e toque de novo.",
+    /*
+     * "NAO FOI REGISTRADO" SAIU DAQUI (Entregas V3 3.3). Era a frase de toda
+     * queda de rede ou timeout de um toque — e era mentira: timeout, 502 e
+     * 503 nao provam que o servidor nao gravou. O desfecho que a tela nao
+     * sabe e dito como nao sabido (`command.uncertain`), com o botao que
+     * confere.
+     */
     /** O rotulo do botao que ja foi tocado enquanto o POST viaja (ate 25 s). */
     sending: "Enviando…",
     /*
@@ -366,6 +372,26 @@ export const ct = {
     returnPending: "Ainda falta relatar uma entrega. Confira as paradas acima.",
     conflict: "Isso mudou no restaurante. Atualizei a tela.",
     dismiss: "Fechar aviso",
+  },
+
+  /**
+   * O COMANDO SEM DESFECHO CONHECIDO (Entregas V3 3.3, roteiro 11.1 e 11.3).
+   *
+   * A rede caiu, a espera estourou ou o servidor respondeu 5xx: o toque pode
+   * ter sido gravado. A tela diz exatamente isso — nem "entregue", nem "nao
+   * foi registrado" — e oferece conferir com o MESMO envio (mesma chave, mesmo
+   * corpo), que o servidor responde pelo recibo sem gravar de novo.
+   */
+  command: {
+    uncertain:
+      "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
+    reconcile: "Conferir envio",
+    reconciling: "Conferindo com o restaurante…",
+    /** A intencao era de outra tentativa ou corrida: nada foi reenviado. */
+    stale:
+      "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.",
+    /** A API nova recusou a chave antiga (so numa tela carregada antes). */
+    outdated: "Esta tela está desatualizada. Recarregue a página.",
   },
 } as const;
 

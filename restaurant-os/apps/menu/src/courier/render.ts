@@ -65,6 +65,58 @@ function sending(app: AppState, kind: CommandKind, id: string | null): boolean {
 function blocked(app: AppState, kind: CommandKind, id: string): boolean {
   return !canStart(app, kind, commandTarget(app.view, kind, id));
 }
+
+/**
+ * O COMANDO SEM DESFECHO de um cartao (Entregas V3 3.3): incerto ou sendo
+ * conferido. `null` = o "Voltei", que e do cartao da volta.
+ */
+function unsettled(app: AppState, deliveryId: string | null) {
+  return (
+    app.commands.find(
+      (command) =>
+        (command.phase === "uncertain" || command.phase === "reconciling") &&
+        (deliveryId === null
+          ? command.envelope.kind === "return"
+          : command.envelope.kind !== "return" &&
+            command.envelope.target.deliveryId === deliveryId),
+    ) ?? null
+  );
+}
+
+/**
+ * O QUE O CORPO DO COMANDO SEM DESFECHO LEVOU — para o campo mostrar o que foi
+ * ENVIADO, e nao o rascunho, enquanto o desfecho nao chega.
+ */
+function sentBody(app: AppState, kind: CommandKind, deliveryId: string) {
+  const command = unsettled(app, deliveryId);
+  return command?.envelope.kind === kind
+    ? ((command.envelope.body ?? {}) as Readonly<{
+        code?: string;
+        paymentMethod?: string;
+        tenderedCents?: number;
+      }>)
+    : null;
+}
+
+/**
+ * "SEM CONFIRMACAO DO ENVIO" — dentro do cartao do alvo, logo abaixo do botao
+ * que foi tocado: e ali que o polegar e o olho estao, e a faixa do topo pode
+ * ter rolado para fora da tela. Diz o que se sabe (nada, ainda) e oferece
+ * "Conferir envio", que manda o MESMO envelope. Sem `role`: quem anuncia e o
+ * anunciador, uma vez so.
+ */
+function renderUnsettled(app: AppState, deliveryId: string | null): string {
+  const command = unsettled(app, deliveryId);
+  if (!command) return "";
+  const checking = command.phase === "reconciling";
+  return (
+    `<div class="crun-unsettled" data-phase="${command.phase}">` +
+    `<p>${icon(ICON.alert)}<span>${checking ? ct.command.reconciling : ct.command.uncertain}</span></p>` +
+    `<button type="button" class="crun-btn" data-action="reconcile" data-id="${esc(command.envelope.intentId)}"` +
+    `${checking ? ' disabled aria-busy="true"' : ""}>${ct.command.reconcile}</button>` +
+    `</div>`
+  );
+}
 import { ct } from "./strings.ts";
 import { navigationLinks, type NavigationPlace } from "./navigation.ts";
 import { renderJourney } from "./journey-view.ts";
@@ -377,8 +429,12 @@ function renderPayment(stop: CourierStop): string {
 function renderCodeField(stop: CourierStop, state: AppState): string {
   const checking = sending(state, "code", stop.deliveryId);
   const anyBusy = blocked(state, "code", stop.deliveryId);
+  // Sem desfecho do "Conferir", o campo mostra o que FOI enviado e nao aceita
+  // dedo: outro codigo agora seria outra intencao por cima de uma incerta.
+  const sent = sentBody(state, "code", stop.deliveryId);
   const draft =
-    state.codeDraft?.stopId === stop.deliveryId ? state.codeDraft.value : "";
+    sent?.code ??
+    (state.codeDraft?.stopId === stop.deliveryId ? state.codeDraft.value : "");
   const failure =
     state.codeError?.stopId === stop.deliveryId ? state.codeError : null;
   const locked = failure?.locked === true;
@@ -427,7 +483,7 @@ function renderCodeField(stop: CourierStop, state: AppState): string {
     `autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" ` +
     `enterkeyhint="done" data-action="code" data-id="${esc(stop.deliveryId)}" ` +
     `value="${esc(draft)}" aria-label="${ct.code.label}" ` +
-    `aria-describedby="${hintId} ${errorId}"${locked ? " disabled" : ""}/>` +
+    `aria-describedby="${hintId} ${errorId}"${locked || sent ? " disabled" : ""}/>` +
     `<button type="submit" class="crun-btn crun-btn--primary crun-code__go" ` +
     `data-action="code-go" data-id="${esc(stop.deliveryId)}"` +
     `${anyBusy || locked ? " disabled" : ""}${checking ? ' aria-busy="true"' : ""}>` +
@@ -472,7 +528,14 @@ function renderDeclaration(stop: CourierStop, app: AppState): string {
       ? app.declarationError
       : null;
   const anyBusy = blocked(app, "deliver", stop.deliveryId);
-  const selected = plan.choices.length === 0 ? "CASH" : (draft?.method ?? null);
+  // "Entreguei" sem desfecho: o seletor mostra o que FOI declarado, travado.
+  const sent = sentBody(app, "deliver", stop.deliveryId);
+  const selected =
+    plan.choices.length === 0
+      ? "CASH"
+      : sent
+        ? (sent.paymentMethod ?? null)
+        : (draft?.method ?? null);
   const seg =
     plan.choices.length === 0
       ? ""
@@ -490,18 +553,21 @@ function renderDeclaration(stop: CourierStop, app: AppState): string {
   const errorId = "crun-declare-erro";
   // O campo da nota so com dinheiro: escolhido, ou a unica duvida da parada.
   // O valor vem do rascunho quando ele mexeu; senao, o total a receber.
-  const tenderedValue =
-    draft?.tendered ??
-    (plan.tenderedPrefillCents === null
+  const tenderedValue = sent
+    ? sent.tenderedCents === undefined
       ? ""
-      : formatTenderedInput(plan.tenderedPrefillCents));
+      : formatTenderedInput(sent.tenderedCents)
+    : (draft?.tendered ??
+      (plan.tenderedPrefillCents === null
+        ? ""
+        : formatTenderedInput(plan.tenderedPrefillCents)));
   const field =
     selected === "CASH"
       ? `<label class="crun-declare__tendered"><span>${ct.declare.tendered}</span>` +
         `<input class="crun-declare__field" type="text" inputmode="decimal" ` +
         `autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" ` +
         `data-action="declare-tendered" data-id="${esc(stop.deliveryId)}" ` +
-        `value="${esc(tenderedValue)}" aria-describedby="${hintId} ${errorId}"/></label>` +
+        `value="${esc(tenderedValue)}" aria-describedby="${hintId} ${errorId}"${sent ? " disabled" : ""}/></label>` +
         `<p class="crun-declare__hint" id="${hintId}">${ct.declare.tenderedHint}</p>`
       : "";
   return (
@@ -579,6 +645,7 @@ function renderOpenStop(
       (arrive || deliver
         ? `<div class="crun-stop__actions">${arrive}${declare}${deliver}</div>`
         : "") +
+      renderUnsettled(app, stop.deliveryId) +
       cardError(app, null, stop.deliveryId);
   }
   return (
@@ -824,6 +891,7 @@ function renderReturn(
     `<div class="crun-ret__timing">${icon(awaitingReturn ? ICON.clock : ICON.check, 22)}<div>${head}</div></div>` +
     summaryLine +
     button +
+    renderUnsettled(state, null) +
     cardError(state, "return", null) +
     `<p class="crun-ret__note">${icon(ICON.info)}${esc(note)}</p>` +
     `</section>`

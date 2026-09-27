@@ -22,7 +22,9 @@ import {
   initialState,
   isTab,
   normalizarCodigoDigitado,
+  observeCommand,
   reduce,
+  uncertainFailure,
   type Action,
   type AppState,
   type CommandBody,
@@ -204,9 +206,20 @@ test("acao que falha: a tela fica como estava, com o aviso certo", () => {
     busy,
     falhou("arrive", "del-1042", { kind: "network" }),
   );
-  assert.deepEqual(network.commands, []);
+  /*
+   * Entregas V3 3.3: a queda de rede nao e "nao foi registrado" — e
+   * INCERTA. O comando fica, com o envelope intacto, e a frase diz que nao
+   * se sabe ainda. A tela, essa sim, fica como estava.
+   */
+  assert.equal(network.commands.length, 1);
+  assert.equal(network.commands[0]?.phase, "uncertain");
+  assert.equal(network.commands[0]?.envelope, busy.commands[0]?.envelope);
   assert.equal(network.view, view);
-  assert.equal(network.notice?.text, "Não foi registrado. Confira a internet e toque de novo.");
+  assert.equal(
+    network.announce,
+    "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
+  );
+  assert.equal(network.notice, null, "nenhuma faixa afirma o que nao se sabe");
   const rate = reduce(busy, falhou("arrive", "del-1042", { kind: "rate" }));
   assert.equal(rate.notice?.text, "Muitas tentativas. Espere um minuto e tente de novo.");
 });
@@ -338,12 +351,14 @@ test("tentativa nao cobrada e falha de rede PRESERVAM o que ele digitou", () => 
   assert.equal(naoCobrada.codeError?.locked, false);
   assert.deepEqual(naoCobrada.codeDraft, { stopId: "del-1042", value: "482915" });
   // A rede que nao chegou nao e erro do que ele digitou: redigitar seria
-  // castigo por um erro alheio.
+  // castigo por um erro alheio. Desde Entregas V3 3.3 ela tambem nao e
+  // recusa: o "Conferir" fica INCERTO, sem frase de erro inventada.
   const rede = comCodigo([
     { type: "code-draft", stopId: "del-1042", value: "482915" },
     ...recusaDoCodigo({ kind: "network" }),
   ]);
-  assert.equal(rede.codeError?.text, "Não foi registrado. Confira a internet e toque de novo.");
+  assert.equal(rede.codeError, null);
+  assert.equal(rede.commands[0]?.phase, "uncertain");
   assert.deepEqual(rede.codeDraft, { stopId: "del-1042", value: "482915" });
 });
 
@@ -516,7 +531,14 @@ test("a falha do toque NAO apaga a escolha: a retentativa manda a MESMA declarac
     falhou("deliver", "del-1042", { kind: "network" }),
   );
   assert.deepEqual(rede.declarationDraft, escolhido.declarationDraft);
-  assert.deepEqual(rede.commands, []);
+  // Entregas V3 3.3: a retentativa e a conferencia do MESMO envelope — ele
+  // fica, com a mesma chave e a mesma declaracao, incerto.
+  assert.equal(rede.commands.length, 1);
+  assert.equal(rede.commands[0]?.phase, "uncertain");
+  assert.equal(rede.commands[0]?.envelope, escolhido.commands[0]?.envelope);
+  assert.deepEqual(rede.commands[0]?.envelope.body, {
+    paymentMethod: "DEBIT_MACHINE",
+  });
   // Uma recarga de rotina enquanto a parada AINDA pede tambem nao apaga.
   const rotina = reduce(rede, lida(pedeForma, 5));
   assert.deepEqual(rotina.declarationDraft, escolhido.declarationDraft);
@@ -899,12 +921,14 @@ test("o envelope leva a chave e o corpo de HOJE, byte a byte (a chave v2 espera 
 });
 
 test("roteiro V3 15.1: faixa, erro no cartao e anunciador tem ciclos proprios — a leitura apaga so a faixa", () => {
-  const texto = "Não foi registrado. Confira a internet e toque de novo.";
+  // Uma RECUSA do servidor (409 sem codigo): desde Entregas V3 3.3 a queda de
+  // rede e incerta e nao produz erro — os ciclos aqui sao os da recusa.
+  const texto = "Isso mudou no restaurante. Atualizei a tela.";
   const ready = reduce(initialState(), lida(view, 1));
   assert.equal(ready.announce, "");
   const falha = reduce(
     iniciar(ready, "deliver", "del-1042"),
-    falhou("deliver", "del-1042", { kind: "network" }),
+    falhou("deliver", "del-1042", { kind: "conflict" }),
   );
   assert.deepEqual(falha.cardError, {
     kind: "deliver",
@@ -940,4 +964,220 @@ test("roteiro V3 15.1: faixa, erro no cartao e anunciador tem ciclos proprios �
   const gone = reduce(falha, { type: "gone" });
   assert.equal(gone.cardError, null);
   assert.equal(gone.announce, "");
+});
+
+/*
+ * ENTREGAS V3 3.3 — O ENVELOPE V2, O INCERTO E A CONFERENCIA (reducer puro).
+ */
+const RUN_A = "5d7b3c2a-1f4e-4c8b-9a6d-2e1f0c9b8a71";
+const comTentativa = (
+  v: CourierRunView,
+  revision = 10,
+  runId = RUN_A,
+  no = 1,
+): CourierRunView => {
+  const base = comRevisao(v, revision, runId);
+  return {
+    ...base,
+    run: {
+      ...base.run,
+      stops: base.run.stops.map((stop) => ({ ...stop, attempt: { runId, no } })),
+    },
+  };
+};
+const HEX = "0123456789abcdef0123456789abcdef";
+
+test("envelope v2 so quando a view anuncia a tentativa: chave da intencao, corpo congelado e serializado uma vez", () => {
+  const v3 = reduce(initialState(), lida(comTentativa(pedeCodigo), 1));
+  const env = (kind: CommandKind, id: string, body: CommandBody = null) =>
+    buildEnvelope(v3, { kind, deliveryId: id, body }, HEX);
+  const entregar = env("deliver", "del-1042", {
+    paymentMethod: "CASH",
+    tenderedCents: 10000,
+  });
+  assert.equal(entregar.key, `courier.v2.deliver.${RUN_A}.del-1042.1.${HEX}`);
+  assert.deepEqual(entregar.body, {
+    runId: RUN_A,
+    attempt: 1,
+    paymentMethod: "CASH",
+    tenderedCents: 10000,
+  });
+  assert.equal(entregar.json, JSON.stringify(entregar.body));
+  assert.ok(Object.isFrozen(entregar.body));
+  assert.deepEqual(entregar.target, {
+    deliveryId: "del-1042",
+    runId: RUN_A,
+    attempt: 1,
+    code: "#D-1042",
+  });
+  const codigo = env("code", "del-1042", { code: "482915" });
+  assert.equal(codigo.key, `courier.v2.code.${RUN_A}.del-1042.1.${HEX}`);
+  assert.equal(codigo.json, `{"runId":"${RUN_A}","attempt":1,"code":"482915"}`);
+  const volta = env("return", "del-1045");
+  assert.equal(volta.key, `courier.v2.return.${RUN_A}.run.0.${HEX}`);
+  assert.equal(volta.json, `{"runId":"${RUN_A}"}`);
+  // A API de antes (sem `sync`/`attempt`): o envelope legado, sem corpo novo.
+  const antiga = reduce(initialState(), lida(pedeCodigo, 1));
+  const legado = buildEnvelope(
+    antiga,
+    { kind: "arrive", deliveryId: "del-1042", body: null },
+    HEX,
+  );
+  assert.equal(legado.key, "courier.arrived.del-1042");
+  assert.equal(legado.json, null);
+  // A view V3 cuja parada ainda nao tem tentativa tambem fica no legado.
+  const semTentativa = reduce(initialState(), lida(comRevisao(pedeCodigo, 3), 1));
+  assert.equal(
+    buildEnvelope(
+      semTentativa,
+      { kind: "deliver", deliveryId: "del-1042", body: null },
+      HEX,
+    ).key,
+    "courier.delivered.del-1042",
+  );
+});
+
+test("o que e incerto e o que e recusa: so a resposta do servidor recusa", () => {
+  for (const [kind, code, status] of [
+    ["network", null, 0],
+    ["unavailable", null, 503],
+    ["malformed", null, 200],
+    ["other", null, 0],
+    ["conflict", "IDEMPOTENCY_COMMAND_PENDING", 409],
+  ] as const)
+    assert.equal(uncertainFailure(kind, code, status), true, `${kind} ${code}`);
+  for (const [kind, code, status] of [
+    ["rate", null, 429],
+    ["conflict", null, 409],
+    ["conflict", "COURIER_STOP_ATTEMPT_STALE", 409],
+    ["other", "DELIVERY_CODE_WRONG", 400],
+    ["other", null, 400],
+    ["gone", null, 404],
+  ] as const)
+    assert.equal(uncertainFailure(kind, code, status), false, `${kind} ${code}`);
+  assert.equal(
+    failureMessage("conflict", { code: "COURIER_STOP_ATTEMPT_STALE" }),
+    "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.",
+  );
+  assert.equal(
+    failureMessage("conflict", { code: "COURIER_CLIENT_OUTDATED" }),
+    "Esta tela está desatualizada. Recarregue a página.",
+  );
+});
+
+test("incerto -> conferindo -> confirmado pela resposta, ou por observacao, ou recusado por tentativa velha — o envelope nunca muda", () => {
+  const r10 = reduce(initialState(), lida(comTentativa(view), 10));
+  const voo = reduce(r10, {
+    type: "command-start",
+    envelope: buildEnvelope(
+      r10,
+      { kind: "deliver", deliveryId: "del-1042", body: null },
+      HEX,
+    ),
+  });
+  const envelope = voo.commands[0]!.envelope;
+  const incerto = reduce(voo, {
+    type: "command-failed",
+    intentId: HEX,
+    kind: "network",
+    status: 0,
+  });
+  assert.equal(incerto.commands[0]?.phase, "uncertain");
+  assert.equal(incerto.commands[0]?.envelope, envelope);
+  // Incerto nao trava a pagina: outra parada pode receber um toque...
+  assert.equal(
+    canStart(incerto, "arrive", commandTarget(incerto.view, "arrive", "del-1045")),
+    true,
+  );
+  // ...mas o alvo nao recebe outra intencao por cima, e o "Voltei" espera.
+  assert.equal(
+    canStart(incerto, "deliver", commandTarget(incerto.view, "deliver", "del-1042")),
+    false,
+  );
+  assert.equal(
+    canStart(incerto, "return", commandTarget(incerto.view, "return", "del-1045")),
+    false,
+  );
+  // Uma leitura de rotina nao mexe no incerto (V3-SYN02 vale aqui tambem).
+  const lido = reduce(incerto, lida(comTentativa(view, 10), 11, incerto.sync.commandEpoch));
+  assert.equal(lido.commands, incerto.commands);
+
+  const conferindo = reduce(incerto, { type: "command-reconcile", intentId: HEX });
+  assert.equal(conferindo.commands[0]?.phase, "reconciling");
+  assert.equal(conferindo.commands[0]?.tries, 2);
+  assert.equal(conferindo.commands[0]?.envelope, envelope);
+  // Conferindo, nada mais comeca.
+  assert.equal(
+    canStart(conferindo, "arrive", commandTarget(conferindo.view, "arrive", "del-1045")),
+    false,
+  );
+  // O recibo chega: confirmado, com a frase do alvo.
+  const depois = comTentativa(entregue(view), 11);
+  const ok = reduce(conferindo, {
+    type: "command-response",
+    intentId: HEX,
+    view: depois,
+    receivedAt: 12,
+  });
+  assert.deepEqual(ok.commands, []);
+  assert.equal(ok.announce, "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros");
+
+  // POR OBSERVACAO: a view admitida ja mostra o efeito na mesma tentativa.
+  assert.equal(observeCommand(incerto.view, envelope), "unknown");
+  assert.equal(observeCommand(depois, envelope), "applied");
+  const visto = reduce(
+    reduce(incerto, lida(depois, 12, incerto.sync.commandEpoch)),
+    { type: "command-observed", intentId: HEX },
+  );
+  assert.deepEqual(visto.commands, []);
+  assert.equal(visto.announce, ok.announce);
+
+  // TENTATIVA VELHA: a parada saiu de novo (tentativa 2, outra corrida), foi
+  // cancelada ou sumiu da vista — recusado, sem reenvio.
+  assert.equal(
+    observeCommand(comTentativa(view, 12, "run-B", 2), envelope),
+    "stale",
+  );
+  assert.equal(
+    observeCommand(
+      {
+        ...view,
+        run: {
+          ...view.run,
+          stops: view.run.stops.filter((stop) => stop.deliveryId !== "del-1042"),
+        },
+      },
+      envelope,
+    ),
+    "stale",
+  );
+  const velho = reduce(incerto, { type: "command-stale", intentId: HEX });
+  assert.deepEqual(velho.commands, []);
+  assert.deepEqual(velho.cardError, {
+    kind: "deliver",
+    stopId: "del-1042",
+    text: "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.",
+  });
+  // O codigo velho cai na faixa do codigo, nao no cartao.
+  const r = reduce(initialState(), lida(comTentativa(pedeCodigo), 1));
+  const codigo = reduce(
+    reduce(r, {
+      type: "command-start",
+      envelope: buildEnvelope(
+        r,
+        { kind: "code", deliveryId: "del-1042", body: { code: "111111" } },
+        HEX,
+      ),
+    }),
+    { type: "command-failed", intentId: HEX, kind: "network" },
+  );
+  assert.equal(
+    reduce(codigo, { type: "command-stale", intentId: HEX }).codeError?.text,
+    "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.",
+  );
+  // O codigo cuja parada nao pede mais codigo: conferido por observacao.
+  assert.equal(
+    observeCommand(comTentativa(view), codigo.commands[0]!.envelope),
+    "applied",
+  );
 });
