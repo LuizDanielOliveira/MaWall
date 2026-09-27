@@ -19,6 +19,11 @@ teve função/trigger revisados à parte: 17 grupos PostgreSQL passaram, incluin
 rollback integral de falha tardia do DDL e preservação do journal legado NULL.
 São duas exceções novas exatas; não alteram a contagem histórica dos 20 restantes.
 
+Em 27/09/2026 as três migrations da [Entregas V3](migration-entregas-v3-review-2026-09-27.md)
+(revisão do portal, recibo da corrida e índice concorrente da parada) passaram em
+28 grupos PostgreSQL 18.4 sobre o histórico N-1 aplicado pelo Prisma. São nove
+exceções novas exatas; a janela histórica não muda por elas.
+
 ## Decisão e escopo
 
 A política de migrations continua **fail-closed**. Os 28 apontamentos em 17
