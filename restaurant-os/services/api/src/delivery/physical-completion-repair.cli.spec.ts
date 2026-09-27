@@ -152,18 +152,20 @@ describe('delivery:physical-repair — argumentos', () => {
         });
       const codigoAntes = process.exitCode;
       process.exitCode = undefined;
-      let codigoDeSaida: typeof process.exitCode = undefined;
-      try {
-        await runRepairCli(
-          ['--tenant=t-1', '--apply', '--confirm-tenant=t-1'],
-          () => Promise.resolve(infra),
-        );
-        codigoDeSaida = process.exitCode;
-      } finally {
-        process.exitCode = codigoAntes;
-        stdout.mockRestore();
-        stderr.mockRestore();
-      }
+      const executar = async () => {
+        try {
+          await runRepairCli(
+            ['--tenant=t-1', '--apply', '--confirm-tenant=t-1'],
+            () => Promise.resolve(infra),
+          );
+          return process.exitCode;
+        } finally {
+          process.exitCode = codigoAntes;
+          stdout.mockRestore();
+          stderr.mockRestore();
+        }
+      };
+      const codigoDeSaida = await executar();
       expect(codigoDeSaida).toBe(codigo);
       expect(JSON.parse(impresso.join(''))).toEqual(report);
       expect(avisos.join('')).toMatch(failed ? /FALHARAM/ : /^$/);
