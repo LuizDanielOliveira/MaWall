@@ -18,7 +18,7 @@ correção) ou **follow-up** (com o motivo). Validação da árvore corrigida no
 | R1-1 | MÉDIA | `delivery.service.ts` (`readRunSnapshots`/`readMapDeliveries`) | Caixa fechado → collect → 200 PENDING: as paradas ganham `returnedAt` e a corrida some de `runs[]`/`deliveries` no próximo snapshot; o contador diz "acerto pendente" sem linha para "Acertar agora" | **corrigido**: corridas `closedAt: null` e paradas DELIVERED sem `settledAt` ficam no snapshot — integração "caixa fechado: 200 PENDENTE… a segunda chamada… acerta e fecha" (painel e `overview` trazem a corrida) |
 | R1-2 | MÉDIA (desenho) | `delivery-run.service.ts` (re-collect) | Segundo recolhimento sem `receivedCashCents` assume o esperado e reescreve `collectedAt`/resumo: a falta contada no primeiro só sobrevive no audit | **corrigido**: `collectedAt` first-write; sem valor novo vale o CONTADO antes; `previousCollections[]` — unit "o recolhimento repetido da corrida PENDENTE" (3) + integração "contagem curta no caixa fechado…" |
 | R1-3 | MÉDIA | `courier-stop-payment.ts`, `courier-link.service.ts`, `delivery-run-collect.ts` | Intenção online não confirmada com saldo: portal diz "pago" e proíbe declarar; recolhimento diz UNKNOWN e só aceita uma forma → operador inventa recebimento ou a corrida não fecha | **corrigido**: pré-pago é o comprovado (conta sem saldo); declaração permitida com saldo; resolução `NOT_RECEIVED` deixa a parada devendo e a corrida PENDENTE (`STOP_NOT_RECEIVED`), sem pagamento inventado — courier-link (3) + unit "a parada NAO RECEBIDA" + integração "pix online nao confirmado…" |
-| R1-4 | MÉDIA (plausível) | consumo de estoque por parada dentro do collect | Duas corridas recolhidas ao mesmo tempo com ingredientes cruzados → possível 40P01 (deadlock); sem dupla contagem (retry seguro), mas o clique único vira erro | follow-up: consumir estoque uma vez por corrida (ordem global) — muda a API do estoque |
+| R1-4 | MÉDIA (plausível) | consumo de estoque por parada dentro do collect | Duas corridas recolhidas ao mesmo tempo com ingredientes cruzados → possível 40P01 (deadlock); sem dupla contagem (retry seguro), mas o clique único vira erro | **corrigido (27/09)**: o recolhimento pré-trava os ingredientes de todas as paradas na ordem global do estoque — reproduzido antes (40P01) e verde depois (`delivery-run-stock-lock.integration.spec.ts`) |
 | R1-5 | BAIXA | `delivery-run.service.ts` (`delivery.run.returned`) | Km da volta por parada (dinheiro do entregador) não vai à auditoria no recolhimento | **corrigido**: `delivery.run.returned` traz volta e total por parada — unit "a trilha do retorno no recolhimento" |
 | R1-6 | BAIXA | `delivery-run-return.ts`, `receipt` | Corrida PENDING fechada pelo caminho unitário: recibo continua `PENDING`/`closed: false` | **corrigido**: `closed`/`settlement` vêm da linha — unit "o recibo" + integração "pix online…" |
 | R1-7 | BAIXA | `changeFundReturnedCents` | Com contagem curta o campo afirma o fundo inteiro | **corrigido**: devolvido = clamp(contado − vendas, 0, fundo) — unit "o fundo devolvido nunca passa do fundo…" |
@@ -44,11 +44,11 @@ entregador é liberado com dinheiro não acertado (coerente com "presença ≠ d
 | R2-B3 | BAIXA | `SinapseDepartureCard.tsx` | Escape no seletor de motivos grava IGNORED; foco cai no body após responder | **corrigido**: Escape só fecha; foco vai ao porto da doca e não é roubado — behavior do cartão (3 casos) |
 | R2-B4 | BAIXA | `RunInspector.tsx` | Trocar de corrida com o inspetor aberto devolve o foco ao gatilho anterior | **corrigido**: refoca ao trocar de corrida e devolve ao gatilho mostrado — U03b |
 | R2-B5 | BAIXA | `RunLine`/`RunCard` | Plurais ausentes ("1 paradas") | **corrigido**: `_one/_other` nos dois catálogos — U02b |
-| R2-B6 | BAIXA | `SinapseDepartureCard`, `RunCard` | Frases do servidor (`reasons`, `blocker.message`) cruas na tela; em en-US aparecem em português | follow-up: códigos + catálogo para `reasons` |
+| R2-B6 | BAIXA | `SinapseDepartureCard`, `RunCard` | Frases do servidor (`reasons`, `blocker.message`) cruas na tela; em en-US aparecem em português | **corrigido (27/09)**: `reasonCodes` na API (12 códigos) e tradução no painel com queda para `reasons` (testes em pt-BR e en-US) |
 | R2-B7 | BAIXA (pré-existente) | `RoutesDeliveries.tsx` | `common.close` não existe nos catálogos | **corrigido**: `common.close` nos dois catálogos |
 | R2-B8 | BAIXA (plausível) | `SinapseDepartureCard.tsx` | `setTimeout` sem teto | **corrigido**: teto de 2^31−1 ms — behavior do cartão (2 casos) |
 | R2-B9 | BAIXA (perf) | `KdsBoard.tsx`, `KdsTicketCard.tsx` | Map recriado a cada tique → todo cartão re-renderiza; `role="status"` por ticket | **corrigido**: índice memoizado por resposta e vencimento; selo sem região viva — `kds-departure-hints.test.mjs` |
-| R2-B10 | BAIXA (borda) | `RunCard.tsx` | "Acertar agora" ignora `cta.kind` com `summary === null` | follow-up (teórico após um 200) |
+| R2-B10 | BAIXA (borda) | `RunCard.tsx` | "Acertar agora" ignora `cta.kind` com `summary === null` | **corrigido (27/09)**: "Acertar agora" desativado sem resumo, com bloqueio ou forma pendente (R2-B10 na doca) |
 
 Observação de R2: após o 409 a doca aplica `current` ao cache **e** invalida (U07 consagra); com
 réplica atrasada o refetch pode reverter `current` — decisão explícita pendente.
@@ -63,7 +63,7 @@ réplica atrasada o refetch pode reverter `current` — decisão explícita pend
 | R3-M4 | MÉDIA (plausível) | `map-quality.ts` + motores | Pausa de câmera (arraste) medida como passo lento → `lite` indevido | **corrigido**: `markGap()` ao suspender/acordar nos dois motores — `map-quality.test.mjs` M4 + `delivery-map-performance` |
 | R3-M5 | MÉDIA (plausível) | `map-quality.ts` | Limiar relativo ao passo tentado → oscilação full↔lite a cada ~26 s | **corrigido**: recuperação mais exigente que a queda — `map-quality.test.mjs` M5 |
 | R3-M6 | MÉDIA | `geo-sim.ts` | Entrega fora de ordem: volta entra no traço com a moto ainda entregando; volta animada nasce da conclusão errada | **corrigido**: volta só com todas concluídas, ancorada no maior carimbo (`runCompletedAt`) — `a-perna-seguinte-nasce-do-fato` (2 casos) |
-| R3-M7 | MÉDIA (plausível) | `arrival-data.service.ts` | Custo por chamada (1.500 comandas + relações a cada poll; dois endpoints recomputam; sem teto de paradas) | follow-up: cache por filial (60 s), computação compartilhada, `take` defensivo |
+| R3-M7 | MÉDIA (plausível) | `arrival-data.service.ts` | Custo por chamada (1.500 comandas + relações a cada poll; dois endpoints recomputam; sem teto de paradas) | **corrigido (27/09)**: cache por filial (60 s), computação compartilhada entre as duas rotas, teto de 300 paradas com `missing` |
 | R3-B1 | BAIXA | `geo-sim.ts` | Fato anterior à saída desloca o cronômetro da promessa | **corrigido**: fato antes da saída parte da saída — `a-perna-seguinte-nasce-do-fato` |
 | R3-B2 | BAIXA | `geo-sim.ts`, Leaflet | Carimbo ilegível → NaN → `setLatLng` lança e mata o laço | **corrigido**: carimbo ilegível → `null`; Leaflet pula fração NaN — `a-perna-seguinte-nasce-do-fato` + `delivery-map-performance` |
 | R3-B3 | BAIXA | `geo-sim.ts` | Assinatura não inclui lat/lng da parada (perna reta) | **corrigido**: lat/lng da parada na assinatura — `a-assinatura-da-corrida-nao-mente` |
@@ -104,9 +104,8 @@ backups do script batem byte a byte com os arquivos atuais — a árvore validad
 | Portal | 227/227; typecheck OK |
 | Web | typecheck OK; lint budget PASS; suíte completa (ver registro de execução); fixtures 7/7; build OK; `check-web-bundle-budget` PASS em todas as rotas (`/app/delivery` 399,57 / 400 KiB); i18n, design (19), acessibilidade (68) e tokens OK; gate de navegador `/app/delivery` PASS, 0 erros de runtime |
 
-Follow-ups que ficam, com motivo: R1-4 (consumo de estoque por corrida — muda a API do estoque),
-R2-B6 (frases do servidor em códigos + catálogo), R2-B10 (CTA com resumo nulo, teórico), R3-M7
-(cache e teto de custo da Sinapse por filial). A folga da rota de entregas no orçamento caiu para
+Os quatro follow-ups desta revisão (R1-4, R2-B6, R2-B10, R3-M7) foram corrigidos em 27/09, com
+teste; ver a coluna "Destino". A folga da rota de entregas no orçamento caiu para
 0,43 KiB. Tirar `delivery.*` do catálogo núcleo **não** a recupera — a rota passaria a baixar a
 parte junto e o total dela não muda (só as outras rotas ganham; Configurações está a 1,12 KiB). O
 próximo acréscimo à doca precisa de código sob demanda (como o cartão da Sinapse e o inspetor já

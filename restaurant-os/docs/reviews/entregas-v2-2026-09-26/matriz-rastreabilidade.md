@@ -30,7 +30,7 @@ prova citada é a que demonstra o **resultado exigido**, pelo conteúdo do teste
 Nível: o mais alto alcançado com evidência nesta execução, no vocabulário do roteiro; "(parcial)"
 quando a prova cobre só parte do resultado exigido.
 
-Contagem por nível: testado automaticamente: 81; não iniciado: 10; medido em laboratório: 10; implementado: 7; testado automaticamente (parcial): 7; integrado: 6; medido em laboratório (parcial): 3; validado visualmente (parcial): 2; validado visualmente: 2; testado automaticamente (sugestão): 1; testado automaticamente (API): 1.
+Contagem por nível: testado automaticamente: 100; medido em laboratório: 11; integrado: 3; testado automaticamente (parcial): 3; não iniciado: 3; medido em laboratório (parcial): 3; validado visualmente (parcial): 2; validado visualmente: 2; implementado: 2; testado automaticamente (API): 1.
 
 | ID | Cenário e resultado exigido | Prova | Nível | Pendência |
 | --- | --- | --- | --- | --- |
@@ -41,16 +41,16 @@ Contagem por nível: testado automaticamente: 81; não iniciado: 10; medido em l
 | A05 | Última entrega → retorno estimado sem acerto financeiro | `a-perna-seguinte-nasce-do-fato.test.mjs` (volta só com a corrida inteira concluída, no maior carimbo) | testado automaticamente | — |
 | A06 | ETA vencido → não inventa entrega, retorno ou recebimento | `o-selo-de-eta-nao-vence-cedo.contract.test.mjs`; rótulo `timerReturnSpent`; doca sem `settledAt` como presença | testado automaticamente | — |
 | A07 | Primeira parada oculta por filtro → corrida e origem da perna seguinte preservadas | `planRuns` lê o instantâneo inteiro — `a-perna-seguinte-nasce-do-fato.test.mjs` | testado automaticamente | — |
-| A08 | F5, reconexão, outro tablet → mesmo estado e relógio do servidor | modelo puro sobre o instantâneo + `clockOffsetMs` do `serverNow` em todos os ramos (`delivery-map-performance.test.mjs`, `delivery-workspace.behavior.test.mjs`) | integrado | sem teste de recarga/reconexão ponta a ponta |
+| A08 | F5, reconexão, outro tablet → mesmo estado e relógio do servidor | `a-doca-reconstroi-do-servidor.behavior.test.mjs` (A08: mesmo snapshot remontado com o relógio local 7 min adiantado e após `resyncOperationalQueries` — corrida, fase, perna e posição simulada iguais) | testado automaticamente | — |
 | A09 | Mapbox indisponível → fallback coerente | `delivery-map-loading.test.mjs`; Leaflet como alternativa medida pelo orçamento; selo "mapa simplificado"; gate de navegador roda sem token | testado automaticamente | — |
 | A10 | GPS atual, velho e ausente → rótulos certos, sem moto duplicada nem estimativa como observação | posição ao vivo só ≤3 min (`couriersWithLivePosition`); `a-idade-da-posicao-e-legivel.test.mjs`; `delivery-honest-states-contract.test.mjs`; H2.1 (GPS não recria o mapa) | testado automaticamente | transição fresco→velho→ausente sem teste nomeado único |
-| A11 | Dois tablets observando → convergem após a ação do portal | `delivery.updated`/`delivery.run.updated` por filial; invalidação coalescida (`delivery-query-invalidation.test.mjs`) | integrado | sem teste com dois clientes |
-| A12 | Respostas/eventos fora de ordem → estado terminal não regride | servidor: CAS por `version` em todas as escritas da corrida (integração de concorrência); cliente: refetch sempre do servidor | integrado | sem teste de evento atrasado no cliente (ver P18) |
+| A11 | Dois tablets observando → convergem após a ação do portal | `a-doca-reconstroi-do-servidor.behavior.test.mjs` (A11: dois QueryClients recebem o mesmo `delivery.updated` pelo roteador real e mostram o mesmo estado) | testado automaticamente | — |
+| A12 | Respostas/eventos fora de ordem → estado terminal não regride; lacunas recuperadas | `snapshot-monotonic.test.mjs` + `a-doca-reconstroi-do-servidor.behavior.test.mjs` (A12: entregue + réplica atrasada não regride; evento perdido recuperado pelo poll real de 30 s) | testado automaticamente | — |
 | B01 | Corrida com valores conhecidos → um despacho e um recolhimento | `delivery-run-collect.integration.spec.ts` (caminho normal); doca: nenhum botão por parada | testado automaticamente | — |
 | B02 | Recolhimento normal → sem modal extra | doca: "um clique, um POST com If-Match… sem modal" | testado automaticamente | — |
 | B03 | Duplo clique/timeout após commit → um recibo | integração "mesma chave → mesmo recibo, UM recebimento"; doca: releitura pós-timeout | testado automaticamente | — |
 | B04 | Dois operadores, chaves diferentes → invariante impede o segundo | integração "chave nova → 409" e "dois recolhimentos concorrentes"; unit "tela velha recebe ALREADY_COLLECTED" | testado automaticamente | — |
-| B05 | Recolhimento concorre com caixa/pagamento | integração "pagamento parcial durante a viagem" + concorrência; travas conta→entrega→caixa | testado automaticamente | R1-4 (deadlock de estoque entre corridas) em follow-up |
+| B05 | Recolhimento concorre com caixa/pagamento | integração "pagamento parcial durante a viagem" + concorrência; travas conta→entrega→caixa→ingredientes; `delivery-run-stock-lock.integration.spec.ts` (duas corridas de ingredientes cruzados sem 40P01) | testado automaticamente | — |
 | B06 | Todos pré-pagos → nenhum recebimento na porta | unit do módulo e do serviço ("tudo pre-pago nao pede caixa") | testado automaticamente | integração dedicada |
 | B07 | Fundo de troco do exemplo → recolher 100, venda 70, fundo 30 | `delivery-run-collect.spec.ts`; integração do caminho normal | testado automaticamente | — |
 | B08 | Pagamento parcial/online durante a viagem | integração (esperado menor + `SUMMARY_CHANGED`) | testado automaticamente | — |
@@ -59,26 +59,26 @@ Contagem por nível: testado automaticamente: 81; não iniciado: 10; medido em l
 | B11 | Caixa fechado → acerto pendente explícito | integração "caixa fechado: 200 PENDENTE…"; doca "retorno registrado · acerto pendente"; corrida pendente continua no painel | testado automaticamente | — |
 | B12 | Duas corridas do mesmo motoboy | integração "duas corridas do mesmo motoboy" | testado automaticamente | — |
 | C01 | Balcão/link/iFood → origem, modalidade, financeiro e logística preservados | despacho e baixa mantêm o núcleo existente; `channel-shipping-contract.test.mjs` (base) | integrado | caminhos de canal não reavaliados um a um nesta execução |
-| C02 | Agendado futuro → não preparar/despachar antes da janela | — | não iniciado | Sinapse não filtra agendados; comportamento da base não reavaliado |
-| C03 | Pedido ainda na cozinha → não embarcar como pronto; explicar | Sinapse: `WAIT_FOR_READY` com `waitingForStopIds` (integração E02) e selo no KDS | testado automaticamente (sugestão) | o despacho manual não bloqueia; a doca não mostra prontidão fora do ASSIST |
-| C04 | Endereço alterado após prévia → plano revisado | digest do plano inclui coordenadas; assinatura da corrida inclui lat/lng da parada | implementado | sem teste de alteração de endereço após prévia |
+| C02 | Agendado futuro → não preparar/despachar antes da janela | despacho: 409 `DELIVERY_SCHEDULED_NOT_DUE` fora da janela da política existente (`o-despacho-respeita-agenda-e-parceiro.spec.ts`); Sinapse: agendado fora do plano (`stops:scheduled:<n>`, unit + integração) | testado automaticamente | — |
+| C03 | Pedido ainda na cozinha → não embarcar como pronto; explicar | fila de Saídas mostra "Na cozinha"/"Pronto para sair" do fato (`queue-readiness.test.mjs`, U04 na doca); Sinapse `WAIT_FOR_READY` + selo no KDS | testado automaticamente | o despacho manual continua permitido (decisão do operador), agora com o motivo visível |
+| C04 | Endereço alterado após prévia → plano revisado | lat/lng na chave da prévia de rota; prévia velha some e o índice volta à primeira opção (C04 na doca); assinatura da corrida com lat/lng | testado automaticamente | — |
 | C05 | Parada cancelada → remanescente e retorno corretos | unit "cancelada nao cobra e nao devolve nada"; geo-sim trata cancelada como concluída para a volta | testado automaticamente | estorno no domínio próprio não reavaliado |
-| C06 | Entrega física versus estoque → um efeito, não dois | recolhimento baixa pelo núcleo único (integração) | testado automaticamente | R1-4 (ordem global de travas de ingrediente) em follow-up |
+| C06 | Entrega física versus estoque → um efeito, não dois | recolhimento baixa pelo núcleo único; pré-trava global de ingredientes (unit + `delivery-run-stock-lock.integration.spec.ts`: um movimento por item) | testado automaticamente | a baixa unitária não recebeu a pré-trava (follow-up registrado) |
 | C07 | Reserva com motoboy na rua → não reportar chegada à origem | `arrivedAtOriginBasis` (unit 8 + integração com `DeliveryRun.returnedAt`) | testado automaticamente | validado com parceiro pendente (sem sandbox) |
-| C08 | Entregador externo ativo → sem atribuição conflitante | — | não iniciado | comportamento da base não reavaliado |
+| C08 | Entregador externo ativo → sem atribuição conflitante | 409 `DELIVERY_PARTNER_LOGISTICS` em atribuição, troca e despacho (`o-despacho-respeita-agenda-e-parceiro.spec.ts`); Sinapse exclui a entrega do plano e das dicas (mesma regra, `stops:partner-logistics:<n>`) | testado automaticamente | — |
 | C09 | Worker parado > 15 min → intenções recuperáveis | checkpoint em `BackgroundJobWatermark` (unit + integração) | testado automaticamente | — |
 | C10 | Mais de 200 transições → sem perda por janela | paginação por `(updatedAt, id)` (unit + integração com 900 comandos) | testado automaticamente | — |
 | C11 | Parceiro aceitou, resposta perdida → sem contratação duplicada | `integration-provider-command-replay.integration.spec.ts` (base) | integrado | não reexecutado nesta sessão; sem sandbox |
 | D01 | Token de outra pessoa/filial/tenant | `courier-link.integration.spec.ts` (14) | testado automaticamente | — |
-| D02 | Link revogado e comando offline antigo → rejeitado | `courier-link.guard.spec.ts` (inexistente, vencido, revogado e errado recebem o mesmo 404) | testado automaticamente | comando offline antigo contra corrida nova sem teste nomeado |
+| D02 | Link revogado e comando offline antigo → rejeitado | `courier-link.guard.spec.ts` (mesmo 404 para revogado/vencido); portal: "Entreguei" offline reenviado após revogação recebe 404, rascunho descartado, nada vai ao link novo (`journey-app.test.ts`, D02) | testado automaticamente | — |
 | D03 | Código correto/errado/limite/retry | unit do portal; `CODE_PENDING` bloqueia o recolhimento | testado automaticamente | — |
-| D04 | Troca de filial/sessão → nenhum cache anterior | `queryClient.clear()` na troca de sessão (`providers.tsx`); chaves da doca sem filial | implementado | sem teste nomeado de troca de filial |
+| D04 | Troca de filial/sessão → nenhum cache anterior | `queryClient.clear()` na troca; a doca remonta por empresa+filial (D04 na doca: nada de A aparece depois de trocar para B) | testado automaticamente | — |
 | D05 | Cliente público não vê outros clientes | `public-order-tracking.spec.ts` (treze campos fixos, allow-list) | testado automaticamente | — |
 | E01 | Matriz dirigida com mão única | `run-planner.spec.ts` (E01) + oráculo; integração `arrival` (DEPART_NOW) | testado automaticamente | ponta a ponta em ASSIST na tela |
 | E02 | Capacidade/prazos/produção → plano viável ou impossibilidade explicada | `run-planner.spec.ts` (E02); integração `arrival` (WAIT_FOR_READY + dicas) | testado automaticamente | — |
 | E03 | Prefixo já executado → histórico intacto | `run-planner.spec.ts` (E03) | testado automaticamente | replan não está ligado a um gatilho da doca |
 | E04 | Sem dados/roteador/timeout → fallback honesto, operação manual preservada | `run-planner.spec.ts` (E04); `run-planner.budget.spec.ts` (PARTIAL/TIME_BUDGET); OBSERVE não mostra nada; despacho manual intacto | testado automaticamente | — |
-| E05 | Plano expirado / duas aceitações simultâneas → sem superalocação | plano expirado nunca aparece como atual (`sinapse-departures.test.mjs`); aceitar não aloca — o despacho segue o CAS existente | implementado | não há reserva; duas aceitações simultâneas sem teste |
+| E05 | Plano expirado / duas aceitações simultâneas → sem superalocação | 409 `SINAPSE_PLAN_EXPIRED` e `SINAPSE_STOPS_ALREADY_ACCEPTED` sob trava por filial (unit + integração: duas aceitações simultâneas, só uma passa); painel trata os dois sem erro genérico e só prepara após aceito | testado automaticamente | — |
 | E06 | Previsão versus promessa → atraso não some | `promisedDeadlineAt` congelado; `run-planner.spec.ts` (atraso contado contra a promessa); geo-sim: promessa não vence cedo | testado automaticamente | — |
 | E07 | Qualidade sem amostra → regra ou indisponível | `arrival-quality.spec.ts` (UNKNOWN sem perfil/amostra; taxa só com amostra mínima); doca: "sem dado" | testado automaticamente | perfis de qualidade não cadastrados (sempre UNKNOWN) |
 | F01 | Clientes antigos e novos → contratos compatíveis | doca "servidor anterior (sem runs) — corrida legada, nada inventado"; migrations aditivas; chave `legacy:` | testado automaticamente | ensaio de rollout com dois clientes |
@@ -87,16 +87,16 @@ Contagem por nível: testado automaticamente: 81; não iniciado: 10; medido em l
 | U01 | Primeira abertura com API lenta → sem zero falso | doca: "antes do instantaneo 'Carregando operacao' — nenhum zero" | testado automaticamente | — |
 | U02 | Vazio confirmado versus consulta falha | doca: "sem instantaneo E com falha, o erro e a unica coisa"; `delivery-honest-states-contract.test.mjs` | testado automaticamente | — |
 | U03 | Corrida com 2/3 paradas → um card e uma linha; unidade explícita | doca: "quatro vistas… contam corridas com a unidade", "o cartao e uma moto" | testado automaticamente | — |
-| U04 | Pronto, cozinha e reserva futura → motivos úteis na fila | — | não iniciado | prontidão da cozinha não viaja no DTO da doca |
+| U04 | Pronto, cozinha e reserva futura → motivos úteis na fila | `kitchenState`/`kitchenReadyAt`/`scheduledFor` no DTO (`a-cozinha-e-a-agenda-no-painel.spec.ts`); fila de Saídas: "Pronto para sair", "Na cozinha", "Agendado HH:MM", nada por ausência (`queue-readiness.test.mjs`, U04 na doca) | testado automaticamente | — |
 | U05 | Despacho com composição conhecida → mesmos pedidos da prévia | fluxo de despacho da base; prévia de rota (`a-lupa-simula-e-nao-cria.contract.test.mjs`) | integrado | não reavaliado contra a corrida nova |
 | U06 | Recolhimento normal → um gesto | doca: "um clique, um POST… sem modal" | testado automaticamente | — |
 | U07 | Valor muda durante a interação → não confirma versão não mostrada | doca: 409 `SUMMARY_CHANGED`; releitura com outra versão/resumo fecha a chave | testado automaticamente | — |
 | U08 | Lista reordena durante pointerdown → clique na mesma corrida | ordem congela com ponteiro, seleção ou inspetor (`useAnchoredOrder`); doca: "a ordem congela" | testado automaticamente | — |
 | U09 | Card selecionado recebe atualização → seleção e foco preservados | `key` = id da corrida; doca: ordem ancorada e "N novas" | testado automaticamente | — |
-| U10 | Valores/endereços longos → sem corte essencial | — | não iniciado | sem teste de texto longo na doca nova |
+| U10 | Valores/endereços longos → sem corte essencial | dinheiro nunca cortado; nome/endereço em 2 linhas com texto integral em `title` e no inspetor (U10 na doca: endereço de 200 caracteres e R$ 12.345,67) | testado automaticamente | clamp de 2 linhas ainda não visto em navegador real |
 | U11 | Seleção mapa↔lista | doca: "linha da corrida ligada a selecao"; `o-clique-no-card-responde.contract.test.mjs` | testado automaticamente | — |
 | U12 | Pan manual após acompanhar → câmera não é tomada | `delivery-map-camera.test.mjs` (câmera só por intenção); "never takes the camera during overview updates" | testado automaticamente | — |
-| U13 | Inspetor e bottom sheet não escondem CTA; sem modais empilhados | inspetor único não modal; foco devolvido ao gatilho (inclusive ao trocar de corrida) | testado automaticamente | bottom sheet no celular sem teste nomeado |
+| U13 | Inspetor e bottom sheet não escondem CTA; sem modais empilhados | U13 no viewport estreito: folha com foco, doca inerte por baixo, no máximo um modal, foco volta ao "Mais" do mesmo cartão | testado automaticamente | — |
 | U14 | Teclado e leitor de tela | doca: setas/Home/End/Enter/Escape; lista textual dos pinos leves com rótulo; gate de acessibilidade 68 | testado automaticamente | leitor de tela real |
 | U15 | Temas claro/escuro | `leaflet-map-theme.behavior.test.mjs`; contratos de design | testado automaticamente (parcial) | capturas nos dois temas |
 | U16 | Tablet e notebook baixo | gate de navegador em 6 viewports (doca) | validado visualmente | — |
@@ -107,7 +107,7 @@ Contagem por nível: testado automaticamente: 81; não iniciado: 10; medido em l
 | U21 | KDS/expedição recebem previsão compacta sem reordenar | `kds-departure-hints.test.mjs` (selo; a fila não reordena; hora ilegível não entra) | testado automaticamente | ponta a ponta em ASSIST |
 | U22 | Histórico/caixa após recolhimento → mesmo recibo | `GET /delivery/runs/:id/receipt` (unit "o recibo"); pagamentos pelo núcleo único | testado automaticamente (API) | tela financeira do recibo por corrida |
 | U23 | Busca local não vira consulta externa | bench da doca: 8 teclas, 0 chamadas fora da allowlist; busca da lupa enquanto digita | medido em laboratório | — |
-| U24 | Plano Sinapse expirado/incompleto → condição explícita | `sinapse-departures.test.mjs` (expirado, `expiresAt` ilegível); status PARTIAL/INFEASIBLE exibido | testado automaticamente | — |
+| U24 | Plano Sinapse expirado/incompleto → condição explícita | `sinapse-departures.test.mjs` (expirado, `expiresAt` ilegível); 409 de plano expirado na aceitação; status PARTIAL/INFEASIBLE e contagens de `missing` exibidos | testado automaticamente | — |
 | M01 | Refetch sem mudança → não pisca nem remonta | H2.1 (`map-engine-lifecycle.test.mjs`); cartões com `key` estável | testado automaticamente | — |
 | M02 | A antes/depois da previsão → B nasce no fato durante a transição | `a-perna-seguinte-nasce-do-fato.test.mjs` | testado automaticamente | — |
 | M03 | Animação interrompida/desativada → comandos corretos | comandos não dependem de `transitionend`; sinais saem em `animationend`/`animationcancel` sem timer (contrato de paridade) | testado automaticamente | — |
@@ -115,11 +115,11 @@ Contagem por nível: testado automaticamente: 81; não iniciado: 10; medido em l
 | M05 | Falha do recolhimento → nenhum sucesso falso | doca: timeout, 5xx, releitura que falha ("conferir de novo") | testado automaticamente | — |
 | M06 | Sucesso do recolhimento → feedback curto, recibo acessível | doca: recibo acessível; "Ver recibo" só com id do servidor | testado automaticamente | — |
 | M07 | Movimento reduzido → mesmas ações sem voo | `delivery-map-camera.test.mjs` (reduced motion nunca anima) | testado automaticamente | — |
-| M08 | Troca rápida de seleção → movimento anterior cancelado | `delivery-map-camera.test.mjs` (limpeza de animação) | testado automaticamente (parcial) | teste de seleções em rajada |
-| M09 | GPS recente→velho→novo → sem moto duplicada nem percurso inventado | posição ao vivo só ≤3 min; H2.1 (GPS não recria marcadores) | testado automaticamente (parcial) | sequência completa sem teste nomeado |
-| M10 | Aba suspensa e retomada → mostra agora, sem replay | medidor: intervalo maior que a janela é sono; `markGap` ao acordar | testado automaticamente (parcial) | retomada após 5 min não executada |
-| M11 | Card saindo durante interação → sem alvo fantasma | ordem ancorada com ponteiro/seleção | testado automaticamente (parcial) | saída do cartão sob o dedo sem teste nomeado |
-| M12 | Inspetor abre/fecha sem resize do canvas por quadro | — | não iniciado | sem medição |
+| M08 | Troca rápida de seleção → movimento anterior cancelado | `o-mapa-mostra-agora.behavior.test.mjs` e Leaflet real: 5 seleções em rajada, no máximo uma câmera ativa, nada agendado | testado automaticamente | — |
+| M09 | GPS recente→velho→novo → sem moto duplicada nem percurso inventado | `o-mapa-mostra-agora.behavior.test.mjs` (um veículo em fresco→velho→novo; nenhuma fonte desenha as posições observadas; defeito do trecho simulado sob o marcador real corrigido no Mapbox) | testado automaticamente | caso "ao vivo + relato no mesmo snapshot" testado só no Mapbox |
+| M10 | Aba suspensa e retomada → mostra agora, sem replay | `o-mapa-mostra-agora.behavior.test.mjs` e `o-mapa-leaflet-mostra-agora.behavior.test.mjs` (5 min ocultos: um quadro direto no agora, sem "burst" de chegada escondida — defeito corrigido nos dois motores) | testado automaticamente | — |
+| M11 | Card saindo durante interação → sem alvo fantasma | M11 na doca: pointerdown no Recolher, a corrida sai no refetch, pointerup na vizinha não dispara nada | testado automaticamente | — |
+| M12 | Inspetor abre/fecha sem resize do canvas por quadro | inspetor sobreposto; contador `resizes` (5 aberturas/fechamentos = 0 resize nos dois motores; uma mudança real = 1) | testado automaticamente | confirmação em navegador real pelo diagnóstico |
 | M13 | Dinheiro atualiza → valor final exato, sem intermediários | doca: "o botao diz o compromisso e o valor final do servidor"; valor tabular nunca animado | testado automaticamente | — |
 | M14 | Eventos duplicados → efeito não se repete | sinais trocados só na transição; ping só em veículo novo (contrato de paridade) | testado automaticamente | — |
 | M15 | Moto e rótulo no motor do mapa → não quebram o wrapper | "mapbox vehicle animation is paint-only" (`delivery-map-performance.test.mjs`) | testado automaticamente | — |
@@ -139,9 +139,9 @@ Contagem por nível: testado automaticamente: 81; não iniciado: 10; medido em l
 | P13 | Simplificação não altera valor/distância | "a simplificacao e do DESENHO" (moto mede a perna cheia) | testado automaticamente | — |
 | P14 | Muitos motoboys → um agendador | contrato: dois rAF de sempre; laço por timer | testado automaticamente | — |
 | P15 | CPU-bound no planejador | `run-planner.budget.spec.ts` (orçamento e cancelamento) | testado automaticamente | — |
-| P16 | Plano obsoleto descartado por versão | `expiresAt`/`inputsDigest`; plano vencido não aparece | implementado | não há worker; sem teste de plano tardio |
+| P16 | Plano obsoleto descartado por versão | `newerDepartures` por `computedAt` no painel (resposta mais velha não substitui a exibida); registro reutilizado devolve o plano gravado | testado automaticamente | — |
 | P17 | Rajada de eventos | `delivery-query-invalidation.test.mjs` (coalescência sem perda) | testado automaticamente | — |
-| P18 | Snapshot atrasado após evento novo | — | não iniciado | após 409 a doca aplica `current` e invalida; reversão por réplica atrasada não testada |
+| P18 | Snapshot atrasado após evento novo | `snapshot-monotonic.ts`: versão estritamente maior vence por corrida e por entrega; poll que saiu antes do 409 não sobrescreve (P18 na doca) | testado automaticamente | — |
 | P19 | Mudança financeira isolada | "a assinatura do plano ignora dinheiro, baixa, conta e versao" | testado automaticamente | — |
 | P20 | Troca de tema | H2.1 (tema não recria o mapa) | testado automaticamente | — |
 | P21 | Abrir doca/inspetor repetidamente | bench: heap estável em 3 ciclos | medido em laboratório (parcial) | 20 ciclos do inspetor |
@@ -154,10 +154,10 @@ Contagem por nível: testado automaticamente: 81; não iniciado: 10; medido em l
 | P28 | Modo leve: mesmos comandos, melhora medida | diagnóstico registra `lite` no pico | medido em laboratório (parcial) | comparação completo × leve não medida |
 | P29 | Aba oculta 5 min | `markGap` na visibilidade; intervalo longo é sono | testado automaticamente (parcial) | retomada real não executada |
 | P30 | Histórico de 10 mil registros | bench geo-sim perfil histórico | medido em laboratório | — |
-| P31 | Sessão/filial muda | `queryClient.clear()` na troca de sessão | implementado | sem teste (ver D04) |
+| P31 | Sessão/filial muda | doca remonta por empresa+filial; `queryClient.clear()` na troca (D04 na doca) | testado automaticamente | — |
 | P32 | Vários componentes observam a operação | consultas compartilhadas por chave (TanStack Query) | implementado | sem contagem de conexões |
 | P33 | Cálculo pesado de distância | geometria em cache; matriz da Sinapse no servidor sem provedor | implementado | sem medição dedicada |
-| P34 | Leitura de snapshot em carga | — | não iniciado | consultas/CPU do servidor não medidas (R3-M7) |
+| P34 | Leitura de snapshot em carga | `delivery-snapshot-load.integration.spec.ts`: mesmo número de statements com 10 e 60 entregas (sem N+1); medianas 30,2→47,9 ms (snapshot) e 23→36,7 ms (overview) em Postgres local | medido em laboratório | CPU do servidor sob carga concorrente não medida |
 | P35 | Long tasks e frame pacing | bench da doca (long tasks + intervalos de rAF) | medido em laboratório | — |
 | P36 | Responsividade versus rede | — | não iniciado | INP separado da latência não medido |
 | P37 | Máquina de referência limitada | bench em 4 vCPUs sem GPU, declarado não equivalente | medido em laboratório | validado em aparelho pendente |
