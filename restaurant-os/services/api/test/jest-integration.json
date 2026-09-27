@@ -43,6 +43,7 @@
     "<rootDir>/deadlines/deadline.projection.spec.ts",
     "<rootDir>/delivery/courier-link.integration.spec.ts",
     "<rootDir>/delivery/courier-journey.integration.spec.ts",
+    "<rootDir>/delivery/courier-portal-revision.integration.spec.ts",
     "<rootDir>/delivery/delivery-charged-distance.integration.spec.ts",
     "<rootDir>/delivery/delivery-close-hook.integration.spec.ts",
     "<rootDir>/delivery/delivery-run-collect.integration.spec.ts",

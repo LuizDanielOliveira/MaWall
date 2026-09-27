@@ -3639,6 +3639,12 @@ export class DeliveryService {
           deliveryCode: codigo.exige ? sortearCodigoDaPorta() : null,
           deliveryCodeReason: codigo.motivo,
           version: { increment: 1 },
+          // A TENTATIVA SOBE NA MESMA ESCRITA QUE GRAVA A CORRIDA (Entregas
+          // V3): cada saida da loja e uma tentativa nova da mesma entrega, e
+          // e esse numero que separa o relato da saida anterior do desta.
+          // Incremento, e nao "1": a linha que voltou para a fila e sai de
+          // novo ja carrega as saidas anteriores. Zero continua sendo legado.
+          attemptNo: { increment: 1 },
           // A PERNA, e nao a ida da loja: e ela que desenha a linha continua.
           routeGeometry: perna.geometry,
           routeDurationSec: perna.durationSec,

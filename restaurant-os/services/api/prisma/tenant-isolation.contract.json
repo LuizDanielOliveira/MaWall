@@ -73,6 +73,7 @@
       "CouponRedemption",
       "Courier",
       "CourierDeliveryTrace",
+      "CourierPortalRevision",
       "CourierRunToken",
       "Customer",
       "CustomerNote",

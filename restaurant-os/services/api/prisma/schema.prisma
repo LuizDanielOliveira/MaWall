@@ -2656,6 +2656,36 @@ model CourierRunToken {
   @@index([courierId, revokedAt, expiresAt])
 }
 
+/// A REVISAO DO PORTAL DO ENTREGADOR (Entregas V3 3.1, 27/09/2026).
+///
+/// Um contador por entregador, mantido pelo BANCO: gatilhos de restricao
+/// adiados em `DeliveryOrder`, `DeliveryRun`, `Bill`, `PublicOrderTicket` e
+/// `Courier` (ver a migration `20260927180000_courier_portal_revision`) somam 1
+/// no COMMIT de toda transacao que muda uma coluna que a vista do portal le, e
+/// avisam por `pg_notify('courier_portal', ...)`. A aplicacao NUNCA escreve
+/// aqui: um escritor esquecido nao pode deixar uma leitura atrasada parecer
+/// nova.
+///
+/// ORDENA, e so isso. `readRun` le esta linha e a vista no MESMO retrato
+/// (RepeatableRead), entao a revisao que desce e exatamente a do conteudo; a
+/// tela nunca aceita uma revisao menor que a que ja mostra (V3-SYN01/SYN03).
+/// Por entregador, e nao por corrida: a troca de corrida tambem e ordenada.
+///
+/// `Int`, e nao BigInt, para o JSON do portal nunca receber um BigInt. Sem
+/// chave estrangeira de proposito: o gatilho roda no COMMIT, e uma FK faria a
+/// transacao que apaga o entregador (ou a conta) falhar por causa de uma
+/// revisao enfileirada antes do DELETE. Posicao GPS, `lastSeenAt` e tracking
+/// NAO sobem esta revisao (V3-SYN09).
+model CourierPortalRevision {
+  tenantId  String
+  branchId  String
+  courierId String
+  revision  Int      @default(0)
+  updatedAt DateTime @default(now())
+
+  @@id([tenantId, branchId, courierId])
+}
+
 /// Bounded observed GPS segments, separate from route quotes and courier pay.
 /// Deleted after 30 days from first recording, regardless of later activity.
 model CourierDeliveryTrace {
@@ -2951,6 +2981,20 @@ model DeliveryOrder {
   /// antiga ambigua fica identificada como legado, nunca completada com um
   /// fato inventado.
   runId String?
+
+  /// ===== A TENTATIVA desta parada (Entregas V3, 27/09/2026) =====
+  ///
+  /// Quantas vezes esta entrega SAIU da loja: o despacho soma 1 na MESMA
+  /// escrita que grava `runId` e `DISPATCHED`, e a nova tentativa (incremento
+  /// 4) soma de novo. `runId` identifica a saida; `attemptNo` numera as saidas
+  /// da MESMA entrega, que e o que separa o relato da tentativa antiga do da
+  /// nova quando o `deliveryId` e o mesmo (V3-RUN03).
+  ///
+  /// ZERO QUER DIZER LEGADO, e nao "tentativa zero": nenhum backfill. Uma
+  /// linha despachada antes desta coluna fica em 0, e o portal a trata como
+  /// entrega sem numero de tentativa conhecido — inventar "1" afirmaria um
+  /// historico que ninguem contou.
+  attemptNo Int @default(0)
 
   /// ===== O QUE O MOTOBOY DECLAROU NA PORTA (26/09/2026) =====
   ///
