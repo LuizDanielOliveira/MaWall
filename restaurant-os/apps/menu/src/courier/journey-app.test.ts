@@ -1809,3 +1809,58 @@ test("V3-UX06: uma mudanca de fundo na fila nao rouba foco nem scroll, nem poe o
     h.close();
   }
 });
+
+/*
+ * V3-SYN05 — A LOJA LIBERA O CODIGO ENQUANTO ELE DIGITA.
+ *
+ * Com a raiz inteira sendo trocada, a pagina SUSPENDIA a leitura de 60 s
+ * enquanto o dedo estava no campo — e a liberacao da loja so aparecia quando
+ * ele saisse dele. Com o redesenho localizado a suspensao sai: a leitura de
+ * rotina passa, o campo continua o mesmo enquanto a parada pedir codigo, e o
+ * "Entreguei" aparece assim que a loja libera.
+ */
+test("V3-SYN05: a leitura de 60 s passa com o dedo no campo do codigo, sem perder o campo, e a liberacao da loja aparece", async () => {
+  const pede = pedindoCodigo(makeView());
+  const liberada = makeView();
+  let reads = 0;
+  const h = await mount({
+    view: pede,
+    api: {
+      fetchRun: async () => structuredClone(++reads <= 2 ? pede : liberada),
+    },
+  });
+  try {
+    const selector = 'input[data-action="code"][data-id="del-1042"]';
+    const field = h.root.querySelector(selector) as HTMLInputElement;
+    field.focus();
+    field.value = "48";
+    field.dispatchEvent(new h.window.Event("input", { bubbles: true }));
+    field.setSelectionRange(2, 2);
+    // Os 60 s passam com ele digitando: a leitura SAI, e o campo fica.
+    h.interval(REFRESH_INTERVAL_MS);
+    await tick();
+    assert.equal(reads, 2, "a leitura de rotina nao espera ele sair do campo");
+    assert.equal(h.root.querySelector(selector), field);
+    assert.equal(h.window.document.activeElement, field);
+    assert.equal(field.value, "48");
+    assert.equal(field.selectionStart, 2);
+    // A loja liberou: a proxima leitura troca o campo pelo "Entreguei".
+    h.interval(REFRESH_INTERVAL_MS);
+    await tick();
+    assert.equal(reads, 3);
+    assert.equal(h.root.querySelector(selector), null);
+    assert.ok(
+      h.root.querySelector('[data-action="deliver"][data-id="del-1042"]'),
+    );
+    assert.equal(h.app.state().codeDraft, null, "o rascunho sai com o campo");
+    // O foco fica no cartao da parada em que ele estava — nunca num botao.
+    assert.equal(
+      (h.window.document.activeElement as HTMLElement | null)?.getAttribute(
+        "data-stop",
+      ),
+      "del-1042",
+    );
+  } finally {
+    h.close();
+  }
+});

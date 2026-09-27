@@ -14,10 +14,9 @@
  *   - uma leitura por vez (`readSnapshot`): o pedido que chega com uma em voo
  *     vira UMA releitura logo depois dela, e nao se perde (V3-SYN04);
  *   - refaz o GET ao voltar ao foco, ao ficar visivel e a cada 60 s enquanto
- *     visivel — sem WebSocket. A recarga de 60 s PARA enquanto o dedo esta num
- *     campo de texto do cartao (o codigo da porta, a nota recebida):
- *     redesenhar debaixo dele custaria o teclado e o cursor no meio do que o
- *     cliente esta ditando;
+ *     visivel — sem WebSocket. A recarga passa mesmo com o dedo num campo do
+ *     cartao: o redesenho e localizado (`patch.ts`) e o campo focado, o
+ *     cursor e o teclado nao sao tocados;
  *   - a posicao so sai com o interruptor ligado E a pagina visivel; para ao
  *     esconder a aba, ao desligar, ao fechar e quando o link vence;
  *   - 404 vira a tela "Vencido" com a filial do cache local; 429 vira a frase
@@ -932,24 +931,6 @@ export function mountCourierApp(
     void verifyCode(stopId, typed);
   };
 
-  /**
-   * ELE ESTA COM O DEDO NUM CAMPO DE TEXTO DO CARTAO — o codigo da porta ou a
-   * nota recebida?
-   *
-   * A recarga de rotina para enquanto a resposta for sim. Os rascunhos
-   * sobrevivem ao redesenho por conta propria (`state.codeDraft`,
-   * `state.declarationDraft`), mas redesenhar debaixo do dedo ainda custa o
-   * teclado do celular piscando e o cursor saltando no meio do que ele digita
-   * — e nenhuma leitura de rotina vale isso.
-   */
-  const typingInCard = () => {
-    const active = document.activeElement;
-    if (!(active instanceof HTMLInputElement) || !root.contains(active))
-      return false;
-    const action = active.getAttribute("data-action");
-    return action === "code" || action === "declare-tendered";
-  };
-
   const onHashChange = () =>
     dispatch({ type: "tab", tab: tabFromHash(location.hash) });
 
@@ -990,8 +971,14 @@ export function mountCourierApp(
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("focus", onFocus);
   window.addEventListener("pagehide", onPageHide);
+  /*
+   * A LEITURA DE 60 S NAO ESPERA ELE SAIR DO CAMPO (Entregas V3.5, V3-SYN05).
+   * Ate o redesenho localizado ela era suspensa com o dedo no codigo ou na
+   * nota: trocar a raiz custava o teclado e o cursor. Agora o campo focado
+   * nao e tocado (`patch.ts`) e a liberacao da loja aparece sem esperar.
+   */
   refreshTimer = setInterval(() => {
-    if (visible() && !typingInCard()) {
+    if (visible()) {
       void readSnapshot();
       if (state.journey?.data) void openJourney(state.journey.id, true);
     }
