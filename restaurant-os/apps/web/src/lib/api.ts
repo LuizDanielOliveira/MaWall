@@ -6529,14 +6529,20 @@ export type SinapseDeparturesMode = "OBSERVE" | "ASSIST";
 
 export type SinapseStopQuality = "LOW" | "ATTENTION" | "HIGH" | "UNKNOWN";
 
+/*
+ * `arriveAt`, `departAt` e `lateSec` chegam `null` a partir do primeiro arco
+ * sem tempo da corrida, e `travelSecFromPrev` e `null` no trecho ausente
+ * (Entregas V3, 8.1): sem o trecho nao ha hora que seja estimativa. A doca ja
+ * le `null` como "chegada sem previsao" / "atraso sem previsao".
+ */
 export type SinapsePlanStopDto = {
   id: string;
   sequence: number;
-  arriveAt: string;
-  departAt: string;
+  arriveAt: string | null;
+  departAt: string | null;
   waitSec: number;
-  lateSec: number;
-  travelSecFromPrev: number;
+  lateSec: number | null;
+  travelSecFromPrev: number | null;
   metersFromPrev: number | null;
 };
 
