@@ -27,7 +27,7 @@ Nenhuma chamada ao provedor de rotas (Mapbox) acontece aqui.
 
 | Campo do núcleo | Origem | Natureza |
 | --- | --- | --- |
-| Paradas candidatas | `DeliveryOrder` da filial com `status IN (PENDING, ASSIGNED)` | fato |
+| Paradas candidatas | `DeliveryOrder` da filial com `status IN (PENDING, ASSIGNED)`, **menos** as agendadas fora da janela de preparo (link público: `scheduledFor − publicStorePrepMinutesMax`; canal: `resolveScheduledPreparationStart`) e as de logística do parceiro (`deliveredBy === 'IFOOD'`, a mesma regra que barra o despacho); cada exclusão é contada em `missing` (`stops:scheduled:<n>`, `stops:partner-logistics:<n>`). Acima de 300 candidatas entram as de promessa mais antiga e o resto vira `stops:truncated:<n>` | fato |
 | `stop.readyAt` | Todo `KitchenTicket` do pedido em `READY`/`DELIVERED` → maior `readyAt` (`readyBasis: observed`) | **fato** |
 | `stop.readyAt` | Senão, `forecastPrep` com itens (categoria do produto, estação do item ou do produto, `preparationTimeMinutes` como regra), estações (fila à frente = comandas OPEN/IN_PREPARATION de outros pedidos criadas antes; média observada por estação) e amostras dos últimos 7 dias (`startedAt → readyAt` por categoria/estação) → mediana (P50) arredondada para o minuto (`readyBasis: forecast`) | **previsão** |
 | `stop.readyAt` | Sem pedido de cozinha, sem itens com categoria/estação, ou comanda pronta sem hora → `null` e `missing: stop:<id>:readyAt` (`readyBasis: unknown`) | **ausência** |
@@ -65,6 +65,13 @@ Corrida sugerida = **a primeira do plano** (`plan.runs[0]`).
 - Sem corrida e sem `NO_COURIER` (tudo barrado por prontidão/capacidade): `WAIT_FOR_READY`
   sem entregador, com as paradas não atribuídas.
 
+**Motivos como códigos (desde 27/09).** Cada corrida do plano traz `reasonCodes: {code, params}[]`
+paralelo a `reasons` (mesmo índice), e a sugestão traz `reasonCodes` sem repetição. Horas vão em ISO
+nos params; o painel traduz e formata no fuso da filial. Códigos: `WAIT_READY`, `WAIT_COURIER`,
+`COURIER_RETURN_OVERDUE`, `COURIER_AVAILABILITY_UNKNOWN`, `READY_UNKNOWN`, `ARC_MISSING`,
+`STOP_UNPLACED`, `PREFIX_LOCKED`, `TIME_BUDGET`, `NO_COURIER`, `DEPART_NOW` (`ARC_ESTIMATED` reservado).
+`reasons` em português continua para registro antigo e servidor anterior.
+
 Qualidade por parada: `riskIndicator` com `profiles: []` e `observed: []` → **`UNKNOWN`** em
 toda parada. Não há cadastro de perfis (limite de minutos após pronto, incompatibilidades) no
 schema, e nada é inventado; a nota fica em `dataQuality.notes` do registro.
@@ -101,6 +108,12 @@ Guards: `JwtAuthGuard` + `PermissionGuard` + `ReleaseCapabilityGuard` (`DELIVERY
   cuja prontidão prevista é a mais tardia da corrida **e** segura a saída (é posterior a
   `max(agora, availableAt do entregador)`). Só em ASSIST; em OBSERVE, `hints: []`.
 
+**Aceitar reserva, não aloca (desde 27/09).** `ACCEPTED` roda sob trava consultiva por filial:
+plano expirado responde 409 `SINAPSE_PLAN_EXPIRED` (`expiredAt` no corpo) sem gravar; parada que já
+está na corrida sugerida de outra decisão aceita e ainda válida responde 409
+`SINAPSE_STOPS_ALREADY_ACCEPTED` (`acceptedDecisionId`, `stopIds`); `ACCEPTED` repetido devolve o mesmo
+corpo; `OVERRIDDEN`/`IGNORED` liberam a reserva. Aceitar continua sem despachar nem atribuir.
+
 Sem parada candidata, sem origem ou sem matriz: `plan: null`, `suggestion: null`,
 `decisionId: null`, `expiresAt = now + PLAN_TTL_SEC`, e nada é gravado.
 
@@ -123,6 +136,15 @@ do mesmo minuto tem o mesmo digest.
 A ação do operador entra por `withOperatorAction` e carimba `decidedBy` com o usuário.
 Repetir a mesma ação devolve o mesmo estado; uma ação diferente depois é a última palavra.
 
+## 6-bis. Custo por chamada (desde 27/09)
+
+- Amostras de preparo e médias por estação em cache **por filial e por processo**, TTL de 60 s
+  (`PREP_STATS_CACHE_TTL_MS`); só o TTL invalida; leitura em voo compartilhada; falha não fica em
+  cache. A fila ativa da cozinha continua lida a cada chamada.
+- `departures` e `departureHints` da mesma filial compartilham a mesma computação; o registro
+  reutilizável (mesmo `inputsDigest`, dentro do TTL do plano) é procurado **antes** de planejar.
+- Teto de 300 paradas candidatas (`MAX_CANDIDATE_STOPS`), com o excedente em `missing`.
+
 ## 7. Como desligar (rollback)
 
 1. **Modo**: deixar `SINAPSE_ARRIVAL_MODE` ausente ou em `OBSERVE` — a doca e a cozinha não
@@ -143,6 +165,9 @@ Repetir a mesma ação devolve o mesmo estado; uma ação diferente depois é a 
   não por item; com menos de 20 amostras por chave vale a regra `preparationTimeMinutes`, e
   sem regra o fallback de 15 min rotulado como tal.
 - Modo por **ambiente**, não por filial.
+- Cache e computação compartilhada valem por processo: com várias instâncias da API, cada uma tem o
+  seu. A reserva de `ACCEPTED` pode ser mais rígida que o necessário: uma decisão que só estende outra
+  já aceita recebe 409 até a primeira expirar (≤ 120 s) ou ser dispensada.
 - A resposta HTTP é recalculada a cada chamada; em dedupe, o `decisionId` devolvido é o do
   registro anterior (mesmo digest), enquanto `computedAt`/`expiresAt` são os da chamada
   atual.
