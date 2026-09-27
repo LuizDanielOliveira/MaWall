@@ -69,7 +69,7 @@ describe('a tentativa errada fica cobrada', () => {
     tenantId: 't1',
     branchId: 'b1',
     courierId: 'c1',
-    runId: 'r1',
+    linkId: 'r1',
   } as never;
 
   function controlador(
