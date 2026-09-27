@@ -143,6 +143,8 @@ import {
   type CollectShownBase,
   type RunCollectUiState,
 } from "./run-collect";
+import { applyRunToSnapshot, monotonicSnapshot } from "./snapshot-monotonic";
+import { queueReasons } from "./queue-readiness";
 import { createLiveClock, type LiveClock } from "../../lib/live-clock.js";
 import type {
   LeafletDeliveryMapHandle,
@@ -697,11 +699,20 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
 
   const overviewQuery = useQuery({
     queryKey: ["delivery", "map-snapshot", showDelivered],
-    queryFn: ({ signal }) =>
-      api.deliveryMapSnapshot(token as string, {
+    // P18 (27/09/2026): a resposta e fundida com o cache NA CHEGADA — um poll
+    // que saiu antes de um 409/recolhimento nao desfaz a corrida mais nova
+    // (`snapshot-monotonic.ts`); sem nada a manter, e o proprio objeto. O
+    // cache e lido DEPOIS do await: o que vale e o que ele tem na chegada.
+    queryFn: async ({ signal, queryKey }) => {
+      const arrived = await api.deliveryMapSnapshot(token as string, {
         includeReturned: showDelivered,
         signal,
-      }),
+      });
+      return monotonicSnapshot(
+        queryClient.getQueryData<DeliveryOverview>(queryKey),
+        arrived,
+      );
+    },
     enabled: Boolean(token),
     refetchInterval: realtimeActive ? 30_000 : 20_000,
     // Toggling returned history must not temporarily remove origin/data and
@@ -1060,19 +1071,10 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    */
   const applyRunCurrent = useCallback(
     (current: DeliveryRunDto) => {
+      // Mesma regra do poll: uma releitura atrasada nao desfaz versao maior.
       queryClient.setQueriesData<DeliveryOverview>(
         { queryKey: ["delivery", "map-snapshot"] },
-        (old) => {
-          if (!old) return old;
-          const runs = old.runs ?? [];
-          const present = runs.some((run) => run.id === current.id);
-          return {
-            ...old,
-            runs: present
-              ? runs.map((run) => (run.id === current.id ? current : run))
-              : [...runs, current],
-          };
-        },
+        (old) => applyRunToSnapshot(old, current),
       );
     },
     [queryClient],
@@ -1232,6 +1234,34 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               status: "done",
               receiptId: run.collectionReceiptId,
             });
+            /*
+             * P18 (27/09/2026): recolhida e acertada, a corrida FECHA e sai
+             * de "Recolher" — nenhum instantaneo atrasado a traz de volta.
+             * O caminho ate o recibo fica, como no sucesso direto: em
+             * "Recolhidas nesta sessao", e so com o id que o servidor gravou.
+             */
+            const receiptId = run.collectionReceiptId;
+            const collectedAt = run.collectedAt;
+            if (receiptId) {
+              const courierName =
+                queryClient
+                  .getQueriesData<DeliveryOverview>({
+                    queryKey: ["delivery", "map-snapshot"],
+                  })
+                  .flatMap(([, snapshot]) => snapshot?.couriers ?? [])
+                  .find((courier) => courier.id === run.courierId)?.name ??
+                null;
+              setRecentReceipts((current) => [
+                {
+                  runId,
+                  receiptId,
+                  courierId: run.courierId,
+                  courierName,
+                  collectedAt,
+                },
+                ...current.filter((entry) => entry.runId !== runId),
+              ]);
+            }
           }
         } else {
           const changed = collectBaseChanged(collectBases.get(runId), run);
@@ -1253,6 +1283,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       collectAttempts,
       collectBases,
       invalidate,
+      queryClient,
       setCollectState,
       token,
     ],
@@ -4880,6 +4911,44 @@ function paraSoNoBotao(event: {
   }
 }
 
+/*
+ * U10 (27/09/2026): o nome e o endereco quebram em ate duas linhas com
+ * reticencia (`delivery-v2.css`, secao 27); o texto INTEIRO fica no `title`
+ * — e o endereco completo tambem no inspetor. Com bairro na linha, o titulo
+ * leva o endereco junto: o bairro sozinho nao acha a casa.
+ */
+function whereTitle(d: DeliveryDto) {
+  return d.neighborhood ? `${d.neighborhood} · ${d.addressLine}` : d.addressLine;
+}
+
+/*
+ * U04 (27/09/2026): o motivo curto da fila de saidas, lido do servidor
+ * (`queue-readiness.ts`). Sem fato, nada — nunca "pronto" por ausencia; e
+ * nada aqui fala da presenca do motoboy.
+ */
+function QueueReasonLine({ d, nowMs }: { d: DeliveryDto; nowMs: number }) {
+  const { t } = useTranslation();
+  const reasons = queueReasons(d, nowMs);
+  if (reasons.length === 0) return null;
+  return (
+    <span className="rd-row-kitchen" data-kitchen={reasons[0].kind}>
+      {reasons
+        .map((reason) =>
+          reason.kind === "scheduled"
+            ? t("delivery.queue.scheduled", { time: formatTime(reason.at) })
+            : reason.kind === "inKitchen"
+              ? t("delivery.queue.kitchen.inKitchen")
+              : reason.at
+                ? t("delivery.queue.kitchen.readyAt", {
+                    time: formatTime(reason.at),
+                  })
+                : t("delivery.queue.kitchen.ready"),
+        )
+        .join(" · ")}
+    </span>
+  );
+}
+
 const DeliveryRow = memo(function DeliveryRow({
   d,
   selected,
@@ -4995,8 +5064,10 @@ const DeliveryRow = memo(function DeliveryRow({
           {d.code}
           {d.routeSeq != null ? ` · ${d.routeSeq}` : ""}
         </span>
-        <strong className="rd-row-who">{d.customerName}</strong>
-        <span className="rd-row-where">
+        <strong className="rd-row-who" title={d.customerName}>
+          {d.customerName}
+        </strong>
+        <span className="rd-row-where" title={whereTitle(d)}>
           {d.neighborhood ?? d.addressLine}
           {d.distanceMeters != null && (
             <>
@@ -5029,6 +5100,7 @@ const DeliveryRow = memo(function DeliveryRow({
             ? t("delivery.routes.waitedFor", { count: waitedMinutes })
             : t("delivery.routes.justNow")}
         </span>
+        <QueueReasonLine d={d} nowMs={nowMs} />
         {/* Pilula do Sob Demanda: REQUESTED e "procurando", nunca "resolvido".
             So aparece quando ha estado conhecido — ausencia de dado nao vira
             pilula fantasma. */}
@@ -5980,8 +6052,10 @@ const ActiveRow = memo(function ActiveRow({
             <span className="rd-row-courier-name">{d.courierName}</span>
           )}
         </span>
-        <strong className="rd-row-who">{d.customerName}</strong>
-        <span className="rd-row-where">
+        <strong className="rd-row-who" title={d.customerName}>
+          {d.customerName}
+        </strong>
+        <span className="rd-row-where" title={whereTitle(d)}>
           {d.neighborhood ?? d.addressLine}
           {d.distanceMeters != null && (
             <>
@@ -6015,6 +6089,8 @@ const ActiveRow = memo(function ActiveRow({
             {agoText}
           </span>
         )}
+        {/* U04: so na fila de saidas (ainda nao saiu) — nunca na rua. */}
+        {d.status === "ASSIGNED" && <QueueReasonLine d={d} nowMs={nowMs} />}
         {/* O relato vira uma frase no cartao, nao um enfeite: ele diz o que
             AINDA FALTA (a baixa, a confirmacao do retorno) e a acao dele
             continua na segunda linha, sem mudar de dono.

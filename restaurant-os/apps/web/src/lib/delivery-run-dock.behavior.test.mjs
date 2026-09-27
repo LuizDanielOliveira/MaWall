@@ -379,6 +379,8 @@ async function mount(t, options = {}) {
     data = snapshot(),
     realtime = null,
     snapshotHandler = null,
+    // A chave de montagem que o painel da (`OperationalDashboard`): a filial.
+    scope = undefined,
   } = options;
   const dom = new JSDOM('<div id="root"></div>', {
     url: "https://mawall.test/app/delivery",
@@ -480,26 +482,26 @@ async function mount(t, options = {}) {
   });
   const flush = () =>
     React.act(async () => new Promise((resolve) => setTimeout(resolve, 35)));
-  const tree = React.createElement(
-    QueryClientProvider,
-    { client },
-    React.createElement(RoutesDeliveries, {
-      token: TOKEN,
-      permissions,
-      realtimeActive: true,
-    }),
-  );
-  await React.act(async () =>
-    root.render(
-      realtime
-        ? React.createElement(
-            RealtimeConnectionContext.Provider,
-            { value: realtime },
-            tree,
-          )
-        : tree,
-    ),
-  );
+  const treeFor = (key) => {
+    const tree = React.createElement(
+      QueryClientProvider,
+      { client },
+      React.createElement(RoutesDeliveries, {
+        key,
+        token: TOKEN,
+        permissions,
+        realtimeActive: true,
+      }),
+    );
+    return realtime
+      ? React.createElement(
+          RealtimeConnectionContext.Provider,
+          { value: realtime },
+          tree,
+        )
+      : tree;
+  };
+  await React.act(async () => root.render(treeFor(scope)));
   await flush();
   const document = dom.window.document;
   const view = {
@@ -548,6 +550,11 @@ async function mount(t, options = {}) {
     },
     tab: async (tone) => {
       await view.click(document.querySelector(`.rd-tab[data-tone="${tone}"]`));
+    },
+    /** Re-renderiza a doca com outra chave de montagem (troca de filial). */
+    renderScope: async (key) => {
+      await React.act(async () => root.render(treeFor(key)));
+      await flush();
     },
     pushSnapshot: async (next) => {
       state.data = next;
@@ -898,6 +905,81 @@ test("U07: 409 SUMMARY_CHANGED volta ao mesmo cartao com o valor novo; o proximo
 });
 
 /* ------------------------------------------------------------------------ */
+/* P18 — o instantaneo atrasado nao desfaz a corrida do 409 (27/09/2026)     */
+/* ------------------------------------------------------------------------ */
+
+test("P18: poll que saiu ANTES do 409 chega depois, e o refetch vem de replica atrasada — o cartao fica no valor novo", async (t) => {
+  const view = await mount(t);
+  const current = runA({
+    version: 4,
+    collect: collectA({ expectedCashCents: 12000, cashSalesCents: 10000, summaryVersion: "sv-bbbbbbbb" }),
+  });
+  await view.tab("collect");
+  const card = () => view.$(`[data-run-id="${RUN_A}"]`);
+  assert.equal(text(card().querySelector(".rd-collect-cta")), "Recolher R$ 100,00");
+
+  // O poll em voo: saiu com a corrida v3 e so volta quando o teste mandar.
+  let releaseLate;
+  let snapshotCalls = 0;
+  view.handlers.deliveryMapSnapshot = () => {
+    snapshotCalls += 1;
+    if (snapshotCalls === 1)
+      return new Promise((resolve) => {
+        releaseLate = () => resolve(snapshot());
+      });
+    // Todo refetch depois dele: replica atrasada, ainda com a v3.
+    return snapshot();
+  };
+  await React.act(async () => {
+    void view.client.refetchQueries({ queryKey: ["delivery", "map-snapshot"] });
+  });
+  assert.equal(snapshotCalls, 1, "o poll esta em voo");
+
+  view.handlers.deliveryRunCollect = async () => {
+    throw new ApiError("conflict", 409, {
+      code: "DELIVERY_RUN_SUMMARY_CHANGED",
+      current,
+    });
+  };
+  const wait = (ms) =>
+    React.act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+  await React.act(async () => card().querySelector(".rd-collect-cta").click());
+  await wait(10);
+  assert.equal(card().dataset.collect, "conflict");
+  assert.equal(text(card().querySelector(".rd-collect-cta")), "Recolher R$ 120,00");
+
+  // O poll velho chega DEPOIS do 409 (antes da invalidacao coalescida).
+  await React.act(async () => releaseLate());
+  await wait(10);
+  assert.equal(
+    text(card().querySelector(".rd-collect-cta")),
+    "Recolher R$ 120,00",
+    "a resposta atrasada nao desfaz a versao 4",
+  );
+
+  // A invalidacao pedida pelo 409 roda e a replica ainda responde a v3.
+  await view.flush();
+  await view.flush();
+  await view.flush();
+  assert.ok(snapshotCalls >= 2, "o 409 pediu o refetch");
+  assert.equal(text(card().querySelector(".rd-collect-cta")), "Recolher R$ 120,00");
+  const cached = view.client.getQueryData(["delivery", "map-snapshot", false]);
+  assert.equal(cached.runs.find((run) => run.id === RUN_A).version, 4);
+
+  // Quando o servidor finalmente manda uma versao maior, ela vence.
+  const v5 = runA({
+    version: 5,
+    collect: collectA({ expectedCashCents: 15000, cashSalesCents: 13000, summaryVersion: "sv-cccccccc" }),
+  });
+  view.handlers.deliveryMapSnapshot = () => ({ ...snapshot(), runs: [v5, runB(), runC()] });
+  await React.act(async () => {
+    await view.client.refetchQueries({ queryKey: ["delivery", "map-snapshot"] });
+  });
+  await view.flush();
+  assert.equal(text(card().querySelector(".rd-collect-cta")), "Recolher R$ 150,00");
+});
+
+/* ------------------------------------------------------------------------ */
 /* U08 — metodo desconhecido resolvido inline                                */
 /* ------------------------------------------------------------------------ */
 
@@ -993,15 +1075,54 @@ test("U10a: timeout vira 'Confirmando…' e a releitura da corrida decide — gr
       returnedAt: iso(0),
       collectionReceiptId: "rcpt_000000TIME01",
     });
+  view.handlers.deliveryRunReceipt = async () => ({
+    receiptId: "rcpt_000000TIME01",
+    runId: RUN_A,
+    collectedAt: iso(0),
+    collectedBy: "Maria",
+    summary: collectA(),
+  });
   await view.tab("collect");
-  await view.click(view.$(`[data-run-id="${RUN_A}"] .rd-collect-cta`));
+  const card = view.$(`[data-run-id="${RUN_A}"]`);
+  await view.click(card.querySelector(".rd-collect-cta"));
   await view.flush();
   const runReads = view.calls.filter((call) => call.method === "deliveryRun");
   assert.equal(runReads.length, 1, "a verdade e relida do servidor");
   assert.deepEqual(runReads[0].args.slice(0, 2), [TOKEN, RUN_A]);
-  const card = view.$(`[data-run-id="${RUN_A}"]`);
-  assert.equal(card.dataset.collect, "done");
-  assert.match(text(card.querySelector(".rd-collect-done")), /Corrida recolhida/);
+  /*
+   * 27/09/2026 (P18) — MUDANCA INTENCIONAL DESTA ASSERCAO. A releitura diz
+   * que a corrida foi recolhida e FECHOU (v4, CLOSED, com recibo); o
+   * instantaneo deste teste continua na v3. Ate o P18 esse instantaneo
+   * atrasado sobrescrevia a v4 e RESSUSCITAVA o cartao em "Recolher" — era
+   * so por isso que "Corrida recolhida" aparecia no cartao. Agora a versao
+   * maior fica: a corrida fechada sai da vista de trabalho (nenhum refetch
+   * velho a traz de volta), e o que prova "recolhida" e o recibo que o
+   * servidor gravou, em "Recolhidas nesta sessao", com o id dele.
+   */
+  await view.flush();
+  assert.equal(
+    view.$(`.rd-run-card[data-run-id="${RUN_A}"]`),
+    null,
+    "fechada pelo servidor, a corrida saiu de Recolher e nao voltou com o instantaneo v3",
+  );
+  assert.equal(
+    view.client
+      .getQueryData(["delivery", "map-snapshot", false])
+      .runs.find((run) => run.id === RUN_A).version,
+    4,
+  );
+  const recent = view.$(".rd-recent-receipts");
+  assert.ok(recent, "o caminho ate o recibo fica");
+  assert.match(text(recent), /Ana/);
+  await view.click(view.buttonNamed("Ver recibo"));
+  const receiptReads = view.calls.filter((call) => call.method === "deliveryRunReceipt");
+  assert.equal(receiptReads.length, 1);
+  assert.deepEqual(receiptReads[0].args.slice(0, 2), [TOKEN, RUN_A]);
+  assert.match(
+    spaced(view.$("#rd-inspector")),
+    /Recibo TIME01/,
+    "o recibo aberto e o id que o servidor gravou",
+  );
   assert.equal(view.toasts.length, 0, "nada e afirmado alem do que o servidor gravou");
 });
 
@@ -1254,6 +1375,88 @@ test("U11: caixa fechado e 200 PENDING — retorno registrado, acerto pendente, 
   assert.equal(text(card.querySelector(".rd-collect-cta")), "Acertar agora");
   assert.ok(view.buttonNamed("Ver recibo"));
   assert.equal(view.toasts.length, 0, "pendente nao e sucesso");
+});
+
+test("R2-B10: 'Acertar agora' obedece a regra do botao principal — sem resumo, bloqueada ou sem forma: desativado e explicado", async (t) => {
+  const view = await mount(t);
+  view.handlers.deliveryRunCollect = async () => ({
+    ...settledResult(RUN_A, "rcpt_000000PEND02"),
+    settlement: "PENDING",
+    settlementPendingReason: "CASH_REGISTER_CLOSED",
+    closed: false,
+  });
+  await view.tab("collect");
+  await view.click(view.$(`[data-run-id="${RUN_A}"] .rd-collect-cta`));
+  const card = () => view.$(`[data-run-id="${RUN_A}"]`);
+  assert.equal(card().dataset.collect, "pending");
+  assert.equal(card().querySelector(".rd-collect-cta").disabled, false, "com resumo, acertar e possivel");
+
+  // 1) O servidor relido nao manda o resumo: nada a mandar, e o cartao DIZ.
+  const withoutSummary = snapshot();
+  withoutSummary.runs = [
+    runA({ version: 4, settlementPendingReason: "CASH_REGISTER_CLOSED", collect: null }),
+    runB(),
+    runC(),
+  ];
+  await view.pushSnapshot(withoutSummary);
+  assert.equal(card().dataset.collect, "pending");
+  const cta = card().querySelector(".rd-collect-cta");
+  assert.equal(text(cta), "Acertar agora");
+  assert.equal(cta.disabled, true, "sem resumo o botao nao nasce habilitado");
+  const note = card().querySelector(".rd-collect-unavailable");
+  assert.equal(
+    text(note),
+    "Resumo do recolhimento indisponível nesta versão do servidor.",
+  );
+  assert.ok(note.id, "o motivo tem id");
+  assert.equal(cta.getAttribute("aria-describedby"), note.id);
+  assert.equal(cta.getAttribute("title"), text(note));
+  const before = view.collectCalls().length;
+  await view.click(cta);
+  assert.equal(view.collectCalls().length, before, "nenhum POST calado");
+
+  // 2) Bloqueio do servidor (parada ainda na rua): desativado, pendencia listada.
+  const blocked = snapshot();
+  blocked.runs = [
+    runA({
+      version: 5,
+      settlementPendingReason: "CASH_REGISTER_CLOSED",
+      collect: collectA({
+        eligible: false,
+        blockers: [{ code: "STOP_PENDING", deliveryId: "s2", message: "na rua" }],
+      }),
+    }),
+    runB(),
+    runC(),
+  ];
+  await view.pushSnapshot(blocked);
+  assert.equal(card().querySelector(".rd-collect-cta").disabled, true);
+  assert.equal(card().querySelector(".rd-collect-cta").hasAttribute("aria-describedby"), false);
+  assert.match(text(card().querySelector(".rd-collect-blockers")), /1002 ainda na rua/);
+
+  // 3) Forma de pagamento desconhecida: desativado ate responder a pergunta.
+  const unknown = snapshot();
+  unknown.runs = [
+    runA({
+      version: 6,
+      settlementPendingReason: "CASH_REGISTER_CLOSED",
+      collect: collectA({
+        expectedCashCents: null,
+        unknown: [{ deliveryId: "s2", remainingCents: 3500 }],
+        blockers: [{ code: "PAYMENT_UNKNOWN", deliveryId: "s2", message: "?" }],
+      }),
+    }),
+    runB(),
+    runC(),
+  ];
+  await view.pushSnapshot(unknown);
+  assert.equal(card().querySelector(".rd-collect-cta").disabled, true);
+  await view.click(
+    card().querySelector('.rd-collect-unknown[data-delivery-id="s2"] .rd-collect-method[data-method="pix"]'),
+  );
+  assert.equal(text(card().querySelector(".rd-collect-cta")), "Acertar agora");
+  assert.equal(card().querySelector(".rd-collect-cta").disabled, false, "respondida a forma, acertar volta");
+  assert.equal(view.collectCalls().length, before);
 });
 
 /* ------------------------------------------------------------------------ */
@@ -1532,4 +1735,497 @@ test("M13: com a conexao em tempo real caida a doca diz a idade e oferece recone
   await view.click(view.buttonNamed("Reconectar"));
   assert.equal(reconnects, 1);
   assert.equal(view.collectCalls().length, 0);
+});
+
+/* ------------------------------------------------------------------------ */
+/* U10 — texto longo: dinheiro inteiro, nome/endereco em ate 2 linhas        */
+/* ------------------------------------------------------------------------ */
+
+/*
+ * A FOLHA DA DOCA DE VERDADE, COM A CASCATA DE VERDADE.
+ *
+ * O jsdom aplica as regras so pela ORDEM do documento e ignora a
+ * especificidade (`.b` depois de `.a .b` vence nele e perde no navegador) —
+ * e a disputa aqui e exatamente de especificidade: o painel
+ * (`delivery-workspace.css`) vem depois da folha base na cascata. Entao o
+ * valor e resolvido como o navegador resolve: dentre as regras cujo seletor
+ * casa o elemento (`element.matches`), vence a de maior especificidade e, no
+ * empate, a ultima; sem regra, propriedade herdada sobe ao pai e as demais
+ * ficam no valor inicial. As regras dentro de `@media` entram todas (a
+ * conta mais dura: nenhum layout pode desfazer a garantia).
+ */
+function selectorSpecificity(selector) {
+  const score = [0, 0, 0];
+  const add = (other) => other.forEach((value, index) => (score[index] += value));
+  let rest = selector.replace(/::?(before|after|placeholder|marker)\b/g, () => {
+    score[2] += 1;
+    return " ";
+  });
+  rest = rest.replace(/:(is|not|where|has)\(((?:[^()]|\([^()]*\))*)\)/g, (_, fn, args) => {
+    if (fn !== "where") {
+      const best = splitSelectorList(args)
+        .map(selectorSpecificity)
+        .sort(compareSpecificity)
+        .at(-1);
+      if (best) add(best);
+    }
+    return " ";
+  });
+  rest = rest.replace(/\[[^\]]*\]/g, () => {
+    score[1] += 1;
+    return " ";
+  });
+  rest = rest.replace(/#[\w-]+/g, () => {
+    score[0] += 1;
+    return " ";
+  });
+  rest = rest.replace(/[.:][\w-]+/g, () => {
+    score[1] += 1;
+    return " ";
+  });
+  rest.replace(/(^|[\s>+~])([a-zA-Z][\w-]*)/g, () => {
+    score[2] += 1;
+    return " ";
+  });
+  return score;
+}
+function compareSpecificity(left, right) {
+  for (let index = 0; index < 3; index += 1)
+    if (left[index] !== right[index]) return left[index] - right[index];
+  return 0;
+}
+function splitSelectorList(list) {
+  const parts = [];
+  let depth = 0;
+  let current = "";
+  for (const char of list) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (char === "," && depth === 0) {
+      parts.push(current.trim());
+      current = "";
+    } else current += char;
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+const INHERITED = new Set(["white-space", "overflow-wrap"]);
+const INITIAL = {
+  "white-space": "normal",
+  "overflow-wrap": "normal",
+  "text-overflow": "clip",
+  overflow: "visible",
+  display: "inline",
+  "-webkit-line-clamp": "none",
+  "min-inline-size": "auto",
+};
+
+async function applyDockStyles(view) {
+  const { readFile } = await import("node:fs/promises");
+  // A ordem do app: `RoutesDeliveries.tsx` importa a base e depois o painel.
+  for (const sheet of ["delivery-v2.css", "delivery-workspace.css"]) {
+    const style = view.document.createElement("style");
+    style.textContent = await readFile(
+      new URL(`../components/delivery/${sheet}`, import.meta.url),
+      "utf8",
+    );
+    view.document.head.append(style);
+  }
+  // O AppShell poe a versao da interface num ancestral; aqui, na raiz.
+  view.$("#root").setAttribute("data-ui-version", "2");
+  const rules = [];
+  const walk = (list) => {
+    for (const rule of list) {
+      if (rule.selectorText) rules.push(rule);
+      else if (rule.cssRules) walk(rule.cssRules);
+    }
+  };
+  for (const sheet of view.document.styleSheets) walk(sheet.cssRules);
+  const cascaded = (element, property) => {
+    let winner = null;
+    rules.forEach((rule, order) => {
+      const value = rule.style.getPropertyValue(property);
+      if (!value) return;
+      for (const selector of splitSelectorList(rule.selectorText)) {
+        let matches = false;
+        try {
+          matches = element.matches(selector);
+        } catch {
+          matches = false;
+        }
+        if (!matches) continue;
+        const specificity = selectorSpecificity(selector);
+        if (
+          !winner ||
+          compareSpecificity(specificity, winner.specificity) > 0 ||
+          (compareSpecificity(specificity, winner.specificity) === 0 &&
+            order >= winner.order)
+        )
+          winner = { value: value.trim(), specificity, order };
+      }
+    });
+    if (winner) return winner.value;
+    if (INHERITED.has(property) && element.parentElement)
+      return cascaded(element.parentElement, property);
+    return INITIAL[property] ?? "";
+  };
+  return cascaded;
+}
+
+/** Dinheiro: numa linha, sem reticencia, sem quebra dentro do numero. */
+function assertMoneyWhole(style, element, label) {
+  assert.ok(element, `${label}: elemento ausente`);
+  assert.equal(style(element, "white-space"), "nowrap", `${label}: o valor pode quebrar`);
+  assert.notEqual(style(element, "text-overflow"), "ellipsis", `${label}: reticencia em dinheiro`);
+  assert.notEqual(style(element, "overflow-wrap"), "anywhere", `${label}: quebra dentro do numero`);
+}
+
+/** Nome/endereco: ate duas linhas, reticencia na segunda. */
+function assertTwoLines(style, element, label) {
+  assert.ok(element, `${label}: elemento ausente`);
+  assert.equal(style(element, "-webkit-line-clamp"), "2", `${label}: sem teto de 2 linhas`);
+  assert.equal(style(element, "display"), "-webkit-box", `${label}: o teto de linhas nao pega`);
+  assert.equal(style(element, "overflow"), "hidden", `${label}: transborda`);
+  assert.equal(style(element, "text-overflow"), "ellipsis", `${label}: corta sem reticencia`);
+  assert.equal(style(element, "white-space"), "normal", `${label}: preso numa linha`);
+}
+
+test("U10: endereco de 200 caracteres e R$ 12.345,67 — o valor aparece inteiro; o texto completo existe em title/aria e no inspetor", async (t) => {
+  const longAddress = (
+    "Avenida Engenheiro Luis Carlos Berrini de Albuquerque Figueiredo, 1234, " +
+    "Bloco C, Torre Norte, Apartamento 1402, Condominio Jardim das Palmeiras " +
+    "Imperiais, entrada pela rua lateral, portaria dois, falar com o zelador"
+  ).slice(0, 200);
+  assert.equal(longAddress.length, 200);
+  const longName =
+    "Maria Aparecida Conceicao de Souza Albuquerque Figueiredo Nascimento dos Santos";
+  const courierName = "Wellington Aparecido Rodrigues da Silva Cavalcanti de Oliveira";
+  const data = snapshot();
+  data.couriers[0] = courier({ name: courierName });
+  data.deliveries[0] = stop({
+    customerName: longName,
+    addressLine: longAddress,
+    neighborhood: null,
+    totalCents: 1_234_567,
+    courierName,
+    paymentMethod: "CASH",
+    courierDeclaredTenderedCents: null,
+    bill: { totalCents: 1_234_567, paidCents: 0, remainingCents: 1_234_567 },
+  });
+  data.deliveries.push(
+    stop({
+      id: "p1",
+      code: "2001",
+      status: "PENDING",
+      customerName: longName,
+      addressLine: longAddress,
+      neighborhood: null,
+      totalCents: 1_234_567,
+      courierId: null,
+      courierName: null,
+      runId: null,
+      placedAt: iso(5),
+      dispatchedAt: null,
+      deliveredAt: null,
+      arrivedAt: null,
+      paymentStatus: "PENDING",
+      courierReportedDeliveredAt: null,
+      returnDueAt: null,
+      courierDeclaredPaymentMethod: null,
+      courierDeclaredTenderedCents: null,
+      courierDeclaredAt: null,
+      bill: null,
+    }),
+  );
+  data.runs = [
+    runA({
+      collect: collectA({
+        expectedCashCents: 1_234_567,
+        cashSalesCents: 1_232_567,
+        electronic: [
+          { deliveryId: "s2", method: "PIX_EXTERNAL", cents: 1_234_567, declared: true },
+        ],
+      }),
+    }),
+    runB(),
+    runC(),
+  ];
+  const view = await mount(t, { data });
+  const style = await applyDockStyles(view);
+
+  // A linha de parada da fila de saidas.
+  const row = view.$('[data-delivery-id="p1"]');
+  assert.ok(row, "o pedido longo esta na fila");
+  assert.equal(text(row.querySelector(".rd-row-money b")), "R$ 12.345,67");
+  assertMoneyWhole(style, row.querySelector(".rd-row-money b"), "valor da linha");
+  const where = row.querySelector(".rd-row-where");
+  assert.equal(text(where), longAddress, "o endereco inteiro esta no DOM (leitor de tela le tudo)");
+  assert.equal(where.getAttribute("title"), longAddress, "e no title");
+  assertTwoLines(style, where, "endereco da linha");
+  const who = row.querySelector(".rd-row-who");
+  assert.equal(who.getAttribute("title"), longName);
+  assertTwoLines(style, who, "nome da linha");
+  assert.ok(row.getAttribute("aria-label").includes(longName), "o nome inteiro no rotulo da linha");
+
+  // O cartao de corrida em "Recolher".
+  await view.tab("collect");
+  const card = view.$(`[data-run-id="${RUN_A}"]`);
+  const cta = card.querySelector(".rd-collect-cta");
+  assert.equal(text(cta), "Recolher R$ 12.345,67");
+  assert.notEqual(style(cta, "text-overflow"), "ellipsis");
+  assert.notEqual(style(cta, "overflow-wrap"), "anywhere");
+  const cash = card.querySelector(".rd-collect-cash strong");
+  assert.equal(text(cash), "R$ 12.345,67");
+  assertMoneyWhole(style, cash, "especie esperada");
+  const electronic = card.querySelector(".rd-collect-list li b");
+  assert.equal(text(electronic), "R$ 12.345,67");
+  assertMoneyWhole(style, electronic, "eletronico do resumo");
+  const courierLabel = card.querySelector(".rd-run-who strong");
+  assert.equal(text(courierLabel), courierName);
+  assert.equal(courierLabel.getAttribute("title"), courierName);
+  assertTwoLines(style, courierLabel, "entregador no cartao");
+  assert.ok(card.getAttribute("aria-label").includes(courierName));
+
+  // O inspetor: o endereco INTEIRO, sem teto, e o valor inteiro.
+  await view.click(card.querySelector(".rd-run-more"));
+  const inspector = view.$("#rd-inspector");
+  assert.ok(inspector, "o inspetor abriu");
+  const head = inspector.querySelector(".rd-inspector-head strong");
+  assert.equal(head.getAttribute("title"), courierName);
+  assertTwoLines(style, head, "entregador no inspetor");
+  const stopS1 = inspector.querySelector('.rd-inspector-stop[data-stop-id="s1"]');
+  const facts = [...stopS1.querySelectorAll(".rd-inspector-facts > div")];
+  const addressFact = facts.find((fact) => text(fact.querySelector("dt")) === "Endereço");
+  const addressText = addressFact.querySelector("dd");
+  assert.equal(text(addressText), longAddress, "o inspetor tem o endereco integral");
+  assert.notEqual(style(addressText, "-webkit-line-clamp"), "2");
+  assert.notEqual(style(addressText, "overflow"), "hidden", "no inspetor o endereco nao e cortado");
+  const paymentFact = facts.find((fact) => text(fact.querySelector("dt")) === "Pagamento");
+  const paymentValue = paymentFact.querySelector("dd b");
+  assert.match(text(paymentValue), /R\$ 12\.345,67$/);
+  assertMoneyWhole(style, paymentValue, "valor no inspetor");
+  // A linha da parada dentro do inspetor tambem tem o texto inteiro no title.
+  const inspectorRow = stopS1.querySelector('[data-delivery-id="s1"]');
+  assert.equal(inspectorRow.querySelector(".rd-row-where").getAttribute("title"), longAddress);
+  assert.equal(text(inspectorRow.querySelector(".rd-row-money b")), "R$ 12.345,67");
+  assertMoneyWhole(style, inspectorRow.querySelector(".rd-row-money b"), "valor da linha no inspetor");
+  assert.equal(
+    style(inspectorRow.querySelector(".rd-row-side"), "min-inline-size"),
+    "max-content",
+    "no inspetor a coluna do valor cresce com ele",
+  );
+});
+
+/* ------------------------------------------------------------------------ */
+/* U04 — o motivo curto da fila de saidas (cozinha e reserva)                */
+/* ------------------------------------------------------------------------ */
+
+test("U04: a fila de saidas diz o motivo do SERVIDOR — pronto (com hora), na cozinha, agendado; nada quando nulo ou servidor antigo", async (t) => {
+  const { formatTime } = await import("../ui/formatters.ts");
+  const readyAt = iso(4);
+  const scheduledAt = iso(-90);
+  const queued = (id, code, over = {}) =>
+    stop({
+      id,
+      code,
+      status: "PENDING",
+      customerName: `Cliente ${code}`,
+      courierId: null,
+      courierName: null,
+      runId: null,
+      placedAt: iso(12),
+      dispatchedAt: null,
+      deliveredAt: null,
+      arrivedAt: null,
+      paymentStatus: "PENDING",
+      courierReportedDeliveredAt: null,
+      returnDueAt: null,
+      courierDeclaredPaymentMethod: null,
+      courierDeclaredTenderedCents: null,
+      courierDeclaredAt: null,
+      bill: null,
+      ...over,
+    });
+  // Servidor antigo: a linha nem traz os campos.
+  const oldServer = queued("q6", "3006");
+  assert.equal("kitchenState" in oldServer, false);
+  const data = snapshot();
+  data.deliveries.push(
+    queued("q1", "3001", { kitchenState: "READY", kitchenReadyAt: readyAt, scheduledFor: null }),
+    queued("q2", "3002", { kitchenState: "READY", kitchenReadyAt: null, scheduledFor: null }),
+    queued("q3", "3003", { kitchenState: "IN_KITCHEN", kitchenReadyAt: null, scheduledFor: null }),
+    queued("q4", "3004", { kitchenState: null, kitchenReadyAt: null, scheduledFor: scheduledAt }),
+    queued("q5", "3005", { kitchenState: null, kitchenReadyAt: null, scheduledFor: null }),
+    oldServer,
+    // Reserva que ja passou nao segura mais nada.
+    queued("q7", "3007", { kitchenState: null, kitchenReadyAt: null, scheduledFor: iso(30) }),
+    // Cozinha e reserva sao fatos independentes: os dois aparecem.
+    queued("q8", "3008", { kitchenState: "IN_KITCHEN", kitchenReadyAt: null, scheduledFor: scheduledAt }),
+    // Hora ilegivel nao entra (e nao derruba a linha).
+    queued("q9", "3009", { kitchenState: "READY", kitchenReadyAt: "ontem", scheduledFor: "logo" }),
+    // Valor que esta versao nao conhece nao vira motivo.
+    queued("q10", "3010", { kitchenState: "PLATING", kitchenReadyAt: null, scheduledFor: null }),
+    // Atribuida (ainda na fila): o motivo e da comanda, nunca do motoboy.
+    queued("q11", "3011", {
+      status: "ASSIGNED",
+      courierId: "courier-b",
+      courierName: "Bruno",
+      kitchenState: "READY",
+      kitchenReadyAt: readyAt,
+      scheduledFor: null,
+    }),
+  );
+  const view = await mount(t, { data });
+  const reason = (id) => {
+    const row = view.$(`[data-delivery-id="${id}"]`);
+    assert.ok(row, `${id} esta na fila de saidas`);
+    return row.querySelector(".rd-row-kitchen");
+  };
+  const readyTime = formatTime(readyAt);
+  const scheduledTime = formatTime(scheduledAt);
+  assert.match(readyTime, /^\d{2}:\d{2}$/);
+
+  assert.equal(text(reason("q1")), `Pronto para sair · pronto às ${readyTime}`);
+  assert.equal(reason("q1").dataset.kitchen, "ready");
+  assert.equal(text(reason("q2")), "Pronto para sair");
+  assert.equal(text(reason("q3")), "Na cozinha");
+  assert.equal(reason("q3").dataset.kitchen, "inKitchen");
+  assert.equal(text(reason("q4")), `Agendado ${scheduledTime}`);
+  assert.equal(reason("q4").dataset.kitchen, "scheduled");
+  assert.equal(text(reason("q8")), `Na cozinha · Agendado ${scheduledTime}`);
+  assert.equal(text(reason("q9")), "Pronto para sair", "hora ilegivel some da frase");
+
+  // Nunca "pronto" por ausencia: nulo, servidor antigo, reserva vencida, valor desconhecido.
+  for (const id of ["q5", "q6", "q7", "q10"]) {
+    assert.equal(reason(id), null, `${id}: motivo inventado`);
+    assert.doesNotMatch(
+      text(view.$(`[data-delivery-id="${id}"]`)),
+      /Pronto|cozinha|Agendado/,
+      `${id}: a linha fala de prontidao sem fato`,
+    );
+  }
+
+  // A atribuida diz o motivo da comanda, e o motoboy fica fora da frase.
+  const assigned = reason("q11");
+  assert.equal(text(assigned), `Pronto para sair · pronto às ${readyTime}`);
+  assert.doesNotMatch(text(assigned), /Bruno/);
+
+  // Em en-US as chaves existem com a mesma interpolacao.
+  const { default: enUS } = await import("../i18n/locales/en-US.ts");
+  assert.equal(enUS.delivery.queue.kitchen.ready, "Ready to go");
+  assert.equal(enUS.delivery.queue.kitchen.readyAt, "Ready to go · ready at {{time}}");
+  assert.equal(enUS.delivery.queue.kitchen.inKitchen, "In the kitchen");
+  assert.equal(enUS.delivery.queue.scheduled, "Scheduled {{time}}");
+  assert.ok(view.calls.every((call) => call.method === "deliveryMapSnapshot"), "ler o motivo nao chama nada");
+});
+
+/* ------------------------------------------------------------------------ */
+/* D04 / P31 — troca de filial: nada da filial A depois de trocar para B     */
+/* ------------------------------------------------------------------------ */
+
+/** A filial B: outra moto, outra corrida, outros clientes. */
+function branchBSnapshot() {
+  const data = snapshot();
+  data.origin = { ...data.origin, name: "Filial B" };
+  data.couriers = [courier({ id: "courier-z", name: "Zeca", activeCount: 1 })];
+  data.deliveries = [
+    stop({
+      id: "z1",
+      code: "9001",
+      customerName: "Cliente Zulu",
+      addressLine: "Rua Zulu, 90",
+      courierId: "courier-z",
+      courierName: "Zeca",
+      runId: "run_01HZZZZZZZZZZZ",
+    }),
+  ];
+  data.runs = [
+    runA({
+      id: "run_01HZZZZZZZZZZZ",
+      courierId: "courier-z",
+      stopIds: ["z1"],
+      collect: collectA({ electronic: [], summaryVersion: "sv-zzzzzzzz" }),
+    }),
+  ];
+  return data;
+}
+
+test("D04/P31: trocar de filial na mesma sessao — nada da filial A (instantaneo, recibos, corrida) aparece depois de trocar para B", async (t) => {
+  const view = await mount(t, { scope: "tenant-1:branch-a" });
+  view.handlers.deliveryRunCollect = async () => settledResult(RUN_A, "rcpt_00000BRANCHA");
+  await view.tab("collect");
+  await view.click(view.$(`[data-run-id="${RUN_A}"] .rd-collect-cta`));
+  // A filial A deixou rastro na tela: corridas, cliente e o recibo da sessao.
+  assert.ok(view.$(".rd-recent-receipts"), "o recibo da sessao da filial A esta na tela");
+  assert.match(text(view.$("#root")), /Ana/);
+
+  // A troca: o /me traz outra filial, a sessao isola o cache (a MESMA funcao
+  // que `auth-context.tsx` chama) e o painel re-renderiza a doca com a chave
+  // da filial nova. O servidor da filial B ainda nao respondeu.
+  let releaseB;
+  view.handlers.deliveryMapSnapshot = () =>
+    new Promise((resolve) => {
+      releaseB = () => resolve(branchBSnapshot());
+    });
+  const { clearSessionQueryCache } = await import("./session-query-isolation.js");
+  await React.act(async () => {
+    await clearSessionQueryCache(view.client);
+  });
+  assert.equal(
+    view.client.getQueryCache().findAll({ queryKey: ["delivery"] }).filter((query) => query.state.data !== undefined).length,
+    0,
+    "o cache da operacao da filial A foi limpo",
+  );
+  await view.renderScope("tenant-1:branch-b");
+
+  const screen = () => text(view.$("#root"));
+  for (const trace of ["Ana", "Bruno", "Carla", "Cliente Um", "Cliente Dois", "ABCDEF", "Recolhidas nesta sessão"]) {
+    assert.doesNotMatch(screen(), new RegExp(trace), `a filial A apareceu na B: ${trace}`);
+  }
+  assert.equal(view.$(".rd-run-card"), null);
+  assert.equal(view.$("[data-delivery-id]"), null);
+  assert.equal(view.$(".rd-recent-receipts"), null);
+  assert.match(screen(), /Carregando operação/, "enquanto a B nao responde, a doca diz que esta carregando");
+
+  // A filial B responde: so ela na tela.
+  await React.act(async () => releaseB());
+  await view.flush();
+  await view.tab("collect");
+  assert.deepEqual(
+    view.$$(".rd-run-card").map((card) => card.dataset.runId),
+    ["run_01HZZZZZZZZZZZ"],
+  );
+  assert.match(screen(), /Zeca/);
+  for (const trace of ["Ana", "Bruno", "Carla", "Cliente Um", "ABCDEF"]) {
+    assert.doesNotMatch(screen(), new RegExp(trace), `a filial A voltou: ${trace}`);
+  }
+});
+
+test("D04/P31: o painel monta a doca com a chave da FILIAL (tenant + filial)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const dashboard = await readFile(
+    new URL("../pages/OperationalDashboard.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    dashboard,
+    /<RoutesDeliveries[\s\S]{0,800}?key=\{`\$\{user\?\.tenantId \?\? ""\}:\$\{user\?\.branchId \?\? ""\}`\}/,
+    "sem a chave da filial a doca guarda o instantaneo e os recibos da filial anterior",
+  );
+  // E a troca de filial e mudanca de autorizacao: limpa o cache da sessao.
+  const { authorizationFingerprint } = await import("./authorization-session.ts");
+  const user = {
+    id: "u1",
+    tenantId: "tenant-1",
+    branchId: "branch-a",
+    roles: ["MANAGER"],
+    permissions: ["delivery.view"],
+  };
+  assert.notEqual(
+    authorizationFingerprint(user),
+    authorizationFingerprint({ ...user, branchId: "branch-b" }),
+    "a filial faz parte da impressao digital que dispara isolateSessionQueries",
+  );
+  const auth = await readFile(new URL("../auth/auth-context.tsx", import.meta.url), "utf8");
+  assert.match(auth, /if \(advance\.changed\) \{\s*isolateSessionQueries\(\);/);
 });

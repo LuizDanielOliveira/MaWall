@@ -115,7 +115,7 @@ export function RunInspector({
               ? t("delivery.run.receipt.title")
               : t("delivery.run.openInspector")}
           </span>
-          <strong>{courierName}</strong>
+          <strong title={courierName}>{courierName}</strong>
           <small>
             {code !== null
               ? t("delivery.run.code", { code })

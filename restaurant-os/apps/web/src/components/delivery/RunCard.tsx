@@ -1,5 +1,6 @@
 import {
   memo,
+  useId,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -258,7 +259,8 @@ export const RunCard = memo(function RunCard({
           )}
         </span>
         <span className="rd-run-who">
-          <strong>{courierName}</strong>
+          {/* U10: ate duas linhas na tela; o nome inteiro no titulo. */}
+          <strong title={courierName}>{courierName}</strong>
           <small>
             {vehicleKey ? t(vehicleKey) : null}
             {vehicleKey && code !== null ? " · " : null}
@@ -324,7 +326,11 @@ export const RunCard = memo(function RunCard({
           </span>
         )}
         {nextAction && (
-          <span className="rd-run-next" data-tone={nextTone ?? undefined}>
+          <span
+            className="rd-run-next"
+            data-tone={nextTone ?? undefined}
+            title={nextAction}
+          >
             {nextAction}
           </span>
         )}
@@ -373,6 +379,7 @@ function CollectSection({
   const { t } = useTranslation();
   const summary = dock.collect;
   const cta = collectCta(summary);
+  const unavailableId = `rd-collect-unavailable-${useId()}`;
   const [resolutions, setResolutions] = useState<
     Record<string, StopResolution | undefined>
   >({});
@@ -417,9 +424,23 @@ function CollectSection({
   if (collectState.status === "collecting") label = t("delivery.collect.collecting");
   else if (collectState.status === "confirming")
     label = t("delivery.collect.confirming");
-  else if (collectState.status === "pending")
+  else if (collectState.status === "pending") {
+    /*
+     * R2-B10 (27/09/2026): "Acertar agora" obedece a MESMA regra do botao
+     * principal. Sem resumo (`unavailable`) o toque nao teria o que mandar e
+     * `submit` saia calado; com bloqueio do servidor ou forma de pagamento
+     * ainda sem resposta, o toque so empurraria a recusa para depois. Nos
+     * tres casos o botao fica desativado e o motivo ja esta no cartao (resumo
+     * indisponivel, pendencias ou a pergunta da forma de pagamento).
+     */
     label = t("delivery.collect.ctaSettleNow");
-  else if (cta.kind === "blocked") {
+    if (
+      cta.kind === "unavailable" ||
+      cta.kind === "blocked" ||
+      (cta.kind === "resolve" && (!resolved || projected === null))
+    )
+      disabled = true;
+  } else if (cta.kind === "blocked") {
     label = t("delivery.collect.ctaBlocked");
     disabled = true;
   } else if (cta.kind === "resolve") {
@@ -530,7 +551,7 @@ function CollectSection({
       aria-busy={busy || undefined}
     >
       {summary === null ? (
-        <p className="rd-collect-unavailable">
+        <p className="rd-collect-unavailable" id={unavailableId}>
           {t("delivery.run.summaryUnavailable")}
         </p>
       ) : (
@@ -842,6 +863,12 @@ function CollectSection({
               onPointerDown={emberPointerDown}
               disabled={disabled}
               aria-busy={busy || undefined}
+              aria-describedby={summary === null ? unavailableId : undefined}
+              title={
+                summary === null
+                  ? t("delivery.run.summaryUnavailable")
+                  : undefined
+              }
               onClick={submit}
             >
               {label}

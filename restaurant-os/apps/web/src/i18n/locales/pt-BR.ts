@@ -5542,6 +5542,19 @@ const ptBR = {
         "A ordem foi mantida enquanto você trabalha; toque para reordenar.",
     },
     /*
+     * O MOTIVO DA FILA DE SAIDAS (27/09/2026, U04): cozinha e reserva, so
+     * com fato do servidor. Nunca "pronto" por ausencia, nunca presenca do
+     * motoboy.
+     */
+    queue: {
+      kitchen: {
+        ready: "Pronto para sair",
+        readyAt: "Pronto para sair · pronto às {{time}}",
+        inKitchen: "Na cozinha",
+      },
+      scheduled: "Agendado {{time}}",
+    },
+    /*
      * O CARTÃO DE CORRIDA (26/09/2026): uma moto, uma saída, N paradas, um
      * retorno, um recolhimento. Nenhuma frase aqui afirma presença, dinheiro
      * ou comprovante que o servidor não gravou.

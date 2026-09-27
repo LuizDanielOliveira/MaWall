@@ -1583,6 +1583,8 @@ export const MapboxDeliveryMap = memo(
               lastSize.width = width;
               lastSize.height = height;
               created.resize();
+              // M12: todo resize do GL e contado (nunca por quadro).
+              diag.count("resizes");
             }
             const hasArea = width > 0 && height > 0;
             if (hasArea !== canvasHasArea.value) {

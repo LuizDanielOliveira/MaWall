@@ -850,10 +850,12 @@ export const LeafletDeliveryMap = memo(
       vehicleLayer.current = L.layerGroup().addTo(map);
       previewRenderer.current = L.svg({ padding: 0.5 });
       mapObj.current = map;
-      const invalidateTimer = window.setTimeout(
-        () => map.invalidateSize(),
-        120,
-      );
+      // M12: todo `invalidateSize` do motor e contado no diagnostico.
+      const invalidateSize = () => {
+        map.invalidateSize();
+        diag.count("resizes");
+      };
+      const invalidateTimer = window.setTimeout(invalidateSize, 120);
       // `invalidateSize` so quando a dimensao do host de fato mudou: o
       // observador tambem dispara por mudancas que nao alteram o tamanho, e o
       // Leaflet re-projeta tudo a cada chamada.
@@ -869,7 +871,7 @@ export const LeafletDeliveryMap = memo(
                 return;
               lastSize.width = width;
               lastSize.height = height;
-              map.invalidateSize();
+              invalidateSize();
             });
       resizeObserver?.observe(observedHost);
       // A CAMERA OCUPA O MAPA (paridade com o Mapbox): `movestart`/`zoomstart`

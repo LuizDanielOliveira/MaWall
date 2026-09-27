@@ -1257,3 +1257,24 @@ test("o dock nunca corta as fichas e a pagina de Entregas nao invade a calha da 
   );
   assert.match(shellHtml, /scrollbar-gutter: stable;/);
 });
+
+test("o botao 'Mandar pelo WhatsApp' da faixa 'Saiu' e sob demanda — fora do fecho estatico da rota (27/09/2026)", () => {
+  // A rota de entregas encosta no teto de 400 KiB (check-web-bundle-budget):
+  // `CourierLinkActions` (~3 KiB com os icones exclusivos) so existe depois de
+  // um despacho, e o chunk e o MESMO do `CourierOperationsModal` (lazy).
+  assert.doesNotMatch(
+    source,
+    /import\s*\{[^}]*\}\s*from\s*"\.\/CourierLinkActions"/,
+    "import estatico de CourierLinkActions volta a cobrar ~3 KiB de toda loja",
+  );
+  assert.match(source, /import\("\.\/CourierLinkActions"\)/);
+  // O lugar do botao enquanto o chunk chega tem a mesma classe: sem salto.
+  assert.match(
+    source,
+    /<Suspense\s+fallback=\{\s*<CourierLinkSendPlaceholder/,
+  );
+  assert.match(
+    source,
+    /function CourierLinkSendPlaceholder[\s\S]{0,600}?className="rd-btn rd-btn-notice"/,
+  );
+});

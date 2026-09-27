@@ -5759,6 +5759,19 @@ export type DeliveryDto = {
   courierDeclaredPaymentMethod: PaymentMethod | null;
   courierDeclaredTenderedCents: number | null;
   courierDeclaredAt: string | null;
+  /**
+   * O MOTIVO DA FILA DE SAIDAS, lido da cozinha e da reserva (27/09/2026, U04).
+   *
+   * `kitchenState` e o estado da comanda na cozinha (`READY` = pronta,
+   * `IN_KITCHEN` = em preparo) e `kitchenReadyAt` e quando ela ficou pronta;
+   * `scheduledFor` e a hora pedida pelo cliente num pedido agendado. Os tres
+   * sao OPCIONAIS de proposito: servidor anterior a esta frente nao os manda,
+   * e ausencia (ou `null`) quer dizer "nao sei" — a fila nunca diz "pronto"
+   * por falta de dado. Nada disto e presenca do motoboy.
+   */
+  kitchenState?: "READY" | "IN_KITCHEN" | null;
+  kitchenReadyAt?: string | null;
+  scheduledFor?: string | null;
 };
 /**
  * UMA PARADA DA CORRIDA QUE ACABOU DE SAIR — o que o despacho devolve.

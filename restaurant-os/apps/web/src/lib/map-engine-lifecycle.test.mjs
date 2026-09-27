@@ -795,3 +795,117 @@ test("H2.9 — 20 montagens e desmontagens: nada sobrevive (Map, listeners, marc
   }
   assert.equal(created.filter((map) => !map.removed).length, 0);
 });
+
+/*
+ * M12 (27/09/2026) — O INSPETOR ABRE E FECHA SEM RESIZE DO CANVAS POR QUADRO.
+ *
+ * O inspetor da corrida e SOBREPOSTO ao mapa (`position: absolute`, provado
+ * no contrato de CSS de `leaflet-inspector-resize.test.mjs`): abrir/fechar
+ * muda o enquadramento (`frame.right`) e a selecao, nunca a caixa do host. O
+ * que se prova aqui, com o motor de verdade e um observador que o teste
+ * dispara "a cada quadro" (14 por transicao, ~220 ms a 60 Hz): cinco
+ * aberturas e cinco fechamentos somam NO MAXIMO 5 resizes — e, sendo
+ * sobreposto, zero. O diagnostico (`resizes`) conta exatamente as chamadas
+ * do motor, e uma mudanca REAL do host custa um resize, nao um por quadro.
+ */
+test("M12 — abrir/fechar o inspetor 5x nao redimensiona o canvas por quadro; `resizes` do diagnostico conta cada resize do motor", async () => {
+  created.length = 0;
+  const { createMapDiagnostics } = loadComponent("lib/map-diagnostics.ts");
+  const target = {};
+  const diag = createMapDiagnostics({ enabled: true, target });
+  const { MapboxDeliveryMap: CountedMap } = loadComponent(
+    "components/delivery/MapboxDeliveryMap.tsx",
+    {
+      "react-i18next": translate,
+      "../../ui/formatters": { formatCurrency: (value) => String(value) },
+      "../../lib/mapbox-gl-loader": {
+        loadMapboxGl: async () => {
+          loads += 1;
+          return fakeGl;
+        },
+      },
+      "../../lib/map-diagnostics": { mapDiagnostics: () => diag },
+    },
+  );
+  const live = new Set();
+  const PreviousObserver = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(callback) {
+      this.callback = callback;
+    }
+    observe(element) {
+      observers.observed += 1;
+      this.element = element;
+      live.add(this);
+    }
+    disconnect() {
+      observers.disconnected += 1;
+      live.delete(this);
+    }
+  };
+  const size = { width: 800, height: 600 };
+  const proto = window.HTMLElement.prototype;
+  const previousWidth = Object.getOwnPropertyDescriptor(proto, "clientWidth");
+  const previousHeight = Object.getOwnPropertyDescriptor(proto, "clientHeight");
+  Object.defineProperty(proto, "clientWidth", {
+    get: () => size.width,
+    configurable: true,
+  });
+  Object.defineProperty(proto, "clientHeight", {
+    get: () => size.height,
+    configurable: true,
+  });
+  /** O navegador entrega o observador uma vez por quadro em que algo mexeu. */
+  const frames = async (count) => {
+    for (let frame = 0; frame < count; frame += 1) {
+      await act(async () => {
+        for (const observer of [...live])
+          observer.callback([{ target: observer.element }], observer);
+      });
+    }
+  };
+  const app = await mount(CountedMap, baseProps());
+  try {
+    await flush();
+    const map = created.at(-1);
+    assert.ok(map, "o Map nao nasceu");
+    await act(async () => map.fire("style.load"));
+    await flush();
+    // A primeira entrega do observador mede o canvas: o resize de nascimento.
+    await frames(1);
+    const afterMount = map.resizes;
+    assert.equal(afterMount, 1, "o canvas nasce medido uma vez");
+    assert.equal(diag.snapshot().resizes, map.resizes, "o contador e o do motor");
+
+    const closed = baseProps();
+    const open = baseProps({
+      selectedId: "d-1",
+      frame: { top: 80, right: 24 * 16 + 24, bottom: 120, left: 380 },
+    });
+    for (let cycle = 0; cycle < 5; cycle += 1) {
+      await app.render(open);
+      await frames(14);
+      await app.render(closed);
+      await frames(14);
+    }
+    const toggled = map.resizes - afterMount;
+    assert.ok(toggled <= 5, `abrir/fechar 5x somou ${toggled} resizes (teto 5)`);
+    assert.equal(toggled, 0, "o inspetor e sobreposto: o canvas nao muda de tamanho");
+    assert.equal(diag.snapshot().resizes, map.resizes);
+    assert.equal(target.__mawallMapDiag.resizes, map.resizes, "o objeto vivo conta junto");
+    assert.equal(created.length, 1, "abrir/fechar o inspetor nao recria o Map");
+
+    // Uma mudanca REAL do host (a janela encolheu): UM resize, mesmo com o
+    // observador entregando varios quadros no mesmo tamanho novo.
+    size.width = 640;
+    await frames(10);
+    assert.equal(map.resizes, afterMount + 1);
+    assert.equal(diag.snapshot().resizes, map.resizes);
+  } finally {
+    await app.unmount();
+    globalThis.ResizeObserver = PreviousObserver;
+    Object.defineProperty(proto, "clientWidth", previousWidth);
+    Object.defineProperty(proto, "clientHeight", previousHeight);
+  }
+  assert.equal(live.size, 0, "o motor desligou os observadores ao desmontar");
+});

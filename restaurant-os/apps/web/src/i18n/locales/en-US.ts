@@ -5239,6 +5239,17 @@ const enUS: TranslationResource = {
       newEntriesAction: "Reorder",
       newEntriesTitle: "The order was kept while you work; tap to reorder.",
     },
+    /* Why an order waits in the departures queue (27/09/2026, U04): kitchen
+       and reservation, only from server facts. Never "ready" by absence,
+       never courier presence. */
+    queue: {
+      kitchen: {
+        ready: "Ready to go",
+        readyAt: "Ready to go · ready at {{time}}",
+        inKitchen: "In the kitchen",
+      },
+      scheduled: "Scheduled {{time}}",
+    },
     /* The run card (26/09/2026): one courier, one departure, N stops, one
        return, one collection. Nothing here claims presence, money or a
        receipt the server did not record. */

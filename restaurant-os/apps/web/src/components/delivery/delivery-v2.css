@@ -6436,3 +6436,77 @@ html:has([data-ui-version="2"] .rd-page) {
     transition: none;
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* 27. TEXTO LONGO E O MOTIVO DA FILA (27/09/2026) — U10, U04                  */
+/*                                                                            */
+/* DINHEIRO NUNCA E CORTADO: o valor inteiro, numa linha, sem reticencia e    */
+/* sem quebra dentro do numero — "R$ 12.3…" nao tem recurso em lugar nenhum.  */
+/* NOME E ENDERECO cabem em ate duas linhas e a segunda termina em            */
+/* reticencia; o texto inteiro fica no `title` (e o endereco, integral, no    */
+/* inspetor). Os seletores levam `.rd-page` + a familia de proposito: as      */
+/* regras do painel (`delivery-workspace.css`) vem DEPOIS na cascata com a    */
+/* mesma especificidade da regra base, e o painel deixava o nome crescer sem  */
+/* teto.                                                                      */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-page .rd-row :is(.rd-row-money, .rd-row-money b),
+[data-ui-version="2"] .rd-page .rd-run-card .rd-collect-cash strong,
+[data-ui-version="2"] .rd-page .rd-collect-list li b,
+[data-ui-version="2"] .rd-page .rd-inspector-facts dd b {
+  overflow: visible;
+  overflow-wrap: normal;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+/* O botao com o compromisso quebra entre PALAVRAS ("Recolher" / "R$ ..."),
+   nunca dentro do valor (entre "R$" e o numero o formatador poe espaco
+   inseparavel). */
+[data-ui-version="2"] .rd-page .rd-run-card .rd-collect-cta {
+  overflow-wrap: normal;
+  text-overflow: clip;
+}
+
+/* Na linha de parada do inspetor a coluna direita mede o botao (6rem): um
+   valor mais largo que ele alarga a coluna em vez de vazar por cima do nome. */
+[data-ui-version="2"] .rd-page .rd-inspector .rd-row-side {
+  min-inline-size: max-content;
+}
+
+[data-ui-version="2"] .rd-page .rd-row :is(.rd-row-who, .rd-row-where),
+[data-ui-version="2"] .rd-page .rd-run-card .rd-run-who strong,
+[data-ui-version="2"] .rd-page .rd-run-card .rd-run-next,
+[data-ui-version="2"] .rd-page .rd-inspector-head strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  /* `break-word`, nunca `anywhere`: quebrar dentro da palavra e o defeito
+     que o dono fotografou no nome do entregador. */
+  overflow-wrap: break-word;
+  text-overflow: ellipsis;
+  white-space: normal;
+}
+
+/* O motivo curto da fila (cozinha e reserva): uma frase, na coluna das
+   frases, com o tom do fato — pronto e sucesso, agendado e informacao, na
+   cozinha e neutro. Nunca tom de presenca do motoboy. */
+[data-ui-version="2"] .rd-row-kitchen {
+  display: block;
+  margin-block-start: 0.125rem;
+  color: var(--ros-text-soft);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+[data-ui-version="2"] .rd-row-kitchen[data-kitchen="ready"] {
+  color: var(--ros-success-strong);
+}
+
+[data-ui-version="2"] .rd-row-kitchen[data-kitchen="scheduled"] {
+  color: var(--ros-info-strong);
+}

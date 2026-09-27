@@ -111,3 +111,16 @@ test("a instancia compartilhada le o interruptor uma vez e e a mesma para os doi
   assert.equal(a.enabled, false);
   resetMapDiagnosticsForTests();
 });
+
+test("M12 — `resizes` nasce em zero, soma cada resize do motor e desligado continua no-op", () => {
+  const target = {};
+  const on = createMapDiagnostics({ enabled: true, target });
+  assert.equal(on.snapshot().resizes, 0);
+  on.count("resizes");
+  on.count("resizes");
+  assert.equal(target[MAP_DIAG_GLOBAL_KEY].resizes, 2, "o objeto vivo conta");
+  assert.equal(on.snapshot().resizes, 2);
+  const off = createMapDiagnostics({ enabled: false, target: {} });
+  off.count("resizes");
+  assert.equal(off.snapshot().resizes, 0);
+});

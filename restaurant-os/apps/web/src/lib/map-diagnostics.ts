@@ -38,6 +38,13 @@ export interface MapDiagCounters {
   markersRich: number;
   markersLight: number;
   reconciles: number;
+  /**
+   * Quantas vezes o MOTOR chamou `resize()` (Mapbox) ou `invalidateSize()`
+   * (Leaflet) — M12, 27/09/2026. Abrir/fechar o inspetor nao pode somar um
+   * por quadro: o inspetor e sobreposto ao mapa, e os dois motores so
+   * redimensionam quando a medida do host de fato mudou.
+   */
+  resizes: number;
   lastQuality: "full" | "lite" | null;
   /** Ultimos eventos, mais antigo primeiro; `MAP_DIAG_EVENT_LIMIT` no maximo. */
   events: string[];
@@ -72,6 +79,7 @@ function freshCounters(): MapDiagCounters {
     markersRich: 0,
     markersLight: 0,
     reconciles: 0,
+    resizes: 0,
     lastQuality: null,
     events: [],
   };

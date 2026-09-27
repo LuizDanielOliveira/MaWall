@@ -1,0 +1,126 @@
+import type {
+  DeliveryDto,
+  DeliveryOverview,
+  DeliveryRunDto,
+} from "../../lib/api";
+
+/*
+ * O INSTANTANEO DO MAPA NAO ANDA PARA TRAS (27/09/2026) — P18.
+ *
+ * Um poll de `/delivery/map-snapshot` que saiu ANTES de um recolhimento (ou
+ * de um 409 com `current`) pode chegar DEPOIS de `applyRunCurrent` ter gravado
+ * a corrida nova no cache — e o refetch pedido pelo proprio 409 pode ser
+ * servido por uma replica atrasada. Sem esta guarda, o cartao que acabou de
+ * redesenhar com o valor novo voltava ao valor que o servidor ja tinha dito
+ * que nao vale mais.
+ *
+ * A REGRA E A VERSAO DO SERVIDOR, e so ela. Cada corrida (`runs[].version`) e
+ * cada entrega (`deliveries[].version`) so sobem: se o cache tem uma versao
+ * ESTRITAMENTE maior do que a que chegou, o que chegou e mais velho e a do
+ * cache fica. Empate, versao ausente (servidor antigo) ou ilegivel: vale o
+ * que chegou — "nao sei qual e mais novo" nunca segura dado antigo.
+ *
+ * A CORRIDA LEVA AS PARADAS DELA: quando a corrida do cache fica, as paradas
+ * dela (`stopIds`) tambem ficam no empate — o cartao soma paradas e resumo da
+ * mesma era. Uma parada que chegou com versao MAIOR continua vencendo.
+ *
+ * AUSENCIA SEGUE O SERVIDOR: uma corrida (ou entrega) que o instantaneo novo
+ * nao traz saiu dele (fechou, foi devolvida, mudou de filtro) — guardar a do
+ * cache ressuscitaria corrida fechada. So o que existe nos DOIS e comparado.
+ *
+ * NADA E COPIADO SEM NECESSIDADE: sem nada a manter, a funcao devolve o
+ * proprio objeto que chegou; com algo a manter, as referencias do cache
+ * entram inteiras — o structural sharing do TanStack Query continua
+ * reconhecendo o que nao mudou.
+ */
+
+function versionOf(value: { version?: unknown } | null | undefined) {
+  const version = value?.version;
+  return typeof version === "number" && Number.isFinite(version)
+    ? version
+    : null;
+}
+
+/** `true` so quando `cached` e comprovadamente mais novo que `incoming`. */
+export function isStrictlyNewer(
+  cached: { version?: unknown } | null | undefined,
+  incoming: { version?: unknown } | null | undefined,
+): boolean {
+  const kept = versionOf(cached);
+  const arrived = versionOf(incoming);
+  return kept !== null && arrived !== null && kept > arrived;
+}
+
+/**
+ * Funde o instantaneo que chegou com o que esta no cache sem regredir
+ * nenhuma corrida nem entrega. Devolve `incoming` quando nada muda.
+ */
+export function monotonicSnapshot(
+  cached: DeliveryOverview | null | undefined,
+  incoming: DeliveryOverview,
+): DeliveryOverview {
+  if (!cached || cached === incoming) return incoming;
+
+  const keptStopIds = new Set<string>();
+  let runs = incoming.runs;
+  const cachedRuns = Array.isArray(cached.runs) ? cached.runs : [];
+  if (Array.isArray(incoming.runs) && cachedRuns.length > 0) {
+    const byId = new Map(cachedRuns.map((run) => [run.id, run]));
+    let changed = false;
+    const next = incoming.runs.map((run): DeliveryRunDto => {
+      const old = byId.get(run.id);
+      if (!old || !isStrictlyNewer(old, run)) return run;
+      changed = true;
+      for (const stopId of old.stopIds ?? []) keptStopIds.add(stopId);
+      return old;
+    });
+    if (changed) runs = next;
+  }
+
+  let deliveries = incoming.deliveries;
+  const cachedDeliveries = Array.isArray(cached.deliveries)
+    ? cached.deliveries
+    : [];
+  if (Array.isArray(incoming.deliveries) && cachedDeliveries.length > 0) {
+    const byId = new Map(
+      cachedDeliveries.map((delivery) => [delivery.id, delivery]),
+    );
+    let changed = false;
+    const next = incoming.deliveries.map((delivery): DeliveryDto => {
+      const old = byId.get(delivery.id);
+      if (!old || old === delivery) return delivery;
+      const keep =
+        isStrictlyNewer(old, delivery) ||
+        (keptStopIds.has(delivery.id) && !isStrictlyNewer(delivery, old));
+      if (!keep) return delivery;
+      changed = true;
+      return old;
+    });
+    if (changed) deliveries = next;
+  }
+
+  if (runs === incoming.runs && deliveries === incoming.deliveries) {
+    return incoming;
+  }
+  return { ...incoming, runs, deliveries };
+}
+
+/**
+ * Grava a corrida `current` (de um 409 ou de uma releitura) no instantaneo,
+ * pela mesma regra: uma releitura servida por replica atrasada nao desfaz a
+ * corrida mais nova que o cache ja tem. Devolve `snapshot` quando nada muda.
+ */
+export function applyRunToSnapshot(
+  snapshot: DeliveryOverview | undefined,
+  current: DeliveryRunDto,
+): DeliveryOverview | undefined {
+  if (!snapshot) return snapshot;
+  const runs = snapshot.runs ?? [];
+  const old = runs.find((run) => run.id === current.id);
+  if (!old) return { ...snapshot, runs: [...runs, current] };
+  if (old === current || isStrictlyNewer(old, current)) return snapshot;
+  return {
+    ...snapshot,
+    runs: runs.map((run) => (run.id === current.id ? current : run)),
+  };
+}
