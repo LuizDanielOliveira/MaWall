@@ -22,6 +22,13 @@ import {
  */
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+const readCatalogWithDelivery = async (locale) =>
+  (
+    await Promise.all([
+      read(`../i18n/locales/${locale}.ts`),
+      read(`../i18n/locales/parts/${locale}.delivery.ts`),
+    ])
+  ).join("\n");
 
 const [
   courier,
@@ -40,8 +47,11 @@ const [
   read("../components/delivery/CourierOperationsModal.tsx"),
   read("../components/delivery/DeliveryLocationCard.tsx"),
   read("../components/delivery/NewDeliveryModal.tsx"),
-  read("../i18n/locales/pt-BR.ts"),
-  read("../i18n/locales/en-US.ts"),
+  // Nucleo + parte `delivery`: desde 27/09/2026 os ramos que so a Central le
+  // moram em `parts/<locale>.delivery.ts`. O texto e o mesmo de antes, em
+  // dois arquivos — inclusive para as ausencias que este contrato afirma.
+  readCatalogWithDelivery("pt-BR"),
+  readCatalogWithDelivery("en-US"),
   read("../components/delivery/delivery-v2.css"),
   read("../components/delivery/RoutesDeliveries.tsx"),
   read("../components/delivery/courier-report.js"),

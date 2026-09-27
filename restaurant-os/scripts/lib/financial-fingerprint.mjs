@@ -211,8 +211,25 @@ export const FINANCIAL_TABLES = Object.freeze(
         "deliveryFeeCents",
         "amountReceivedCents",
         "changeCents",
+        // O que o MOTOBOY declarou ter recebido na porta (portal, "Entreguei"),
+        // separado do que a loja acertou (`amountReceivedCents`) — Entregas V2,
+        // 26/09/2026. E o numero que o Recolher confronta com o contado.
+        "courierDeclaredTenderedCents",
       ],
       group: "status",
+    },
+    /*
+     * A CORRIDA (Entregas V2, 26/09/2026): o fundo de troco que saiu com o
+     * motoboy e a especie que o balcao contou no Recolher. Sem ela no drill,
+     * um restore que perdesse o contado de uma corrida passaria "consistente"
+     * — e e esse numero que fecha o caixa do motoboy.
+     */
+    {
+      table: "DeliveryRun",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["changeFundCents", "collectedCashCents"],
+      group: null,
     },
     {
       table: "ChannelOrderLink",

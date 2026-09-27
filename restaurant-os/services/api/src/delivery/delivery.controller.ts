@@ -20,6 +20,7 @@ import {
   RequireReleaseCapability,
 } from '../config/release-capability.guard';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { normalizeIdempotencyKey } from '../domain-events/idempotency-key';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -29,11 +30,13 @@ import {
   DeliveryAccountGate,
   OPEN_DELIVERY_ACCOUNT_GATE,
 } from './delivery-account-gate';
+import { DeliveryRunService } from './delivery-run.service';
 import { DeliveryService } from './delivery.service';
 import {
   AddressSearchDto,
   AssignDeliveryDto,
   CancelDeliveryDto,
+  CollectDeliveryRunDto,
   CompleteDeliveryDto,
   ConfirmCourierReturnDto,
   CourierSummaryQueryDto,
@@ -94,6 +97,14 @@ export class DeliveryController {
      * alcanca quem constroi este controller a mao.
      */
     private readonly links?: CourierLinkService,
+    /*
+     * A CORRIDA E O RECOLHIMENTO (26/09/2026). Servico proprio pelo mesmo
+     * motivo do link: ele orquestra a baixa de N paradas, o retorno e o recibo
+     * sobre o nucleo do `DeliveryService`, e nao o contrario. Mesmo contrato
+     * de construcao: o Nest injeta o real, o default so alcanca quem constroi
+     * este controller a mao.
+     */
+    private readonly runs?: DeliveryRunService,
   ) {}
 
   @RequirePermissions('delivery.view')
@@ -480,6 +491,71 @@ export class DeliveryController {
       id,
       body.routeIndex ?? 0,
       user.sub,
+      // Ausente e nulo: a loja nao registrou fundo. Nunca vira zero aqui.
+      body.changeFundCents ?? null,
+    );
+  }
+
+  /*
+   * A CORRIDA (26/09/2026) — tres rotas sob `runs/`.
+   *
+   *   - LER a corrida e `delivery.view`, como o mapa: o resumo do recolhimento
+   *     (especie esperada, eletronicos, pendencias) e leitura de estado.
+   *   - RECOLHER exige `delivery.deliver` E `delivery.return`, as duas: o
+   *     clique registra DINHEIRO (a baixa de cada parada, que no caminho
+   *     unitario custa `delivery.deliver`) e registra PRESENCA (o retorno, que
+   *     no unitario custa `delivery.return`). Um cargo que pode uma e nao a
+   *     outra nao pode o gesto que faz as duas. `@RequirePermissions` com
+   *     varias chaves e E logico — `PermissionGuard` exige TODAS
+   *     (`requiredPermissions.every`) —, entao as duas cabem no decorador.
+   *   - O RECIBO e `delivery.view`: e o que se confere depois.
+   *
+   * `runId` aceita o id persistido ou a chave legada `legacy:<courier>@<iso>`
+   * (codificada na URL; o Nest decodifica o parametro).
+   */
+  @RequirePermissions('delivery.view')
+  @Get('runs/:runId')
+  readRun(@CurrentUser() user: JwtPayload, @Param('runId') runId: string) {
+    return this.deliveryRuns().readRun(user.tenantId, this.branch(user), runId);
+  }
+
+  @RequirePermissions('delivery.view')
+  @Get('runs/:runId/receipt')
+  runReceipt(@CurrentUser() user: JwtPayload, @Param('runId') runId: string) {
+    return this.deliveryRuns().receipt(user.tenantId, this.branch(user), runId);
+  }
+
+  /**
+   * RECOLHER. Journal de dominio proprio (`delivery.run.collect`), como a
+   * baixa unitaria; `Idempotency-Key` e obrigatorio e recusado com 400 legivel
+   * antes de tocar o servico — o interceptor HTTP ja o exige, e esta linha e
+   * o que mantem a exigencia quando o controller e chamado sem ele (spec,
+   * chamada interna). `If-Match` e a versao da corrida entre aspas (ETag
+   * forte), `"0"` para o grupo legado; sem ele, 428.
+   */
+  @RequirePermissions('delivery.deliver', 'delivery.return')
+  @Post('runs/:runId/collect')
+  collectRun(
+    @CurrentUser() user: JwtPayload,
+    @Param('runId') runId: string,
+    @Body() body: CollectDeliveryRunDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    const key = normalizeIdempotencyKey(idempotencyKey);
+    if (!key) {
+      throw new BadRequestException(
+        'Envie Idempotency-Key (8 a 200 caracteres) para recolher a corrida.',
+      );
+    }
+    return this.deliveryRuns().collect(
+      user.tenantId,
+      this.branch(user),
+      runId,
+      body,
+      user,
+      key,
+      this.deliveryVersion(ifMatch, true, 'corrida')!,
     );
   }
 
@@ -552,14 +628,27 @@ export class DeliveryController {
     return this.links;
   }
 
+  /** Falha alto se alguem construiu o controller sem o servico da corrida. */
+  private deliveryRuns(): DeliveryRunService {
+    if (!this.runs) {
+      throw new ServiceUnavailableException('Corrida indisponível');
+    }
+    return this.runs;
+  }
+
+  /**
+   * `subject` so muda a frase: a versao da ENTREGA (assign/reassign) e a da
+   * CORRIDA (recolher) sao ETags fortes lidas do mesmo jeito.
+   */
   private deliveryVersion(
     raw: string | undefined,
     required: boolean,
+    subject: 'entrega' | 'corrida' = 'entrega',
   ): number | null {
     if (!raw) {
       if (required) {
         throw new HttpException(
-          'Envie If-Match com a versao atual da entrega.',
+          `Envie If-Match com a versao atual da ${subject}.`,
           HttpStatus.PRECONDITION_REQUIRED,
         );
       }
@@ -570,7 +659,7 @@ export class DeliveryController {
     const match = raw.trim().match(/^(?:"(0|[1-9]\d*)"|(0|[1-9]\d*))$/u);
     const value = Number(match?.[1] ?? match?.[2]);
     if (!match || !Number.isSafeInteger(value)) {
-      throw new BadRequestException('If-Match de entrega invalido.');
+      throw new BadRequestException(`If-Match de ${subject} invalido.`);
     }
     return value;
   }

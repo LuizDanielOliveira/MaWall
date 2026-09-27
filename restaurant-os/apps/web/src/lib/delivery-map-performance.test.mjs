@@ -247,13 +247,17 @@ test("mapbox engine offers functional map kinds and purges dead layers on style 
   );
   assert.match(mapboxSource, /showPointOfInterestLabels/);
   // setStyle mata sources/layers proprios: o style.load purga os registros
-  // (veiculos + assinatura de zonas) para o reconcile reconstruir.
-  const handlerStart = mapboxSource.indexOf('created.on("style.load"');
+  // (veiculos + assinatura de zonas) para o reconcile reconstruir. Desde
+  // 26/09/2026 o handler tem NOME (`onStyleLoad`) para a limpeza do Map o
+  // remover como remove os demais — o recorte comeca na declaracao dele.
+  const handlerStart = mapboxSource.indexOf("const onStyleLoad = () => {");
   assert.notEqual(handlerStart, -1);
   const handler = mapboxSource.slice(
     handlerStart,
     mapboxSource.indexOf("/**", handlerStart),
   );
+  assert.match(handler, /created\.on\("style\.load", onStyleLoad\);/);
+  assert.match(mapboxSource, /created\.off\("style\.load", onStyleLoad\);/);
   assert.match(handler, /removeVehicleEntry\(created, entry\)/);
   assert.match(handler, /lastZonesSignature\.current = ""/);
   assert.match(handler, /applyMapKindConfig/);
@@ -386,8 +390,9 @@ test("static route strokes are shared and viewport reconciliation preserves keyb
  *     na transicao — um `setTimeout` para isso reprova.
  *  9. Dock e calha: piso da pagina maior que a area util de 640px reprova;
  *     a fila sem `min-block-size: 0`/`overflow-y: auto` reprova; as fichas
- *     com `flex` que encolhe reprova; a calha sem a regra `html:has(...)`
- *     reprova; tirar o `scrollbar-gutter: stable` da casca reprova.
+ *     com `flex` que encolhe reprova; a calha sem a regra `html[data-rd-page]`
+ *     (posta e tirada pela Central) reprova, e um `html:has(...)` tambem;
+ *     tirar o `scrollbar-gutter: stable` da casca reprova.
  * ============================================================================
  */
 import ts from "typescript";
@@ -431,8 +436,13 @@ async function importTs(sourceText) {
 
 const { createMapBusyFlag, mapBusyTarget, MAP_BUSY_ATTRIBUTE } =
   await importTs(busySource);
-const { createMapAnimationLoop, MAP_LOOP_STEP_MS, MAP_POSITION_STEP_MS } =
-  await importTs(animationSource);
+const {
+  createMapAnimationLoop,
+  MAP_LOOP_STEP_MS,
+  MAP_POSITION_STEP_MS,
+  MAP_LOOP_STEP_LITE_MS,
+  MAP_POSITION_STEP_LITE_MS,
+} = await importTs(animationSource);
 // geo-sim importa o formatador de moeda (../../ui/formatters): so o helper
 // puro do rumo e transpilado, sem a arvore de dependencias.
 const { unwrapBearing } = await importTs(
@@ -753,9 +763,22 @@ test("a cadencia do laco e de 8 passos por segundo, por timer; a posicao a 4 Hz;
   assert.equal(MAP_LOOP_STEP_MS, 125);
   assert.equal(MAP_POSITION_STEP_MS, 250);
   assert.ok(MAP_POSITION_STEP_MS >= 2 * MAP_LOOP_STEP_MS);
-  // Mapbox: o laco pede a constante, nunca 0 (que seria rAF a 60 Hz).
-  assert.match(mapboxLoop, /getDelayMs: \(\) => MAP_LOOP_STEP_MS,/);
-  assert.doesNotMatch(mapboxLoop, /getDelayMs: \(\) =>[^\n]*(?:\? 0|simSpeed)/);
+  /*
+   * O MODO LEVE (26/09/2026, lib/map-quality.ts) alonga os dois passos — e
+   * so isso: metade do ritmo, nunca dado, valor ou atualizacao. O laco le
+   * a constante certa POR PASSO (`liteRef.current`), entao o modo troca sem
+   * rearmar o scheduler; e continua pedindo uma constante, nunca 0 (que seria
+   * rAF a 60 Hz) nem algo que a velocidade da simulacao multiplique.
+   */
+  assert.equal(MAP_LOOP_STEP_LITE_MS, 250);
+  assert.equal(MAP_POSITION_STEP_LITE_MS, 500);
+  assert.ok(MAP_LOOP_STEP_LITE_MS >= MAP_LOOP_STEP_MS);
+  assert.ok(MAP_POSITION_STEP_LITE_MS >= 2 * MAP_LOOP_STEP_LITE_MS);
+  assert.match(
+    mapboxLoop,
+    /getDelayMs: \(\) =>\s*liteRef\.current \? MAP_LOOP_STEP_LITE_MS : MAP_LOOP_STEP_MS,/,
+  );
+  assert.doesNotMatch(mapboxLoop, /getDelayMs: \(\) =>[\s\S]{0,120}(?:\? 0|simSpeed)/);
   assert.doesNotMatch(mapboxSource, /ROUTE_FLOW_STEP_MS/);
   assert.match(
     mapboxLoop,
@@ -767,8 +790,9 @@ test("a cadencia do laco e de 8 passos por segundo, por timer; a posicao a 4 Hz;
   );
   assert.match(
     mapboxLoop,
-    /now - entry\.lastPositionMs >= MAP_POSITION_STEP_MS/,
+    /const positionStepMs = lite\s*\? MAP_POSITION_STEP_LITE_MS\s*: MAP_POSITION_STEP_MS;/,
   );
+  assert.match(mapboxLoop, /now - entry\.lastPositionMs >= positionStepMs/);
   assert.match(mapboxLoop, /entry\.lastPositionMs = now;/);
   // Runtime: o laco de verdade, com um scheduler falso — so timers de 125 ms,
   // nenhum quadro; um segundo simulado = 8 passos.
@@ -808,12 +832,17 @@ test("a cadencia do laco e de 8 passos por segundo, por timer; a posicao a 4 Hz;
   assert.equal(frames.size, 0);
   loop.dispose();
   assert.equal(timers.size, 0);
-  // Leaflet: a mesma cadencia no rAF de sempre (gated), e a posicao a 4 Hz.
-  assert.match(leafletSource, /timestamp - lastFrameAt >= MAP_LOOP_STEP_MS/);
+  // Leaflet: a mesma cadencia no rAF de sempre (gated), e a posicao a 4 Hz —
+  // e o mesmo modo leve, lido por quadro do rAF.
+  assert.match(
+    leafletSource,
+    /const loopStepMs = liteRef\.current\s*\? MAP_LOOP_STEP_LITE_MS\s*: MAP_LOOP_STEP_MS;\s*if \(timestamp - lastFrameAt >= loopStepMs\)/,
+  );
   assert.match(
     leafletLoop,
-    /now - vehicle\.lastPositionMs < MAP_POSITION_STEP_MS/,
+    /const positionStepMs = lite\s*\? MAP_POSITION_STEP_LITE_MS\s*: MAP_POSITION_STEP_MS;/,
   );
+  assert.match(leafletLoop, /now - vehicle\.lastPositionMs < positionStepMs/);
   assert.match(leafletLoop, /vehicle\.lastPositionMs = now;/);
   // A velocidade da simulacao so multiplica o tempo decorrido.
   for (const engine of [mapboxLoop, leafletLoop]) {
@@ -838,11 +867,14 @@ test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera s
   // em `ROUTES_FLOW`, camada propria e fina por cima do nucleo SOLIDO: o
   // tracejado no proprio nucleo tirava 61% da tinta da rota e a deixava em
   // 1,29:1 contra o basemap. O que este assert guarda nao e o nome da camada,
-  // e a condicao — o laco nao escreve nada sem alguem em rota na tela.
+  // e a condicao — o laco nao escreve nada sem alguem em rota na tela. E
+  // desde 26/09 tambem nao escreve no MODO LEVE (`lite`): o tracejado e a
+  // primeira decoracao que o aparelho fraco deixa de pagar.
   assert.match(
     mapboxLoop,
-    /activeVisible &&\s*!reduceMotion &&\s*map\.getLayer\(ROUTES_FLOW\)/,
+    /activeVisible &&\s*!reduceMotion &&\s*!lite &&\s*map\.getLayer\(ROUTES_FLOW\)/,
   );
+  assert.match(mapboxLoop, /const lite = liteRef\.current;/);
   // E o nucleo NAO pode voltar a ser tracejado: o defeito que o #297 fechou
   // estava exatamente ai.
   assert.doesNotMatch(
@@ -881,6 +913,86 @@ test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera s
   assert.match(
     leafletSource,
     /document\.addEventListener\("visibilitychange", syncMotion\)/,
+  );
+});
+
+test("a pausa da camera nao e passo lento: os motores avisam o medidor (markGap); o Leaflet segue o Mapbox em simSpeed e em fracao ilegivel (26/09/2026)", () => {
+  /*
+   * M4: os motores suspendem o laco em `movestart` e acordam em `moveend`;
+   * o primeiro passo depois do arraste media a duracao do arraste. O
+   * medidor ganhou `markGap()`; quem sabe que pausou avisa. No Mapbox todo
+   * despertar passa por `wake()` do laco (moveend, superficie de volta, laco
+   * recriado): um unico ponto, `onWake`. No Leaflet o laco e proprio (rAF):
+   * avisa ao suspender (`cameraStart`) e ao acordar (`syncMotion`, que e o
+   * `resumeMotion` do moveend, a volta da aba e o nascimento do laco).
+   */
+  // 27/09/2026 (M10 do roteiro): o `onWake` tambem abre uma VIDA nova do laco
+  // (`life += 1`), para a chegada que se deu com o laco dormindo nao tocar
+  // atrasada; o aviso ao medidor continua sendo feito aqui, a cada wake.
+  assert.match(
+    mapboxLoop,
+    /onWake: \(\) => \{\s*life \+= 1;\s*qualityMeter\.current\?\.markGap\(\);\s*\},/,
+  );
+  const recorte = (fonte, inicio, fim) => {
+    const i = fonte.indexOf(inicio);
+    assert.notEqual(i, -1, `marcador ausente: ${inicio}`);
+    const j = fonte.indexOf(fim, i);
+    assert.notEqual(j, -1, `fim ausente: ${fim}`);
+    return fonte.slice(i, j + fim.length);
+  };
+  const cameraStart = recorte(
+    leafletSource,
+    "const cameraStart = () => {",
+    "\n      };",
+  );
+  assert.match(cameraStart, /qualityMeter\.current\?\.markGap\(\);/);
+  const syncMotion = recorte(
+    leafletSource,
+    "const syncMotion = () => {",
+    "if (document.hidden || cameraMoving.current || !renderVehicles())",
+  );
+  assert.match(syncMotion, /qualityMeter\.current\?\.markGap\(\);/);
+  // O laco de verdade: `onWake` dispara a cada wake, ANTES do render daquela
+  // vida, e nunca depois de dispose.
+  const wakes = [];
+  let renders = 0;
+  const loop = createMapAnimationLoop({
+    render: () => {
+      renders += 1;
+      return false;
+    },
+    requestFrame: () => 1,
+    cancelFrame() {},
+    setTimer: () => 1,
+    clearTimer() {},
+    reducedMotion: false,
+    onWake: () => wakes.push(renders),
+  });
+  loop.wake();
+  loop.wake();
+  loop.suspend();
+  loop.wake();
+  assert.deepEqual(wakes, [0, 1, 2], "onWake antes de cada render de wake");
+  assert.equal(renders, 3);
+  loop.dispose();
+  loop.wake();
+  assert.equal(wakes.length, 3, "depois de dispose nao ha wake");
+  /*
+   * B7: o Leaflet mantinha o laco vivo com `simSpeed <= 0` (`moving ||=
+   * fraction < 1`) enquanto o Mapbox exigia `simSpeed > 0`: rAF a 8 Hz para
+   * nao mover nada. B2: `pointAt(..., NaN)` chegava ao `setLatLng([NaN,
+   * NaN])` e a excecao no tick matava o laco; o Mapbox ja guardava a fracao.
+   */
+  assert.match(leafletLoop, /if \(!Number\.isFinite\(fraction\)\) continue;/);
+  assert.match(
+    leafletLoop,
+    /const inMotion = fraction < 1 && simSpeed > 0 && vehicle\.total > 0;\s*moving \|\|= inMotion;/,
+  );
+  assert.doesNotMatch(leafletLoop, /moving \|\|= fraction < 1;/);
+  assert.match(mapboxLoop, /if \(!Number\.isFinite\(frac\)\) continue;/);
+  assert.match(
+    mapboxLoop,
+    /const moving = frac < 1 && simSpeed > 0 && entry\.total > 0;/,
   );
 });
 
@@ -1133,10 +1245,19 @@ test("o dock nunca corta as fichas e a pagina de Entregas nao invade a calha da 
     css.slice(css.indexOf("@media (max-width: 760px)")),
     /\.rd-panel \{[^}]*block-size: var\(--rd-sheet-h\);[^}]*max-block-size: none;/,
   );
-  // A calha: fora nesta rota, mantida na casca.
-  assert.match(
+  // A calha: fora nesta rota, mantida na casca. Por ATRIBUTO no <html>, que a
+  // Central poe montada e tira desmontada (27/09/2026): o `html:has(...)` de
+  // antes recalculava o estilo do documento inteiro a cada no inserido.
+  assert.match(css, /html\[data-rd-page\] \{\s*scrollbar-gutter: auto;\s*\}/);
+  assert.doesNotMatch(
     css,
-    /html:has\(\[data-ui-version="2"\] \.rd-page\) \{\s*scrollbar-gutter: auto;\s*\}/,
+    /html:has\(/,
+    "`:has()` no <html> reavalia a pagina inteira a cada insercao",
+  );
+  assert.match(
+    source,
+    /if \(!pageRef\.current\?\.closest\('\[data-ui-version="2"\]'\)\) return;\s*const root = document\.documentElement;\s*root\.dataset\.rdPage = "";\s*return \(\) => \{\s*delete root\.dataset\.rdPage;\s*\};/,
+    "a Central poe o atributo montada e o tira ao desmontar",
   );
   assert.doesNotMatch(
     css,
@@ -1148,4 +1269,25 @@ test("o dock nunca corta as fichas e a pagina de Entregas nao invade a calha da 
     shellCss.indexOf("}", shellCss.indexOf("\nhtml {")),
   );
   assert.match(shellHtml, /scrollbar-gutter: stable;/);
+});
+
+test("o botao 'Mandar pelo WhatsApp' da faixa 'Saiu' e sob demanda — fora do fecho estatico da rota (27/09/2026)", () => {
+  // A rota de entregas encosta no teto de 400 KiB (check-web-bundle-budget):
+  // `CourierLinkActions` (~3 KiB com os icones exclusivos) so existe depois de
+  // um despacho, e o chunk e o MESMO do `CourierOperationsModal` (lazy).
+  assert.doesNotMatch(
+    source,
+    /import\s*\{[^}]*\}\s*from\s*"\.\/CourierLinkActions"/,
+    "import estatico de CourierLinkActions volta a cobrar ~3 KiB de toda loja",
+  );
+  assert.match(source, /import\("\.\/CourierLinkActions"\)/);
+  // O lugar do botao enquanto o chunk chega tem a mesma classe: sem salto.
+  assert.match(
+    source,
+    /<Suspense\s+fallback=\{\s*<CourierLinkSendPlaceholder/,
+  );
+  assert.match(
+    source,
+    /function CourierLinkSendPlaceholder[\s\S]{0,600}?className="rd-btn rd-btn-notice"/,
+  );
 });

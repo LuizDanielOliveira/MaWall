@@ -1,0 +1,1406 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import { fromHaversineEstimate } from '../routing/directional-matrix';
+import * as runPlanner from '../routing/run-planner';
+import { PLAN_TTL_SEC } from '../routing/run-planner';
+import {
+  ArrivalDataService,
+  type ArrivalBranchSnapshot,
+  type ArrivalCourierSnapshot,
+  type ArrivalStopSnapshot,
+} from './arrival-data.service';
+import {
+  ArrivalService,
+  SINAPSE_ARRIVAL_ACTOR,
+  SINAPSE_ARRIVAL_DECISION_TYPE,
+  SINAPSE_ARRIVAL_MODE_ENV,
+  SINAPSE_PLAN_EXPIRED,
+  SINAPSE_STOPS_ALREADY_ACCEPTED,
+} from './arrival.service';
+import { isPiiKey, type DecisionRecord } from './decision-log';
+
+const NOW = new Date('2026-09-26T12:00:00.000Z');
+const NOW_ISO = NOW.toISOString();
+const TENANT = 'tenant-sinapse';
+const BRANCH = 'branch-sinapse';
+const ORIGIN = { lat: -23.55, lng: -46.63 };
+
+const at = (minutes: number): string =>
+  new Date(NOW.getTime() + minutes * 60_000).toISOString();
+
+function stop(
+  id: string,
+  partial: Partial<ArrivalStopSnapshot> = {},
+): ArrivalStopSnapshot {
+  return {
+    id,
+    orderId: `order-${id}`,
+    position: { lat: -23.551, lng: -46.631 },
+    readyAt: at(-5),
+    readyBasis: 'observed',
+    promisedAt: at(40),
+    units: 1,
+    categoryIds: ['cat-pizza'],
+    providerLeg: null,
+    notes: [],
+    ...partial,
+  };
+}
+
+function courier(
+  id: string,
+  partial: Partial<ArrivalCourierSnapshot> = {},
+): ArrivalCourierSnapshot {
+  return {
+    id,
+    status: 'AVAILABLE',
+    availableAt: NOW_ISO,
+    availableBasis: 'now',
+    capacityUnits: 6,
+    maxStops: 4,
+    ...partial,
+  };
+}
+
+function snapshot(
+  stops: ArrivalStopSnapshot[],
+  couriers: ArrivalCourierSnapshot[],
+  partial: Partial<ArrivalBranchSnapshot> = {},
+): ArrivalBranchSnapshot {
+  const origin = partial.origin === undefined ? ORIGIN : partial.origin;
+  return {
+    origin,
+    // Sem fuso por padrao: as horas legiveis saem em UTC, como o servico
+    // anota. Os testes de fuso passam `timeZone` explicitamente.
+    timeZone: null,
+    stops,
+    couriers,
+    matrix: origin
+      ? fromHaversineEstimate([origin, ...stops.map((s) => s.position)], {
+          speedKmh: 25,
+          detourFactor: 1.3,
+          computedAt: NOW_ISO,
+        })
+      : null,
+    missing: [],
+    notes: ['nota de teste'],
+    ...partial,
+  };
+}
+
+interface StoredRow {
+  id: string;
+  createdAt: Date;
+  decisionData: unknown;
+  decidedBy: string | null;
+}
+
+/** O filtro JSON `{ path: ['operatorAction'], equals }` do Postgres, no falso. */
+function jsonPathEquals(data: unknown, filter: unknown): boolean {
+  if (!filter || typeof filter !== 'object') return true;
+  const { path, equals } = filter as { path?: string[]; equals?: unknown };
+  let value: unknown = data;
+  for (const key of path ?? []) {
+    value =
+      value && typeof value === 'object'
+        ? (value as Record<string, unknown>)[key]
+        : undefined;
+  }
+  return value === equals;
+}
+
+/**
+ * Prisma falso tipado no que o servico usa: `aiDecisionLog.findFirst`,
+ * `findMany`, `create` e `updateMany`, mais `$transaction` (o mesmo cliente
+ * como `tx`) e `$queryRaw` (a trava). Guarda as linhas para o dedupe ser
+ * testado de verdade, e registra os `where` para provar o recorte por filial.
+ */
+function fakePrisma(seed: StoredRow[] = []) {
+  const rows: StoredRow[] = [...seed];
+  const wheres: unknown[] = [];
+  let sequence = 0;
+  const aiDecisionLog = {
+    findMany: jest.fn(
+      (args: {
+        where: Record<string, unknown>;
+      }): Promise<Array<Pick<StoredRow, 'id' | 'decisionData'>>> => {
+        wheres.push(args.where);
+        const notId = (args.where.id as { not?: string } | undefined)?.not;
+        const after = (args.where.createdAt as { gt?: Date } | undefined)?.gt;
+        return Promise.resolve(
+          rows
+            .filter(
+              (r) =>
+                (notId === undefined || r.id !== notId) &&
+                (after === undefined || r.createdAt > after) &&
+                jsonPathEquals(r.decisionData, args.where.decisionData),
+            )
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+            .map((r) => ({ id: r.id, decisionData: r.decisionData })),
+        );
+      },
+    ),
+    findFirst: jest.fn(
+      async (args: {
+        where: Record<string, unknown>;
+        orderBy?: unknown;
+      }): Promise<StoredRow | null> => {
+        wheres.push(args.where);
+        const candidates = rows
+          .filter(
+            (r) =>
+              (args.where.id === undefined || r.id === args.where.id) &&
+              (args.where.decisionType === undefined ||
+                SINAPSE_ARRIVAL_DECISION_TYPE === args.where.decisionType),
+          )
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+        return candidates[0] ?? null;
+      },
+    ),
+    create: jest.fn(
+      async (args: {
+        data: {
+          decisionData: unknown;
+          decidedBy: string;
+          createdAt: Date;
+          tenantId: string;
+          branchId: string;
+          decisionType: string;
+        };
+      }) => {
+        sequence += 1;
+        const row: StoredRow = {
+          id: `log-${sequence}`,
+          createdAt: args.data.createdAt,
+          decisionData: args.data.decisionData,
+          decidedBy: args.data.decidedBy,
+        };
+        rows.push(row);
+        return { id: row.id };
+      },
+    ),
+    updateMany: jest.fn(
+      async (args: {
+        where: { id: string; tenantId: string; branchId: string };
+        data: { decisionData: unknown; decidedBy: string };
+      }) => {
+        wheres.push(args.where);
+        const row = rows.find((r) => r.id === args.where.id);
+        if (!row) return { count: 0 };
+        row.decisionData = args.data.decisionData;
+        row.decidedBy = args.data.decidedBy;
+        return { count: 1 };
+      },
+    ),
+  };
+  // A trava consultiva da transacao, no falso: uma transacao por vez, na
+  // ordem de chegada (o Postgres faz isso com `pg_advisory_xact_lock`).
+  let lockChain: Promise<unknown> = Promise.resolve();
+  const prisma = {
+    aiDecisionLog,
+    $queryRaw: jest.fn(() => Promise.resolve([{ locked: false }])),
+    $transaction: jest.fn(<T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
+      const run = lockChain.then(() => fn(prisma));
+      lockChain = run.catch(() => undefined);
+      return run;
+    }),
+  };
+  return { rows, wheres, prisma };
+}
+
+function config(mode: string | undefined): ConfigService {
+  return {
+    get: jest.fn((key: string) =>
+      key === SINAPSE_ARRIVAL_MODE_ENV ? mode : undefined,
+    ),
+  } as unknown as ConfigService;
+}
+
+/** `mode: null` = variavel de ambiente ausente. */
+function build(
+  snap: ArrivalBranchSnapshot,
+  mode: string | null = 'ASSIST',
+  seed: StoredRow[] = [],
+) {
+  const fake = fakePrisma(seed);
+  const loadSnapshot = jest.fn().mockResolvedValue(snap);
+  const data = {
+    loadBranchSnapshot: loadSnapshot,
+  } as unknown as ArrivalDataService;
+  const service = new ArrivalService(
+    fake.prisma as never,
+    data,
+    config(mode ?? undefined),
+  );
+  return { ...fake, data, loadSnapshot, service };
+}
+
+function collectKeys(value: unknown, out: Set<string>): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectKeys(item, out);
+    return;
+  }
+  if (value && typeof value === 'object') {
+    for (const [key, inner] of Object.entries(value)) {
+      out.add(key);
+      collectKeys(inner, out);
+    }
+  }
+}
+
+describe('ArrivalService — regra da sugestao', () => {
+  it('DEPART_NOW quando toda parada da primeira corrida esta pronta e o entregador esta disponivel agora', async () => {
+    const { service } = build(
+      snapshot([stop('a'), stop('b')], [courier('k1')]),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.mode).toBe('ASSIST');
+    expect(out.plan?.status).toBe('FEASIBLE');
+    expect(out.suggestion).toMatchObject({
+      kind: 'DEPART_NOW',
+      courierId: 'k1',
+      departAt: NOW_ISO,
+      waitingForStopIds: [],
+    });
+    expect([...(out.suggestion?.stopIds ?? [])].sort()).toEqual(['a', 'b']);
+    expect(out.stops.map((s) => s.quality)).toEqual(['UNKNOWN', 'UNKNOWN']);
+  });
+
+  it('WAIT_FOR_READY com departAt e waitingForStopIds quando uma parada e prevista para daqui a 6 min', async () => {
+    const { service } = build(
+      snapshot(
+        [stop('a'), stop('b', { readyAt: at(6), readyBasis: 'forecast' })],
+        [courier('k1')],
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.suggestion).toMatchObject({
+      kind: 'WAIT_FOR_READY',
+      courierId: 'k1',
+      departAt: at(6),
+      waitingForStopIds: ['b'],
+    });
+    expect(out.suggestion?.reasons.join(' ')).toContain(
+      'aguardando prontidao de b',
+    );
+  });
+
+  it('prontidao desconhecida nao vira "pronta": entra em waitingForStopIds com motivo', async () => {
+    const { service } = build(
+      snapshot(
+        [stop('a'), stop('b', { readyAt: null, readyBasis: 'unknown' })],
+        [courier('k1')],
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.suggestion?.kind).toBe('WAIT_FOR_READY');
+    expect(out.suggestion?.waitingForStopIds).toEqual(['b']);
+    expect(out.suggestion?.reasons).toContain('prontidao de b desconhecida');
+    expect(out.stops.find((s) => s.id === 'b')).toMatchObject({
+      readyAt: null,
+      readyBasis: 'unknown',
+    });
+  });
+
+  it('entregador que so volta depois: WAIT_FOR_READY sem paradas esperando, motivo nomeia o entregador', async () => {
+    const { service } = build(
+      snapshot(
+        [stop('a')],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            availableAt: at(8),
+            availableBasis: 'run.returnDueAt',
+          }),
+        ],
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.suggestion).toMatchObject({
+      kind: 'WAIT_FOR_READY',
+      courierId: 'k1',
+      departAt: at(8),
+      waitingForStopIds: [],
+    });
+    expect(out.suggestion?.reasons.join(' ')).toContain(
+      `entregador k1 disponivel em ${at(8)}`,
+    );
+  });
+
+  it('M1 (26/09/2026): entregador NA RUA com retorno previsto vencido NUNCA e DEPART_NOW — WAIT_FOR_READY, sem parada esperando, motivo diz que a previsao venceu', async () => {
+    const { service, rows } = build(
+      snapshot(
+        [stop('a'), stop('b')],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            // returnDueAt 11:53, agora 12:00: sete minutos vencidos.
+            availableAt: at(-7),
+            availableBasis: 'run.returnDueAt',
+          }),
+        ],
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.plan?.status).toBe('FEASIBLE');
+    // O planner calcula a saida a partir de agora (nao inventa atraso)...
+    expect(out.plan?.runs[0].departAt).toBe(NOW_ISO);
+    expect(out.plan?.runs[0].reasons.join(' ')).toContain(
+      'retorno previsto de k1 (11:53) vencido',
+    );
+    // ...mas a sugestao nao afirma presenca: previsao nao virou fato.
+    expect(out.suggestion).toMatchObject({
+      kind: 'WAIT_FOR_READY',
+      courierId: 'k1',
+      departAt: NOW_ISO,
+      waitingForStopIds: [],
+    });
+    expect(out.suggestion?.reasons).toContain(
+      'retorno previsto (11:53) vencido; entregador k1 ainda em rota',
+    );
+    expect(out.suggestion?.reasons.join(' ')).not.toContain('disponivel agora');
+    // O registro guarda a mesma sugestao.
+    const record = rows[0].decisionData as DecisionRecord;
+    expect(
+      (record.recommendation as { suggestion: { kind: string } }).suggestion
+        .kind,
+    ).toBe('WAIT_FOR_READY');
+    // O fallback pela parada despachada (stop.returnDueAt) e a mesma coisa.
+    const { service: pelaParada } = build(
+      snapshot(
+        [stop('a')],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            availableAt: at(-1),
+            availableBasis: 'stop.returnDueAt',
+          }),
+        ],
+      ),
+    );
+    const outParada = await pelaParada.departures(TENANT, BRANCH, NOW);
+    expect(outParada.suggestion?.kind).toBe('WAIT_FOR_READY');
+    expect(outParada.suggestion?.reasons.join(' ')).toContain(
+      'retorno previsto (11:59) vencido',
+    );
+  });
+
+  it('M2 (26/09/2026): com o fuso da filial as horas dos motivos saem no relogio da parede; sem fuso, UTC', async () => {
+    const stops = [
+      stop('a'),
+      stop('b', { readyAt: at(6), readyBasis: 'forecast' }),
+    ];
+    const naRua = courier('k1', {
+      status: 'ON_ROUTE',
+      availableAt: at(-7),
+      availableBasis: 'run.returnDueAt',
+    });
+    const { service: sp } = build(
+      snapshot(stops, [naRua], { timeZone: 'America/Sao_Paulo' }),
+    );
+    const outSp = await sp.departures(TENANT, BRANCH, NOW);
+    // 12:06Z = 09:06 em Sao Paulo; 11:53Z = 08:53.
+    expect(outSp.plan?.runs[0].reasons.join(' ')).toContain('(09:06)');
+    expect(outSp.suggestion?.reasons.join(' ')).toContain(
+      'retorno previsto (08:53) vencido',
+    );
+    expect(outSp.suggestion?.reasons.join(' ')).not.toContain('11:53');
+    const { service: utc } = build(snapshot(stops, [naRua]));
+    const outUtc = await utc.departures(TENANT, BRANCH, NOW);
+    expect(outUtc.plan?.runs[0].reasons.join(' ')).toContain('(12:06)');
+    expect(outUtc.suggestion?.reasons.join(' ')).toContain(
+      'retorno previsto (11:53) vencido',
+    );
+  });
+
+  it('NO_COURIER quando o plano nao atribuiu por falta de entregador', async () => {
+    const { service } = build(snapshot([stop('a'), stop('b')], []));
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.plan?.status).toBe('INFEASIBLE');
+    expect(out.suggestion).toMatchObject({
+      kind: 'NO_COURIER',
+      courierId: null,
+      departAt: null,
+      waitingForStopIds: [],
+    });
+    expect([...(out.suggestion?.stopIds ?? [])].sort()).toEqual(['a', 'b']);
+  });
+
+  it('entregador sem hora de disponibilidade fica FORA do plano (null nao vira agora) e o nome vai em missing', async () => {
+    const snap = snapshot(
+      [stop('a')],
+      [
+        courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: null,
+          availableBasis: null,
+        }),
+      ],
+      { missing: ['courier:k1:availableAt'] },
+    );
+    const { service, rows } = build(snap);
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.suggestion?.kind).toBe('NO_COURIER');
+    expect(out.missing).toContain('courier:k1:availableAt');
+    const record = rows[0].decisionData as DecisionRecord;
+    expect(record.dataQuality).toMatchObject({ couriersWithoutAvailableAt: 1 });
+  });
+});
+
+describe('ArrivalService — modo, registro e dedupe', () => {
+  it('OBSERVE devolve suggestion null mas registra a decisao com mode OBSERVE', async () => {
+    const { service, rows, prisma } = build(
+      snapshot([stop('a')], [courier('k1')]),
+      null,
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.mode).toBe('OBSERVE');
+    expect(out.suggestion).toBeNull();
+    expect(out.plan?.runs).toHaveLength(1);
+    expect(prisma.aiDecisionLog.create).toHaveBeenCalledTimes(1);
+    expect(out.decisionId).toBe(rows[0].id);
+    const record = rows[0].decisionData as DecisionRecord;
+    expect(record).toMatchObject({
+      kind: 'RUN_PLAN',
+      mode: 'OBSERVE',
+      tenantId: TENANT,
+      branchId: BRANCH,
+      operatorAction: null,
+    });
+    expect(rows[0].decidedBy).toBe(SINAPSE_ARRIVAL_ACTOR);
+    expect(prisma.aiDecisionLog.create.mock.calls[0][0].data).toMatchObject({
+      tenantId: TENANT,
+      branchId: BRANCH,
+      decisionType: SINAPSE_ARRIVAL_DECISION_TYPE,
+    });
+    // Em OBSERVE o registro guarda a sugestao que NAO foi mostrada: e o que
+    // permite medir depois se ela acertaria.
+    expect(
+      (record.recommendation as { suggestion: { kind: string } }).suggestion
+        .kind,
+    ).toBe('DEPART_NOW');
+  });
+
+  it('qualquer valor que nao seja ASSIST e OBSERVE (nunca AUTO)', () => {
+    const snap = snapshot([], []);
+    expect(build(snap, 'AUTO').service.resolveMode()).toBe('OBSERVE');
+    expect(build(snap, 'assist ').service.resolveMode()).toBe('ASSIST');
+    expect(build(snap, '').service.resolveMode()).toBe('OBSERVE');
+  });
+
+  it('dedupe: mesmo inputsDigest dentro do TTL reutiliza o registro; expirado grava outro', async () => {
+    const snap = snapshot([stop('a'), stop('b')], [courier('k1')]);
+    const { service, rows, prisma, data } = build(snap);
+    const first = await service.departures(TENANT, BRANCH, NOW);
+    // Como o ArrivalDataService faz: o entregador AVAILABLE carrega o relogio
+    // da chamada em `availableAt`. O digest nao pode mudar por isso.
+    const secondNow = new Date(NOW.getTime() + 30_000);
+    (data.loadBranchSnapshot as jest.Mock).mockResolvedValueOnce(
+      snapshot(
+        [stop('a'), stop('b')],
+        [courier('k1', { availableAt: secondNow.toISOString() })],
+      ),
+    );
+    const second = await service.departures(TENANT, BRANCH, secondNow);
+    expect(second.decisionId).toBe(first.decisionId);
+    expect(prisma.aiDecisionLog.create).toHaveBeenCalledTimes(1);
+    expect(rows).toHaveLength(1);
+
+    const later = new Date(NOW.getTime() + (PLAN_TTL_SEC + 1) * 1000);
+    const third = await service.departures(TENANT, BRANCH, later);
+    expect(third.decisionId).not.toBe(first.decisionId);
+    expect(rows).toHaveLength(2);
+    expect((rows[0].decisionData as DecisionRecord).inputsDigest).toBe(
+      (rows[1].decisionData as DecisionRecord).inputsDigest,
+    );
+  });
+
+  it('B5 (26/09/2026): ao reutilizar o registro, a resposta e o plano e a sugestao GRAVADOS — nunca um recalculo com o decisionId antigo', async () => {
+    const snap = snapshot([stop('a'), stop('b')], [courier('k1')]);
+    const { service, rows } = build(snap);
+    const first = await service.departures(TENANT, BRANCH, NOW);
+    expect(rows).toHaveLength(1);
+    // Marca o registro como a busca local com orcamento poderia ter feito:
+    // outra ordem, outro motivo. O que o operador ve tem de ser ISTO.
+    const record = rows[0].decisionData as DecisionRecord & {
+      recommendation: {
+        plan: { runs: Array<{ reasons: string[]; stops: unknown[] }> };
+        suggestion: { reasons: string[]; stopIds: string[] };
+      };
+    };
+    record.recommendation.plan.runs[0].reasons = ['ordem do registro'];
+    record.recommendation.plan.runs[0].stops = [
+      ...record.recommendation.plan.runs[0].stops,
+    ].reverse();
+    record.recommendation.suggestion.reasons = ['motivo do registro'];
+    record.recommendation.suggestion.stopIds = ['b', 'a'];
+
+    const second = await service.departures(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 30_000),
+    );
+    expect(second.decisionId).toBe(first.decisionId);
+    expect(rows).toHaveLength(1);
+    expect(second.plan?.runs[0].reasons).toEqual(['ordem do registro']);
+    expect(second.plan?.runs[0].stops.map((s) => s.id)).toEqual(
+      [...first.plan!.runs[0].stops.map((s) => s.id)].reverse(),
+    );
+    expect(second.suggestion).toMatchObject({
+      reasons: ['motivo do registro'],
+      stopIds: ['b', 'a'],
+    });
+    // A validade da resposta e a do registro: expira quando ele expira.
+    expect(second.expiresAt).toBe(first.expiresAt);
+    expect(second.computedAt).toBe(first.computedAt);
+    // Registro de outra forma (versao antiga sem `recommendation.plan`): o
+    // recem-calculado vale, e o id continua o do registro.
+    (rows[0].decisionData as { recommendation: unknown }).recommendation = {
+      legado: true,
+    };
+    const third = await service.departures(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 40_000),
+    );
+    expect(third.decisionId).toBe(first.decisionId);
+    expect(third.plan?.runs[0].stops).toHaveLength(2);
+    expect(third.suggestion?.kind).toBe('DEPART_NOW');
+  });
+
+  it('dedupe: entrada diferente (parada nova) grava um registro novo mesmo dentro do TTL', async () => {
+    const { service, rows, data } = build(
+      snapshot([stop('a')], [courier('k1')]),
+    );
+    await service.departures(TENANT, BRANCH, NOW);
+    (data.loadBranchSnapshot as jest.Mock).mockResolvedValue(
+      snapshot([stop('a'), stop('b')], [courier('k1')]),
+    );
+    await service.departures(TENANT, BRANCH, new Date(NOW.getTime() + 10_000));
+    expect(rows).toHaveLength(2);
+  });
+
+  it('sem origem: plan null, decisionId null, missing nomeia o que faltou e nada e gravado', async () => {
+    const { service, prisma } = build(
+      snapshot([stop('a')], [courier('k1')], {
+        origin: null,
+        missing: ['origin'],
+      }),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.plan).toBeNull();
+    expect(out.suggestion).toBeNull();
+    expect(out.decisionId).toBeNull();
+    expect(out.missing).toEqual(['origin']);
+    expect(out.stops).toHaveLength(1);
+    expect(prisma.aiDecisionLog.create).not.toHaveBeenCalled();
+  });
+
+  it('sem parada: nada a decidir, nada gravado, expiresAt = now + TTL', async () => {
+    const { service, prisma } = build(snapshot([], [courier('k1')]));
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.plan).toBeNull();
+    expect(out.decisionId).toBeNull();
+    expect(out.expiresAt).toBe(at(PLAN_TTL_SEC / 60));
+    expect(prisma.aiDecisionLog.create).not.toHaveBeenCalled();
+  });
+
+  it('decisionData nao carrega PII nem coordenadas: so ids, horas e numeros', async () => {
+    const { service, rows } = build(
+      snapshot([stop('a'), stop('b')], [courier('k1')]),
+    );
+    await service.departures(TENANT, BRANCH, NOW);
+    const keys = new Set<string>();
+    collectKeys(rows[0].decisionData, keys);
+    const pii = [...keys].filter((k) => isPiiKey(k));
+    expect(pii).toEqual([]);
+    expect(keys.has('lat')).toBe(false);
+    expect(keys.has('lng')).toBe(false);
+    expect(keys.has('position')).toBe(false);
+    const json = JSON.stringify(rows[0].decisionData);
+    expect(json).not.toContain('-23.55');
+    expect(json).not.toContain('-46.63');
+    expect(json).toContain('"a"');
+  });
+
+  it('toda consulta ao registro leva tenantId e branchId no where', async () => {
+    const { service, wheres } = build(snapshot([stop('a')], [courier('k1')]));
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    await service.recordAction(
+      TENANT,
+      BRANCH,
+      out.decisionId!,
+      'ACCEPTED',
+      undefined,
+      'u1',
+      NOW,
+    );
+    expect(wheres.length).toBeGreaterThan(0);
+    for (const where of wheres) {
+      expect(where).toMatchObject({ tenantId: TENANT, branchId: BRANCH });
+    }
+  });
+});
+
+describe('ArrivalService — acao do operador', () => {
+  it('grava operatorAction e decidedBy; repetir a mesma acao devolve o mesmo estado', async () => {
+    const { service, rows } = build(snapshot([stop('a')], [courier('k1')]));
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    const once = await service.recordAction(
+      TENANT,
+      BRANCH,
+      out.decisionId!,
+      'ACCEPTED',
+      undefined,
+      'user-1',
+      NOW,
+    );
+    expect(once).toEqual({
+      decisionId: out.decisionId,
+      operatorAction: 'ACCEPTED',
+      overrideReason: null,
+    });
+    const twice = await service.recordAction(
+      TENANT,
+      BRANCH,
+      out.decisionId!,
+      'ACCEPTED',
+      undefined,
+      'user-1',
+      new Date(NOW.getTime() + 5_000),
+    );
+    expect(twice).toEqual(once);
+    expect(rows[0].decidedBy).toBe('user-1');
+    expect(rows[0].decisionData).toMatchObject({
+      operatorAction: 'ACCEPTED',
+      overrideReason: null,
+      inputsDigest: expect.any(String),
+    });
+  });
+
+  it('OVERRIDDEN exige motivo e o guarda; IGNORED limpa o motivo', async () => {
+    const { service, rows } = build(snapshot([stop('a')], [courier('k1')]));
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    await expect(
+      service.recordAction(
+        TENANT,
+        BRANCH,
+        out.decisionId!,
+        'OVERRIDDEN',
+        '  ',
+        'u',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    const overridden = await service.recordAction(
+      TENANT,
+      BRANCH,
+      out.decisionId!,
+      'OVERRIDDEN',
+      'cliente pediu para esperar',
+      'u',
+    );
+    expect(overridden.overrideReason).toBe('cliente pediu para esperar');
+    const ignored = await service.recordAction(
+      TENANT,
+      BRANCH,
+      out.decisionId!,
+      'IGNORED',
+      'sobra',
+      'u',
+    );
+    expect(ignored).toMatchObject({
+      operatorAction: 'IGNORED',
+      overrideReason: null,
+    });
+    expect(rows[0].decisionData).toMatchObject({ operatorAction: 'IGNORED' });
+  });
+
+  it('404 quando a decisao nao existe nesta filial', async () => {
+    const { service } = build(snapshot([stop('a')], [courier('k1')]));
+    await expect(
+      service.recordAction(
+        TENANT,
+        BRANCH,
+        'nao-existe',
+        'ACCEPTED',
+        undefined,
+        'u',
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('ArrivalService — dicas para a cozinha', () => {
+  it('OBSERVE: hints vazio, mesmo com plano', async () => {
+    const { service } = build(
+      snapshot([stop('a')], [courier('k1')]),
+      'OBSERVE',
+    );
+    const out = await service.departureHints(TENANT, BRANCH, NOW);
+    expect(out.hints).toEqual([]);
+    expect(out.basedOnNow).toBe(NOW_ISO);
+  });
+
+  it('ASSIST: uma dica por parada com pedido AINDA NA COZINHA, readyBy = saida - folga, blocking na parada que segura a saida', async () => {
+    /*
+     * 26/09/2026 (B4): a parada `a` tem prontidao OBSERVADA — ja saiu do
+     * forno — e deixou de ganhar dica: nao ha o que pedir a cozinha. Ate
+     * aqui este teste esperava `['a', 'b']`; a mudanca e a intencao.
+     */
+    const { service } = build(
+      snapshot(
+        [
+          stop('a'),
+          stop('b', { readyAt: at(6), readyBasis: 'forecast' }),
+          stop('c', { orderId: null, readyAt: null, readyBasis: 'unknown' }),
+        ],
+        [courier('k1')],
+      ),
+    );
+    const out = await service.departureHints(TENANT, BRANCH, NOW);
+    expect(out.hints.map((h) => h.deliveryId)).toEqual(['b']);
+    const b = out.hints.find((h) => h.deliveryId === 'b')!;
+    expect(b).toMatchObject({
+      orderId: 'order-b',
+      courierId: 'k1',
+      departAt: at(6),
+      readyBy: at(4),
+      runStopCount: 3,
+      blocking: true,
+    });
+  });
+
+  it('quando tudo ja esta pronto (observado) a cozinha nao recebe dica nenhuma', async () => {
+    // 26/09/2026 (B4): eram duas dicas com `blocking: false`; pronta e
+    // pronta, e "pronto ate 11:58" as 12:00 nao e pedido, e prazo vencido.
+    const { service } = build(
+      snapshot([stop('a'), stop('b')], [courier('k1')]),
+    );
+    const out = await service.departureHints(TENANT, BRANCH, NOW);
+    expect(out.hints).toEqual([]);
+  });
+
+  it('M3 (26/09/2026): blocking e o MESMO conjunto que a doca mostra em waitingForStopIds — prontidao desconhecida segura a saida nas duas telas', async () => {
+    const { service } = build(
+      snapshot(
+        [
+          stop('a', { readyAt: null, readyBasis: 'unknown' }),
+          stop('b'),
+          stop('c', { readyAt: at(6), readyBasis: 'forecast' }),
+        ],
+        [courier('k1')],
+      ),
+    );
+    const doca = await service.departures(TENANT, BRANCH, NOW);
+    expect(doca.suggestion?.kind).toBe('WAIT_FOR_READY');
+    expect([...(doca.suggestion?.waitingForStopIds ?? [])].sort()).toEqual([
+      'a',
+      'c',
+    ]);
+    const cozinha = await service.departureHints(TENANT, BRANCH, NOW);
+    const byId = new Map(cozinha.hints.map((h) => [h.deliveryId, h]));
+    // `a` sem hora: a doca espera por ela; a cozinha tem de dizer o mesmo.
+    // Antes, `blocking` exigia `readyAt !== null` e `a` saia como "nao
+    // segura nada" enquanto a doca dizia "aguardando a".
+    expect(byId.get('a')?.blocking).toBe(true);
+    // `c` e a prontidao mais tardia da corrida: segura.
+    expect(byId.get('c')?.blocking).toBe(true);
+    // `b` esta pronta (observada): sem dica.
+    expect(byId.has('b')).toBe(false);
+    // Subconjunto: toda dica `blocking` esta em waitingForStopIds.
+    for (const hint of cozinha.hints) {
+      if (hint.blocking) {
+        expect(doca.suggestion?.waitingForStopIds).toContain(hint.deliveryId);
+      }
+    }
+  });
+
+  it('M3: quando e o ENTREGADOR que chega depois da prontidao, a parada prevista nao "segura" a saida', async () => {
+    const { service } = build(
+      snapshot(
+        [stop('a', { readyAt: at(6), readyBasis: 'forecast' })],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            availableAt: at(10),
+            availableBasis: 'run.returnDueAt',
+          }),
+        ],
+      ),
+    );
+    const doca = await service.departures(TENANT, BRANCH, NOW);
+    expect(doca.suggestion?.waitingForStopIds).toEqual(['a']);
+    expect(doca.suggestion?.departAt).toBe(at(10));
+    const cozinha = await service.departureHints(TENANT, BRANCH, NOW);
+    const a = cozinha.hints.find((h) => h.deliveryId === 'a')!;
+    // A doca espera a prontidao de `a`, mas quem segura a SAIDA (10 min) e o
+    // entregador: a cozinha nao ouve que o pedido dela atrasa a moto.
+    expect(a.blocking).toBe(false);
+    expect(a.departAt).toBe(at(10));
+    expect(a.readyBy).toBe(at(8));
+  });
+
+  it('B4 (26/09/2026): readyBy nunca fica no passado — saida agora pede "pronto ate agora", nao "ha dois minutos"', async () => {
+    const { service } = build(
+      snapshot(
+        [stop('a', { readyAt: at(1), readyBasis: 'forecast' })],
+        [courier('k1')],
+      ),
+    );
+    const out = await service.departureHints(TENANT, BRANCH, NOW);
+    const a = out.hints.find((h) => h.deliveryId === 'a')!;
+    // Saida 12:01 menos a folga de 2 min daria 11:59: preso em 12:00.
+    expect(a.departAt).toBe(at(1));
+    expect(a.readyBy).toBe(NOW_ISO);
+    expect(Date.parse(a.readyBy)).toBeGreaterThanOrEqual(NOW.getTime());
+    expect(a.blocking).toBe(true);
+  });
+});
+
+async function conflictBody(
+  pending: Promise<unknown>,
+): Promise<Record<string, unknown>> {
+  try {
+    await pending;
+  } catch (error) {
+    expect(error).toBeInstanceOf(ConflictException);
+    return (error as ConflictException).getResponse() as Record<
+      string,
+      unknown
+    >;
+  }
+  throw new Error('esperava 409');
+}
+
+describe('ArrivalService — R2-B6 motivos como codigo (27/09/2026)', () => {
+  it('DEPART_NOW: codigo com entregador e contagem; corrida sem motivo tem reasonCodes vazio', async () => {
+    const { service } = build(
+      snapshot([stop('a'), stop('b')], [courier('k1')]),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.suggestion?.reasonCodes).toEqual([
+      { code: 'DEPART_NOW', params: { courierId: 'k1', count: 2 } },
+    ]);
+    expect(out.plan?.runs[0].reasons).toEqual([]);
+    expect(out.plan?.runs[0].reasonCodes).toEqual([]);
+  });
+
+  it('WAIT_FOR_READY: WAIT_READY com a hora em ISO (uma vez, mesmo dita pela corrida e pela sugestao) e READY_UNKNOWN', async () => {
+    const { service } = build(
+      snapshot(
+        [
+          stop('a'),
+          stop('b', { readyAt: at(6), readyBasis: 'forecast' }),
+          stop('c', { readyAt: null, readyBasis: 'unknown' }),
+        ],
+        [courier('k1')],
+        { timeZone: 'America/Sao_Paulo' },
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    const run = out.plan!.runs[0];
+    // Na corrida: paralelo a `reasons`.
+    expect(run.reasonCodes).toEqual([
+      { code: 'WAIT_READY', params: { stopId: 'b', readyAt: at(6) } },
+    ]);
+    expect(run.reasons[0]).toContain('(09:06)');
+    // Na sugestao: sem repeticao.
+    const codes = out.suggestion!.reasonCodes;
+    expect(codes).toHaveLength(2);
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        { code: 'WAIT_READY', params: { stopId: 'b', readyAt: at(6) } },
+        { code: 'READY_UNKNOWN', params: { stopId: 'c' } },
+      ]),
+    );
+    expect(out.suggestion!.reasons).toHaveLength(3);
+  });
+
+  it('WAIT_COURIER quando o entregador so volta depois; COURIER_RETURN_OVERDUE (uma vez) quando o retorno previsto venceu', async () => {
+    const { service: depois } = build(
+      snapshot(
+        [stop('a')],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            availableAt: at(8),
+            availableBasis: 'run.returnDueAt',
+          }),
+        ],
+      ),
+    );
+    const later = await depois.departures(TENANT, BRANCH, NOW);
+    expect(later.suggestion?.reasonCodes).toEqual([
+      { code: 'WAIT_COURIER', params: { courierId: 'k1', availableAt: at(8) } },
+    ]);
+
+    const { service: vencido } = build(
+      snapshot(
+        [stop('a')],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            availableAt: at(-7),
+            availableBasis: 'run.returnDueAt',
+          }),
+        ],
+      ),
+    );
+    const overdue = await vencido.departures(TENANT, BRANCH, NOW);
+    expect(overdue.plan?.runs[0].reasonCodes).toEqual([
+      {
+        code: 'COURIER_RETURN_OVERDUE',
+        params: { courierId: 'k1', returnDueAt: at(-7) },
+      },
+    ]);
+    expect(overdue.suggestion?.reasons).toHaveLength(2);
+    expect(overdue.suggestion?.reasonCodes).toEqual([
+      {
+        code: 'COURIER_RETURN_OVERDUE',
+        params: { courierId: 'k1', returnDueAt: at(-7) },
+      },
+    ]);
+  });
+
+  it('NO_COURIER sem parametros; espera sem corrida nomeia a restricao em STOP_UNPLACED', async () => {
+    const { service: semFrota } = build(snapshot([stop('a'), stop('b')], []));
+    const none = await semFrota.departures(TENANT, BRANCH, NOW);
+    expect(none.suggestion?.reasonCodes).toEqual([
+      { code: 'NO_COURIER', params: {} },
+    ]);
+
+    const { service: grande } = build(
+      snapshot([stop('a', { units: 10 })], [courier('k1')]),
+    );
+    const tooBig = await grande.departures(TENANT, BRANCH, NOW);
+    expect(tooBig.plan?.runs).toEqual([]);
+    expect(tooBig.suggestion?.kind).toBe('WAIT_FOR_READY');
+    expect(tooBig.suggestion?.reasonCodes).toEqual([
+      {
+        code: 'STOP_UNPLACED',
+        params: { violation: 'CAPACITY', stopId: 'a' },
+      },
+    ]);
+  });
+
+  it('registro gravado antes dos codigos: reutilizado, a resposta traz reasonCodes vazio (o painel cai para reasons)', async () => {
+    const { service, rows } = build(
+      snapshot(
+        [stop('a'), stop('b', { readyAt: at(6), readyBasis: 'forecast' })],
+        [courier('k1')],
+      ),
+    );
+    await service.departures(TENANT, BRANCH, NOW);
+    const record = rows[0].decisionData as {
+      recommendation: {
+        plan: { runs: Array<{ reasonCodes?: unknown }> };
+        suggestion: { reasonCodes?: unknown };
+      };
+    };
+    delete record.recommendation.plan.runs[0].reasonCodes;
+    delete record.recommendation.suggestion.reasonCodes;
+    const again = await service.departures(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 10_000),
+    );
+    expect(again.plan?.runs[0].reasonCodes).toEqual([]);
+    expect(again.suggestion?.reasonCodes).toEqual([]);
+    expect(again.suggestion?.reasons.length).toBeGreaterThan(0);
+  });
+});
+
+describe('ArrivalService — R3-M7 computacao compartilhada (27/09/2026)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('o segundo departures dentro do TTL nao planeja de novo: o registro e procurado antes do plano', async () => {
+    const planSpy = jest.spyOn(runPlanner, 'planRuns');
+    const { service, prisma } = build(
+      snapshot([stop('a'), stop('b')], [courier('k1')]),
+    );
+    const first = await service.departures(TENANT, BRANCH, NOW);
+    const second = await service.departures(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 30_000),
+    );
+    expect(planSpy).toHaveBeenCalledTimes(1);
+    expect(prisma.aiDecisionLog.create).toHaveBeenCalledTimes(1);
+    expect(second.decisionId).toBe(first.decisionId);
+    expect(second.plan).toEqual(first.plan);
+    expect(second.suggestion).toEqual(first.suggestion);
+  });
+
+  it('as dicas da cozinha reaproveitam a computacao da doca (sem novo plano nem novo registro)', async () => {
+    const planSpy = jest.spyOn(runPlanner, 'planRuns');
+    const { service, prisma } = build(
+      snapshot(
+        [stop('a'), stop('b', { readyAt: at(6), readyBasis: 'forecast' })],
+        [courier('k1')],
+      ),
+    );
+    const doca = await service.departures(TENANT, BRANCH, NOW);
+    const cozinha = await service.departureHints(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 10_000),
+    );
+    expect(planSpy).toHaveBeenCalledTimes(1);
+    expect(prisma.aiDecisionLog.create).toHaveBeenCalledTimes(1);
+    expect(cozinha.expiresAt).toBe(doca.expiresAt);
+    expect(cozinha.hints.map((h) => h.departAt)).toEqual([
+      doca.plan!.runs[0].departAt,
+    ]);
+  });
+
+  it('chamadas simultaneas da doca e da cozinha: UM retrato, UM plano; terminada, a proxima computa de novo', async () => {
+    const planSpy = jest.spyOn(runPlanner, 'planRuns');
+    const { service, loadSnapshot } = build(
+      snapshot(
+        [stop('a'), stop('b', { readyAt: at(6), readyBasis: 'forecast' })],
+        [courier('k1')],
+      ),
+    );
+    const [doca, cozinha] = await Promise.all([
+      service.departures(TENANT, BRANCH, NOW),
+      service.departureHints(TENANT, BRANCH, NOW),
+    ]);
+    expect(loadSnapshot).toHaveBeenCalledTimes(1);
+    expect(planSpy).toHaveBeenCalledTimes(1);
+    expect(cozinha.hints[0].departAt).toBe(doca.plan!.runs[0].departAt);
+    // Outra filial nao compartilha.
+    await Promise.all([
+      service.departures(TENANT, BRANCH, NOW),
+      service.departures(TENANT, 'outra-filial', NOW),
+    ]);
+    expect(loadSnapshot).toHaveBeenCalledTimes(3);
+  });
+
+  it('com o servico de dados de verdade: o segundo departures no TTL nao repete as consultas pesadas da cozinha', async () => {
+    const planSpy = jest.spyOn(runPlanner, 'planRuns');
+    const fake = fakePrisma();
+    const statusIn = (where: Record<string, unknown>): unknown[] =>
+      (where.status as { in?: unknown[] } | undefined)?.in ?? [];
+    const dt = (minutes: number) => new Date(at(minutes));
+    const stopRow = (id: string, lat: number) => ({
+      id,
+      orderId: `order-${id}`,
+      placedAt: dt(-20),
+      latitude: lat,
+      longitude: -46.631,
+      items: null,
+      routeSeq: null,
+      routeDurationSec: null,
+      routeSource: null,
+      plannedLegMeters: null,
+      distanceMeters: null,
+      promisedAt: null,
+      promisedDeadlineAt: dt(40),
+      order: {
+        items: [
+          {
+            id: `${id}-i1`,
+            quantity: 1,
+            kitchenStationId: 'st-forno',
+            product: {
+              categoryId: 'cat-pizza',
+              kitchenStationId: 'st-forno',
+              preparationTimeMinutes: 10,
+            },
+          },
+        ],
+        kitchenTickets: [
+          {
+            id: `t-${id}`,
+            status: 'READY',
+            kitchenStationId: 'st-forno',
+            createdAt: dt(-20),
+            startedAt: dt(-15),
+            readyAt: dt(-5),
+            deliveredAt: null,
+          },
+        ],
+        channelLink: null,
+      },
+    });
+    const prisma = {
+      ...fake.prisma,
+      branch: {
+        findFirst: jest.fn(() =>
+          Promise.resolve({
+            latitude: -23.55,
+            longitude: -46.63,
+            timezone: null,
+            settings: null,
+          }),
+        ),
+      },
+      deliveryOrder: {
+        findMany: jest.fn((args: { where: Record<string, unknown> }) =>
+          Promise.resolve(
+            statusIn(args.where).includes('PENDING')
+              ? [stopRow('a', -23.551), stopRow('b', -23.552)]
+              : [],
+          ),
+        ),
+      },
+      courier: {
+        findMany: jest.fn(() =>
+          Promise.resolve([{ id: 'k1', status: 'AVAILABLE' }]),
+        ),
+      },
+      deliveryRun: { findMany: jest.fn(() => Promise.resolve([])) },
+      kitchenStation: {
+        findMany: jest.fn(() => Promise.resolve([{ id: 'st-forno' }])),
+      },
+      // Fila ativa vazia e uma comanda terminada na amostra: o que se conta
+      // aqui e QUANTAS VEZES cada leitura acontece.
+      kitchenTicket: {
+        findMany: jest.fn((args: { where: Record<string, unknown> }) =>
+          Promise.resolve(
+            statusIn(args.where).includes('READY')
+              ? [
+                  {
+                    kitchenStationId: 'st-forno',
+                    startedAt: dt(-60),
+                    readyAt: dt(-50),
+                    items: [],
+                  },
+                ]
+              : [],
+          ),
+        ),
+      },
+      publicOrderTicket: { findMany: jest.fn(() => Promise.resolve([])) },
+    };
+    const service = new ArrivalService(
+      prisma as never,
+      new ArrivalDataService(prisma as never),
+      config('ASSIST'),
+    );
+    const heavyCalls = () =>
+      prisma.kitchenTicket.findMany.mock.calls.filter(([args]) =>
+        statusIn(args.where).includes('READY'),
+      ).length;
+
+    const first = await service.departures(TENANT, BRANCH, NOW);
+    const second = await service.departures(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 30_000),
+    );
+    expect(first.suggestion?.kind).toBe('DEPART_NOW');
+    expect(second.decisionId).toBe(first.decisionId);
+    expect(heavyCalls()).toBe(1);
+    expect(prisma.kitchenStation.findMany).toHaveBeenCalledTimes(1);
+    expect(planSpy).toHaveBeenCalledTimes(1);
+    expect(fake.prisma.aiDecisionLog.create).toHaveBeenCalledTimes(1);
+    // E as dicas no mesmo minuto tambem nao.
+    await service.departureHints(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 40_000),
+    );
+    expect(heavyCalls()).toBe(1);
+    expect(planSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ArrivalService — E05 plano expirado e reserva do roteiro (27/09/2026)', () => {
+  const ttlMs = PLAN_TTL_SEC * 1000;
+
+  it('ACCEPTED de plano expirado e 409 SINAPSE_PLAN_EXPIRED e nada e gravado; OVERRIDDEN e IGNORED continuam aceitos', async () => {
+    const { service, rows, prisma } = build(
+      snapshot([stop('a')], [courier('k1')]),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    const body = await conflictBody(
+      service.recordAction(
+        TENANT,
+        BRANCH,
+        out.decisionId!,
+        'ACCEPTED',
+        undefined,
+        'u1',
+        new Date(NOW.getTime() + ttlMs),
+      ),
+    );
+    expect(body).toMatchObject({
+      code: SINAPSE_PLAN_EXPIRED,
+      decisionId: out.decisionId,
+      expiredAt: out.expiresAt,
+    });
+    expect(prisma.aiDecisionLog.updateMany).not.toHaveBeenCalled();
+    expect((rows[0].decisionData as DecisionRecord).operatorAction).toBeNull();
+
+    // Um segundo antes de expirar ainda aceita.
+    const { service: aTempo } = build(snapshot([stop('a')], [courier('k1')]));
+    const fresh = await aTempo.departures(TENANT, BRANCH, NOW);
+    await expect(
+      aTempo.recordAction(
+        TENANT,
+        BRANCH,
+        fresh.decisionId!,
+        'ACCEPTED',
+        undefined,
+        'u1',
+        new Date(NOW.getTime() + ttlMs - 1_000),
+      ),
+    ).resolves.toMatchObject({ operatorAction: 'ACCEPTED' });
+
+    // Registro nao e uso: sobrescrever ou ignorar plano velho e aceito.
+    const later = new Date(NOW.getTime() + 10 * ttlMs);
+    await expect(
+      service.recordAction(
+        TENANT,
+        BRANCH,
+        out.decisionId!,
+        'OVERRIDDEN',
+        'sai com outro entregador',
+        'u1',
+        later,
+      ),
+    ).resolves.toMatchObject({ operatorAction: 'OVERRIDDEN' });
+    await expect(
+      service.recordAction(
+        TENANT,
+        BRANCH,
+        out.decisionId!,
+        'IGNORED',
+        undefined,
+        'u1',
+        later,
+      ),
+    ).resolves.toMatchObject({ operatorAction: 'IGNORED' });
+  });
+
+  it('duas decisoes diferentes com paradas em comum: a segunda aceitacao e 409 SINAPSE_STOPS_ALREADY_ACCEPTED; a reserva vale so enquanto a aceita vale', async () => {
+    const { service, rows, data } = build(
+      snapshot([stop('a'), stop('b')], [courier('k1')]),
+    );
+    const d1 = await service.departures(TENANT, BRANCH, NOW);
+    (data.loadBranchSnapshot as jest.Mock).mockResolvedValue(
+      snapshot([stop('a'), stop('b'), stop('c')], [courier('k1')]),
+    );
+    const d2 = await service.departures(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 10_000),
+    );
+    expect(d2.decisionId).not.toBe(d1.decisionId);
+    expect(rows).toHaveLength(2);
+
+    await service.recordAction(
+      TENANT,
+      BRANCH,
+      d1.decisionId!,
+      'ACCEPTED',
+      undefined,
+      'u1',
+      new Date(NOW.getTime() + 20_000),
+    );
+    const body = await conflictBody(
+      service.recordAction(
+        TENANT,
+        BRANCH,
+        d2.decisionId!,
+        'ACCEPTED',
+        undefined,
+        'u2',
+        new Date(NOW.getTime() + 25_000),
+      ),
+    );
+    expect(body).toMatchObject({
+      code: SINAPSE_STOPS_ALREADY_ACCEPTED,
+      decisionId: d2.decisionId,
+      acceptedDecisionId: d1.decisionId,
+    });
+    expect([...(body.stopIds as string[])].sort()).toEqual(['a', 'b']);
+    const second = rows.find((r) => r.id === d2.decisionId)!;
+    expect((second.decisionData as DecisionRecord).operatorAction).toBeNull();
+
+    // A aceita de d1 expira em NOW + TTL; d2 (criada 10 s depois) ainda vale.
+    await expect(
+      service.recordAction(
+        TENANT,
+        BRANCH,
+        d2.decisionId!,
+        'ACCEPTED',
+        undefined,
+        'u2',
+        new Date(NOW.getTime() + ttlMs + 1_000),
+      ),
+    ).resolves.toMatchObject({ operatorAction: 'ACCEPTED' });
+  });
+
+  it('a mesma decisao aceita duas vezes devolve o mesmo resultado e grava uma vez so', async () => {
+    const { service, prisma } = build(snapshot([stop('a')], [courier('k1')]));
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    const [one, two] = await Promise.all([
+      service.recordAction(
+        TENANT,
+        BRANCH,
+        out.decisionId!,
+        'ACCEPTED',
+        undefined,
+        'u1',
+        NOW,
+      ),
+      service.recordAction(
+        TENANT,
+        BRANCH,
+        out.decisionId!,
+        'ACCEPTED',
+        undefined,
+        'u2',
+        NOW,
+      ),
+    ]);
+    expect(two).toEqual(one);
+    expect(one).toEqual({
+      decisionId: out.decisionId,
+      operatorAction: 'ACCEPTED',
+      overrideReason: null,
+    });
+    expect(prisma.aiDecisionLog.updateMany).toHaveBeenCalledTimes(1);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+  });
+
+  it('sugestao sem entregador (NO_COURIER) aceita nao reserva parada', async () => {
+    const { service, data } = build(snapshot([stop('a')], []));
+    const semFrota = await service.departures(TENANT, BRANCH, NOW);
+    expect(semFrota.suggestion?.kind).toBe('NO_COURIER');
+    await service.recordAction(
+      TENANT,
+      BRANCH,
+      semFrota.decisionId!,
+      'ACCEPTED',
+      undefined,
+      'u1',
+      NOW,
+    );
+    (data.loadBranchSnapshot as jest.Mock).mockResolvedValue(
+      snapshot([stop('a')], [courier('k1')]),
+    );
+    const comFrota = await service.departures(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 5_000),
+    );
+    await expect(
+      service.recordAction(
+        TENANT,
+        BRANCH,
+        comFrota.decisionId!,
+        'ACCEPTED',
+        undefined,
+        'u1',
+        new Date(NOW.getTime() + 6_000),
+      ),
+    ).resolves.toMatchObject({ operatorAction: 'ACCEPTED' });
+  });
+});

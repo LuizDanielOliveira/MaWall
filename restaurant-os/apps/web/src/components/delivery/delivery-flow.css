@@ -4,6 +4,25 @@
   pointer-events: none;
 }
 
+/* O QUE O PLANEJADOR ESCONDE NAO E RECALCULADO (27/09/2026). `visibility` e
+   herdada: esconder a doca recalculava o estilo de cada linha da fila (~2.000
+   nos no perfil pico; o foco do planejador forcava ~90 ms disso antes do
+   primeiro quadro, medido por trace em `bench-delivery-scenarios.mjs`). Com o
+   planejador aberto os blocos da fila pulam o conteudo; o tamanho lembrado
+   (`contain-intrinsic-size: auto`) segura a altura da lista, e com ela a
+   rolagem. A Central tambem devolve a rolagem ao fechar (RoutesDeliveries),
+   para o navegador que nao lembrar o tamanho. O alvo e a CLASSE das faixas
+   (`.rd-list`), nunca `> *`: um seletor universal sob `[data-planning]` faz o
+   Chromium invalidar a subarvore inteira da pagina a cada troca do atributo
+   (medido: 4.356 elementos recalculados em vez de ~1.500). */
+[data-ui-version="2"] .rd-dock-scroll > .rd-list {
+  contain-intrinsic-size: auto none;
+}
+
+[data-ui-version="2"] .rd-page[data-planning="true"] .rd-dock-scroll > .rd-list {
+  content-visibility: hidden;
+}
+
 [data-ui-version="2"]
   .rd-page[data-planning="true"]
   :is(.rd-island, .rd-map-controls) {

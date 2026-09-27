@@ -19,8 +19,10 @@
 
 import type { CourierRunView, CourierStop } from "./api.ts";
 import {
+  declarationPlan,
   formatKm,
   formatMoney,
+  formatTenderedInput,
   formatTime,
   headerPill,
   historyDayLabel,
@@ -30,6 +32,7 @@ import {
   paymentLine,
   periodRangeLabel,
   returnLegend,
+  returnSummary,
   secondsSince,
   serverNowMs,
   stopStates,
@@ -411,6 +414,83 @@ function renderCodeField(stop: CourierStop, state: AppState): string {
   );
 }
 
+/**
+ * "COMO O CLIENTE PAGOU" — o seletor curto que acompanha o "Entreguei"
+ * (26/09/2026), no MESMO cartao, logo acima do botao.
+ *
+ * SO QUANDO O SERVIDOR PEDE (`payment.needsDeclaration`), e so com o que faz
+ * sentido naquela porta (`declarationPlan`): cartao mostra Credito/Debito;
+ * balcao sem forma mostra as cinco; dinheiro sem nota combinada mostra so o
+ * campo "Nota recebida", ja com o total. Um toque escolhe (`aria-pressed`), e e
+ * o "Entreguei" que envia — nao ha botao "salvar" a mais para o dedo de luva.
+ *
+ * NUNCA BLOQUEIA: os alvos ficam apagados enquanto ha acao em voo, como os
+ * irmaos, mas nenhuma escolha e exigida para o "Entreguei" funcionar. O unico
+ * alerta que este bloco emite e a nota ilegivel, dentro dele.
+ *
+ * IDS FIXOS pelo mesmo motivo do campo do codigo: so a parada ATIVA desenha
+ * isto, e um id derivado do `deliveryId` seria texto do SERVIDOR num seletor.
+ */
+function renderDeclaration(stop: CourierStop, app: AppState): string {
+  const plan = declarationPlan(stop);
+  if (!plan) return "";
+  const draft =
+    app.declarationDraft?.stopId === stop.deliveryId
+      ? app.declarationDraft
+      : null;
+  const failure =
+    app.declarationError?.stopId === stop.deliveryId
+      ? app.declarationError
+      : null;
+  const anyBusy = app.busy !== null;
+  const selected = plan.choices.length === 0 ? "CASH" : (draft?.method ?? null);
+  const seg =
+    plan.choices.length === 0
+      ? ""
+      : `<div class="crun-declare__seg" role="group" aria-label="${ct.declare.title}">` +
+        plan.choices
+          .map(
+            (choice) =>
+              `<button type="button" data-action="declare" data-id="${esc(stop.deliveryId)}" ` +
+              `data-method="${choice.method}" aria-pressed="${selected === choice.method}"` +
+              `${anyBusy ? " disabled" : ""}>${esc(choice.label)}</button>`,
+          )
+          .join("");
+  const segClose = plan.choices.length === 0 ? "" : `</div>`;
+  const hintId = "crun-declare-dica";
+  const errorId = "crun-declare-erro";
+  // O campo da nota so com dinheiro: escolhido, ou a unica duvida da parada.
+  // O valor vem do rascunho quando ele mexeu; senao, o total a receber.
+  const tenderedValue =
+    draft?.tendered ??
+    (plan.tenderedPrefillCents === null
+      ? ""
+      : formatTenderedInput(plan.tenderedPrefillCents));
+  const field =
+    selected === "CASH"
+      ? `<label class="crun-declare__tendered"><span>${ct.declare.tendered}</span>` +
+        `<input class="crun-declare__field" type="text" inputmode="decimal" ` +
+        `autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" ` +
+        `data-action="declare-tendered" data-id="${esc(stop.deliveryId)}" ` +
+        `value="${esc(tenderedValue)}" aria-describedby="${hintId} ${errorId}"/></label>` +
+        `<p class="crun-declare__hint" id="${hintId}">${ct.declare.tenderedHint}</p>`
+      : "";
+  return (
+    `<div class="crun-declare" data-declare data-id="${esc(stop.deliveryId)}">` +
+    `<p class="crun-declare__title">${ct.declare.title}</p>` +
+    (plan.choices.length > 0
+      ? `<p class="crun-declare__hint">${ct.declare.hint}</p>`
+      : "") +
+    seg +
+    segClose +
+    field +
+    // A faixa de erro existe SEMPRE (vazia, a folha a esconde): o
+    // `aria-describedby` do campo nunca aponta para um id ausente.
+    `<p class="crun-declare__err" id="${errorId}" role="alert">${failure ? esc(failure.text) : ""}</p>` +
+    `</div>`
+  );
+}
+
 function renderOpenStop(
   stop: CourierStop,
   state: StopState,
@@ -460,10 +540,15 @@ function renderOpenStop(
       : stop.requiresCode
         ? renderCodeField(stop, app)
         : `<button type="button" class="crun-btn crun-btn--primary" data-action="deliver" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${deliverBusy ? ' aria-busy="true"' : ""}>${deliverBusy ? ct.status.sending : `${stop.arrivedAt !== null ? icon(ICON.check, 22) : ""}${ct.stop.deliver}`}</button>`;
+    // O SELETOR ACOMPANHA O "ENTREGUEI", e so ele: com o codigo ainda pendente
+    // o verbo do cartao e "Conferir", e perguntar a forma antes da prova da
+    // porta seria pedir duas coisas ao mesmo dedo.
+    const declare =
+      stop.canDeliver && !stop.requiresCode ? renderDeclaration(stop, app) : "";
     actions =
       stamp +
       (arrive || deliver
-        ? `<div class="crun-stop__actions">${arrive}${deliver}</div>`
+        ? `<div class="crun-stop__actions">${arrive}${declare}${deliver}</div>`
         : "");
   }
   return (
@@ -587,11 +672,19 @@ export function focusSelectors(
   key: string | null,
   stopId: string | null,
   controlId: string | null = null,
+  method: string | null = null,
 ): string[] {
   const out: string[] = [];
   if (key && SAFE_ATTR.test(key)) {
-    if (controlId && SAFE_ATTR.test(controlId))
+    if (controlId && SAFE_ATTR.test(controlId)) {
+      // Os alvos do seletor "Como o cliente pagou" partilham acao e alvo; o que
+      // os distingue e a forma. Sem ela o foco voltaria sempre ao primeiro.
+      if (method && SAFE_ATTR.test(method))
+        out.push(
+          `[data-action="${key}"][data-id="${controlId}"][data-method="${method}"]`,
+        );
       out.push(`[data-action="${key}"][data-id="${controlId}"]`);
+    }
     out.push(
       `[data-action="${key}"]`,
       `[data-tab="${key}"]`,
@@ -671,10 +764,22 @@ function renderReturn(
       : late
         ? "late"
         : "return";
+  /*
+   * O RESUMO CURTO DA VOLTA (26/09/2026): depois da ultima parada, este
+   * cartao e o que ele le — quantas entregas relatou e quantas ja levam a
+   * forma de pagamento informada. Contagens da view, nunca dinheiro, e sem
+   * repetir a confirmacao parada a parada: essa fica na lista de baixo.
+   */
+  const summary = returnSummary(view);
+  const summaryLine =
+    !confirmed && summary.reported > 0
+      ? `<p class="crun-ret__summary">${esc(ct.ret.summary(summary.reported, summary.declared))}</p>`
+      : "";
   return (
     `<section class="crun-ret" data-state="${retState}"${late ? ' aria-live="polite"' : ""} tabindex="-1">` +
     (awaitingReturn ? renderReturnNavigation(view) : "") +
     `<div class="crun-ret__timing">${icon(awaitingReturn ? ICON.clock : ICON.check, 22)}<div>${head}</div></div>` +
+    summaryLine +
     button +
     `<p class="crun-ret__note">${icon(ICON.info)}${esc(note)}</p>` +
     `</section>`

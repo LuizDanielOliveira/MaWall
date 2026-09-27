@@ -222,6 +222,20 @@
   background: var(--ros-canvas-soft);
 }
 
+/* O CARTAO DE CORRIDA TAMBEM E `.rd-row` (foco, selecao, navegacao por
+   teclado), mas NAO usa a grade de duas colunas da linha de entrega (dinheiro
+   a direita). Com a regra acima vencendo por especificidade, a linha da
+   corrida caia na segunda coluna, ao lado de um cabecalho espremido: nome
+   quebrado letra a letra, "N/N paradas" e o selo da fase por baixo dos nos —
+   visto nas capturas de 27/09/2026 (`evidencias/03`, `05`, `07`). Cabecalho,
+   linha e status empilham numa coluna so, com o respiro do proprio cartao. */
+[data-ui-version="2"] .rd-panel .rd-run-card {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 0.5rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+}
+
 [data-ui-version="2"] .rd-panel .rd-row-main {
   grid-column: 1 / -1;
   gap: 0.1875rem;
@@ -507,7 +521,7 @@
 
 [data-ui-version="2"]
   .rd-map-options
-  :is(.rd-map-tools, .rd-map-kind, .rd-sim, .rd-legend) {
+  :is(.rd-map-tools, .rd-map-kind, .rd-sim, .rd-legend, .rd-map-quality) {
   position: static;
   display: flex;
   flex-wrap: wrap;
@@ -551,12 +565,18 @@
   font-size: 0.8125rem;
 }
 
-[data-ui-version="2"] .rd-map-options :is(.rd-map-kind, .rd-sim) {
+/* `.rd-map-quality` (26/09/2026): o seletor Automatico/Completo/Leve do
+   modo de qualidade do mapa e o MESMO segmentado do estilo — mesma caixa,
+   mesmo piso de 44px por botao. */
+[data-ui-version="2"] .rd-map-options :is(.rd-map-kind, .rd-sim, .rd-map-quality) {
   padding: 0.25rem;
   background: var(--ros-canvas-soft);
 }
 
-[data-ui-version="2"] .rd-map-options :is(.rd-map-kind, .rd-sim) button {
+[data-ui-version="2"]
+  .rd-map-options
+  :is(.rd-map-kind, .rd-sim, .rd-map-quality)
+  button {
   flex: 1;
   min-block-size: 2.75rem;
   padding-inline: 0.375rem;

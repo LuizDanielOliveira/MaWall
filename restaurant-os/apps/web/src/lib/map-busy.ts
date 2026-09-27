@@ -12,7 +12,13 @@
  *  - `camera`: entre `movestart` e `moveend`/`idle` (arraste, zoom, rotacao,
  *    easeTo) — ligada/desligada pelos eventos do proprio mapa;
  *  - `routes`: enquanto o laco de rotas esta vivo e repintando o mapa (o laco
- *    marca ocupado ao ligar e livre ao parar).
+ *    marca ocupado ao ligar e livre ao parar);
+ *  - `quality` (26/09/2026): o modo LEVE do mapa (lib/map-quality.ts) esta
+ *    ativo. A tela nao esta ocupada — e o aparelho que nao paga o reborrar
+ *    do vidro a cada repaint. A razao fica ligada enquanto o modo durar, e
+ *    reaproveita a MESMA lista de vidros que a folha ja mantem para
+ *    `[data-map-busy]`: uma superficie nova com blur entra no inventario de
+ *    delivery-map-performance.test.mjs uma vez so, e vale para as tres razoes.
  *
  * O valor do atributo e a lista de razoes ativas, ordenada, separada por
  * espaco: a folha usa `[data-map-busy]` (qualquer razao) e pode distinguir
@@ -21,7 +27,7 @@
  */
 export const MAP_BUSY_ATTRIBUTE = "data-map-busy";
 
-export type MapBusyReason = "camera" | "routes";
+export type MapBusyReason = "camera" | "routes" | "quality";
 
 export interface MapBusyFlag {
   /** Liga/desliga UMA razao; so escreve no DOM quando o conjunto muda. */

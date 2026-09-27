@@ -283,6 +283,32 @@
   }
 }
 
+/*
+ * O MODO LEVE (26/09/2026, lib/map-quality.ts). Os motores escrevem
+ * `data-map-quality="lite"` na raiz `.rd-page` quando o medidor (ou o
+ * operador) conclui que o aparelho nao acompanha. O que sai aqui e so
+ * DECORACAO que roda para sempre: o radar da origem (4 s infinito), o pulso de
+ * parado (6 s infinito), o tracejado do Leaflet (steps infinito) e o rotulo
+ * secundario do balao (o endereco: o nome e o valor ficam). O blur do vidro
+ * NAO mora aqui — passa pela razao `quality` de `data-map-busy`, para
+ * reaproveitar o inventario de vidros de delivery-v2.css. Nada de dado,
+ * controle ou valor muda por esta folha; o pino continua onde esta, o balao
+ * continua abrindo, o clique continua chegando.
+ */
+[data-ui-version="2"] .rd-page[data-map-quality="lite"] .rd-pin-origin::before,
+[data-ui-version="2"]
+  .rd-page[data-map-quality="lite"]
+  :is(.rd-mbx-marker, .rd-lf-marker).is-parked
+  .rd-veh::before,
+[data-ui-version="2"] .rd-page[data-map-quality="lite"] .rd-live-route-flow,
+[data-ui-version="2"] .rd-page[data-map-quality="lite"] .rd-route-flow {
+  animation: none;
+}
+
+[data-ui-version="2"] .rd-page[data-map-quality="lite"] .rd-mbx-address {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-ui-version="2"] .rd-page .rd-pin-drop,
   [data-ui-version="2"] .rd-page .rd-map-perspective button,

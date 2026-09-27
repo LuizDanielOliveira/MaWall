@@ -105,26 +105,54 @@ export function registerTsxHooks({ stubs = {}, recordJsx = false } = {}) {
  * i18next com o catalogo pt-BR REAL do app: o teste afirma a frase que o
  * operador le, nao a chave. `initReactI18next` e o que o `useTranslation` dos
  * componentes espera encontrar.
+ *
+ * Nucleo MAIS a parte `delivery`: desde 27/09/2026 os ramos que so a Central
+ * de Rotas le (doca, corrida, mapa, Sinapse...) moram em
+ * `parts/pt-BR.delivery.ts`, e no app eles chegam junto com o chunk da rota
+ * (`withLocalePart("delivery")`). Os testes de comportamento da doca afirmam
+ * essas frases; sem a parte eles veriam a chave crua. A fusao e a mesma do
+ * app (deep + overwrite). A parte `ifoodDriver` (o painel do Entregador iFood)
+ * vem junto porque no app o modal so monta DEPOIS que ela chegou.
  */
 export async function initPtBrI18n() {
   const { default: i18next } = await import("i18next");
   const { initReactI18next } = await import("react-i18next");
   const { default: ptBR } = await import("../../i18n/locales/pt-BR.ts");
+  const { default: ptBRDelivery } = await import(
+    "../../i18n/locales/parts/pt-BR.delivery.ts"
+  );
+  const { default: ptBRIfoodDriver } = await import(
+    "../../i18n/locales/parts/pt-BR.ifoodDriver.ts"
+  );
   // `src/i18n/index.ts` ja inicializa o i18next global (vazio, partialBundled)
   // quando algum modulo do app o importa — ai o catalogo entra por bundle,
   // exatamente como o registro de locale faz no bootstrap.
   if (i18next.isInitialized) {
     i18next.addResourceBundle("pt-BR", "translation", ptBR, true, true);
+    i18next.addResourceBundle("pt-BR", "translation", ptBRDelivery, true, true);
+    i18next.addResourceBundle(
+      "pt-BR",
+      "translation",
+      ptBRIfoodDriver,
+      true,
+      true,
+    );
     await i18next.changeLanguage("pt-BR");
     return i18next;
   }
   await i18next.use(initReactI18next).init({
     lng: "pt-BR",
     fallbackLng: "pt-BR",
-    resources: { "pt-BR": { translation: ptBR } },
+    // COPIA do nucleo: o i18next guarda `resources` por referencia e o
+    // `addResourceBundle` deep abaixo escreveria a parte DENTRO do objeto
+    // importado de `pt-BR.ts` — e um teste que lesse o nucleo depois veria
+    // chaves que o nucleo nao tem.
+    resources: { "pt-BR": { translation: structuredClone(ptBR) } },
     interpolation: { escapeValue: false },
     returnNull: false,
   });
+  i18next.addResourceBundle("pt-BR", "translation", ptBRDelivery, true, true);
+  i18next.addResourceBundle("pt-BR", "translation", ptBRIfoodDriver, true, true);
   return i18next;
 }
 

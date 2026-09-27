@@ -43,8 +43,9 @@ import { deriveCommandIdempotencyKey } from './provider-command-journal';
 /**
  * Retrovisor das duas varreduras.
  *
- * Deliberadamente LARGO (24h) e nao os 15 minutos do reporte de logistica
- * reversa: a eleicao aqui e por AUSENCIA da linha no diario, entao repetir a
+ * Deliberadamente LARGO (24h — a mesma idade maxima que o reporte de logistica
+ * passou a usar em 26/09/2026, quando trocou a janela de 15 minutos por um
+ * checkpoint duravel): a eleicao aqui e por AUSENCIA da linha no diario, entao repetir a
  * janela e barato e uma janela curta perderia para sempre o pedido que
  * despachou enquanto o scheduler estava parado — e "saiu para entrega" perdido
  * e o cliente vendo "preparando" ate a conclusao.
@@ -270,8 +271,9 @@ export class ChannelOrderProgressService {
    *   {id}/goingToDestination`). NAO muda o estado do pedido: alimenta o
    *   rastreio do cliente com o movimento do NOSSO entregador, e so faz sentido
    *   no meio da cadeia `assignDriver -> goingToDestination ->
-   *   arrivedAtDestination`. Gatilho: a transicao de `DeliveryOrder` numa
-   *   janela de 15 minutos, varrida por `ChannelLogisticsReporterService`.
+   *   arrivedAtDestination`. Gatilho: a transicao de `DeliveryOrder`, varrida
+   *   por `ChannelLogisticsReporterService` a partir de um checkpoint duravel
+   *   (cursor por `updatedAt`) com idade maxima de 24 h.
    *
    * Chaves de idempotencia distintas porque o TIPO entra na chave — um nunca
    * dedupica o outro, e e por isso que os dois podem sair do mesmo momento real

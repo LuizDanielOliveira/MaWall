@@ -328,11 +328,35 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // escrevem so no nosso banco (arquivar, criar, resolver pendencia e
   // `AuditLog` numa transacao), sem rede. Um duplo clique nao pode arquivar e
   // recriar o vinculo duas vezes nem gravar duas trilhas da mesma decisao.
-  total: 294,
-  required: 244,
+  //
+  // +1 em `total` e `required` (26/09/2026): `POST /delivery/runs/:runId/collect`,
+  // o RECOLHIMENTO da corrida do entregador — o clique unico do caminho normal
+  // que baixa N paradas, devolve o fundo de troco e registra a presenca do
+  // motoboy. Herda o recibo `http` do `@RequireTransactionalMutations
+  // ('delivery')` da classe, EXATAMENTE como a baixa unitaria
+  // (`POST /delivery/:id/deliver`) ao lado dela: por dentro o servico abre o
+  // journal de DOMINIO `delivery.run.collect` (`IdempotencyService.run`, em
+  // `MONEY_COMMAND_SCOPES`), que e o que vincula os `ExternalPaymentRecord` ao
+  // comando e o que reconstroi o mesmo recibo quando a resposta se perdeu; o
+  // embrulho HTTP em volta so garante `Idempotency-Key` obrigatorio na
+  // fronteira e a transacao ambiente. Nao e skip: e dinheiro de rua entrando
+  // no caixa, e um duplo clique nao pode receber duas vezes.
+  //
+  // +1 em `total` e `required` (26/09/2026): `POST /delivery/sinapse/
+  // decisions/:decisionId/action`, a SINAPSE CHEGADA — o operador diz o que
+  // fez com a sugestao de saida (aceitou, sobrepos com motivo, ignorou).
+  // REQUIRED com `execution: 'http'` (`sinapse.arrival.decision-action`):
+  // escreve so no nosso banco (`AiDecisionLog.decisionData` + `decidedBy`),
+  // sem rede, e o recibo devolve a mesma resposta a uma retentativa. A acao e
+  // naturalmente idempotente — repetir ACCEPTED nao muda nada —, e por isso
+  // NAO e skip: o inventario pede que toda mutacao declare sua politica, e o
+  // recibo e o que impede um duplo clique de gravar duas trilhas da mesma
+  // decisao. Nao despacha, nao atribui e nao toca a entrega.
+  total: 296,
+  required: 246,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '1cb1a9abdadddef75a2a16b7ffabe4ff3ba794aa97d110dd9d09ca2621a17ccd',
+  sha256: 'b4fe453fde994e5b45add48a4b7d302962fdd5af9dc1f1a14c586cc631bb16f2',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

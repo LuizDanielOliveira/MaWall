@@ -175,8 +175,18 @@ test("(a) a corrida tem UMA moto, e a parada 2 so parte quando a 1 termina", () 
     "duas motos saindo juntas: o defeito do print",
   );
 
-  // Baixada a primeira, a moto passa para a segunda — e ela parte no minuto
-  // 10, nao no zero.
+  /*
+   * ENTREGUE a primeira, a moto passa para a segunda — e ela parte no FATO,
+   * nao no plano (26/09/2026). Ate aqui este teste fixava o minuto 10 (saida
+   * + perna planejada de A); o relato do dono foi exatamente o custo disso:
+   * o motoboy tocava "Entreguei" em A e a moto ficava parada la ate o
+   * horario planejado. Agora a perna B abre no `deliveredAt` de A (minuto 9),
+   * e `offsetSec` passa a ser a distancia REAL da saida ate esse fato — assim
+   * `startedAt - offsetSec` continua sendo a saida da loja, que e o relogio
+   * da promessa. O plano so sobra como fallback para a linha antiga sem
+   * carimbo (ver `o-selo-de-eta-nao-vence-cedo` e
+   * `a-perna-seguinte-nasce-do-fato`).
+   */
   const entregue = {
     status: "DELIVERED",
     deliveredAt: new Date(T0 + 9 * MIN).toISOString(),
@@ -187,10 +197,16 @@ test("(a) a corrida tem UMA moto, e a parada 2 so parte quando a 1 termina", () 
   const t2 = depois.byDelivery.get("d-2").stop;
   assert.equal(t1.lead, false);
   assert.equal(t2.lead, true);
+  assert.equal(t2.startsAt, entregue.deliveredAt, "a perna B abre no fato de A");
   const m2 = movementStart(q2, t2);
   assert.notEqual(m2, null);
-  assert.equal(m2.startedAt, new Date(T0 + 10 * MIN).toISOString());
-  assert.equal(m2.offsetSec, 600);
+  assert.equal(m2.startedAt, new Date(T0 + 9 * MIN).toISOString());
+  assert.equal(m2.offsetSec, 540);
+  assert.equal(
+    Date.parse(m2.startedAt) - m2.offsetSec * 1000,
+    T0,
+    "a promessa continua contada da saida da loja",
+  );
   assert.equal(m2.durationSec, 300, "a perna, nunca o tempo acumulado");
 });
 

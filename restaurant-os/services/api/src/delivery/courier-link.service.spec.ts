@@ -1,4 +1,10 @@
-import { stopPayment } from './courier-link.service';
+import { BadRequestException } from '@nestjs/common';
+import type { CourierRunContext } from './courier-link.guard';
+import {
+  CourierLinkService,
+  stopPayment,
+  type CourierDeliveredDeclaration,
+} from './courier-link.service';
 
 /**
  * COMO A PARADA PAGA, na linguagem de quem esta na porta (decisao do dono,
@@ -6,6 +12,11 @@ import { stopPayment } from './courier-link.service';
  * da intencao gravada no ticket ou da forma gravada na entrega; o troco e o
  * PROMETIDO ao cliente; e "quanto receber" e o que falta da conta, o mesmo
  * numero que a baixa cobra sob trava. Pago e cortesia nunca mostram valor.
+ *
+ * Em 26/09/2026 a conta ganhou `declared` e `needsDeclaration`. Os `toEqual`
+ * desta secao sao o CONTRATO do que desce para o celular, entao os dois campos
+ * entram na forma exata de cada caso — campo novo que nao aparece aqui e campo
+ * que ninguem conferiu.
  */
 type Linha = NonNullable<Parameters<typeof stopPayment>[0]>;
 
@@ -45,14 +56,19 @@ describe('a forma de pagamento da parada', () => {
       method: 'CASH_ON_DELIVERY',
       changeForCents: 7_000,
       totalCents: 5_080,
+      declared: null,
+      // A nota esta combinada: o recolhimento sabe o troco sem perguntar.
+      needsDeclaration: false,
     });
     expect(parada.changeForCents!).toBeGreaterThan(parada.totalCents!);
   });
 
-  it('sem a nota gravada, a tela fica sem a linha — nunca com um numero inventado', () => {
+  it('sem a nota gravada, a tela fica sem a linha — e passa a PEDIR a nota', () => {
     // Ticket antigo (ou chamador que ainda nao traz o campo): o portal nao
     // imprime "troco para", que e exatamente o comportamento de antes. O que
-    // nao pode acontecer e cair de volta no troco e mentir.
+    // nao pode acontecer e cair de volta no troco e mentir. E como ninguem
+    // sabe o que o cliente vai estender, e a porta em que a declaracao do
+    // motoboy e pedida.
     expect(
       stopPayment(
         entrega({ paymentMethod: 'CASH' }),
@@ -63,6 +79,8 @@ describe('a forma de pagamento da parada', () => {
       method: 'CASH_ON_DELIVERY',
       changeForCents: null,
       totalCents: 5_080,
+      declared: null,
+      needsDeclaration: true,
     });
   });
 
@@ -78,10 +96,12 @@ describe('a forma de pagamento da parada', () => {
       method: 'CASH_ON_DELIVERY',
       changeForCents: null,
       totalCents: 7_000,
+      declared: null,
+      needsDeclaration: true,
     });
   });
 
-  it('cartao na porta nao tem troco; a maquininha decide credito ou debito', () => {
+  it('cartao na porta nao tem troco; a maquininha decide credito ou debito — e por isso pede declaracao', () => {
     expect(
       stopPayment(
         entrega(),
@@ -92,6 +112,8 @@ describe('a forma de pagamento da parada', () => {
       method: 'CARD_ON_DELIVERY',
       changeForCents: null,
       totalCents: 5_080,
+      declared: null,
+      needsDeclaration: true,
     });
     // Sem ticket (pedido de balcao), a forma gravada na entrega manda.
     expect(
@@ -100,21 +122,29 @@ describe('a forma de pagamento da parada', () => {
         undefined,
         undefined,
       ),
-    ).toMatchObject({ method: 'CARD_ON_DELIVERY' });
+    ).toMatchObject({ method: 'CARD_ON_DELIVERY', needsDeclaration: true });
+    // Pix e vale ja dizem a forma: nada a perguntar.
     expect(
       stopPayment(
         entrega({ paymentMethod: 'PIX_EXTERNAL' }),
         undefined,
         undefined,
       ),
-    ).toMatchObject({ method: 'PIX_ON_DELIVERY' });
+    ).toMatchObject({ method: 'PIX_ON_DELIVERY', needsDeclaration: false });
     expect(
       stopPayment(entrega({ paymentMethod: 'VOUCHER' }), undefined, undefined),
-    ).toMatchObject({ method: 'VOUCHER_ON_DELIVERY' });
+    ).toMatchObject({ method: 'VOUCHER_ON_DELIVERY', needsDeclaration: false });
   });
 
-  it('ja pago nao mostra valor nenhum: online, pre-pago ou conta sem saldo', () => {
-    const pago = { method: 'PREPAID', changeForCents: null, totalCents: null };
+  it('ja pago nao mostra valor nenhum: online sem conta, pre-pago ou conta sem saldo', () => {
+    const pago = {
+      method: 'PREPAID',
+      changeForCents: null,
+      totalCents: null,
+      declared: null,
+      needsDeclaration: false,
+    };
+    // Sem conta, a intencao online e a unica testemunha e vale.
     expect(
       stopPayment(
         entrega(),
@@ -138,26 +168,540 @@ describe('a forma de pagamento da parada', () => {
         paidCents: 5_080,
       }),
     ).toEqual(pago);
+    // Com conta SEM saldo, a intencao online esta comprovada: pago.
+    expect(
+      stopPayment(
+        entrega(),
+        { paymentIntent: 'PIX_ONLINE', cashChangeCents: null },
+        { totalCents: 5_080, paidCents: 5_080 },
+      ),
+    ).toEqual(pago);
   });
 
-  it('cortesia nao recebe; sem forma nenhuma o motoboy recebe sem saber como', () => {
+  it('intencao online com CONTA EM ABERTO nao e pago: o motoboy cobra o saldo, e a tela pede a declaracao', () => {
+    /*
+     * PRE-PAGO E O COMPROVADO, NAO O PRETENDIDO (26/09/2026). O cliente
+     * escolheu Pix online e abandonou o pagamento: a conta segue com R$ 70,00
+     * de saldo. O portal dizia "pago", o motoboy entregava sem cobrar e nao
+     * conseguia declarar; no recolhimento a parada era UNKNOWN e a unica saida
+     * era inventar um recebimento. Agora as duas leituras dizem o mesmo que
+     * `prepaidProven` no resumo do recolhimento: com conta, quem prova e a
+     * conta.
+     */
+    for (const paymentIntent of ['PIX_ONLINE', 'CARD_ONLINE'] as const) {
+      expect(
+        stopPayment(
+          entrega({ totalCents: 12_000 }),
+          { paymentIntent, cashChangeCents: null },
+          { totalCents: 12_000, paidCents: 5_000 },
+        ),
+      ).toEqual({
+        // A intencao online nao e forma de porta: o sistema nao sabe como o
+        // cliente vai pagar agora, e pergunta.
+        method: 'UNKNOWN',
+        changeForCents: null,
+        totalCents: 7_000,
+        declared: null,
+        needsDeclaration: true,
+      });
+    }
+    // O carimbo da propria baixa (`PREPAID` na linha) continua vencendo.
+    expect(
+      stopPayment(
+        entrega({ paymentStatus: 'PREPAID' }),
+        { paymentIntent: 'PIX_ONLINE', cashChangeCents: null },
+        { totalCents: 5_080, paidCents: 0 },
+      ),
+    ).toMatchObject({ method: 'PREPAID', totalCents: null });
+  });
+
+  it('cortesia nao recebe; sem forma nenhuma o motoboy recebe sem saber como — e a tela pergunta', () => {
     expect(
       stopPayment(entrega({ paymentMethod: 'COURTESY' }), undefined, undefined),
     ).toEqual({
       method: 'COURTESY',
       changeForCents: null,
       totalCents: null,
+      declared: null,
+      needsDeclaration: false,
     });
     expect(stopPayment(entrega(), undefined, undefined)).toEqual({
       method: 'UNKNOWN',
       changeForCents: null,
       totalCents: 5_080,
+      declared: null,
+      needsDeclaration: true,
     });
-    // Sem linha (parada que sumiu entre duas consultas): nada inventado.
+    // Sem linha (parada que sumiu entre duas consultas): nada inventado, e
+    // nada a perguntar sobre uma parada que nao esta la.
     expect(stopPayment(undefined, undefined, undefined)).toEqual({
       method: 'UNKNOWN',
       changeForCents: null,
       totalCents: null,
+      declared: null,
+      needsDeclaration: false,
     });
+  });
+
+  it('a declaracao gravada desce inteira, e a parada para de pedir', () => {
+    const at = new Date('2026-09-26T20:00:00.000Z');
+    expect(
+      stopPayment(
+        entrega({
+          paymentMethod: 'CREDIT_MACHINE',
+          courierDeclaredPaymentMethod: 'DEBIT_MACHINE',
+          courierDeclaredTenderedCents: null,
+          courierDeclaredAt: at,
+        }),
+        undefined,
+        undefined,
+      ),
+    ).toEqual({
+      method: 'CARD_ON_DELIVERY',
+      changeForCents: null,
+      totalCents: 5_080,
+      declared: {
+        method: 'DEBIT_MACHINE',
+        tenderedCents: null,
+        at: at.toISOString(),
+      },
+      needsDeclaration: false,
+    });
+    // Dinheiro declarado com a nota: e o que o recolhimento le para o troco.
+    expect(
+      stopPayment(
+        entrega({
+          paymentMethod: 'CASH',
+          courierDeclaredPaymentMethod: 'CASH',
+          courierDeclaredTenderedCents: 10_000,
+          courierDeclaredAt: at,
+        }),
+        undefined,
+        undefined,
+      ),
+    ).toMatchObject({
+      declared: { method: 'CASH', tenderedCents: 10_000 },
+      needsDeclaration: false,
+    });
+  });
+});
+
+// ===========================================================================
+// O "ENTREGUEI" COM A DECLARACAO — a escrita, provada sobre o Prisma dublado.
+// `readRun` remonta a vista inteira com seis consultas; o que esta secao trava
+// e o `data` que vai para o banco e as recusas que vem ANTES dele.
+// ===========================================================================
+
+type AnyRecord = Record<string, any>;
+
+interface Escrita {
+  where: Record<string, unknown>;
+  data: Record<string, unknown>;
+}
+
+const CORRIDA: CourierRunContext = {
+  runId: 'link-1',
+  tenantId: 'tenant-1',
+  branchId: 'branch-1',
+  courierId: 'courier-1',
+};
+const PARADA = 'delivery-1';
+const AGORA = new Date('2026-09-26T20:00:00.000Z');
+
+function cenario(options: {
+  /** A linha como `findOwnDelivery` a devolve; o resto e o padrao "dinheiro na rua". */
+  linha?: Record<string, unknown>;
+  /** Quantas linhas o CAS principal afeta. 0 = o operador baixou antes. */
+  claim?: number;
+  ticket?: Record<string, unknown> | null;
+  bill?: Record<string, unknown> | null;
+  /** As paradas que o "Voltei" carimbou, como `findMany` as devolve. */
+  touched?: Array<{ id: string; runId: string | null }>;
+}) {
+  const escritas: Escrita[] = [];
+  const corridas: Escrita[] = [];
+  // As duas consultas da conta da porta, com nome: as assercoes perguntam a
+  // ELAS (e nao a `prisma.x.y`, que e `any`) se e com que escopo foram feitas.
+  const ticketFindFirst = jest.fn().mockResolvedValue(options.ticket ?? null);
+  const billFindFirst = jest.fn().mockResolvedValue(options.bill ?? null);
+  const prisma: AnyRecord = {
+    deliveryOrder: {
+      findFirst: jest.fn().mockResolvedValue({
+        id: PARADA,
+        status: 'DISPATCHED',
+        arrivedAt: null,
+        courierReportedDeliveredAt: null,
+        returnRouteDurationSec: 600,
+        deliveryCode: null,
+        deliveryCodeAttempts: 0,
+        deliveryCodeVerifiedAt: null,
+        deliveryCodeWaivedAt: null,
+        settledAt: null,
+        runId: null,
+        orderId: null,
+        totalCents: 5_080,
+        paymentStatus: 'PENDING',
+        paymentMethod: null,
+        ...(options.linha ?? {}),
+      }),
+      updateMany: jest.fn((args: Escrita) => {
+        escritas.push(args);
+        // A primeira escrita e o claim; as seguintes (auditoria do empate,
+        // `returnDueAt`) sempre acham a linha.
+        return Promise.resolve({
+          count: escritas.length === 1 ? (options.claim ?? 1) : 1,
+        });
+      }),
+      // Ninguem mais na rua: o ramo do `returnDueAt` e alcancado.
+      count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn().mockResolvedValue(options.touched ?? []),
+    },
+    deliveryRun: {
+      updateMany: jest.fn((args: Escrita) => {
+        corridas.push(args);
+        return Promise.resolve({ count: 1 });
+      }),
+    },
+    publicOrderTicket: { findFirst: ticketFindFirst },
+    bill: { findFirst: billFindFirst },
+    courierRunToken: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+  };
+  const announce = jest.fn();
+  const service = new CourierLinkService(
+    prisma as never,
+    { get: jest.fn() } as never,
+    { create: jest.fn().mockResolvedValue(undefined) } as never,
+    { emitToBranch: jest.fn() } as never,
+    { announceCourierReport: announce } as never,
+  );
+  jest
+    .spyOn(service, 'readRun')
+    .mockResolvedValue({ run: { stops: [] } } as never);
+  return {
+    service,
+    escritas,
+    corridas,
+    announce,
+    ticketFindFirst,
+    billFindFirst,
+  };
+}
+
+/** A recusa, ou `null` quando o toque passou. */
+async function recusaDe(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => null,
+    (erro: unknown) => erro,
+  );
+}
+
+function corpoDe(erro: unknown): Record<string, unknown> {
+  expect(erro).toBeInstanceOf(BadRequestException);
+  const body = (erro as BadRequestException).getResponse();
+  expect(typeof body).toBe('object');
+  return body as Record<string, unknown>;
+}
+
+describe('a declaracao no "Entreguei"', () => {
+  it('grava forma, nota e hora NO MESMO updateMany que marca DELIVERED', async () => {
+    const { service, escritas } = cenario({});
+    await service.reportDelivered(CORRIDA, PARADA, AGORA, {
+      paymentMethod: 'CASH',
+      tenderedCents: 10_000,
+    });
+    const claim = escritas[0];
+    expect(claim.where).toMatchObject({
+      tenantId: CORRIDA.tenantId,
+      branchId: CORRIDA.branchId,
+      status: 'DISPATCHED',
+    });
+    expect(claim.data).toMatchObject({
+      status: 'DELIVERED',
+      deliveredAt: AGORA,
+      courierReportedDeliveredAt: AGORA,
+      courierDeclaredPaymentMethod: 'CASH',
+      courierDeclaredTenderedCents: 10_000,
+      courierDeclaredAt: AGORA,
+    });
+    // DECLARACAO NAO E RECEBIMENTO: o dinheiro continua na rua.
+    expect(Object.keys(claim.data)).not.toContain('settledAt');
+    expect(Object.keys(claim.data)).not.toContain('paymentStatus');
+  });
+
+  it('forma sem nota grava a nota como NULA — nunca zero, nunca o total', async () => {
+    const { service, escritas } = cenario({});
+    await service.reportDelivered(CORRIDA, PARADA, AGORA, {
+      paymentMethod: 'DEBIT_MACHINE',
+    });
+    expect(escritas[0].data).toMatchObject({
+      courierDeclaredPaymentMethod: 'DEBIT_MACHINE',
+      courierDeclaredTenderedCents: null,
+      courierDeclaredAt: AGORA,
+    });
+  });
+
+  it('sem declaracao o `data` nao ganha chave nenhuma: o toque antigo continua identico', async () => {
+    const semNada: Array<CourierDeliveredDeclaration | undefined> = [
+      undefined,
+      {},
+    ];
+    for (const declaration of semNada) {
+      const { service, escritas, ticketFindFirst, billFindFirst } = cenario({});
+      await service.reportDelivered(CORRIDA, PARADA, AGORA, declaration);
+      const chaves = Object.keys(escritas[0].data);
+      expect(chaves).not.toContain('courierDeclaredPaymentMethod');
+      expect(chaves).not.toContain('courierDeclaredTenderedCents');
+      expect(chaves).not.toContain('courierDeclaredAt');
+      // E a conta da porta nao e consultada: o toque comum nao paga por ela.
+      expect(ticketFindFirst).not.toHaveBeenCalled();
+      expect(billFindFirst).not.toHaveBeenCalled();
+    }
+  });
+
+  it('no empate com a baixa, a auditoria leva a declaracao junto do bilhete', async () => {
+    const { service, escritas } = cenario({ claim: 0 });
+    await service.reportDelivered(CORRIDA, PARADA, AGORA, {
+      paymentMethod: 'CREDIT_MACHINE',
+    });
+    const auditoria = escritas[1];
+    expect(auditoria.where).toMatchObject({
+      status: 'DELIVERED',
+      settledAt: { not: null },
+      courierReportedDeliveredAt: null,
+    });
+    // O bilhete e a declaracao — e NADA de `deliveredAt`: a hora da entrega ja
+    // foi decidida pela baixa.
+    expect(auditoria.data).toEqual({
+      courierReportedDeliveredAt: AGORA,
+      courierDeclaredPaymentMethod: 'CREDIT_MACHINE',
+      courierDeclaredTenderedCents: null,
+      courierDeclaredAt: AGORA,
+    });
+  });
+
+  it('recusa com 400 COURIER_DECLARATION_NOT_ALLOWED em parada pre-paga, sem escrever nada', async () => {
+    const { service, escritas, announce } = cenario({
+      linha: { paymentStatus: 'PREPAID' },
+    });
+    const erro = await recusaDe(
+      service.reportDelivered(CORRIDA, PARADA, AGORA, {
+        paymentMethod: 'DEBIT_MACHINE',
+      }),
+    );
+    expect(corpoDe(erro).code).toBe('COURIER_DECLARATION_NOT_ALLOWED');
+    // A RECUSA VEM ANTES DO CLAIM: a parada continua DISPATCHED, sem relato.
+    expect(escritas).toHaveLength(0);
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it('cortesia e pago online (pelo ticket) tambem nao aceitam declaracao', async () => {
+    const cortesia = cenario({ linha: { paymentMethod: 'COURTESY' } });
+    expect(
+      corpoDe(
+        await recusaDe(
+          cortesia.service.reportDelivered(CORRIDA, PARADA, AGORA, {
+            paymentMethod: 'CASH',
+          }),
+        ),
+      ).code,
+    ).toBe('COURIER_DECLARATION_NOT_ALLOWED');
+    expect(cortesia.escritas).toHaveLength(0);
+
+    // Com `orderId`, a conta da porta e lida do ticket e da conta, ESCOPADA
+    // por tenant e filial — e um Pix online no ticket e "ja pago".
+    const online = cenario({
+      linha: { orderId: 'order-1' },
+      ticket: {
+        paymentIntent: 'PIX_ONLINE',
+        cashTenderedCents: null,
+        cashChangeCents: null,
+      },
+    });
+    expect(
+      corpoDe(
+        await recusaDe(
+          online.service.reportDelivered(CORRIDA, PARADA, AGORA, {
+            paymentMethod: 'CASH',
+          }),
+        ),
+      ).code,
+    ).toBe('COURIER_DECLARATION_NOT_ALLOWED');
+    expect(online.ticketFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: CORRIDA.tenantId,
+          branchId: CORRIDA.branchId,
+          orderId: 'order-1',
+        },
+      }),
+    );
+    expect(online.billFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: CORRIDA.tenantId,
+          branchId: CORRIDA.branchId,
+          orderId: 'order-1',
+        },
+      }),
+    );
+    expect(online.escritas).toHaveLength(0);
+  });
+
+  it('pix online com a CONTA EM ABERTO aceita a declaracao: e ela que o recolhimento vai ler (26/09/2026)', async () => {
+    // O cliente escolheu Pix online e nao concluiu: R$ 70,00 em aberto. O
+    // motoboy cobrou na maquininha e diz isso no "Entreguei" — antes, esta
+    // porta era "pre-paga" e a declaracao levava 400.
+    const aberto = cenario({
+      linha: { orderId: 'order-1', totalCents: 7_000 },
+      ticket: {
+        paymentIntent: 'PIX_ONLINE',
+        cashTenderedCents: null,
+        cashChangeCents: null,
+      },
+      bill: { totalCents: 7_000, paidCents: 0 },
+    });
+    await aberto.service.reportDelivered(CORRIDA, PARADA, AGORA, {
+      paymentMethod: 'DEBIT_MACHINE',
+    });
+    expect(aberto.escritas).toHaveLength(2);
+    expect(aberto.escritas[0].data).toMatchObject({
+      status: 'DELIVERED',
+      courierDeclaredPaymentMethod: 'DEBIT_MACHINE',
+      courierDeclaredTenderedCents: null,
+      courierDeclaredAt: AGORA,
+    });
+    // E continua sendo DECLARACAO: o dinheiro nao entrou por aqui.
+    expect(Object.keys(aberto.escritas[0].data)).not.toContain('settledAt');
+
+    // Com a conta SEM saldo, a mesma intencao continua pre-paga e recusa.
+    const pago = cenario({
+      linha: { orderId: 'order-1', totalCents: 7_000 },
+      ticket: {
+        paymentIntent: 'PIX_ONLINE',
+        cashTenderedCents: null,
+        cashChangeCents: null,
+      },
+      bill: { totalCents: 7_000, paidCents: 7_000 },
+    });
+    expect(
+      corpoDe(
+        await recusaDe(
+          pago.service.reportDelivered(CORRIDA, PARADA, AGORA, {
+            paymentMethod: 'DEBIT_MACHINE',
+          }),
+        ),
+      ).code,
+    ).toBe('COURIER_DECLARATION_NOT_ALLOWED');
+    expect(pago.escritas).toHaveLength(0);
+  });
+
+  it('a nota so se declara em dinheiro: com cartao ou sem forma e 400', async () => {
+    for (const declaration of [
+      { paymentMethod: 'CREDIT_MACHINE', tenderedCents: 10_000 },
+      { paymentMethod: 'PIX_EXTERNAL', tenderedCents: 10_000 },
+      { tenderedCents: 10_000 },
+    ] as CourierDeliveredDeclaration[]) {
+      const { service, escritas } = cenario({});
+      const erro = await recusaDe(
+        service.reportDelivered(CORRIDA, PARADA, AGORA, declaration),
+      );
+      expect(corpoDe(erro).code).toBe('COURIER_DECLARATION_INVALID');
+      expect(escritas).toHaveLength(0);
+    }
+    // Dinheiro sem nota e legitimo: ele sabe a forma, nao lembra a nota.
+    const { service, escritas } = cenario({});
+    await service.reportDelivered(CORRIDA, PARADA, AGORA, {
+      paymentMethod: 'CASH',
+    });
+    expect(escritas[0].data).toMatchObject({
+      courierDeclaredPaymentMethod: 'CASH',
+      courierDeclaredTenderedCents: null,
+    });
+  });
+
+  it('o toque repetido nao regrava a declaracao: a primeira vale', async () => {
+    const { service, escritas } = cenario({
+      linha: {
+        status: 'DELIVERED',
+        courierReportedDeliveredAt: new Date('2026-09-26T19:50:00.000Z'),
+      },
+    });
+    await service.reportDelivered(CORRIDA, PARADA, AGORA, {
+      paymentMethod: 'PIX_EXTERNAL',
+    });
+    expect(escritas).toHaveLength(0);
+  });
+});
+
+describe('a corrida ouve o relato', () => {
+  it('a ultima parada com `runId` carimba a volta prevista na DeliveryRun, uma vez', async () => {
+    const { service, corridas } = cenario({ linha: { runId: 'run-9' } });
+    await service.reportDelivered(CORRIDA, PARADA, AGORA);
+    expect(corridas).toEqual([
+      {
+        where: {
+          id: 'run-9',
+          tenantId: CORRIDA.tenantId,
+          branchId: CORRIDA.branchId,
+          courierId: CORRIDA.courierId,
+          // First-write-wins: um relato repetido nao move o horario.
+          returnDueAt: null,
+        },
+        data: { returnDueAt: new Date(AGORA.getTime() + 600 * 1_000) },
+      },
+    ]);
+  });
+
+  it('linha legada (sem `runId`) nao tem corrida a carimbar', async () => {
+    const { service, corridas, escritas } = cenario({});
+    await service.reportDelivered(CORRIDA, PARADA, AGORA);
+    expect(corridas).toEqual([]);
+    // A previsao da PARADA continua sendo gravada como sempre.
+    expect(escritas.at(-1)?.data).toEqual({
+      returnDueAt: new Date(AGORA.getTime() + 600 * 1_000),
+    });
+  });
+
+  it('sem volta medida nao ha previsao — nem na parada nem na corrida', async () => {
+    const { service, corridas, escritas } = cenario({
+      linha: { runId: 'run-9', returnRouteDurationSec: null },
+    });
+    await service.reportDelivered(CORRIDA, PARADA, AGORA);
+    expect(corridas).toEqual([]);
+    expect(escritas).toHaveLength(1);
+  });
+
+  it('"Voltei" carimba courierReportedReturnAt nas corridas DISTINTAS das paradas tocadas, onde ainda nulo', async () => {
+    const { service, corridas } = cenario({
+      touched: [
+        { id: 'a', runId: 'run-1' },
+        { id: 'b', runId: 'run-1' },
+        // A parada esquecida da corrida anterior, ainda sem retorno confirmado.
+        { id: 'c', runId: 'run-0' },
+        // Uma linha legada no meio: sem corrida, e nao um erro.
+        { id: 'd', runId: null },
+      ],
+    });
+    await service.reportReturn(CORRIDA, AGORA);
+    expect(corridas).toEqual([
+      {
+        where: {
+          tenantId: CORRIDA.tenantId,
+          branchId: CORRIDA.branchId,
+          courierId: CORRIDA.courierId,
+          id: { in: ['run-1', 'run-0'] },
+          courierReportedReturnAt: null,
+        },
+        data: { courierReportedReturnAt: AGORA },
+      },
+    ]);
+  });
+
+  it('"Voltei" so com paradas legadas nao toca a DeliveryRun', async () => {
+    const { service, corridas } = cenario({
+      touched: [{ id: 'a', runId: null }],
+    });
+    await service.reportReturn(CORRIDA, AGORA);
+    expect(corridas).toEqual([]);
   });
 });

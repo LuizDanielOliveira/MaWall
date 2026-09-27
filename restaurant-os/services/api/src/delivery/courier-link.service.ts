@@ -8,7 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { CourierPayModel, Prisma } from '@prisma/client';
+import type { CourierPayModel, PaymentMethod, Prisma } from '@prisma/client';
 import { resolveBranchDateRange } from '@restaurant-os/money-core';
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
@@ -34,6 +34,7 @@ import {
   readItemLines,
   readReturnState,
   returnDueFrom,
+  type CourierDeclaredPaymentMethod,
   type CourierReturnState,
   usableCourierPosition,
 } from './courier-run';
@@ -68,6 +69,25 @@ export type { CourierStopPayment, CourierStopPaymentMethod };
 
 /** Por onde o link foi enviado. `CLOUD_API` e a fase 2 (Meta), ainda sem escritor. */
 export type CourierLinkVia = 'WA_ME' | 'CLOUD_API';
+
+/**
+ * O QUE O MOTOBOY DECLARA JUNTO DO "ENTREGUEI" (26/09/2026).
+ *
+ * Os dois campos sao opcionais porque a declaracao e opcional: o toque sem
+ * corpo continua sendo a entrega. `tenderedCents` e a nota que o cliente
+ * estendeu e so faz sentido em dinheiro — a regra e cobrada em
+ * `reportDelivered`, nao aqui, para que o spec de unidade a prove.
+ */
+export type CourierDeliveredDeclaration = {
+  paymentMethod?: CourierDeclaredPaymentMethod;
+  tenderedCents?: number;
+};
+
+/** A declaracao depois de conferida: forma sempre presente, nota so em dinheiro. */
+type CourierDeclarationWrite = {
+  paymentMethod: CourierDeclaredPaymentMethod;
+  tenderedCents: number | null;
+};
 
 /** Quantas entregas encerradas o portal lista. Agregados usam a janela inteira. */
 const HISTORY_ROWS = 50;
@@ -130,6 +150,12 @@ export type CourierPortalStop = {
   note: string | null;
   dispatchedAt: string | null;
   items: Array<{ name: string; quantity: number }>;
+  /**
+   * Como o cliente paga nesta porta — e, desde 26/09/2026, o que o motoboy ja
+   * DECLAROU sobre isso (`declared`) e se a tela deve perguntar junto do
+   * "Entreguei" (`needsDeclaration`). Nenhum total de faturamento a mais do
+   * que a linha "quanto receber" que sempre desceu.
+   */
   payment: CourierStopPayment;
   arrivedAt: string | null;
   courierReportedDeliveredAt: string | null;
@@ -284,8 +310,11 @@ type PayConfig = {
  *   - O PORTAL (anonimo, atras do `CourierLinkGuard`) le a corrida e grava
  *     chegada, entrega, retorno relatado e posicao. Desde 19/09/2026,
  *     "Entreguei" marca DELIVERED/deliveredAt, mas nao escreve `settledAt`
- *     nem `returnedAt` e nao libera o entregador. Dinheiro, acerto e
- *     disponibilidade continuam sendo decisoes do operador autenticado.
+ *     nem `returnedAt` e nao libera o entregador. Desde 26/09/2026 o mesmo
+ *     toque pode levar a DECLARACAO de como o cliente pagou
+ *     (`courierDeclared*`), e o relato da volta tambem carimba a corrida
+ *     (`DeliveryRun`). Dinheiro, acerto e disponibilidade continuam sendo
+ *     decisoes do operador autenticado, no recolhimento.
  *
  * Toda consulta carrega `tenantId` e `branchId` da corrida resolvida, nunca
  * da URL; a entrega de outro entregador da mesma filial recebe o mesmo 404 da
@@ -599,6 +628,12 @@ export class CourierLinkService {
           totalCents: true,
           paymentStatus: true,
           paymentMethod: true,
+          // O QUE ELE DECLAROU NA PORTA (26/09/2026): entra em
+          // `payment.declared`, e e o que faz `needsDeclaration` cair depois
+          // do toque em vez de a tela perguntar de novo.
+          courierDeclaredPaymentMethod: true,
+          courierDeclaredTenderedCents: true,
+          courierDeclaredAt: true,
           arrivedAt: true,
           courierReportedDeliveredAt: true,
           courierReportedReturnAt: true,
@@ -1161,12 +1196,41 @@ export class CourierLinkService {
    * (`status IN (DISPATCHED, DELIVERED) AND settledAt IS NULL`) ja o aceita.
    *
    * Se esta era a ultima parada despachada sem relato, grava tambem
-   * `returnDueAt` = agora + a volta medida no despacho DESTA parada.
+   * `returnDueAt` = agora + a volta medida no despacho DESTA parada — na
+   * parada e, quando ela pertence a uma corrida persistida (`runId`), na
+   * propria `DeliveryRun`, que e onde o recolhimento le a volta prevista.
+   *
+   * ===== A DECLARACAO DE COMO O CLIENTE PAGOU (26/09/2026) =====
+   *
+   * `declaration` e opcional e viaja no MESMO toque, no mesmo `updateMany`
+   * que marca `DELIVERED`: forma (`courierDeclaredPaymentMethod`), nota
+   * (`courierDeclaredTenderedCents`, so em dinheiro) e hora. E o que o
+   * recolhimento le para calcular a especie esperada sem pedir ao operador
+   * que redigite o que o motoboy ja disse — e e DECLARACAO, nao recebimento:
+   * nada aqui grava `settledAt` nem cria pagamento.
+   *
+   * Tres recusas, todas 400 e todas ANTES de qualquer escrita:
+   *   - nota sem dinheiro (`tenderedCents` com forma que nao e `CASH`);
+   *   - declaracao numa parada pre-paga ou cortesia
+   *     (`COURIER_DECLARATION_NOT_ALLOWED`): nao ha o que receber nessa
+   *     porta, e aceitar uma forma ali criaria "dinheiro" numa entrega que o
+   *     sistema ja sabe estar paga. "Pre-paga" e o que `stopPayment` prova:
+   *     desde 26/09/2026 a intencao online com CONTA EM ABERTO nao prova
+   *     nada — o portal mostra "cobrar" e a declaracao e aceita, porque e
+   *     ela que o recolhimento vai ler para fechar aquela conta;
+   *   - a validacao de forma e faixa, que e do DTO no controller.
+   *
+   * No EMPATE com a baixa (o operador fechou primeiro) a declaracao e gravada
+   * do mesmo jeito, junto do bilhete: o dinheiro ja foi decidido pela baixa,
+   * mas o que o motoboy afirmou continua valendo como auditoria. O toque
+   * REPETIDO (parada ja relatada) nao regrava nada, declaracao inclusive: a
+   * primeira vale, e a correcao e do recolhimento.
    */
   async reportDelivered(
     run: CourierRunContext,
     deliveryId: string,
     now: Date = new Date(),
+    declaration?: CourierDeliveredDeclaration,
   ) {
     const delivery = await this.findOwnDelivery(run, deliveryId);
     /*
@@ -1189,6 +1253,34 @@ export class CourierLinkService {
         message: 'Confirme o código de entrega com o cliente antes.',
       });
     }
+    /*
+     * A DECLARACAO E CONFERIDA ANTES DE QUALQUER ESCRITA — e so quando veio.
+     *
+     * A conferencia de "pre-pago" custa as duas consultas da conta (ticket e
+     * bill); o toque sem declaracao, que e a maioria, nao as paga. Uma
+     * declaracao invalida lanca 400 daqui, com a linha ainda intocada: o
+     * kernel desfaz a transacao e o motoboy corrige e toca de novo.
+     */
+    const declared = normalizeDeclaration(declaration);
+    if (declared) {
+      const payment = await this.stopPaymentOf(run, delivery);
+      if (payment.method === 'PREPAID' || payment.method === 'COURTESY') {
+        throw new BadRequestException({
+          code: 'COURIER_DECLARATION_NOT_ALLOWED',
+          message:
+            'Esta entrega não tem pagamento na porta; não há forma a declarar.',
+        });
+      }
+    }
+    // Vazio quando nao ha declaracao: o `data` do claim fica exatamente como
+    // era, e o `toEqual` do spec do empate continua provando so o bilhete.
+    const declarationData = declared
+      ? {
+          courierDeclaredPaymentMethod: declared.paymentMethod,
+          courierDeclaredTenderedCents: declared.tenderedCents,
+          courierDeclaredAt: now,
+        }
+      : {};
     if (
       delivery.status === 'DISPATCHED' &&
       delivery.courierReportedDeliveredAt === null
@@ -1224,6 +1316,10 @@ export class CourierLinkService {
            */
           arrivedAt: delivery.arrivedAt ?? now,
           courierReportedDeliveredAt: now,
+          // A DECLARACAO NO MESMO CAS: forma, nota e hora nascem com a
+          // entrega ou nao nascem — nunca numa segunda escrita que a rede
+          // pudesse perder no meio.
+          ...declarationData,
           // A VERSAO SOBE PORQUE O ESTADO MUDOU. `confirmReturn` trava por
           // `version`, e uma entrega que muda de estado sem mexer nela
           // deixaria uma leitura velha do painel ganhar uma corrida que
@@ -1240,11 +1336,13 @@ export class CourierLinkService {
        * mais daria para saber que ele avisou) e a PREVISAO DE VOLTA, que so
        * nasce do relato dele.
        *
-       * Entao a segunda escrita grava so o bilhete, e de proposito nao toca
-       * `deliveredAt`: a hora de entrega ja foi decidida pela baixa, e
-       * reescreve-la agora criaria uma entrega com hora de porta DEPOIS da
-       * hora do dinheiro. O CAS e igualmente estreito — `settledAt` nao nulo e
-       * o bilhete ainda vazio —, entao ele nao pode roubar o caso normal.
+       * Entao a segunda escrita grava so o bilhete (e a declaracao, quando
+       * veio — o que ele afirmou na porta e auditoria mesmo com o dinheiro ja
+       * decidido pela baixa), e de proposito nao toca `deliveredAt`: a hora
+       * de entrega ja foi decidida pela baixa, e reescreve-la agora criaria
+       * uma entrega com hora de porta DEPOIS da hora do dinheiro. O CAS e
+       * igualmente estreito — `settledAt` nao nulo e o bilhete ainda vazio —,
+       * entao ele nao pode roubar o caso normal.
        */
       const registrado =
         updated.count === 1
@@ -1260,7 +1358,7 @@ export class CourierLinkService {
                   settledAt: { not: null },
                   courierReportedDeliveredAt: null,
                 },
-                data: { courierReportedDeliveredAt: now },
+                data: { courierReportedDeliveredAt: now, ...declarationData },
               })
             ).count === 1;
       if (registrado) {
@@ -1288,6 +1386,26 @@ export class CourierLinkService {
               },
               data: { returnDueAt },
             });
+            /*
+             * A CORRIDA TAMBEM GANHA A PREVISAO (26/09/2026). O recolhimento
+             * le a volta prevista da `DeliveryRun`, nao da parada; sem esta
+             * linha o painel mostraria "sem previsao" numa corrida cuja
+             * ultima parada acabou de dizer a hora. First-write-wins, como na
+             * parada: um relato repetido nao move o horario. Linha legada
+             * (sem `runId`) nao tem corrida para carimbar, e fica como esta.
+             */
+            if (delivery.runId) {
+              await this.prisma.deliveryRun.updateMany({
+                where: {
+                  id: delivery.runId,
+                  tenantId: run.tenantId,
+                  branchId: run.branchId,
+                  courierId: run.courierId,
+                  returnDueAt: null,
+                },
+                data: { returnDueAt },
+              });
+            }
           } else {
             // Sem a volta medida no despacho nao ha previsao: o operador ve
             // "sem previsao" em vez de um horario inventado.
@@ -1309,9 +1427,11 @@ export class CourierLinkService {
 
   /**
    * "Voltei": carimba `courierReportedReturnAt` em toda entrega do entregador
-   * ainda sem `returnedAt`. NAO libera o entregador e NAO grava `returnedAt`
-   * — o operador confirma. Com parada despachada sem relato, e contradicao
-   * (voltou com comida na mochila) e a rota recusa com 409.
+   * ainda sem `returnedAt` — e, desde 26/09/2026, na `DeliveryRun` de cada
+   * corrida dessas paradas que ainda nao o tinha. NAO libera o entregador e
+   * NAO grava `returnedAt` — o operador confirma, no recolhimento. Com parada
+   * despachada sem relato, e contradicao (voltou com comida na mochila) e a
+   * rota recusa com 409.
    */
   async reportReturn(run: CourierRunContext, now: Date = new Date()) {
     // `tenantId`/`branchId` LITERAIS em cada consulta, e nao num objeto
@@ -1353,8 +1473,36 @@ export class CourierLinkService {
           courierReportedReturnAt: now,
           returnedAt: null,
         },
-        select: { id: true },
+        select: { id: true, runId: true },
       });
+      /*
+       * A CORRIDA OUVE O "VOLTEI" (26/09/2026). O recolhimento decide a fase
+       * da corrida (`RETURNING` -> `AT_STORE`) pela `DeliveryRun`, e sem este
+       * carimbo o relato do motoboy ficaria so nas paradas — o painel veria
+       * "voltando" numa corrida cujo entregador ja disse que chegou. Uma
+       * escrita para todas as corridas tocadas, so onde ainda nulo: o
+       * "Voltei" repetido nao move a hora. Paradas legadas (sem `runId`) nao
+       * tem corrida a carimbar.
+       */
+      const runIds = [
+        ...new Set(
+          touched
+            .map((row) => row.runId)
+            .filter((value): value is string => value !== null),
+        ),
+      ];
+      if (runIds.length > 0) {
+        await this.prisma.deliveryRun.updateMany({
+          where: {
+            tenantId: run.tenantId,
+            branchId: run.branchId,
+            courierId: run.courierId,
+            id: { in: runIds },
+            courierReportedReturnAt: null,
+          },
+          data: { courierReportedReturnAt: now },
+        });
+      }
       for (const row of touched) {
         this.delivery.announceCourierReport(run.tenantId, run.branchId, row.id);
       }
@@ -1420,10 +1568,61 @@ export class CourierLinkService {
         // `codigoPendente` pergunta tambem se a entrega ja foi baixada, entao
         // a coluna vem junto na mesma leitura.
         settledAt: true,
+        // A CORRIDA a que a parada pertence (26/09/2026): e nela que o relato
+        // da ultima parada carimba a volta prevista. Nula na linha legada.
+        runId: true,
+        // COMO A PORTA PAGA, para recusar uma declaracao onde nao ha o que
+        // receber (pre-pago, cortesia). `orderId` puxa ticket e conta so
+        // quando uma declaracao de fato chegou.
+        orderId: true,
+        totalCents: true,
+        paymentStatus: true,
+        paymentMethod: true,
       },
     });
     if (!delivery) throw new NotFoundException('Entrega não encontrada');
     return delivery;
+  }
+
+  /**
+   * A conta da porta desta parada, com as mesmas duas consultas escopadas de
+   * `readRun` (ticket e conta por `orderId`, nunca `include`). So e chamada
+   * quando uma declaracao chegou: o toque comum nao paga por ela.
+   */
+  private async stopPaymentOf(
+    run: CourierRunContext,
+    delivery: {
+      orderId: string | null;
+      totalCents: number;
+      paymentStatus: string;
+      paymentMethod: PaymentMethod | null;
+    },
+  ): Promise<CourierStopPayment> {
+    const [ticket, bill] = delivery.orderId
+      ? await Promise.all([
+          this.prisma.publicOrderTicket.findFirst({
+            where: {
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              orderId: delivery.orderId,
+            },
+            select: {
+              paymentIntent: true,
+              cashTenderedCents: true,
+              cashChangeCents: true,
+            },
+          }),
+          this.prisma.bill.findFirst({
+            where: {
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              orderId: delivery.orderId,
+            },
+            select: { totalCents: true, paidCents: true },
+          }),
+        ])
+      : [null, null];
+    return stopPayment(delivery, ticket ?? undefined, bill ?? undefined);
   }
 
   private async touch(run: CourierRunContext, now: Date) {
@@ -1485,6 +1684,34 @@ export class CourierLinkService {
       this.logger.warn(`Aviso ${event} nao emitido (${detail})`);
     }
   }
+}
+
+/**
+ * A DECLARACAO CONFERIDA — ou `null` quando nao houve declaracao nenhuma.
+ *
+ * Corpo vazio (`{}`, ou ausente) e "nao declarou", e nao um erro: o portal
+ * antigo manda o toque sem corpo e a maioria das paradas nao pede nada. A
+ * unica regra cruzada que mora aqui e "nota so em dinheiro": `tenderedCents`
+ * sem `paymentMethod: 'CASH'` (forma diferente OU forma ausente) e 400 — a
+ * nota de um pagamento no cartao seria um numero sem significado que o
+ * recolhimento leria como especie.
+ */
+function normalizeDeclaration(
+  input: CourierDeliveredDeclaration | undefined,
+): CourierDeclarationWrite | null {
+  const paymentMethod = input?.paymentMethod ?? null;
+  const tenderedCents = input?.tenderedCents ?? null;
+  if (paymentMethod === null && tenderedCents === null) return null;
+  if (
+    paymentMethod === null ||
+    (tenderedCents !== null && paymentMethod !== 'CASH')
+  ) {
+    throw new BadRequestException({
+      code: 'COURIER_DECLARATION_INVALID',
+      message: 'A nota recebida só se declara em dinheiro.',
+    });
+  }
+  return { paymentMethod, tenderedCents };
 }
 
 /** Ida + volta quando medida; so a ida quando a volta ainda nao existe. */

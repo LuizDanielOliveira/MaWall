@@ -333,6 +333,128 @@ test("a view que nao pede mais codigo apaga rascunho e recusa daquela parada", (
   assert.equal(reduce(errado, { type: "gone" }).codeError, null);
 });
 
+/*
+ * O SELETOR "COMO O CLIENTE PAGOU" (26/09/2026) — a escolha que sobrevive ao
+ * redesenho e a falha do toque, e some quando a parada deixa de pedir.
+ */
+const pedeForma: CourierRunView = {
+  ...view,
+  run: {
+    ...view.run,
+    stops: view.run.stops.map((stop) =>
+      stop.deliveryId === "del-1042"
+        ? {
+            ...stop,
+            payment: {
+              method: "UNKNOWN",
+              changeForCents: null,
+              totalCents: 8490,
+              declared: null,
+              needsDeclaration: true,
+            },
+          }
+        : stop,
+    ),
+  },
+};
+const comForma = (patch: Parameters<typeof reduce>[1][] = []) =>
+  patch.reduce(
+    (state, action) => reduce(state, action),
+    reduce(initialState(), { type: "view", view: pedeForma, receivedAt: 1 }),
+  );
+
+test("um toque escolhe a forma; a nota fica com a parada; a mesma tecla nao gera estado", () => {
+  const escolhido = comForma([
+    { type: "declare-method", stopId: "del-1042", method: "CASH" },
+  ]);
+  assert.deepEqual(escolhido.declarationDraft, {
+    stopId: "del-1042",
+    method: "CASH",
+    tendered: null,
+  });
+  assert.equal(escolhido.notice, null, "a escolha nao vira faixa de aviso");
+  assert.equal(
+    reduce(escolhido, { type: "declare-method", stopId: "del-1042", method: "CASH" }),
+    escolhido,
+  );
+  const digitado = reduce(escolhido, {
+    type: "declare-tendered",
+    stopId: "del-1042",
+    value: "100",
+  });
+  assert.deepEqual(digitado.declarationDraft, {
+    stopId: "del-1042",
+    method: "CASH",
+    tendered: "100",
+  });
+  assert.equal(
+    reduce(digitado, { type: "declare-tendered", stopId: "del-1042", value: "100" }),
+    digitado,
+  );
+  // Trocar de forma na MESMA parada preserva a nota digitada; em OUTRA parada
+  // a nota era da outra conta, e nasce vazia.
+  assert.deepEqual(
+    reduce(digitado, { type: "declare-method", stopId: "del-1042", method: "PIX_EXTERNAL" })
+      .declarationDraft,
+    { stopId: "del-1042", method: "PIX_EXTERNAL", tendered: "100" },
+  );
+  assert.deepEqual(
+    reduce(digitado, { type: "declare-method", stopId: "del-1045", method: "CASH" })
+      .declarationDraft,
+    { stopId: "del-1045", method: "CASH", tendered: null },
+  );
+});
+
+test("a falha do toque NAO apaga a escolha: a retentativa manda a MESMA declaracao", () => {
+  const escolhido = comForma([
+    { type: "declare-method", stopId: "del-1042", method: "DEBIT_MACHINE" },
+    { type: "busy", id: "deliver:del-1042" },
+  ]);
+  const rede = reduce(escolhido, { type: "action-failed", kind: "network" });
+  assert.deepEqual(rede.declarationDraft, escolhido.declarationDraft);
+  assert.equal(rede.busy, null);
+  // Uma recarga de rotina enquanto a parada AINDA pede tambem nao apaga.
+  const rotina = reduce(rede, { type: "view", view: pedeForma, receivedAt: 5 });
+  assert.deepEqual(rotina.declarationDraft, escolhido.declarationDraft);
+});
+
+test("a view que nao pede mais (toque aceito, `declared` chegou) apaga escolha e recusa", () => {
+  const escolhido = comForma([
+    { type: "declare-method", stopId: "del-1042", method: "DEBIT_MACHINE" },
+    { type: "declare-invalid", stopId: "del-1042", text: "Confira a nota recebida: só números, em reais." },
+  ]);
+  assert.ok(escolhido.declarationError);
+  // A fixture original: del-1042 e dinheiro com nota combinada, nada a pedir.
+  const aceita = reduce(escolhido, { type: "view", view, receivedAt: 6 });
+  assert.equal(aceita.declarationDraft, null);
+  assert.equal(aceita.declarationError, null);
+  // O link vencido leva tudo junto.
+  assert.equal(reduce(escolhido, { type: "gone" }).declarationDraft, null);
+  assert.equal(reduce(escolhido, { type: "gone" }).declarationError, null);
+});
+
+test("a nota ilegivel e recusa DA TELA, presa a parada — e sai no proximo toque no seletor", () => {
+  const erro = comForma([
+    { type: "declare-invalid", stopId: "del-1042", text: "Confira a nota recebida: só números, em reais." },
+  ]);
+  assert.deepEqual(erro.declarationError, {
+    stopId: "del-1042",
+    text: "Confira a nota recebida: só números, em reais.",
+  });
+  assert.equal(erro.notice, null, "nao e faixa de pagina: e do cartao");
+  assert.equal(erro.busy, null, "nada saiu para o servidor");
+  assert.equal(
+    reduce(erro, { type: "declare-method", stopId: "del-1042", method: "CASH" })
+      .declarationError,
+    null,
+  );
+  // Digitar nao apaga a frase (a tela nao redesenha a cada tecla; ver `quietly`).
+  assert.ok(
+    reduce(erro, { type: "declare-tendered", stopId: "del-1042", value: "1" })
+      .declarationError,
+  );
+});
+
 test("o 409 do 'Entreguei' sem codigo diz o que falta, e nao 'isso mudou'", () => {
   /*
    * A guarda do servidor (`reportDelivered`) barra o relato sem codigo

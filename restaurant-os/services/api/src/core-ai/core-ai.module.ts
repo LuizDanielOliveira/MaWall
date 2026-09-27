@@ -61,6 +61,9 @@ import { ProviderRouterService } from './providers/provider-router.service';
 import { AiProviderTelemetry } from './providers/ai-provider.telemetry';
 import { AiProviderGateway } from './providers/ai-provider.gateway';
 import { ReviewedHelpService } from './help/reviewed-help.service';
+import { ArrivalController } from './arrival/arrival.controller';
+import { ArrivalDataService } from './arrival/arrival-data.service';
+import { ArrivalService } from './arrival/arrival.service';
 
 /**
  * CoreAI (Fase 6): retrieval de evidência do spine + reasoning + guard da
@@ -88,9 +91,19 @@ import { ReviewedHelpService } from './help/reviewed-help.service';
     // Users -> RealtimeGateway -> Users; ver common/ai-revision-events.ts.
     RealtimeCoreModule,
   ],
-  controllers: [AiController],
+  /*
+   * SINAPSE CHEGADA (26/09/2026): `ArrivalController` mora aqui, e nao em
+   * `DeliveryModule`, porque le o nucleo puro de core-ai/routing e
+   * core-ai/arrival e so precisa do Prisma (global) — importar Delivery ou
+   * Kitchen para reaproveitar um select criaria ciclo por nada. Rollback:
+   * remover as tres linhas `Arrival*` deste modulo (ou deixar
+   * `SINAPSE_ARRIVAL_MODE` em OBSERVE, que so registra).
+   */
+  controllers: [AiController, ArrivalController],
   providers: [
     ReleaseCapabilityGuard,
+    ArrivalDataService,
+    ArrivalService,
     LeaderLockService,
     CostGuardService,
     AiUsageQuotaService,

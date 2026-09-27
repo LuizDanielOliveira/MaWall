@@ -1,0 +1,443 @@
+import type {
+  SinapseDeparturesDto,
+  SinapseReasonCodeDto,
+  SinapseStopQuality,
+  SinapseSuggestionKind,
+} from "../../lib/api";
+
+/**
+ * A SUGESTAO DE SAIDA DA SINAPSE, PROJETADA PARA A DOCA (26/09/2026).
+ *
+ * Modulo PURO, sem React: recebe o DTO do servidor, o instantaneo que a doca
+ * ja tem (nomes e codigos vem dele, nunca do DTO) e o relogio, e devolve o que
+ * o cartao desenha — ou `null`, quando NAO ha o que desenhar.
+ *
+ * AS REGRAS DE HONESTIDADE moram aqui, para o cartao nao ter opiniao:
+ *
+ *  - OBSERVE, sem sugestao, ou plano EXPIRADO -> `null`. Uma sugestao com
+ *    `expiresAt` no passado nao e "a sugestao atual": e uma sugestao velha, e
+ *    a tela diz "plano expirado, atualizando" em vez de mostra-la
+ *    (`departureState` distingue os dois casos para a frase certa);
+ *  - `missing` e `dataQuality` NUNCA sao filtrados: o que faltou e de onde
+ *    veio a matriz saem sempre, e o cartao os mostra sempre;
+ *  - qualidade `UNKNOWN` e "sem dado" (`qualityKey`), nunca "ok";
+ *  - entregador sem nome no instantaneo vira `courierName: null`, e a tela
+ *    escreve "entregador" — nao inventa um nome nem esconde a sugestao;
+ *  - parada que nao esta no instantaneo continua na lista com `code: null`:
+ *    o servidor a sugeriu, e omiti-la mudaria a contagem que o titulo diz.
+ */
+
+export type DepartureState = "hidden" | "expired" | "current";
+
+export type DepartureCardStop = {
+  id: string;
+  /** Codigo do pedido no instantaneo; `null` quando a parada nao esta nele. */
+  code: string | null;
+  customerName: string | null;
+  /** Chegada prevista pelo plano; `null` quando o plano nao a trouxe. */
+  arriveAt: string | null;
+  /** Atraso previsto em segundos; `null` quando o plano nao o trouxe. */
+  lateSec: number | null;
+  quality: SinapseStopQuality;
+};
+
+export type DepartureWaitingStop = {
+  id: string;
+  code: string | null;
+  readyAt: string | null;
+  readyBasis: "observed" | "forecast" | "unknown";
+};
+
+export type DepartureDataQuality = {
+  matrixSource: "provider" | "estimate" | "mixed";
+  missingArcs: number;
+  stopsWithoutReadyAt: number;
+  stopsWithoutPromise: number;
+};
+
+/**
+ * OS CODIGOS QUE ESTA TELA SABE DIZER (R2-B6, 27/09/2026) e o que a frase de
+ * cada um precisa: a parada (`stopId`), o entregador (`courierId`), a hora
+ * (o nome do parametro ISO) e a contagem. Um codigo fora desta tabela e de um
+ * servidor mais novo que a tela: ela nao inventa frase para ele e cai no
+ * texto de `reasons` (ver `departureReasons`).
+ */
+type ReasonNeeds = {
+  stop?: true;
+  courier?: true;
+  at?: string;
+  count?: true;
+  /** ARC_MISSING: de onde sai o arco (`origin` = a loja). */
+  from?: true;
+  /** STOP_UNPLACED: a restricao nomeada, uma frase por valor. */
+  violation?: true;
+};
+
+const REASON_NEEDS = {
+  WAIT_READY: { stop: true, at: "readyAt" },
+  WAIT_COURIER: { courier: true, at: "availableAt" },
+  COURIER_RETURN_OVERDUE: { courier: true, at: "returnDueAt" },
+  COURIER_AVAILABILITY_UNKNOWN: { courier: true },
+  READY_UNKNOWN: { stop: true },
+  ARC_ESTIMATED: { count: true },
+  ARC_MISSING: { stop: true, from: true },
+  PREFIX_LOCKED: { count: true },
+  TIME_BUDGET: {},
+  NO_COURIER: {},
+  DEPART_NOW: { courier: true, count: true },
+  // Sem `stopId` a frase nao tem de quem falar: cai para `reasons`.
+  STOP_UNPLACED: { stop: true, violation: true },
+} satisfies Record<string, ReasonNeeds>;
+
+/** As restricoes de STOP_UNPLACED que o catalogo sabe dizer. */
+const UNPLACED_VIOLATIONS = [
+  "CAPACITY",
+  "MAX_STOPS",
+  "NOT_READY",
+  "MISSING_ARC",
+];
+
+export type KnownReasonCode = keyof typeof REASON_NEEDS;
+
+/**
+ * Um motivo pronto para o catalogo (`delivery.sinapse.reasonCode.<code>`):
+ * ids ja trocados pelo codigo do pedido e pelo nome do instantaneo (`null` =
+ * fora dele; a tela escreve o substituto do catalogo), hora ISO crua (a tela
+ * formata no fuso da filial) e a contagem para o plural.
+ */
+export type DepartureReason = {
+  code: KnownReasonCode;
+  stopCode: string | null;
+  courierName: string | null;
+  at: string | null;
+  count: number | null;
+  /** ARC_MISSING: `"origin"` (a loja) ou o codigo da parada de partida. */
+  from: "origin" | { stopCode: string | null } | null;
+  /** STOP_UNPLACED: CAPACITY, MAX_STOPS, NOT_READY ou MISSING_ARC. */
+  violation: string | null;
+};
+
+export type DepartureCard = {
+  kind: SinapseSuggestionKind;
+  decisionId: string | null;
+  courierId: string | null;
+  /** Do instantaneo; `null` = sem nome (a tela diz "entregador"). */
+  courierName: string | null;
+  stopCount: number;
+  stops: DepartureCardStop[];
+  departAt: string | null;
+  waitingFor: DepartureWaitingStop[];
+  /** As frases do servidor: o que a tela mostra quando `reasonCodes` e nulo. */
+  reasons: string[];
+  /**
+   * Os motivos TRADUZIVEIS; `null` quando o servidor nao mandou codigo (antigo)
+   * ou mandou um que esta tela nao conhece — ai vale `reasons`, inteiro.
+   */
+  reasonCodes: DepartureReason[] | null;
+  planStatus: "FEASIBLE" | "PARTIAL" | "INFEASIBLE" | null;
+  /** `null` so quando o servidor nao mandou plano nenhum. */
+  dataQuality: DepartureDataQuality | null;
+  missing: string[];
+  basedOnNow: string;
+  expiresAt: string;
+};
+
+/** O recorte do instantaneo do mapa que a projecao le. */
+export type DepartureSnapshot = {
+  deliveries: ReadonlyArray<{
+    id: string;
+    code: string;
+    customerName: string | null;
+  }>;
+  couriers: ReadonlyArray<{ id: string; name: string | null }>;
+};
+
+/**
+ * Em qual estado a resposta do servidor deixa o cartao. Um `expiresAt`
+ * ilegivel conta como VENCIDO (a mesma regra do KDS): sem prazo nao ha
+ * "sugestao atual" — mostra-la para sempre seria uma sugestao sem validade
+ * com cara de fato.
+ */
+export function departureState(
+  dto: SinapseDeparturesDto | null | undefined,
+  nowMs: number,
+): DepartureState {
+  if (!dto || dto.mode !== "ASSIST" || !dto.suggestion) return "hidden";
+  const expiresMs = Date.parse(dto.expiresAt);
+  if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) return "expired";
+  return "current";
+}
+
+/**
+ * A projecao. `null` quando nao ha cartao a desenhar (OBSERVE, sem sugestao,
+ * plano expirado): quem chama consulta `departureState` para saber se o
+ * silencio e "nada a dizer" ou "plano expirado, atualizando".
+ */
+export function departureCard(
+  dto: SinapseDeparturesDto | null | undefined,
+  snapshot: DepartureSnapshot | null | undefined,
+  nowMs: number,
+): DepartureCard | null {
+  if (!dto || departureState(dto, nowMs) !== "current") return null;
+  const suggestion = dto.suggestion;
+  if (!suggestion) return null;
+
+  const deliveriesById = new Map<
+    string,
+    { code: string; customerName: string | null }
+  >();
+  for (const delivery of snapshot?.deliveries ?? []) {
+    deliveriesById.set(delivery.id, {
+      code: delivery.code,
+      customerName: delivery.customerName,
+    });
+  }
+  const qualityById = new Map<string, SinapseStopQuality>();
+  for (const stop of dto.stops) qualityById.set(stop.id, stop.quality);
+  const readyById = new Map<string, SinapseDeparturesDto["stops"][number]>();
+  for (const stop of dto.stops) readyById.set(stop.id, stop);
+
+  // A corrida do plano para o entregador sugerido: e dela que saem chegada e
+  // atraso por parada. Sem corrida (NO_COURIER, plano nulo) nao ha previsao.
+  const planRun =
+    suggestion.courierId && dto.plan
+      ? (dto.plan.runs.find((run) => run.courierId === suggestion.courierId) ??
+        null)
+      : null;
+  const planStopById = new Map<string, { arriveAt: string; lateSec: number }>();
+  for (const stop of planRun?.stops ?? []) {
+    planStopById.set(stop.id, {
+      arriveAt: stop.arriveAt,
+      lateSec: stop.lateSec,
+    });
+  }
+
+  const stops: DepartureCardStop[] = suggestion.stopIds.map((id) => {
+    const delivery = deliveriesById.get(id) ?? null;
+    const planned = planStopById.get(id) ?? null;
+    return {
+      id,
+      code: delivery?.code ?? null,
+      customerName: delivery?.customerName ?? null,
+      arriveAt: planned?.arriveAt ?? null,
+      lateSec: planned?.lateSec ?? null,
+      quality: qualityById.get(id) ?? "UNKNOWN",
+    };
+  });
+  // A ordem do plano manda quando existe; o resto segue a ordem da sugestao.
+  stops.sort((a, b) => {
+    const ia = planRun?.stops.findIndex((stop) => stop.id === a.id) ?? -1;
+    const ib = planRun?.stops.findIndex((stop) => stop.id === b.id) ?? -1;
+    if (ia === -1 && ib === -1) return 0;
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
+  });
+
+  const waitingFor: DepartureWaitingStop[] = suggestion.waitingForStopIds.map(
+    (id) => {
+      const ready = readyById.get(id) ?? null;
+      return {
+        id,
+        code: deliveriesById.get(id)?.code ?? null,
+        readyAt: ready?.readyAt ?? null,
+        readyBasis: ready?.readyBasis ?? "unknown",
+      };
+    },
+  );
+
+  const courierNames = new Map<string, string>();
+  for (const entry of snapshot?.couriers ?? []) {
+    const name = entry.name?.trim();
+    if (name) courierNames.set(entry.id, name);
+  }
+  const courierName =
+    suggestion.courierId === null
+      ? null
+      : (courierNames.get(suggestion.courierId) ?? null);
+
+  return {
+    kind: suggestion.kind,
+    decisionId: dto.decisionId,
+    courierId: suggestion.courierId,
+    courierName,
+    stopCount: suggestion.stopIds.length,
+    stops,
+    departAt: suggestion.departAt,
+    waitingFor,
+    reasons: [...suggestion.reasons],
+    reasonCodes: departureReasons(
+      suggestion.reasonCodes,
+      (id) => deliveriesById.get(id)?.code ?? null,
+      (id) => courierNames.get(id) ?? null,
+    ),
+    planStatus: dto.plan?.status ?? null,
+    dataQuality: dto.plan ? { ...dto.plan.dataQuality } : null,
+    missing: [...dto.missing],
+    basedOnNow: dto.basedOnNow,
+    expiresAt: dto.expiresAt,
+  };
+}
+
+const textParam = (value: unknown): string | null =>
+  typeof value === "string" && value.length > 0 ? value : null;
+
+/**
+ * OS MOTIVOS COMO A TELA OS DIZ (R2-B6, 27/09/2026) — ou `null`, e ai o
+ * cartao mostra `reasons` como sempre.
+ *
+ * TUDO OU NADA, de proposito: os codigos da sugestao NAO sao paralelos as
+ * frases (o servidor tira repetidos), entao nao ha como trocar so o codigo
+ * desconhecido pela frase dele. Um codigo que a tela nao conhece — ou um
+ * parametro de que a frase precisa e nao veio legivel (hora ilegivel, id
+ * ausente) — derruba a lista inteira para o texto do servidor: melhor
+ * portugues em en-US do que um motivo sumido ou uma hora inventada.
+ */
+export function departureReasons(
+  codes: readonly SinapseReasonCodeDto[] | null | undefined,
+  stopCodeOf: (id: string) => string | null,
+  courierNameOf: (id: string) => string | null,
+): DepartureReason[] | null {
+  if (!Array.isArray(codes) || codes.length === 0) return null;
+  const reasons: DepartureReason[] = [];
+  for (const entry of codes) {
+    const code = entry?.code;
+    if (typeof code !== "string" || !Object.hasOwn(REASON_NEEDS, code))
+      return null;
+    const needs: ReasonNeeds = REASON_NEEDS[code as KnownReasonCode];
+    const params: Record<string, unknown> =
+      entry.params && typeof entry.params === "object" ? entry.params : {};
+    const stopId = textParam(params.stopId);
+    const courierId = textParam(params.courierId);
+    const at = needs.at ? textParam(params[needs.at]) : null;
+    const count = params.count;
+    const fromId = textParam(params.fromStopId);
+    const violation = textParam(params.violation);
+    if (
+      (needs.stop && stopId === null) ||
+      (needs.courier && courierId === null) ||
+      (needs.at && (at === null || !Number.isFinite(Date.parse(at)))) ||
+      (needs.count &&
+        !(
+          typeof count === "number" &&
+          Number.isInteger(count) &&
+          count >= 0
+        )) ||
+      (needs.from && fromId === null) ||
+      (needs.violation &&
+        (violation === null || !UNPLACED_VIOLATIONS.includes(violation)))
+    )
+      return null;
+    reasons.push({
+      code: code as KnownReasonCode,
+      stopCode: stopId === null ? null : stopCodeOf(stopId),
+      courierName: courierId === null ? null : courierNameOf(courierId),
+      at,
+      count: needs.count ? (count as number) : null,
+      from:
+        fromId === null
+          ? null
+          : fromId === "origin"
+            ? "origin"
+            : { stopCode: stopCodeOf(fromId) },
+      violation: needs.violation ? violation : null,
+    });
+  }
+  return reasons;
+}
+
+/**
+ * A SUGESTAO NAO ANDA PARA TRAS (P16, 27/09/2026) — a mesma ideia do
+ * instantaneo monotono (`snapshot-monotonic.ts`), pela versao que esta
+ * resposta tem: `computedAt`, a hora em que o servidor calculou o plano.
+ *
+ * Uma resposta calculada ANTES da que ja esta na tela (servidor que devolveu
+ * um registro velho, replica atrasada, consulta que saiu antes e voltou
+ * depois) nao substitui a mais nova: o cartao nao volta a uma sugestao que o
+ * servidor ja tinha trocado. Empate, carimbo ausente ou ilegivel: vale o que
+ * chegou — "nao sei qual e mais novo" nunca segura dado velho.
+ */
+export function newerDepartures(
+  cached: SinapseDeparturesDto | null | undefined,
+  arrived: SinapseDeparturesDto,
+): SinapseDeparturesDto {
+  if (!cached || cached === arrived) return arrived;
+  const kept = Date.parse(cached.computedAt);
+  const incoming = Date.parse(arrived.computedAt);
+  return Number.isFinite(kept) && Number.isFinite(incoming) && kept > incoming
+    ? cached
+    : arrived;
+}
+
+const MISSING_STOPS = /^stops:(truncated|scheduled|partner-logistics):(\d+)$/;
+
+/**
+ * AS PARADAS QUE FICARAM FORA DA CONTA, CONTADAS (27/09/2026). O servidor
+ * poe em `missing` `stops:truncated:<n>` (acima do teto do calculo),
+ * `stops:scheduled:<n>` (agendadas antes do preparo) e
+ * `stops:partner-logistics:<n>` (levadas pelo entregador do parceiro): a tela
+ * diz a frase do catalogo com o plural. Qualquer outra entrada nao casa e
+ * continua como veio — `missing` nunca e filtrado.
+ */
+export function missingStopsKey(
+  entry: string,
+): { key: string; count: number } | null {
+  const match = MISSING_STOPS.exec(entry);
+  if (!match) return null;
+  const kind = match[1] === "partner-logistics" ? "partnerLogistics" : match[1];
+  return {
+    key: `delivery.sinapse.missingStops.${kind}`,
+    count: Number(match[2]),
+  };
+}
+
+/** A chave i18n da qualidade da previsao; `UNKNOWN` e "sem dado", nunca "ok". */
+export function qualityKey(quality: SinapseStopQuality): string {
+  switch (quality) {
+    case "LOW":
+      return "delivery.sinapse.quality.low";
+    case "ATTENTION":
+      return "delivery.sinapse.quality.attention";
+    case "HIGH":
+      return "delivery.sinapse.quality.high";
+    default:
+      return "delivery.sinapse.quality.unknown";
+  }
+}
+
+/** A chave i18n da fonte da matriz — a verdade sobre de onde veio a conta. */
+export function matrixSourceKey(
+  source: DepartureDataQuality["matrixSource"],
+): string {
+  switch (source) {
+    case "provider":
+      return "delivery.sinapse.matrix.provider";
+    case "mixed":
+      return "delivery.sinapse.matrix.mixed";
+    default:
+      return "delivery.sinapse.matrix.estimate";
+  }
+}
+
+/** Minutos INTEIROS de atraso previsto, arredondados para cima; 0 sem atraso. */
+export function lateMinutes(lateSec: number | null): number {
+  if (lateSec === null || !Number.isFinite(lateSec) || lateSec <= 0) return 0;
+  return Math.ceil(lateSec / 60);
+}
+
+/**
+ * OS MOTIVOS DE "AGORA NAO", como o servidor os recebe em `overrideReason`.
+ * Codigos estaveis; a frase e do catalogo (`delivery.sinapse.reason.<code>`).
+ */
+export const OVERRIDE_REASONS = [
+  "KITCHEN_LATE",
+  "COURIER_BUSY",
+  "CUSTOMER_TIME",
+  "OTHER",
+] as const;
+
+export type OverrideReason = (typeof OVERRIDE_REASONS)[number];
+
+export function overrideReasonKey(reason: OverrideReason): string {
+  return `delivery.sinapse.reason.${reason}`;
+}

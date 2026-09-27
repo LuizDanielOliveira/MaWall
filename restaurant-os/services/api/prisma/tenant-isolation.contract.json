@@ -78,6 +78,7 @@
       "CustomerNote",
       "DeliveryOrder",
       "DeliveryProofPhoto",
+      "DeliveryRun",
       "ExternalPaymentRecord",
       "FiscalDocumentMirror",
       "FloorArea",
@@ -295,6 +296,36 @@
     ]
   },
   "criticalRelations": [
+    {
+      "model": "DeliveryOrder",
+      "field": "run",
+      "target": "DeliveryRun",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "runId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryOrder_tenantId_branchId_runId_fkey"
+    },
+    {
+      "model": "DeliveryRun",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "DeliveryRun_tenantId_branchId_fkey"
+    },
     {
       "model": "CourierDeliveryTrace",
       "field": "delivery",
@@ -1173,6 +1204,8 @@
     }
   ],
   "requiredValidatedConstraints": [
+    "DeliveryOrder_tenantId_branchId_runId_fkey",
+    "DeliveryRun_tenantId_branchId_fkey",
     "IntegrationProductionGrant_scope_fkey",
     "OperationalMetricCaptureCheckpoint_tenantId_branchId_fkey",
     "OperationalMetricCaptureCheckpoint_time_check",

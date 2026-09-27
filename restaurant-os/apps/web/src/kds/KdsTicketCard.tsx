@@ -15,13 +15,14 @@ import {
   Undo2,
   Utensils,
 } from "lucide-react";
-import { memo, useEffect, type CSSProperties } from "react";
+import { memo, useContext, useEffect, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { useBranchSettingsContext } from "../app/use-branch-settings-context";
 import { PrintButton } from "../components/documents/PrintButton";
 import { api } from "../lib/api";
 import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
+import { KdsDepartureHintsContext } from "./kds-departure-hints-context";
 import { KdsFuse, KdsStatusRing } from "./KdsFocusBits";
 import { kdsTicketFlipId } from "./kds-motion";
 import { kdsItemPresenceId } from "./kds-exit-presence";
@@ -129,6 +130,26 @@ const SOURCE_LABEL = {
   ifood: "kds.card.source.ifood",
 } as const;
 
+/**
+ * As duas horas do selo de saida, formatadas SO se as duas se leem. `null`
+ * quando alguma nao e uma data: `formatDeadline(NaN)` lanca RangeError em
+ * render, e um selo a menos e melhor que um quadro derrubado.
+ */
+function safeDeadlinePair(
+  departAt: string,
+  readyBy: string,
+  locale: string,
+  timeZone: string,
+): { departAt: string; readyBy: string } | null {
+  const departMs = Date.parse(departAt);
+  const readyMs = Date.parse(readyBy);
+  if (!Number.isFinite(departMs) || !Number.isFinite(readyMs)) return null;
+  return {
+    departAt: formatDeadline(departMs, locale, timeZone),
+    readyBy: formatDeadline(readyMs, locale, timeZone),
+  };
+}
+
 function TicketTimer({ vm }: { vm: KdsTicketVM }) {
   const { t } = useTranslation();
   const { regionalization } = useBranchSettingsContext();
@@ -216,6 +237,28 @@ function KdsTicketCardView({
   const { t } = useTranslation();
   const { regionalization, settings } = useBranchSettingsContext();
   const OriginIcon = ORIGIN_ICON[vm.origin];
+  // A DICA DE SAIDA DA SINAPSE (26/09/2026): so em ticket de ENTREGA, so
+  // enquanto o pedido ainda esta na cozinha, so com plano vigente (o board ja
+  // esvazia o mapa quando ele vence). E uma dica, nao um comando: nada aqui
+  // muda a ordem da fila. A previa "A seguir" e compacta e nao a mostra.
+  const departureHints = useContext(KdsDepartureHintsContext);
+  const departureHint =
+    vm.origin === "delivery" &&
+    zone !== "next" &&
+    (vm.status === "OPEN" || vm.status === "IN_PREPARATION")
+      ? departureHints.get(vm.orderId) ?? null
+      : null;
+  // As duas horas do selo, ja formatadas — ou nada. O board descarta a dica
+  // ilegivel antes de chegar aqui; esta e a segunda tranca: um `Date` que nao
+  // se le NUNCA chega ao `Intl.DateTimeFormat`, que lancaria em render.
+  const departureTimes = departureHint
+    ? safeDeadlinePair(
+        departureHint.departAt,
+        departureHint.readyBy,
+        regionalization!.locale,
+        regionalization!.timeZone,
+      )
+    : null;
 
   // Impressão de comanda (portada do board antigo): flag das Configurações +
   // auto-print quando o ticket ACABA de chegar (o navegador abre o diálogo).
@@ -354,6 +397,27 @@ function KdsTicketCardView({
         </div>
         <TicketTimer vm={vm} />
       </header>
+
+      {/* O selo NAO e regiao viva: um `role="status"` por ticket seria uma
+          regiao viva por cartao, todas anunciando a cada plano novo. O texto
+          e o `aria-label` continuam legiveis no cartao. */}
+      {departureHint && departureTimes && (
+        <p
+          className={`kds-ticket-departure${departureHint.blocking ? " is-blocking" : ""}`}
+          aria-label={t("kds.departureHint.aria")}
+        >
+          <span>
+            <Bike size={12} aria-hidden="true" />
+            {t("kds.departureHint.line", {
+              departAt: departureTimes.departAt,
+              readyBy: departureTimes.readyBy,
+            })}
+          </span>
+          {departureHint.blocking && (
+            <small>{t("kds.departureHint.blocking")}</small>
+          )}
+        </p>
+      )}
 
       {vm.allergy && (
         <p className="kds-ticket-band is-allergy" role="alert">

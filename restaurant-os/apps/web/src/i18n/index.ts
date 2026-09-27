@@ -73,6 +73,23 @@ export const LOCALE_PARTS = [
   "inventory",
   "onboarding",
   "salonStudio",
+  /*
+   * "delivery" saiu do nucleo em 27/09/2026, mas so em parte: os ramos que so
+   * a Central de Rotas le. `delivery.address`, `.location` e `.new` ficam no
+   * nucleo porque Configuracoes e Pedidos montam componentes de
+   * `components/delivery/` que os leem; `.status` e pequeno e generico. O gate
+   * de script por rota marcava settings 399,32 / delivery 398,54 KiB sob o
+   * teto de 400 — a proxima chave de qualquer tela reprovaria Configuracoes.
+   */
+  "delivery",
+  /*
+   * "ifoodDriver" e o texto do painel "Entregador iFood", que ja era um chunk
+   * proprio dentro da Central (27/09/2026). Na parte `delivery` ele custava
+   * ~2,5 KiB a toda abertura de `/app/delivery` e deixava a rota 0,86 KiB
+   * acima do teto; agora chega com o modal. Fica em `delivery` so o que a
+   * fila desenha antes do toque (`ifoodDriver.pill`, `.rowCta`).
+   */
+  "ifoodDriver",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -95,6 +112,8 @@ const partLoaders: Record<
     inventory: () => import("./locales/parts/pt-BR.inventory"),
     onboarding: () => import("./locales/parts/pt-BR.onboarding"),
     salonStudio: () => import("./locales/parts/pt-BR.salonStudio"),
+    delivery: () => import("./locales/parts/pt-BR.delivery"),
+    ifoodDriver: () => import("./locales/parts/pt-BR.ifoodDriver"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -111,6 +130,8 @@ const partLoaders: Record<
     inventory: () => import("./locales/parts/en-US.inventory"),
     onboarding: () => import("./locales/parts/en-US.onboarding"),
     salonStudio: () => import("./locales/parts/en-US.salonStudio"),
+    delivery: () => import("./locales/parts/en-US.delivery"),
+    ifoodDriver: () => import("./locales/parts/en-US.ifoodDriver"),
   },
 };
 

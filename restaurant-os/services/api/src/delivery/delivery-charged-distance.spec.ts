@@ -253,6 +253,10 @@ describe('o despacho mede sem sobrescrever o que foi cobrado', () => {
         return (operacao as (tx: AnyRecord) => Promise<unknown>)({
           deliveryOrder: { update: jest.fn(), updateMany },
           courier: { update: courierUpdate },
+          // O DESPACHO CRIA A CORRIDA (26/09/2026) na mesma transacao que
+          // carimba DISPATCHED. A bancada cresce; o que este arquivo mede
+          // continua sendo a distancia e o aviso.
+          deliveryRun: { create: jest.fn().mockResolvedValue(undefined) },
         });
       }),
     };

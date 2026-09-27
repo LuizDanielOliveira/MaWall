@@ -1489,6 +1489,9 @@ async function cleanupJourneyWorld(
     // apontam para Order, e DeliveryOrder aponta para Courier.
     await prisma.publicOrderTicket.deleteMany({ where: { tenantId } });
     await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+    // A CORRIDA (DeliveryRun, 26/09/2026) aponta para Courier com RESTRICT:
+    // o despacho a cria, entao ela sai depois das paradas e antes da pessoa.
+    await prisma.deliveryRun.deleteMany({ where: { tenantId } });
     await prisma.courier.deleteMany({ where: { tenantId } });
 
     await prisma.cashMethodReconciliation.deleteMany({ where: { tenantId } });

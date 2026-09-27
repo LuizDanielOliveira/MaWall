@@ -403,3 +403,38 @@ describe('lightweight delivery map reads', () => {
     }
   });
 });
+
+describe('o contrato U04 do DTO da entrega (27/09/2026)', () => {
+  it('toda entrega do map-snapshot e do overview carrega kitchenState, kitchenReadyAt e scheduledFor — nulos quando nao ha pedido', async () => {
+    const h = fixture();
+    const snapshot = await h.service.mapSnapshot(
+      'tenant',
+      'branch',
+      false,
+      now,
+    );
+    const legado = fixture();
+    legado.prisma.deliveryOrder.findMany
+      .mockReset()
+      .mockResolvedValue([...legado.active, legado.awaiting]);
+    const overview = await legado.service.overview('tenant', 'branch', now);
+
+    for (const entrega of [...snapshot.deliveries, ...overview.deliveries]) {
+      // As linhas desta bancada nao tem pedido: nada de cozinha nem agenda, e
+      // o servidor nao inventa "pronto" nem "para agora" no lugar.
+      expect({
+        id: entrega.id,
+        kitchenState: entrega.kitchenState,
+        kitchenReadyAt: entrega.kitchenReadyAt,
+        scheduledFor: entrega.scheduledFor,
+      }).toEqual({
+        id: entrega.id,
+        kitchenState: null,
+        kitchenReadyAt: null,
+        scheduledFor: null,
+      });
+    }
+    expect(snapshot.deliveries.length).toBeGreaterThan(0);
+    expect(overview.deliveries.length).toBeGreaterThan(0);
+  });
+});

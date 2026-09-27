@@ -155,7 +155,7 @@ test("toda chamada e no-store, sem credencial e pede JSON", async () => {
   const { fetcher, calls } = fetcherOf(() => ok());
   await fetchRun(TOKEN, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
-  await reportDelivered(TOKEN, "del-1042", { fetcher });
+  await reportDelivered(TOKEN, "del-1042", null, { fetcher });
   await reportReturn(TOKEN, "del-1045", { fetcher });
   await sendPosition(TOKEN, { lat: -23.5, lng: -46.6 }, { fetcher });
   assert.equal(calls.length, 5);
@@ -173,7 +173,7 @@ test("as seis rotas: metodo, sufixo e corpo exatos", async () => {
   const { fetcher, calls } = fetcherOf(() => ok());
   await fetchRun(TOKEN, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
-  await reportDelivered(TOKEN, "del-1045", { fetcher });
+  await reportDelivered(TOKEN, "del-1045", null, { fetcher });
   await reportReturn(TOKEN, "del-1045", { fetcher });
   await sendPosition(TOKEN, { lat: -23.556, lng: -46.69 }, { fetcher });
   await verifyDeliveryCode(TOKEN, "del-1045", "482915", { fetcher });
@@ -202,7 +202,7 @@ test("os TRES relatos e o CODIGO mandam Idempotency-Key; so a posicao nao manda"
   const { fetcher, calls } = fetcherOf(() => ok());
   await fetchRun(TOKEN, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
-  await reportDelivered(TOKEN, "del-1042", { fetcher });
+  await reportDelivered(TOKEN, "del-1042", null, { fetcher });
   await reportReturn(TOKEN, "del-1045", { fetcher });
   await sendPosition(TOKEN, { lat: -23.556, lng: -46.69 }, { fetcher });
   await verifyDeliveryCode(TOKEN, "del-1045", "482915", { fetcher });
@@ -234,8 +234,8 @@ test("os TRES relatos e o CODIGO mandam Idempotency-Key; so a posicao nao manda"
 
 test("a chave e ESTAVEL: duas chamadas iguais produzem a mesma, e o toque duplo vira uma escrita", async () => {
   const { fetcher, calls } = fetcherOf(() => ok());
-  await reportDelivered(TOKEN, "del-1042", { fetcher });
-  await reportDelivered(TOKEN, "del-1042", { fetcher });
+  await reportDelivered(TOKEN, "del-1042", null, { fetcher });
+  await reportDelivered(TOKEN, "del-1042", null, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
   await reportReturn(TOKEN, "del-1045", { fetcher });
@@ -360,7 +360,7 @@ test("429 vira rate, com o Retry-After quando o servidor o manda", async () => {
   const { fetcher } = fetcherOf(
     () => new Response("", { status: 429, headers: { "retry-after": "60" } }),
   );
-  const error = await failureOf(reportDelivered(TOKEN, "del-1042", { fetcher }));
+  const error = await failureOf(reportDelivered(TOKEN, "del-1042", null, { fetcher }));
   assert.equal(error.kind, "rate");
   assert.equal(error.retryAfterSeconds, 60);
 });
@@ -453,7 +453,7 @@ test("o corpo torto da posicao nao e erro; o dos relatos continua sendo", async 
   // O mesmo corpo num relato continua derrubando a resposta: la a tela DEPENDE
   // da view devolvida para mudar a parada.
   assert.equal(
-    (await failureOf(reportDelivered(TOKEN, "del-1042", torto))).kind,
+    (await failureOf(reportDelivered(TOKEN, "del-1042", null, torto))).kind,
     "malformed",
   );
 });
@@ -585,6 +585,155 @@ test("409 DELIVERY_CODE_LOCKED e conflito nomeado; contagem torta vira 'nao sei'
     verifyDeliveryCode(TOKEN, "del-1045", "111111", { fetcher: torta.fetcher }),
   );
   assert.equal(outro.restantes, null);
+});
+
+/*
+ * A DECLARACAO DE COMO O CLIENTE PAGOU (26/09/2026) — o corpo opcional do
+ * "Entreguei", e a chave que NAO muda com ele.
+ */
+test("o 'Entreguei' com declaracao leva o corpo exato — e sem declaracao continua SEM corpo", async () => {
+  const { fetcher, calls } = fetcherOf(() => ok());
+  await reportDelivered(TOKEN, "del-1045", null, { fetcher });
+  await reportDelivered(
+    TOKEN,
+    "del-1045",
+    { paymentMethod: "DEBIT_MACHINE" },
+    { fetcher },
+  );
+  await reportDelivered(
+    TOKEN,
+    "del-1042",
+    { paymentMethod: "CASH", tenderedCents: 10000 },
+    { fetcher },
+  );
+  // Sem declaracao: o POST de sempre, sem corpo e sem content-type — a API
+  // anterior a esta frente le exatamente o mesmo toque.
+  assert.equal(calls[0]?.init.body, undefined);
+  assert.equal(headerOf(calls[0]!, "content-type"), null);
+  // Forma sem nota: a nota AUSENTE nao vira `null` no corpo. Nulo e ausente
+  // sao a mesma coisa para o servidor, e o fingerprint do kernel nao pode
+  // divergir por serializacao.
+  assert.equal(
+    calls[1]?.init.body,
+    JSON.stringify({ paymentMethod: "DEBIT_MACHINE" }),
+  );
+  assert.deepEqual(Object.keys(JSON.parse(String(calls[1]?.init.body))), [
+    "paymentMethod",
+  ]);
+  assert.equal(headerOf(calls[1]!, "content-type"), "application/json");
+  assert.equal(
+    calls[2]?.init.body,
+    JSON.stringify({ paymentMethod: "CASH", tenderedCents: 10000 }),
+  );
+  // O token continua so no caminho: nunca no corpo.
+  for (const call of calls)
+    assert.equal(String(call.init.body ?? "").includes(TOKEN), false);
+});
+
+test("a declaracao acompanha a RETENTATIVA da mesma chave: mesma chave, mesmo corpo", async () => {
+  /*
+   * Rede ruim: o primeiro toque nao sai da maquina. O segundo — o mesmo dedo,
+   * a mesma escolha — tem de produzir a MESMA chave e o MESMO corpo, senao o
+   * recibo do servidor nao casa e a entrega e gravada duas vezes (ou o kernel
+   * recusa a retentativa legitima como conflito).
+   */
+  const declaration = { paymentMethod: "CREDIT_MACHINE" } as const;
+  const rede = fetcherOf(() => {
+    throw new TypeError("Failed to fetch");
+  });
+  assert.equal(
+    (await failureOf(reportDelivered(TOKEN, "del-1045", declaration, rede)))
+      .kind,
+    "network",
+  );
+  const depois = fetcherOf(() => ok());
+  await reportDelivered(TOKEN, "del-1045", declaration, depois);
+  assert.equal(
+    headerOf(rede.calls[0]!, "idempotency-key"),
+    headerOf(depois.calls[0]!, "idempotency-key"),
+  );
+  assert.equal(
+    headerOf(depois.calls[0]!, "idempotency-key"),
+    idempotencyKeyFor("delivered", "del-1045"),
+  );
+  assert.equal(rede.calls[0]?.init.body, depois.calls[0]?.init.body);
+  // E a chave nao depende do corpo: com ou sem declaracao, a mesma intencao
+  // ("entreguei esta parada") tem a mesma chave — o corpo e que distingue.
+  const sem = fetcherOf(() => ok());
+  await reportDelivered(TOKEN, "del-1045", null, sem);
+  assert.equal(
+    headerOf(sem.calls[0]!, "idempotency-key"),
+    headerOf(depois.calls[0]!, "idempotency-key"),
+  );
+});
+
+test("payment.declared e needsDeclaration: a fixture os traz; a API anterior nao — null e false", () => {
+  const view = parseRunView(fixture);
+  assert.deepEqual(
+    view.run.stops.map((stop) => stop.payment?.needsDeclaration),
+    // Ja pago, dinheiro com nota combinada, cartao na porta (credito x debito).
+    [false, false, true],
+  );
+  assert.deepEqual(
+    view.run.stops.map((stop) => stop.payment?.declared),
+    [null, null, null],
+  );
+  // Painel e Portal sobem em servicos diferentes: a API anterior a esta frente
+  // manda o pagamento sem os dois campos, e "nao pede, nao declarou" e a
+  // verdade historica de toda parada criada antes dela.
+  const antiga = {
+    ...fixture.run.stops[2],
+    payment: { method: "CARD_ON_DELIVERY", changeForCents: null, totalCents: 12990 },
+  };
+  const velha = parseRunView({
+    ...fixture,
+    run: { ...fixture.run, stops: [antiga] },
+  });
+  assert.equal(velha.run.stops[0]?.payment?.needsDeclaration, false);
+  assert.equal(velha.run.stops[0]?.payment?.declared, null);
+  // Declarada: forma, nota e hora como o servidor gravou.
+  const at = "2026-09-26T20:00:00.000Z";
+  const declarada = parseRunView({
+    ...fixture,
+    run: {
+      ...fixture.run,
+      stops: [
+        {
+          ...fixture.run.stops[2],
+          payment: {
+            ...fixture.run.stops[2]!.payment,
+            declared: { method: "DEBIT_MACHINE", tenderedCents: null, at },
+            needsDeclaration: false,
+          },
+        },
+      ],
+    },
+  });
+  assert.deepEqual(declarada.run.stops[0]?.payment?.declared, {
+    method: "DEBIT_MACHINE",
+    tenderedCents: null,
+    at,
+  });
+  // Declaracao sem hora e resposta torta, nao uma declaracao sem hora.
+  assert.throws(
+    () =>
+      parseRunView({
+        ...fixture,
+        run: {
+          ...fixture.run,
+          stops: [
+            {
+              ...fixture.run.stops[2],
+              payment: {
+                ...fixture.run.stops[2]!.payment,
+                declared: { method: "CASH", tenderedCents: 1000 },
+              },
+            },
+          ],
+        },
+      }),
+    /declared\.at: string/,
+  );
 });
 
 test("requiresCode: a fixture pede codigo na terceira parada, e a API antiga nao pede em nenhuma", () => {

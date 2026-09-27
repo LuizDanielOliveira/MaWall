@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { catalogValue, loadCatalogCore } from "./locale-catalog.mjs";
+import { catalogValue, loadCatalogWithParts } from "./locale-catalog.mjs";
 import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 
 registerTsxHooks();
@@ -124,7 +124,9 @@ test("toda chave do ensaio existe nos DOIS catalogos", async () => {
   ];
   assert.ok(usadas.length >= 10, `poucas chaves do ensaio: ${usadas.length}`);
   for (const locale of ["pt-BR", "en-US"]) {
-    const catalogo = await loadCatalogCore(locale);
+    // `delivery.simulation` mora na parte lazy da Central desde 27/09/2026:
+    // a pergunta e feita ao catalogo que a rota de entregas tem em maos.
+    const catalogo = await loadCatalogWithParts(locale, ["delivery"]);
     for (const chave of usadas) {
       assert.equal(
         typeof catalogValue(catalogo, chave),

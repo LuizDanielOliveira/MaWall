@@ -17,10 +17,12 @@ import {
   DELIVERY_CODE_RETRY,
   DELIVERY_CODE_WRONG,
   STOPS_PENDING_CODE,
+  type CourierDeclaredMethod,
   type CourierRunFailureKind,
   type CourierRunView,
+  type CourierStop,
 } from "./api.ts";
-import type { Period } from "./model.ts";
+import type { DeclarationDraft, Period } from "./model.ts";
 import { ct } from "./strings.ts";
 import type { CourierJourney, CourierTracking } from "./journey-types.ts";
 
@@ -92,6 +94,16 @@ export type CodeError = Readonly<{
   locked: boolean;
 }> | null;
 
+/**
+ * A NOTA QUE A TELA NAO ENTENDEU, presa a parada (26/09/2026).
+ *
+ * Mesmo desenho de `CodeError`: e um alerta DENTRO do cartao, onde o olho dele
+ * ja esta, e nao uma faixa no topo da pagina que o `scrollIntoView` do proximo
+ * cartao esconderia. Some quando a proxima tentativa responde ou quando a
+ * parada deixa de pedir declaracao.
+ */
+export type DeclarationError = Readonly<{ stopId: string; text: string }> | null;
+
 export type AppState = Readonly<{
   journey: {
     id: string;
@@ -123,6 +135,17 @@ export type AppState = Readonly<{
   goneBranch: BranchCache | null;
   codeDraft: CodeDraft;
   codeError: CodeError;
+  /**
+   * O QUE ELE ESCOLHEU NO SELETOR "COMO O CLIENTE PAGOU" (26/09/2026).
+   *
+   * Mora no estado pela mesma razao mecanica do rascunho do codigo: a tela
+   * redesenha por string, e um toque em "Crédito" que vivesse so no DOM seria
+   * apagado pela recarga de 60 s antes do "Entreguei". E SOBREVIVE A FALHA DO
+   * TOQUE: `action-failed` nao o apaga, entao a retentativa manda a MESMA
+   * declaracao com a MESMA chave — que e o que o recibo do servidor espera.
+   */
+  declarationDraft: DeclarationDraft;
+  declarationError: DeclarationError;
 }>;
 
 export type Action =
@@ -173,6 +196,13 @@ export type Action =
       /** As tentativas restantes, quando o servidor as CONTOU. */
       restantes?: number | null;
     }>
+  | Readonly<{
+      type: "declare-method";
+      stopId: string;
+      method: CourierDeclaredMethod;
+    }>
+  | Readonly<{ type: "declare-tendered"; stopId: string; value: string }>
+  | Readonly<{ type: "declare-invalid"; stopId: string; text: string }>
   | Readonly<{ type: "notice"; notice: Notice }>
   | Readonly<{ type: "position-consent"; consent: boolean }>
   | Readonly<{ type: "position-status"; status: PositionStatus; at?: number }>;
@@ -203,6 +233,8 @@ export function initialState(
     goneBranch: input.goneBranch ?? null,
     codeDraft: null,
     codeError: null,
+    declarationDraft: null,
+    declarationError: null,
   };
 }
 
@@ -406,8 +438,25 @@ export function reduce(state: AppState, action: Action): AppState {
          * os use; uma recusa sobrevivente seria a frase "Código errado"
          * debaixo de um botao "Entreguei" que ja funciona.
          */
-        codeDraft: keepForCodeStop(state.codeDraft, action.view),
-        codeError: keepForCodeStop(state.codeError, action.view),
+        codeDraft: keepForStop(state.codeDraft, action.view, requiresCode),
+        codeError: keepForStop(state.codeError, action.view, requiresCode),
+        /*
+         * A MESMA REGRA PARA O SELETOR: a parada que deixou de pedir
+         * declaracao (o toque foi aceito e `declared` chegou, ou a loja
+         * acertou) nao guarda escolha nem recusa. Enquanto ela ainda pede —
+         * inclusive depois de um toque que FALHOU na rede — a escolha fica, e
+         * a retentativa a leva de novo.
+         */
+        declarationDraft: keepForStop(
+          state.declarationDraft,
+          action.view,
+          needsDeclaration,
+        ),
+        declarationError: keepForStop(
+          state.declarationError,
+          action.view,
+          needsDeclaration,
+        ),
       };
     case "gone":
       return {
@@ -420,6 +469,8 @@ export function reduce(state: AppState, action: Action): AppState {
         notice: null,
         codeDraft: null,
         codeError: null,
+        declarationDraft: null,
+        declarationError: null,
         position: { ...state.position, status: "off" },
       };
     case "load-failed": {
@@ -527,6 +578,51 @@ export function reduce(state: AppState, action: Action): AppState {
             : state.codeDraft,
       };
     }
+    case "declare-method": {
+      /*
+       * UM TOQUE ESCOLHE. A escolha e da PARADA: mudar de parada zera a nota
+       * digitada (ela era da outra conta), mudar de forma na mesma parada a
+       * preserva — quem trocou de "Pix" para "Dinheiro" e voltou nao perde o
+       * que digitou. A recusa da nota daquela parada sai, porque a proxima
+       * tentativa e outra.
+       */
+      const same = state.declarationDraft?.stopId === action.stopId;
+      if (same && state.declarationDraft?.method === action.method) return state;
+      return {
+        ...state,
+        declarationDraft: {
+          stopId: action.stopId,
+          method: action.method,
+          tendered: same ? (state.declarationDraft?.tendered ?? null) : null,
+        },
+        declarationError:
+          state.declarationError?.stopId === action.stopId
+            ? null
+            : state.declarationError,
+      };
+    }
+    case "declare-tendered": {
+      // So o texto muda — e a tela NAO redesenha enquanto ele digita (ver
+      // `quietly` em `app.ts`), entao a recusa anterior fica onde esta, como no
+      // rascunho do codigo.
+      const same = state.declarationDraft?.stopId === action.stopId;
+      if (same && state.declarationDraft?.tendered === action.value) return state;
+      return {
+        ...state,
+        declarationDraft: {
+          stopId: action.stopId,
+          method: same ? (state.declarationDraft?.method ?? null) : null,
+          tendered: action.value,
+        },
+      };
+    }
+    case "declare-invalid":
+      // A nota ilegivel nem chega a sair: a recusa e da tela, dentro do cartao,
+      // e nada foi mandado ao servidor.
+      return {
+        ...state,
+        declarationError: { stopId: action.stopId, text: action.text },
+      };
     case "notice":
       return { ...state, notice: action.notice };
     case "position-consent":
@@ -559,16 +655,21 @@ export function reduce(state: AppState, action: Action): AppState {
 }
 
 /**
- * O rascunho e a recusa so sobrevivem enquanto a PARADA deles continuar
- * pedindo codigo na view que o servidor acabou de mandar.
+ * Um rascunho ou uma recusa so sobrevive enquanto a PARADA dele continuar
+ * pedindo (codigo, ou declaracao) na view que o servidor acabou de mandar.
  */
-function keepForCodeStop<T extends Readonly<{ stopId: string }> | null>(
+function keepForStop<T extends Readonly<{ stopId: string }> | null>(
   held: T,
   view: CourierRunView,
+  stillAsks: (stop: CourierStop) => boolean,
 ): T {
   if (!held) return held;
   const stop = view.run.stops.find(
     (candidate) => candidate.deliveryId === held.stopId,
   );
-  return (stop?.requiresCode ? held : null) as T;
+  return (stop && stillAsks(stop) ? held : null) as T;
 }
+
+const requiresCode = (stop: CourierStop) => stop.requiresCode;
+const needsDeclaration = (stop: CourierStop) =>
+  stop.payment?.needsDeclaration === true;

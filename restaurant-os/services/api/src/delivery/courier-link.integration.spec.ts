@@ -100,6 +100,9 @@ describe('o link do entregador (integracao)', () => {
       await prisma.publicOrderTicket.deleteMany({ where: { tenantId } });
       await prisma.bill.deleteMany({ where: { tenantId } });
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+      // Depois das paradas e antes do entregador: as duas chaves da corrida
+      // sao RESTRICT (uma corrida e historico de dinheiro e de presenca).
+      await prisma.deliveryRun.deleteMany({ where: { tenantId } });
       await prisma.courierRunToken.deleteMany({ where: { tenantId } });
       await prisma.courier.deleteMany({ where: { tenantId } });
       await prisma.order.deleteMany({ where: { tenantId } });
@@ -334,10 +337,14 @@ describe('o link do entregador (integracao)', () => {
         dispatchedAt: expect.any(String) as unknown,
         items: [{ name: 'Burger', quantity: 2 }],
         // Dinheiro na porta: a NOTA que o cliente vai entregar e o total a receber.
+        // Com a nota combinada, o recolhimento ja sabe o troco: nada a
+        // declarar (`needsDeclaration` falso), e nada declarado ainda.
         payment: {
           method: 'CASH_ON_DELIVERY',
           changeForCents: NOTA_DO_CLIENTE,
           totalCents: TOTAL_CENTS,
+          declared: null,
+          needsDeclaration: false,
         },
         arrivedAt: null,
         courierReportedDeliveredAt: null,
@@ -350,11 +357,14 @@ describe('o link do entregador (integracao)', () => {
         canArrive: true,
         canDeliver: true,
       });
-      // A segunda parada e pre-paga: nada a receber, forma sem valor.
+      // A segunda parada e pre-paga: nada a receber, forma sem valor — e
+      // nada a declarar.
       expect(view.run.stops[1].payment).toEqual({
         method: 'PREPAID',
         changeForCents: null,
         totalCents: null,
+        declared: null,
+        needsDeclaration: false,
       });
       expect(view.run).toMatchObject({
         remaining: 2,
@@ -502,6 +512,14 @@ describe('o link do entregador (integracao)', () => {
         returnDueAt: null,
         paymentStatus: 'PENDING',
       });
+      // A CORRIDA ainda nao tem volta prevista: ha parada na rua.
+      expect(
+        (
+          await prisma.deliveryRun.findFirstOrThrow({
+            where: { id: fixture.runId, tenantId },
+          })
+        ).returnDueAt,
+      ).toBeNull();
 
       // Entreguei a segunda (a ULTIMA): retorno previsto = relato + volta medida.
       const last = await links.reportDelivered(run, second, t3);
@@ -517,6 +535,22 @@ describe('o link do entregador (integracao)', () => {
       expect(afterLast.returnDueAt).toEqual(
         new Date(t3.getTime() + VOLTA_SEC * 1_000),
       );
+      /*
+       * A CORRIDA GANHA A MESMA PREVISAO (26/09/2026). E dela que o
+       * recolhimento le a volta prevista; sem esta linha o painel diria "sem
+       * previsao" numa corrida cuja ultima parada acabou de dizer a hora.
+       */
+      const corrida = await prisma.deliveryRun.findFirstOrThrow({
+        where: { id: fixture.runId, tenantId },
+      });
+      expect(corrida.returnDueAt).toEqual(afterLast.returnDueAt);
+      // E so a previsao: nem presenca, nem relato de volta, nem recolhimento.
+      expect(corrida).toMatchObject({
+        courierReportedReturnAt: null,
+        returnedAt: null,
+        collectedAt: null,
+        closedAt: null,
+      });
       /*
        * A ULTIMA PARADA TAMBEM ENTREGA (regra do #295) — e o dinheiro continua
        * parado. `deliveredAt` carimbado, `settledAt` nulo: a entrega fecha no
@@ -536,6 +570,13 @@ describe('o link do entregador (integracao)', () => {
       // reescreveria a hora que o relatorio do dia soma.
       expect(again.deliveredAt).toEqual(t3);
       expect(again.returnDueAt).toEqual(afterLast.returnDueAt);
+      expect(
+        (
+          await prisma.deliveryRun.findFirstOrThrow({
+            where: { id: fixture.runId, tenantId },
+          })
+        ).returnDueAt,
+      ).toEqual(afterLast.returnDueAt);
 
       // O entregador continua ON_ROUTE: relato nao libera ninguem.
       expect(
@@ -660,6 +701,20 @@ describe('o link do entregador (integracao)', () => {
           })
         ).status,
       ).toBe('ON_ROUTE');
+      /*
+       * A CORRIDA OUVE O "VOLTEI" (26/09/2026): e pela `DeliveryRun` que o
+       * recolhimento passa a corrida de "voltando" para "na loja". Relato,
+       * nunca presenca: `returnedAt` continua nulo ate alguem receber a moto.
+       */
+      const corrida = await prisma.deliveryRun.findFirstOrThrow({
+        where: { id: fixture.runId, tenantId },
+      });
+      expect(corrida).toMatchObject({
+        courierReportedReturnAt: back,
+        returnedAt: null,
+        returnSource: null,
+        collectedAt: null,
+      });
 
       // Repetir nao move o carimbo. Mesmos ids da corrida: o filtro por
       // `DISPATCHED` devolvia lista VAZIA desde o #295, e `toEqual([])` contra
@@ -673,6 +728,112 @@ describe('o link do entregador (integracao)', () => {
         back,
         back,
       ]);
+      expect(
+        (
+          await prisma.deliveryRun.findFirstOrThrow({
+            where: { id: fixture.runId, tenantId },
+          })
+        ).courierReportedReturnAt,
+      ).toEqual(back);
+    },
+  );
+
+  ti(
+    'a declaracao do motoboy fica na linha, desce na vista e e recusada onde nao ha o que receber',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links } = buildServices(prisma);
+      const issued = await links.issue(actor(fixture), fixture.courierId);
+      const run = await resolve(buildGuard(prisma), tokenOf(issued.href));
+      const [first, second] = fixture.deliveryIds;
+      const t = new Date('2026-09-26T20:00:00.000Z');
+
+      /*
+       * A PRIMEIRA PARADA E DINHEIRO COM A NOTA COMBINADA (R$ 70,00), entao a
+       * tela nao pede declaracao — mas o cliente estendeu R$ 100,00, e o
+       * motoboy pode dizer isso no mesmo toque. O que fica gravado e o que
+       * ele DISSE; o troco e o recolhimento quem calcula, na loja.
+       */
+      const view = await links.reportDelivered(run, first, t, {
+        paymentMethod: 'CASH',
+        tenderedCents: 10_000,
+      });
+      expect(view.run.stops[0].payment).toEqual({
+        method: 'CASH_ON_DELIVERY',
+        changeForCents: NOTA_DO_CLIENTE,
+        totalCents: TOTAL_CENTS,
+        declared: {
+          method: 'CASH',
+          tenderedCents: 10_000,
+          at: t.toISOString(),
+        },
+        needsDeclaration: false,
+      });
+      const row = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: first, tenantId },
+      });
+      expect(row).toMatchObject({
+        status: 'DELIVERED',
+        deliveredAt: t,
+        courierReportedDeliveredAt: t,
+        courierDeclaredPaymentMethod: 'CASH',
+        courierDeclaredTenderedCents: 10_000,
+        courierDeclaredAt: t,
+        // DECLARACAO NAO E RECEBIMENTO: nada do dinheiro se mexeu.
+        settledAt: null,
+        paymentStatus: 'PENDING',
+        amountReceivedCents: null,
+      });
+
+      // O toque repetido com OUTRA declaracao nao regrava: a primeira vale.
+      await links.reportDelivered(run, first, new Date(t.getTime() + 60_000), {
+        paymentMethod: 'PIX_EXTERNAL',
+      });
+      expect(
+        await prisma.deliveryOrder.findFirstOrThrow({
+          where: { id: first, tenantId },
+        }),
+      ).toMatchObject({
+        courierDeclaredPaymentMethod: 'CASH',
+        courierDeclaredTenderedCents: 10_000,
+        courierDeclaredAt: t,
+      });
+
+      // A SEGUNDA E PRE-PAGA: declarar ali e 400, e a linha fica intocada —
+      // nem relato, nem entrega, nem declaracao.
+      await expect(
+        links.reportDelivered(run, second, t, {
+          paymentMethod: 'DEBIT_MACHINE',
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'COURIER_DECLARATION_NOT_ALLOWED' },
+      });
+      expect(
+        await prisma.deliveryOrder.findFirstOrThrow({
+          where: { id: second, tenantId },
+        }),
+      ).toMatchObject({
+        status: 'DISPATCHED',
+        courierReportedDeliveredAt: null,
+        deliveredAt: null,
+        courierDeclaredPaymentMethod: null,
+        courierDeclaredTenderedCents: null,
+        courierDeclaredAt: null,
+      });
+
+      // Sem declaracao o toque continua sendo a entrega, e nada nasce
+      // declarado numa porta onde nao ha o que receber.
+      const semDeclaracao = await links.reportDelivered(run, second, t);
+      expect(
+        semDeclaracao.run.stops.find((stop) => stop.deliveryId === second)
+          ?.payment,
+      ).toEqual({
+        method: 'PREPAID',
+        changeForCents: null,
+        totalCents: null,
+        declared: null,
+        needsDeclaration: false,
+      });
     },
   );
 
@@ -1058,6 +1219,13 @@ type Fixture = {
   codes: [string, string, string];
   /** Uma entrega de OUTRO entregador da mesma filial. */
   otherDeliveryId: string;
+  /**
+   * A CORRIDA (`DeliveryRun`, 26/09/2026) a que as duas paradas despachadas
+   * pertencem. E nela que o relato da ultima parada carimba a volta prevista
+   * e o "Voltei" carimba o relato de volta. A de ontem e a do outro
+   * entregador ficam SEM corrida, como toda linha anterior a esta frente.
+   */
+  runId: string;
 };
 
 function actor(fixture: Fixture): JwtPayload {
@@ -1253,13 +1421,32 @@ async function seedRun(
     dispatchedAt: new Date(),
     ...extra,
   });
+  /*
+   * A CORRIDA DAS DUAS PARADAS DESPACHADAS: uma saida, o MESMO `dispatchedAt`
+   * nas paradas e na linha da corrida (e assim que o despacho a grava). Criada
+   * ANTES das paradas porque `DeliveryOrder.runId` e chave composta para ela.
+   * Sem fundo de troco registrado (`changeFundCents` nulo): nulo e nulo.
+   */
+  const runId = randomUUID();
+  const saida = new Date();
+  await prisma.deliveryRun.create({
+    data: {
+      id: runId,
+      tenantId,
+      branchId,
+      courierId,
+      dispatchedAt: saida,
+      dispatchedBy: 'integration-actor',
+    },
+  });
   await prisma.deliveryOrder.create({
-    data: dispatched(ids[0], orderIds[0], 1, [
-      'Cliente Um',
-      '11999990001',
-      'Rua Um, 100',
-      'Centro',
-    ]),
+    data: dispatched(
+      ids[0],
+      orderIds[0],
+      1,
+      ['Cliente Um', '11999990001', 'Rua Um, 100', 'Centro'],
+      { runId, dispatchedAt: saida },
+    ),
   });
   await prisma.deliveryOrder.create({
     data: dispatched(
@@ -1267,7 +1454,7 @@ async function seedRun(
       orderIds[1],
       2,
       ['Cliente Dois', '11999990002', 'Rua Dois, 200', 'Jardim'],
-      { paymentStatus: 'PREPAID' },
+      { paymentStatus: 'PREPAID', runId, dispatchedAt: saida },
     ),
   });
   // A de ontem: baixada e retornada — vai para o historico.
@@ -1310,6 +1497,7 @@ async function seedRun(
     deliveryIds: ids,
     codes,
     otherDeliveryId,
+    runId,
   };
 }
 

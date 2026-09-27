@@ -251,11 +251,16 @@ const BrainCenter = retryableLazyComponent(
     ),
   ),
 );
-const RoutesDeliveries = retryableLazyComponent(() =>
-  loadSectionModule<typeof RoutesDeliveriesModule>("delivery").then(
-    ({ RoutesDeliveries }) => ({
-      default: RoutesDeliveries,
-    }),
+const RoutesDeliveries = retryableLazyComponent(
+  // `delivery` e parte desde 27/09/2026, mas so os ramos que so esta rota le:
+  // `address`, `location`, `new` e `status` ficam no nucleo (Configuracoes e
+  // Pedidos montam componentes de `components/delivery/` que os leem).
+  withLocalePart("delivery", () =>
+    loadSectionModule<typeof RoutesDeliveriesModule>("delivery").then(
+      ({ RoutesDeliveries }) => ({
+        default: RoutesDeliveries,
+      }),
+    ),
   ),
 );
 /*
@@ -1947,6 +1952,12 @@ export function OperationalDashboard() {
       case "delivery":
         return (
           <RoutesDeliveries
+            /* D04/P31 (27/09/2026): A DOCA E DA FILIAL. Trocar de filial na
+               mesma sessao limpa o cache (`isolateSessionQueries`), mas a doca
+               montada guardava o instantaneo anterior como placeholder e o
+               estado local (recibos da sessao, selecao, inspetor) — a filial
+               A aparecia na B ate o proximo poll. A chave remonta a doca. */
+            key={`${user?.tenantId ?? ""}:${user?.branchId ?? ""}`}
             token={token}
             realtimeActive={connected}
             permissions={deliveryPermissions}

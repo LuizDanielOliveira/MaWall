@@ -188,9 +188,31 @@ export class DispatchDeliveryDto {
   @Min(0)
   @Max(2)
   routeIndex?: number;
+
+  /**
+   * O FUNDO DE TROCO que sai com o motoboy, em centavos (26/09/2026).
+   *
+   * Custodia, nao receita: o recolhimento espera esta quantia de volta na
+   * especie, somada a receita em dinheiro das paradas. Opcional de proposito
+   * — AUSENTE quer dizer "a loja nao registrou fundo", que e diferente de
+   * zero: `DeliveryRun.changeFundCents` fica nulo e o resumo soma zero sem
+   * afirmar que ninguem levou troco. Zero explicito e aceito e quer dizer o
+   * que diz. O teto e o mesmo de qualquer valor digitado em dinheiro.
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  changeFundCents?: number;
 }
 
-const DELIVERY_PAYMENT_METHODS = [
+/**
+ * As formas que a porta aceita. Exportado porque o modulo puro do recolhimento
+ * (`delivery-run-collect.ts`) repete a lista como TIPO, e ha spec conferindo
+ * que as duas nao envelhecem separadas.
+ */
+export const DELIVERY_PAYMENT_METHODS = [
   PaymentMethod.CASH,
   PaymentMethod.CREDIT_MACHINE,
   PaymentMethod.DEBIT_MACHINE,
@@ -304,6 +326,92 @@ export class ConfirmCourierReturnDto {
   @Min(0)
   @Max(1_000_000)
   actualReturnMeters?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
+}
+
+/**
+ * O QUE O OPERADOR DECIDIU sobre UMA parada cuja forma de pagamento o sistema
+ * nao sabia (cartao sem dizer se foi credito ou debito, balcao sem forma
+ * gravada) — ou quis corrigir (o motoboy declarou errado).
+ *
+ * `payments` MANDA quando vem, como em `CompleteDeliveryDto`; sem ele,
+ * `paymentMethod` cobre o saldo inteiro e `tenderedCents` so faz sentido em
+ * dinheiro. Nenhum dos tres e obrigatorio no DTO porque a resolucao de uma
+ * parada pode ser so a confirmacao da forma; quem valida a combinacao contra o
+ * saldo e a mesma `settlementParts` da baixa unitaria — uma regra de dinheiro,
+ * uma implementacao.
+ */
+export class DeliveryRunResolutionDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  deliveryId!: string;
+
+  @IsOptional()
+  @IsIn(DELIVERY_PAYMENT_METHODS)
+  paymentMethod?: (typeof DELIVERY_PAYMENT_METHODS)[number];
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  tenderedCents?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(6)
+  @ValidateNested({ each: true })
+  @Type(() => DeliveryPaymentPartDto)
+  payments?: DeliveryPaymentPartDto[];
+}
+
+/**
+ * RECOLHER A CORRIDA — o corpo do unico clique do caminho normal (26/09/2026).
+ *
+ * `summaryVersion` e `expectedCashCents` sao O QUE O OPERADOR VIU no botao:
+ * o servidor recomputa o resumo sob trava e recusa com 409 se algum dos dois
+ * mudou (um pagamento parcial na conta durante a viagem, uma declaracao do
+ * motoboy que chegou depois). `expectedCashCents` e `number | null` de
+ * proposito — nulo quer dizer que a tela mostrou "desconhecido" (ha parada
+ * sem forma de pagamento) e o operador esta trazendo `resolutions` para isso.
+ *
+ * `receivedCashCents` e o que ele CONTOU. Ausente vale como "o esperado, sem
+ * diferenca"; presente e diferente do esperado exige `note`, e a diferenca e
+ * REGISTRADA, nunca ajustada na receita para fechar.
+ */
+export class CollectDeliveryRunDto {
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  summaryVersion!: string;
+
+  // Sem `@Type(() => Number)` de proposito: o corpo e JSON e o numero ja chega
+  // numero; e `null` e um VALOR aqui, que uma conversao poderia transformar
+  // em zero — "nao sei quanto" e "zero" sao respostas opostas na gaveta.
+  @ValidateIf((dto: CollectDeliveryRunDto) => dto.expectedCashCents !== null)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  expectedCashCents!: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  receivedCashCents?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => DeliveryRunResolutionDto)
+  resolutions?: DeliveryRunResolutionDto[];
 
   @IsOptional()
   @IsString()

@@ -1177,6 +1177,236 @@ test("com o codigo em voo o botao diz 'Conferindo…' e o campo continua editave
   assert.equal(campo.includes("disabled"), false);
 });
 
+/*
+ * O SELETOR "COMO O CLIENTE PAGOU" (26/09/2026).
+ *
+ * O recolhimento da corrida calcula a especie esperada somando o que cada
+ * parada recebeu em dinheiro, e ha tres portas em que ele nao sabe: cartao sem
+ * credito/debito, balcao sem forma, dinheiro sem nota combinada. O servidor
+ * marca essas com `needsDeclaration`, e so nelas o cartao ativo desenha o
+ * seletor — curto, com o que faz sentido naquela porta, e SEM travar o
+ * "Entreguei": quem nao sabe dizer ainda entregou.
+ */
+const ativaCom = (
+  payment: Partial<NonNullable<CourierStop["payment"]>> & { method: string },
+) =>
+  withStops(view, (stop) =>
+    stop.deliveryId === "del-1042"
+      ? {
+          ...stop,
+          payment: {
+            changeForCents: null,
+            totalCents: 8490,
+            declared: null,
+            needsDeclaration: true,
+            ...payment,
+          },
+        }
+      : stop,
+  );
+const alvosDoSeletor = (card: string) =>
+  (card.match(/<button[^>]*data-action="declare"[^>]*>/g) ?? []).map(
+    (button) => button.match(/data-method="([A-Z_]+)"/)?.[1],
+  );
+
+test("cartao na porta: so Crédito e Débito, no MESMO cartao, e o 'Entreguei' continua livre", () => {
+  const html = renderApp(ready(ativaCom({ method: "CARD_ON_DELIVERY" })), env());
+  const card = cartaoAtivo(html);
+  assert.ok(
+    card.includes('<div class="crun-declare" data-declare data-id="del-1042">'),
+  );
+  assert.ok(card.includes("Como o cliente pagou"));
+  assert.deepEqual(alvosDoSeletor(card), ["CREDIT_MACHINE", "DEBIT_MACHINE"]);
+  assert.ok(card.includes(">Crédito</button>"));
+  assert.ok(card.includes(">Débito</button>"));
+  assert.equal(card.includes("Dinheiro</button>"), false, "cartao nao vira dinheiro");
+  for (const button of card.match(/<button[^>]*data-action="declare"[^>]*>/g) ?? [])
+    assert.ok(button.includes('aria-pressed="false"'), button);
+  // O "Entreguei" esta la, SEM `disabled`, e depois do seletor: a pergunta vem
+  // antes do verbo, e nao o condiciona.
+  assert.ok(card.includes('data-action="deliver" data-id="del-1042">'));
+  assert.ok(card.indexOf("data-declare") < card.indexOf('data-action="deliver"'));
+  // Cartao nao tem nota.
+  assert.equal(card.includes("Nota recebida"), false);
+  // E nada disto na parada "proxima" (del-1045 pede cartao na fixture) nem na
+  // relatada: so a ativa pergunta.
+  assert.equal(count(renderApp(ready(), env()), 'data-action="declare"'), 0);
+});
+
+test("sem forma nenhuma (UNKNOWN): as cinco; escolhido Dinheiro, o campo da nota nasce com o total", () => {
+  const card = cartaoAtivo(renderApp(ready(ativaCom({ method: "UNKNOWN" })), env()));
+  assert.deepEqual(alvosDoSeletor(card), [
+    "CASH",
+    "CREDIT_MACHINE",
+    "DEBIT_MACHINE",
+    "PIX_EXTERNAL",
+    "VOUCHER",
+  ]);
+  assert.equal(card.includes("Nota recebida"), false, "sem escolha, sem nota");
+  const escolhido = cartaoAtivo(
+    renderApp(
+      ready(ativaCom({ method: "UNKNOWN" }), {
+        declarationDraft: { stopId: "del-1042", method: "CASH", tendered: null },
+      }),
+      env(),
+    ),
+  );
+  assert.ok(escolhido.includes('data-method="CASH" aria-pressed="true"'));
+  assert.ok(escolhido.includes('data-method="CREDIT_MACHINE" aria-pressed="false"'));
+  assert.ok(
+    escolhido.includes(
+      'data-action="declare-tendered" data-id="del-1042" value="84,90"',
+    ),
+  );
+  assert.ok(escolhido.includes('inputmode="decimal"'));
+  assert.ok(escolhido.includes("Nota recebida"));
+});
+
+test("dinheiro sem nota combinada: so o campo 'Nota recebida', ja com o total — sem botoes", () => {
+  const card = cartaoAtivo(
+    renderApp(ready(ativaCom({ method: "CASH", changeForCents: null })), env()),
+  );
+  assert.equal(count(card, 'data-action="declare"'), 0);
+  assert.ok(card.includes("Nota recebida"));
+  assert.ok(card.includes('value="84,90"'));
+  assert.ok(card.includes('data-action="deliver" data-id="del-1042">'));
+  // O que ele digitou volta no HTML: o redesenho por string nao apaga o campo.
+  const digitado = cartaoAtivo(
+    renderApp(
+      ready(ativaCom({ method: "CASH", changeForCents: null }), {
+        declarationDraft: { stopId: "del-1042", method: null, tendered: "100" },
+      }),
+      env(),
+    ),
+  );
+  assert.ok(digitado.includes('value="100"'));
+  assert.equal(digitado.includes('value="84,90"'), false);
+});
+
+test("needsDeclaration falso: nenhum seletor, e o cartao e exatamente o de sempre", () => {
+  // A fixture: del-1042 e dinheiro COM nota combinada — nada a perguntar.
+  assert.equal(count(renderApp(ready(), env()), "crun-declare"), 0);
+  const semPergunta = [
+    { method: "PREPAID", totalCents: null, needsDeclaration: false },
+    {
+      method: "CARD_ON_DELIVERY",
+      needsDeclaration: false,
+      declared: { method: "DEBIT_MACHINE", tenderedCents: null, at: "2026-09-26T20:00:00.000Z" },
+    },
+    { method: "PIX_ON_DELIVERY", needsDeclaration: false },
+  ];
+  for (const payment of semPergunta) {
+    const html = renderApp(ready(ativaCom(payment)), env());
+    assert.equal(count(html, "crun-declare"), 0, payment.method);
+    assert.equal(count(html, 'data-action="deliver"'), 1, payment.method);
+  }
+});
+
+test("com o codigo pendente o seletor espera: primeiro a prova da porta", () => {
+  const html = renderApp(
+    ready(
+      withStops(ativaCom({ method: "CARD_ON_DELIVERY" }), (stop) =>
+        stop.deliveryId === "del-1042" ? { ...stop, requiresCode: true } : stop,
+      ),
+    ),
+    env(),
+  );
+  const card = cartaoAtivo(html);
+  assert.ok(card.includes("crun-code"));
+  assert.equal(card.includes("crun-declare"), false);
+});
+
+test("a nota ilegivel e um alerta DENTRO do bloco; em voo os alvos apagam como os irmaos", () => {
+  const texto = "Confira a nota recebida: só números, em reais.";
+  const card = cartaoAtivo(
+    renderApp(
+      ready(ativaCom({ method: "UNKNOWN" }), {
+        declarationError: { stopId: "del-1042", text: texto },
+      }),
+      env(),
+    ),
+  );
+  assert.ok(
+    card.includes(
+      `<p class="crun-declare__err" id="crun-declare-erro" role="alert">${texto}</p>`,
+    ),
+  );
+  // A faixa existe SEMPRE (vazia): o `aria-describedby` do campo nunca aponta
+  // para um id ausente.
+  const semErro = cartaoAtivo(renderApp(ready(ativaCom({ method: "UNKNOWN" })), env()));
+  assert.ok(semErro.includes('id="crun-declare-erro" role="alert"></p>'));
+  const emVoo = cartaoAtivo(
+    renderApp(ready(ativaCom({ method: "UNKNOWN" }), { busy: "deliver:del-1042" }), env()),
+  );
+  const alvos = emVoo.match(/<button[^>]*data-action="declare"[^>]*>/g) ?? [];
+  assert.equal(alvos.length, 5);
+  for (const alvo of alvos) assert.ok(alvo.includes("disabled"), alvo);
+});
+
+test("depois da ultima parada o cartao da volta traz o resumo curto — sem repetir a confirmacao por pedido", () => {
+  const declarada = withStops(allReported, (stop) =>
+    stop.deliveryId === "del-1045"
+      ? {
+          ...stop,
+          payment: {
+            ...stop.payment!,
+            declared: { method: "DEBIT_MACHINE", tenderedCents: null, at: "2026-09-18T23:05:00.000Z" },
+            needsDeclaration: false,
+          },
+        }
+      : stop,
+  );
+  const due: CourierRunView = {
+    ...declarada,
+    serverNow: "2026-09-18T23:09:00.000Z",
+    run: {
+      ...declarada.run,
+      canReturn: true,
+      returnDueAt: "2026-09-18T23:14:00.000Z",
+    },
+  };
+  const html = renderApp(ready(due), env());
+  // O recorte e do CARTAO DA VOLTA ate o fechamento DELE: a visao geral da
+  // rota tambem e uma `<section>`, e vem antes.
+  const inicio = html.indexOf('class="crun-ret"');
+  const ret = html.slice(inicio, html.indexOf("</section>", inicio));
+  assert.ok(
+    ret.includes(
+      '<p class="crun-ret__summary">3 entregas relatadas nesta rota · 1 com pagamento informado</p>',
+    ),
+  );
+  // Contagens, e nenhum dinheiro: a especie esperada e conta da loja.
+  assert.equal(ret.includes("R$"), false);
+  // E a confirmacao por pedido fica na lista, nao no cartao da volta.
+  assert.equal(ret.includes("o restaurante confirma"), false);
+  assert.ok(ret.includes('data-action="return"'), "Voltei quando o servidor permite");
+  // Confirmado pela loja, o resumo sai: a volta acabou.
+  const confirmed: CourierRunView = {
+    ...due,
+    run: { ...due.run, canReturn: false, returnedAt: "2026-09-18T23:15:00.000Z" },
+  };
+  assert.equal(renderApp(ready(confirmed), env()).includes("crun-ret__summary"), false);
+});
+
+test("o foco reencontra o alvo do seletor pela forma, nao so pela acao", () => {
+  assert.deepEqual(
+    focusSelectors("declare", "del-1042", "del-1042", "DEBIT_MACHINE"),
+    [
+      '[data-action="declare"][data-id="del-1042"][data-method="DEBIT_MACHINE"]',
+      '[data-action="declare"][data-id="del-1042"]',
+      '[data-action="declare"]',
+      '[data-tab="declare"]',
+      '[data-period="declare"]',
+      '[data-stop="del-1042"]',
+    ],
+  );
+  // Forma que nao serve de seletor fica de fora, como o id do servidor.
+  assert.equal(
+    focusSelectors("declare", "del-1042", "del-1042", 'x"y')[0],
+    '[data-action="declare"][data-id="del-1042"]',
+  );
+});
+
 test("o codigo NUNCA aparece em rotulo, aviso ou aria — so no campo que ele digita", () => {
   const html = renderApp(
     ready(pedeCodigo, {

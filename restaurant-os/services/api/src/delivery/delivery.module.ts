@@ -7,6 +7,7 @@ import { CourierLinkPublicController } from './courier-link-public.controller';
 import { CourierLinkService } from './courier-link.service';
 import { DeliveryAccountGate } from './delivery-account-gate';
 import { DeliveryController } from './delivery.controller';
+import { DeliveryRunService } from './delivery-run.service';
 import { DeliveryService } from './delivery.service';
 import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
@@ -74,6 +75,14 @@ import { PaymentsModule } from '../payments/payments.module';
   providers: [
     ReleaseCapabilityGuard,
     DeliveryService,
+    /*
+     * A CORRIDA E O RECOLHIMENTO (26/09/2026). Servico proprio, e nao mais
+     * metodos no `DeliveryService`: ele depende do `DeliveryService` (o nucleo
+     * da baixa, `settleDeliveryWithin`) e nao o contrario, e o controller o
+     * recebe como quarto argumento opcional — o Nest injeta o real, o default
+     * so alcanca quem constroi o controller a mao num spec.
+     */
+    DeliveryRunService,
     CourierLinkService,
     CourierLinkGuard,
     // O portao que recusa ABRIR entrega quando a plataforma cortou a conta ou a

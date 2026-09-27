@@ -114,8 +114,11 @@
    ~15px quando a barra aparece; aqui a pagina e a janela e nao rola, e a
    calha reservada era uma faixa de ~12px no extremo direito, fora do mapa
    (medido: html 1428px numa janela de 1440px). So esta rota, so quando a
-   pagina de Entregas esta montada; as outras telas seguem com a calha. */
-html:has([data-ui-version="2"] .rd-page) {
+   pagina de Entregas esta montada; as outras telas seguem com a calha.
+   O atributo e posto pela propria Central enquanto montada (RoutesDeliveries,
+   `pageRef`): um seletor `:has()` no html aqui recalculava o estilo do
+   documento inteiro a cada no inserido (27/09/2026). */
+html[data-rd-page] {
   scrollbar-gutter: auto;
 }
 
@@ -677,6 +680,14 @@ html:has([data-ui-version="2"] .rd-page) {
   --rd-tone: var(--ros-success);
 }
 
+/* "Recolher" (26/09/2026): custodia do dinheiro na volta. Azul de progresso,
+   fora dos tres tons que as outras abas ja gastam (atencao, pagamento,
+   sucesso) — pressionado, o fundo no tom mede >= 4,5:1 com a tinta invertida
+   nos dois temas. */
+[data-ui-version="2"] .rd-tab[data-tone="collect"] {
+  --rd-tone: var(--ros-table-progress);
+}
+
 [data-ui-version="2"] .rd-tab b {
   color: var(--rd-tone);
   font-family: var(--ros-font-mono);
@@ -761,9 +772,12 @@ html:has([data-ui-version="2"] .rd-page) {
   --rd-tone: var(--ros-table-payment);
 }
 
-[data-ui-version="2"] .rd-list[data-band="returning"],
 [data-ui-version="2"] .rd-list[data-band="delivered"] {
   --rd-tone: var(--ros-success);
+}
+
+[data-ui-version="2"] .rd-list[data-band="collect"] {
+  --rd-tone: var(--ros-table-progress);
 }
 
 [data-ui-version="2"] .rd-band-head {
@@ -2014,6 +2028,18 @@ html:has([data-ui-version="2"] .rd-page) {
   text-align: center;
   transform: translate(-50%, -50%);
   backdrop-filter: blur(10px);
+}
+
+/* Motor do mapa fora do ar (P40): titulo, o que continua funcionando e a
+   acao, empilhados — a doca segue ao lado. */
+[data-ui-version="2"] .rd-map[data-map-unavailable="true"] .rd-map-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--ros-space-2);
+}
+
+[data-ui-version="2"] .rd-map[data-map-unavailable="true"] .rd-map-empty p {
+  margin: 0;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -5185,4 +5211,1317 @@ html:has([data-ui-version="2"] .rd-page) {
   border: 2px dashed var(--rd, var(--ros-table-progress));
   border-radius: 50%;
   background: transparent;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 21. A CORRIDA COMO CARTAO (26/09/2026) — "Na rua" e "Recolher"              */
+/*                                                                            */
+/* O cartao de corrida e um `.rd-row` (mesma superficie, mesma coluna de       */
+/* estado de 4px, mesma transicao de vista, mesma economia de pintura) que     */
+/* troca a linha de uma parada por: cabecalho de quem esta na rua, a LINHA da  */
+/* corrida (loja -> paradas -> loja), a proxima acao e, em "Recolher", o       */
+/* resumo do servidor com UM botao. Tom por FASE (`data-phase`), lido pela     */
+/* coluna esquerda, pela pilula e pelos nos da linha. Nenhuma cor nova: os     */
+/* tokens de estado que a doca ja gasta. Sem gradiente, sem blur novo, sem     */
+/* will-change; o unico movimento e o do check do recolhimento confirmado.    */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-run-card {
+  --rd-tone: var(--ros-table-payment);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 0.5rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  cursor: default;
+}
+
+[data-ui-version="2"] .rd-run-card:active {
+  transform: none;
+}
+
+[data-ui-version="2"] .rd-run-card:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-run-card[data-phase="returning"] {
+  --rd-tone: var(--ros-info);
+  --rd-tone-ink: var(--ros-info-strong);
+}
+
+[data-ui-version="2"] .rd-run-card[data-phase="atStore"] {
+  --rd-tone: var(--ros-table-progress);
+}
+
+/* Acerto pendente e atencao (retorno registrado, dinheiro esperando o caixa),
+   nao perigo: o dinheiro esta na loja. */
+[data-ui-version="2"] .rd-run-card[data-phase="pendingSettlement"] {
+  --rd-tone: var(--ros-warning);
+  --rd-tone-ink: var(--ros-warning-strong);
+}
+
+[data-ui-version="2"] .rd-run-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+[data-ui-version="2"] .rd-run-who {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+[data-ui-version="2"] .rd-run-who strong {
+  overflow: hidden;
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-ui-version="2"] .rd-run-who small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+}
+
+[data-ui-version="2"] .rd-run-code {
+  color: var(--rd-tone);
+  font-family: var(--ros-font-mono);
+  letter-spacing: 0.04em;
+}
+
+/* A corrida legada nao tem codigo: o selo diz isso em vez de inventar um. */
+[data-ui-version="2"] .rd-run-code.is-legacy {
+  padding: 0.0625rem 0.375rem;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-run-meta {
+  display: grid;
+  justify-items: end;
+  gap: 0.125rem;
+}
+
+[data-ui-version="2"] .rd-run-progress {
+  color: var(--rd-tone);
+  font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+[data-ui-version="2"] .rd-run-phase {
+  padding: 0.0625rem 0.4375rem;
+  border-radius: var(--ros-radius-pill);
+  background: color-mix(in srgb, var(--rd-tone) 12%, transparent);
+  color: var(--rd-tone-ink, var(--rd-tone));
+  font-size: 0.625rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* "Mais" do cartao de corrida: o mesmo circulo de 44px do "..." das linhas. */
+[data-ui-version="2"] .rd-run-more {
+  inline-size: var(--rd-action-h);
+  block-size: var(--rd-action-h);
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ros-text-soft);
+}
+
+[data-ui-version="2"] .rd-run-more[aria-expanded="true"] {
+  border-color: var(--ros-brand);
+  color: var(--ros-text);
+}
+
+/* A LINHA DA CORRIDA: tres estados por CONTRASTE E PADRAO, nao so por cor —
+   concluido e traco solido e no cheio; a parada da vez tem anel e segmento
+   tracejado; o restante e pontilhado fino em tinta apagada. */
+[data-ui-version="2"] .rd-runline {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+[data-ui-version="2"] .rd-runline::-webkit-scrollbar {
+  display: none;
+}
+
+[data-ui-version="2"] .rd-runline > li {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+[data-ui-version="2"] .rd-runline-stop,
+[data-ui-version="2"] .rd-runline-return {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+[data-ui-version="2"] .rd-runline-seg {
+  display: block;
+  flex: 1 1 1.5rem;
+  min-inline-size: 0.75rem;
+  block-size: 0;
+  border-block-start: 3px solid var(--rd-tone);
+}
+
+[data-ui-version="2"] .rd-runline-seg[data-state="lead"] {
+  border-block-start-style: dashed;
+}
+
+[data-ui-version="2"] .rd-runline-seg[data-state="next"] {
+  border-block-start: 2px dotted var(--ros-border-strong);
+}
+
+/* O no e um alvo de 44px; o circulo de 24px dentro dele e o desenho. */
+[data-ui-version="2"] .rd-runline-node {
+  display: grid;
+  place-items: center;
+  inline-size: var(--rd-action-h);
+  block-size: var(--rd-action-h);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-runline-node b {
+  display: grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 2px solid var(--rd-tone);
+  border-radius: 50%;
+  background: var(--ros-surface-raised);
+  color: var(--rd-tone-ink, var(--rd-tone));
+  font-family: var(--ros-font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  transition: transform var(--ros-duration-press) var(--ros-ease-spring);
+}
+
+[data-ui-version="2"] .rd-runline-node[data-state="done"] b {
+  background: var(--rd-tone);
+  color: var(--ros-text-inverse);
+}
+
+[data-ui-version="2"] .rd-runline-node[data-state="next"] b {
+  border-color: var(--ros-border-strong);
+  border-style: dotted;
+  color: var(--ros-text-soft);
+}
+
+[data-ui-version="2"] .rd-runline-node[data-state="lead"] b {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rd-tone) 22%, transparent);
+}
+
+/* Selecao = o anel da marca, como no cartao e no pino: diz "e esta". */
+[data-ui-version="2"] .rd-runline-node[aria-pressed="true"] b {
+  outline: 2px solid var(--ros-brand);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-runline-node:hover b {
+  transform: scale(1.06);
+}
+
+[data-ui-version="2"] .rd-runline-node:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: -2px;
+}
+
+/* A loja: o quadrado da marca, como o pino de origem do mapa. Nao e alvo. */
+[data-ui-version="2"] .rd-runline-node.is-store {
+  display: block;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  margin-inline: 0.25rem;
+  border-radius: 0.1875rem;
+  background: var(--ros-brand);
+}
+
+[data-ui-version="2"] .rd-runline-return[data-state="next"] .is-store {
+  opacity: 0.45;
+}
+
+[data-ui-version="2"] .rd-run-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+}
+
+[data-ui-version="2"] .rd-run-next {
+  color: var(--ros-text-soft);
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-run-next[data-tone="danger"] {
+  color: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-run-next[data-tone="info"] {
+  color: var(--ros-info-strong);
+}
+
+/* A pilula "2/3" da linha de parada (inspetor e historico). Preenchida na
+   parada da vez: o sinal e o preenchimento, nao a cor. */
+[data-ui-version="2"] .rd-run-step {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 0 0.375rem;
+  border: 1px solid var(--rd-tone);
+  border-radius: var(--ros-radius-pill);
+  color: var(--rd-tone);
+  font-family: var(--ros-font-mono);
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+[data-ui-version="2"] .rd-run-step[data-lead] {
+  background: var(--rd-tone);
+  color: var(--ros-text-inverse);
+}
+
+[data-ui-version="2"] .rd-run-step i {
+  font-style: normal;
+  opacity: 0.7;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 22. RECOLHER — o resumo do servidor e um botao com o compromisso            */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-collect {
+  display: grid;
+  gap: 0.625rem;
+  padding-block-start: 0.625rem;
+  border-block-start: 1px solid var(--ros-border);
+}
+
+[data-ui-version="2"] .rd-collect-summary {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+[data-ui-version="2"] .rd-collect-summary > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
+[data-ui-version="2"] .rd-collect-summary dt {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-collect-summary dd {
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* A especie esperada e o numero grande — estavel e final, nunca animado. */
+[data-ui-version="2"] .rd-collect-cash {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-ui-version="2"] .rd-collect-cash dd {
+  display: grid;
+  gap: 0.125rem;
+  text-align: start;
+}
+
+[data-ui-version="2"] .rd-collect-cash strong {
+  color: var(--ros-text);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+[data-ui-version="2"] .rd-collect-cash small {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-ui);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+}
+
+[data-ui-version="2"] .rd-collect-list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  font-family: var(--ros-font-ui);
+  list-style: none;
+}
+
+[data-ui-version="2"] .rd-collect-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.25rem 0.5rem;
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-collect-list li b {
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui-version="2"] .rd-collect-list li em {
+  color: var(--ros-warning-strong);
+  font-size: 0.625rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-collect-blockers li {
+  justify-content: flex-start;
+  color: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-collect-hint,
+[data-ui-version="2"] .rd-collect-unavailable {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  line-height: 1.45;
+}
+
+[data-ui-version="2"] .rd-collect-unavailable {
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+}
+
+/* A parada de metodo desconhecido: pergunta em atencao, nunca em perigo. */
+[data-ui-version="2"] .rd-collect-unknown {
+  display: grid;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--ros-warning);
+  border-radius: 0.75rem;
+  background: var(--ros-surface-raised);
+}
+
+[data-ui-version="2"] .rd-collect-unknown legend {
+  padding-inline: 0.25rem;
+  color: var(--ros-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+[data-ui-version="2"] .rd-collect-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+[data-ui-version="2"] .rd-collect-method[aria-pressed="true"] {
+  border-color: var(--ros-brand);
+  box-shadow: 0 0 0 1px var(--ros-brand);
+}
+
+[data-ui-version="2"] .rd-collect-money {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-collect-money input {
+  min-block-size: var(--rd-action-h);
+  padding-inline: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 0.75rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-family: var(--ros-font-mono);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+[data-ui-version="2"] .rd-collect-money input:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-collect-money input[aria-invalid="true"] {
+  border-color: var(--ros-danger);
+}
+
+[data-ui-version="2"] .rd-collect-money small[role="alert"] {
+  color: var(--ros-danger-strong);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+[data-ui-version="2"] .rd-collect-difference {
+  display: grid;
+  gap: 0.5rem;
+}
+
+[data-ui-version="2"] .rd-collect-reason {
+  min-block-size: var(--rd-action-h);
+}
+
+/* A mensagem de estado do recolhimento, no proprio cartao: conflito e
+   pendencia em perigo; retorno registrado e confirmacao em informacao. */
+[data-ui-version="2"] .rd-collect-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.625rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+[data-ui-version="2"] .rd-collect-status > span {
+  flex: 1 1 10rem;
+}
+
+[data-ui-version="2"] .rd-collect-status[data-tone="danger"] {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-collect-status[data-tone="info"] {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+
+[data-ui-version="2"] .rd-collect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* O botao com o compromisso: o valor cabe inteiro (quebra em palavra, nunca
+   reticencia em dinheiro), 52px de alvo (o piso de toque da tela + 8px, a
+   MESMA fonte do resto da doca), tabular. */
+[data-ui-version="2"] .rd-collect-cta {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-block-size: calc(var(--rd-action-h) + 0.5rem);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+}
+
+/* Recolhimento confirmado: o check entra em 220 ms e fica. */
+[data-ui-version="2"] .rd-collect-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.625rem;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  animation: rd-collect-done var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+[data-ui-version="2"] .rd-collect-done > span {
+  flex: 1 1 auto;
+}
+
+@keyframes rd-collect-done {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+
+/* "N novas · Reordenar": o que chegou com a ordem congelada. */
+[data-ui-version="2"] .rd-band-new {
+  align-self: center;
+  border-style: dashed;
+  color: var(--ros-text-soft);
+  font-size: 0.6875rem;
+}
+
+/* Os recibos desta sessao, em "Recolher". */
+[data-ui-version="2"] .rd-recent-receipts {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-recent-receipts ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-ui-version="2"] .rd-recent-receipts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  color: var(--ros-text);
+  font-size: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-recent-receipts li small {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+}
+
+[data-ui-version="2"] .rd-recent-receipts li .rd-btn {
+  margin-inline-start: auto;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 23. ESTADOS HONESTOS DA DOCA — esqueleto, erro, idade                       */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-dock-skeleton {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem 0.25rem;
+  color: var(--ros-text-soft);
+}
+
+[data-ui-version="2"] .rd-dock-skeleton p {
+  margin: 0;
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-dock-skeleton small {
+  font-size: 0.6875rem;
+}
+
+/* Barras de FORMA, nao de dado: nenhum numero, nenhum zero. O pulso e so
+   opacidade e para sob movimento reduzido. */
+[data-ui-version="2"] .rd-skeleton-card {
+  block-size: 5.25rem;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--ros-text) 6%, transparent);
+  animation: rd-skeleton-pulse 1.6s var(--ros-ease-standard) infinite;
+}
+
+[data-ui-version="2"] .rd-skeleton-card:nth-child(4) {
+  animation-delay: 160ms;
+}
+
+[data-ui-version="2"] .rd-skeleton-card:nth-child(5) {
+  animation-delay: 320ms;
+}
+
+@keyframes rd-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+[data-ui-version="2"] .rd-dock-error {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ros-danger);
+  border-radius: 0.75rem;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  font-size: 0.8125rem;
+}
+
+[data-ui-version="2"] .rd-dock-error p {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Dado velho ou conexao caida: a idade e a recuperacao, por cima da lista. */
+[data-ui-version="2"] .rd-dock-stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.625rem;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+[data-ui-version="2"] .rd-dock-stale > span {
+  flex: 1 1 10rem;
+}
+
+[data-ui-version="2"] .rd-dock-stale[data-failed] {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 24. O INSPETOR DA CORRIDA — um painel, no contexto, nunca modal             */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-inspector {
+  position: absolute;
+  z-index: 6;
+  inset-block-start: 1rem;
+  inset-block-end: var(--rd-gutter);
+  inset-inline-end: var(--rd-gutter);
+  display: flex;
+  flex-direction: column;
+  inline-size: min(24rem, calc(100% - var(--rd-dock-w) - var(--rd-gutter) * 3));
+  overflow: hidden;
+  border-radius: 1rem;
+  color: var(--ros-text);
+  animation: rd-glass-in var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+[data-ui-version="2"] .rd-inspector:focus {
+  outline: none;
+}
+
+[data-ui-version="2"] .rd-inspector-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.875rem 0.875rem 0.75rem;
+  border-block-end: 1px solid var(--ros-border);
+}
+
+[data-ui-version="2"] .rd-inspector-head > div {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+[data-ui-version="2"] .rd-inspector-head strong {
+  font-size: 0.9375rem;
+  overflow-wrap: break-word;
+}
+
+[data-ui-version="2"] .rd-inspector-head small {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+}
+
+[data-ui-version="2"] .rd-inspector-close {
+  flex: none;
+  inline-size: var(--rd-action-h);
+  block-size: var(--rd-action-h);
+  padding: 0;
+  border-radius: 50%;
+}
+
+[data-ui-version="2"] .rd-inspector-body {
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  min-block-size: 0;
+  padding: 0.75rem 0.875rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+[data-ui-version="2"] .rd-inspector-stop {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface);
+}
+
+[data-ui-version="2"] .rd-inspector-stop[data-selected] {
+  border-color: var(--ros-brand);
+}
+
+[data-ui-version="2"] .rd-inspector-facts {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+}
+
+[data-ui-version="2"] .rd-inspector-facts > div {
+  display: grid;
+  gap: 0.125rem;
+}
+
+[data-ui-version="2"] .rd-inspector-facts dt {
+  color: var(--ros-text-muted);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-inspector-facts dd {
+  margin: 0;
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+[data-ui-version="2"] .rd-inspector-facts dd b {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui-version="2"] .rd-inspector-facts dd small {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+}
+
+/* A declaracao do motoboy e declaracao: tom de atencao, nunca de sucesso. */
+[data-ui-version="2"] .rd-inspector-declared {
+  display: block;
+  color: var(--ros-warning-strong);
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-inspector-items {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-ui-version="2"] .rd-inspector-items li {
+  display: flex;
+  gap: 0.5rem;
+}
+
+[data-ui-version="2"] .rd-inspector-items b {
+  min-inline-size: 1.5rem;
+  font-family: var(--ros-font-mono);
+}
+
+[data-ui-version="2"] .rd-inspector-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-inspector-code[data-code="locked"] {
+  color: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-inspector-receipt {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.625rem;
+  border: 1px solid var(--ros-success);
+  border-radius: 0.75rem;
+  background: var(--ros-success-soft);
+}
+
+[data-ui-version="2"] .rd-inspector-receipt h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  color: var(--ros-success-strong);
+  font-size: 0.8125rem;
+}
+
+[data-ui-version="2"] .rd-inspector-receipt p {
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 25. QUALIDADE DO MAPA — o mesmo segmentado do estilo, dentro das opcoes     */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-map-quality {
+  display: inline-flex;
+  gap: 0;
+  padding: 0.25rem;
+  border-radius: var(--ros-radius-pill);
+}
+
+[data-ui-version="2"] .rd-map-quality button {
+  flex: 1;
+  min-block-size: var(--rd-action-h);
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-map-quality button:hover {
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-map-quality button:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: -3px;
+}
+
+[data-ui-version="2"] .rd-map-quality button[aria-pressed="true"] {
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-map-quality-effective {
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+/* No estreito o inspetor e folha inferior e a doca cede a vez — por
+   `visibility`, como o planejador: o mapa continua montado. O CTA nunca fica
+   sob a area segura: a folha reserva o `safe-area-inset-bottom`. */
+@media (max-width: 760px) {
+  [data-ui-version="2"] .rd-page .rd-inspector {
+    inset: auto 0 0;
+    inline-size: auto;
+    block-size: 74%;
+    max-block-size: calc(100% - 4.25rem);
+    padding-block-end: env(safe-area-inset-bottom, 0px);
+    border-radius: 1rem 1rem 0 0;
+    animation-name: rd-sheet-up;
+  }
+
+  [data-ui-version="2"] .rd-page[data-inspector="true"] .rd-panel,
+  [data-ui-version="2"]
+    .rd-page[data-inspector="true"]
+    :is(
+      .rd-island,
+      .rd-map-controls,
+      .rd-map-tools,
+      .rd-legend,
+      .rd-map-kind,
+      .rd-sim
+    ) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  [data-ui-version="2"] .rd-dock-scroll {
+    padding-block-end: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  [data-ui-version="2"] .rd-runline-seg {
+    min-inline-size: 0.5rem;
+  }
+}
+
+/* Silencio: o esqueleto para de pulsar, o check aparece pronto, o inspetor
+   nasce no lugar e os nos da linha nao crescem sob o ponteiro. */
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-skeleton-card,
+  [data-ui-version="2"] .rd-collect-done,
+  [data-ui-version="2"] .rd-page .rd-inspector {
+    animation: none;
+  }
+
+  [data-ui-version="2"] .rd-runline-node b,
+  [data-ui-version="2"] .rd-map-quality button {
+    transition: none;
+  }
+
+  [data-ui-version="2"] .rd-runline-node:hover b {
+    transform: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 26. A SINAPSE NA DOCA (26/09/2026) — "Sair agora com X · N pedidos"          */
+/*                                                                            */
+/* Um cartao so, na vista "Saidas", so em ASSIST. Mesma superficie da lista,   */
+/* coluna esquerda no tom da marca (e uma sugestao, nao um estado de parada).  */
+/* Carregando e SO opacidade; nenhuma animacao obrigatoria; todo alvo e um     */
+/* `.rd-btn` (piso de 44px da secao 2 — esta secao nao mexe em altura de       */
+/* botao). Cores so por token; sem gradiente, sem blur novo.                   */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-sinapse {
+  --rd-tone: var(--ros-brand);
+
+  position: relative;
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+  transition: opacity var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-sinapse::before {
+  content: "";
+  position: absolute;
+  inset: 0.5rem auto 0.5rem 0;
+  inline-size: 4px;
+  border-radius: 999px;
+  background: var(--rd-tone);
+}
+
+/* Carregando (refetch com dado na tela) e so opacidade: nada pisca, nada some. */
+[data-ui-version="2"] .rd-sinapse.is-refreshing {
+  opacity: 0.72;
+}
+
+[data-ui-version="2"] .rd-sinapse-head {
+  display: grid;
+  gap: 0.25rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ros-brand-strong);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-sinapse-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+[data-ui-version="2"] .rd-sinapse-title svg {
+  flex: none;
+  color: var(--rd-tone);
+}
+
+/* A verdade sobre a conta: fonte da matriz e contagens, sempre visiveis. */
+[data-ui-version="2"] .rd-sinapse-data {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+/* O que faltou tem tom de atencao: dado ausente e informacao, nao erro. */
+[data-ui-version="2"] .rd-sinapse-missing {
+  margin: 0;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-sinapse-waiting {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-waiting > span {
+  color: var(--ros-text-muted);
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-sinapse-waiting ul,
+[data-ui-version="2"] .rd-sinapse-reasons,
+[data-ui-version="2"] .rd-sinapse-stops {
+  margin: 0;
+  padding: 0 0 0 1rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-reasons {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-plan summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-sinapse-plan summary::-webkit-details-marker {
+  display: none;
+}
+
+[data-ui-version="2"] .rd-sinapse-plan summary svg {
+  transition: transform var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+[data-ui-version="2"] .rd-sinapse-plan[open] summary svg {
+  transform: rotate(180deg);
+}
+
+[data-ui-version="2"] .rd-sinapse-stops {
+  display: grid;
+  gap: 0.375rem;
+  margin-block-start: 0.5rem;
+  font-size: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-stops li {
+  display: grid;
+  gap: 0.125rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-stops span {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+}
+
+/* Qualidade da previsao: LOW e atencao, HIGH e sucesso, UNKNOWN e NEUTRO
+   ("sem dado") — nunca o verde de "ok". */
+[data-ui-version="2"] .rd-sinapse-quality {
+  justify-self: start;
+  padding: 0.0625rem 0.4375rem;
+  border-radius: var(--ros-radius-pill);
+  background: color-mix(in srgb, var(--ros-text) 8%, transparent);
+  color: var(--ros-text-soft);
+  font-size: 0.625rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+[data-ui-version="2"] .rd-sinapse-quality[data-quality="HIGH"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+[data-ui-version="2"] .rd-sinapse-quality[data-quality="ATTENTION"],
+[data-ui-version="2"] .rd-sinapse-quality[data-quality="LOW"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+[data-ui-version="2"] .rd-sinapse-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-reason-picker {
+  display: grid;
+  gap: 0.375rem;
+  inline-size: 100%;
+}
+
+[data-ui-version="2"] .rd-sinapse-reason-title {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-sinapse-reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-action-error {
+  margin: 0;
+  color: var(--ros-danger-strong);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+/* Sem resposta do servidor: o erro e a saida, no lugar do cartao. */
+[data-ui-version="2"] .rd-sinapse-error {
+  --rd-tone: var(--ros-danger);
+
+  border-color: var(--ros-danger);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-sinapse-error p {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Plano vencido: uma frase, nunca a sugestao velha como se fosse atual. */
+[data-ui-version="2"] .rd-sinapse-expired {
+  --rd-tone: var(--ros-text-soft);
+
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-version="2"] .rd-sinapse,
+  [data-ui-version="2"] .rd-sinapse-plan summary svg {
+    transition: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 27. TEXTO LONGO E O MOTIVO DA FILA (27/09/2026) — U10, U04                  */
+/*                                                                            */
+/* DINHEIRO NUNCA E CORTADO: o valor inteiro, numa linha, sem reticencia e    */
+/* sem quebra dentro do numero — "R$ 12.3…" nao tem recurso em lugar nenhum.  */
+/* NOME E ENDERECO cabem em ate duas linhas e a segunda termina em            */
+/* reticencia; o texto inteiro fica no `title` (e o endereco, integral, no    */
+/* inspetor). Os seletores levam `.rd-page` + a familia de proposito: as      */
+/* regras do painel (`delivery-workspace.css`) vem DEPOIS na cascata com a    */
+/* mesma especificidade da regra base, e o painel deixava o nome crescer sem  */
+/* teto.                                                                      */
+/* -------------------------------------------------------------------------- */
+[data-ui-version="2"] .rd-page .rd-row :is(.rd-row-money, .rd-row-money b),
+[data-ui-version="2"] .rd-page .rd-run-card .rd-collect-cash strong,
+[data-ui-version="2"] .rd-page .rd-collect-list li b,
+[data-ui-version="2"] .rd-page .rd-inspector-facts dd b {
+  overflow: visible;
+  overflow-wrap: normal;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+/* O botao com o compromisso quebra entre PALAVRAS ("Recolher" / "R$ ..."),
+   nunca dentro do valor (entre "R$" e o numero o formatador poe espaco
+   inseparavel). */
+[data-ui-version="2"] .rd-page .rd-run-card .rd-collect-cta {
+  overflow-wrap: normal;
+  text-overflow: clip;
+}
+
+/* Na linha de parada do inspetor a coluna direita mede o botao (6rem): um
+   valor mais largo que ele alarga a coluna em vez de vazar por cima do nome. */
+[data-ui-version="2"] .rd-page .rd-inspector .rd-row-side {
+  min-inline-size: max-content;
+}
+
+[data-ui-version="2"] .rd-page .rd-row :is(.rd-row-who, .rd-row-where),
+[data-ui-version="2"] .rd-page .rd-run-card .rd-run-who strong,
+[data-ui-version="2"] .rd-page .rd-run-card .rd-run-next,
+[data-ui-version="2"] .rd-page .rd-inspector-head strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  /* `break-word`, nunca `anywhere`: quebrar dentro da palavra e o defeito
+     que o dono fotografou no nome do entregador. */
+  overflow-wrap: break-word;
+  text-overflow: ellipsis;
+  white-space: normal;
+}
+
+/* O motivo curto da fila (cozinha e reserva): uma frase, na coluna das
+   frases, com o tom do fato — pronto e sucesso, agendado e informacao, na
+   cozinha e neutro. Nunca tom de presenca do motoboy. */
+[data-ui-version="2"] .rd-row-kitchen {
+  display: block;
+  margin-block-start: 0.125rem;
+  color: var(--ros-text-soft);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+[data-ui-version="2"] .rd-row-kitchen[data-kitchen="ready"] {
+  color: var(--ros-success-strong);
+}
+
+[data-ui-version="2"] .rd-row-kitchen[data-kitchen="scheduled"] {
+  color: var(--ros-info-strong);
 }
