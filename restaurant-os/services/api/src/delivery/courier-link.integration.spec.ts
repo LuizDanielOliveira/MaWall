@@ -251,7 +251,7 @@ describe('o link do entregador (integracao)', () => {
         branchId: fixture.branchId,
         courierId: fixture.courierId,
       });
-      expect(typeof run.runId).toBe('string');
+      expect(typeof run.linkId).toBe('string');
 
       await expect(resolve(guard, 'x'.repeat(43))).rejects.toThrow(
         'Link não encontrado',

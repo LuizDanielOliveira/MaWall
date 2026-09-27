@@ -430,7 +430,7 @@ describe('Entreguei conclui o pedido e o estoque antes do recolhimento (integrac
             key: chave,
             request: { deliveryId: f.deliveryId, courierId: f.courierId },
             resourceType: 'CourierRunToken',
-            resourceId: run.runId,
+            resourceId: run.linkId,
             serializeResult: () => ({ ok: true }),
             replayResult: () => ({ ok: true }),
             handler,

@@ -267,7 +267,7 @@ export class CourierLinkPublicController {
           consentVersion: body.consentVersion,
         },
         resourceType: 'CourierRunToken',
-        resourceId: run.runId,
+        resourceId: run.linkId,
         serializeResult: () => ({ ok: true }),
         replayResult: () => this.links.readTracking(run),
         handler: () => this.links.setTracking(run, body),
@@ -484,7 +484,7 @@ export class CourierLinkPublicController {
         key,
         request: { ...request, courierId: run.courierId },
         resourceType: 'CourierRunToken',
-        resourceId: run.runId,
+        resourceId: run.linkId,
         serializeResult: (result) =>
           isCourierCodeRefusal(result) ? result : { ok: true },
         replayResult: (stored) =>

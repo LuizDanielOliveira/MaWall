@@ -358,7 +358,7 @@ describe('conclusao fisica concorrente (integracao, V3-PHY06)', () => {
             key: chave,
             request: { deliveryId, courierId: run.courierId },
             resourceType: 'CourierRunToken',
-            resourceId: corrida.runId,
+            resourceId: corrida.linkId,
             serializeResult: () => ({ ok: true }),
             replayResult: () => ({ ok: true }),
             handler,

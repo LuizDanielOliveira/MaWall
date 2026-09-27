@@ -300,7 +300,7 @@ interface Escrita {
 }
 
 const CORRIDA: CourierRunContext = {
-  runId: 'link-1',
+  linkId: 'link-1',
   tenantId: 'tenant-1',
   branchId: 'branch-1',
   courierId: 'courier-1',

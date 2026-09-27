@@ -21,7 +21,7 @@ import { CourierLinkService } from './courier-link.service';
  * api.ts`) e o kernel de idempotencia responde o replay sem chamar o handler.
  */
 const CORRIDA: CourierRunContext = {
-  runId: 'run-1',
+  linkId: 'run-1',
   tenantId: 'tenant-1',
   branchId: 'branch-1',
   courierId: 'courier-1',

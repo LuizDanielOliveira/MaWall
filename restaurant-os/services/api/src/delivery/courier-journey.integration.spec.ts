@@ -117,7 +117,7 @@ describe('observed courier journey on PostgreSQL', () => {
         tenantId,
         branchId: branch.id,
         courierId: courier.id,
-        runId: token.id,
+        linkId: token.id,
       };
       const createDelivery = (sequence: number) =>
         prisma.deliveryOrder.create({
@@ -373,7 +373,7 @@ describe('observed courier journey on PostgreSQL', () => {
         data: { isActive: true },
       });
       await prisma.courierRunToken.updateMany({
-        where: { id: run.runId, tenantId, branchId: run.branchId },
+        where: { id: run.linkId, tenantId, branchId: run.branchId },
         data: { revokedAt: at(1) },
       });
       await service.record(run, sample(30), at(30));

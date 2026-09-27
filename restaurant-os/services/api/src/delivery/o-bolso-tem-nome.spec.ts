@@ -118,7 +118,7 @@ function cenarioToque(options: {
     .spyOn(service, 'readRun')
     .mockResolvedValue({ run: { stops: [] } } as never);
   const run = {
-    runId: 'run-1',
+    linkId: 'run-1',
     tenantId: TENANT,
     branchId: BRANCH,
     courierId: COURIER_ID,

@@ -389,7 +389,7 @@ export class CourierLinkService {
     const expiresAt = new Date(now.getTime() + COURIER_LINK_TTL_MS);
 
     const live = await this.liveRun(user.tenantId, branchId, courier.id, now);
-    let runId: string;
+    let linkId: string;
     let token: string;
     let sentCount: number;
     if (live) {
@@ -436,15 +436,15 @@ export class CourierLinkService {
           message: 'O link deste entregador mudou. Tente de novo.',
         });
       }
-      runId = live.id;
+      linkId = live.id;
       token = derived.token;
       sentCount = live.sentCount + 1;
     } else {
-      runId = randomUUID();
-      const derived = derivedCourierLinkToken(runId, keyring.current);
+      linkId = randomUUID();
+      const derived = derivedCourierLinkToken(linkId, keyring.current);
       await this.prisma.courierRunToken.create({
         data: {
-          id: runId,
+          id: linkId,
           tenantId: user.tenantId,
           branchId,
           courierId: courier.id,
@@ -495,7 +495,7 @@ export class CourierLinkService {
       userId: user.sub,
       action: 'courier.link.sent',
       entity: 'CourierRunToken',
-      entityId: runId,
+      entityId: linkId,
       metadata: {
         courierId: courier.id,
         sentVia: via,
@@ -693,7 +693,7 @@ export class CourierLinkService {
     }
 
     await this.prisma.courierRunToken.updateMany({
-      where: { id: run.runId, tenantId: run.tenantId, branchId: run.branchId },
+      where: { id: run.linkId, tenantId: run.tenantId, branchId: run.branchId },
       data: { lastSeenAt: now },
     });
 
@@ -944,7 +944,7 @@ export class CourierLinkService {
       });
     }
     await this.prisma.courierRunToken.updateMany({
-      where: { id: run.runId, tenantId: run.tenantId, branchId: run.branchId },
+      where: { id: run.linkId, tenantId: run.tenantId, branchId: run.branchId },
       data: {
         lastLatitude: position.latitude,
         lastLongitude: position.longitude,
@@ -1008,7 +1008,7 @@ export class CourierLinkService {
     ) {
       const link = await this.prisma.courierRunToken.findFirst({
         where: {
-          id: run.runId,
+          id: run.linkId,
           tenantId: run.tenantId,
           branchId: run.branchId,
         },
@@ -1529,7 +1529,7 @@ export class CourierLinkService {
       }
       await tx.courierRunToken.updateMany({
         where: {
-          id: run.runId,
+          id: run.linkId,
           tenantId: run.tenantId,
           branchId: run.branchId,
         },
@@ -1760,7 +1760,7 @@ export class CourierLinkService {
 
   private async touch(run: CourierRunContext, now: Date) {
     await this.prisma.courierRunToken.updateMany({
-      where: { id: run.runId, tenantId: run.tenantId, branchId: run.branchId },
+      where: { id: run.linkId, tenantId: run.tenantId, branchId: run.branchId },
       data: { lastSeenAt: now },
     });
   }
