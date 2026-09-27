@@ -5514,15 +5514,33 @@ const ptBR = {
         WAIT_COURIER: "{{courier}} livre às {{time}}",
         COURIER_RETURN_OVERDUE:
           "{{courier}} devia voltar às {{time}} e segue em rota",
+        COURIER_AVAILABILITY_UNKNOWN: "{{courier}} sem hora para ficar livre",
         READY_UNKNOWN: "{{code}} sem previsão de prontidão",
         ARC_ESTIMATED_one: "{{count}} trecho estimado",
         ARC_ESTIMATED_other: "{{count}} trechos estimados",
+        ARC_MISSING:
+          "sem tempo de viagem {{from}} → {{code}}: horários dali em diante não são estimativa",
+        store: "loja",
         PREFIX_LOCKED_one: "{{count}} parada já feita mantida",
         PREFIX_LOCKED_other: "{{count}} paradas já feitas mantidas",
         TIME_BUDGET: "cálculo parou no limite de tempo",
         NO_COURIER: "nenhum entregador disponível",
         DEPART_NOW_one: "{{count}} pedido pronto e {{courier}} na loja",
         DEPART_NOW_other: "{{count}} pedidos prontos e {{courier}} na loja",
+        STOP_UNPLACED: {
+          CAPACITY: "{{code}} fora do plano: não cabe na carga",
+          MAX_STOPS: "{{code}} fora do plano: limite de paradas por corrida",
+          NOT_READY: "{{code}} fora do plano: não fica pronto a tempo",
+          MISSING_ARC: "{{code}} fora do plano: sem tempo de viagem",
+        },
+      },
+      missingStops: {
+        truncated_one: "{{count}} parada acima do teto do cálculo",
+        truncated_other: "{{count}} paradas acima do teto do cálculo",
+        scheduled_one: "{{count}} agendada antes do preparo",
+        scheduled_other: "{{count}} agendadas antes do preparo",
+        partnerLogistics_one: "{{count}} com entregador do parceiro",
+        partnerLogistics_other: "{{count}} com entregador do parceiro",
       },
     },
     /*

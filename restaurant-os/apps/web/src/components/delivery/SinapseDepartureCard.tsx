@@ -23,6 +23,7 @@ import {
   departureState,
   lateMinutes,
   matrixSourceKey,
+  missingStopsKey,
   newerDepartures,
   overrideReasonKey,
   qualityKey,
@@ -341,13 +342,30 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
    * pela contagem. Sem codigo (servidor antigo) ou com um codigo que esta
    * tela nao conhece, o texto do servidor, como sempre foi.
    */
+  const stopCodeText = (code: string | null) =>
+    code ?? t("delivery.sinapse.stopFallback");
   const reasonText = (reason: DepartureReason) =>
-    t(`delivery.sinapse.reasonCode.${reason.code}`, {
-      code: reason.stopCode ?? t("delivery.sinapse.stopFallback"),
-      courier: reason.courierName ?? t("delivery.sinapse.courierFallback"),
-      time: reason.at ? formatTime(reason.at) : "",
-      count: reason.count ?? undefined,
-    });
+    t(
+      `delivery.sinapse.reasonCode.${reason.code}${
+        reason.violation ? `.${reason.violation}` : ""
+      }`,
+      {
+        code: stopCodeText(reason.stopCode),
+        courier: reason.courierName ?? t("delivery.sinapse.courierFallback"),
+        time: reason.at ? formatTime(reason.at) : "",
+        count: reason.count ?? undefined,
+        from:
+          reason.from === "origin"
+            ? t("delivery.sinapse.reasonCode.store")
+            : stopCodeText(reason.from?.stopCode ?? null),
+      },
+    );
+  // `missing` nunca e filtrado: so as tres contagens de paradas fora da conta
+  // ganham frase; o resto segue como o servidor mandou.
+  const missingText = card.missing.map((entry) => {
+    const counted = missingStopsKey(entry);
+    return counted ? t(counted.key, { count: counted.count }) : entry;
+  });
   const reasons = card.reasonCodes
     ? card.reasonCodes.map(reasonText)
     : card.reasons;
@@ -378,9 +396,9 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
 
       {/* A VERDADE SOBRE A CONTA, sempre: fonte da matriz e contagens. */}
       <p className="rd-sinapse-data">{dataParts.join(" · ")}</p>
-      {card.missing.length > 0 && (
+      {missingText.length > 0 && (
         <p className="rd-sinapse-missing">
-          {t("delivery.sinapse.missing", { list: card.missing.join(", ") })}
+          {t("delivery.sinapse.missing", { list: missingText.join(", ") })}
         </p>
       )}
 

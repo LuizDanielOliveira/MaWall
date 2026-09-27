@@ -128,11 +128,16 @@ type HarnessOptions = {
   geolocation?: GeolocationLike | null;
   hash?: string;
   savedPositionConsent?: boolean;
+  /** O link aberto (padrao: TOKEN). D02 abre o link REEMITIDO no mesmo aparelho. */
+  token?: string;
+  /** O armazenamento do aparelho, compartilhado entre duas aberturas (D02). */
+  stored?: Map<string, string>;
 };
 
 async function mount(options: HarnessOptions = {}) {
+  const token = options.token ?? TOKEN;
   const dom = new JSDOM("<!doctype html><main id='root'></main>", {
-    url: `https://portal.example/pedir/e/${TOKEN}${options.hash ?? ""}`,
+    url: `https://portal.example/pedir/e/${token}${options.hash ?? ""}`,
     pretendToBeVisual: true,
   });
   const { window } = dom;
@@ -169,9 +174,11 @@ async function mount(options: HarnessOptions = {}) {
   window.scrollTo = (value: ScrollToOptions) => scrolls.push(value.top ?? 0);
   Object.defineProperty(window, "scrollY", { configurable: true, value: 325 });
   const view = options.view ?? makeView();
-  const stored = new Map<string, string>(
-    options.savedPositionConsent ? [[CONSENT_KEY, "on"]] : [],
-  );
+  const stored =
+    options.stored ??
+    new Map<string, string>(
+      options.savedPositionConsent ? [[CONSENT_KEY, "on"]] : [],
+    );
   const api: NonNullable<CourierAppDeps["api"]> = {
     fetchRun: async () => structuredClone(view),
     reportArrived: async () => structuredClone(view),
@@ -184,7 +191,7 @@ async function mount(options: HarnessOptions = {}) {
       enabled ? TRACKING_ON : TRACKING_OFF,
     ...options.api,
   };
-  const app = mountCourierApp(root, TOKEN, {
+  const app = mountCourierApp(root, token, {
     api,
     store: {
       getItem: (key) => stored.get(key) ?? null,
@@ -395,6 +402,116 @@ test("a payment choice rides on Entreguei, survives a failed tap and is re-sent 
     ]);
   } finally {
     h.close();
+  }
+});
+
+/*
+ * D02 DO ROTEIRO (27/09/2026): LINK REVOGADO E COMANDO OFFLINE ANTIGO.
+ *
+ * O "Entreguei" que falhou sem rede fica pendente na tela (a escolha da forma
+ * sobrevive para a retentativa, com a MESMA chave). Se, antes da retentativa,
+ * a loja revogou o link ou gerou outro, o servidor responde o 404 uniforme:
+ * o portal descarta o rascunho, diz com todas as letras que o link nao vale
+ * mais, e NAO leva o comando para lugar nenhum — nem para o link novo aberto
+ * depois no mesmo aparelho, que comeca do servidor, sem nada da pagina velha.
+ */
+test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link foi revogado recebe 404 — o rascunho e descartado com mensagem clara e nada e reenviado ao link novo", async () => {
+  const view = withPayment(makeView(), "del-1042", { method: "UNKNOWN" });
+  const NEW_TOKEN = "private-portal-credential-20260927-reissued";
+  const deliveredCalls: Array<{ token: string; id: string; declaration: unknown }> = [];
+  const runReads: string[] = [];
+  const server = { offline: true, revoked: new Set<string>() };
+  const api = {
+    fetchRun: async (token: string) => {
+      runReads.push(token);
+      if (server.revoked.has(token)) throw new CourierRunError("gone", 404);
+      return structuredClone(view);
+    },
+    reportDelivered: async (
+      token: string,
+      id: string,
+      declaration: unknown,
+    ) => {
+      deliveredCalls.push({ token, id, declaration });
+      if (server.offline) throw new CourierRunError("network", 0);
+      if (server.revoked.has(token)) throw new CourierRunError("gone", 404);
+      return structuredClone(view);
+    },
+  } as Partial<NonNullable<CourierAppDeps["api"]>>;
+  const stored = new Map<string, string>();
+  const h = await mount({ view, api, stored });
+  const deliver = '[data-action="deliver"][data-id="del-1042"]';
+  const debit = '[data-action="declare"][data-method="DEBIT_MACHINE"]';
+  try {
+    h.click(debit);
+    h.click(deliver);
+    await tick();
+    // Offline: o comando ficou pendente na tela, com a escolha guardada.
+    assert.equal(deliveredCalls.length, 1);
+    assert.ok(h.root.querySelector('[role="alert"]'));
+    assert.equal(h.root.querySelector(debit)?.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(h.app.state().declarationDraft, {
+      stopId: "del-1042",
+      method: "DEBIT_MACHINE",
+      tendered: null,
+    });
+
+    // A loja revogou este link (ou gerou outro) enquanto ele estava sem rede.
+    server.offline = false;
+    server.revoked.add(TOKEN);
+    h.click(deliver);
+    await tick();
+    assert.equal(deliveredCalls.length, 2);
+    assert.deepEqual(
+      deliveredCalls.map((call) => call.token),
+      [TOKEN, TOKEN],
+      "o comando so foi ao link em que nasceu",
+    );
+    // 404: o rascunho sai, a rota sai, e a frase diz o que fazer.
+    const state = h.app.state();
+    assert.equal(state.phase, "gone");
+    assert.equal(state.declarationDraft, null, "o rascunho foi descartado");
+    assert.equal(state.codeDraft, null);
+    assert.equal(state.view, null, "nada da rota fica na tela");
+    const screen = h.root.textContent ?? "";
+    assert.match(screen, /Este link não vale mais/);
+    assert.match(screen, /Ele venceu ou o restaurante gerou outro/);
+    assert.equal(h.root.querySelector(deliver), null, "nao ha mais 'Entreguei' para tocar");
+    assert.equal(h.root.querySelector(debit), null);
+    // Nada reenvia sozinho: nem a recarga, nem os 60 s, nem voltar a aba.
+    await h.app.refresh();
+    h.interval(REFRESH_INTERVAL_MS);
+    h.window.document.dispatchEvent(new h.window.Event("visibilitychange"));
+    await tick();
+    assert.equal(deliveredCalls.length, 2, "nenhuma retentativa depois do 404");
+    // O aparelho nao guardou o comando: so a filial (para a tela de vencido).
+    assert.deepEqual([...stored.keys()], ["courier:branch:v1"]);
+    assert.doesNotMatch([...stored.values()].join(" "), /DEBIT_MACHINE|del-1042|delivered/);
+  } finally {
+    h.close();
+  }
+
+  // O link NOVO aberto no mesmo aparelho: comeca do servidor, e o comando da
+  // pagina velha nao vai junto.
+  const reads = runReads.length;
+  const fresh = await mount({ view, api, stored, token: NEW_TOKEN });
+  try {
+    assert.equal(runReads.length, reads + 1);
+    assert.equal(runReads.at(-1), NEW_TOKEN);
+    assert.equal(deliveredCalls.length, 2, "o link novo nao recebeu o 'Entreguei' antigo");
+    assert.equal(fresh.app.state().declarationDraft, null);
+    assert.equal(
+      fresh.root.querySelector(debit)?.getAttribute("aria-pressed"),
+      "false",
+      "a escolha da pagina velha nao reaparece pre-marcada",
+    );
+    assert.equal(
+      fresh.root.querySelector('.crun-stop[data-state="active"]')?.getAttribute("data-stop"),
+      "del-1042",
+      "a parada continua a da vez: so um toque novo, no link novo, a entrega",
+    );
+  } finally {
+    fresh.close();
   }
 });
 

@@ -62,20 +62,40 @@ export type DepartureDataQuality = {
  * servidor mais novo que a tela: ela nao inventa frase para ele e cai no
  * texto de `reasons` (ver `departureReasons`).
  */
+type ReasonNeeds = {
+  stop?: true;
+  courier?: true;
+  at?: string;
+  count?: true;
+  /** ARC_MISSING: de onde sai o arco (`origin` = a loja). */
+  from?: true;
+  /** STOP_UNPLACED: a restricao nomeada, uma frase por valor. */
+  violation?: true;
+};
+
 const REASON_NEEDS = {
   WAIT_READY: { stop: true, at: "readyAt" },
   WAIT_COURIER: { courier: true, at: "availableAt" },
   COURIER_RETURN_OVERDUE: { courier: true, at: "returnDueAt" },
+  COURIER_AVAILABILITY_UNKNOWN: { courier: true },
   READY_UNKNOWN: { stop: true },
   ARC_ESTIMATED: { count: true },
+  ARC_MISSING: { stop: true, from: true },
   PREFIX_LOCKED: { count: true },
   TIME_BUDGET: {},
   NO_COURIER: {},
   DEPART_NOW: { courier: true, count: true },
-} satisfies Record<
-  string,
-  { stop?: true; courier?: true; at?: string; count?: true }
->;
+  // Sem `stopId` a frase nao tem de quem falar: cai para `reasons`.
+  STOP_UNPLACED: { stop: true, violation: true },
+} satisfies Record<string, ReasonNeeds>;
+
+/** As restricoes de STOP_UNPLACED que o catalogo sabe dizer. */
+const UNPLACED_VIOLATIONS = [
+  "CAPACITY",
+  "MAX_STOPS",
+  "NOT_READY",
+  "MISSING_ARC",
+];
 
 export type KnownReasonCode = keyof typeof REASON_NEEDS;
 
@@ -91,6 +111,10 @@ export type DepartureReason = {
   courierName: string | null;
   at: string | null;
   count: number | null;
+  /** ARC_MISSING: `"origin"` (a loja) ou o codigo da parada de partida. */
+  from: "origin" | { stopCode: string | null } | null;
+  /** STOP_UNPLACED: CAPACITY, MAX_STOPS, NOT_READY ou MISSING_ARC. */
+  violation: string | null;
 };
 
 export type DepartureCard = {
@@ -280,20 +304,28 @@ export function departureReasons(
     const code = entry?.code;
     if (typeof code !== "string" || !Object.hasOwn(REASON_NEEDS, code))
       return null;
-    const needs: { stop?: true; courier?: true; at?: string; count?: true } =
-      REASON_NEEDS[code as KnownReasonCode];
+    const needs: ReasonNeeds = REASON_NEEDS[code as KnownReasonCode];
     const params: Record<string, unknown> =
       entry.params && typeof entry.params === "object" ? entry.params : {};
     const stopId = textParam(params.stopId);
     const courierId = textParam(params.courierId);
     const at = needs.at ? textParam(params[needs.at]) : null;
     const count = params.count;
+    const fromId = textParam(params.fromStopId);
+    const violation = textParam(params.violation);
     if (
       (needs.stop && stopId === null) ||
       (needs.courier && courierId === null) ||
       (needs.at && (at === null || !Number.isFinite(Date.parse(at)))) ||
       (needs.count &&
-        !(typeof count === "number" && Number.isInteger(count) && count >= 0))
+        !(
+          typeof count === "number" &&
+          Number.isInteger(count) &&
+          count >= 0
+        )) ||
+      (needs.from && fromId === null) ||
+      (needs.violation &&
+        (violation === null || !UNPLACED_VIOLATIONS.includes(violation)))
     )
       return null;
     reasons.push({
@@ -302,6 +334,13 @@ export function departureReasons(
       courierName: courierId === null ? null : courierNameOf(courierId),
       at,
       count: needs.count ? (count as number) : null,
+      from:
+        fromId === null
+          ? null
+          : fromId === "origin"
+            ? "origin"
+            : { stopCode: stopCodeOf(fromId) },
+      violation: needs.violation ? violation : null,
     });
   }
   return reasons;
@@ -328,6 +367,28 @@ export function newerDepartures(
   return Number.isFinite(kept) && Number.isFinite(incoming) && kept > incoming
     ? cached
     : arrived;
+}
+
+const MISSING_STOPS = /^stops:(truncated|scheduled|partner-logistics):(\d+)$/;
+
+/**
+ * AS PARADAS QUE FICARAM FORA DA CONTA, CONTADAS (27/09/2026). O servidor
+ * poe em `missing` `stops:truncated:<n>` (acima do teto do calculo),
+ * `stops:scheduled:<n>` (agendadas antes do preparo) e
+ * `stops:partner-logistics:<n>` (levadas pelo entregador do parceiro): a tela
+ * diz a frase do catalogo com o plural. Qualquer outra entrada nao casa e
+ * continua como veio — `missing` nunca e filtrado.
+ */
+export function missingStopsKey(
+  entry: string,
+): { key: string; count: number } | null {
+  const match = MISSING_STOPS.exec(entry);
+  if (!match) return null;
+  const kind = match[1] === "partner-logistics" ? "partnerLogistics" : match[1];
+  return {
+    key: `delivery.sinapse.missingStops.${kind}`,
+    count: Number(match[2]),
+  };
 }
 
 /** A chave i18n da qualidade da previsao; `UNKNOWN` e "sem dado", nunca "ok". */

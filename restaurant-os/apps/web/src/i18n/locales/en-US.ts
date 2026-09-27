@@ -5206,7 +5206,8 @@ const enUS: TranslationResource = {
       },
       closeReasons: "Close without a reason",
       expired: "plan expired, refreshing",
-      alreadyAccepted: "These stops were already accepted in another suggestion",
+      alreadyAccepted:
+        "These stops were already accepted in another suggestion",
       loadError: "Could not load the departure suggestion.",
       retry: "try again",
       actionError: "Could not record the decision.",
@@ -5215,16 +5216,35 @@ const enUS: TranslationResource = {
       reasonCode: {
         WAIT_READY: "waiting for {{code}} (ready ~{{time}})",
         WAIT_COURIER: "{{courier}} free at {{time}}",
-        COURIER_RETURN_OVERDUE: "{{courier}} was due back at {{time}}, still out",
+        COURIER_RETURN_OVERDUE:
+          "{{courier}} was due back at {{time}}, still out",
+        COURIER_AVAILABILITY_UNKNOWN: "{{courier}} has no time to be free",
         READY_UNKNOWN: "{{code}} has no readiness forecast",
         ARC_ESTIMATED_one: "{{count}} leg estimated",
         ARC_ESTIMATED_other: "{{count}} legs estimated",
+        ARC_MISSING:
+          "no travel time {{from}} → {{code}}: times from there on are not estimates",
+        store: "store",
         PREFIX_LOCKED_one: "{{count}} completed stop kept",
         PREFIX_LOCKED_other: "{{count}} completed stops kept",
         TIME_BUDGET: "calculation stopped at the time limit",
         NO_COURIER: "no courier available",
         DEPART_NOW_one: "{{count}} order ready and {{courier}} at the store",
         DEPART_NOW_other: "{{count}} orders ready and {{courier}} at the store",
+        STOP_UNPLACED: {
+          CAPACITY: "{{code}} left out: over the load",
+          MAX_STOPS: "{{code}} left out: stop limit per run",
+          NOT_READY: "{{code}} left out: not ready in time",
+          MISSING_ARC: "{{code}} left out: no travel time",
+        },
+      },
+      missingStops: {
+        truncated_one: "{{count}} stop over the calculation cap",
+        truncated_other: "{{count}} stops over the calculation cap",
+        scheduled_one: "{{count}} scheduled before prep",
+        scheduled_other: "{{count}} scheduled before prep",
+        partnerLogistics_one: "{{count}} with the partner's courier",
+        partnerLogistics_other: "{{count}} with the partner's courier",
       },
     },
     /* The dock says what it knows, with the unit (26/09/2026): counters read

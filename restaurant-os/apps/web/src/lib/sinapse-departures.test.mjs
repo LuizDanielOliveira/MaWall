@@ -21,6 +21,7 @@ const {
   departureState,
   lateMinutes,
   matrixSourceKey,
+  newerDepartures,
   overrideReasonKey,
   qualityKey,
 } = await import("../components/delivery/sinapse-departures.ts");
@@ -372,4 +373,26 @@ test("fonte da matriz, minutos de atraso e motivos de 'agora nao'", () => {
     "cliente pediu horário",
   );
   assert.equal(i18n.t(overrideReasonKey("OTHER")), "outro");
+});
+
+test("P16 (roteiro): `newerDepartures` so segura a exibida quando ela e COMPROVADAMENTE mais nova; empate, ausente ou ilegivel seguem o que chegou", () => {
+  const shown = dto({ computedAt: iso(2), decisionId: "dec-nova" });
+  const older = dto({ computedAt: iso(1), decisionId: "dec-velha" });
+  const newer = dto({ computedAt: iso(3), decisionId: "dec-3" });
+  assert.equal(
+    newerDepartures(shown, older),
+    shown,
+    "calculada antes: fica a exibida",
+  );
+  assert.equal(newerDepartures(shown, newer), newer);
+  assert.equal(
+    newerDepartures(undefined, older),
+    older,
+    "sem cache: o que chegou",
+  );
+  const tie = dto({ computedAt: iso(2), decisionId: "dec-empate" });
+  assert.equal(newerDepartures(shown, tie), tie, "empate: vale o que chegou");
+  const unreadable = dto({ computedAt: "ontem", decisionId: "dec-x" });
+  assert.equal(newerDepartures(shown, unreadable), unreadable);
+  assert.equal(newerDepartures(unreadable, older), older);
 });

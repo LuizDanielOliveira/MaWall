@@ -720,8 +720,30 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     placeholderData: keepPreviousData,
   });
   const data = overviewQuery.data ?? null;
+  /*
+   * A PREVIA E DE UM ENDERECO, NAO DE UM ID (C04, 27/09/2026). O endereco da
+   * entrega pode mudar com o planejador aberto (cliente corrigiu, loja
+   * regeocodificou). Com so o id na chave, a previa velha continuava na tela
+   * e "Despachar" mandava o indice escolhido nela — o servidor recalcula a
+   * rota e aplicava aquele indice ao caminho NOVO, que o operador nao viu.
+   * Com lat/lng na chave, coordenada nova e consulta nova: a previa velha
+   * sai (nao ha `placeholderData`), o botao espera as opcoes novas e a
+   * escolha volta a primeira.
+   */
+  const planningPoint = routePlanningId
+    ? data?.deliveries.find((delivery) => delivery.id === routePlanningId)
+    : undefined;
+  const planningLat = planningPoint?.lat ?? null;
+  const planningLng = planningPoint?.lng ?? null;
+  useEffect(() => setSelectedRouteIndex(0), [planningLat, planningLng]);
   const routeOptionsQuery = useQuery({
-    queryKey: ["delivery", "route-options", routePlanningId],
+    queryKey: [
+      "delivery",
+      "route-options",
+      routePlanningId,
+      planningLat,
+      planningLng,
+    ],
     queryFn: ({ signal }) =>
       api.deliveryRouteOptions(token as string, routePlanningId as string, {
         signal,

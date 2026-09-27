@@ -307,6 +307,14 @@ interface VehicleEntry {
   /** Progresso por rota: no SDK 3.9 o trim aceita somente valores constantes. */
   traveledLayerId: string;
   lastFrac: number;
+  /**
+   * O inicio do trim ESCRITO na camada (0 = nada desenhado como percorrido).
+   * Separado de `lastFrac` (M09, 27/09/2026): a troca de assinatura zera
+   * `lastFrac` para a proxima escrita de posicao, mas a camada continua com o
+   * trim que tinha — e a posicao real que chegasse no mesmo instantaneo nao
+   * limpava o percorrido simulado por baixo dela.
+   */
+  traveledTrim: number;
   /** Rumo continuo (unwrapBearing) da ultima escrita; NaN antes da primeira. */
   lastBearing: number;
   /** Relogio da ultima escrita de posicao no marcador (<= 4 Hz). */
@@ -2528,6 +2536,7 @@ export const MapboxDeliveryMap = memo(
               layerIds: [traveledLayerId],
               traveledLayerId,
               lastFrac: -1,
+              traveledTrim: 0,
               lastBearing: Number.NaN,
               lastPositionMs: 0,
               dimmed,
@@ -2979,6 +2988,16 @@ export const MapboxDeliveryMap = memo(
         if (!map || !styleReady || !movingSignature || !surfaceVisible) return;
         if (liveMapRef.current !== map) return;
         const animatedVehicles = vehicles.current;
+        /*
+         * A VIDA DO LACO (M10, 27/09/2026). Cada `wake` (aba de volta, camera
+         * parada, laco recriado) abre uma vida nova: o que aconteceu enquanto
+         * o laco dormia nao e reproduzido. A CHEGADA so e anunciada quando a
+         * moto foi vista A CAMINHO nesta mesma vida — uma chegada que se deu
+         * com a aba oculta ja e passado, e o burst dela minutos depois seria
+         * um evento atrasado com cara de agora.
+         */
+        let life = 0;
+        const seenInLife = new WeakMap<VehicleEntry, number>();
         const renderVehicles = () => {
           if (liveMapRef.current !== map) return false;
           const now = Date.now() + clockOffsetRef.current;
@@ -3003,15 +3022,17 @@ export const MapboxDeliveryMap = memo(
             // continua desenhada (source e layer nunca sairam).
             if (entry.live) {
               entry.marker.hide();
-              if (entry.lastFrac !== -1) {
-                entry.lastFrac = -1;
-                if (map.getLayer(entry.traveledLayerId)) {
-                  map.setPaintProperty(
-                    entry.traveledLayerId,
-                    "line-trim-offset",
-                    [0, 1],
-                  );
-                }
+              entry.lastFrac = -1;
+              if (
+                entry.traveledTrim !== 0 &&
+                map.getLayer(entry.traveledLayerId)
+              ) {
+                entry.traveledTrim = 0;
+                map.setPaintProperty(
+                  entry.traveledLayerId,
+                  "line-trim-offset",
+                  [0, 1],
+                );
               }
               continue;
             }
@@ -3058,6 +3079,8 @@ export const MapboxDeliveryMap = memo(
               continue;
             }
             activeVisible ||= moving;
+            const seenBefore = seenInLife.get(entry) === life;
+            seenInLife.set(entry, life);
             // Terminado ja desenhado: nenhum pointAt, Marker ou paint extra.
             if (frac === 1 && entry.lastFrac === 1) continue;
             // A posicao (DOM) anda a <= 4 Hz; a primeira escrita desta vida
@@ -3088,9 +3111,11 @@ export const MapboxDeliveryMap = memo(
               }
             }
             // CHEGADA: `frac` cruza 1 pela primeira vez NESTA vida do laco
-            // (lastFrac -1 e o veiculo que ja nasceu chegado — sem burst). A
-            // classe entra uma vez e sai no `animationend`; nada por quadro.
+            // (lastFrac -1 e o veiculo que ja nasceu chegado — sem burst; e
+            // `seenBefore` falso e a chegada que se deu com o laco dormindo).
+            // A classe entra uma vez e sai no `animationend`; nada por quadro.
             if (
+              seenBefore &&
               frac === 1 &&
               entry.lastFrac >= 0 &&
               entry.lastFrac < 1 &&
@@ -3106,6 +3131,7 @@ export const MapboxDeliveryMap = memo(
               map.getLayer(entry.traveledLayerId)
             ) {
               entry.lastFrac = frac;
+              entry.traveledTrim = frac;
               map.setPaintProperty(entry.traveledLayerId, "line-trim-offset", [
                 frac,
                 1,
@@ -3160,7 +3186,10 @@ export const MapboxDeliveryMap = memo(
           // Todo `wake` (moveend, superficie de volta, laco recriado) vem
           // depois de uma pausa deliberada: o medidor nao pode ler a duracao
           // do arraste como um passo lento (26/09/2026).
-          onWake: () => qualityMeter.current?.markGap(),
+          onWake: () => {
+            life += 1;
+            qualityMeter.current?.markGap();
+          },
         });
         animationLoop.current = loop;
         diag.count("loopsAlive");

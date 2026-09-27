@@ -1772,6 +1772,14 @@ export const LeafletDeliveryMap = memo(
       const motionPreference = window.matchMedia(
         "(prefers-reduced-motion: reduce)",
       );
+      /*
+       * A VIDA DO LACO (M10, 27/09/2026), como no Mapbox: cada despertar
+       * (`syncMotion`: aba de volta, camera parada, laco nascendo) abre uma
+       * vida nova, e a chegada so e anunciada quando a moto foi vista A
+       * CAMINHO nesta mesma vida. A que se deu com a aba oculta ja e passado.
+       */
+      let life = 0;
+      const seenInLife = new WeakMap<Vehicle, number>();
       const renderVehicles = () => {
         const now = Date.now() + clockOffsetMs;
         const reduceMotion = motionPreference.matches;
@@ -1809,6 +1817,8 @@ export const LeafletDeliveryMap = memo(
           // O Mapbox ja guardava isto; aqui `setLatLng([NaN, NaN])` lancava
           // dentro do tick e matava o laco inteiro (26/09/2026).
           if (!Number.isFinite(fraction)) continue;
+          const seenBefore = seenInLife.get(vehicle) === life;
+          seenInLife.set(vehicle, life);
           // EM MOVIMENTO: o mesmo criterio do Mapbox (andando, relogio
           // correndo, rota com comprimento). E o MESMO criterio que mantem o
           // laco vivo: com `simSpeed` 0 o relogio simulado nao anda, e um
@@ -1864,9 +1874,11 @@ export const LeafletDeliveryMap = memo(
             vehicle.lastIdx = idx;
           }
           // CHEGADA: `fraction` cruza 1 pela primeira vez NESTA vida do laco
-          // (lastFraction -1 e o veiculo que ja nasceu chegado — sem burst).
+          // (lastFraction -1 e o veiculo que ja nasceu chegado — sem burst; e
+          // `seenBefore` falso e a chegada que se deu com o laco dormindo).
           // A classe entra uma vez e sai no `animationend`; nada por quadro.
           if (
+            seenBefore &&
             fraction === 1 &&
             vehicle.lastFraction >= 0 &&
             vehicle.lastFraction < 1 &&
@@ -1909,7 +1921,9 @@ export const LeafletDeliveryMap = memo(
         frame = 0;
         reducedTimer = 0;
         // O laco (re)acorda: aba voltou, camera parou, laco renasceu. O que
-        // se passou desde o ultimo passo foi pausa, nao passo lento.
+        // se passou desde o ultimo passo foi pausa, nao passo lento — e nao
+        // se reproduz: uma vida nova do laco (M10).
+        life += 1;
         qualityMeter.current?.markGap();
         if (document.hidden || cameraMoving.current || !renderVehicles())
           return;

@@ -925,9 +925,12 @@ test("a pausa da camera nao e passo lento: os motores avisam o medidor (markGap)
    * avisa ao suspender (`cameraStart`) e ao acordar (`syncMotion`, que e o
    * `resumeMotion` do moveend, a volta da aba e o nascimento do laco).
    */
+  // 27/09/2026 (M10 do roteiro): o `onWake` tambem abre uma VIDA nova do laco
+  // (`life += 1`), para a chegada que se deu com o laco dormindo nao tocar
+  // atrasada; o aviso ao medidor continua sendo feito aqui, a cada wake.
   assert.match(
     mapboxLoop,
-    /onWake: \(\) => qualityMeter\.current\?\.markGap\(\),/,
+    /onWake: \(\) => \{\s*life \+= 1;\s*qualityMeter\.current\?\.markGap\(\);\s*\},/,
   );
   const recorte = (fonte, inicio, fim) => {
     const i = fonte.indexOf(inicio);

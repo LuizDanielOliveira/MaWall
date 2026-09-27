@@ -885,7 +885,11 @@ test("E05 (roteiro): 409 SINAPSE_STOPS_ALREADY_ACCEPTED diz 'Estas paradas ja fo
   assert.equal(note.getAttribute("role"), "status");
   assert.equal(view.$(".rd-sinapse-action-error"), null);
   assert.equal(view.$('.rd-sinapse [role="alert"]'), null);
-  assert.deepEqual(view.prepared, [], "nenhuma paradas reservadas por outra sugestao e preparada");
+  assert.deepEqual(
+    view.prepared,
+    [],
+    "nenhuma paradas reservadas por outra sugestao e preparada",
+  );
   assert.equal(view.buttonNamed("Preparar despacho"), undefined);
   // Dispensar continua possivel, e e registro, nao uso: sai normalmente.
   await view.click(view.buttonNamed("Agora não"));
@@ -934,7 +938,10 @@ test("P16 (roteiro): resposta com `computedAt` mais antigo que a exibida nao a s
   });
   const cached = () =>
     view.client.getQueryData(["delivery", "sinapse", "departures"]);
-  assert.equal(text(view.$(".rd-sinapse-title")), "Sair agora com Ana · 2 pedidos");
+  assert.equal(
+    text(view.$(".rd-sinapse-title")),
+    "Sair agora com Ana · 2 pedidos",
+  );
   await view.tickSnapshot();
   assert.equal(served, 2, "a resposta velha chegou");
   assert.equal(
@@ -946,7 +953,10 @@ test("P16 (roteiro): resposta com `computedAt` mais antigo que a exibida nao a s
   assert.equal(cached().computedAt, iso(2));
   await view.tickSnapshot();
   assert.equal(served, 3);
-  assert.equal(text(view.$(".rd-sinapse-title")), "Sair agora com Bruno · 1 pedido");
+  assert.equal(
+    text(view.$(".rd-sinapse-title")),
+    "Sair agora com Bruno · 1 pedido",
+  );
   assert.equal(cached().decisionId, "dec-3");
 });
 
@@ -995,6 +1005,10 @@ function waitingWithCodes() {
         },
         { code: "READY_UNKNOWN", params: { stopId: "s9" } },
         { code: "NO_COURIER", params: {} },
+        {
+          code: "COURIER_AVAILABILITY_UNKNOWN",
+          params: { courierId: "courier-b" },
+        },
       ],
     },
     stops: [
@@ -1010,27 +1024,101 @@ function waitingWithCodes() {
   });
 }
 
+/**
+ * Os codigos do contrato final (27/09/2026): arco ausente (da loja e entre
+ * paradas), parada fora do plano por cada restricao, e as tres contagens de
+ * paradas fora da conta em `missing` — ao lado de uma entrada crua.
+ */
+function unplacedWithCodes() {
+  return departNow({
+    suggestion: {
+      kind: "WAIT_FOR_READY",
+      courierId: null,
+      stopIds: ["s1", "s2"],
+      departAt: null,
+      waitingForStopIds: ["s1", "s2"],
+      reasons: ["sem tempo de viagem na matriz para loja -> s1"],
+      reasonCodes: [
+        { code: "ARC_MISSING", params: { fromStopId: "origin", stopId: "s1" } },
+        { code: "ARC_MISSING", params: { fromStopId: "s1", stopId: "s2" } },
+        {
+          code: "STOP_UNPLACED",
+          params: { violation: "CAPACITY", stopId: "s1" },
+        },
+        {
+          code: "STOP_UNPLACED",
+          params: { violation: "MAX_STOPS", stopId: "s2" },
+        },
+        {
+          code: "STOP_UNPLACED",
+          params: { violation: "NOT_READY", stopId: "s3" },
+        },
+        {
+          code: "STOP_UNPLACED",
+          params: { violation: "MISSING_ARC", stopId: "s1" },
+        },
+      ],
+    },
+    missing: [
+      "stops:truncated:1",
+      "stops:scheduled:2",
+      "stops:partner-logistics:3",
+      "origin",
+    ],
+  });
+}
+
 const reasonLines = (view) => view.$$(".rd-sinapse-reasons li").map(text);
 
 test("R2-B6 (roteiro, pt-BR): cada codigo vira a frase do catalogo — nome e codigo do instantaneo, hora no fuso, plural pela contagem", async (t) => {
-  const view = await mount(t, { data: withCodes() });
-  assert.deepEqual(reasonLines(view), [
-    "2 pedidos prontos e Ana na loja",
-    "1 parada já feita mantida",
-    "3 trechos estimados",
-    "cálculo parou no limite de tempo",
-  ]);
-  // O id cru do servidor nunca chega a tela.
-  assert.doesNotMatch(text(view.$(".rd-sinapse")), /courier-a|parada\(s\)/);
-  await view.flush();
-  const waiting = await mount(t, { data: waitingWithCodes() });
-  assert.deepEqual(reasonLines(waiting), [
-    `aguardando 1003 (pronto ~${hhmm(iso(5))})`,
-    `Bruno livre às ${hhmm(iso(7))}`,
-    `Bruno devia voltar às ${hhmm(iso(-3))} e segue em rota`,
-    "pedido fora do instantâneo sem previsão de prontidão",
-    "nenhum entregador disponível",
-  ]);
+  await t.test(
+    "saida agora: contagem, prefixo, trechos e orcamento",
+    async (st) => {
+      const view = await mount(st, { data: withCodes() });
+      assert.deepEqual(reasonLines(view), [
+        "2 pedidos prontos e Ana na loja",
+        "1 parada já feita mantida",
+        "3 trechos estimados",
+        "cálculo parou no limite de tempo",
+      ]);
+      // O id cru do servidor nunca chega a tela.
+      assert.doesNotMatch(text(view.$(".rd-sinapse")), /courier-a|parada\(s\)/);
+    },
+  );
+  await t.test(
+    "espera: hora no fuso, nome e codigo do instantaneo",
+    async (st) => {
+      const waiting = await mount(st, { data: waitingWithCodes() });
+      assert.deepEqual(reasonLines(waiting), [
+        `aguardando 1003 (pronto ~${hhmm(iso(5))})`,
+        `Bruno livre às ${hhmm(iso(7))}`,
+        `Bruno devia voltar às ${hhmm(iso(-3))} e segue em rota`,
+        "pedido fora do instantâneo sem previsão de prontidão",
+        "nenhum entregador disponível",
+        "Bruno sem hora para ficar livre",
+      ]);
+    },
+  );
+  await t.test(
+    "arco ausente, parada fora do plano e as contagens de `missing`",
+    async (st) => {
+      const view = await mount(st, { data: unplacedWithCodes() });
+      assert.deepEqual(reasonLines(view), [
+        "sem tempo de viagem loja → 1001: horários dali em diante não são estimativa",
+        "sem tempo de viagem 1001 → 1002: horários dali em diante não são estimativa",
+        "1001 fora do plano: não cabe na carga",
+        "1002 fora do plano: limite de paradas por corrida",
+        "1003 fora do plano: não fica pronto a tempo",
+        "1001 fora do plano: sem tempo de viagem",
+      ]);
+      // `missing` nunca e filtrado: as tres contagens com plural, e a entrada
+      // que a tela nao conhece segue como veio.
+      assert.equal(
+        text(view.$(".rd-sinapse-missing")),
+        "Sem dado: 1 parada acima do teto do cálculo, 2 agendadas antes do preparo, 3 com entregador do parceiro, origin",
+      );
+    },
+  );
 });
 
 test("R2-B6 (roteiro): codigo desconhecido, parametro ilegivel ou servidor antigo (sem `reasonCodes`) caem no texto de `reasons`, inteiro", async (t) => {
@@ -1041,24 +1129,52 @@ test("R2-B6 (roteiro): codigo desconhecido, parametro ilegivel ou servidor antig
   const unknown = withCodes();
   unknown.suggestion.reasonCodes = [
     { code: "DEPART_NOW", params: { courierId: "courier-a", count: 2 } },
-    { code: "COURIER_AVAILABILITY_UNKNOWN", params: { courierId: "courier-a" } },
+    {
+      code: "CODIGO_DE_UM_SERVIDOR_MAIS_NOVO",
+      params: { courierId: "courier-a" },
+    },
   ];
-  const view = await mount(t, { data: unknown });
-  assert.deepEqual(reasonLines(view), serverText, "codigo novo: a frase do servidor, sem motivo sumido");
+  const unplacedUnknown = unplacedWithCodes();
+  unplacedUnknown.suggestion.reasonCodes[2].params.violation =
+    "OUTRA_RESTRICAO";
+  const unplacedNoStop = unplacedWithCodes();
+  delete unplacedNoStop.suggestion.reasonCodes[3].params.stopId;
   const unreadable = waitingWithCodes();
   unreadable.suggestion.reasonCodes[0].params.readyAt = "nunca";
-  const view2 = await mount(t, { data: unreadable });
-  assert.deepEqual(reasonLines(view2), [
-    "aguardando prontidao de s3 (forecast: ...)",
-  ], "hora ilegivel nao vira '~--:--' inventado");
   const old = withCodes();
   delete old.suggestion.reasonCodes;
-  const view3 = await mount(t, { data: old });
-  assert.deepEqual(reasonLines(view3), serverText);
   const empty = withCodes();
   empty.suggestion.reasonCodes = [];
-  const view4 = await mount(t, { data: empty });
-  assert.deepEqual(reasonLines(view4), serverText);
+  const cases = [
+    [
+      "codigo novo: a frase do servidor, sem motivo sumido",
+      unknown,
+      serverText,
+    ],
+    [
+      "hora ilegivel nao vira '~--:--' inventado",
+      unreadable,
+      ["aguardando prontidao de s3 (forecast: ...)"],
+    ],
+    [
+      "STOP_UNPLACED com restricao desconhecida",
+      unplacedUnknown,
+      ["sem tempo de viagem na matriz para loja -> s1"],
+    ],
+    [
+      "STOP_UNPLACED sem parada",
+      unplacedNoStop,
+      ["sem tempo de viagem na matriz para loja -> s1"],
+    ],
+    ["servidor antigo, sem `reasonCodes`", old, serverText],
+    ["registro antigo, `reasonCodes: []`", empty, serverText],
+  ];
+  for (const [label, data, expected] of cases) {
+    await t.test(label, async (st) => {
+      const view = await mount(st, { data });
+      assert.deepEqual(reasonLines(view), expected);
+    });
+  }
 });
 
 test("R2-B6 (roteiro, en-US): com codigos, nenhuma frase em portugues nos motivos; hora no locale en-US e no fuso da filial", async (t) => {
@@ -1085,32 +1201,60 @@ test("R2-B6 (roteiro, en-US): com codigos, nenhuma frase em portugues nos motivo
       hour: "2-digit",
       minute: "2-digit",
     }).format(new Date(value));
-  const view = await mount(t, { data: withCodes() });
-  const departLines = reasonLines(view);
-  assert.deepEqual(departLines, [
-    "2 orders ready and Ana at the store",
-    "1 completed stop kept",
-    "3 legs estimated",
-    "calculation stopped at the time limit",
-  ]);
-  const waiting = await mount(t, { data: waitingWithCodes() });
-  const waitLines = reasonLines(waiting);
-  assert.deepEqual(waitLines, [
-    `waiting for 1003 (ready ~${enTime(iso(5))})`,
-    `Bruno free at ${enTime(iso(7))}`,
-    `Bruno was due back at ${enTime(iso(-3))}, still out`,
-    "order outside the snapshot has no readiness forecast",
-    "no courier available",
-  ]);
   const PORTUGUESE =
     /[ãõçáéíóúâêô]|\b(aguardando|pronto|prontos|pedidos?|entregador|paradas?|livre|loja|trechos?|prontidao|disponivel|mantid[oa]s?)\b/i;
-  for (const line of [...departLines, ...waitLines]) {
-    assert.doesNotMatch(line, PORTUGUESE, `portugues no en-US: "${line}"`);
-  }
-  // O proprio titulo tambem esta em ingles (catalogo), para o motivo nao
-  // ser a unica linha traduzida.
-  assert.equal(
-    text(view.$(".rd-sinapse-title")),
-    "Leave now with Ana · 2 orders",
+  const noPortuguese = (lines) => {
+    for (const line of lines)
+      assert.doesNotMatch(line, PORTUGUESE, `portugues no en-US: "${line}"`);
+  };
+  await t.test("leave now", async (st) => {
+    const view = await mount(st, { data: withCodes() });
+    const lines = reasonLines(view);
+    assert.deepEqual(lines, [
+      "2 orders ready and Ana at the store",
+      "1 completed stop kept",
+      "3 legs estimated",
+      "calculation stopped at the time limit",
+    ]);
+    noPortuguese(lines);
+    // O proprio titulo tambem esta em ingles (catalogo), para o motivo nao
+    // ser a unica linha traduzida.
+    assert.equal(
+      text(view.$(".rd-sinapse-title")),
+      "Leave now with Ana · 2 orders",
+    );
+  });
+  await t.test("waiting", async (st) => {
+    const waiting = await mount(st, { data: waitingWithCodes() });
+    const lines = reasonLines(waiting);
+    assert.deepEqual(lines, [
+      `waiting for 1003 (ready ~${enTime(iso(5))})`,
+      `Bruno free at ${enTime(iso(7))}`,
+      `Bruno was due back at ${enTime(iso(-3))}, still out`,
+      "order outside the snapshot has no readiness forecast",
+      "no courier available",
+      "Bruno has no time to be free",
+    ]);
+    noPortuguese(lines);
+  });
+  await t.test(
+    "missing leg, unplaced stop and the `missing` counts",
+    async (st) => {
+      const view = await mount(st, { data: unplacedWithCodes() });
+      const lines = reasonLines(view);
+      assert.deepEqual(lines, [
+        "no travel time store → 1001: times from there on are not estimates",
+        "no travel time 1001 → 1002: times from there on are not estimates",
+        "1001 left out: over the load",
+        "1002 left out: stop limit per run",
+        "1003 left out: not ready in time",
+        "1001 left out: no travel time",
+      ]);
+      noPortuguese(lines);
+      assert.equal(
+        text(view.$(".rd-sinapse-missing")),
+        "No data: 1 stop over the calculation cap, 2 scheduled before prep, 3 with the partner's courier, origin",
+      );
+    },
   );
 });
