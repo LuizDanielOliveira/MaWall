@@ -67,6 +67,7 @@ describe('delivery:physical-repair — argumentos', () => {
       branches: 0,
       candidates: 0,
       applied: 0,
+      failed: 0,
       totals: {},
       rows: [],
     };
@@ -103,4 +104,69 @@ describe('delivery:physical-repair — argumentos', () => {
     );
     expect(close).toHaveBeenCalledTimes(1);
   });
+
+  /*
+   * LINHA QUE FALHOU NAO E SUCESSO: o relatorio sai inteiro no stdout, o
+   * stderr aponta a falha e o processo termina com codigo 1. Sem falha, o
+   * codigo de saida nao e tocado.
+   */
+  it.each([
+    { failed: 1, codigo: 1 },
+    { failed: 0, codigo: undefined },
+  ])(
+    'com $failed linha(s) FAILED_* o codigo de saida e $codigo, e o relatorio sai inteiro',
+    async ({ failed, codigo }) => {
+      const report: RepairReport = {
+        mode: 'apply',
+        tenantId: 't-1',
+        deliveredBefore: agora.toISOString(),
+        processedAt: agora.toISOString(),
+        branches: 1,
+        candidates: 1,
+        applied: 0,
+        failed,
+        totals: failed ? { FAILED_P2028: 1 } : { SKIP_NO_EVIDENCE: 1 },
+        rows: [],
+      };
+      const infra = {
+        runner: { run: jest.fn().mockResolvedValue(report) },
+        tenantContext: {
+          runWithTenant: <T>(_tenantId: string, callback: () => T): T =>
+            callback(),
+        },
+        close: jest.fn().mockResolvedValue(undefined),
+      } as unknown as RepairInfra;
+      const impresso: string[] = [];
+      const avisos: string[] = [];
+      const stdout = jest
+        .spyOn(process.stdout, 'write')
+        .mockImplementation((chunk: string | Uint8Array) => {
+          impresso.push(String(chunk));
+          return true;
+        });
+      const stderr = jest
+        .spyOn(process.stderr, 'write')
+        .mockImplementation((chunk: string | Uint8Array) => {
+          avisos.push(String(chunk));
+          return true;
+        });
+      const codigoAntes = process.exitCode;
+      process.exitCode = undefined;
+      let codigoDeSaida: typeof process.exitCode = undefined;
+      try {
+        await runRepairCli(
+          ['--tenant=t-1', '--apply', '--confirm-tenant=t-1'],
+          () => Promise.resolve(infra),
+        );
+        codigoDeSaida = process.exitCode;
+      } finally {
+        process.exitCode = codigoAntes;
+        stdout.mockRestore();
+        stderr.mockRestore();
+      }
+      expect(codigoDeSaida).toBe(codigo);
+      expect(JSON.parse(impresso.join(''))).toEqual(report);
+      expect(avisos.join('')).toMatch(failed ? /FALHARAM/ : /^$/);
+    },
+  );
 });

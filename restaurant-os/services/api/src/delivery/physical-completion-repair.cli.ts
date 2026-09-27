@@ -35,7 +35,9 @@ import {
  * privilegio que o trabalho precisa.
  *
  * O relatorio sai em JSON no stdout, sem dado pessoal: ids, codigo da
- * entrega, contagens e o plano de cada linha.
+ * entrega, contagens e o plano de cada linha. Uma entrega que falha vira a
+ * linha `FAILED_<codigo>` e nao interrompe as outras; com qualquer falha o
+ * processo termina com codigo 1, depois de imprimir o relatorio inteiro.
  */
 export type RepairCliArguments = RepairOptions;
 
@@ -121,6 +123,19 @@ export async function runRepairCli(
         '[delivery-physical-repair] DRY-RUN: nada foi gravado. Para aplicar: ' +
           '--apply --confirm-tenant=<id>.\n',
       );
+    }
+    /*
+     * LINHA QUE FALHOU NAO E SUCESSO. O relatorio ja saiu inteiro (as outras
+     * linhas seguiram), mas quem roda o reparo num script ou num agendador
+     * precisa saber sem ler o JSON: codigo de saida 1, e o aviso diz onde
+     * olhar. `exitCode`, e nao `process.exit`, para o `finally` fechar o pool.
+     */
+    if (report.failed > 0) {
+      process.stderr.write(
+        `[delivery-physical-repair] ${report.failed} entrega(s) FALHARAM ` +
+          '(plano FAILED_* no relatorio acima); o resto seguiu. Saida com codigo 1.\n',
+      );
+      process.exitCode = 1;
     }
     return report;
   } finally {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import {
+  AlertStatus,
   OrderItemStatus,
   Prisma,
   StockMovementType,
@@ -22,10 +23,12 @@ import {
   type TenantScopedFixture,
 } from '../testing/tenant-integration-harness';
 import { DeliveryPhysicalCompletion } from './physical-completion';
+import { runRepairCli } from './physical-completion-repair.cli';
 import {
   DeliveryPhysicalRepairRunner,
   type RepairReport,
 } from './physical-completion-repair.runner';
+import { physicalPendingAlertInput } from './physical-completion-selector';
 
 jest.setTimeout(90_000);
 
@@ -291,7 +294,306 @@ describe('reparo do legado da conclusao fisica (integracao, V3-PHY08)', () => {
       expect(await entregas(prisma, tenantId)).toEqual(entregasAntes);
     },
   );
+
+  /*
+   * O TETO NAO PODE SER GASTO COM O QUE NUNCA SERA REPARADO.
+   *
+   * A varredura trazia as linhas mais velhas primeiro (hora nula antes de
+   * tudo) e cortava em `--max`. As mais velhas de um legado sao justamente as
+   * que o reparo NUNCA conserta — sem evidencia, iFood, cancelada, producao
+   * viva —, entao com `--max` ou mais delas o `--apply` repetido listava
+   * sempre as mesmas e nunca chegava numa reparavel. E a primeira filial
+   * gastava o teto sozinha: as outras nem eram lidas.
+   */
+  ti(
+    'apply nao passa fome: >= max linhas sem conserto nao escondem as reparaveis, nem as de outra filial',
+    async () => {
+      const [idA, idB] = [randomUUID(), randomUUID()].sort();
+      const a = await legacyBranch(prisma, tenantId, idA);
+      const b = await legacyBranch(prisma, tenantId, idB);
+      const muitoAntigo = new Date(Date.now() - 5 * 60 * 60_000);
+      const antigo = new Date(Date.now() - 4 * 60 * 60_000);
+      // A filial A (a primeira na ordem) tem MAIS linhas sem conserto do que
+      // o teto, e sao as mais velhas do banco.
+      for (let index = 0; index < 3; index += 1) {
+        await a.entrega({
+          evidence: false,
+          deliveredAt: muitoAntigo,
+          items: [{ dish: a.lanche }],
+        });
+      }
+      await a.entrega({
+        origin: 'IFOOD',
+        deliveredAt: muitoAntigo,
+        items: [{ dish: a.lanche }],
+      });
+      // Uma pendencia de piso JA CONHECIDA (alerta aberto): elegivel, mas
+      // presa ate entrar estoque — ela tambem nao pode furar a fila das novas.
+      const presa = await a.entrega({
+        deliveredAt: antigo,
+        items: [{ dish: a.semSaldo }],
+      });
+      await openPendingAlert(prisma, tenantId, a.branchId, presa);
+      // As reparaveis: uma em cada filial, mais novas que todas as de cima.
+      const reparavelA = await a.entrega({ items: [{ dish: a.lanche }] });
+      const reparavelB = await b.entrega({ items: [{ dish: b.lanche }] });
+      const runner = buildRunner(prisma);
+      const opcoes = {
+        mode: 'apply' as const,
+        tenantId,
+        confirmTenant: tenantId,
+        deliveredBefore: new Date(Date.now() - 10 * 60_000),
+        max: 2,
+      };
+
+      const report = await runner.run(opcoes);
+
+      expect(planos(report)).toEqual({
+        [reparavelA]: 'APPLY',
+        [reparavelB]: 'APPLY',
+      });
+      for (const [orders, deliveryId] of [
+        [a.orders, reparavelA],
+        [b.orders, reparavelB],
+      ] as const) {
+        const item = await prisma.orderItem.findFirstOrThrow({
+          where: { tenantId, orderId: orders[deliveryId] },
+          select: { status: true, stockConsumedAt: true },
+        });
+        expect(item.status).toBe(OrderItemStatus.DELIVERED);
+        expect(item.stockConsumedAt).not.toBeNull();
+      }
+
+      // A execucao seguinte, com o mesmo teto, tenta a pendencia conhecida
+      // ANTES de gastar o teto com o que nunca sera reparado.
+      const segunda = await runner.run(opcoes);
+      expect(segunda.rows).toHaveLength(2);
+      expect(segunda.rows[0]).toMatchObject({
+        deliveryId: presa,
+        plan: 'PENDING_STOCK_FLOOR',
+      });
+      expect(segunda.totals.APPLY ?? 0).toBe(0);
+    },
+  );
+
+  ti(
+    'o teto e dividido entre as filiais: a primeira filial nao gasta o teto sozinha',
+    async () => {
+      const [idA, idB] = [randomUUID(), randomUUID()].sort();
+      const a = await legacyBranch(prisma, tenantId, idA);
+      const b = await legacyBranch(prisma, tenantId, idB);
+      const muitoAntigo = new Date(Date.now() - 5 * 60 * 60_000);
+      const daA: string[] = [];
+      for (let index = 0; index < 3; index += 1) {
+        daA.push(
+          await a.entrega({
+            deliveredAt: new Date(muitoAntigo.getTime() + index * 60_000),
+            items: [{ dish: a.lanche }],
+          }),
+        );
+      }
+      const daB = await b.entrega({ items: [{ dish: b.lanche }] });
+
+      const report = await buildRunner(prisma).run({
+        mode: 'apply',
+        tenantId,
+        confirmTenant: tenantId,
+        deliveredBefore: new Date(Date.now() - 10 * 60_000),
+        max: 2,
+      });
+
+      // A mais velha de cada filial, e nao as duas mais velhas da primeira.
+      expect(planos(report)).toEqual({ [daA[0]]: 'APPLY', [daB]: 'APPLY' });
+      expect(report.rows.map((row) => row.branchId).sort()).toEqual(
+        [idA, idB].sort(),
+      );
+    },
+  );
+
+  /*
+   * UMA LINHA QUE FALHA NAO DERRUBA O REPARO — e tambem nao some.
+   *
+   * O apply rodava cada entrega numa transacao com o prazo padrao do Prisma
+   * (5 s) e sem tratamento por linha: a primeira falha abortava a execucao
+   * inteira, o relatorio nunca saia e o operador nao sabia o que ja tinha
+   * sido aplicado. Aqui o nucleo da entrega mais velha CONCLUI e BAIXA de
+   * verdade e so entao falha com o erro que o Postgres da numa disputa
+   * (P2034): a transacao daquela linha e desfeita inteira, as outras seguem,
+   * o relatorio sai com a falha nomeada e o processo termina com codigo 1.
+   */
+  ti(
+    'uma entrega que falha nao derruba o reparo: o relatorio sai inteiro, a falha tem nome e o processo sai com codigo 1',
+    async () => {
+      const w = await legacyBranch(prisma, tenantId);
+      const velha = await w.entrega({
+        deliveredAt: new Date(Date.now() - 5 * 60 * 60_000),
+        items: [{ dish: w.lanche }],
+      });
+      const nova = await w.entrega({ items: [{ dish: w.lanche }] });
+      const runner = buildRunner(prisma, { failApplyFor: velha });
+      const saida: string[] = [];
+      const stdout = jest
+        .spyOn(process.stdout, 'write')
+        .mockImplementation((chunk: string | Uint8Array) => {
+          saida.push(String(chunk));
+          return true;
+        });
+      const stderr = jest
+        .spyOn(process.stderr, 'write')
+        .mockImplementation(() => true);
+      const codigoAntes = process.exitCode;
+      const executar = async () => {
+        try {
+          const relatorio = await runRepairCli(
+            [
+              `--tenant=${tenantId}`,
+              '--apply',
+              `--confirm-tenant=${tenantId}`,
+              '--max=10',
+            ],
+            () =>
+              Promise.resolve({
+                runner,
+                tenantContext: harness.tenantContext,
+                close: () => Promise.resolve(),
+              }),
+          );
+          return { report: relatorio, codigoDeSaida: process.exitCode };
+        } finally {
+          process.exitCode = codigoAntes;
+          stdout.mockRestore();
+          stderr.mockRestore();
+        }
+      };
+      const { report, codigoDeSaida } = await executar();
+
+      expect(codigoDeSaida).toBe(1);
+      expect(report).toMatchObject({ applied: 1, failed: 1 });
+      expect(report.rows.find((row) => row.deliveryId === velha)).toMatchObject(
+        { plan: 'FAILED_P2034', applied: false },
+      );
+      expect(report.rows.find((row) => row.deliveryId === nova)).toMatchObject({
+        plan: 'APPLY',
+        applied: true,
+      });
+      // O relatorio SAIU, com a falha nele.
+      const impresso = JSON.parse(saida.join('')) as RepairReport;
+      expect(impresso.rows.find((row) => row.deliveryId === velha)?.plan).toBe(
+        'FAILED_P2034',
+      );
+
+      // A linha que falhou foi desfeita inteira; a outra ficou aplicada.
+      const itemVelho = await prisma.orderItem.findFirstOrThrow({
+        where: { tenantId, orderId: w.orders[velha] },
+        select: { id: true, status: true, stockConsumedAt: true },
+      });
+      expect(itemVelho.status).toBe(OrderItemStatus.READY);
+      expect(itemVelho.stockConsumedAt).toBeNull();
+      await expect(
+        prisma.stockMovement.count({
+          where: { tenantId, referenceId: itemVelho.id },
+        }),
+      ).resolves.toBe(0);
+      const itemNovo = await prisma.orderItem.findFirstOrThrow({
+        where: { tenantId, orderId: w.orders[nova] },
+        select: { status: true, stockConsumedAt: true },
+      });
+      expect(itemNovo.status).toBe(OrderItemStatus.DELIVERED);
+      expect(itemNovo.stockConsumedAt).not.toBeNull();
+    },
+  );
+
+  /*
+   * A falha DEPOIS do commit (a trilha de estoque) nao pode se passar por uma
+   * transacao desfeita: o efeito ficou gravado, e a linha diz as duas coisas.
+   */
+  ti(
+    'a falha DEPOIS do commit: a linha diz APLICADA e FALHOU, e o reparo nao aborta',
+    async () => {
+      const w = await legacyBranch(prisma, tenantId);
+      const entrega = await w.entrega({ items: [{ dish: w.lanche }] });
+
+      const report = await buildRunner(prisma, { failStockAudit: true }).run({
+        mode: 'apply',
+        tenantId,
+        confirmTenant: tenantId,
+        deliveredBefore: new Date(Date.now() - 10 * 60_000),
+        max: 10,
+      });
+
+      expect(report).toMatchObject({ applied: 1, failed: 1 });
+      expect(report.rows).toHaveLength(1);
+      expect(report.rows[0]).toMatchObject({
+        deliveryId: entrega,
+        plan: 'FAILED_P1017',
+        applied: true,
+        effect: { consumedItems: 1, orderStatusTo: 'DELIVERED' },
+        failure: { stage: 'AFTER_COMMIT', errorCode: 'P1017' },
+      });
+      // O efeito ficou: a transacao commitou antes da trilha cair.
+      const item = await prisma.orderItem.findFirstOrThrow({
+        where: { tenantId, orderId: w.orders[entrega] },
+        select: { status: true, stockConsumedAt: true },
+      });
+      expect(item.status).toBe(OrderItemStatus.DELIVERED);
+      expect(item.stockConsumedAt).not.toBeNull();
+    },
+  );
 });
+
+/** Uma pendencia de piso ja alertada: o alerta ATIVO que o nucleo abriria. */
+async function openPendingAlert(
+  prisma: PrismaService,
+  tenantId: string,
+  branchId: string,
+  deliveryId: string,
+) {
+  const input = physicalPendingAlertInput(
+    { tenantId, branchId },
+    { deliveryId, orderId: null, code: '#D-PRESA' },
+  );
+  await prisma.operationalAlert.create({
+    data: {
+      tenantId,
+      branchId,
+      type: input.type,
+      severity: input.severity,
+      status: AlertStatus.OPEN,
+      title: input.title,
+      message: input.message,
+      entity: input.entity,
+      entityId: input.entityId,
+    },
+  });
+}
+
+/**
+ * O nucleo de verdade que, para UMA entrega, conclui e baixa e SO ENTAO falha
+ * como uma disputa do Postgres (P2034): prova que a transacao da linha e
+ * desfeita inteira e que o reparo segue.
+ */
+class FailingPhysicalCompletion extends DeliveryPhysicalCompletion {
+  constructor(
+    args: ConstructorParameters<typeof DeliveryPhysicalCompletion>,
+    private readonly failFor: string,
+  ) {
+    super(...args);
+  }
+
+  override async applyEffectsWithin(
+    tx: Prisma.TransactionClient,
+    params: Parameters<DeliveryPhysicalCompletion['applyEffectsWithin']>[1],
+  ) {
+    const outcome = await super.applyEffectsWithin(tx, params);
+    if (params.deliveryId === this.failFor) {
+      throw new Prisma.PrismaClientKnownRequestError(
+        'Transaction failed due to a write conflict or a deadlock. Please retry your transaction',
+        { code: 'P2034', clientVersion: Prisma.prismaVersion.client },
+      );
+    }
+    return outcome;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -311,11 +613,24 @@ type LegacyWorld = {
   orders: Record<string, string>;
 };
 
-function buildRunner(prisma: PrismaService) {
+function buildRunner(
+  prisma: PrismaService,
+  options: { failApplyFor?: string; failStockAudit?: boolean } = {},
+) {
   const audit = {
-    create: jest
-      .fn<Promise<undefined>, [CreateAuditLogInput]>()
-      .mockResolvedValue(undefined),
+    create: options.failStockAudit
+      ? // A trilha de estoque (depois do commit) cai como cai uma conexao.
+        jest
+          .fn<Promise<undefined>, [CreateAuditLogInput]>()
+          .mockRejectedValue(
+            new Prisma.PrismaClientKnownRequestError(
+              'Server has closed the connection.',
+              { code: 'P1017', clientVersion: Prisma.prismaVersion.client },
+            ),
+          )
+      : jest
+          .fn<Promise<undefined>, [CreateAuditLogInput]>()
+          .mockResolvedValue(undefined),
     createWithin: jest
       .fn<Promise<undefined>, [unknown, CreateAuditLogInput]>()
       .mockResolvedValue(undefined),
@@ -335,13 +650,16 @@ function buildRunner(prisma: PrismaService) {
     }),
   } as unknown as SettingsService;
   const stock = new StockService(prisma, audit, realtime, settings);
-  const physical = new DeliveryPhysicalCompletion(
+  const args: ConstructorParameters<typeof DeliveryPhysicalCompletion> = [
     prisma,
     new DomainEventsService(prisma, configService('')),
     realtime,
     stock,
     new OperationalAlertsService(prisma, audit, realtime, settings),
-  );
+  ];
+  const physical = options.failApplyFor
+    ? new FailingPhysicalCompletion(args, options.failApplyFor)
+    : new DeliveryPhysicalCompletion(...args);
   return new DeliveryPhysicalRepairRunner(prisma, physical);
 }
 
@@ -349,7 +667,93 @@ async function seedLegacy(
   prisma: PrismaService,
   tenantId: string,
 ): Promise<LegacyWorld> {
-  const branchId = randomUUID();
+  const { branchId, lanche, semSaldo, entrega, orders } = await legacyBranch(
+    prisma,
+    tenantId,
+  );
+
+  const apply = await entrega({ items: [{ dish: lanche }] });
+  // Metade do razao ja existe: o item enviado baixou no envio; o de entrega
+  // ainda nao.
+  const partial = await entrega({
+    items: [
+      { dish: lanche, consumed: true, timing: 'ON_ORDER_SENT' },
+      { dish: lanche },
+    ],
+  });
+  const floor = await entrega({ items: [{ dish: semSaldo }] });
+  const ifood = await entrega({ origin: 'IFOOD', items: [{ dish: lanche }] });
+  const cancelled = await entrega({
+    orderStatus: 'CANCELLED',
+    items: [{ dish: lanche }],
+  });
+  const live = await entrega({
+    items: [
+      { dish: lanche },
+      { dish: lanche, status: OrderItemStatus.IN_PREPARATION },
+    ],
+  });
+  const noEvidence = await entrega({
+    evidence: false,
+    items: [{ dish: lanche }],
+  });
+  const recent = await entrega({
+    deliveredAt: new Date(Date.now() - 60_000),
+    items: [{ dish: lanche }],
+  });
+  const done = await entrega({
+    orderStatus: 'DELIVERED',
+    ticketStatus: 'DELIVERED',
+    items: [
+      { dish: lanche, status: OrderItemStatus.DELIVERED, consumed: true },
+    ],
+  });
+  return {
+    branchId,
+    apply,
+    partial,
+    floor,
+    ifood,
+    cancelled,
+    live,
+    noEvidence,
+    recent,
+    done,
+    orders,
+  };
+}
+
+type LegacyDish = { productId: string; ingredientId: string; name: string };
+
+type LegacyDeliveryOptions = {
+  origin?: 'PUBLIC_LINK' | 'IFOOD';
+  orderStatus?: 'READY' | 'CANCELLED' | 'DELIVERED';
+  items: Array<{
+    dish: LegacyDish;
+    status?: OrderItemStatus;
+    consumed?: boolean;
+    timing?: string;
+  }>;
+  evidence?: boolean;
+  deliveredAt?: Date;
+  ticketStatus?: 'READY' | 'DELIVERED';
+};
+
+/**
+ * Uma filial vivida antes da V3: cozinha, um prato com saldo e um sem saldo, e
+ * o construtor de entregas legadas (DELIVERED, relatadas, sem conclusao).
+ */
+async function legacyBranch(
+  prisma: PrismaService,
+  tenantId: string,
+  branchId: string = randomUUID(),
+): Promise<{
+  branchId: string;
+  lanche: LegacyDish;
+  semSaldo: LegacyDish;
+  entrega: (options: LegacyDeliveryOptions) => Promise<string>;
+  orders: Record<string, string>;
+}> {
   await prisma.branch.create({
     data: {
       id: branchId,
@@ -402,19 +806,7 @@ async function seedLegacy(
   const antigo = new Date(Date.now() - 3 * 60 * 60_000);
   const orders: Record<string, string> = {};
 
-  const entrega = async (options: {
-    origin?: 'PUBLIC_LINK' | 'IFOOD';
-    orderStatus?: 'READY' | 'CANCELLED' | 'DELIVERED';
-    items: Array<{
-      dish: typeof lanche;
-      status?: OrderItemStatus;
-      consumed?: boolean;
-      timing?: string;
-    }>;
-    evidence?: boolean;
-    deliveredAt?: Date;
-    ticketStatus?: 'READY' | 'DELIVERED';
-  }) => {
+  const entrega = async (options: LegacyDeliveryOptions) => {
     const orderId = randomUUID();
     const deliveryId = randomUUID();
     const total = PRECO * options.items.length;
@@ -536,55 +928,7 @@ async function seedLegacy(
     return deliveryId;
   };
 
-  const apply = await entrega({ items: [{ dish: lanche }] });
-  // Metade do razao ja existe: o item enviado baixou no envio; o de entrega
-  // ainda nao.
-  const partial = await entrega({
-    items: [
-      { dish: lanche, consumed: true, timing: 'ON_ORDER_SENT' },
-      { dish: lanche },
-    ],
-  });
-  const floor = await entrega({ items: [{ dish: semSaldo }] });
-  const ifood = await entrega({ origin: 'IFOOD', items: [{ dish: lanche }] });
-  const cancelled = await entrega({
-    orderStatus: 'CANCELLED',
-    items: [{ dish: lanche }],
-  });
-  const live = await entrega({
-    items: [
-      { dish: lanche },
-      { dish: lanche, status: OrderItemStatus.IN_PREPARATION },
-    ],
-  });
-  const noEvidence = await entrega({
-    evidence: false,
-    items: [{ dish: lanche }],
-  });
-  const recent = await entrega({
-    deliveredAt: new Date(Date.now() - 60_000),
-    items: [{ dish: lanche }],
-  });
-  const done = await entrega({
-    orderStatus: 'DELIVERED',
-    ticketStatus: 'DELIVERED',
-    items: [
-      { dish: lanche, status: OrderItemStatus.DELIVERED, consumed: true },
-    ],
-  });
-  return {
-    branchId,
-    apply,
-    partial,
-    floor,
-    ifood,
-    cancelled,
-    live,
-    noEvidence,
-    recent,
-    done,
-    orders,
-  };
+  return { branchId, lanche, semSaldo, entrega, orders };
 }
 
 function planos(report: RepairReport) {

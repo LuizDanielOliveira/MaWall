@@ -7,6 +7,8 @@ import {
   lockDeliveryForUpdate,
 } from '../database/transaction-locks';
 import { passReleaseVerdict } from '../kitchen/pass-release-policy';
+import { safeErrorDescriptor } from '../observability/safe-log';
+import { DELIVERY_PHYSICAL_EFFECT_PENDING } from '../operational-alerts/alert.constants';
 import {
   DeliveryPhysicalCompletion,
   type PhysicalEffectsOutcome,
@@ -40,6 +42,26 @@ import {
  * do motoboy ou baixa do operador), pedido da loja publica de entrega nao
  * cancelado, e algo pendente. O relatorio tambem LISTA o que ficou de fora e
  * por que (`SKIP_*`), sem dado pessoal: ids, codigo da entrega e contagens.
+ *
+ * O TETO (`--max`) VAI PARA O QUE PODE SER CONSERTADO (27/09/2026). A
+ * varredura trazia as mais velhas primeiro e cortava no teto; as mais velhas
+ * de um legado sao justamente as que nunca serao reparadas (sem evidencia,
+ * iFood, cancelada, producao viva), e com `--max` delas o `--apply` repetido
+ * nunca chegava numa reparavel — e a primeira filial gastava o teto sozinha.
+ * Agora cada candidata tem um NIVEL, calculado no SQL com o mesmo predicado de
+ * `skipReason`: 0 = elegivel e nunca tentada (sem alerta de pendencia aberto),
+ * 1 = elegivel mas ja sabidamente presa na regra de estoque (alerta aberto;
+ * so volta a ser tentada depois das novas), 2 = fora do reparo (so explicada
+ * no relatorio). O teto e preenchido nivel a nivel e, dentro de cada nivel, em
+ * rodizio entre as filiais.
+ *
+ * UMA LINHA QUE FALHA NAO DERRUBA A EXECUCAO, E NAO SOME. Cada entrega tem a
+ * propria transacao (com prazo explicito, ver `REPAIR_TRANSACTION_OPTIONS`) e
+ * o proprio `try/catch`: a falha vira a linha `FAILED_<codigo>` no relatorio,
+ * com tipo, codigo e impressao digital do erro (nunca a mensagem, que pode
+ * carregar dado), o relatorio sai inteiro e `failed` > 0 faz o CLI terminar
+ * com codigo 1. Nada e engolido: a linha diz que falhou e se chegou a ser
+ * aplicada.
  */
 export type RepairPlan =
   | 'APPLY'
@@ -50,7 +72,22 @@ export type RepairPlan =
   | 'SKIP_NO_PHYSICAL_TIME'
   | 'SKIP_NO_EVIDENCE'
   | 'SKIP_ORDER_CANCELLED'
-  | 'SKIP_BLOCKED_LIVE_PRODUCTION';
+  | 'SKIP_BLOCKED_LIVE_PRODUCTION'
+  | `FAILED_${string}`;
+
+/** Por que uma linha falhou — sem a mensagem do erro, que pode ter dado. */
+export type RepairFailure = {
+  /**
+   * `TRANSACTION`: a transacao da linha (ou a simulacao do dry-run) falhou e
+   * foi desfeita inteira — nada aplicado. `AFTER_COMMIT`: a transacao
+   * COMMITOU (`applied` diz se houve efeito) e o que vem depois do commit — a
+   * trilha de estoque, os avisos — falhou.
+   */
+  stage: 'TRANSACTION' | 'AFTER_COMMIT';
+  errorType: string;
+  errorCode: string | null;
+  errorFingerprint: string;
+};
 
 export type RepairReportRow = {
   deliveryId: string;
@@ -79,6 +116,8 @@ export type RepairReportRow = {
     pendingReason: string | null;
   } | null;
   applied: boolean;
+  /** `null` quando a linha nao falhou. */
+  failure: RepairFailure | null;
 };
 
 export type RepairReport = {
@@ -89,6 +128,8 @@ export type RepairReport = {
   branches: number;
   candidates: number;
   applied: number;
+  /** Linhas `FAILED_*`. Maior que zero faz o CLI sair com codigo 1. */
+  failed: number;
   totals: Partial<Record<RepairPlan, number>>;
   rows: RepairReportRow[];
 };
@@ -117,14 +158,42 @@ type CandidateRow = {
   liveItems: number;
   dueUnconsumedItems: number;
   saleMovements: number;
+  /** 0 = elegivel e nova, 1 = elegivel e sabidamente presa, 2 = fora. */
+  rank: number;
 };
 
 type ApplyResult =
   | { kind: 'SKIPPED'; plan: RepairPlan }
   | { kind: 'APPLIED'; outcome: PhysicalEffectsOutcome };
 
+type SelectedCandidate = { branchId: string; candidate: CandidateRow };
+
 export const REPAIR_ACTOR_NAME = 'delivery-physical-repair';
 const MAX_REPAIR_ROWS = 2_000;
+/** Os niveis de `findCandidates`, na ordem em que o teto os consome. */
+const RANKS = [0, 1, 2] as const;
+
+/**
+ * O PRAZO DE CADA LINHA — um ajuste de CORRETUDE de um job em lote, e nao de
+ * paciencia de teste.
+ *
+ * A transacao de uma entrega trava conta -> entrega -> insumos em linhas que a
+ * operacao VIVA tambem trava: o "Entreguei", a baixa, o Recolher e o pagamento
+ * rodam pelo kernel critico, cujo teto de transacao e 30 s
+ * (`DEFAULT_KERNEL_TRANSACTION_TIMEOUT_MS` em `idempotency.service.ts`). Com o
+ * padrao do Prisma (5 s), a linha do reparo morria justamente quando a filial
+ * estava ocupada — esperando uma trava que a operacao solta, no pior caso,
+ * depois de 30 s. 60 s = o teto de quem pode estar segurando a trava + a mesma
+ * folga para o trabalho proprio da linha (plano, conclusao, baixa e journal de
+ * UM pedido, que em si leva milissegundos). `maxWait` de 10 s: o reparo roda
+ * sozinho no proprio pool, uma linha por vez, e so espera conexao quando o
+ * banco esta saturado — ai e melhor a linha falhar com nome (`FAILED_P2024`)
+ * do que ficar pendurada.
+ */
+export const REPAIR_TRANSACTION_OPTIONS = {
+  maxWait: 10_000,
+  timeout: 60_000,
+} as const;
 
 /** Sentinela que desfaz a transacao da simulacao do dry-run. */
 class DryRunRollback extends Error {
@@ -155,20 +224,26 @@ export class DeliveryPhysicalRepairRunner {
       select: { id: true },
       orderBy: { id: 'asc' },
     });
-    const rows: RepairReportRow[] = [];
+    // Cada filial traz as SUAS `max` melhores (ja ordenadas por nivel): e o
+    // bastante para qualquer divisao justa do teto entre elas.
+    const perBranch: Array<{ branchId: string; candidates: CandidateRow[] }> =
+      [];
     for (const branch of branches) {
-      if (rows.length >= max) break;
-      const candidates = await this.findCandidates(
-        options.tenantId,
-        branch.id,
-        options.deliveredBefore,
-        max - rows.length,
+      perBranch.push({
+        branchId: branch.id,
+        candidates: await this.findCandidates(
+          options.tenantId,
+          branch.id,
+          options.deliveredBefore,
+          max,
+        ),
+      });
+    }
+    const rows: RepairReportRow[] = [];
+    for (const { branchId, candidate } of fairSelection(perBranch, max)) {
+      rows.push(
+        await this.handleSafely(options, options.tenantId, branchId, candidate),
       );
-      for (const candidate of candidates) {
-        rows.push(
-          await this.handle(options, options.tenantId, branch.id, candidate),
-        );
-      }
     }
     const totals: Partial<Record<RepairPlan, number>> = {};
     for (const row of rows) totals[row.plan] = (totals[row.plan] ?? 0) + 1;
@@ -180,9 +255,30 @@ export class DeliveryPhysicalRepairRunner {
       branches: branches.length,
       candidates: rows.length,
       applied: rows.filter((row) => row.applied).length,
+      failed: rows.filter((row) => row.failure !== null).length,
       totals,
       rows,
     };
+  }
+
+  /**
+   * A LINHA COM REDE: qualquer falha da transacao dela vira `FAILED_<codigo>`
+   * e a execucao segue para a proxima. A transacao que falhou ja foi desfeita
+   * pelo Prisma — nada daquela entrega ficou gravado —, entao `applied` e
+   * falso e o relatorio diz exatamente isso.
+   */
+  private async handleSafely(
+    options: RepairOptions,
+    tenantId: string,
+    branchId: string,
+    candidate: CandidateRow,
+  ): Promise<RepairReportRow> {
+    const base = baseRow(branchId, candidate);
+    try {
+      return await this.handle(options, tenantId, branchId, candidate, base);
+    } catch (error) {
+      return failedRow(base, 'TRANSACTION', error);
+    }
   }
 
   private async handle(
@@ -190,31 +286,8 @@ export class DeliveryPhysicalRepairRunner {
     tenantId: string,
     branchId: string,
     candidate: CandidateRow,
+    base: RepairReportRow,
   ): Promise<RepairReportRow> {
-    const base: RepairReportRow = {
-      deliveryId: candidate.deliveryId,
-      deliveryCode: candidate.code,
-      orderId: candidate.orderId,
-      branchId,
-      evidence: evidenceOf(candidate),
-      physicalDeliveredAt: candidate.deliveredAt?.toISOString() ?? null,
-      counts: {
-        readyTickets: candidate.readyTickets,
-        readyItems: candidate.readyItems,
-        liveItems: candidate.liveItems,
-        dueUnconsumedItems: candidate.dueUnconsumedItems,
-        existingSaleMovements: candidate.saleMovements,
-        // Ja ha linha no razao para este pedido E ainda ha item a concluir ou
-        // a baixar: as linhas que faltam entram, as que existem nao repetem.
-        partialLedger:
-          candidate.saleMovements > 0 &&
-          candidate.readyItems + candidate.dueUnconsumedItems > 0,
-      },
-      orderStatusFrom: candidate.orderStatus,
-      plan: 'SKIP_NOTHING_TO_DO',
-      effect: null,
-      applied: false,
-    };
     const skip = skipReason(candidate);
     if (skip) return { ...base, plan: skip };
 
@@ -244,18 +317,27 @@ export class DeliveryPhysicalRepairRunner {
         });
         return { kind: 'APPLIED', outcome };
       },
+      REPAIR_TRANSACTION_OPTIONS,
     );
     if (result.kind === 'SKIPPED') return { ...base, plan: result.plan };
     const { outcome } = result;
-    await this.physical.recordStockAudit(outcome);
-    this.physical.announce(outcome);
-    return {
+    const applied: RepairReportRow = {
       ...base,
       plan: planOf(outcome),
       effect: effectOf(outcome),
       applied:
         DeliveryPhysicalCompletion.changed(outcome) || outcome.pending !== null,
     };
+    // Daqui para baixo a transacao JA COMMITOU: uma falha na trilha de estoque
+    // (ou nos avisos) nao desfaz o efeito, e a linha diz as duas coisas —
+    // aplicada, e falhou.
+    try {
+      await this.physical.recordStockAudit(outcome);
+      this.physical.announce(outcome);
+    } catch (error) {
+      return failedRow(applied, 'AFTER_COMMIT', error);
+    }
+    return applied;
   }
 
   /**
@@ -286,7 +368,7 @@ export class DeliveryPhysicalRepairRunner {
         await (typeof this.prisma.runWithTransaction === 'function'
           ? this.prisma.runWithTransaction(tx, operation, discarded)
           : operation());
-      });
+      }, REPAIR_TRANSACTION_OPTIONS);
     } catch (error) {
       if (error instanceof DryRunRollback) return error.outcome;
       throw error;
@@ -329,6 +411,13 @@ export class DeliveryPhysicalRepairRunner {
    * que ALGO ficou para tras — sem filtrar autoridade, evidencia nem
    * cancelamento, para o relatorio poder dizer por que cada uma ficou de fora.
    * Sem `OR` no texto (o guard de tenant recusaria o SQL cru sob TenantScope).
+   *
+   * O NIVEL (`rank`) repete, no SQL, o predicado de `skipReason` — o mesmo que
+   * `physical-completion-selector.ts` ja usa (a autoridade da corrida para uma
+   * entrega DELIVERED e exatamente loja publica + entrega): 0 elegivel e nova,
+   * 1 elegivel com alerta de pendencia ABERTO (presa na regra de estoque ate
+   * entrar saldo), 2 fora do reparo. `skipReason` continua sendo a autoridade
+   * da decisao; o nivel so decide QUEM entra no teto primeiro.
    */
   private async findCandidates(
     tenantId: string,
@@ -402,7 +491,37 @@ export class DeliveryPhysicalRepairRunner {
              )
             THEN 1
             ELSE 0
-          END AS "orderConcludable"
+          END AS "orderConcludable",
+          CASE
+            WHEN d."deliveredAt" IS NOT NULL
+             AND COALESCE(d."courierReportedDeliveredAt", d."settledAt") IS NOT NULL
+             AND o."status" <> 'CANCELLED'
+             AND o."origin" = 'PUBLIC_LINK'
+             AND o."channel" = 'DELIVERY'
+             AND NOT EXISTS (
+               SELECT 1 FROM "OrderItem" oi
+               WHERE oi."tenantId" = ${tenantId}
+                 AND oi."branchId" = ${branchId}
+                 AND oi."orderId" = o."id"
+                 AND oi."status" NOT IN ('READY', 'DELIVERED', 'CANCELLED')
+             )
+            THEN (
+              CASE
+                WHEN EXISTS (
+                  SELECT 1 FROM "OperationalAlert" a
+                  WHERE a."tenantId" = ${tenantId}
+                    AND a."branchId" = ${branchId}
+                    AND a."type" = ${DELIVERY_PHYSICAL_EFFECT_PENDING}
+                    AND a."entity" = 'DeliveryOrder'
+                    AND a."entityId" = d."id"
+                    AND a."status" IN ('OPEN', 'ACKNOWLEDGED')
+                )
+                THEN 1
+                ELSE 0
+              END
+            )
+            ELSE 2
+          END AS "rank"
         FROM "DeliveryOrder" d
         JOIN "Order" o
           ON o."id" = d."orderId"
@@ -420,7 +539,10 @@ export class DeliveryPhysicalRepairRunner {
           + candidate."readyItems"
           + candidate."dueUnconsumedItems"
           + candidate."orderConcludable" > 0
-      ORDER BY candidate."deliveredAt" ASC NULLS FIRST, candidate."deliveryId" ASC
+      ORDER BY
+        candidate."rank" ASC,
+        candidate."deliveredAt" ASC NULLS FIRST,
+        candidate."deliveryId" ASC
       LIMIT ${limit}
     `);
     return rows.map((row) => ({
@@ -430,8 +552,95 @@ export class DeliveryPhysicalRepairRunner {
       liveItems: Number(row.liveItems),
       dueUnconsumedItems: Number(row.dueUnconsumedItems),
       saleMovements: Number(row.saleMovements),
+      rank: Number(row.rank),
     }));
   }
+}
+
+/**
+ * O TETO, JUSTO: nivel a nivel (as elegiveis novas antes das sabidamente
+ * presas, e as duas antes das que so entram no relatorio) e, dentro de cada
+ * nivel, em rodizio entre as filiais — a primeira filial em ordem de id nao
+ * gasta o teto sozinha.
+ */
+function fairSelection(
+  perBranch: ReadonlyArray<{ branchId: string; candidates: CandidateRow[] }>,
+  max: number,
+): SelectedCandidate[] {
+  const selected: SelectedCandidate[] = [];
+  for (const rank of RANKS) {
+    const queues = perBranch.map((branch) => ({
+      branchId: branch.branchId,
+      rows: branch.candidates.filter((candidate) => candidate.rank === rank),
+    }));
+    let progressed = true;
+    while (selected.length < max && progressed) {
+      progressed = false;
+      for (const queue of queues) {
+        if (selected.length >= max) break;
+        const next = queue.rows.shift();
+        if (!next) continue;
+        selected.push({ branchId: queue.branchId, candidate: next });
+        progressed = true;
+      }
+    }
+  }
+  return selected;
+}
+
+function baseRow(branchId: string, candidate: CandidateRow): RepairReportRow {
+  return {
+    deliveryId: candidate.deliveryId,
+    deliveryCode: candidate.code,
+    orderId: candidate.orderId,
+    branchId,
+    evidence: evidenceOf(candidate),
+    physicalDeliveredAt: candidate.deliveredAt?.toISOString() ?? null,
+    counts: {
+      readyTickets: candidate.readyTickets,
+      readyItems: candidate.readyItems,
+      liveItems: candidate.liveItems,
+      dueUnconsumedItems: candidate.dueUnconsumedItems,
+      existingSaleMovements: candidate.saleMovements,
+      // Ja ha linha no razao para este pedido E ainda ha item a concluir ou
+      // a baixar: as linhas que faltam entram, as que existem nao repetem.
+      partialLedger:
+        candidate.saleMovements > 0 &&
+        candidate.readyItems + candidate.dueUnconsumedItems > 0,
+    },
+    orderStatusFrom: candidate.orderStatus,
+    plan: 'SKIP_NOTHING_TO_DO',
+    effect: null,
+    applied: false,
+    failure: null,
+  };
+}
+
+/**
+ * A LINHA QUE FALHOU, com nome: `FAILED_<codigo>` — o codigo do Prisma/Postgres
+ * quando ha (P2034 disputa, P2028 prazo da transacao, P2024 sem conexao), senao
+ * o tipo do erro. Sem a mensagem: ela pode carregar valores de linha. A
+ * impressao digital liga a linha ao log do mesmo erro.
+ */
+function failedRow(
+  row: RepairReportRow,
+  stage: RepairFailure['stage'],
+  error: unknown,
+): RepairReportRow {
+  const descriptor = safeErrorDescriptor(error);
+  const code = (descriptor.errorCode ?? descriptor.errorType)
+    .toUpperCase()
+    .replace(/[^A-Z0-9_]/g, '_');
+  return {
+    ...row,
+    plan: `FAILED_${code}`,
+    failure: {
+      stage,
+      errorType: descriptor.errorType,
+      errorCode: descriptor.errorCode ?? null,
+      errorFingerprint: descriptor.errorFingerprint,
+    },
+  };
 }
 
 function evidenceOf(
