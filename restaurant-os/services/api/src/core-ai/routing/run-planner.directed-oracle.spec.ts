@@ -219,10 +219,10 @@ function expectMeasuredLegs(input: PlanInput, run: PlannedRun): void {
   run.stops.forEach((stop, position) => {
     const index = matrixIndexOf(input, stop.id);
     const cell = arcDurationSec(input.matrix, prev, index);
-    expect({ from: prev, to: index, cell }).toEqual({
+    expect({ from: prev, to: index, measured: cell !== null }).toEqual({
       from: prev,
       to: index,
-      cell: expect.any(Number),
+      measured: true,
     });
     expect(stop.sequence).toBe(position + 1);
     expect(stop.travelSecFromPrev).toBe(cell);
@@ -310,10 +310,12 @@ function expectAgreement(
   });
   expect(plan.unassigned.length).toBeGreaterThan(0);
   for (const unplaced of plan.unassigned) {
-    expect({ label, reason: unplaced.reason }).toEqual({
+    const reason = unplaced.reason;
+    expect({
       label,
-      reason: expect.stringMatching(UNPLACED_BY_DATA_OR_LOAD),
-    });
+      reason,
+      named: UNPLACED_BY_DATA_OR_LOAD.test(reason),
+    }).toEqual({ label, reason, named: true });
     const codes = plan.violations
       .filter((v) => v.stopId === unplaced.id)
       .map((v) => v.code);
