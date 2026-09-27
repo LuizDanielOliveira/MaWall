@@ -110,3 +110,32 @@ teste; ver a coluna "Destino". A folga da rota de entregas no orçamento caiu pa
 parte junto e o total dela não muda (só as outras rotas ganham; Configurações está a 1,12 KiB). O
 próximo acréscimo à doca precisa de código sob demanda (como o cartão da Sinapse e o inspetor já
 são); a separação do catálogo fica como follow-up para as demais rotas.
+
+**Atualização de 27/09.** A separação do catálogo foi feita (`4d18b20`) e, como previsto acima, a
+parte `delivery` sozinha deixava a própria rota em 400,86 KiB; o que a devolveu ao teto foi tirar
+o texto do painel do iFood (já sob demanda) para uma parte própria e remover 21 chaves sem uso:
+delivery 398,55, settings 389,95 KiB.
+
+## R4 — desempenho dos comandos, medido (27/09/2026)
+
+Achados por medição, não por leitura: o cenário `comandos` de `bench-delivery-scenarios.mjs`
+(perfil pico) mediu 250–580 ms do toque ao quadro no Recolher e até 1.270 ms ao abrir o
+planejador, contra 100 ms (resposta visual) e 200 ms (interação) do orçamento §23.2. As causas
+saíram de perfil de CPU com sourcemaps, trace do Chromium com rastreamento de invalidação de
+estilo e um comparador temporário de `memo` (não commitado).
+
+| ID | Sev. | Achado | Destino |
+| --- | --- | --- | --- |
+| R4-1 | médio | `invalidate` recriada a cada render → `onConfirmAgain` novo em todo `RunCard` (era o aviso `exhaustive-deps` da própria linha) | corrigido (`c01b789`), `entregas-memo-estavel.contract.test.mjs` |
+| R4-2 | médio | `collectRun` dependia de `collectStates` → todos os cartões a cada recolhimento | corrigido, idem |
+| R4-3 | médio | `giveUp`/`waiveCode` dependiam do objeto do `useMutation` (novo a cada render no TanStack v5) → 76 `DeliveryRow` + 40 `ActiveRow` por toque | corrigido, idem |
+| R4-4 | baixo | `onToggle` das fichas criado por ficha no render → 60 `CourierFiche` | corrigido, idem |
+| R4-5 | baixo | `selectedStopId` global → todo `RunCard` a cada seleção | corrigido, idem |
+| R4-6 | alto | `html:has([data-ui-version="2"] .rd-page)` → recálculo de estilo do documento inteiro (5.929 elementos, 264 ms) a cada nó inserido | corrigido: atributo `data-rd-page` posto pela Central; `delivery-map-performance.test.mjs` proíbe `:has()` no `html` |
+| R4-7 | médio | `visibility: hidden` herdada na doca durante o planejamento → recálculo de ~1.500 nós | corrigido: `content-visibility` nas faixas com tamanho lembrado; rolagem devolvida (conferida igual à anterior) |
+| R4-8 | médio | `busy` das mutações renderiza todas as linhas ao confirmar um despacho | **aberto**: próximo passo é o estado de ocupado por contexto nos botões folha; registrado como desvio de P04 |
+| R4-9 | baixo | vidro (`backdrop-filter`) custa caro com renderização por software: o despacho mede mais rápido com o mapa em movimento, quando o vidro é desligado | **aberto**: hipótese a confirmar em aparelho com GPU |
+
+Depois das sete correções (mediana, 36 toques, latência 0/800/3000 ms): recolher 108–135 ms,
+confirmar despacho 85–229 ms, abrir o planejador 113–194 ms. A meta de 100 ms de resposta visual
+continua **não cumprida**; a de 200 ms de interação fica no limite (máximos 203–247 ms).

@@ -134,7 +134,7 @@ Contagem por nível: testado automaticamente: 100; medido em laboratório: 11; i
 | P08 | Tick do ETA não rerenderiza a página | "the clock subscribes only time-dependent leaves" | testado automaticamente | — |
 | P09 | Hover/seleção localizado | fonte de rotas escrita só por plano, seleção ou nível | testado automaticamente | — |
 | P10 | Fonte dinâmica limitada e versionada | `routesCollection` por assinatura; `setDataCalls` no diagnóstico | testado automaticamente | — |
-| P11 | Mil paradas sintéticas | bench geo-sim estresse (planRuns frio 19,9 ms) | medido em laboratório (parcial) | doca não medida com 1.000 paradas |
+| P11 | Mil paradas sintéticas | bench geo-sim estresse (planRuns frio 19,9 ms); `bench/estresse/dock.md` (1.000 entregas, 318 corridas, 3 execuções): doca em 1,5 s, DOM limitado (13,4 mil nós, 127 cartões, 12 marcadores ricos + 988 leves na lista textual), heap 94 MiB estável, 0 erros | medido em laboratório | **não cumprido** no orçamento de bloqueios: parado 23 long tasks/10 s (maior 105 ms), gestos rAF p95 217 ms e maior tarefa 600–720 ms, sem GPU |
 | P12 | Rotas com muitos vértices | `geometria-progressiva.test.mjs` | testado automaticamente | — |
 | P13 | Simplificação não altera valor/distância | "a simplificacao e do DESENHO" (moto mede a perna cheia) | testado automaticamente | — |
 | P14 | Muitos motoboys → um agendador | contrato: dois rAF de sempre; laço por timer | testado automaticamente | — |
@@ -144,15 +144,15 @@ Contagem por nível: testado automaticamente: 100; medido em laboratório: 11; i
 | P18 | Snapshot atrasado após evento novo | `snapshot-monotonic.ts`: versão estritamente maior vence por corrida e por entrega; poll que saiu antes do 409 não sobrescreve (P18 na doca) | testado automaticamente | — |
 | P19 | Mudança financeira isolada | "a assinatura do plano ignora dinheiro, baixa, conta e versao" | testado automaticamente | — |
 | P20 | Troca de tema | H2.1 (tema não recria o mapa) | testado automaticamente | — |
-| P21 | Abrir doca/inspetor repetidamente | bench: heap estável em 3 ciclos | medido em laboratório (parcial) | 20 ciclos do inspetor |
+| P21 | Abrir doca/inspetor repetidamente | `bench/cenario-inspetor.md`: 20 ciclos do inspetor + 20 da vista por execução (3 execuções), 20/20 ok, foco devolvido 20/20, 0 erros, sem resize (M12); bench da doca: heap estável em 3 ciclos | medido em laboratório | nós DOM sobem durante os ciclos em 2 de 3 execuções e voltam ao remontar a vista — investigado no A/B/permanência (ver registro) |
 | P22 | Sem intenção de câmera | `delivery-map-camera.test.mjs` | testado automaticamente | — |
 | P23 | Snapshot leve | bytes medidos por perfil (bench geo-sim); histórico só com `includeReturned` | medido em laboratório | — |
 | P24 | Portal envia posição sem recálculo amplo | `courier.position` invalida só snapshot e entregadores | testado automaticamente | — |
 | P25 | CDN/tiles/estilo falham | gate de navegador e bench sem tiles; selo de mapa simplificado | validado visualmente | — |
 | P26 | Perda/restauração WebGL | H2.8 | testado automaticamente | GPU real |
 | P27 | Automático detecta carga sustentada | `map-quality.test.mjs` (histerese, pausa de câmera) | testado automaticamente | — |
-| P28 | Modo leve: mesmos comandos, melhora medida | diagnóstico registra `lite` no pico | medido em laboratório (parcial) | comparação completo × leve não medida |
-| P29 | Aba oculta 5 min | `markGap` na visibilidade; intervalo longo é sono | testado automaticamente (parcial) | retomada real não executada |
+| P28 | Modo leve: mesmos comandos, melhora medida | `bench/cenario-qualidade.md` (pico, 3 execuções por modo): 206 comandos habilitados, mesmos rótulos em completo, leve e automático; modo registrado (`lastQuality`) | medido em laboratório | **melhora não demonstrada** neste ambiente: long tasks dos gestos 1.233 ms (leve) × 1.541 ms (completo), rAF p95 ≈ 83–100 ms nos dois — o custo dominante é da doca, não do desenho do mapa |
+| P29 | Aba oculta 5 min | `bench/cenario-aba-oculta.md`: aba oculta de verdade 5 min (rAF parado, 2 leituras no período); na volta o instantâneo é relido, primeiro quadro em 37 ms, 0 long tasks nos 5 s, motos direto na posição do relógio (p95 62 px) sem animar o atraso (200 ms → 2 s: p95 0,25 px); `markGap` na visibilidade (teste) | medido em laboratório | — |
 | P30 | Histórico de 10 mil registros | bench geo-sim perfil histórico | medido em laboratório | — |
 | P31 | Sessão/filial muda | doca remonta por empresa+filial; `queryClient.clear()` na troca (D04 na doca) | testado automaticamente | — |
 | P32 | Vários componentes observam a operação | consultas compartilhadas por chave (TanStack Query) | implementado | sem contagem de conexões |
