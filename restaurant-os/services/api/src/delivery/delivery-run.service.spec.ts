@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus } from '@nestjs/common';
+import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
   buildDeliveryRunDto,
@@ -241,6 +241,7 @@ function cenario(
     stops?: StopRowFake[];
     caixaAberto?: boolean;
     legacy?: boolean;
+    metrics?: { observeDeliveryRunCollectLegacyNullExpected: jest.Mock };
   } = {},
 ) {
   const run = runHead(options.run ?? {});
@@ -405,6 +406,8 @@ function cenario(
     delivery as never,
     audit as never,
     { emitToBranch: jest.fn() } as never,
+    undefined,
+    options.metrics as never,
   );
   const visto = vistoPeloPainel(run, stops);
   return {
@@ -1103,6 +1106,241 @@ describe('os conflitos legiveis', () => {
     expect(summary.stops.find((s) => s.deliveryId === 'd-a')).toMatchObject({
       declaredTenderedCents: 5_000,
     });
+  });
+});
+
+describe('o esperado PROJETADO pelo painel na resolucao (Entregas V3 6.0, D-A)', () => {
+  /*
+   * O cartao resolve a parada desconhecida e manda no corpo o esperado que
+   * MOSTROU: `projectedExpectedCashCents` = vendas em dinheiro + fundo + o
+   * restante de cada parada resolvida em dinheiro (`run-collect.ts`). O resumo
+   * de ANTES das resolucoes e nulo sempre que ha parada desconhecida; comparar
+   * o numero do corpo com ele recusava TODO recolhimento pelo caminho da
+   * resolucao. A comparacao certa e com o PLANO — o resumo com as mesmas
+   * resolucoes aplicadas.
+   */
+  const CARTAO = stopRow({
+    id: 'd-c',
+    routeSeq: 3,
+    totalCents: 9_000,
+    order: {
+      origin: 'PUBLIC_LINK',
+      bill: { id: 'bill-c', totalCents: 9_000, paidCents: 0 },
+      channelLink: null,
+    },
+  });
+
+  beforeEach(() => {
+    TICKETS.set('order-d-c', {
+      paymentIntent: 'CARD_ON_DELIVERY',
+      cashTenderedCents: null,
+    });
+  });
+  afterEach(() => {
+    TICKETS.delete('order-d-c');
+    jest.restoreAllMocks();
+  });
+
+  it('resolvida em DINHEIRO: o corpo com o esperado projetado (fundo + restante) recolhe e fecha', async () => {
+    const h = cenario({ stops: [PARADA_B, CARTAO] });
+    expect(h.visto.collect.expectedCashCents).toBeNull();
+    // O corpo de `buildCollectBody` depois de "Dinheiro" e a nota digitada.
+    const projetado =
+      h.visto.collect.cashSalesCents +
+      h.visto.collect.changeFundCents +
+      h.visto.collect.unknown[0].remainingCents;
+    expect(projetado).toBe(12_000);
+
+    const resultado = await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto, {
+        expectedCashCents: projetado,
+        resolutions: [
+          { deliveryId: 'd-c', paymentMethod: 'CASH', tenderedCents: 9_000 },
+        ],
+      }),
+      ATOR,
+      CHAVE,
+      3,
+    );
+
+    expect(resultado).toMatchObject({
+      settlement: 'SETTLED',
+      cashCollectedCents: 12_000,
+      differenceCents: 0,
+      closed: true,
+    });
+    expect(h.delivery.settleDeliveryWithin).toHaveBeenCalledWith(
+      h.tx,
+      expect.objectContaining({
+        deliveryId: 'd-c',
+        input: { paymentMethod: 'CASH', tenderedCents: 9_000 },
+      }),
+    );
+  });
+
+  it('resolvida em forma ELETRONICA: o esperado projetado e so o fundo, e recolhe', async () => {
+    const h = cenario({ stops: [PARADA_B, CARTAO] });
+    const resultado = await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto, {
+        expectedCashCents: 3_000,
+        resolutions: [{ deliveryId: 'd-c', paymentMethod: 'DEBIT_MACHINE' }],
+      }),
+      ATOR,
+      CHAVE,
+      3,
+    );
+    expect(resultado.settlement).toBe('SETTLED');
+    expect(resultado.cashCollectedCents).toBe(3_000);
+  });
+
+  it('um projetado que DIVERGE do plano continua 409 SUMMARY_CHANGED, com a corrida atual, e nada e escrito', async () => {
+    const h = cenario({ stops: [PARADA_B, CARTAO] });
+    const r = await recusa(
+      h.service.collect(
+        TENANT,
+        BRANCH,
+        RUN_ID,
+        corpo(h.visto, {
+          expectedCashCents: 12_100,
+          resolutions: [
+            { deliveryId: 'd-c', paymentMethod: 'CASH', tenderedCents: 9_000 },
+          ],
+        }),
+        ATOR,
+        CHAVE,
+        3,
+      ),
+    );
+    expect(r.status).toBe(HttpStatus.CONFLICT);
+    expect(r.body.code).toBe('DELIVERY_RUN_SUMMARY_CHANGED');
+    expect((r.body.current as DeliveryRunDto).id).toBe(RUN_ID);
+    expect(h.escritas).toEqual([]);
+    expect(h.delivery.settleDeliveryWithin).not.toHaveBeenCalled();
+  });
+
+  it('o resumo velho e recusado ANTES das resolucoes, mesmo com o projetado certo', async () => {
+    const h = cenario({ stops: [PARADA_B, CARTAO] });
+    const r = await recusa(
+      h.service.collect(
+        TENANT,
+        BRANCH,
+        RUN_ID,
+        {
+          summaryVersion: 'resumo-de-outra-tela',
+          expectedCashCents: 12_000,
+          resolutions: [
+            { deliveryId: 'd-c', paymentMethod: 'CASH', tenderedCents: 9_000 },
+          ],
+        },
+        ATOR,
+        CHAVE,
+        3,
+      ),
+    );
+    expect(r.body.code).toBe('DELIVERY_RUN_SUMMARY_CHANGED');
+    expect(h.escritas).toEqual([]);
+  });
+
+  it('P10: `null` com resolucoes ainda recolhe quando o resumo mostrado era nulo, e deixa rastro estruturado sem PII', async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const metrics = { observeDeliveryRunCollectLegacyNullExpected: jest.fn() };
+    const h = cenario({ stops: [PARADA_B, CARTAO], metrics });
+    const resultado = await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto, {
+        resolutions: [
+          { deliveryId: 'd-c', paymentMethod: 'CASH', tenderedCents: 9_000 },
+        ],
+      }),
+      ATOR,
+      CHAVE,
+      3,
+    );
+    expect(resultado.cashCollectedCents).toBe(12_000);
+
+    const eventos = warn.mock.calls
+      .map(([message]) => {
+        try {
+          return JSON.parse(String(message)) as Record<string, unknown>;
+        } catch {
+          return null;
+        }
+      })
+      .filter((entry) => entry?.event === 'collect.legacy_null_expected');
+    expect(eventos).toEqual([
+      {
+        event: 'collect.legacy_null_expected',
+        tenantId: TENANT,
+        branchId: BRANCH,
+        runId: RUN_ID,
+        resolutions: 1,
+      },
+    ]);
+    // Nada de quem opera nem de quem recebe: so ids opacos e contagem.
+    const texto = warn.mock.calls.map(([message]) => String(message)).join();
+    expect(texto).not.toContain(ATOR.email);
+    expect(texto).not.toContain(ATOR.sub);
+    // E conta no `/metrics`, para a tolerancia sair quando zerar.
+    expect(
+      metrics.observeDeliveryRunCollectLegacyNullExpected,
+    ).toHaveBeenCalledTimes(1);
+  });
+
+  it('o corpo novo (projetado) nao conta como legado', async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const metrics = { observeDeliveryRunCollectLegacyNullExpected: jest.fn() };
+    const h = cenario({ stops: [PARADA_B, CARTAO], metrics });
+    await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto, {
+        expectedCashCents: 3_000,
+        resolutions: [{ deliveryId: 'd-c', paymentMethod: 'VOUCHER' }],
+      }),
+      ATOR,
+      CHAVE,
+      3,
+    );
+    expect(
+      metrics.observeDeliveryRunCollectLegacyNullExpected,
+    ).not.toHaveBeenCalled();
+    expect(
+      warn.mock.calls.some(([message]) =>
+        String(message).includes('collect.legacy_null_expected'),
+      ),
+    ).toBe(false);
+  });
+
+  it('`null` quando o resumo mostrado TINHA numero e 409 — a compatibilidade nao vira atalho', async () => {
+    const h = cenario();
+    expect(h.visto.collect.expectedCashCents).toBe(10_000);
+    const r = await recusa(
+      h.service.collect(
+        TENANT,
+        BRANCH,
+        RUN_ID,
+        corpo(h.visto, { expectedCashCents: null }),
+        ATOR,
+        CHAVE,
+        3,
+      ),
+    );
+    expect(r.status).toBe(HttpStatus.CONFLICT);
+    expect(r.body.code).toBe('DELIVERY_RUN_SUMMARY_CHANGED');
+    expect(h.escritas).toEqual([]);
   });
 });
 

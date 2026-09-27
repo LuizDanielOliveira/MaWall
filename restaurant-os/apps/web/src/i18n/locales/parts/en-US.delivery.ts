@@ -538,7 +538,7 @@ const enUSDelivery = {
       receipt: {
         title: "Collection receipt",
         short: "Receipt {{code}}",
-        collectedBy: "Received by {{name}}",
+        collected: "Received",
         collectedAt: "at {{time}}",
         loading: "Loading receipt…",
         error: "Could not load the receipt.",

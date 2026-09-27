@@ -356,6 +356,53 @@ function snapshot() {
   };
 }
 
+/** O id do operador como o servidor o grava em `collectedBy`: um UUID. */
+const OPERATOR_ID = "5b7d2c1e-9a4f-4e3b-8c6d-1f2e3a4b5c6d";
+
+/**
+ * O recibo v1 como `GET /delivery/runs/:id/receipt` responde: o resumo
+ * GRAVADO (`CollectionSummaryJson`), com `collectedBy` = o UUID do operador.
+ */
+function receiptV1(receiptId, over = {}) {
+  return {
+    receiptId,
+    runId: RUN_A,
+    collectedAt: iso(5),
+    collectedBy: OPERATOR_ID,
+    closedAt: null,
+    settlementPendingReason: "CASH_REGISTER_CLOSED",
+    summary: {
+      schema: 1,
+      receiptId,
+      previousReceiptIds: [],
+      previousCollections: [],
+      runId: RUN_A,
+      collectedAt: iso(5),
+      collectedBy: OPERATOR_ID,
+      returnedAt: iso(5),
+      settlement: "PENDING",
+      settlementPendingReason: "CASH_REGISTER_CLOSED",
+      summaryVersion: "sv-aaaaaaaa",
+      expectedCashCents: 10000,
+      receivedCashCents: 10000,
+      differenceCents: 0,
+      note: null,
+      cashSalesCents: 8000,
+      changeFundCents: 2000,
+      prepaidCents: 0,
+      alreadySettledCents: 0,
+      electronic: [
+        { deliveryId: "s2", method: "PIX_EXTERNAL", cents: 3500, declared: true },
+      ],
+      notReceived: [],
+      stops: [],
+      closed: false,
+      legacyMaterialized: false,
+    },
+    ...over,
+  };
+}
+
 function settledResult(runId, receiptId) {
   return {
     ok: true,
@@ -951,13 +998,12 @@ test("U06: um clique, um POST com If-Match, summaryVersion e chave do gesto; sem
         resolve(settledResult(RUN_A, "rcpt_000000DONE01"));
       };
     });
-  view.handlers.deliveryRunReceipt = async () => ({
-    receiptId: "rcpt_000000DONE01",
-    runId: RUN_A,
-    collectedAt: iso(0),
-    collectedBy: "Maria",
-    summary: collectA(),
-  });
+  view.handlers.deliveryRunReceipt = async () =>
+    receiptV1("rcpt_000000DONE01", {
+      collectedAt: iso(0),
+      closedAt: iso(0),
+      settlementPendingReason: null,
+    });
   await view.tab("collect");
   const cta = view.$(`[data-run-id="${RUN_A}"] .rd-collect-cta`);
   await view.click(cta);
@@ -997,7 +1043,15 @@ test("U06: um clique, um POST com If-Match, summaryVersion e chave do gesto; sem
   const inspector = view.$("#rd-inspector");
   assert.ok(inspector);
   assert.match(spaced(inspector), /Recibo DONE01/);
-  assert.match(spaced(inspector), /Recebido por Maria em \d{2}:\d{2}/);
+  /*
+   * 27/09/2026 (Entregas V3 6.0) — MUDANCA INTENCIONAL DESTA ASSERCAO. Ela
+   * afirmava "Recebido por Maria" sobre uma fixture que punha um NOME em
+   * `collectedBy`; o servidor grava ali o `sub` do operador, um UUID, e a
+   * tela pintava "Recebido por 5b7d2c1e-…". A fixture agora e a resposta real
+   * (UUID) e a regra e a nova: so a hora, e o id nunca aparece.
+   */
+  assert.match(spaced(inspector), /Recebido em \d{2}:\d{2}/);
+  assert.equal(spaced(inspector).includes(OPERATOR_ID), false);
   assert.match(spaced(inspector), /Espécie esperada R\$ 100,00/);
   const receiptCalls = view.calls.filter((call) => call.method === "deliveryRunReceipt");
   assert.equal(receiptCalls.length, 1);
@@ -1224,13 +1278,12 @@ test("U10a: timeout vira 'Confirmando…' e a releitura da corrida decide — gr
       returnedAt: iso(0),
       collectionReceiptId: "rcpt_000000TIME01",
     });
-  view.handlers.deliveryRunReceipt = async () => ({
-    receiptId: "rcpt_000000TIME01",
-    runId: RUN_A,
-    collectedAt: iso(0),
-    collectedBy: "Maria",
-    summary: collectA(),
-  });
+  view.handlers.deliveryRunReceipt = async () =>
+    receiptV1("rcpt_000000TIME01", {
+      collectedAt: iso(0),
+      closedAt: iso(0),
+      settlementPendingReason: null,
+    });
   await view.tab("collect");
   const card = view.$(`[data-run-id="${RUN_A}"]`);
   await view.click(card.querySelector(".rd-collect-cta"));
@@ -1483,13 +1536,8 @@ test("U10h: releitura que diz 'recolhida' COM recibo oferece 'Ver recibo' com o 
       settlementPendingReason: "CASH_REGISTER_CLOSED",
       collectionReceiptId: "rcpt_000000PENDRC",
     });
-  view.handlers.deliveryRunReceipt = async () => ({
-    receiptId: "rcpt_000000PENDRC",
-    runId: RUN_A,
-    collectedAt: iso(0),
-    collectedBy: "Maria",
-    summary: collectA(),
-  });
+  view.handlers.deliveryRunReceipt = async () =>
+    receiptV1("rcpt_000000PENDRC", { collectedAt: iso(0) });
   await view.tab("collect");
   const card = view.$(`[data-run-id="${RUN_A}"]`);
   await view.click(card.querySelector(".rd-collect-cta"));
@@ -1606,6 +1654,71 @@ test("R2-B10: 'Acertar agora' obedece a regra do botao principal — sem resumo,
   assert.equal(text(card().querySelector(".rd-collect-cta")), "Acertar agora");
   assert.equal(card().querySelector(".rd-collect-cta").disabled, false, "respondida a forma, acertar volta");
   assert.equal(view.collectCalls().length, before);
+});
+
+/* ------------------------------------------------------------------------ */
+/* Entregas V3 6.0 — o cartao le o SERVIDOR, nao a memoria da sessao         */
+/* ------------------------------------------------------------------------ */
+
+test("V3-FIN05 (6.0): recarregada, a corrida com acerto pendente diz 'Acertar agora' e oferece 'Ver recibo' pelos campos do servidor", async (t) => {
+  // A tela acabou de montar: nenhum estado de sessao, so o instantaneo.
+  const data = snapshot();
+  data.runs[0] = runA({
+    version: 4,
+    phase: "AT_STORE",
+    collectedAt: iso(5),
+    returnedAt: iso(5),
+    collectionReceiptId: "rcpt_000000SRVPND",
+    settlementPendingReason: "CASH_REGISTER_CLOSED",
+  });
+  const view = await mount(t, { data });
+  view.handlers.deliveryRunReceipt = async () => receiptV1("rcpt_000000SRVPND");
+  view.handlers.deliveryRunCollect = async () =>
+    settledResult(RUN_A, "rcpt_000000SRVST2");
+  await view.tab("collect");
+  const card = () => view.$(`[data-run-id="${RUN_A}"]`);
+  assert.ok(card(), "a corrida pendente continua em Recolher");
+  assert.equal(card().dataset.collect, "idle", "nada veio da memoria da sessao");
+  const cta = card().querySelector(".rd-collect-cta");
+  assert.equal(text(cta), "Acertar agora", "o acerto pendente e o do servidor, nao 'Recolher R$ …'");
+  assert.equal(cta.disabled, false);
+
+  const receipt = [...card().querySelectorAll("button")].find(
+    (button) => text(button) === "Ver recibo",
+  );
+  assert.ok(receipt, "o recibo que o servidor gravou fica acessivel depois do reload");
+  await view.click(receipt);
+  const reads = view.calls.filter((call) => call.method === "deliveryRunReceipt");
+  assert.equal(reads.length, 1);
+  assert.deepEqual(reads[0].args.slice(0, 2), [TOKEN, RUN_A]);
+  assert.match(spaced(view.$("#rd-inspector")), /Recibo SRVPND/);
+
+  // "Acertar agora" e o comando de sempre, com a versao e o resumo do servidor.
+  await view.click(card().querySelector(".rd-collect-cta"));
+  assert.equal(view.collectCalls().length, 1);
+  const [, runIdArg, body, options] = view.collectCalls()[0].args;
+  assert.equal(runIdArg, RUN_A);
+  assert.deepEqual(body, { summaryVersion: "sv-aaaaaaaa", expectedCashCents: 10000 });
+  assert.equal(options.version, 4);
+});
+
+test("6.0: o recibo nunca pinta o id do operador — so a hora, ate os nomes chegarem", async (t) => {
+  const view = await mount(t);
+  view.handlers.deliveryRunCollect = async () => ({
+    ...settledResult(RUN_A, "rcpt_000000OPERID"),
+    settlement: "PENDING",
+    settlementPendingReason: "CASH_REGISTER_CLOSED",
+    closed: false,
+  });
+  view.handlers.deliveryRunReceipt = async () => receiptV1("rcpt_000000OPERID");
+  await view.tab("collect");
+  await view.click(view.$(`[data-run-id="${RUN_A}"] .rd-collect-cta`));
+  await view.click(view.buttonNamed("Ver recibo"));
+  const inspector = spaced(view.$("#rd-inspector"));
+  assert.match(inspector, /Recibo OPERID/);
+  assert.match(inspector, /Recebido em \d{2}:\d{2}/);
+  assert.equal(inspector.includes(OPERATOR_ID), false, "um UUID nao e um nome");
+  assert.doesNotMatch(inspector, /Recebido por/);
 });
 
 /* ------------------------------------------------------------------------ */

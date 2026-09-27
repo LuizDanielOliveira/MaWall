@@ -619,7 +619,7 @@ const ptBRDelivery = {
       receipt: {
         title: "Recibo do recolhimento",
         short: "Recibo {{code}}",
-        collectedBy: "Recebido por {{name}}",
+        collected: "Recebido",
         collectedAt: "em {{time}}",
         loading: "Carregando recibo…",
         error: "Não foi possível carregar o recibo.",

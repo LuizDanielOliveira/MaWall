@@ -18,6 +18,7 @@ import {
 } from '../database/transaction-locks';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
+import { MetricsService } from '../observability/metrics.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { releaseCourierIfIdle } from './cancel-delivery-within';
 import {
@@ -214,6 +215,13 @@ export class DeliveryRunService {
      */
     @Optional()
     private readonly idempotency?: IdempotencyService,
+    /*
+     * O contador da compatibilidade P10 (`expectedCashCents: null` com
+     * resolucoes). `@Optional()` pelo mesmo contrato: os specs constroem por
+     * posicao; em producao o `ObservabilityModule` (global) injeta o real.
+     */
+    @Optional()
+    private readonly metrics?: MetricsService,
   ) {}
 
   // ======================================================================
@@ -583,16 +591,14 @@ export class DeliveryRunService {
           current,
         });
       }
-      if (
-        body.summaryVersion !== current.collect.summaryVersion ||
-        body.expectedCashCents !== current.collect.expectedCashCents
-      ) {
-        throw new ConflictException({
-          code: 'DELIVERY_RUN_SUMMARY_CHANGED',
-          message:
-            'O resumo do recolhimento mudou (pagamento na conta, declaração do entregador). Confira o valor atualizado antes de recolher.',
-          current,
-        });
+      /*
+       * O RESUMO QUE O OPERADOR VIU, antes de qualquer resolucao: o hash das
+       * entradas (`summaryVersion`) nao depende do que ele decidiu, entao a
+       * tela velha e recusada aqui, com a corrida atual. O NUMERO do botao so
+       * e conferido depois do plano — ver abaixo.
+       */
+      if (body.summaryVersion !== current.collect.summaryVersion) {
+        throw this.summaryChanged(current);
       }
       const pendingStops = current.collect.blockers
         .filter(
@@ -620,6 +626,44 @@ export class DeliveryRunService {
             'Há parada com valor a receber e forma de pagamento desconhecida. Informe como o cliente pagou em cada uma.',
           deliveryIds: planned.collect.unknown.map((item) => item.deliveryId),
         });
+      }
+      /*
+       * O NUMERO QUE O BOTAO MOSTROU (27/09/2026, Entregas V3 6.0, D-A). Com
+       * parada desconhecida o painel mostra o esperado PROJETADO — vendas em
+       * dinheiro + fundo + o restante de cada parada que o operador resolveu
+       * em dinheiro (`projectedExpectedCashCents`, a unica conta da tela) — e
+       * o manda no corpo. Ate aqui ele era comparado com o resumo de ANTES
+       * das resolucoes, que e nulo sempre que ha parada desconhecida: todo
+       * recolhimento pelo caminho da resolucao morria em 409 SUMMARY_CHANGED.
+       * A comparacao certa e com o PLANO, o resumo com as MESMAS resolucoes
+       * aplicadas; sem parada desconhecida os dois sao o mesmo numero.
+       *
+       * COMPATIBILIDADE POR UMA VERSAO (P10): a tela antiga, ainda em cache,
+       * manda `null` junto com as resolucoes. Isso so vale quando o resumo
+       * mostrado ERA nulo — `null` diante de um numero conhecido continua 409
+       * — e deixa rastro (log estruturado sem PII e contador no `/metrics`)
+       * para a tolerancia sair quando o contador zerar.
+       */
+      const legacyNullExpected =
+        body.expectedCashCents === null &&
+        current.collect.expectedCashCents === null;
+      if (
+        !legacyNullExpected &&
+        body.expectedCashCents !== planned.collect.expectedCashCents
+      ) {
+        throw this.summaryChanged(current);
+      }
+      if (legacyNullExpected) {
+        this.logger.warn(
+          JSON.stringify({
+            event: 'collect.legacy_null_expected',
+            tenantId,
+            branchId,
+            runId: run.id,
+            resolutions: resolutions.length,
+          }),
+        );
+        this.metrics?.observeDeliveryRunCollectLegacyNullExpected();
       }
       /*
        * O RECOLHIMENTO REPETIDO NAO APAGA O PRIMEIRO (26/09/2026). A corrida
@@ -1150,6 +1194,20 @@ export class DeliveryRunService {
     const parsed = parseRunKey(runKey);
     if (!parsed) throw new BadRequestException('Chave de corrida inválida.');
     return parsed;
+  }
+
+  /**
+   * O resumo que o operador viu nao e mais o do banco (hash das entradas ou
+   * o numero do botao). O 409 carrega a corrida ATUAL para a tela redesenhar
+   * com o numero novo em vez de mandar "tente de novo" no escuro.
+   */
+  private summaryChanged(current: DeliveryRunDto) {
+    return new ConflictException({
+      code: 'DELIVERY_RUN_SUMMARY_CHANGED',
+      message:
+        'O resumo do recolhimento mudou (pagamento na conta, declaração do entregador). Confira o valor atualizado antes de recolher.',
+      current,
+    });
   }
 
   private async readPersisted(

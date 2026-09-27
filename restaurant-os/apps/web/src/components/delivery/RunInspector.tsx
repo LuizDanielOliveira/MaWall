@@ -280,18 +280,20 @@ function ReceiptBlock({
       {query.isError && <p role="alert">{t("delivery.run.receipt.error")}</p>}
       {query.data && (
         <dl className="rd-inspector-facts">
+          {/*
+           * SO A HORA (Entregas V3 6.0). `collectedBy` e o `sub` do operador —
+           * um UUID, nao um nome — e pinta-lo como "Recebido por 5b7d…" seria
+           * a tela chamando um id de pessoa. O nome chega com o recibo v2
+           * (6.2); ate la, o fato mostrado e QUANDO.
+           */}
           <div>
-            <dt>{t("delivery.run.receipt.collectedBy", { name: query.data.collectedBy })}</dt>
+            <dt>{t("delivery.run.receipt.collected")}</dt>
             <dd>{t("delivery.run.receipt.collectedAt", { time: formatTime(query.data.collectedAt) })}</dd>
           </div>
           <div>
             <dt>{t("delivery.collect.expectedCash")}</dt>
             <dd>
-              <b>
-                {query.data.summary.expectedCashCents === null
-                  ? "—"
-                  : formatCurrency(query.data.summary.expectedCashCents)}
-              </b>
+              <b>{formatCurrency(query.data.summary.expectedCashCents)}</b>
               <small>
                 {t("delivery.collect.composition", {
                   sales: formatCurrency(query.data.summary.cashSalesCents),

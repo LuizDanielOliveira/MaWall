@@ -268,3 +268,64 @@ não mudaram (o gate de navegador do portal registra as mesmas chaves).
 - 3.6: faixa de conexão separada e canal de mudanças.
 - 3.7: descartar o rascunho de pagamento quando a base muda.
 - Teclado virtual e IME reais: bloqueado sem aparelho (V3-UX03).
+
+## Incremento 6, subpasso 6.0: defeitos do Recolher e do recibo corrigidos antes da feature
+
+Commits `45a8e13`, `a058b55` e `e03d85a`.
+
+- **D-A: resolver na doca uma forma de pagamento desconhecida recebia 409
+  sempre.** Reproduzido por um e2e HTTP com o `AppModule` inteiro e os guards
+  reais. O corpo enviado é exatamente o que `buildCollectBody` gera. A
+  credencial vem de `AuthService.login` sobre uma senha argon2 real num banco
+  descartável, para um papel com só `delivery.view`, `delivery.deliver` e
+  `delivery.return`; nenhum token é assinado pelo teste.
+  - Vermelho: `409 DELIVERY_RUN_SUMMARY_CHANGED` com `expectedCashCents: null`.
+  - Correção: o esperado passa a ser conferido contra o plano já com as
+    resoluções.
+  - Compatibilidade (P10): `null` só é aceito quando o esperado atual também
+    é nulo. Nesse caso sai o log `collect.legacy_null_expected` (sem dados de
+    cliente) e o contador
+    `restaurant_os_delivery_run_collect_legacy_null_expected_total`.
+- **Cartão depois de recarregar a página.** Passa a ler do servidor o recibo e
+  o acerto pendente, e mostra "Acertar agora". Antes o teste falhava com
+  `'Recolher R$ 100,00'`.
+- **O recibo não pinta mais o UUID do operador.** Antes: "Recebido por
+  5b7d2c1e-… em 16:23". Até o subpasso 6.2 trazer nomes, mostra só a hora.
+  - A chave `delivery.run.receipt.collectedBy` virou `collected`.
+  - O teste U06 existente usava um nome onde o servidor manda um id. A
+    fixture foi corrigida para o formato real e o teste agora exige a hora e
+    a ausência do id.
+- **Tipo do recibo v1 alinhado ao servidor.** Só tipos; `api.ts` ficou com
+  zero bytes a mais.
+
+**Validação, feita no worktree do agente sobre `93616ec`**
+- API: unitários 8.561/8.561, integração 862/862 (segunda rodada), e2e
+  15/15, tipos OK, orçamento de lint 897 (sem mudança).
+- Na primeira rodada da integração, duas suítes que esta mudança não toca
+  (`tenant-provision-idempotency` e
+  `order-cancel-financial-floor-concurrency`) falharam por timeout de conexão
+  com a máquina carregada de agentes. Passaram isoladas e na rodada completa
+  seguinte.
+- Web: 3.492/3.492 testes, typecheck e lint OK.
+- Rota `/app/delivery`: **399,27 → 399,17 KiB**.
+
+## Incremento 4, subpasso 4.0: contratos puros
+
+Commit `17f003b`. Seis arquivos novos em `services/api/src/delivery/`, sem
+serviço, controller, DTO ou migração:
+- `door-payment.ts`: política de meios, validação e a visão do pagamento na
+  porta;
+- `delivery-incident.ts`: tipos, transições, fatos de rótulo e chave;
+- `delivery-run-collect-plan.ts`: tipos dos novos planos do Recolher.
+
+Testes: 168 + 113 + 5.
+- A comparação com o `stopPayment` atual tem 28 casos em que os dois
+  concordam e 6 casos do PAY05 em que precisam discordar.
+- O exemplo do PAY08, rodado pela calculadora existente do Recolher, dá
+  esperado 10.000 = vendas 7.000 + fundo 3.000, troco 3.000 e pré-pago 5.000.
+
+**Revisar antes de ligar o código (4.2)**
+- As severidades dos tipos de ocorrência que o projeto não fixou (WARNING;
+  INFO para `STORE_CANCELLED_IN_ROUTE`).
+- Vale na porta em pedido do link público: a política lê só a configuração da
+  filial. Ao ligar, alinhar com a capacidade global que o checkout confere.
