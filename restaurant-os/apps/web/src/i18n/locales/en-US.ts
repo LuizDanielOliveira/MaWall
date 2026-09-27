@@ -4668,6 +4668,11 @@ const enUS: TranslationResource = {
         "This payment was reconciled without re-execution. Check the current state of the bill before repeating.",
     },
   },
+  /*
+   * So os ramos de `delivery` lidos FORA da Central de Rotas moram aqui:
+   * `address`, `location` e `new` (Configuracoes e Pedidos) e `status`. O resto
+   * do namespace vive na parte lazy `parts/en-US.delivery.ts`, com a rota.
+   */
   delivery: {
     status: {
       pending: "Pending",

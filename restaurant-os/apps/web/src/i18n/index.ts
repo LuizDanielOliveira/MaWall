@@ -73,6 +73,15 @@ export const LOCALE_PARTS = [
   "inventory",
   "onboarding",
   "salonStudio",
+  /*
+   * "delivery" saiu do nucleo em 27/09/2026, mas so em parte: os ramos que so
+   * a Central de Rotas le. `delivery.address`, `.location` e `.new` ficam no
+   * nucleo porque Configuracoes e Pedidos montam componentes de
+   * `components/delivery/` que os leem; `.status` e pequeno e generico. O gate
+   * de script por rota marcava settings 399,32 / delivery 398,54 KiB sob o
+   * teto de 400 — a proxima chave de qualquer tela reprovaria Configuracoes.
+   */
+  "delivery",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -95,6 +104,7 @@ const partLoaders: Record<
     inventory: () => import("./locales/parts/pt-BR.inventory"),
     onboarding: () => import("./locales/parts/pt-BR.onboarding"),
     salonStudio: () => import("./locales/parts/pt-BR.salonStudio"),
+    delivery: () => import("./locales/parts/pt-BR.delivery"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -111,6 +121,7 @@ const partLoaders: Record<
     inventory: () => import("./locales/parts/en-US.inventory"),
     onboarding: () => import("./locales/parts/en-US.onboarding"),
     salonStudio: () => import("./locales/parts/en-US.salonStudio"),
+    delivery: () => import("./locales/parts/en-US.delivery"),
   },
 };
 
