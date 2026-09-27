@@ -10,8 +10,8 @@ Dimensões separadas: implementação · integração · verificação · aceite
 ## Resumo
 
 - Requisitos: 230
-- implementation: not_started 84 · partial 9 · implemented 7 · unknown 130
-- integration: not_integrated 84 · partial 9 · integrated 7 · unknown 130
+- implementation: not_started 80 · partial 14 · implemented 7 · unknown 129
+- integration: not_integrated 80 · partial 14 · integrated 7 · unknown 129
 - verification: not_run 223 · passed 6 · failed 0 · blocked 1
 - acceptance: not_evaluated 224 · approved 6 · rejected 0
 
@@ -80,7 +80,7 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | V3-PAY02 | Pagamento dividido em dinheiro + eletrônico | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-PAY03 | Pagamento parcial | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-PAY04 | Entregue e não recebeu pagamento | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-PAY05 | PIX_ONLINE escolhido, mas não liquidado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PAY05 | PIX_ONLINE escolhido, mas não liquidado | partial · partial · not_run · not_evaluated | `services/api/src/delivery/door-payment.ts` | — | funcao pura doorPaymentView pronta e testada (door-payment.spec.ts, 17f003b): intencao online sozinha nunca vira pago; ainda nao ligada ao portal/central (subpasso 4.2) |
 | V3-PAY06 | Pagamento online comprovado durante preparação do comando | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-PAY07 | Dinheiro efetivamente recebido e pagamento online posterior | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-PAY08 | Fundo 30; A=70; nota100; troco30; B=50 pré-pago | not_started · not_integrated · not_run · not_evaluated | — | — | — |
@@ -118,11 +118,11 @@ Dimensões separadas: implementação · integração · verificação · aceite
 
 | id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
 | --- | --- | --- | --- | --- | --- |
-| V3-FIN01 | Recolher normal depois da conclusão física | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-FIN02 | Abrir recibo depois de corrida sair do snapshot | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-FIN01 | Recolher normal depois da conclusão física | partial · partial · not_run · not_evaluated | `services/api/src/delivery/delivery-run.service.ts`; `services/api/test/delivery-run-receipt.e2e-spec.ts` | — | resolver a forma desconhecida na doca deixou de dar 409 sempre (D-A): e2e com AppModule e guards reais, corpo de buildCollectBody (test/delivery-run-receipt.e2e-spec.ts, 45a8e13/e03d85a); falta provar que o recolher nao refaz pedido/estoque (depende do incremento 2) e os casos 400/428/403 |
+| V3-FIN02 | Abrir recibo depois de corrida sair do snapshot | partial · partial · not_run · not_evaluated | `apps/web/src/components/delivery/RunInspector.tsx` | — | o recibo nao pinta mais o id do operador (web: 6.0: o recibo nunca pinta o id do operador, a058b55); nome do operador, historico paginado e leitura fora do snapshot no subpasso 6.2 |
 | V3-FIN03 | Acerto posterior à contagem inicial | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-FIN04 | Tudo pré-pago e caixa fechado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-FIN05 | Caixa fechado com valores a acertar | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-FIN05 | Caixa fechado com valores a acertar | partial · partial · not_run · not_evaluated | `apps/web/src/components/delivery/RunCard.tsx` | — | depois de recarregar, o cartao mostra 'Acertar agora' e o recibo pelos campos do servidor (web: V3-FIN05 (6.0), a058b55); estados financeiros explicitos e painel do caixa nos subpassos 6.2/6.4 |
 | V3-FIN06 | Resumo visto no portal versus resumo da central | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-FIN07 | Ganhos do motoboy e dinheiro da loja | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 
@@ -201,7 +201,7 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | V2-B08 | Pagamento parcial/online durante a viagem | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-B09 | Cartão/Pix externo não comprovado | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-B10 | Diferença real | unknown · unknown · not_run · not_evaluated | — | — | — |
-| V2-B11 | Caixa fechado | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B11 | Caixa fechado | partial · partial · not_run · not_evaluated | `apps/web/src/components/delivery/RunCard.tsx` | — | mesma prova do V3-FIN05 (cartao recarregado mostra o acerto pendente) |
 | V2-B12 | Duas corridas do mesmo motoboy | unknown · unknown · not_run · not_evaluated | — | — | — |
 
 ## V2-C (herdados da V2)

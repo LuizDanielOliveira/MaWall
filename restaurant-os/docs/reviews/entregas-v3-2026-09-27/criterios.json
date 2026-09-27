@@ -747,13 +747,16 @@
       "source": "V3 Anexo A",
       "scenario": "PIX_ONLINE escolhido, mas não liquidado",
       "requirement": "Não exibir Já pago apenas pela intenção.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "funcao pura doorPaymentView pronta e testada (door-payment.spec.ts, 17f003b): intencao online sozinha nunca vira pago; ainda nao ligada ao portal/central (subpasso 4.2)",
+      "paths": [
+        "services/api/src/delivery/door-payment.ts"
+      ]
     },
     {
       "id": "V3-PAY06",
@@ -1134,13 +1137,17 @@
       "source": "V3 Anexo A",
       "scenario": "Recolher normal depois da conclusão física",
       "requirement": "Um gesto, um comando canônico e um conjunto de efeitos financeiros; não refaz pedido/estoque.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "resolver a forma desconhecida na doca deixou de dar 409 sempre (D-A): e2e com AppModule e guards reais, corpo de buildCollectBody (test/delivery-run-receipt.e2e-spec.ts, 45a8e13/e03d85a); falta provar que o recolher nao refaz pedido/estoque (depende do incremento 2) e os casos 400/428/403",
+      "paths": [
+        "services/api/src/delivery/delivery-run.service.ts",
+        "services/api/test/delivery-run-receipt.e2e-spec.ts"
+      ]
     },
     {
       "id": "V3-FIN02",
@@ -1148,13 +1155,16 @@
       "source": "V3 Anexo A",
       "scenario": "Abrir recibo depois de corrida sair do snapshot",
       "requirement": "Consulta funciona pelo identificador persistente; histórico financeiro e central mostram mesmo registro.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "o recibo nao pinta mais o id do operador (web: 6.0: o recibo nunca pinta o id do operador, a058b55); nome do operador, historico paginado e leitura fora do snapshot no subpasso 6.2",
+      "paths": [
+        "apps/web/src/components/delivery/RunInspector.tsx"
+      ]
     },
     {
       "id": "V3-FIN03",
@@ -1190,13 +1200,16 @@
       "source": "V3 Anexo A",
       "scenario": "Caixa fechado com valores a acertar",
       "requirement": "Retorno registrado e pendência financeira acessível; nenhum falso SETTLED.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "depois de recarregar, o cartao mostra 'Acertar agora' e o recibo pelos campos do servidor (web: V3-FIN05 (6.0), a058b55); estados financeiros explicitos e painel do caixa nos subpassos 6.2/6.4",
+      "paths": [
+        "apps/web/src/components/delivery/RunCard.tsx"
+      ]
     },
     {
       "id": "V3-FIN06",
@@ -1962,13 +1975,16 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Caixa fechado",
       "requirement": "Presença física não some; acerto pendente explícito, sem falso sucesso financeiro.",
-      "implementation": "unknown",
-      "integration": "unknown",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "mesma prova do V3-FIN05 (cartao recarregado mostra o acerto pendente)",
+      "paths": [
+        "apps/web/src/components/delivery/RunCard.tsx"
+      ]
     },
     {
       "id": "V2-B12",
