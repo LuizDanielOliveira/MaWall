@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
 import {
@@ -14,7 +14,10 @@ import {
   SINAPSE_ARRIVAL_ACTOR,
   SINAPSE_ARRIVAL_DECISION_TYPE,
   SINAPSE_ARRIVAL_MODE_ENV,
+  SINAPSE_PLAN_EXPIRED,
+  SINAPSE_STOPS_ALREADY_ACCEPTED,
 } from './arrival.service';
+import { PLAN_TTL_SEC } from '../routing/run-planner';
 import { isPiiKey, type DecisionRecord } from './decision-log';
 
 /**
@@ -131,6 +134,8 @@ describe('Sinapse Chegada — integracao', () => {
       readyMinutesAgo?: number;
       lat?: number;
       lng?: number;
+      /** Pedido do link publico agendado para esta hora (C02). */
+      scheduledFor?: Date;
     },
   ) {
     const product = await prisma.product.create({
@@ -206,7 +211,54 @@ describe('Sinapse Chegada — integracao', () => {
       },
       select: { id: true },
     });
+    if (options.scheduledFor) {
+      await prisma.publicOrderTicket.create({
+        data: {
+          tenantId,
+          branchId: seed.branchId,
+          orderId: order.id,
+          clientRequestId: randomUUID(),
+          trackingTokenHash: randomUUID(),
+          channel: 'DELIVERY',
+          customerName: 'Cliente Sigiloso',
+          customerPhone: '11999990000',
+          paymentIntent: 'CASH_ON_DELIVERY',
+          itemsSnapshot: [],
+          subtotalCents: 5_000,
+          totalCents: 5_000,
+          menuEtag: 'etag-sinapse',
+          scheduledFor: options.scheduledFor,
+          expiresAt: new Date(options.scheduledFor.getTime() + 3_600_000),
+          sourceIpHash: 'hash-sinapse',
+          status: 'ACCEPTED',
+        },
+      });
+    }
     return { orderId: order.id, deliveryId: delivery.id };
+  }
+
+  function actor(seed: BranchSeed) {
+    return {
+      sub: seed.userId,
+      tenantId,
+      branchId: seed.branchId,
+      email: 'operador@example.com',
+    };
+  }
+
+  async function conflictBody(
+    pending: Promise<unknown>,
+  ): Promise<Record<string, unknown>> {
+    try {
+      await pending;
+    } catch (error) {
+      expect(error).toBeInstanceOf(ConflictException);
+      return (error as ConflictException).getResponse() as Record<
+        string,
+        unknown
+      >;
+    }
+    throw new Error('esperava 409');
   }
 
   ti(
@@ -495,6 +547,231 @@ describe('Sinapse Chegada — integracao', () => {
         overrideReason: 'cliente pediu para esperar',
         inputsDigest: record.inputsDigest,
       });
+    },
+  );
+
+  ti(
+    'C02 (27/09/2026): pedido do link agendado alem da janela de preparo nao entra no plano de agora; dentro da janela entra',
+    async () => {
+      const seed = await seedBranch();
+      const courier = await seedCourier(seed.branchId, 'AVAILABLE');
+      const agora = await seedDelivery(seed, { kitchen: 'ready' });
+      const amanha = await seedDelivery(seed, {
+        kitchen: 'ready',
+        lat: -23.553,
+        lng: -46.634,
+        scheduledFor: at(24 * 60),
+      });
+      // 30 min a frente e a janela padrao e 40: o preparo ja comecou.
+      const logo = await seedDelivery(seed, {
+        kitchen: 'ready',
+        lat: -23.554,
+        lng: -46.633,
+        scheduledFor: at(30),
+      });
+
+      const { service } = services('ASSIST');
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+
+      expect(out.stops.map((s) => s.id).sort()).toEqual(
+        [agora.deliveryId, logo.deliveryId].sort(),
+      );
+      expect(out.stops.some((s) => s.id === amanha.deliveryId)).toBe(false);
+      expect(out.missing).toContain('stops:scheduled:1');
+      expect(out.suggestion).toMatchObject({
+        kind: 'DEPART_NOW',
+        courierId: courier.id,
+      });
+      expect(out.suggestion?.stopIds).not.toContain(amanha.deliveryId);
+      const row = await prisma.aiDecisionLog.findFirstOrThrow({
+        where: { id: out.decisionId!, tenantId, branchId: seed.branchId },
+      });
+      const record = row.decisionData as unknown as DecisionRecord;
+      expect(record.dataQuality.notes).toContain(
+        'agendamento: 1 entrega(s) com pedido agendado cujo preparo ainda nao comecou fora do plano (link publico: janela de 40 min; canal: inicio do preparo do parceiro)',
+      );
+      // R2-B6: os codigos viajam na resposta e no registro.
+      expect(out.suggestion?.reasonCodes).toEqual([
+        { code: 'DEPART_NOW', params: { courierId: courier.id, count: 2 } },
+      ]);
+    },
+  );
+
+  ti(
+    'E05 (27/09/2026): aceitar plano expirado e 409 SINAPSE_PLAN_EXPIRED sem gravar; sobrescrever continua aceito',
+    async () => {
+      const seed = await seedBranch();
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      await seedDelivery(seed, { kitchen: 'ready' });
+      const { service } = services('ASSIST');
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+
+      const body = await conflictBody(
+        service.recordAction(
+          tenantId,
+          seed.branchId,
+          out.decisionId!,
+          'ACCEPTED',
+          undefined,
+          seed.userId,
+          new Date(NOW.getTime() + PLAN_TTL_SEC * 1000),
+        ),
+      );
+      expect(body).toMatchObject({
+        code: SINAPSE_PLAN_EXPIRED,
+        decisionId: out.decisionId,
+      });
+      const untouched = await prisma.aiDecisionLog.findFirstOrThrow({
+        where: { id: out.decisionId!, tenantId, branchId: seed.branchId },
+      });
+      expect(untouched.decidedBy).toBe(SINAPSE_ARRIVAL_ACTOR);
+      expect(
+        (untouched.decisionData as unknown as DecisionRecord).operatorAction,
+      ).toBeNull();
+
+      // Pela rota (relogio de verdade, plano de 26/09): o mesmo 409.
+      const { controller } = services('ASSIST');
+      await expect(
+        controller.action(actor(seed), out.decisionId!, {
+          action: 'ACCEPTED',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      await expect(
+        controller.action(actor(seed), out.decisionId!, {
+          action: 'OVERRIDDEN',
+          overrideReason: 'saiu com outro entregador',
+        }),
+      ).resolves.toMatchObject({ operatorAction: 'OVERRIDDEN' });
+    },
+  );
+
+  ti(
+    'E05 (27/09/2026): duas decisoes com parada em comum — a segunda aceitacao e 409; a mesma decisao aceita duas vezes da o mesmo resultado',
+    async () => {
+      const seed = await seedBranch();
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      const a = await seedDelivery(seed, { kitchen: 'ready' });
+      const b = await seedDelivery(seed, {
+        kitchen: 'ready',
+        lat: -23.553,
+        lng: -46.634,
+      });
+      const { service } = services('ASSIST');
+      const d1 = await service.departures(tenantId, seed.branchId, NOW);
+      await seedDelivery(seed, {
+        kitchen: 'ready',
+        lat: -23.554,
+        lng: -46.633,
+      });
+      const d2 = await service.departures(
+        tenantId,
+        seed.branchId,
+        new Date(NOW.getTime() + 10_000),
+      );
+      expect(d2.decisionId).not.toBe(d1.decisionId);
+
+      // A mesma decisao, duas aceitacoes simultaneas: o mesmo resultado.
+      const acceptAt = new Date(NOW.getTime() + 20_000);
+      const [one, two] = await Promise.all(
+        [seed.userId, `outro-${seed.userId}`].map((user) =>
+          service.recordAction(
+            tenantId,
+            seed.branchId,
+            d1.decisionId!,
+            'ACCEPTED',
+            undefined,
+            user,
+            acceptAt,
+          ),
+        ),
+      );
+      expect(two).toEqual(one);
+      expect(one).toEqual({
+        decisionId: d1.decisionId,
+        operatorAction: 'ACCEPTED',
+        overrideReason: null,
+      });
+
+      const body = await conflictBody(
+        service.recordAction(
+          tenantId,
+          seed.branchId,
+          d2.decisionId!,
+          'ACCEPTED',
+          undefined,
+          seed.userId,
+          new Date(NOW.getTime() + 25_000),
+        ),
+      );
+      expect(body).toMatchObject({
+        code: SINAPSE_STOPS_ALREADY_ACCEPTED,
+        decisionId: d2.decisionId,
+        acceptedDecisionId: d1.decisionId,
+      });
+      expect([...(body.stopIds as string[])].sort()).toEqual(
+        [a.deliveryId, b.deliveryId].sort(),
+      );
+      const second = await prisma.aiDecisionLog.findFirstOrThrow({
+        where: { id: d2.decisionId!, tenantId, branchId: seed.branchId },
+      });
+      expect(
+        (second.decisionData as unknown as DecisionRecord).operatorAction,
+      ).toBeNull();
+    },
+  );
+
+  ti(
+    'E05 (27/09/2026): duas decisoes com parada em comum aceitas AO MESMO TEMPO — a trava da filial deixa passar uma so',
+    async () => {
+      const seed = await seedBranch();
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      await seedDelivery(seed, { kitchen: 'ready' });
+      const { service } = services('ASSIST');
+      const d1 = await service.departures(tenantId, seed.branchId, NOW);
+      await seedDelivery(seed, {
+        kitchen: 'ready',
+        lat: -23.553,
+        lng: -46.634,
+      });
+      const d2 = await service.departures(
+        tenantId,
+        seed.branchId,
+        new Date(NOW.getTime() + 10_000),
+      );
+      const acceptAt = new Date(NOW.getTime() + 20_000);
+      const results = await Promise.allSettled(
+        [d1.decisionId!, d2.decisionId!].map((id) =>
+          service.recordAction(
+            tenantId,
+            seed.branchId,
+            id,
+            'ACCEPTED',
+            undefined,
+            seed.userId,
+            acceptAt,
+          ),
+        ),
+      );
+      const fulfilled = results.filter((r) => r.status === 'fulfilled');
+      const rejected = results.filter(
+        (r): r is PromiseRejectedResult => r.status === 'rejected',
+      );
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0].reason).toBeInstanceOf(ConflictException);
+      expect(
+        (rejected[0].reason as ConflictException).getResponse(),
+      ).toMatchObject({ code: SINAPSE_STOPS_ALREADY_ACCEPTED });
+      await expect(
+        prisma.aiDecisionLog.count({
+          where: {
+            tenantId,
+            branchId: seed.branchId,
+            decisionType: SINAPSE_ARRIVAL_DECISION_TYPE,
+            decisionData: { path: ['operatorAction'], equals: 'ACCEPTED' },
+          },
+        }),
+      ).resolves.toBe(1);
     },
   );
 

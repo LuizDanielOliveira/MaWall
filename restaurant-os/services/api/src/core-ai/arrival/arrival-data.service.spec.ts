@@ -2,6 +2,8 @@ import {
   ArrivalDataService,
   COURIER_CAPACITY_UNITS_DEFAULT,
   COURIER_MAX_STOPS_DEFAULT,
+  MAX_CANDIDATE_STOPS,
+  PREP_STATS_CACHE_TTL_MS,
 } from './arrival-data.service';
 
 const NOW = new Date('2026-09-26T12:00:30.000Z');
@@ -16,6 +18,7 @@ interface Seed {
     latitude: number | null;
     longitude: number | null;
     timezone?: string | null;
+    settings?: { publicStorePrepMinutesMax: number } | null;
   } | null;
   stops?: unknown[];
   couriers?: Array<{ id: string; status: 'AVAILABLE' | 'ON_ROUTE' }>;
@@ -28,13 +31,15 @@ interface Seed {
     createdAt: Date;
   }>;
   finishedTickets?: unknown[];
+  publicTickets?: Array<{ orderId: string; scheduledFor: Date | null }>;
 }
 
 /**
  * Prisma falso: cada delegate devolve o que a semente diz e guarda o `where`
  * para o spec provar que tenantId e branchId estao em TODA consulta. As duas
  * consultas a `deliveryOrder` e a `kitchenTicket` sao distinguidas pelo
- * predicado de status, como o servico as escreve.
+ * predicado de status, como o servico as escreve. A leitura das paradas
+ * respeita `take` e `id.in` (teto de candidatas, 27/09/2026).
  */
 function fakePrisma(seed: Seed) {
   const wheres: Array<Record<string, unknown>> = [];
@@ -59,12 +64,29 @@ function fakePrisma(seed: Seed) {
         ),
       },
       deliveryOrder: {
+        findMany: jest.fn(
+          (args: { where: Record<string, unknown>; take?: number }) => {
+            wheres.push(args.where);
+            if (!statusIn(args.where).includes('PENDING')) {
+              return Promise.resolve(seed.dispatched ?? []);
+            }
+            let rows = (seed.stops ?? []) as Array<{ id: string }>;
+            const ids = (args.where.id as { in?: string[] } | undefined)?.in;
+            if (ids) rows = rows.filter((row) => ids.includes(row.id));
+            if (typeof args.take === 'number') rows = rows.slice(0, args.take);
+            return Promise.resolve(rows);
+          },
+        ),
+      },
+      publicOrderTicket: {
         findMany: jest.fn((args: { where: Record<string, unknown> }) => {
           wheres.push(args.where);
+          const ids =
+            (args.where.orderId as { in?: string[] } | undefined)?.in ?? [];
           return Promise.resolve(
-            statusIn(args.where).includes('PENDING')
-              ? (seed.stops ?? [])
-              : (seed.dispatched ?? []),
+            (seed.publicTickets ?? []).filter(
+              (t) => ids.includes(t.orderId) && t.scheduledFor !== null,
+            ),
           );
         }),
       },
@@ -132,7 +154,11 @@ function ticket(
 function deliveryRow(
   id: string,
   partial: Record<string, unknown> = {},
-  order: { items?: unknown[]; kitchenTickets?: unknown[] } | null = {
+  order: {
+    items?: unknown[];
+    kitchenTickets?: unknown[];
+    channelLink?: unknown;
+  } | null = {
     items: [item(`${id}-i1`)],
     kitchenTickets: [],
   },
@@ -497,11 +523,251 @@ describe('ArrivalDataService — matriz e recorte', () => {
       stops: [deliveryRow('a')],
     });
     // branch, deliveryOrder (paradas), courier, deliveryRun, deliveryOrder
-    // (fallback), kitchenStation, kitchenTicket x2.
-    expect(wheres).toHaveLength(8);
+    // (fallback), kitchenStation, kitchenTicket x2 e, desde 27/09/2026
+    // (C02), publicOrderTicket (agendamento do link publico).
+    expect(wheres).toHaveLength(9);
     for (const where of wheres) {
       expect(where.tenantId).toBe(TENANT);
       expect(where.branchId ?? where.id).toBe(BRANCH);
     }
+  });
+});
+
+describe('ArrivalDataService — R3-M7 custo por chamada (27/09/2026)', () => {
+  const heavy = (fake: ReturnType<typeof fakePrisma>) =>
+    fake.prisma.kitchenTicket.findMany.mock.calls.filter(([args]) =>
+      (
+        (args.where.status as { in?: unknown[] } | undefined)?.in ?? []
+      ).includes('READY'),
+    ).length;
+  const active = (fake: ReturnType<typeof fakePrisma>) =>
+    fake.prisma.kitchenTicket.findMany.mock.calls.filter(([args]) =>
+      (
+        (args.where.status as { in?: unknown[] } | undefined)?.in ?? []
+      ).includes('OPEN'),
+    ).length;
+  const seed: Seed = {
+    stations: [{ id: 'st-forno' }],
+    stops: [deliveryRow('a')],
+    finishedTickets: [],
+  };
+
+  it('amostras e medias por estacao em cache por filial por 60 s: a segunda leitura no TTL nao repete as consultas pesadas; a fila ativa e relida sempre', async () => {
+    const fake = fakePrisma(seed);
+    const service = new ArrivalDataService(fake.prisma as never);
+    const first = await service.loadBranchSnapshot(TENANT, BRANCH, NOW);
+    await service.loadBranchSnapshot(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 30_000),
+    );
+    expect(heavy(fake)).toBe(1);
+    expect(fake.prisma.kitchenStation.findMany).toHaveBeenCalledTimes(1);
+    expect(active(fake)).toBe(2);
+    expect(first.notes).toContain(
+      'preparo: amostras e medias por estacao em cache por filial por 60 s (regra configurada)',
+    );
+    // Vencido o TTL, rele.
+    await service.loadBranchSnapshot(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + PREP_STATS_CACHE_TTL_MS),
+    );
+    expect(heavy(fake)).toBe(2);
+    expect(fake.prisma.kitchenStation.findMany).toHaveBeenCalledTimes(2);
+    // Outra filial nao le o cache desta.
+    await service.loadBranchSnapshot(
+      TENANT,
+      'outra-filial',
+      new Date(NOW.getTime() + PREP_STATS_CACHE_TTL_MS),
+    );
+    expect(heavy(fake)).toBe(3);
+    // Um `now` um pouco anterior ao da leitura em cache (requisicoes
+    // simultaneas chegam em qualquer ordem) usa o cache; um TTL para tras, nao.
+    await service.loadBranchSnapshot(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + PREP_STATS_CACHE_TTL_MS - 5),
+    );
+    expect(heavy(fake)).toBe(3);
+    await service.loadBranchSnapshot(TENANT, BRANCH, NOW);
+    expect(heavy(fake)).toBe(4);
+  });
+
+  it('duas leituras simultaneas da mesma filial fazem UMA consulta pesada', async () => {
+    const fake = fakePrisma(seed);
+    const service = new ArrivalDataService(fake.prisma as never);
+    await Promise.all([
+      service.loadBranchSnapshot(TENANT, BRANCH, NOW),
+      service.loadBranchSnapshot(TENANT, BRANCH, NOW),
+    ]);
+    expect(heavy(fake)).toBe(1);
+    expect(active(fake)).toBe(2);
+  });
+
+  it('falha na leitura das amostras nao fica em cache: a proxima chamada tenta de novo', async () => {
+    const fake = fakePrisma(seed);
+    fake.prisma.kitchenStation.findMany.mockImplementationOnce(() =>
+      Promise.reject(new Error('banco fora')),
+    );
+    const service = new ArrivalDataService(fake.prisma as never);
+    await expect(
+      service.loadBranchSnapshot(TENANT, BRANCH, NOW),
+    ).rejects.toThrow('banco fora');
+    const again = await service.loadBranchSnapshot(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 1_000),
+    );
+    expect(again.stops).toHaveLength(1);
+    expect(fake.prisma.kitchenStation.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it(`teto de ${MAX_CANDIDATE_STOPS} paradas: acima dele entram as de promessa mais antiga e o resto fica fora com missing stops:truncated:<n> e nota`, async () => {
+    const total = MAX_CANDIDATE_STOPS + 2;
+    // Ordem de chegada ao contrario da promessa: a primeira a chegar tem a
+    // promessa mais tardia. Duas sem promessa vao para o fim.
+    const stops = Array.from({ length: total }, (_, i) => {
+      const id = `s${String(i).padStart(3, '0')}`;
+      const semPromessa = i === 0 || i === 1;
+      return deliveryRow(
+        id,
+        {
+          placedAt: at(-500 + i),
+          promisedDeadlineAt: semPromessa ? null : at(1_000 - i),
+        },
+        { items: [item(`${id}-i1`)], kitchenTickets: [] },
+      );
+    });
+    const { snapshot, prisma } = await load({ stops });
+    expect(snapshot.stops).toHaveLength(MAX_CANDIDATE_STOPS);
+    const kept = new Set(snapshot.stops.map((s) => s.id));
+    // As duas sem promessa ficaram fora; todas as com promessa entraram.
+    expect(kept.has('s000')).toBe(false);
+    expect(kept.has('s001')).toBe(false);
+    expect(kept.has(`s${String(total - 1).padStart(3, '0')}`)).toBe(true);
+    expect(snapshot.missing).toContain('stops:truncated:2');
+    expect(snapshot.notes.join(' ')).toContain(
+      `acima do teto de ${MAX_CANDIDATE_STOPS}`,
+    );
+    // Leitura cheia limitada (teto + 1), leitura leve e a releitura das
+    // escolhidas: nunca a filial inteira com relacoes.
+    const pending = prisma.deliveryOrder.findMany.mock.calls
+      .map(([args]) => args)
+      .filter((args) =>
+        (
+          (args.where.status as { in?: unknown[] } | undefined)?.in ?? []
+        ).includes('PENDING'),
+      );
+    expect(pending).toHaveLength(3);
+    expect(pending[0].take).toBe(MAX_CANDIDATE_STOPS + 1);
+    expect((pending[2].where.id as { in: string[] }).in.length).toBe(
+      MAX_CANDIDATE_STOPS,
+    );
+  });
+
+  it('ate o teto nao ha releitura nem missing de truncamento', async () => {
+    const { snapshot, prisma } = await load({
+      stops: [deliveryRow('a'), deliveryRow('b')],
+    });
+    expect(snapshot.stops).toHaveLength(2);
+    expect(snapshot.missing.join(' ')).not.toContain('truncated');
+    const pending = prisma.deliveryOrder.findMany.mock.calls.filter(([args]) =>
+      (
+        (args.where.status as { in?: unknown[] } | undefined)?.in ?? []
+      ).includes('PENDING'),
+    );
+    expect(pending).toHaveLength(1);
+  });
+});
+
+describe('ArrivalDataService — C02 agendado futuro fora do plano de agora (27/09/2026)', () => {
+  it('link publico: scheduledFor alem da janela de preparo (padrao 40 min) fica fora; dentro da janela entra', async () => {
+    const { snapshot } = await load({
+      stops: [deliveryRow('agora'), deliveryRow('amanha'), deliveryRow('ja')],
+      publicTickets: [
+        { orderId: 'order-amanha', scheduledFor: at(180) },
+        // 30 min a frente, janela de 40: o preparo ja comecou.
+        { orderId: 'order-ja', scheduledFor: at(30) },
+      ],
+    });
+    expect(snapshot.stops.map((s) => s.id)).toEqual(['agora', 'ja']);
+    expect(snapshot.missing).toContain('stops:scheduled:1');
+    expect(snapshot.notes).toContain(
+      'agendamento: 1 entrega(s) com pedido agendado cujo preparo ainda nao comecou fora do plano (link publico: janela de 40 min; canal: inicio do preparo do parceiro)',
+    );
+  });
+
+  it('a janela e a da filial (publicStorePrepMinutesMax): com 20 min, 30 min a frente ainda e futuro', async () => {
+    const { snapshot } = await load({
+      branch: {
+        latitude: -23.55,
+        longitude: -46.63,
+        settings: { publicStorePrepMinutesMax: 20 },
+      },
+      stops: [deliveryRow('ja')],
+      publicTickets: [{ orderId: 'order-ja', scheduledFor: at(30) }],
+    });
+    expect(snapshot.stops).toEqual([]);
+    expect(snapshot.missing).toContain('stops:scheduled:1');
+  });
+
+  it('canal (iFood): a regra da comanda (`resolveScheduledPreparationStart`) — preparationStartAt futuro fica fora; sem ela, SCHEDULED so sai a partir de scheduledTo', async () => {
+    const withLink = (
+      id: string,
+      link: {
+        orderTiming: string | null;
+        scheduledTo: Date | null;
+        preparationStartAt: Date | null;
+      },
+    ) =>
+      deliveryRow(
+        id,
+        {},
+        { items: [item(`${id}-i1`)], kitchenTickets: [], channelLink: link },
+      );
+    const { snapshot } = await load({
+      stops: [
+        withLink('preparo-depois', {
+          orderTiming: 'SCHEDULED',
+          scheduledTo: at(90),
+          preparationStartAt: at(10),
+        }),
+        withLink('preparo-comecou', {
+          orderTiming: 'SCHEDULED',
+          scheduledTo: at(90),
+          preparationStartAt: at(-1),
+        }),
+        // Sem o campo do parceiro, o inicio da janela: nada de preparo
+        // inventado ("40 min antes") — a mesma barreira da comanda.
+        withLink('so-janela-futura', {
+          orderTiming: 'SCHEDULED',
+          scheduledTo: at(35),
+          preparationStartAt: null,
+        }),
+        withLink('janela-vencida', {
+          orderTiming: 'SCHEDULED',
+          scheduledTo: at(-5),
+          preparationStartAt: null,
+        }),
+        withLink('imediato', {
+          orderTiming: 'IMMEDIATE',
+          scheduledTo: null,
+          preparationStartAt: null,
+        }),
+      ],
+    });
+    expect(snapshot.stops.map((s) => s.id)).toEqual([
+      'preparo-comecou',
+      'janela-vencida',
+      'imediato',
+    ]);
+    expect(snapshot.missing).toContain('stops:scheduled:2');
+  });
+
+  it('sem pedido agendado, nada muda: nem missing nem nota de agendamento', async () => {
+    const { snapshot } = await load({ stops: [deliveryRow('a')] });
+    expect(snapshot.missing.join(' ')).not.toContain('scheduled');
+    expect(snapshot.notes.join(' ')).not.toContain('agendamento');
   });
 });

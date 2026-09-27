@@ -113,6 +113,14 @@ import {
   refreshRunClosureWithin,
   registerStopReturnWithin,
 } from './delivery-run-return';
+import {
+  dispatchNotBeforeOf,
+  isPartnerLogistics,
+  kitchenReadinessOf,
+  scheduledForOf,
+  type ChannelScheduleFact,
+  type KitchenState,
+} from './delivery-kitchen-schedule';
 import type {
   CancelDeliveryDto,
   CourierSummaryQueryDto,
@@ -407,6 +415,27 @@ export interface DeliveryDto {
   courierDeclaredPaymentMethod: PaymentMethod | null;
   courierDeclaredTenderedCents: number | null;
   courierDeclaredAt: string | null;
+  /**
+   * A COZINHA DO PEDIDO (27/09/2026, U04 — contrato fechado com o painel).
+   *
+   * `READY`: o pedido tem ao menos uma comanda nao cancelada e TODAS estao
+   * PRONTAS/ENTREGUES ao expedidor. `IN_KITCHEN`: alguma ainda esta aberta ou
+   * em preparo. `null`: sem pedido ou sem comanda — a tela nao le "pronto"
+   * onde ninguem provou nada. Ver `kitchenReadinessOf`.
+   */
+  kitchenState: KitchenState | null;
+  /**
+   * Quando o pedido INTEIRO ficou pronto: o maior `readyAt` das comandas, so
+   * com `kitchenState === 'READY'` e so se toda comanda tiver a hora. Nulo em
+   * qualquer outro caso.
+   */
+  kitchenReadyAt: string | null;
+  /**
+   * A HORA AGENDADA DO PEDIDO, da fonte real: `PublicOrderTicket.scheduledFor`
+   * (link publico) ou `ChannelOrderLink.scheduledTo` com `orderTiming =
+   * SCHEDULED` (parceiro). `null` = "para agora". Ver `scheduledForOf`.
+   */
+  scheduledFor: string | null;
 }
 
 interface DeliveryRow {
@@ -482,7 +511,17 @@ interface DeliveryRow {
   order?: {
     origin?: OrderOrigin;
     bill: { totalCents: number; paidCents: number } | null;
-    channelLink?: { prepaid: boolean | null } | null;
+    channelLink?: {
+      prepaid: boolean | null;
+      /** Agendamento do canal (27/09/2026, U04); ausente nas projecoes antigas. */
+      orderTiming?: string | null;
+      scheduledTo?: Date | null;
+    } | null;
+    /** Comandas vivas do pedido (27/09/2026, U04); ausente nas projecoes antigas. */
+    kitchenTickets?: Array<{
+      status: KitchenTicketStatus;
+      readyAt: Date | null;
+    }>;
   } | null;
   /** A corrida e a declaracao do motoboy (26/09/2026); ausentes nas projecoes antigas. */
   orderId?: string | null;
@@ -491,6 +530,108 @@ interface DeliveryRow {
   courierDeclaredTenderedCents?: number | null;
   courierDeclaredAt?: Date | null;
 }
+
+/**
+ * O ticket do pedido publico como o painel o le: o que o resumo da corrida ja
+ * lia (`RunTicketRow`) mais a hora agendada (27/09/2026, U04).
+ */
+type RunTicketFacts = RunTicketRow & { scheduledFor: Date | null };
+
+/** A corrida persistida com TODAS as paradas, como `readRunSources` a le. */
+type PersistedRunSource = Prisma.DeliveryRunGetPayload<{
+  select: typeof RUN_HEAD_SELECT & {
+    stops: { select: typeof RUN_STOP_SELECT };
+  };
+}>;
+
+/** As duas fontes de corrida do painel, antes da montagem. */
+type RunSources = {
+  persisted: PersistedRunSource[];
+  legacyGroups: Map<string, DeliveryRow[]>;
+};
+
+/**
+ * A MONTAGEM das corridas do painel, pura: as persistidas com todas as
+ * paradas e os grupos legados, cada parada com o ticket do pedido (do mapa
+ * unico que `readOverview` leu). A mesma montagem de
+ * `GET /delivery/runs/:runId` — ver `buildDeliveryRunDto`.
+ */
+function buildRunSnapshots(
+  sources: RunSources,
+  ticketByOrder: ReadonlyMap<string, RunTicketRow>,
+): DeliveryRunDto[] {
+  const dtos: DeliveryRunDto[] = sources.persisted.map((run) =>
+    buildDeliveryRunDto(
+      { ...run, id: run.id },
+      run.stops.map((stop) =>
+        toRunStopInput(
+          stop,
+          stop.orderId ? ticketByOrder.get(stop.orderId) : null,
+        ),
+      ),
+    ),
+  );
+  for (const group of sources.legacyGroups.values()) {
+    const first = group[0];
+    dtos.push(
+      buildDeliveryRunDto(
+        legacyRunHead(first.courierId as string, first.dispatchedAt as Date),
+        group.map((row) =>
+          toRunStopInput(
+            row,
+            row.orderId ? ticketByOrder.get(row.orderId) : null,
+          ),
+        ),
+      ),
+    );
+  }
+  return dtos.sort(
+    (left, right) =>
+      left.dispatchedAt.localeCompare(right.dispatchedAt) ||
+      left.id.localeCompare(right.id),
+  );
+}
+
+/**
+ * C08 (27/09/2026): a frota da casa nao entra em entrega cuja logistica e do
+ * parceiro. 409 com codigo nomeado — o painel explica, nao "tente de novo".
+ */
+function partnerLogisticsConflict(deliveryId: string) {
+  return new ConflictException({
+    code: 'DELIVERY_PARTNER_LOGISTICS',
+    message:
+      'A entrega deste pedido e do parceiro (iFood): quem leva e o entregador dele. A frota da casa nao pode ser atribuida nem despachada nesta entrega.',
+    deliveryId,
+  });
+}
+
+/**
+ * C02 (27/09/2026): o pedido agendado so sai a partir do inicio da janela de
+ * preparo (ver `dispatchNotBeforeOf`). As horas vao no corpo em ISO; a frase
+ * nao formata hora nenhuma, porque o servidor nao sabe o fuso de quem le.
+ */
+function scheduledNotDueConflict(
+  deliveryId: string,
+  scheduledFor: Date | null,
+  notBefore: Date,
+) {
+  return new ConflictException({
+    code: 'DELIVERY_SCHEDULED_NOT_DUE',
+    message:
+      'Pedido agendado: ainda nao e hora de sair. A saida so e liberada a partir do inicio da janela de preparo combinada para este pedido.',
+    deliveryId,
+    scheduledFor: scheduledFor?.toISOString() ?? null,
+    notBefore: notBefore.toISOString(),
+  });
+}
+
+/** O que o despacho le do vinculo do canal: logistica e agendamento. */
+const DISPATCH_CHANNEL_LINK_SELECT = {
+  deliveredBy: true,
+  orderTiming: true,
+  scheduledTo: true,
+  preparationStartAt: true,
+} satisfies Prisma.ChannelOrderLinkSelect;
 
 // Closed history never needs a stored street polyline. Explicit projection also
 // keeps proof/payment internals out of the hot map query.
@@ -582,7 +723,24 @@ const MAP_DELIVERY_SELECT = {
       // que o resumo da corrida le para nao cobrar na porta o que o
       // marketplace ja recebeu. Mesmo predicado de `settlePartnerPaidDelivery`.
       origin: true,
-      channelLink: { select: { prepaid: true } },
+      /*
+       * `orderTiming`/`scheduledTo` (27/09/2026, U04): a hora agendada do
+       * pedido de CANAL vive no vinculo, e o painel a le daqui — o mesmo
+       * select, nenhuma consulta a mais por entrega.
+       */
+      channelLink: {
+        select: { prepaid: true, orderTiming: true, scheduledTo: true },
+      },
+      /*
+       * A PRONTIDAO DA COZINHA (27/09/2026, U04): so status e hora de pronto
+       * das comandas vivas. Uma relacao do select, carregada em lote pelo
+       * Prisma para todas as entregas de uma vez (sem N+1 — provado em
+       * `delivery-snapshot-load.integration.spec.ts`).
+       */
+      kitchenTickets: {
+        where: { status: { not: KitchenTicketStatus.CANCELLED } },
+        select: { status: true, readyAt: true },
+      },
     },
   },
 } satisfies Prisma.DeliveryOrderSelect;
@@ -791,15 +949,43 @@ export class DeliveryService {
 
     const courierName = new Map(couriers.map((c) => [c.id, c.name]));
     const activeByCourier = new Map<string, number>();
-    const linkStates = await this.courierLinkStates(
-      tenantId,
-      branchId,
-      couriers.map((c) => c.id),
-      now,
-    );
+    const [linkStates, runSources] = await Promise.all([
+      this.courierLinkStates(
+        tenantId,
+        branchId,
+        couriers.map((c) => c.id),
+        now,
+      ),
+      this.readRunSources(tenantId, branchId, deliveries),
+    ]);
+    /*
+     * UMA CONSULTA DE TICKETS PARA A TELA INTEIRA (27/09/2026, P34/U04): os
+     * pedidos das entregas do mapa MAIS os das paradas das corridas (a parada
+     * que ja voltou pelo caminho legado esta na corrida e nao no mapa). O
+     * mesmo retrato serve a intencao de pagamento do resumo da corrida e a
+     * hora agendada de cada entrega — antes eram so as corridas, e a hora
+     * agendada pediria uma segunda ida ao banco.
+     */
+    const ticketOrderIds = new Set<string>();
+    for (const d of deliveries) if (d.orderId) ticketOrderIds.add(d.orderId);
+    for (const run of runSources.persisted) {
+      for (const stop of run.stops) {
+        if (stop.orderId) ticketOrderIds.add(stop.orderId);
+      }
+    }
+    const ticketByOrder = await this.runTicketsByOrder(tenantId, branchId, [
+      ...ticketOrderIds,
+    ]);
 
     const deliveryDtos: DeliveryDto[] = deliveries.map(
       (d: DeliveryRow): DeliveryDto => {
+        const kitchen = kitchenReadinessOf(d.order?.kitchenTickets);
+        const scheduledFor = scheduledForOf({
+          ticketScheduledFor: d.orderId
+            ? (ticketByOrder.get(d.orderId)?.scheduledFor ?? null)
+            : null,
+          channelLink: d.order?.channelLink ?? null,
+        });
         const distanceFromStore = origin
           ? Math.round(
               haversineMeters(origin, { lat: d.latitude, lng: d.longitude }),
@@ -957,6 +1143,9 @@ export class DeliveryService {
           courierDeclaredPaymentMethod: d.courierDeclaredPaymentMethod ?? null,
           courierDeclaredTenderedCents: d.courierDeclaredTenderedCents ?? null,
           courierDeclaredAt: d.courierDeclaredAt?.toISOString() ?? null,
+          kitchenState: kitchen.kitchenState,
+          kitchenReadyAt: kitchen.kitchenReadyAt,
+          scheduledFor: scheduledFor?.toISOString() ?? null,
         };
       },
     );
@@ -964,7 +1153,7 @@ export class DeliveryService {
     // AS CORRIDAS NA RUA, uma por saida: persistidas (com `DeliveryRun`) e
     // legadas (agrupadas pelo par entregador + saida). A montagem e a MESMA de
     // `GET /delivery/runs/:runId` — ver `buildDeliveryRunDto`.
-    const runs = await this.readRunSnapshots(tenantId, branchId, deliveries);
+    const runs = buildRunSnapshots(runSources, ticketByOrder);
 
     // History contributes to today's totals/coverage without shipping customer
     // records or route geometry to the default map snapshot. Outstanding returns
@@ -1140,7 +1329,7 @@ export class DeliveryService {
   }
 
   /**
-   * AS CORRIDAS NA RUA a partir das linhas do mapa.
+   * AS CORRIDAS NA RUA a partir das linhas do mapa — a LEITURA.
    *
    * Duas fontes, uma montagem. As paradas com `runId` apontam para uma
    * `DeliveryRun` de verdade: a linha e lida com TODAS as suas paradas (a que
@@ -1151,16 +1340,17 @@ export class DeliveryService {
    * elas; a chave `legacy:<courierId>@<iso>` e o id ate que um recolhimento as
    * materialize.
    *
-   * Uma consulta a mais de `PublicOrderTicket`, escopada por tenant/filial e
-   * pelos pedidos das paradas, com o select minimo: a intencao e a nota
-   * combinada sao o que separa "dinheiro com troco para 100" de "cartao sem
-   * dizer se foi credito ou debito".
+   * Uma consulta so (cabecas + paradas pela relacao, em lote). Os tickets NAO
+   * sao lidos aqui desde 27/09/2026: quem chama faz UMA consulta de
+   * `PublicOrderTicket` para as entregas do mapa e as paradas das corridas
+   * juntas (`readOverview`), e a montagem pura (`buildRunSnapshots`) recebe o
+   * mapa pronto.
    */
-  private async readRunSnapshots(
+  private async readRunSources(
     tenantId: string,
     branchId: string,
     rows: readonly DeliveryRow[],
-  ): Promise<DeliveryRunDto[]> {
+  ): Promise<RunSources> {
     /*
      * A CORRIDA ABERTA: na rua, ou com DINHEIRO PENDENTE (26/09/2026). Ate
      * aqui so "na rua" contava (DISPATCHED, ou DELIVERED sem retorno), e a
@@ -1192,7 +1382,6 @@ export class DeliveryService {
       group.push(row);
       legacyGroups.set(key, group);
     }
-    if (persistedIds.length === 0 && legacyGroups.size === 0) return [];
 
     const persisted =
       persistedIds.length === 0
@@ -1209,64 +1398,33 @@ export class DeliveryService {
             },
             orderBy: [{ dispatchedAt: 'asc' }, { id: 'asc' }],
           });
-
-    const orderIds = new Set<string>();
-    for (const run of persisted) {
-      for (const stop of run.stops)
-        if (stop.orderId) orderIds.add(stop.orderId);
-    }
-    for (const group of legacyGroups.values()) {
-      for (const row of group) if (row.orderId) orderIds.add(row.orderId);
-    }
-    const ticketByOrder = await this.runTicketsByOrder(tenantId, branchId, [
-      ...orderIds,
-    ]);
-
-    const dtos: DeliveryRunDto[] = persisted.map((run) =>
-      buildDeliveryRunDto(
-        { ...run, id: run.id },
-        run.stops.map((stop) =>
-          toRunStopInput(
-            stop,
-            stop.orderId ? ticketByOrder.get(stop.orderId) : null,
-          ),
-        ),
-      ),
-    );
-    for (const group of legacyGroups.values()) {
-      const first = group[0];
-      dtos.push(
-        buildDeliveryRunDto(
-          legacyRunHead(first.courierId as string, first.dispatchedAt as Date),
-          group.map((row) =>
-            toRunStopInput(
-              row,
-              row.orderId ? ticketByOrder.get(row.orderId) : null,
-            ),
-          ),
-        ),
-      );
-    }
-    return dtos.sort(
-      (left, right) =>
-        left.dispatchedAt.localeCompare(right.dispatchedAt) ||
-        left.id.localeCompare(right.id),
-    );
+    return { persisted, legacyGroups };
   }
 
-  /** Os tickets dos pedidos publicos das paradas, so o que o resumo le. */
+  /**
+   * Os tickets dos pedidos publicos, so o que o resumo da corrida e o painel
+   * leem: a intencao e a nota combinada (o que separa "dinheiro com troco para
+   * 100" de "cartao sem dizer se foi credito ou debito") e, desde 27/09/2026,
+   * a hora AGENDADA (`scheduledFor`, U04). Uma consulta, escopada por
+   * tenant/filial e pelos pedidos informados.
+   */
   async runTicketsByOrder(
     tenantId: string,
     branchId: string,
     orderIds: readonly string[],
     client: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<Map<string, RunTicketRow>> {
+  ): Promise<Map<string, RunTicketFacts>> {
     if (orderIds.length === 0) return new Map();
     const tickets = await client.publicOrderTicket.findMany({
       where: { tenantId, branchId, orderId: { in: [...orderIds] } },
-      select: { orderId: true, paymentIntent: true, cashTenderedCents: true },
+      select: {
+        orderId: true,
+        paymentIntent: true,
+        cashTenderedCents: true,
+        scheduledFor: true,
+      },
     });
-    const byOrder = new Map<string, RunTicketRow>();
+    const byOrder = new Map<string, RunTicketFacts>();
     for (const ticket of tickets) {
       // Ticket ainda sem pedido (pendente de aceite) nao pertence a parada
       // nenhuma: a parada nasce do aceite, que e quando `orderId` e gravado.
@@ -1274,6 +1432,7 @@ export class DeliveryService {
       byOrder.set(ticket.orderId, {
         paymentIntent: ticket.paymentIntent,
         cashTenderedCents: ticket.cashTenderedCents,
+        scheduledFor: ticket.scheduledFor,
       });
     }
     return byOrder;
@@ -2596,7 +2755,13 @@ export class DeliveryService {
 
       const delivery = await tx.deliveryOrder.findFirst({
         where: { id: deliveryId, tenantId, branchId },
-        select: { status: true, courierId: true, version: true },
+        select: {
+          status: true,
+          courierId: true,
+          version: true,
+          // De quem e a logistica (C08): lida sob a trava da entrega.
+          order: { select: { channelLink: { select: { deliveredBy: true } } } },
+        },
       });
       if (!delivery) throw new NotFoundException('Entrega não encontrada');
       if (expectedVersion !== null && delivery.version !== expectedVersion) {
@@ -2622,6 +2787,16 @@ export class DeliveryService {
         throw new BadRequestException(
           'Só dá para atribuir uma entrega pendente',
         );
+      }
+      /*
+       * A ENTREGA E DO PARCEIRO (27/09/2026, C08). O aceite nao cria rota
+       * para pedido com `deliveredBy = IFOOD`, mas o vinculo e reescrito pelo
+       * polling: a logistica pode passar para o parceiro DEPOIS de a entrega
+       * nascer aqui. Atribuir alguem da casa entao manda duas motos ao mesmo
+       * endereco — a do parceiro, que a loja paga, e a propria.
+       */
+      if (isPartnerLogistics(delivery.order?.channelLink)) {
+        throw partnerLogisticsConflict(deliveryId);
       }
 
       const [courier, partnerDriver] = await Promise.all([
@@ -2722,7 +2897,12 @@ export class DeliveryService {
       if (!locked) throw new NotFoundException('Entrega não encontrada');
       const delivery = await tx.deliveryOrder.findFirst({
         where: { id: deliveryId, tenantId, branchId },
-        select: { status: true, courierId: true, version: true },
+        select: {
+          status: true,
+          courierId: true,
+          version: true,
+          order: { select: { channelLink: { select: { deliveredBy: true } } } },
+        },
       });
       if (!delivery) throw new NotFoundException('Entrega não encontrada');
       if (delivery.version !== expectedVersion) {
@@ -2745,6 +2925,11 @@ export class DeliveryService {
           version: delivery.version,
           replayed: true,
         } as const;
+      }
+      // A logistica passou para o parceiro depois da atribuicao (C08): trocar
+      // por outra pessoa da casa manteria a duplicidade. A saida e liberar.
+      if (isPartnerLogistics(delivery.order?.channelLink)) {
+        throw partnerLogisticsConflict(deliveryId);
       }
 
       const [courier, partnerDriver] = await Promise.all([
@@ -2894,11 +3079,48 @@ export class DeliveryService {
     // continua sendo dela, inteiro, como sempre foi. As outras paradas passam
     // pela mesma pergunta mais abaixo, mas com outra consequencia — elas ficam,
     // a corrida sai.
+    const agoraDoDespacho = new Date();
     if (delivery.orderId) {
       const order = await this.prisma.order.findFirst({
         where: { id: delivery.orderId, tenantId, branchId },
-        select: { status: true },
+        select: {
+          status: true,
+          origin: true,
+          channelLink: { select: DISPATCH_CHANNEL_LINK_SELECT },
+        },
       });
+      /*
+       * ANTES DO FORNO, DUAS PERGUNTAS QUE O FORNO NAO RESPONDE (27/09/2026).
+       *
+       * C08 — de quem e a logistica. Pedido cuja entrega e do parceiro nao
+       * sai com a frota da casa, pronto ou nao: seriam duas motos no mesmo
+       * endereco. A atribuicao ja recusa; o despacho recusa tambem, porque o
+       * vinculo pode ter mudado depois da atribuicao.
+       *
+       * C02 — o agendado so sai na janela. "Pronto" nao basta: a cozinha que
+       * adiantou o pedido de amanha as 20h nao autoriza a moto a sair hoje. A
+       * barreira e a MESMA politica que ja segura a comanda e o aceite (ver
+       * `dispatchNotBeforeOf`), e o 409 traz a hora agendada e a partir de
+       * quando a saida e liberada.
+       */
+      if (order) {
+        if (isPartnerLogistics(order.channelLink)) {
+          throw partnerLogisticsConflict(deliveryId);
+        }
+        const [agenda] = await this.scheduleFactsByOrder(
+          tenantId,
+          branchId,
+          [{ orderId: delivery.orderId, ...order }],
+          agoraDoDespacho,
+        );
+        if (agenda.notBefore && agenda.notBefore > agoraDoDespacho) {
+          throw scheduledNotDueConflict(
+            deliveryId,
+            agenda.scheduledFor,
+            agenda.notBefore,
+          );
+        }
+      }
       if (order && order.status !== 'READY' && order.status !== 'DELIVERED') {
         throw new BadRequestException(
           'O pedido precisa estar pronto antes de sair para entrega',
@@ -3022,37 +3244,92 @@ export class DeliveryService {
         (orderId): orderId is string =>
           typeof orderId === 'string' && orderId !== delivery.orderId,
       );
-    const statusDoPedido = new Map<string, string>(
+    const pedidos =
       pedidosDaCorrida.length > 0
-        ? (
-            await this.prisma.order.findMany({
-              where: { id: { in: pedidosDaCorrida }, tenantId, branchId },
-              select: { id: true, status: true },
-            })
-          ).map((pedido) => [pedido.id, pedido.status as string])
-        : [],
+        ? await this.prisma.order.findMany({
+            where: { id: { in: pedidosDaCorrida }, tenantId, branchId },
+            select: {
+              id: true,
+              status: true,
+              origin: true,
+              channelLink: { select: DISPATCH_CHANNEL_LINK_SELECT },
+            },
+          })
+        : [];
+    const statusDoPedido = new Map<string, string>(
+      pedidos.map((pedido) => [pedido.id, pedido.status as string]),
     );
-    const prontaParaSair = (parada: (typeof paradas)[number]) => {
-      if (parada.id === deliveryId) return true;
-      if (!parada.orderId) return true;
+    /*
+     * A MESMA PERGUNTA DO CLIQUE, com a consequencia das outras paradas
+     * (27/09/2026, C02/C08): a parada cuja logistica e do parceiro, ou cujo
+     * pedido agendado ainda nao chegou a janela, FICA — nomeada em `skipped`
+     * com o motivo — e a corrida sai com o resto. Recusar a ida inteira por
+     * causa de um agendado de amanha seria segurar na bancada o que esta
+     * pronto para agora.
+     */
+    const logisticaDoParceiro = new Set(
+      pedidos
+        .filter((pedido) => isPartnerLogistics(pedido.channelLink))
+        .map((pedido) => pedido.id),
+    );
+    const agendaDoPedido = new Map(
+      (
+        await this.scheduleFactsByOrder(
+          tenantId,
+          branchId,
+          pedidos.map((pedido) => ({ orderId: pedido.id, ...pedido })),
+          agoraDoDespacho,
+        )
+      ).map((agenda) => [agenda.orderId, agenda]),
+    );
+    type MotivoParaFicar =
+      'ORDER_NOT_READY' | 'PARTNER_LOGISTICS' | 'SCHEDULED_NOT_DUE';
+    const motivoParaFicar = (
+      parada: (typeof paradas)[number],
+    ): MotivoParaFicar | null => {
+      if (parada.id === deliveryId) return null;
+      if (!parada.orderId) return null;
+      if (logisticaDoParceiro.has(parada.orderId)) return 'PARTNER_LOGISTICS';
+      const agenda = agendaDoPedido.get(parada.orderId);
+      if (agenda?.notBefore && agenda.notBefore > agoraDoDespacho) {
+        return 'SCHEDULED_NOT_DUE';
+      }
       const status = statusDoPedido.get(parada.orderId);
-      if (status === undefined) return true;
-      return status === 'READY' || status === 'DELIVERED';
+      if (status === undefined) return null;
+      return status === 'READY' || status === 'DELIVERED'
+        ? null
+        : 'ORDER_NOT_READY';
     };
+    const prontaParaSair = (parada: (typeof paradas)[number]) =>
+      motivoParaFicar(parada) === null;
     const embarcam = paradas.filter(prontaParaSair);
-    const skipped = paradas
-      .filter((parada) => !prontaParaSair(parada))
-      .map((parada) => ({
-        id: parada.id,
-        // NOMEADO de proposito: "uma entrega ficou" nao e informacao. O
-        // operador precisa saber QUAL sacola continua na bancada.
-        code: parada.code,
-        customerName: parada.customerName,
-        orderStatus: parada.orderId
-          ? (statusDoPedido.get(parada.orderId) ?? null)
-          : null,
-        reason: 'ORDER_NOT_READY' as const,
-      }));
+    const skipped = paradas.flatMap((parada) => {
+      const reason = motivoParaFicar(parada);
+      if (reason === null) return [];
+      const agenda = parada.orderId
+        ? agendaDoPedido.get(parada.orderId)
+        : undefined;
+      return [
+        {
+          id: parada.id,
+          // NOMEADO de proposito: "uma entrega ficou" nao e informacao. O
+          // operador precisa saber QUAL sacola continua na bancada.
+          code: parada.code,
+          customerName: parada.customerName,
+          orderStatus: parada.orderId
+            ? (statusDoPedido.get(parada.orderId) ?? null)
+            : null,
+          reason,
+          // So no agendado: a hora combinada e a partir de quando sai.
+          ...(reason === 'SCHEDULED_NOT_DUE' && agenda?.notBefore
+            ? {
+                scheduledFor: agenda.scheduledFor?.toISOString() ?? null,
+                notBefore: agenda.notBefore.toISOString(),
+              }
+            : {}),
+        },
+      ];
+    });
 
     const pontos = embarcam.map((parada) => ({
       lat: parada.latitude,
@@ -3448,6 +3725,76 @@ export class DeliveryService {
       })),
       skipped,
     };
+  }
+
+  /**
+   * A AGENDA DOS PEDIDOS QUE O DESPACHO VAI EMBARCAR (27/09/2026, C02): a hora
+   * agendada e a partir de quando cada um pode sair, pelas fontes reais e
+   * pela politica que ja existe (`dispatchNotBeforeOf`).
+   *
+   * Em lote e so quando precisa: o ticket publico e lido numa consulta para
+   * todos os pedidos do link, filtrada aos agendados (indice
+   * `[tenantId, branchId, scheduledFor]`); o preparo da filial so e lido se
+   * algum deles for agendado. Pedido imediato nao custa consulta nenhuma.
+   */
+  private async scheduleFactsByOrder(
+    tenantId: string,
+    branchId: string,
+    orders: ReadonlyArray<{
+      orderId: string;
+      origin?: OrderOrigin | null;
+      channelLink?: ChannelScheduleFact | null;
+    }>,
+    now: Date,
+  ): Promise<
+    Array<{
+      orderId: string;
+      scheduledFor: Date | null;
+      notBefore: Date | null;
+    }>
+  > {
+    const publicOrderIds = orders
+      .filter((order) => order.origin === OrderOrigin.PUBLIC_LINK)
+      .map((order) => order.orderId);
+    const ticketScheduledFor = new Map<string, Date>();
+    if (publicOrderIds.length > 0) {
+      const tickets = await this.prisma.publicOrderTicket.findMany({
+        where: {
+          tenantId,
+          branchId,
+          orderId: { in: publicOrderIds },
+          scheduledFor: { not: null },
+        },
+        select: { orderId: true, scheduledFor: true },
+      });
+      for (const ticket of tickets) {
+        if (ticket.orderId && ticket.scheduledFor) {
+          ticketScheduledFor.set(ticket.orderId, ticket.scheduledFor);
+        }
+      }
+    }
+    // O MESMO preparo maximo que a caixa de entrada usa para promover o
+    // ticket agendado (`publicStorePrepMinutesMax`, padrao 40).
+    const prepMinutesMax =
+      ticketScheduledFor.size > 0
+        ? ((
+            await this.prisma.branchSettings.findFirst({
+              where: { tenantId, branchId },
+              select: { publicStorePrepMinutesMax: true },
+            })
+          )?.publicStorePrepMinutesMax ?? DEFAULT_PREP_MINUTES_MAX)
+        : DEFAULT_PREP_MINUTES_MAX;
+    return orders.map((order) => {
+      const facts = {
+        ticketScheduledFor: ticketScheduledFor.get(order.orderId) ?? null,
+        channelLink: order.channelLink ?? null,
+      };
+      return {
+        orderId: order.orderId,
+        scheduledFor: scheduledForOf(facts),
+        notBefore: dispatchNotBeforeOf({ ...facts, prepMinutesMax, now }),
+      };
+    });
   }
 
   async routeOptions(tenantId: string, branchId: string, deliveryId: string) {
@@ -4024,6 +4371,29 @@ export class DeliveryService {
         ...extra,
       },
     };
+  }
+
+  /**
+   * A PRE-TRAVA DO ESTOQUE DE VARIAS BAIXAS NA MESMA TRANSACAO (27/09/2026,
+   * R1-4). O recolhimento chama `settleDeliveryWithin` parada a parada, e cada
+   * baixa trava os ingredientes do SEU pedido em ordem — em ordem por parada,
+   * nao no total. Duas corridas com ingredientes cruzados, recolhidas ao mesmo
+   * tempo, fechavam um ciclo (40P01). Com esta chamada UMA vez, antes do laco,
+   * todo ingrediente que as baixas podem tocar ja esta travado na ordem global
+   * do estoque, e cada baixa so escreve em linha que a transacao ja segura.
+   *
+   * PRE-CONDICAO: as contas e as paradas ja travadas (conta -> entrega), como
+   * na baixa; o estoque vem depois delas, como sempre veio. Nao baixa nada.
+   * Sem `StockService` injetado (specs por posicao) nao ha baixa de estoque
+   * neste servico, e nao ha o que pre-travar.
+   */
+  async lockSettlementStockWithin(
+    tx: Prisma.TransactionClient,
+    actor: JwtPayload,
+    orderIds: readonly string[],
+  ): Promise<string[]> {
+    if (!this.stock || orderIds.length === 0) return [];
+    return this.stock.lockPendingIngredientsWithin(tx, actor, orderIds);
   }
 
   /**

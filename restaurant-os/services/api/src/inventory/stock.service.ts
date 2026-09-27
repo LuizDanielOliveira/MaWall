@@ -657,6 +657,86 @@ export class StockService {
   }
 
   /**
+   * PRE-TRAVA, EM ORDEM GLOBAL, DOS INSUMOS QUE UM LOTE DE PEDIDOS AINDA PODE
+   * BAIXAR (27/09/2026, R1-4).
+   *
+   * `consumeOrderItems` ordena as travas de ingrediente DENTRO de uma chamada.
+   * Quem baixa varios pedidos na MESMA transacao chamando-o varias vezes (o
+   * recolhimento da corrida: uma baixa por parada) trava em ordem por chamada,
+   * nao no total: a corrida 1 trava Y (parada A) e depois quer X (parada B); a
+   * corrida 2, ao mesmo tempo, trava X e depois quer Y — ciclo, e o Postgres
+   * mata uma das duas (40P01). Sem dupla contagem (a transacao morta nao
+   * grava nada), mas o clique unico do operador vira erro.
+   *
+   * O remedio e o mesmo que ja vale dentro da chamada, levado ao lote: travar
+   * TODOS os ingredientes que as baixas seguintes podem tocar, uma vez, antes
+   * delas, na ordem de `compareIngredientLockOrder`, com a trava de linha que o
+   * estoque ja usa (`lockIngredientForUpdate`). Depois disso cada baixa so
+   * escreve em linha que esta transacao ja segura — nenhuma trava nova de
+   * ingrediente e pedida fora de ordem.
+   *
+   * NAO BAIXA NADA e nao muda a semantica da baixa: quem consome continua
+   * sendo `consumeOrderItemsAtTiming`, com o momento congelado no item e a
+   * idempotencia por `stockConsumedAt`/movimento. O conjunto travado e um
+   * SUPERCONJUNTO do que sera baixado — todo item do pedido ainda nao baixado
+   * e nao cancelado, pela MESMA receita que a baixa usa (a congelada no envio,
+   * ou a viva no item antigo) —, porque travar a mais so serializa; travar a
+   * menos deixaria uma trava fora de ordem.
+   *
+   * Devolve os ingredientes travados, na ordem em que foram travados.
+   */
+  async lockPendingIngredientsWithin(
+    tx: TransactionClient,
+    user: JwtPayload,
+    orderIds: readonly string[],
+  ): Promise<string[]> {
+    const uniqueOrderIds = [...new Set(orderIds)];
+    if (uniqueOrderIds.length === 0) return [];
+    const branchId = this.getBranchId(user);
+    const items = await tx.orderItem.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        orderId: { in: uniqueOrderIds },
+        stockConsumedAt: null,
+        status: { notIn: [OrderItemStatus.DRAFT, OrderItemStatus.CANCELLED] },
+      },
+      select: {
+        recipeSnapshot: true,
+        product: {
+          select: {
+            recipe: {
+              select: {
+                items: {
+                  select: {
+                    ingredientId: true,
+                    quantity: true,
+                    ingredient: {
+                      select: { name: true, averageCostCents: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    const ingredientIds = new Set<string>();
+    for (const item of items) {
+      const lines =
+        thawRecipeLines(item.recipeSnapshot) ??
+        liveRecipeLines(item.product.recipe);
+      for (const line of lines ?? []) ingredientIds.add(line.ingredientId);
+    }
+    const ordered = [...ingredientIds].sort(compareIngredientLockOrder);
+    for (const ingredientId of ordered) {
+      await lockIngredientForUpdate(tx, user.tenantId, branchId, ingredientId);
+    }
+    return ordered;
+  }
+
+  /**
    * DEVOLVE ao estoque a baixa dos itens de um pedido cancelado ANTES do
    * preparo (CAN do parceiro sobre pedido que ninguem comecou a fazer).
    *

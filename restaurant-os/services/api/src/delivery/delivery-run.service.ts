@@ -694,10 +694,51 @@ export class DeliveryRunService {
             ? 'STOP_NOT_RECEIVED'
             : null;
 
+      const stopById = new Map(stops.map((stop) => [stop.id, stop]));
+
+      /*
+       * (d2) O ESTOQUE DA CORRIDA INTEIRA, TRAVADO UMA VEZ E EM ORDEM GLOBAL
+       * (27/09/2026, R1-4). Cada baixa abaixo consome o estoque do SEU pedido
+       * (ON_ITEM_DELIVERED na loja publica, ON_BILL_CLOSED no fechamento da
+       * conta) e ordena as travas de ingrediente so dentro dela. Parada a
+       * parada, a ordem total da corrida e a ordem da RUA, nao a do id: duas
+       * corridas com ingredientes cruzados recolhidas ao mesmo tempo se
+       * travavam em cruz (40P01) e o clique unico virava erro. Aqui, antes da
+       * primeira baixa, os ingredientes de TODAS as paradas que vao baixar
+       * nesta transacao sao travados de uma vez, pela ordem do estoque
+       * (`compareIngredientLockOrder`), com a trava que o estoque ja usa. A
+       * hierarquia fica conta -> entrega -> caixa -> ingredientes, e nenhuma
+       * baixa pede trava nova de ingrediente fora de ordem. Nada e consumido
+       * aqui: a baixa continua sendo a do nucleo unico, uma por parada.
+       *
+       * So as paradas que o laco vai baixar COM conta (`settleDeliveryWithin`):
+       * a baixa do pago no aplicativo sem conta nao toca estoque, e com o
+       * caixa fechado nada e baixado.
+       */
+      if (!registerClosed) {
+        const stockOrderIds = planned.plan
+          .filter(
+            (item) =>
+              item.kind === 'CASH' ||
+              item.kind === 'ELECTRONIC' ||
+              item.kind === 'PREPAID',
+          )
+          .map((item) => stopById.get(item.deliveryId))
+          .filter((stop) => !!stop?.order?.bill?.id)
+          .map((stop) => stop?.orderId)
+          .filter((orderId): orderId is string => !!orderId);
+        if (stockOrderIds.length > 0) {
+          await this.delivery.lockSettlementStockWithin(
+            tx,
+            actor,
+            stockOrderIds,
+          );
+        }
+      }
+
       // (e) A BAIXA, PARADA A PARADA, pelo nucleo unico. A chave do comando so
       // vai na primeira parcela do primeiro recebimento (unique do razao); as
       // demais ficam amarradas pela transacao e pelo recibo na nota.
-      const stopById = new Map(stops.map((stop) => [stop.id, stop]));
       const settledOutcomes: SettlementOutcome[] = [];
       const partnerSettled: Array<{
         id: string;

@@ -1,12 +1,19 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
-import type { PlannedRun, RunPlan } from '../routing/plan-contract';
+import {
+  uniqueReasonCodes,
+  type PlannedRun,
+  type PlanViolation,
+  type ReasonCode,
+  type RunPlan,
+} from '../routing/plan-contract';
 import {
   PLAN_TTL_SEC,
   formatHhmm,
@@ -27,6 +34,7 @@ import {
 } from './capacity-evaluator';
 import {
   buildDecisionRecord,
+  digestInputs,
   withOperatorAction,
   type DecisionRecord,
   type OperatorAction,
@@ -101,6 +109,33 @@ import type {
  * QUALIDADE: nao existe cadastro de perfis (limite de minutos apos pronto,
  * incompatibilidades) no schema. `riskIndicator` roda com `profiles: []` e
  * devolve UNKNOWN para toda parada; a nota fica registrada. Nada e inventado.
+ *
+ * COMPUTACAO COMPARTILHADA (R3-M7, 27/09/2026). A doca (`departures`) e o
+ * KDS (`departureHints`) pollam a mesma filial. (1) Chamadas simultaneas da
+ * mesma filial e do mesmo modo compartilham a MESMA computacao em voo (um
+ * retrato, um plano, uma decisao). (2) O registro reutilizavel e procurado
+ * ANTES de planejar: o digest das entradas nao depende do plano, e quando o
+ * ultimo registro da filial tem o mesmo digest e nao expirou a resposta ja
+ * era o plano gravado (B5) — calcular outro so para joga-lo fora era o custo
+ * de toda chamada dentro do TTL. As respostas nao mudam.
+ *
+ * MOTIVOS COMO CODIGO (R2-B6, 27/09/2026): `suggestion.reasonCodes` e
+ * `runs[].reasonCodes` ao lado das frases (`reasons`), para o painel
+ * traduzir. Catalogo em `plan-contract.ts`.
+ *
+ * ACEITAR E USAR O PLANO (E05, 27/09/2026). `ACCEPTED` sobre decisao cujo
+ * plano expirou (`createdAt + PLAN_TTL_SEC` no passado) e 409
+ * `SINAPSE_PLAN_EXPIRED`, sem gravar: aceitar um plano velho e agir sobre
+ * ele. `OVERRIDDEN` e `IGNORED` continuam aceitos (sao registro, nao uso).
+ * RESERVA DO ROTEIRO: aceitar nao aloca entregador, mas duas sugestoes
+ * aceitas nao disputam a mesma parada — `ACCEPTED` de uma decisao cuja
+ * corrida sugerida tem parada que ja consta na corrida sugerida de outra
+ * decisao ACEITA e ainda valida da mesma filial e 409
+ * `SINAPSE_STOPS_ALREADY_ACCEPTED`. Sugestao sem entregador (NO_COURIER, ou
+ * espera sem corrida) nao reserva parada: nao ha corrida para disputar.
+ * Repetir `ACCEPTED` na mesma decisao devolve o mesmo resultado. A leitura e
+ * a escrita correm sob trava consultiva por filial, na transacao: duas
+ * aceitacoes simultaneas sao vistas em sequencia.
  */
 
 /** Orcamento da busca local; 150 ms cabe numa requisicao de tela sem atrasa-la. */
@@ -110,6 +145,10 @@ export const WAIT_AT_STORE_MAX_SEC = 900;
 export const SINAPSE_ARRIVAL_DECISION_TYPE = 'sinapse.arrival.run_plan';
 export const SINAPSE_ARRIVAL_MODE_ENV = 'SINAPSE_ARRIVAL_MODE';
 export const SINAPSE_ARRIVAL_ACTOR = 'sinapse.arrival';
+/** 409: `ACCEPTED` sobre decisao cujo plano ja expirou. */
+export const SINAPSE_PLAN_EXPIRED = 'SINAPSE_PLAN_EXPIRED';
+/** 409: parada da corrida sugerida ja consta em outra decisao aceita e valida. */
+export const SINAPSE_STOPS_ALREADY_ACCEPTED = 'SINAPSE_STOPS_ALREADY_ACCEPTED';
 /** Versao do formato das entradas digeridas; muda quando a forma muda. */
 const INPUTS_VERSION = 'sinapse.arrival.run-plan.v1';
 const QUALITY_NOTE =
@@ -185,6 +224,8 @@ export function deriveSuggestion(
       !courierNow && courierAvailableMs !== null && courierAvailableMs <= nowMs;
     const stopIds = run.stops.map((s) => s.id);
 
+    // Registro gravado antes dos codigos nao tem `reasonCodes` na corrida.
+    const runCodes: ReasonCode[] = run.reasonCodes ?? [];
     if (waiting.length === 0 && courierNow) {
       return {
         kind: 'DEPART_NOW',
@@ -196,15 +237,31 @@ export function deriveSuggestion(
           `${stopIds.length} parada(s) pronta(s) e entregador ${run.courierId} disponivel agora`,
           ...run.reasons,
         ],
+        reasonCodes: uniqueReasonCodes([
+          {
+            code: 'DEPART_NOW',
+            params: { courierId: run.courierId, count: stopIds.length },
+          },
+          ...runCodes,
+        ]),
       };
     }
     const reasons = [...run.reasons];
+    const codes: ReasonCode[] = [...runCodes];
     for (const id of waiting) {
       const stop = stopById.get(id);
       reasons.push(
         stop?.readyAt
           ? `aguardando prontidao de ${id} (${stop.readyBasis}: ${stop.readyAt})`
           : `prontidao de ${id} desconhecida`,
+      );
+      codes.push(
+        stop?.readyAt
+          ? {
+              code: 'WAIT_READY',
+              params: { stopId: id, readyAt: normalizeIso(stop.readyAt) },
+            }
+          : { code: 'READY_UNKNOWN', params: { stopId: id } },
       );
     }
     if (!courierNow) {
@@ -215,6 +272,28 @@ export function deriveSuggestion(
             ? `entregador ${run.courierId} disponivel em ${courier.availableAt}`
             : `entregador ${run.courierId} sem hora de disponibilidade`,
       );
+      codes.push(
+        forecastExpired && courierAvailableMs !== null
+          ? {
+              code: 'COURIER_RETURN_OVERDUE',
+              params: {
+                courierId: run.courierId,
+                returnDueAt: new Date(courierAvailableMs).toISOString(),
+              },
+            }
+          : courier?.availableAt
+            ? {
+                code: 'WAIT_COURIER',
+                params: {
+                  courierId: run.courierId,
+                  availableAt: normalizeIso(courier.availableAt),
+                },
+              }
+            : {
+                code: 'COURIER_AVAILABILITY_UNKNOWN',
+                params: { courierId: run.courierId },
+              },
+      );
     }
     return {
       kind: 'WAIT_FOR_READY',
@@ -223,6 +302,7 @@ export function deriveSuggestion(
       departAt: run.departAt,
       waitingForStopIds: waiting,
       reasons,
+      reasonCodes: uniqueReasonCodes(codes),
     };
   }
 
@@ -236,6 +316,7 @@ export function deriveSuggestion(
       departAt: null,
       waitingForStopIds: [],
       reasons: [...new Set(noCourier.map((v) => v.detail))],
+      reasonCodes: uniqueReasonCodes(noCourier.map(violationReasonCode)),
     };
   }
   return {
@@ -245,7 +326,62 @@ export function deriveSuggestion(
     departAt: null,
     waitingForStopIds: unassignedIds,
     reasons: [...new Set(plan.violations.map((v) => v.detail))],
+    reasonCodes: uniqueReasonCodes(plan.violations.map(violationReasonCode)),
   };
+}
+
+/** ISO normalizado (`toISOString`), para o mesmo instante dar o mesmo codigo. */
+function normalizeIso(value: string): string {
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : value;
+}
+
+/**
+ * Codigo de uma violacao do plano sem corrida: orcamento e falta de
+ * entregador tem codigo proprio; o resto e parada fora do plano pela
+ * restricao nomeada (`violation`).
+ */
+function violationReasonCode(violation: PlanViolation): ReasonCode {
+  if (violation.code === 'TIME_BUDGET') {
+    return { code: 'TIME_BUDGET', params: {} };
+  }
+  if (violation.code === 'NO_COURIER') {
+    return { code: 'NO_COURIER', params: {} };
+  }
+  return {
+    code: 'STOP_UNPLACED',
+    params: {
+      violation: violation.code,
+      ...(violation.stopId ? { stopId: violation.stopId } : {}),
+    },
+  };
+}
+
+/**
+ * Paradas que a decisao reserva quando aceita: as da corrida sugerida. Sem
+ * entregador na sugestao nao ha corrida, e nada e reservado.
+ */
+function reservedStopIds(record: unknown): string[] {
+  if (!record || typeof record !== 'object') return [];
+  const recommendation = (record as { recommendation?: unknown })
+    .recommendation;
+  if (!recommendation || typeof recommendation !== 'object') return [];
+  const suggestion = (recommendation as { suggestion?: unknown }).suggestion;
+  if (!suggestion || typeof suggestion !== 'object') return [];
+  const { courierId, stopIds } = suggestion as {
+    courierId?: unknown;
+    stopIds?: unknown;
+  };
+  if (typeof courierId !== 'string' || !Array.isArray(stopIds)) return [];
+  return stopIds.filter((id): id is string => typeof id === 'string');
+}
+
+function isAccepted(record: unknown): boolean {
+  return (
+    !!record &&
+    typeof record === 'object' &&
+    (record as { operatorAction?: unknown }).operatorAction === 'ACCEPTED'
+  );
 }
 
 function toPlanDto(plan: StoredPlan): SinapsePlanDto {
@@ -260,6 +396,10 @@ function toPlanDto(plan: StoredPlan): SinapsePlanDto {
       totalLateSec: run.totalLateSec,
       loadUnits: run.loadUnits,
       reasons: [...run.reasons],
+      reasonCodes: (run.reasonCodes ?? []).map((reason) => ({
+        code: reason.code,
+        params: { ...reason.params },
+      })),
       stops: run.stops.map((stop) => ({
         id: stop.id,
         sequence: stop.sequence,
@@ -315,14 +455,27 @@ function storedRecommendation(
   }
   if (suggestion !== null && (!suggestion || typeof suggestion !== 'object'))
     return null;
+  const stored = (suggestion ?? null) as SinapseSuggestionDto | null;
   return {
     plan: candidate as StoredPlan,
-    suggestion: (suggestion ?? null) as SinapseSuggestionDto | null,
+    // Registro gravado antes dos codigos (R2-B6): sem codigo, lista vazia —
+    // o painel cai para `reasons`.
+    suggestion: stored
+      ? {
+          ...stored,
+          reasonCodes: Array.isArray(stored.reasonCodes)
+            ? stored.reasonCodes
+            : [],
+        }
+      : null,
   };
 }
 
 @Injectable()
 export class ArrivalService {
+  /** Computacao em voo por filial e modo: chamadas simultaneas a compartilham. */
+  private readonly inFlight = new Map<string, Promise<Computation>>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly data: ArrivalDataService,
@@ -450,6 +603,7 @@ export class ArrivalService {
     action: OperatorAction,
     overrideReason: string | undefined,
     userId: string,
+    now: Date = new Date(),
   ): Promise<SinapseDecisionActionResponseDto> {
     const reason = overrideReason?.trim() ?? '';
     if (action === 'OVERRIDDEN' && reason.length === 0) {
@@ -457,46 +611,134 @@ export class ArrivalService {
         'overrideReason e obrigatorio quando a acao e OVERRIDDEN',
       );
     }
-    const row = await this.prisma.aiDecisionLog.findFirst({
-      where: {
-        id: decisionId,
+    return this.prisma.$transaction(async (tx) => {
+      // Trava por filial: a leitura das aceitas e a escrita desta sao vistas
+      // em sequencia por outra acao simultanea da mesma filial.
+      const lockIdentity = JSON.stringify([
+        'sinapse-arrival-decision-action-v1',
         tenantId,
         branchId,
-        decisionType: SINAPSE_ARRIVAL_DECISION_TYPE,
-      },
-      select: { id: true, decisionData: true },
+      ]);
+      await tx.$queryRaw(
+        Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
+      );
+      const row = await tx.aiDecisionLog.findFirst({
+        where: {
+          id: decisionId,
+          tenantId,
+          branchId,
+          decisionType: SINAPSE_ARRIVAL_DECISION_TYPE,
+        },
+        select: { id: true, createdAt: true, decisionData: true },
+      });
+      if (!row || !row.decisionData || typeof row.decisionData !== 'object') {
+        throw new NotFoundException('Decisao nao encontrada nesta filial');
+      }
+      const record = row.decisionData as unknown as DecisionRecord;
+
+      if (action === 'ACCEPTED') {
+        // A mesma aceitacao de novo e o mesmo resultado, sem regravar: quem
+        // aceitou primeiro continua sendo quem aceitou.
+        if (record.operatorAction === 'ACCEPTED') {
+          return {
+            decisionId: row.id,
+            operatorAction: 'ACCEPTED' as const,
+            overrideReason: null,
+          };
+        }
+        const expiresAtMs = row.createdAt.getTime() + PLAN_TTL_SEC * 1000;
+        if (expiresAtMs <= now.getTime()) {
+          throw new ConflictException({
+            code: SINAPSE_PLAN_EXPIRED,
+            message:
+              'O plano desta decisao expirou; aceitar agora seria agir sobre um plano velho. Consulte as saidas de novo.',
+            decisionId: row.id,
+            expiredAt: new Date(expiresAtMs).toISOString(),
+          });
+        }
+        const mine = reservedStopIds(record);
+        if (mine.length > 0) {
+          const accepted = await tx.aiDecisionLog.findMany({
+            where: {
+              tenantId,
+              branchId,
+              decisionType: SINAPSE_ARRIVAL_DECISION_TYPE,
+              id: { not: row.id },
+              createdAt: { gt: new Date(now.getTime() - PLAN_TTL_SEC * 1000) },
+              decisionData: { path: ['operatorAction'], equals: 'ACCEPTED' },
+            },
+            select: { id: true, decisionData: true },
+            orderBy: { createdAt: 'desc' },
+          });
+          for (const other of accepted) {
+            if (!isAccepted(other.decisionData)) continue;
+            const theirs = new Set(reservedStopIds(other.decisionData));
+            const shared = mine.filter((id) => theirs.has(id));
+            if (shared.length > 0) {
+              throw new ConflictException({
+                code: SINAPSE_STOPS_ALREADY_ACCEPTED,
+                message:
+                  'Parada desta sugestao ja esta numa sugestao aceita e ainda valida desta filial.',
+                decisionId: row.id,
+                acceptedDecisionId: other.id,
+                stopIds: shared,
+              });
+            }
+          }
+        }
+      }
+
+      const next = withOperatorAction(
+        record,
+        action,
+        action === 'OVERRIDDEN' ? reason : null,
+      );
+      await tx.aiDecisionLog.updateMany({
+        where: { id: row.id, tenantId, branchId },
+        data: {
+          decisionData: next as unknown as Prisma.InputJsonValue,
+          decidedBy: userId,
+        },
+      });
+      return {
+        decisionId: row.id,
+        operatorAction: next.operatorAction as OperatorAction,
+        overrideReason: next.overrideReason,
+      };
     });
-    if (!row || !row.decisionData || typeof row.decisionData !== 'object') {
-      throw new NotFoundException('Decisao nao encontrada nesta filial');
-    }
-    const record = row.decisionData as unknown as DecisionRecord;
-    const next = withOperatorAction(
-      record,
-      action,
-      action === 'OVERRIDDEN' ? reason : null,
-    );
-    await this.prisma.aiDecisionLog.updateMany({
-      where: { id: row.id, tenantId, branchId },
-      data: {
-        decisionData: next as unknown as Prisma.InputJsonValue,
-        decidedBy: userId,
-      },
-    });
-    return {
-      decisionId: row.id,
-      operatorAction: next.operatorAction as OperatorAction,
-      overrideReason: next.overrideReason,
-    };
   }
 
   // ------------------------------------------------------------------ nucleo
 
-  private async compute(
+  /**
+   * A computacao da filial, compartilhada com a chamada simultanea da mesma
+   * filial e modo (doca e KDS no mesmo refetch). O `now` e o da primeira
+   * chamada; a diferenca e o tempo de uma computacao em voo.
+   */
+  private compute(
     tenantId: string,
     branchId: string,
     now: Date,
   ): Promise<Computation> {
     const mode = this.resolveMode();
+    const key = `${tenantId}\u0000${branchId}\u0000${mode}`;
+    const running = this.inFlight.get(key);
+    if (running) return running;
+    const started = this.computeFresh(tenantId, branchId, now, mode);
+    this.inFlight.set(key, started);
+    const release = () => {
+      if (this.inFlight.get(key) === started) this.inFlight.delete(key);
+    };
+    started.then(release, release);
+    return started;
+  }
+
+  private async computeFresh(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+    mode: SinapseArrivalMode,
+  ): Promise<Computation> {
     const snapshot = await this.data.loadBranchSnapshot(
       tenantId,
       branchId,
@@ -539,30 +781,6 @@ export class ArrivalService {
       maxStops: k.maxStops,
     }));
 
-    const plan = planRuns({
-      now: nowIso,
-      origin: snapshot.origin,
-      stops,
-      couriers,
-      matrix: snapshot.matrix,
-      config: {
-        timeBudgetMs: PLAN_TIME_BUDGET_MS,
-        waitAtStoreForReadyMaxSec: WAIT_AT_STORE_MAX_SEC,
-        returnToStore: true,
-        seed: 1,
-        // Horas dos motivos no relogio da filial; sem fuso, UTC (com nota
-        // no retrato).
-        ...(snapshot.timeZone ? { timeZone: snapshot.timeZone } : {}),
-      },
-    });
-    const suggestion = deriveSuggestion(
-      plan,
-      snapshot.stops,
-      planCouriers,
-      nowIso,
-      { timeZone: snapshot.timeZone },
-    );
-
     // Entradas digeridas: so ids, horas e numeros; sem `now` e sem
     // `computedAt` (o relogio nao e parte da pergunta). Coordenadas entram no
     // digest (mudam a resposta) mas nunca no registro — `inputs` nao e
@@ -595,7 +813,70 @@ export class ArrivalService {
         serviceSec: DEFAULT_SERVICE_SEC,
       },
     };
+
+    /*
+     * REGISTRO REUTILIZADO = RESPOSTA DO REGISTRO (26/09/2026). A busca
+     * local tem orcamento de tempo: a mesma pergunta pode dar uma ordem
+     * diferente no segundo calculo. Devolver o plano novo com o
+     * `decisionId` velho deixava o operador agir sobre um plano que o
+     * registro nao contem. Desde 27/09/2026 (R3-M7) o registro e procurado
+     * ANTES de planejar — o digest nao depende do plano — e, quando ele
+     * serve, nao se planeja. Se o gravado nao tem a forma esperada (registro
+     * de outra versao), vale um plano recem-calculado — e o id continua o
+     * antigo, como sempre foi.
+     */
+    const reusable = await this.findReusable(
+      tenantId,
+      branchId,
+      digestInputs(inputs),
+      now,
+    );
+    const stored = reusable ? storedRecommendation(reusable.record) : null;
+    if (reusable && stored) {
+      return {
+        mode,
+        now,
+        snapshot,
+        plan: stored.plan,
+        suggestion: stored.suggestion,
+        decisionId: reusable.id,
+      };
+    }
+
+    const plan = planRuns({
+      now: nowIso,
+      origin: snapshot.origin,
+      stops,
+      couriers,
+      matrix: snapshot.matrix,
+      config: {
+        timeBudgetMs: PLAN_TIME_BUDGET_MS,
+        waitAtStoreForReadyMaxSec: WAIT_AT_STORE_MAX_SEC,
+        returnToStore: true,
+        seed: 1,
+        // Horas dos motivos no relogio da filial; sem fuso, UTC (com nota
+        // no retrato).
+        ...(snapshot.timeZone ? { timeZone: snapshot.timeZone } : {}),
+      },
+    });
+    const suggestion = deriveSuggestion(
+      plan,
+      snapshot.stops,
+      planCouriers,
+      nowIso,
+      { timeZone: snapshot.timeZone },
+    );
     const { alternatives, ...planWithoutAlternatives } = plan;
+    if (reusable) {
+      return {
+        mode,
+        now,
+        snapshot,
+        plan: planWithoutAlternatives,
+        suggestion,
+        decisionId: reusable.id,
+      };
+    }
     const record = buildDecisionRecord({
       kind: 'RUN_PLAN',
       at: nowIso,
@@ -623,52 +904,6 @@ export class ArrivalService {
       },
       mode,
     });
-    const persisted = await this.persist(tenantId, branchId, record, now);
-    /*
-     * REGISTRO REUTILIZADO = RESPOSTA DO REGISTRO (26/09/2026). A busca
-     * local tem orcamento de tempo: a mesma pergunta pode dar uma ordem
-     * diferente no segundo calculo. Devolver o plano novo com o
-     * `decisionId` velho deixava o operador agir sobre um plano que o
-     * registro nao contem. Se o gravado nao tem a forma esperada (registro
-     * de outra versao), vale o recem-calculado — e o id continua o antigo,
-     * como sempre foi.
-     */
-    const stored = persisted.reused
-      ? storedRecommendation(persisted.reused)
-      : null;
-    return {
-      mode,
-      now,
-      snapshot,
-      plan: stored ? stored.plan : planWithoutAlternatives,
-      suggestion: stored ? stored.suggestion : suggestion,
-      decisionId: persisted.id,
-    };
-  }
-
-  private async persist(
-    tenantId: string,
-    branchId: string,
-    record: DecisionRecord,
-    now: Date,
-  ): Promise<{ id: string; reused: DecisionRecord | null }> {
-    const last = await this.prisma.aiDecisionLog.findFirst({
-      where: {
-        tenantId,
-        branchId,
-        decisionType: SINAPSE_ARRIVAL_DECISION_TYPE,
-      },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, createdAt: true, decisionData: true },
-    });
-    if (last && last.decisionData && typeof last.decisionData === 'object') {
-      const previous = last.decisionData as unknown as DecisionRecord;
-      const fresh =
-        last.createdAt.getTime() + PLAN_TTL_SEC * 1000 > now.getTime();
-      if (fresh && previous.inputsDigest === record.inputsDigest) {
-        return { id: last.id, reused: previous };
-      }
-    }
     const created = await this.prisma.aiDecisionLog.create({
       data: {
         tenantId,
@@ -680,7 +915,43 @@ export class ArrivalService {
       },
       select: { id: true },
     });
-    return { id: created.id, reused: null };
+    return {
+      mode,
+      now,
+      snapshot,
+      plan: planWithoutAlternatives,
+      suggestion,
+      decisionId: created.id,
+    };
+  }
+
+  /**
+   * O ultimo registro da filial, se tem o mesmo digest e ainda nao expirou
+   * (`PLAN_TTL_SEC` contados do `createdAt`); senao `null`.
+   */
+  private async findReusable(
+    tenantId: string,
+    branchId: string,
+    inputsDigest: string,
+    now: Date,
+  ): Promise<{ id: string; record: DecisionRecord } | null> {
+    const last = await this.prisma.aiDecisionLog.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        decisionType: SINAPSE_ARRIVAL_DECISION_TYPE,
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, createdAt: true, decisionData: true },
+    });
+    if (!last || !last.decisionData || typeof last.decisionData !== 'object') {
+      return null;
+    }
+    const previous = last.decisionData as unknown as DecisionRecord;
+    const fresh =
+      last.createdAt.getTime() + PLAN_TTL_SEC * 1000 > now.getTime();
+    if (!fresh || previous.inputsDigest !== inputsDigest) return null;
+    return { id: last.id, record: previous };
   }
 
   private qualityOf(

@@ -842,3 +842,95 @@ describe('planejador de corridas — determinismo e contrato do documento', () =
     });
   });
 });
+
+describe('planejador de corridas — R2-B6 motivos como codigo (27/09/2026)', () => {
+  const matrix = matrixMin([
+    [0, 3, 3],
+    [3, 0, 1],
+    [3, 1, 0],
+  ]);
+
+  it('WAIT_READY e COURIER_RETURN_OVERDUE: codigo paralelo a cada frase, hora em ISO (nao no fuso)', () => {
+    const plan = planRuns(
+      input({
+        stops: [stop('pronta'), stop('forno', { readyAt: at(5) })],
+        matrix,
+        couriers: [
+          courier('c1', { availableAt: at(-7), availableBasis: 'returnDue' }),
+        ],
+        config: {
+          timeBudgetMs: 5_000,
+          waitAtStoreForReadyMaxSec: 600,
+          returnToStore: false,
+          seed: 7,
+          timeZone: 'America/Sao_Paulo',
+        },
+      }),
+    );
+    const run = plan.runs[0];
+    // Paralelos: mesmo tamanho, mesma ordem.
+    expect(run.reasonCodes).toHaveLength(run.reasons.length);
+    expect(run.reasonCodes).toEqual([
+      {
+        code: 'COURIER_RETURN_OVERDUE',
+        params: { courierId: 'c1', returnDueAt: at(-7) },
+      },
+      { code: 'WAIT_READY', params: { stopId: 'forno', readyAt: at(5) } },
+    ]);
+    // A frase continua no fuso da filial; o codigo leva o instante cru.
+    expect(run.reasons[0]).toContain('(08:53)');
+    expect(run.reasons[1]).toContain('(09:05)');
+  });
+
+  it('sem motivo, sem codigo: corrida pronta com entregador na loja tem as duas listas vazias', () => {
+    const plan = planRuns(input({ stops: [stop('a'), stop('b')], matrix }));
+    expect(plan.runs[0].reasons).toEqual([]);
+    expect(plan.runs[0].reasonCodes).toEqual([]);
+  });
+
+  it('ARC_MISSING nomeia o arco (origin -> parada) na ordem que o operador pediu', () => {
+    const semLojaParaS2 = matrixMin([
+      [0, 3, null],
+      [3, 0, 1],
+      [3, 1, 0],
+    ]);
+    const out = evaluateAssignment(
+      input({ stops: [stop('s1'), stop('s2')], matrix: semLojaParaS2 }),
+      [{ courierId: 'c1', stopIds: ['s2', 's1'] }],
+    );
+    expect(out.runs[0].reasonCodes).toEqual([
+      { code: 'ARC_MISSING', params: { fromStopId: 'origin', stopId: 's2' } },
+    ]);
+    expect(out.runs[0].reasons[0]).toContain('arco loja -> s2 ausente');
+  });
+
+  it('PREFIX_LOCKED no replan: o codigo entra na mesma posicao da frase (primeira)', () => {
+    const points = [
+      ORIGIN,
+      { lat: -23.5613, lng: -46.646 },
+      { lat: -23.5613, lng: -46.636 },
+    ];
+    const estimated = fromHaversineEstimate(points, {
+      speedKmh: 18,
+      detourFactor: 1.3,
+      computedAt: NOW,
+    });
+    const base = input({ stops: [stop('s1'), stop('s2')], matrix: estimated });
+    const first = planRuns(base);
+    const run = first.runs[0];
+    const replanned = replanRemaining(base, first, {
+      courierId: run.courierId,
+      executedStopIds: [run.stops[0].id],
+      currentPositionIndex:
+        base.stops.findIndex((s) => s.id === run.stops[0].id) + 1,
+      nowIso: at(8),
+    });
+    const locked = replanned.runs[0];
+    expect(locked.reasonCodes[0]).toEqual({
+      code: 'PREFIX_LOCKED',
+      params: { count: 1 },
+    });
+    expect(locked.reasons[0]).toMatch(/prefixo executado \(1 parada\(s\)\)/);
+    expect(locked.reasonCodes).toHaveLength(locked.reasons.length);
+  });
+});

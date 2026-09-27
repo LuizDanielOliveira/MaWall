@@ -57,6 +57,56 @@ export interface PlannedStop {
   metersFromPrev: number | null;
 }
 
+/*
+ * MOTIVO COMO CODIGO (R2-B6, 27/09/2026).
+ *
+ * `reasons` sao frases em portugues com a hora ja formatada no fuso da
+ * filial; o painel as mostrava cruas, e em en-US o operador lia portugues. O
+ * codigo e o que o painel traduz: nome fechado + parametros crus (ids,
+ * contagens e horas em ISO — o painel formata no fuso da filial). As frases
+ * continuam em `reasons` para compatibilidade e para o registro.
+ *
+ * Catalogo fechado (params entre parenteses):
+ *  - WAIT_READY (stopId, readyAt ISO): a saida espera a prontidao da parada;
+ *  - WAIT_COURIER (courierId, availableAt ISO): o entregador so fica livre
+ *    depois de agora;
+ *  - COURIER_RETURN_OVERDUE (courierId, returnDueAt ISO): o retorno previsto
+ *    ja passou e o entregador ainda esta em rota;
+ *  - COURIER_AVAILABILITY_UNKNOWN (courierId): entregador sem hora de
+ *    disponibilidade;
+ *  - READY_UNKNOWN (stopId): prontidao desconhecida;
+ *  - ARC_ESTIMATED (count): reservado. O planejador nao emite hoje — a
+ *    matriz nao marca celula a celula o que e estimado; a fonte vai em
+ *    `dataQuality.matrixSource`;
+ *  - ARC_MISSING (fromStopId | 'origin', stopId): arco sem tempo na matriz;
+ *    horarios dali em diante nao sao estimativa;
+ *  - PREFIX_LOCKED (count): replan com prefixo executado copiado;
+ *  - TIME_BUDGET (): orcamento de tempo esgotado ou busca cancelada;
+ *  - NO_COURIER (): parada sem entregador que a receba;
+ *  - DEPART_NOW (courierId, count): tudo pronto e entregador na loja;
+ *  - STOP_UNPLACED (violation, stopId?): parada fora do plano por uma
+ *    restricao (`violation` e o `ViolationCode`: CAPACITY, MAX_STOPS,
+ *    NOT_READY, MISSING_ARC).
+ */
+export type ReasonCodeName =
+  | 'WAIT_READY'
+  | 'WAIT_COURIER'
+  | 'COURIER_RETURN_OVERDUE'
+  | 'COURIER_AVAILABILITY_UNKNOWN'
+  | 'READY_UNKNOWN'
+  | 'ARC_ESTIMATED'
+  | 'ARC_MISSING'
+  | 'PREFIX_LOCKED'
+  | 'TIME_BUDGET'
+  | 'NO_COURIER'
+  | 'DEPART_NOW'
+  | 'STOP_UNPLACED';
+
+export interface ReasonCode {
+  code: ReasonCodeName;
+  params: Record<string, string | number>;
+}
+
 export interface PlannedRun {
   courierId: string;
   /** Saida da loja: max(availableAt do entregador, agora, prontidao de todas as paradas). */
@@ -68,8 +118,37 @@ export interface PlannedRun {
   totalTravelSec: number;
   totalLateSec: number;
   loadUnits: number;
-  /** Explicacoes legiveis (espera por prontidao, prefixo bloqueado, arco estimado...). */
+  /** Explicacoes legiveis (espera por prontidao, prefixo bloqueado, arco ausente...). */
   reasons: string[];
+  /**
+   * Os mesmos motivos como codigo, PARALELOS a `reasons` (mesmo tamanho,
+   * mesma ordem): `reasonCodes[i]` e o codigo de `reasons[i]`.
+   */
+  reasonCodes: ReasonCode[];
+}
+
+/** Chave estavel de um codigo (nome + params em ordem de chave), para tirar repetidos. */
+export function reasonCodeKey(reason: ReasonCode): string {
+  const params = Object.keys(reason.params)
+    .sort()
+    .map((key) => `${key}=${String(reason.params[key])}`)
+    .join('&');
+  return `${reason.code}?${params}`;
+}
+
+/** Lista sem repeticao (nome + params), na ordem da primeira ocorrencia. */
+export function uniqueReasonCodes(
+  reasons: readonly ReasonCode[],
+): ReasonCode[] {
+  const seen = new Set<string>();
+  const out: ReasonCode[] = [];
+  for (const reason of reasons) {
+    const key = reasonCodeKey(reason);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ code: reason.code, params: { ...reason.params } });
+  }
+  return out;
 }
 
 export interface PlanObjective {

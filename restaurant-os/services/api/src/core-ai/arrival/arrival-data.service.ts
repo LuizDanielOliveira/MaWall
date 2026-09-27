@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { resolveScheduledPreparationStart } from '../../integrations/channel-order-materializer';
 import {
   fromHaversineEstimate,
   mergeWithEstimates,
@@ -48,7 +49,37 @@ import {
  *  - paralelismo por estacao: 2 trabalhos simultaneos;
  *  - fallback de preparo sem regra nem amostra: 15 min por unidade;
  *  - bau do entregador: 6 unidades e 4 paradas por corrida;
- *  - estimativa geodesica: 25 km/h efetivos x sinuosidade 1.3.
+ *  - estimativa geodesica: 25 km/h efetivos x sinuosidade 1.3;
+ *  - cache das amostras de preparo e medias por estacao: 60 s por filial;
+ *  - teto de paradas candidatas: 300 por retrato;
+ *  - janela de preparo do agendado do link publico:
+ *    `publicStorePrepMinutesMax` da filial (padrao 40 min, o mesmo da loja
+ *    publica).
+ *
+ * CUSTO POR CHAMADA (R3-M7, 27/09/2026). A doca e o KDS pollam; cada chamada
+ * relia ate 1.500 comandas prontas com itens e produtos so para as amostras
+ * de preparo, que mudam na escala de minutos. As amostras e as medias por
+ * estacao ficam em cache EM MEMORIA POR FILIAL (chave tenantId + branchId)
+ * por `PREP_STATS_CACHE_TTL_MS`, invalidado so pelo TTL; a fila ativa da
+ * cozinha (OPEN/IN_PREPARATION) continua lida a cada chamada, porque e ela
+ * que muda a previsao de minuto a minuto. Carga em voo e compartilhada: duas
+ * chamadas simultaneas da mesma filial fazem UMA leitura.
+ *
+ * TETO DE PARADAS (R3-M7). Acima de `MAX_CANDIDATE_STOPS` candidatas (quase
+ * sempre entrega esquecida em PENDING), entram as de promessa mais antiga e
+ * o resto fica fora com `missing: stops:truncated:<n>` (n = quantas ficaram
+ * fora) e nota. Nunca em silencio.
+ *
+ * AGENDADO NAO ENTRA NO PLANO DE AGORA (C02, 27/09/2026). Entrega cujo
+ * pedido agendado ainda nao chegou ao inicio do preparo fica fora das
+ * candidatas. O inicio do preparo e a politica que ja existe, reusada:
+ *  - link publico: `PublicOrderTicket.scheduledFor` menos
+ *    `publicStorePrepMinutesMax` da filial — o instante em que a caixa de
+ *    entrada promove o ticket e o aceite deixa de recusa-lo;
+ *  - canal (iFood): `resolveScheduledPreparationStart` do vinculo —
+ *    `preparationStartAt` do parceiro ou, sem ele e com `orderTiming`
+ *    SCHEDULED, `scheduledTo` (a mesma barreira da comanda).
+ * Quantas ficaram fora vai em `missing: stops:scheduled:<n>` e em nota.
  */
 
 export const PREP_SAMPLE_WINDOW_DAYS = 7;
@@ -59,8 +90,27 @@ export const COURIER_CAPACITY_UNITS_DEFAULT = 6;
 export const COURIER_MAX_STOPS_DEFAULT = 4;
 export const MATRIX_ESTIMATE_SPEED_KMH = 25;
 export const MATRIX_ESTIMATE_DETOUR_FACTOR = 1.3;
+/**
+ * Validade do cache em memoria das amostras de preparo e das medias por
+ * estacao, por filial (regra configurada; sem coluna no schema). Invalidado
+ * so pelo tempo: uma comanda que fica pronta agora entra na amostra em ate
+ * 60 s, e a amostra de 7 dias nao muda de mediana por uma comanda.
+ */
+export const PREP_STATS_CACHE_TTL_MS = 60_000;
+/** Teto defensivo de paradas candidatas por retrato (regra configurada). */
+export const MAX_CANDIDATE_STOPS = 300;
+/**
+ * Janela de preparo do pedido agendado quando a filial nao tem linha de
+ * configuracao: o MESMO padrao (40 min) da loja publica, que promove o
+ * ticket agendado essa janela antes da hora.
+ */
+export const SCHEDULED_PREP_WINDOW_DEFAULT_MINUTES = 40;
 /** Duracao de ticket acima disto e descartada da amostra (ticket esquecido aberto). */
 const PREP_SAMPLE_MAX_MINUTES = 6 * 60;
+const CANDIDATE_STATUSES: Array<'PENDING' | 'ASSIGNED'> = [
+  'PENDING',
+  'ASSIGNED',
+];
 
 export type ReadyBasis = 'observed' | 'forecast' | 'unknown';
 
@@ -110,9 +160,15 @@ export interface ArrivalBranchSnapshot {
   notes: string[];
 }
 
+/** O agendamento do pedido do canal, lido junto com a parada. */
+const CHANNEL_SCHEDULE_SELECT = {
+  select: { orderTiming: true, scheduledTo: true, preparationStartAt: true },
+} as const;
+
 const STOP_SELECT = {
   id: true,
   orderId: true,
+  placedAt: true,
   latitude: true,
   longitude: true,
   items: true,
@@ -152,11 +208,25 @@ const STOP_SELECT = {
           deliveredAt: true,
         },
       },
+      channelLink: CHANNEL_SCHEDULE_SELECT,
     },
   },
 } satisfies Prisma.DeliveryOrderSelect;
 
 type StopRow = Prisma.DeliveryOrderGetPayload<{ select: typeof STOP_SELECT }>;
+
+/**
+ * Forma leve da candidata, so para escolher quem entra quando o teto
+ * estoura: promessa, ordem de chegada e agendamento, sem itens nem comandas.
+ */
+const CANDIDATE_SELECT = {
+  id: true,
+  orderId: true,
+  placedAt: true,
+  promisedAt: true,
+  promisedDeadlineAt: true,
+  order: { select: { channelLink: CHANNEL_SCHEDULE_SELECT } },
+} satisfies Prisma.DeliveryOrderSelect;
 
 interface ActiveTicket {
   orderId: string;
@@ -164,11 +234,68 @@ interface ActiveTicket {
   createdAt: Date;
 }
 
-interface KitchenContext {
+/** O que fica em cache por filial: muda na escala de minutos. */
+interface PrepStats {
   stationIds: Set<string>;
-  activeTickets: ActiveTicket[];
   samples: PrepSampleInput[];
   avgTicketMinutesByStation: Map<string, number | null>;
+}
+
+interface KitchenContext extends PrepStats {
+  /** Lida a cada chamada: e a fila de agora. */
+  activeTickets: ActiveTicket[];
+}
+
+interface PrepStatsCacheEntry {
+  loadedAtMs: number;
+  stats: Promise<PrepStats>;
+}
+
+/** Promessa usada para ordenar candidatas: a congelada vence a informada. */
+function promiseMsOf(row: {
+  promisedAt: Date | null;
+  promisedDeadlineAt: Date | null;
+}): number | null {
+  const promise = row.promisedDeadlineAt ?? row.promisedAt ?? null;
+  return promise ? promise.getTime() : null;
+}
+
+/** O que se le de uma candidata para saber se o pedido dela e agendado. */
+interface ScheduleShape {
+  orderId: string | null;
+  order: {
+    channelLink: {
+      orderTiming: string | null;
+      scheduledTo: Date | null;
+      preparationStartAt: Date | null;
+    } | null;
+  } | null;
+}
+
+/**
+ * Inicio do preparo de um pedido agendado; `null` quando nada diz que o
+ * pedido e agendado (o caso de agora). Com mais de uma fonte, vale a mais
+ * cedo: na duvida a parada entra no plano, nao some dele.
+ */
+function scheduledPrepStartMs(
+  row: ScheduleShape,
+  publicScheduledFor: ReadonlyMap<string, Date>,
+  prepWindowMinutes: number,
+  now: Date,
+): number | null {
+  const starts: number[] = [];
+  const channelStart = resolveScheduledPreparationStart(
+    row.order?.channelLink ?? null,
+    now,
+  );
+  if (channelStart) starts.push(channelStart.getTime());
+  const scheduledFor = row.orderId
+    ? publicScheduledFor.get(row.orderId)
+    : undefined;
+  if (scheduledFor) {
+    starts.push(scheduledFor.getTime() - prepWindowMinutes * 60_000);
+  }
+  return starts.length > 0 ? Math.min(...starts) : null;
 }
 
 function floorToMinute(ms: number): number {
@@ -196,6 +323,9 @@ function unitsFromItemsJson(items: Prisma.JsonValue | null): number | null {
 
 @Injectable()
 export class ArrivalDataService {
+  /** Amostras e medias por filial (chave tenantId + branchId), com TTL. */
+  private readonly prepStatsCache = new Map<string, PrepStatsCacheEntry>();
+
   constructor(private readonly prisma: PrismaService) {}
 
   async loadBranchSnapshot(
@@ -207,23 +337,44 @@ export class ArrivalDataService {
     const notes: string[] = [
       `preparo: amostras dos ultimos ${PREP_SAMPLE_WINDOW_DAYS} dias, minimo de 20 por chave (regra configurada)`,
       `preparo: paralelismo ${PREP_STATION_PARALLELISM_DEFAULT} por estacao e fallback ${PREP_FALLBACK_MINUTES} min/unidade (regra configurada; sem coluna no schema)`,
+      `preparo: amostras e medias por estacao em cache por filial por ${PREP_STATS_CACHE_TTL_MS / 1000} s (regra configurada)`,
       `frota: ${COURIER_CAPACITY_UNITS_DEFAULT} unidades e ${COURIER_MAX_STOPS_DEFAULT} paradas por corrida (regra configurada; sem coluna no schema)`,
       'previsao de prontidao usa a mediana (P50), arredondada para o minuto',
     ];
 
-    const [branch, rows, couriers, kitchen] = await Promise.all([
+    const [branch, firstRows, couriers, kitchen] = await Promise.all([
       this.prisma.branch.findFirst({
         where: { tenantId, id: branchId },
-        select: { latitude: true, longitude: true, timezone: true },
+        select: {
+          latitude: true,
+          longitude: true,
+          timezone: true,
+          settings: { select: { publicStorePrepMinutesMax: true } },
+        },
       }),
+      // Uma a mais que o teto: e assim que se sabe que ele estourou.
       this.prisma.deliveryOrder.findMany({
-        where: { tenantId, branchId, status: { in: ['PENDING', 'ASSIGNED'] } },
+        where: { tenantId, branchId, status: { in: CANDIDATE_STATUSES } },
         select: STOP_SELECT,
         orderBy: { placedAt: 'asc' },
+        take: MAX_CANDIDATE_STOPS + 1,
       }),
       this.loadFleet(tenantId, branchId, now, missing),
       this.loadKitchen(tenantId, branchId, now),
     ]);
+
+    const prepWindowMinutes =
+      branch?.settings?.publicStorePrepMinutesMax ??
+      SCHEDULED_PREP_WINDOW_DEFAULT_MINUTES;
+    const rows = await this.selectCandidates(
+      tenantId,
+      branchId,
+      now,
+      firstRows,
+      prepWindowMinutes,
+      missing,
+      notes,
+    );
 
     const origin: LatLng | null =
       branch && branch.latitude != null && branch.longitude != null
@@ -245,6 +396,146 @@ export class ArrivalDataService {
     const matrix = origin ? this.buildMatrix(origin, stops, now, notes) : null;
 
     return { origin, timeZone, stops, couriers, matrix, missing, notes };
+  }
+
+  // -------------------------------------------------------------- candidatas
+
+  /**
+   * Quem entra no retrato: sem os agendados alem da janela de preparo e, acima
+   * do teto, so as de promessa mais antiga. `firstRows` e a leitura de ate
+   * `MAX_CANDIDATE_STOPS + 1` linhas por ordem de chegada; so quando ela
+   * estoura o teto as candidatas sao relidas na forma leve, escolhidas por
+   * promessa e as escolhidas lidas por inteiro.
+   */
+  private async selectCandidates(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+    firstRows: StopRow[],
+    prepWindowMinutes: number,
+    missing: string[],
+    notes: string[],
+  ): Promise<StopRow[]> {
+    if (firstRows.length <= MAX_CANDIDATE_STOPS) {
+      return this.withoutScheduled(
+        tenantId,
+        branchId,
+        now,
+        firstRows,
+        prepWindowMinutes,
+        missing,
+        notes,
+      );
+    }
+    const scanned = await this.prisma.deliveryOrder.findMany({
+      where: { tenantId, branchId, status: { in: CANDIDATE_STATUSES } },
+      select: CANDIDATE_SELECT,
+    });
+    const eligible = await this.withoutScheduled(
+      tenantId,
+      branchId,
+      now,
+      scanned,
+      prepWindowMinutes,
+      missing,
+      notes,
+    );
+    const byPromise = [...eligible].sort((a, b) => {
+      const pa = promiseMsOf(a);
+      const pb = promiseMsOf(b);
+      if (pa !== pb) {
+        if (pa === null) return 1;
+        if (pb === null) return -1;
+        return pa - pb;
+      }
+      const ca = a.placedAt ? a.placedAt.getTime() : 0;
+      const cb = b.placedAt ? b.placedAt.getTime() : 0;
+      if (ca !== cb) return ca - cb;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    });
+    const kept = byPromise.slice(0, MAX_CANDIDATE_STOPS);
+    const truncated = byPromise.length - kept.length;
+    if (truncated > 0) {
+      missing.push(`stops:truncated:${truncated}`);
+      notes.push(
+        `paradas: ${byPromise.length} candidatas acima do teto de ${MAX_CANDIDATE_STOPS} (regra configurada); entraram as ${kept.length} de promessa mais antiga, ${truncated} fora do plano`,
+      );
+    }
+    return this.prisma.deliveryOrder.findMany({
+      where: {
+        tenantId,
+        branchId,
+        status: { in: CANDIDATE_STATUSES },
+        id: { in: kept.map((row) => row.id) },
+      },
+      select: STOP_SELECT,
+      orderBy: { placedAt: 'asc' },
+    });
+  }
+
+  /**
+   * As candidatas sem os pedidos agendados cujo preparo ainda nao comecou;
+   * quantas sairam vai em `missing` e em nota.
+   */
+  private async withoutScheduled<T extends ScheduleShape>(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+    rows: T[],
+    prepWindowMinutes: number,
+    missing: string[],
+    notes: string[],
+  ): Promise<T[]> {
+    const publicScheduledFor = await this.loadPublicSchedule(
+      tenantId,
+      branchId,
+      rows
+        .map((row) => row.orderId)
+        .filter((id): id is string => typeof id === 'string'),
+    );
+    const nowMs = now.getTime();
+    const eligible = rows.filter((row) => {
+      const startMs = scheduledPrepStartMs(
+        row,
+        publicScheduledFor,
+        prepWindowMinutes,
+        now,
+      );
+      return startMs === null || startMs <= nowMs;
+    });
+    const scheduledOut = rows.length - eligible.length;
+    if (scheduledOut > 0) {
+      missing.push(`stops:scheduled:${scheduledOut}`);
+      notes.push(
+        `agendamento: ${scheduledOut} entrega(s) com pedido agendado cujo preparo ainda nao comecou fora do plano (link publico: janela de ${prepWindowMinutes} min; canal: inicio do preparo do parceiro)`,
+      );
+    }
+    return eligible;
+  }
+
+  /** `scheduledFor` do ticket do link publico, por pedido (so os agendados). */
+  private async loadPublicSchedule(
+    tenantId: string,
+    branchId: string,
+    orderIds: string[],
+  ): Promise<Map<string, Date>> {
+    const byOrder = new Map<string, Date>();
+    if (orderIds.length === 0) return byOrder;
+    const tickets = await this.prisma.publicOrderTicket.findMany({
+      where: {
+        tenantId,
+        branchId,
+        orderId: { in: orderIds },
+        scheduledFor: { not: null },
+      },
+      select: { orderId: true, scheduledFor: true },
+    });
+    for (const ticket of tickets) {
+      if (ticket.orderId && ticket.scheduledFor) {
+        byOrder.set(ticket.orderId, ticket.scheduledFor);
+      }
+    }
+    return byOrder;
   }
 
   // ------------------------------------------------------------------ frota
@@ -362,14 +653,8 @@ export class ArrivalDataService {
     branchId: string,
     now: Date,
   ): Promise<KitchenContext> {
-    const since = new Date(
-      now.getTime() - PREP_SAMPLE_WINDOW_DAYS * 24 * 60 * 60_000,
-    );
-    const [stations, active, finished] = await Promise.all([
-      this.prisma.kitchenStation.findMany({
-        where: { tenantId, branchId, isActive: true },
-        select: { id: true },
-      }),
+    const [stats, active] = await Promise.all([
+      this.prepStats(tenantId, branchId, now),
       this.prisma.kitchenTicket.findMany({
         where: {
           tenantId,
@@ -377,6 +662,59 @@ export class ArrivalDataService {
           status: { in: ['OPEN', 'IN_PREPARATION'] },
         },
         select: { orderId: true, kitchenStationId: true, createdAt: true },
+      }),
+    ]);
+    return { ...stats, activeTickets: active };
+  }
+
+  /**
+   * Amostras e medias por estacao da filial, do cache enquanto valem: o
+   * `now` desta leitura a menos de `PREP_STATS_CACHE_TTL_MS` do `now` da
+   * leitura em cache, para frente ou para tras (duas requisicoes simultaneas
+   * chegam com relogios que diferem em milissegundos, em qualquer ordem).
+   */
+  private prepStats(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+  ): Promise<PrepStats> {
+    const key = `${tenantId}\u0000${branchId}`;
+    const nowMs = now.getTime();
+    const fresh = (entry: PrepStatsCacheEntry) =>
+      Math.abs(nowMs - entry.loadedAtMs) < PREP_STATS_CACHE_TTL_MS;
+    const hit = this.prepStatsCache.get(key);
+    if (hit && fresh(hit)) return hit.stats;
+    // Entradas vencidas de outras filiais saem aqui: o mapa fica do tamanho
+    // das filiais consultadas no ultimo minuto.
+    for (const [other, entry] of this.prepStatsCache) {
+      if (!fresh(entry)) this.prepStatsCache.delete(other);
+    }
+    const entry: PrepStatsCacheEntry = {
+      loadedAtMs: nowMs,
+      stats: this.loadPrepStats(tenantId, branchId, now),
+    };
+    this.prepStatsCache.set(key, entry);
+    // Falha nao fica em cache: a proxima chamada tenta de novo.
+    entry.stats.catch(() => {
+      if (this.prepStatsCache.get(key) === entry) {
+        this.prepStatsCache.delete(key);
+      }
+    });
+    return entry.stats;
+  }
+
+  private async loadPrepStats(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+  ): Promise<PrepStats> {
+    const since = new Date(
+      now.getTime() - PREP_SAMPLE_WINDOW_DAYS * 24 * 60 * 60_000,
+    );
+    const [stations, finished] = await Promise.all([
+      this.prisma.kitchenStation.findMany({
+        where: { tenantId, branchId, isActive: true },
+        select: { id: true },
       }),
       this.prisma.kitchenTicket.findMany({
         where: {
@@ -439,7 +777,6 @@ export class ArrivalDataService {
 
     return {
       stationIds: new Set(stations.map((s) => s.id)),
-      activeTickets: active,
       samples,
       avgTicketMinutesByStation,
     };

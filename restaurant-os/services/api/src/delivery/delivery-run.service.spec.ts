@@ -68,6 +68,10 @@ type DeliveryFake = {
   afterSettlementCommitted: jest.Mock;
   announceStopTransition: jest.Mock;
   announceRunUpdated: jest.Mock;
+  lockSettlementStockWithin: jest.Mock<
+    Promise<string[]>,
+    [unknown, unknown, readonly string[]]
+  >;
 };
 
 type AuditFake = {
@@ -384,6 +388,12 @@ function cenario(
     afterSettlementCommitted: jest.fn().mockResolvedValue(undefined),
     announceStopTransition: jest.fn(),
     announceRunUpdated: jest.fn(),
+    // A pre-trava do estoque da corrida (R1-4): o duble so registra a chamada;
+    // a ordem global dentro dela e provada em `stock.service.spec.ts` e contra
+    // o Postgres em `delivery-run-stock-lock.integration.spec.ts`.
+    lockSettlementStockWithin: jest
+      .fn<Promise<string[]>, [unknown, unknown, readonly string[]]>()
+      .mockResolvedValue([]),
   };
   const audit: AuditFake = {
     createWithin: jest
@@ -488,6 +498,98 @@ describe('a ordem das travas', () => {
       h.queryRaw.mock.calls.map(([sql]) => rotuloDaTrava(sql)),
     ).not.toContain('CashRegister');
     expect(h.delivery.settleDeliveryWithin).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('o estoque da corrida inteira (27/09/2026, R1-4)', () => {
+  it('trava os insumos de TODAS as paradas UMA vez, depois das contas/entregas/caixa e ANTES da primeira baixa', async () => {
+    const h = cenario();
+
+    await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto),
+      ATOR,
+      CHAVE,
+      3,
+    );
+
+    // UMA pre-trava por corrida, com os pedidos das duas paradas que baixam
+    // (a ordem aqui e a da rua; quem ordena os INGREDIENTES e o estoque).
+    expect(h.delivery.lockSettlementStockWithin).toHaveBeenCalledTimes(1);
+    const [txDaTrava, ator, pedidos] =
+      h.delivery.lockSettlementStockWithin.mock.calls[0];
+    expect(txDaTrava).toBe(h.tx);
+    expect(ator).toBe(ATOR);
+    expect([...pedidos].sort()).toEqual(['order-d-a', 'order-d-b']);
+
+    // A hierarquia: conta -> entrega -> caixa -> ingredientes -> baixas.
+    const ordemDaPreTrava =
+      h.delivery.lockSettlementStockWithin.mock.invocationCallOrder[0];
+    const ordemDoCaixa = h.queryRaw.mock.invocationCallOrder[4];
+    const primeiraBaixa = Math.min(
+      ...h.delivery.settleDeliveryWithin.mock.invocationCallOrder,
+    );
+    expect(ordemDaPreTrava).toBeGreaterThan(ordemDoCaixa);
+    expect(ordemDaPreTrava).toBeLessThan(primeiraBaixa);
+    expect(h.delivery.settleDeliveryWithin).toHaveBeenCalledTimes(2);
+    // Nenhuma trava a mais pedida direto ao `tx` pelo recolhimento: a ordem
+    // das travas de conta/entrega/caixa continua a mesma de antes.
+    expect(h.queryRaw).toHaveBeenCalledTimes(5);
+  });
+
+  it('caixa fechado: nada baixa, nada de estoque e travado', async () => {
+    const h = cenario({ caixaAberto: false });
+
+    await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto),
+      ATOR,
+      CHAVE,
+      3,
+    );
+
+    expect(h.delivery.settleDeliveryWithin).not.toHaveBeenCalled();
+    expect(h.delivery.lockSettlementStockWithin).not.toHaveBeenCalled();
+  });
+
+  it('parada ja acertada por outro caminho nao entra na pre-trava (ela nao baixa de novo)', async () => {
+    const jaAcertada = stopRow({
+      id: 'd-c',
+      routeSeq: 3,
+      totalCents: 4_000,
+      settledAt: new Date('2026-09-26T18:40:00.000Z'),
+      paymentStatus: 'PAID_AT_DOOR',
+      amountReceivedCents: 4_000,
+      order: {
+        origin: 'PUBLIC_LINK',
+        bill: { id: 'bill-c', totalCents: 4_000, paidCents: 4_000 },
+        channelLink: null,
+      },
+    });
+    const h = cenario({ stops: [PARADA_B, PARADA_A, jaAcertada] });
+
+    await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto),
+      ATOR,
+      CHAVE,
+      3,
+    );
+
+    expect(h.delivery.lockSettlementStockWithin).toHaveBeenCalledTimes(1);
+    const pedidos = h.delivery.lockSettlementStockWithin.mock.calls[0][2];
+    expect([...pedidos].sort()).toEqual(['order-d-a', 'order-d-b']);
+    expect(
+      h.delivery.settleDeliveryWithin.mock.calls.map(
+        (call: [unknown, { deliveryId: string }]) => call[1].deliveryId,
+      ),
+    ).not.toContain('d-c');
   });
 });
 

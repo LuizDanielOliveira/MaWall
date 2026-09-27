@@ -6,7 +6,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import type { MatrixSource } from '../routing/directional-matrix';
-import type { PlanStatus } from '../routing/plan-contract';
+import type { PlanStatus, ReasonCodeName } from '../routing/plan-contract';
 import type { QualityLevel } from './arrival-quality';
 import type { OperatorAction } from './decision-log';
 import type { ReadyBasis } from './arrival-data.service';
@@ -23,6 +23,21 @@ import type { ReadyBasis } from './arrival-data.service';
 export type SinapseArrivalMode = 'OBSERVE' | 'ASSIST';
 export type SinapseSuggestionKind =
   'DEPART_NOW' | 'WAIT_FOR_READY' | 'NO_COURIER';
+
+/**
+ * MOTIVO COMO CODIGO (R2-B6, 27/09/2026) — o que o painel traduz. `code` e
+ * um nome do catalogo fechado em `plan-contract.ts` (`ReasonCodeName`);
+ * `params` leva ids, contagens e horas em ISO (o painel formata no fuso da
+ * filial). As frases em portugues continuam em `reasons`. Registro gravado
+ * antes deste campo volta com `reasonCodes: []`: sem codigo, o painel cai
+ * para `reasons`.
+ */
+export type SinapseReasonCode = ReasonCodeName;
+
+export interface SinapseReasonCodeDto {
+  code: SinapseReasonCode;
+  params: Record<string, string | number>;
+}
 
 export interface SinapsePlannedStopDto {
   id: string;
@@ -43,6 +58,8 @@ export interface SinapsePlannedRunDto {
   totalLateSec: number;
   loadUnits: number;
   reasons: string[];
+  /** Paralelo a `reasons`: `reasonCodes[i]` e o codigo de `reasons[i]`. */
+  reasonCodes: SinapseReasonCodeDto[];
   stops: SinapsePlannedStopDto[];
 }
 
@@ -72,6 +89,13 @@ export interface SinapseSuggestionDto {
   departAt: string | null;
   waitingForStopIds: string[];
   reasons: string[];
+  /**
+   * Os motivos da sugestao como codigo, SEM repeticao (nome + params), na
+   * ordem da primeira ocorrencia. Nao e paralelo a `reasons`: a corrida e a
+   * sugestao podem dizer a mesma coisa com frases diferentes (a espera pela
+   * mesma parada), e o codigo aparece uma vez.
+   */
+  reasonCodes: SinapseReasonCodeDto[];
 }
 
 export interface SinapseStopDto {

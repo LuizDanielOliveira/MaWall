@@ -15,6 +15,7 @@ import {
   type PlanObjective,
   type PlanStatus,
   type PlanViolation,
+  type ReasonCode,
   type RunPlan,
   type UnassignedStop,
   type ViolationCode,
@@ -477,6 +478,12 @@ function pointLabel(ctx: Ctx, matrixIndex: number): string {
 function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
   const violations: PlanViolation[] = [];
   const reasons: string[] = [];
+  // Paralelo a `reasons` (R2-B6): todo motivo entra pelas duas portas juntas.
+  const reasonCodes: ReasonCode[] = [];
+  const explain = (text: string, code: ReasonCode): void => {
+    reasons.push(text);
+    reasonCodes.push(code);
+  };
   const baseMs = Math.max(courier.availableMs, ctx.nowMs);
   /*
    * PREVISAO VENCIDA NAO E FATO (26/09/2026). O retorno previsto de quem esta
@@ -485,8 +492,15 @@ function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
    * nao se sabe quando ele chega — e nao se afirma "disponivel agora".
    */
   if (courier.forecast && courier.availableMs < ctx.nowMs) {
-    reasons.push(
+    explain(
       `retorno previsto de ${courier.id} (${hhmm(ctx, courier.availableMs)}) vencido; entregador ainda em rota, saida calculada a partir de ${hhmm(ctx, ctx.nowMs)}`,
+      {
+        code: 'COURIER_RETURN_OVERDUE',
+        params: {
+          courierId: courier.id,
+          returnDueAt: iso(courier.availableMs),
+        },
+      },
     );
   }
   let loadUnits = 0;
@@ -540,11 +554,18 @@ function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
       }
     }
   } else if (idleSec > 0 && readyBlocker) {
-    reasons.push(
+    explain(
       `saida adiada ${minutes(idleSec)}: aguardando prontidao de ${readyBlocker.id} (${hhmm(
         ctx,
         readyBlocker.readyMs ?? departMs,
       )})`,
+      {
+        code: 'WAIT_READY',
+        params: {
+          stopId: readyBlocker.id,
+          readyAt: iso(readyBlocker.readyMs ?? departMs),
+        },
+      },
     );
   }
 
@@ -567,8 +588,15 @@ function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
       });
       if (!scheduleBroken) {
         scheduleBroken = true;
-        reasons.push(
+        explain(
           `arco ${pointLabel(ctx, prev)} -> ${stop.id} ausente: horarios desta parada em diante nao sao estimativa`,
+          {
+            code: 'ARC_MISSING',
+            params: {
+              fromStopId: prev === 0 ? 'origin' : pointLabel(ctx, prev),
+              stopId: stop.id,
+            },
+          },
         );
       }
     } else {
@@ -646,6 +674,7 @@ function evaluateRun(ctx: Ctx, courier: Courier, seq: number[]): RunEval {
       totalLateSec: Math.round(prefixLate + lateSec),
       loadUnits,
       reasons,
+      reasonCodes,
     },
   };
 }
@@ -1422,6 +1451,10 @@ export function replanRemaining(
         o.startIndex,
       )} as ${hhmm(ctx, nowMs)}`,
     );
+    run.reasonCodes.unshift({
+      code: 'PREFIX_LOCKED',
+      params: { count: o.lockedPrefix.length },
+    });
   }
   return result;
 }
