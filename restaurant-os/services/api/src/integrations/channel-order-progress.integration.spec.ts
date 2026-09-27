@@ -260,7 +260,9 @@ describe('channel order progress sweeps (database)', () => {
       // de revisao ou uma permissao que falta); a eleicao, o recuo e o resto
       // sao o banco de verdade.
       const service = new ChannelOrderProgressService(
-        poisonedPrisma(prisma, (externalId) => externalId.startsWith('veneno-')),
+        poisonedPrisma(prisma, (externalId) =>
+          externalId.startsWith('veneno-'),
+        ),
       );
 
       // Todos os `veneno-*` estao na frente do novo na MESMA conexao. Cada
@@ -289,7 +291,14 @@ describe('channel order progress sweeps (database)', () => {
       // Cada `veneno-*` falhou UMA vez (o recuo o tirou das rodadas seguintes)
       // e virou log estruturado.
       const falhas = warn.mock.calls
-        .map(([line]) => JSON.parse(String(line)))
+        .map(
+          ([line]) =>
+            JSON.parse(String(line)) as {
+              event?: string;
+              connectionId?: string;
+              linkId?: string;
+            },
+        )
         .filter(
           (entry) =>
             entry.event === 'channel_progress_enqueue_failed' &&
@@ -312,29 +321,37 @@ function poisonedPrisma(
   poisoned: (externalId: string) => boolean,
 ): PrismaService {
   const journal = prisma.providerCommandJournal;
+  const upsert = journal.upsert.bind(journal) as (
+    args: unknown,
+  ) => Promise<unknown>;
   const poisonedJournal = new Proxy(journal, {
-    get(target, property, receiver) {
+    get(target, property, receiver): unknown {
       if (property === 'upsert') {
-        return async (args: { create: { externalId: string } }) => {
-          if (poisoned(args.create.externalId)) {
-            throw Object.assign(new Error('fixture: upsert recusado'), {
-              code: 'P2010',
-            });
-          }
-          return (target.upsert as (input: unknown) => unknown)(args);
-        };
+        return (args: { create: { externalId: string } }) =>
+          poisoned(args.create.externalId)
+            ? Promise.reject(
+                Object.assign(new Error('fixture: upsert recusado'), {
+                  code: 'P2010',
+                }),
+              )
+            : upsert(args);
       }
-      const value = Reflect.get(target, property, receiver) as unknown;
-      return typeof value === 'function' ? value.bind(target) : value;
+      return bound(target, Reflect.get(target, property, receiver));
     },
   });
   return new Proxy(prisma, {
-    get(target, property, receiver) {
+    get(target, property, receiver): unknown {
       if (property === 'providerCommandJournal') return poisonedJournal;
-      const value = Reflect.get(target, property, receiver) as unknown;
-      return typeof value === 'function' ? value.bind(target) : value;
+      return bound(target, Reflect.get(target, property, receiver));
     },
   });
+}
+
+/** Metodo do alvo continua ligado ao alvo; o resto passa como esta. */
+function bound(target: object, value: unknown): unknown {
+  return typeof value === 'function'
+    ? (value as (...args: unknown[]) => unknown).bind(target)
+    : value;
 }
 
 function configService(connectionString: string): ConfigService {

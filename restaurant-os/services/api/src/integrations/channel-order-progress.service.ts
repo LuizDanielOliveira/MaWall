@@ -494,10 +494,12 @@ export class ChannelOrderProgressService {
     // Reinsere no fim: a ordem do Map e a ordem de quem recuou por ultimo.
     this.backoff.delete(key);
     this.backoff.set(key, entry);
-    while (this.backoff.size > SWEEP_BACKOFF_CAPACITY) {
-      const oldest = this.backoff.keys().next().value;
-      if (oldest === undefined) break;
+    // Acima do teto, sai quem recuou ha mais tempo (o comeco do Map).
+    let excess = this.backoff.size - SWEEP_BACKOFF_CAPACITY;
+    for (const oldest of this.backoff.keys()) {
+      if (excess <= 0) break;
       this.backoff.delete(oldest);
+      excess -= 1;
     }
     return entry;
   }
