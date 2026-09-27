@@ -897,3 +897,47 @@ test("o envelope leva a chave e o corpo de HOJE, byte a byte (a chave v2 espera 
   assert.equal(codigo.baseRevision, null);
   assert.equal(codigo.generation, 0);
 });
+
+test("roteiro V3 15.1: faixa, erro no cartao e anunciador tem ciclos proprios — a leitura apaga so a faixa", () => {
+  const texto = "Não foi registrado. Confira a internet e toque de novo.";
+  const ready = reduce(initialState(), lida(view, 1));
+  assert.equal(ready.announce, "");
+  const falha = reduce(
+    iniciar(ready, "deliver", "del-1042"),
+    falhou("deliver", "del-1042", { kind: "network" }),
+  );
+  assert.deepEqual(falha.cardError, {
+    kind: "deliver",
+    stopId: "del-1042",
+    text: texto,
+  });
+  assert.equal(falha.announce, texto);
+  // A leitura boa apaga a faixa do topo, e so ela: a parada ainda pede o
+  // toque, entao o erro fica no cartao ate o proximo toque.
+  const lido = reduce(falha, lida(view, 2));
+  assert.equal(lido.notice, null);
+  assert.equal(lido.cardError, falha.cardError);
+  assert.equal(lido.announce, texto);
+  // Quando o alvo deixa de pedir o toque (a loja resolveu), o erro sai.
+  assert.equal(reduce(falha, lida(entregue(view), 3)).cardError, null);
+  // O toque novo e outra tentativa: erro e anuncio anteriores saem...
+  const denovo = iniciar(lido, "deliver", "del-1042");
+  assert.equal(denovo.cardError, null);
+  assert.equal(denovo.announce, "");
+  // ...e o desfecho dele e o que o anunciador diz.
+  const ok = respondeu(denovo, entregue(view), 4);
+  assert.equal(
+    ok.announce,
+    "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros",
+  );
+  // O codigo tem faixa propria no cartao (`codeError`): sem duplicata.
+  const codigo = comCodigo(
+    recusaDoCodigo({ kind: "other", code: DELIVERY_CODE_WRONG }),
+  );
+  assert.equal(codigo.cardError, null);
+  assert.equal(codigo.announce, "");
+  // O "Vencido" leva tudo.
+  const gone = reduce(falha, { type: "gone" });
+  assert.equal(gone.cardError, null);
+  assert.equal(gone.announce, "");
+});

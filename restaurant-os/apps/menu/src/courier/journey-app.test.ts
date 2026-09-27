@@ -1609,3 +1609,203 @@ test("V3-SYN08: a leitura e o comando que estavam em voo quando o link morreu na
     g.close();
   }
 });
+
+/*
+ * ENTREGAS V3.5 — A TELA MUDA SO ONDE MUDOU.
+ *
+ * Ate aqui cada leitura trocava a raiz inteira: o campo em que ele digita o
+ * codigo era recriado debaixo do dedo. Estes casos prendem o redesenho
+ * localizado (`patch.ts`) no app montado, com o DOM de verdade (jsdom).
+ */
+const nbspFree = (text: string | null | undefined) =>
+  (text ?? "").replace(/ /g, " ");
+
+function pedindoCodigo(view: CourierRunView): CourierRunView {
+  return {
+    ...view,
+    run: {
+      ...view.run,
+      stops: view.run.stops.map((stop) =>
+        stop.deliveryId === "del-1042" ? { ...stop, requiresCode: true } : stop,
+      ),
+    },
+  };
+}
+
+test("V3-UX03 / V3-SYN06: a view nova com o campo do codigo focado mantem o no, os digitos e o cursor — e a mudanca aparece", async () => {
+  const pede = pedindoCodigo(makeView());
+  // O pagamento da parada muda na loja enquanto ele digita o codigo.
+  const mudou: CourierRunView = {
+    ...pede,
+    run: {
+      ...pede.run,
+      stops: pede.run.stops.map((stop) =>
+        stop.deliveryId === "del-1042"
+          ? { ...stop, payment: { ...stop.payment!, totalCents: 9990 } }
+          : stop,
+      ),
+    },
+  };
+  let reads = 0;
+  const h = await mount({
+    view: pede,
+    api: {
+      fetchRun: async () => structuredClone(++reads === 1 ? pede : mudou),
+    },
+  });
+  try {
+    const selector = 'input[data-action="code"][data-id="del-1042"]';
+    const field = h.root.querySelector(selector) as HTMLInputElement;
+    field.focus();
+    field.value = "4829";
+    field.dispatchEvent(new h.window.Event("input", { bubbles: true }));
+    field.setSelectionRange(2, 2);
+    await h.app.refresh();
+    assert.equal(reads, 2);
+    assert.equal(
+      h.root.querySelector(selector),
+      field,
+      "o MESMO no, nao uma copia",
+    );
+    assert.equal(h.window.document.activeElement, field, "o teclado nao fecha");
+    assert.equal(field.value, "4829", "os digitos ficam");
+    assert.equal(field.selectionStart, 2, "o cursor fica onde estava");
+    assert.equal(field.selectionEnd, 2);
+    // E a mudanca critica aparece no cartao, sem esperar ele terminar.
+    assert.match(
+      nbspFree(
+        h.root.querySelector('[data-stop="del-1042"] .crun-stop__pay')
+          ?.textContent,
+      ),
+      /R\$ 99,90/,
+    );
+  } finally {
+    h.close();
+  }
+});
+
+test("V3-UX04 / V3-SYN09: so a posicao mudou — so a pilula do GPS e tocada", async () => {
+  const view = makeView();
+  const fixes: Parameters<GeolocationLike["getCurrentPosition"]>[0][] = [];
+  const h = await mount({
+    hash: "#posicao",
+    savedPositionConsent: true,
+    view,
+    geolocation: {
+      getCurrentPosition(fix) {
+        fixes.push(fix);
+      },
+    },
+    // A posicao responde a view inteira (igual): tambem ela nao pode mexer
+    // em nada alem do GPS.
+    api: { sendPosition: async () => structuredClone(view) },
+  });
+  try {
+    const gps = h.root.querySelector('[data-key="gps"]');
+    assert.match(gps?.textContent ?? "", /Localizando o aparelho/);
+    const records: MutationRecord[] = [];
+    const observer = new h.window.MutationObserver((list: MutationRecord[]) =>
+      records.push(...list),
+    );
+    observer.observe(h.root, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+    fixes[0]!({
+      coords: { latitude: -23.5, longitude: -47.45, accuracy: 10 },
+      timestamp: Date.now(),
+    });
+    await tick();
+    await tick();
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    assert.equal(
+      h.root.querySelector('[data-key="gps"]'),
+      gps,
+      "a regiao e a mesma",
+    );
+    assert.match(gps?.textContent ?? "", /Enviando · última posição há 0 s/);
+    assert.ok(records.length > 0, "a pilula mudou");
+    for (const record of records) {
+      const target =
+        record.target.nodeType === 1
+          ? (record.target as Element)
+          : record.target.parentElement;
+      assert.ok(
+        gps?.contains(target),
+        `mutacao fora da regiao do GPS: ${record.type} em ${target?.outerHTML.slice(0, 80)}`,
+      );
+    }
+  } finally {
+    h.close();
+  }
+});
+
+test("V3-UX06: uma mudanca de fundo na fila nao rouba foco nem scroll, nem poe o botao de outra parada sob o dedo", async () => {
+  const view = makeView();
+  // A loja reordenou a fila: a 1045 passa na frente da 1042.
+  const [first, d1042, d1045] = view.run.stops;
+  const reordered: CourierRunView = {
+    ...view,
+    run: {
+      ...view.run,
+      stops: [
+        first!,
+        { ...d1045!, canArrive: true, canDeliver: true, requiresCode: false },
+        { ...d1042!, canArrive: false, canDeliver: false },
+      ],
+    },
+  };
+  const serverNews = { ...view, serverNow: "2026-09-18T22:59:00.000Z" };
+  let reads = 0;
+  const h = await mount({
+    view,
+    api: {
+      fetchRun: async () =>
+        structuredClone([view, serverNews, reordered][Math.min(reads++, 2)]!),
+    },
+  });
+  const proto = h.window.HTMLElement.prototype;
+  let focusCalls = 0;
+  let scrolled = 0;
+  const focus = proto.focus;
+  try {
+    // 1) O foco num controle que SOBREVIVE a leitura: nada o toca.
+    const tab = h.root.querySelector('[data-tab="hoje"]') as HTMLElement;
+    tab.focus();
+    proto.focus = function (this: HTMLElement, options?: FocusOptions) {
+      focusCalls++;
+      return focus.call(this, options);
+    };
+    proto.scrollIntoView = () => {
+      scrolled++;
+    };
+    await h.app.refresh();
+    assert.equal(h.window.document.activeElement, tab);
+    assert.equal(focusCalls, 0, "nenhum focus() numa mudanca de fundo");
+    assert.equal(scrolled, 0);
+    assert.deepEqual(h.scrolls, [], "nenhum scrollTo");
+    // 2) O foco no "Cheguei" da 1042, e a fila muda por baixo: o botao some
+    // da 1042 e nasce na 1045. O foco NAO pode cair no "Cheguei" da 1045.
+    (
+      h.root.querySelector(
+        '[data-action="arrive"][data-id="del-1042"]',
+      ) as HTMLElement
+    ).focus();
+    await h.app.refresh();
+    const active = h.window.document.activeElement as HTMLElement | null;
+    assert.notEqual(active?.getAttribute("data-id"), "del-1045");
+    assert.equal(
+      active?.closest("[data-stop]")?.getAttribute("data-stop"),
+      "del-1042",
+      "o foco fica com a parada em que ele estava",
+    );
+    assert.equal(scrolled, 0, "nenhum scroll para a parada nova");
+    assert.deepEqual(h.scrolls, []);
+  } finally {
+    proto.focus = focus;
+    h.close();
+  }
+});

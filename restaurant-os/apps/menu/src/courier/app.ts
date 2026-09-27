@@ -46,6 +46,7 @@ import {
   type GeolocationLike,
   type PositionOutcome,
 } from "./position.ts";
+import { patch } from "./patch.ts";
 import { focusSelectors, renderApp, renderAppFragment } from "./render.ts";
 import {
   buildEnvelope,
@@ -209,21 +210,57 @@ export function mountCourierApp(
         else expandedDetails.delete(node.dataset.detail);
       });
     lastHtml = html;
-    root.replaceChildren(renderAppFragment(state, env, root.ownerDocument));
+    /*
+     * A RAIZ SO E TROCADA INTEIRA QUANDO A TELA E OUTRA (Entregas V3.5): a fase
+     * (carregando, pronta, vencido, falhou) ou a viagem abrindo e fechando.
+     * Todo o resto — a leitura de 60 s, a posicao, a resposta de um comando —
+     * e escrito so onde mudou (`patch.ts`): o campo em que ele digita, o
+     * cursor, o teclado e os `<details>` abertos ficam onde estao.
+     */
+    const next = renderAppFragment(state, env, root.ownerDocument);
+    const shown = root.firstElementChild;
+    const incoming = next.firstElementChild;
+    if (
+      shown &&
+      incoming &&
+      shown.getAttribute("data-phase") ===
+        incoming.getAttribute("data-phase") &&
+      shown.hasAttribute("data-journey") ===
+        incoming.hasAttribute("data-journey")
+    )
+      patch(shown, incoming);
+    else root.replaceChildren(next);
     root
       .querySelectorAll<HTMLDetailsElement>("details[data-detail]")
       .forEach((node) => {
         if (node.dataset.detail && expandedDetails.has(node.dataset.detail))
           node.open = true;
       });
+    // O controle focado sobreviveu: o foco e o scroll sao dele, e nenhuma
+    // mudanca de fundo os toma (V3-UX06). So quem SAIU da tela precisa do
+    // plano B.
+    if (!focused || focused.isConnected) return;
     for (const selector of focusSelectors(
       focusKey,
       focusStop,
-      focused?.getAttribute("data-id") ?? null,
+      focused.getAttribute("data-id"),
       focusMethod,
     )) {
       const again = root.querySelector<HTMLElement>(selector);
-      if (again) {
+      /*
+       * NUNCA O BOTAO DE OUTRA PARADA. O plano B generico
+       * (`[data-action="arrive"]`) acharia o "Cheguei" da parada que acabou
+       * de virar ativa — e o proximo toque, dado as cegas, iria para ela.
+       * Quem estava num cartao volta para um controle DESSE cartao, ou para
+       * o proprio cartao.
+       */
+      const home =
+        again?.closest<HTMLElement>("[data-stop]")?.getAttribute("data-stop") ??
+        null;
+      if (
+        again &&
+        (focusStop === null || home === null || home === focusStop)
+      ) {
         again.focus({ preventScroll: true });
         if (caret && again instanceof HTMLInputElement) {
           const end = Math.min(caret.end ?? caret.start, again.value.length);
@@ -611,6 +648,18 @@ export function mountCourierApp(
         code: failure.code,
         restantes: failure.restantes,
       });
+      /*
+       * O CODIGO ERRADO LIMPA O CAMPO — a unica escrita de `value` num campo
+       * que pode estar focado, e ela e o desfecho do proprio Enter dele. O
+       * redesenho localizado nunca escreve no campo focado (`patch.ts`); sem
+       * esta linha os seis digitos errados ficariam la, e o proximo Enter os
+       * mandaria de novo, gastando outra tentativa.
+       */
+      if (kind === "code" && state.codeDraft?.stopId !== id)
+        for (const field of root.querySelectorAll<HTMLInputElement>(
+          'input[data-action="code"]',
+        ))
+          if (field.getAttribute("data-id") === id) field.value = "";
       /*
        * CONFLITO E DESACORDO SOBRE O ESTADO, e quem tem razao e o servidor: o
        * "Voltei" so e recusado quando ele conta uma parada sem relato que esta

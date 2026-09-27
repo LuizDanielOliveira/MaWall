@@ -202,7 +202,26 @@ export type AppState = Readonly<{
    * tela nao e mais um campo: e derivado daqui (`commandFor`, `canStart`).
    */
   commands: readonly ActiveCommand[];
+  /**
+   * A FAIXA DA PAGINA: conexao, avisos e o desfecho do ultimo toque. Uma
+   * leitura boa a apaga — e por isso o desfecho do comando tambem vive em
+   * lugares com ciclo proprio (`cardError`, `announce`), que leitura nenhuma
+   * apaga (roteiro V3, 15.1).
+   */
   notice: Notice;
+  /**
+   * O ERRO DO TOQUE, DENTRO DO CARTAO que o recebeu (o "Cheguei"/"Entreguei"
+   * da parada, ou o "Voltei"): "erro pertence ao campo, nao a um aviso fora
+   * da tela". Fica enquanto o alvo ainda pede aquele toque e sai no proximo
+   * toque ou no desfecho dele. O do codigo continua em `codeError`.
+   */
+  cardError: Readonly<{
+    kind: CommandKind;
+    stopId: string;
+    text: string;
+  }> | null;
+  /** O texto do anunciador (`role="status"`) — o desfecho do ultimo comando. */
+  announce: string;
   position: Readonly<{
     consent: boolean;
     status: PositionStatus;
@@ -311,6 +330,8 @@ export function initialState(
     },
     commands: [],
     notice: null,
+    cardError: null,
+    announce: "",
     position: {
       consent: input.consent ?? false,
       status: "off",
@@ -525,6 +546,8 @@ export function reduce(state: AppState, action: Action): AppState {
         },
         commands: [],
         notice: null,
+        cardError: null,
+        announce: "",
         codeDraft: null,
         codeError: null,
         declarationDraft: null,
@@ -582,6 +605,10 @@ export function reduce(state: AppState, action: Action): AppState {
                 error: null,
               },
             ],
+            // Um toque novo e outra tentativa: o erro e o anuncio do anterior
+            // saem, e o desfecho deste chega como mudanca no anunciador.
+            cardError: null,
+            announce: "",
           };
     case "command-response": {
       if (state.phase === "gone") return state;
@@ -599,16 +626,19 @@ export function reduce(state: AppState, action: Action): AppState {
         : state;
       if (!cmd || cmd.envelope.generation !== state.sync.generation)
         return next;
+      /*
+       * A FRASE DO DESFECHO NASCE DO ALVO ORIGINAL, e so a seta "Próxima" le
+       * a tela que ficou. Uma resposta que chega com outra parada ativa nao
+       * anuncia a entrega dessa outra (V3-CMD07).
+       */
+      const text = successText(cmd.envelope, next.view);
       return {
         ...next,
         commands: next.commands.filter((entry) => entry !== cmd),
         sync: { ...next.sync, commandEpoch: next.sync.commandEpoch + 1 },
-        /*
-         * A FRASE DO DESFECHO NASCE DO ALVO ORIGINAL, e so a seta "Próxima"
-         * le a tela que ficou. Uma resposta que chega com outra parada ativa
-         * nao anuncia a entrega dessa outra (V3-CMD07).
-         */
-        notice: { tone: "info", text: successText(cmd.envelope, next.view) },
+        notice: { tone: "info", text },
+        cardError: null,
+        announce: text,
       };
     }
     case "command-failed": {
@@ -638,16 +668,18 @@ export function reduce(state: AppState, action: Action): AppState {
               : state.codeDraft,
         };
       }
+      const text =
+        action.kind === "network" || action.kind === "other"
+          ? ct.status.actionFailed
+          : failureMessage(action.kind, { code: action.code ?? null });
       return {
         ...state,
         commands: rest,
-        notice: {
-          tone: "error",
-          text:
-            action.kind === "network" || action.kind === "other"
-              ? ct.status.actionFailed
-              : failureMessage(action.kind, { code: action.code ?? null }),
-        },
+        notice: { tone: "error", text },
+        // O mesmo erro, no cartao do alvo e no anunciador: a faixa do topo
+        // pode estar fora da tela, e a proxima leitura a apaga.
+        cardError: { kind: cmd.envelope.kind, stopId, text },
+        announce: text,
       };
     }
     case "code-draft":
@@ -858,6 +890,23 @@ function applyView(
      */
     declarationDraft: keep(state.declarationDraft, needsDeclaration),
     declarationError: keep(state.declarationError, needsDeclaration),
+    /*
+     * O ERRO DO TOQUE NAO E APAGADO POR UMA LEITURA (15.1): fica enquanto o
+     * alvo ainda pede aquele toque — a parada que ainda chega/entrega, a
+     * volta que ainda pode ser relatada.
+     */
+    cardError:
+      state.cardError &&
+      !otherRun &&
+      (state.cardError.kind === "return"
+        ? view.run.canReturn
+        : view.run.stops.some(
+            (stop) =>
+              stop.deliveryId === state.cardError?.stopId &&
+              (stop.canArrive || stop.canDeliver),
+          ))
+        ? state.cardError
+        : null,
   };
 }
 

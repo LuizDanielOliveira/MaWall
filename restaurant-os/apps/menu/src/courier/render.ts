@@ -148,7 +148,7 @@ function renderHeader(view: CourierRunView): string {
   const pill = headerPill(view);
   const tone = pill.tone === "neutral" ? "" : ` crun-pill--${pill.tone}`;
   return (
-    `<header class="crun-hd">` +
+    `<header class="crun-hd" data-key="hd">` +
     `<p class="crun-hd__store">${esc(view.branch.name)}</p>` +
     `<div class="crun-hd__row">` +
     `<h1 class="crun-hd__name">${esc(view.courier.name)}</h1>` +
@@ -169,15 +169,25 @@ function renderNav(tab: Tab): string {
   );
 }
 
+/**
+ * A FAIXA DA PAGINA (conexao, avisos) e, logo depois, o ANUNCIADOR: uma regiao
+ * `role="status"` que existe SEMPRE, escondida da vista, com o desfecho do
+ * ultimo comando (`state.announce`). A faixa nasce e some com o aviso — e uma
+ * regiao viva inserida ja com texto nem sempre e lida; o anunciador ja esta
+ * la quando o texto muda, entao o leitor de tela anuncia o desfecho uma vez,
+ * sem reler a lista inteira.
+ */
 function renderNotice(state: AppState): string {
-  if (!state.notice) return "";
+  const announcer = `<p class="crun-sr" role="status" data-key="announce">${esc(state.announce)}</p>`;
+  if (!state.notice) return announcer;
   const role = state.notice.tone === "error" ? "alert" : "status";
   return (
-    `<div class="crun-notice" data-tone="${state.notice.tone}" role="${role}">` +
+    `<div class="crun-notice" data-tone="${state.notice.tone}" role="${role}" data-key="notice">` +
     icon(state.notice.tone === "error" ? ICON.alert : ICON.info) +
     `<span>${esc(state.notice.text)}</span>` +
     `<button type="button" class="crun-notice__close" data-action="dismiss" aria-label="${ct.status.dismiss}">${icon(ICON.close, 20)}</button>` +
-    `</div>`
+    `</div>` +
+    announcer
   );
 }
 
@@ -217,7 +227,7 @@ function renderRouteOverview(view: CourierRunView): string {
         : done === stops.length
           ? "Hora de voltar à loja"
           : "Sua próxima entrega";
-  return `<section class="crun-route-overview"><div><h2>${title}</h2></div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div><p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}</section>`;
+  return `<section class="crun-route-overview" data-key="ov"><div><h2>${title}</h2></div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div><p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}</section>`;
 }
 
 function renderReturnNavigation(view: CourierRunView): string {
@@ -311,7 +321,7 @@ function renderReportedStop(
     .map((part) => esc(part as string))
     .join(" · ");
   return (
-    `<article class="crun-stop crun-stop--done" data-state="reported" aria-label="${esc(ct.stop.ariaReported(position))}" data-stop="${esc(stop.deliveryId)}" tabindex="-1">` +
+    `<article class="crun-stop crun-stop--done" data-state="reported" aria-label="${esc(ct.stop.ariaReported(position))}" data-stop="${esc(stop.deliveryId)}" tabindex="-1"${stopKey(stop)}>` +
     `<div class="crun-stop__meta"><b>${position}</b><span>${esc(stop.customerName)}</span>` +
     `<span class="crun-stop__state">${icon(ICON.check)}${esc(label)}</span></div>` +
     `<p class="crun-stop__note">${esc(mark)}</p>` +
@@ -328,7 +338,7 @@ function renderReportedStop(
 
 function renderClosedStop(stop: CourierStop, position: number): string {
   return (
-    `<article class="crun-stop crun-stop--done" data-state="closed" aria-label="${esc(ct.stop.ariaOpen(position, ct.stop.closed))}">` +
+    `<article class="crun-stop crun-stop--done" data-state="closed" aria-label="${esc(ct.stop.ariaOpen(position, ct.stop.closed))}"${stopKey(stop)}>` +
     `<div class="crun-stop__meta"><b>${position}</b><span>${esc(stop.code)}</span>` +
     `<span class="crun-stop__state">${esc(ct.stop.closed)}</span></div>` +
     `</article>`
@@ -568,10 +578,11 @@ function renderOpenStop(
       stamp +
       (arrive || deliver
         ? `<div class="crun-stop__actions">${arrive}${declare}${deliver}</div>`
-        : "");
+        : "") +
+      cardError(app, null, stop.deliveryId);
   }
   return (
-    `<article class="crun-stop" data-state="${state}" aria-label="${esc(ct.stop.ariaOpen(position, stateText))}" data-stop="${esc(stop.deliveryId)}" tabindex="-1">` +
+    `<article class="crun-stop" data-state="${state}" aria-label="${esc(ct.stop.ariaOpen(position, stateText))}" data-stop="${esc(stop.deliveryId)}" tabindex="-1"${stopKey(stop)}>` +
     `<div class="crun-stop__meta"><b>${esc(ct.stop.of(position, total))}</b><span>·</span><b>${esc(stop.code)}</b>` +
     `<span class="crun-stop__state">${esc(stateText)}</span></div>` +
     `<div class="crun-stop__body"><div class="crun-stop__who">` +
@@ -674,6 +685,18 @@ function renderStops(
 }
 
 const SAFE_ATTR = /^[A-Za-z0-9_:.-]+$/;
+
+/**
+ * A IDENTIDADE DO CARTAO para o redesenho localizado (`patch.ts`): a entrega E
+ * a tentativa. A mesma entrega numa tentativa nova e outro cartao — nada do
+ * anterior (rascunho, campo, foco) passa para ele. Id do servidor que nao
+ * cabe no alfabeto fica sem chave, e o cartao vale pela posicao.
+ */
+function stopKey(stop: CourierStop): string {
+  return SAFE_ATTR.test(stop.deliveryId)
+    ? ` data-key="s:${stop.deliveryId}:${stop.attempt?.no ?? ""}"`
+    : "";
+}
 
 /**
  * ONDE O FOCO CAI DEPOIS DO REDESENHO — na ordem em que `app.ts` tenta.
@@ -801,9 +824,30 @@ function renderReturn(
     `<div class="crun-ret__timing">${icon(awaitingReturn ? ICON.clock : ICON.check, 22)}<div>${head}</div></div>` +
     summaryLine +
     button +
+    cardError(state, "return", null) +
     `<p class="crun-ret__note">${icon(ICON.info)}${esc(note)}</p>` +
     `</section>`
   );
+}
+
+/**
+ * O ERRO DO TOQUE, NO CARTAO QUE O RECEBEU — logo abaixo do botao que falhou,
+ * onde o polegar e o olho estao (`state.cardError`). A faixa do topo pode
+ * estar fora da tela, e a proxima leitura a apaga; esta linha fica ate o
+ * proximo toque. Sem `role`: quem anuncia e o anunciador, uma vez so.
+ */
+function cardError(
+  state: AppState,
+  kind: "return" | null,
+  stopId: string | null,
+): string {
+  const error = state.cardError;
+  return error &&
+    (kind === "return"
+      ? error.kind === "return"
+      : error.kind !== "return" && error.stopId === stopId)
+    ? `<p class="crun-stop__err">${esc(error.text)}</p>`
+    : "";
 }
 
 /* ── Hoje / Período ──────────────────────────────────────────────────────── */
@@ -914,31 +958,37 @@ function renderHistory(
 
 /* ── Posição ─────────────────────────────────────────────────────────────── */
 
+/**
+ * A PILULA DO GPS E UMA REGIAO SO DELA (`data-key="gps"`, Entregas V3.5): a
+ * posicao muda a cada 30 s e so ela muda — o resto da tela (interruptores,
+ * rota, pagamento) nao e tocado por isso (V3-UX04, V3-SYN09).
+ */
 function positionPill(state: AppState, env: RenderEnv): string {
   const { consent, status, lastSentAt } = state.position;
+  const pill = (tone: string, inner: string) =>
+    `<p class="crun-pill${tone} crun-pill--wide" data-key="gps">${inner}</p>`;
   // Permissao negada e navegador sem geolocalizacao desligam o interruptor
   // (app.ts) — e a frase que explica POR QUE ele desligou tem de sobreviver
   // a isso, senao o entregador le "desligado" e liga de novo para nada.
-  if (status === "denied") {
-    return `<p class="crun-pill crun-pill--late crun-pill--wide">${ct.position.denied}</p>`;
-  }
-  if (status === "unsupported") {
-    return `<p class="crun-pill crun-pill--late crun-pill--wide">${ct.position.unsupported}</p>`;
-  }
-  if (!consent)
-    return `<p class="crun-pill crun-pill--wide">${ct.position.off}</p>`;
+  if (status === "denied") return pill(" crun-pill--late", ct.position.denied);
+  if (status === "unsupported")
+    return pill(" crun-pill--late", ct.position.unsupported);
+  if (!consent) return pill("", ct.position.off);
   switch (status) {
     case "sent": {
       const seconds =
         lastSentAt === null ? 0 : secondsSince(lastSentAt, env.nowPerf);
-      return `<p class="crun-pill crun-pill--ok crun-pill--wide"><i class="crun-dot crun-dot--live" aria-hidden="true"></i><span data-live-seconds="${lastSentAt ?? ""}">${esc(ct.position.sending(seconds))}</span></p>`;
+      return pill(
+        " crun-pill--ok",
+        `<i class="crun-dot crun-dot--live" aria-hidden="true"></i><span data-live-seconds="${lastSentAt ?? ""}">${esc(ct.position.sending(seconds))}</span>`,
+      );
     }
     case "locating":
-      return `<p class="crun-pill crun-pill--wide">${ct.position.locating}</p>`;
+      return pill("", ct.position.locating);
     case "failed":
-      return `<p class="crun-pill crun-pill--warn crun-pill--wide">${ct.position.failed}</p>`;
+      return pill(" crun-pill--warn", ct.position.failed);
     default:
-      return `<p class="crun-pill crun-pill--wide">${ct.position.waiting}</p>`;
+      return pill("", ct.position.waiting);
   }
 }
 
@@ -951,7 +1001,7 @@ function renderPosition(
   const fact = (paths: readonly string[], title: string, text: string) =>
     `<li>${icon(paths, 20)}<div><b>${title}</b><span>${esc(text)}</span></div></li>`;
   return (
-    `<section class="crun-card crun-pos">` +
+    `<section class="crun-card crun-pos" data-key="pos">` +
     `<div class="crun-pos__head"><h2 class="crun-pos__title" id="crun-pos-title">${ct.position.title}</h2>` +
     `<button type="button" class="crun-switch" role="switch" aria-checked="${on}" aria-labelledby="crun-pos-title" data-action="toggle-position"><i aria-hidden="true"></i></button></div>` +
     `<p class="crun-pos__sub">${ct.position.sub}</p>` +
@@ -1035,16 +1085,16 @@ export function renderApp(state: AppState, env: RenderEnv): string {
   let main = "";
   if (state.tab === "agora") {
     const returnPanel = renderReturn(state, view, env, options);
-    main = `<main class="crun-main">${renderRouteOverview(view)}${returnPanel}${renderStops(state, view, options)}</main>`;
+    main = `<main class="crun-main" data-key="main:agora">${renderRouteOverview(view)}${returnPanel}${renderStops(state, view, options)}</main>`;
   } else if (state.tab === "hoje") {
     main =
-      `<main class="crun-main">` +
+      `<main class="crun-main" data-key="main:hoje">` +
       renderPeriodSwitch(state.period) +
       renderTotals(state, view, env, options) +
       renderHistory(state, view, env, options) +
       `</main>`;
   } else {
-    main = `<main class="crun-main">${renderPosition(state, view, env)}</main>`;
+    main = `<main class="crun-main" data-key="main:posicao">${renderPosition(state, view, env)}</main>`;
   }
   return (
     `<div class="crun" data-phase="ready" data-tab="${state.tab}">` +

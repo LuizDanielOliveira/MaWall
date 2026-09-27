@@ -564,7 +564,11 @@
     width: auto;
     min-width: 8.5rem;
   }
-  .crun-code__err {
+  /* O erro do toque DENTRO do cartao (`.crun-stop__err`, Entregas V3.5) veste
+     a mesma faixa da recusa do codigo: e o mesmo tipo de resposta, no mesmo
+     lugar — debaixo do botao que falhou. */
+  .crun-code__err,
+  .crun-stop__err {
     margin-top: 0.625rem;
     display: flex;
     align-items: center;
@@ -580,6 +584,20 @@
      ela); sem recusa nenhuma ela nao ocupa espaco. */
   .crun-code__err:empty {
     display: none;
+  }
+  /* O ANUNCIADOR: fora da vista, dentro da arvore de acessibilidade. Existe
+     sempre, para o leitor de tela anunciar a MUDANCA do desfecho — uma regiao
+     viva que ja nasce com texto nem sempre e lida. */
+  .crun-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   /* ── COMO O CLIENTE PAGOU: o seletor curto que acompanha o 'Entreguei' ──

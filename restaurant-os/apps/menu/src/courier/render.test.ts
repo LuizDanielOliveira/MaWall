@@ -1471,3 +1471,116 @@ test("o codigo NUNCA aparece em rotulo, aviso ou aria — so no campo que ele di
     assert.equal(atributo.includes("482915"), false);
   }
 });
+
+/*
+ * ENTREGAS V3.5 — REGIOES COM IDENTIDADE, O ERRO NO CARTAO E O ANUNCIADOR.
+ */
+test("o erro do toque aparece DENTRO do cartao do alvo, e o anunciador existe sempre", () => {
+  const emVoo = tocado(view, "deliver", "del-1042");
+  const falha = reduce(emVoo, {
+    type: "command-failed",
+    intentId: emVoo.commands[0]!.envelope.intentId,
+    kind: "network",
+  });
+  const html = renderApp(falha, env());
+  const texto = "Não foi registrado. Confira a internet e toque de novo.";
+  assert.ok(
+    cartaoAtivo(html).includes(`<p class="crun-stop__err">${texto}</p>`),
+    "o erro mora no cartao que falhou, debaixo do botao",
+  );
+  assert.equal(count(html, "crun-stop__err"), 1, "e so nele");
+  // A faixa do topo continua (outro ciclo), e o anunciador diz o desfecho.
+  assert.ok(
+    html.includes('class="crun-notice" data-tone="error" role="alert"'),
+  );
+  assert.ok(
+    html.includes(
+      `<p class="crun-sr" role="status" data-key="announce">${texto}</p>`,
+    ),
+  );
+  // Sem nada a dizer, o anunciador existe vazio: a regiao viva ja esta la
+  // quando o proximo desfecho chegar.
+  assert.ok(
+    renderApp(ready(), env()).includes(
+      '<p class="crun-sr" role="status" data-key="announce"></p>',
+    ),
+  );
+  // Cada cartao leva a identidade entrega + tentativa; a API de hoje nao
+  // manda tentativa, e a chave fica so com a entrega.
+  assert.ok(
+    html.includes('data-stop="del-1042" tabindex="-1" data-key="s:del-1042:"'),
+  );
+  const comTentativa = withStops(view, (stop) => ({
+    ...stop,
+    attempt: { runId: "run-A", no: 2 },
+  }));
+  assert.ok(
+    renderApp(ready(comTentativa), env()).includes('data-key="s:del-1042:2"'),
+  );
+  // Id que nao cabe no alfabeto fica sem chave (nunca vira seletor).
+  const torto = withStops(view, (stop) =>
+    stop.deliveryId === "del-1042" ? { ...stop, deliveryId: 'del"1042' } : stop,
+  );
+  assert.equal(
+    renderApp(ready(torto), env()).includes('data-key="s:del&quot;1042'),
+    false,
+  );
+});
+
+test("o erro do 'Voltei' fica no cartao da volta; o do codigo continua na faixa do codigo", () => {
+  const voltando: CourierRunView = {
+    ...allReported,
+    run: { ...allReported.run, canReturn: true },
+  };
+  const emVoo = tocado(voltando, "return", "del-1045");
+  const falha = reduce(emVoo, {
+    type: "command-failed",
+    intentId: emVoo.commands[0]!.envelope.intentId,
+    kind: "rate",
+  });
+  const html = renderApp(falha, env());
+  const ret = html.slice(
+    html.indexOf('class="crun-ret"'),
+    html.indexOf("</section>", html.indexOf('class="crun-ret"')),
+  );
+  assert.ok(
+    ret.includes(
+      '<p class="crun-stop__err">Muitas tentativas. Espere um minuto e tente de novo.</p>',
+    ),
+  );
+  assert.equal(count(html, "crun-stop__err"), 1);
+  // O codigo tem a faixa propria (`codeError`): nada duplicado no cartao.
+  const conferindo = tocado(pedeCodigo, "code", "del-1042");
+  const errou = reduce(conferindo, {
+    type: "command-failed",
+    intentId: conferindo.commands[0]!.envelope.intentId,
+    kind: "other",
+    code: "DELIVERY_CODE_WRONG",
+    restantes: 3,
+  });
+  const codigo = renderApp(errou, env());
+  assert.equal(count(codigo, "crun-stop__err"), 0);
+  assert.ok(codigo.includes("Código errado. Restam 3 tentativas."));
+});
+
+test("a pilula do GPS e uma regiao so dela, em todos os estados", () => {
+  const at = (status: AppState["position"]["status"], consent = true) =>
+    renderApp(
+      ready(view, {
+        tab: "posicao",
+        position: { consent, status, lastSentAt: 500 },
+      }),
+      env(),
+    );
+  for (const status of [
+    "off",
+    "locating",
+    "waiting",
+    "sent",
+    "denied",
+    "unsupported",
+    "failed",
+  ] as const)
+    assert.equal(count(at(status), 'data-key="gps"'), 1, status);
+  assert.equal(count(at("off", false), 'data-key="gps"'), 1);
+});
