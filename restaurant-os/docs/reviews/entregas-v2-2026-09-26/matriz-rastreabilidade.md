@@ -127,7 +127,7 @@ Contagem por nível: testado automaticamente: 100; medido em laboratório: 11; i
 | P01 | Baseline antes/depois | bench geo-sim (antes/depois da assinatura) e bench da doca (antes/depois do lote 2) | medido em laboratório | — |
 | P02 | Pico com pan/zoom e GPS | bench da doca no pico (gestos) | medido em laboratório | **não cumprido**: rAF p95 83 ms; rajada de GPS não incluída |
 | P03 | Buscar enquanto o mapa move | bench: 8 teclas durante o roteiro; 0 chamadas externas | medido em laboratório | — |
-| P04 | Despachar/recolher com mapa ocupado | — | não iniciado | sem medição de comando sob carga |
+| P04 | Despachar/recolher com mapa ocupado | `bench/cenario-comandos.md` (pico, mapa parado e em movimento, latência 0/800/3000 ms, 36 toques, 0 falhas): recolher toque→quadro 108–135 ms (mediana), confirmar despacho 85–229 ms, abrir o planejador 113–194 ms; versão/`If-Match` e "em andamento" corretos em todos. Sete causas de renderização corrigidas no caminho (`entregas-memo-estavel.contract.test.mjs`); antes: 250–580 ms no recolher e até 1.270 ms no planejador | medido em laboratório | **não cumprido** no orçamento §23.2: resposta visual p95 ≤ 100 ms não atingida; interação ≤ 200 ms no limite (máximos 203–247 ms). Restante: `busy` das mutações renderiza as linhas no confirmar; vidro (`backdrop-filter`) caro sem GPU |
 | P05 | 30 min de operação | — | não iniciado | teste de permanência não executado |
 | P06 | 20 montagens/desmontagens | H2.9 (`map-engine-lifecycle.test.mjs`); `leaflet-engine-lifecycle.test.mjs` | testado automaticamente | — |
 | P07 | GPS sem mudança de rota | H2.1 (GPS não reescreve rotas) | testado automaticamente | — |
@@ -159,9 +159,9 @@ Contagem por nível: testado automaticamente: 100; medido em laboratório: 11; i
 | P33 | Cálculo pesado de distância | geometria em cache; matriz da Sinapse no servidor sem provedor | implementado | sem medição dedicada |
 | P34 | Leitura de snapshot em carga | `delivery-snapshot-load.integration.spec.ts`: mesmo número de statements com 10 e 60 entregas (sem N+1); medianas 30,2→47,9 ms (snapshot) e 23→36,7 ms (overview) em Postgres local | medido em laboratório | CPU do servidor sob carga concorrente não medida |
 | P35 | Long tasks e frame pacing | bench da doca (long tasks + intervalos de rAF) | medido em laboratório | — |
-| P36 | Responsividade versus rede | — | não iniciado | INP separado da latência não medido |
+| P36 | Responsividade versus rede | `bench/cenario-comandos.md`: toque→quadro, "em andamento" e Event Timing separados da conclusão; com latência 0 / 800 / 3000 ms o "em andamento" fica em 63–276 ms sem crescer com a rede, e só a conclusão acompanha (≈ latência + 60–400 ms) | medido em laboratório | a medida de toque→quadro é da página (ouvinte em captura + rAF), não o INP de campo; os valores absolutos herdam o desvio de P04 |
 | P37 | Máquina de referência limitada | bench em 4 vCPUs sem GPU, declarado não equivalente | medido em laboratório | validado em aparelho pendente |
-| P38 | Bundle/SDK sob demanda | Mapbox e Leaflet sob demanda; `check-web-bundle-budget` PASS | testado automaticamente | folga de 0,43 KiB na rota |
+| P38 | Bundle/SDK sob demanda | Mapbox e Leaflet sob demanda; catálogo de entregas fora do núcleo e painel do iFood como parte própria; `check-web-bundle-budget` PASS (delivery 398,80, settings 390,03 KiB) | testado automaticamente | — |
 | P39 | Telemetria de performance limitada | `map-diagnostics.test.mjs` (buffer limitado, desligado é no-op) | testado automaticamente | overhead não medido |
 | P40 | Sem mapa, backend saudável | doca funciona com o mapa ausente (testes montam sem motor); fallback Leaflet | testado automaticamente (parcial) | — |
 

@@ -277,6 +277,10 @@ async function openPage(context, { snapshot, quality = null, mutations = true })
 }
 
 async function domCounters(page) {
+  // DOIS ciclos: no heap unificado (V8 + Blink) uma subarvore DOM destacada
+  // pode sobreviver ao primeiro e contar como "no vivo" sem estar retida.
+  await page.send("HeapProfiler.collectGarbage");
+  await delay(100);
   await page.send("HeapProfiler.collectGarbage");
   await delay(200);
   const counters = await page.send("Memory.getDOMCounters");
@@ -819,9 +823,21 @@ async function scenarioSoak(context) {
       );
     }
     const errors = await runtimeErrors(page);
+    // Leituras por endpoint na permanencia inteira (P32/F03): a tela le por
+    // intervalo, nao por cartao — contagem do duble da central e do gate.
+    const requestsByPath = await bench(
+      page,
+      `(() => {
+        const all = [...bench.requests, ...((globalThis.__restaurantOsQuality && globalThis.__restaurantOsQuality.requests) || [])];
+        const counts = {};
+        for (const r of all) { const k = r.method + " " + r.path; counts[k] = (counts[k] || 0) + 1; }
+        return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+      })()`,
+    );
     return {
       profile: "operacao",
       soakMin: options.soakMin,
+      requestsByPath,
       snapshot: snapshotSummary(snapshot),
       refreshes,
       samples,
@@ -1068,6 +1084,13 @@ function soakMarkdown(result) {
     ),
     "",
     `Heap: inicio ${formatBytes(first.heapBytes)}, fim ${formatBytes(last.heapBytes)}, minimo ${formatBytes(Math.min(...heaps))}, maximo ${formatBytes(Math.max(...heaps))}. Nos DOM ${first.nodes} -> ${last.nodes}; ouvintes ${first.jsEventListeners} -> ${last.jsEventListeners}. Erros de runtime: ${result.errors.length}.`,
+    "",
+    `Leituras por endpoint nos ${result.soakMin} min (duble da central + duble do gate; ${result.snapshot.deliveries} entregas, ${result.snapshot.runs} corridas na tela):`,
+    "",
+    markdownTable(
+      ["endpoint", "leituras", "por minuto"],
+      (result.requestsByPath ?? []).slice(0, 15).map(([path, count]) => [path, String(count), (count / result.soakMin).toFixed(2)]),
+    ),
   ].join("\n");
 }
 
