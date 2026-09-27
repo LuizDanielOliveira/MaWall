@@ -5410,71 +5410,107 @@ export class DeliveryService {
      * estoque no mesmo commit. Devolver so a entrega para a fila deixaria o
      * pedido ENTREGUE com a parada de novo esperando entregador — e o passe,
      * que recusa pedido com corrida viva, sem nada a concluir. Entao, quando a
-     * entrega esta relatada sem acerto, a retirada trava conta -> entrega (a
-     * mesma hierarquia da baixa e do pagamento) e reverte, na MESMA transacao,
+     * entrega esta relatada sem acerto, a retirada reverte, na MESMA transacao,
      * so o que aquele fato concluiu; o estoque baixado fica
-     * (`DeliveryPhysicalCompletion.retractWithin`). A conta e descoberta fora
-     * da transacao e conferida dentro dela.
+     * (`DeliveryPhysicalCompletion.retractWithin`).
+     *
+     * A DECISAO E TOMADA SOB A TRAVA, NUNCA NA LEITURA DE CIMA (27/09/2026).
+     * A leitura de cima so serve para o 400 rapido. Ela nao decide se ha fato
+     * a desfazer: com o "Entreguei" do motoboy ainda sem commit (ou segurando a
+     * trava que esta retirada vai esperar), ela ve DISPATCHED — e a versao
+     * anterior, que so travava e so retratava quando ESTA leitura ja via
+     * DELIVERED, seguia sem trava ate um CAS que aceitava DELIVERED sem acerto
+     * de qualquer jeito. O toque commitava, o CAS casava a linha recem
+     * entregue, a parada voltava para a fila com `deliveredAt` apagado e o
+     * pedido, os itens, a comanda e o estoque ficavam ENTREGUES e baixados,
+     * sem `delivery.physical_fact.retracted` — um estado que nada mais
+     * conserta. Agora TODA retirada trava conta -> entrega (a hierarquia do
+     * toque, da baixa e do pagamento; o toque tambem trava a conta primeiro,
+     * entao os dois se enfileiram na conta), rele sob a trava — a conta
+     * inclusive, como o toque e a recuperacao fazem, com o mesmo
+     * `DELIVERY_BILL_CHANGED` — e so entao escolhe entre a retirada simples e
+     * a retratacao. O CAS repete EXATAMENTE o estado escolhido.
      */
-    const billRef =
-      relatadaSemAcerto && delivery.orderId
-        ? await this.prisma.bill.findFirst({
-            where: { tenantId, branchId, orderId: delivery.orderId },
-            select: { id: true },
-          })
-        : null;
     const retractActor = actorId
       ? userDomainActor({ sub: actorId, tenantId, branchId })
       : systemDomainActor(tenantId, branchId, 'delivery-unassign');
 
     const outcome = await this.prisma.$transaction(async (tx) => {
-      let retraction: Awaited<
-        ReturnType<DeliveryPhysicalCompletion['retractWithin']>
-      > = null;
-      if (relatadaSemAcerto) {
-        if (
-          billRef &&
-          !(await lockBillForUpdate(tx, tenantId, branchId, billRef.id))
-        ) {
-          throw new NotFoundException('Conta não encontrada');
-        }
-        if (!(await lockDeliveryForUpdate(tx, tenantId, branchId, deliveryId)))
-          throw new NotFoundException('Entrega não encontrada');
-        const current = await tx.deliveryOrder.findFirst({
-          where: { id: deliveryId, tenantId, branchId },
-          select: {
-            status: true,
-            settledAt: true,
-            deliveredAt: true,
-            orderId: true,
-          },
-        });
-        if (current?.status === 'DELIVERED' && current.settledAt === null) {
-          retraction = await this.physical.retractWithin(tx, {
-            tenantId,
-            branchId,
-            deliveryId,
-            orderId: current.orderId,
-            physicalDeliveredAt: current.deliveredAt,
-            actor: retractActor,
-            reason: 'UNASSIGN',
-          });
-        }
+      const billRef = delivery.orderId
+        ? await tx.bill.findFirst({
+            where: { tenantId, branchId, orderId: delivery.orderId },
+            select: { id: true },
+          })
+        : null;
+      const billId = billRef?.id ?? null;
+      if (
+        billId &&
+        !(await lockBillForUpdate(tx, tenantId, branchId, billId))
+      ) {
+        throw new NotFoundException('Conta não encontrada');
       }
+      if (!(await lockDeliveryForUpdate(tx, tenantId, branchId, deliveryId)))
+        throw new NotFoundException('Entrega não encontrada');
+      const current = await tx.deliveryOrder.findFirst({
+        where: { id: deliveryId, tenantId, branchId },
+        select: {
+          status: true,
+          settledAt: true,
+          deliveredAt: true,
+          orderId: true,
+          courierId: true,
+          order: { select: { bill: { select: { id: true } } } },
+        },
+      });
+      if (!current) throw new NotFoundException('Entrega não encontrada');
+      // A trava foi tirada na conta que o pedido tinha na leitura. Se ela
+      // trocou no meio, a trava protege a conta ERRADA: 409, e o operador tenta
+      // de novo com a leitura nova.
+      if ((current.order?.bill?.id ?? null) !== billId) {
+        throw new ConflictException({
+          code: 'DELIVERY_BILL_CHANGED',
+          message:
+            'A conta da entrega mudou enquanto o entregador era retirado. Recarregue a Central de Rotas.',
+        });
+      }
+      const decision = unassignDecision(current);
+      if (!decision) {
+        // Baixada, cancelada ou ja de volta a fila entre a leitura e a trava.
+        throw new ConflictException(
+          'Esta entrega mudou de estado enquanto o entregador era retirado. Recarregue a Central de Rotas.',
+        );
+      }
+      const retraction =
+        decision.kind === 'RETRACT'
+          ? await this.physical.retractWithin(tx, {
+              tenantId,
+              branchId,
+              deliveryId,
+              orderId: current.orderId,
+              physicalDeliveredAt: decision.physicalDeliveredAt,
+              actor: retractActor,
+              reason: 'UNASSIGN',
+            })
+          : null;
       const released = await tx.deliveryOrder.updateMany({
         where: {
           id: deliveryId,
           tenantId,
           branchId,
-          // O CAS repete a regra do guard em vez de confiar nele: entre a
-          // leitura e esta escrita a baixa pode ter acontecido, e e aqui que
-          // ela tem de perder. `settledAt: null` no ramo DELIVERED e o que
-          // impede a entrega baixada de voltar para PENDING e reabrir a porta
-          // do recebimento em dobro.
-          OR: [
-            { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
-            { status: 'DELIVERED', settledAt: null },
-          ],
+          // O CAS E O ESTADO DECIDIDO, e nao uma lista de estados aceitaveis.
+          // A linha esta travada desde a releitura, entao ele casa sempre; se
+          // um dia nao casar, a retirada perde (409) em vez de devolver para a
+          // fila um estado que ninguem decidiu. No ramo da retratacao,
+          // `settledAt: null` continua sendo o que impede uma entrega baixada
+          // de voltar para PENDING e reabrir o recebimento em dobro, e a hora
+          // fisica amarra o CAS ao MESMO fato que acabou de ser desfeito.
+          ...(decision.kind === 'RETRACT'
+            ? {
+                status: 'DELIVERED' as const,
+                settledAt: null,
+                deliveredAt: decision.physicalDeliveredAt,
+              }
+            : { status: decision.status }),
         },
         data: {
           status: 'PENDING',
@@ -5505,16 +5541,23 @@ export class DeliveryService {
           'Esta entrega mudou de estado enquanto o entregador era retirado. Recarregue a Central de Rotas.',
         );
       }
-      const courierReleased = delivery.courierId
+      // O entregador liberado e o que estava na entrega SOB A TRAVA, e nao o
+      // da leitura de cima: foi dele que a parada saiu.
+      const courierReleased = current.courierId
         ? await releaseCourierIfIdle(
             tx,
             tenantId,
             branchId,
-            delivery.courierId,
+            current.courierId,
             deliveryId,
           )
         : false;
-      return { courierReleased, retraction };
+      return {
+        courierReleased,
+        retraction,
+        previousStatus: current.status,
+        courierId: current.courierId,
+      };
     });
 
     /*
@@ -5549,8 +5592,8 @@ export class DeliveryService {
       entity: 'DeliveryOrder',
       entityId: deliveryId,
       metadata: {
-        previousStatus: delivery.status,
-        courierId: delivery.courierId,
+        previousStatus: outcome.previousStatus,
+        courierId: outcome.courierId,
         courierReleased: outcome.courierReleased,
         // O que a retirada reverteu do fato fisico (V3, R1). So ids.
         retractedTicketIds:
@@ -5561,13 +5604,14 @@ export class DeliveryService {
     });
     this.announce(tenantId, branchId, deliveryId, 'unassign');
     this.physical.announceRetraction(outcome.retraction);
-    if (delivery.courierId) {
+    const releasedCourierId = outcome.courierId;
+    if (releasedCourierId) {
       try {
-        await this.optimizeCourierRoute(tenantId, branchId, delivery.courierId);
+        await this.optimizeCourierRoute(tenantId, branchId, releasedCourierId);
       } catch (error) {
         const detalhe = error instanceof Error ? error.message : String(error);
         this.logger.warn(
-          `Fila do entregador ${delivery.courierId} nao reotimizada apos o retirar de ${deliveryId} (${detalhe})`,
+          `Fila do entregador ${releasedCourierId} nao reotimizada apos o retirar de ${deliveryId} (${detalhe})`,
         );
       }
     }
@@ -7096,4 +7140,30 @@ function emptyIntel() {
     }>,
     late: [] as Array<{ id: string; overdueMin: number; code: string }>,
   };
+}
+
+/**
+ * O QUE A RETIRADA DO ENTREGADOR FAZ COM A ENTREGA COMO ELA ESTA SOB A TRAVA
+ * (V3, R1). `RELEASE` devolve para a fila a entrega que ainda esta na mao do
+ * entregador; `RETRACT` desfaz antes o que o "Entreguei" concluiu (so a
+ * entrega sem acerto); `null` e a entrega que nao volta mais para a fila
+ * (baixada, cancelada, ou ja de volta nela). Pura de proposito: quem decide e
+ * a releitura feita com conta e entrega travadas, nunca a leitura de fora.
+ */
+type UnassignDecision =
+  | { kind: 'RELEASE'; status: 'ASSIGNED' | 'DISPATCHED' }
+  | { kind: 'RETRACT'; physicalDeliveredAt: Date | null };
+
+function unassignDecision(current: {
+  status: DeliveryStatus;
+  settledAt: Date | null;
+  deliveredAt: Date | null;
+}): UnassignDecision | null {
+  if (current.status === 'ASSIGNED' || current.status === 'DISPATCHED') {
+    return { kind: 'RELEASE', status: current.status };
+  }
+  if (current.status === 'DELIVERED' && current.settledAt === null) {
+    return { kind: 'RETRACT', physicalDeliveredAt: current.deliveredAt };
+  }
+  return null;
 }

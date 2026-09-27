@@ -471,14 +471,17 @@ function cenarioTirarEntregador(delivery: {
   const tx: AnyRecord = {
     $queryRaw: jest.fn().mockResolvedValue([{ id: DELIVERY_ID }]),
     deliveryOrder: {
-      // V3 (R1): a retirada de uma entrega relatada sem acerto trava a linha
-      // e a rele antes de reverter o que o fato concluiu. Sem pedido aqui, o
-      // nucleo nao tem o que reverter.
+      // V3 (R1): TODA retirada trava a linha e a rele antes de decidir; e a
+      // releitura, e nao a leitura de fora, que escolhe entre soltar e
+      // reverter o que o fato concluiu. Sem pedido aqui, o nucleo nao tem o
+      // que reverter.
       findFirst: jest.fn().mockResolvedValue({
         status: delivery.status,
         settledAt: delivery.settledAt,
         deliveredAt: PORTA,
         orderId: null,
+        courierId: COURIER_ID,
+        order: null,
       }),
       updateMany: jest.fn((args: EscritaPrisma) => {
         escritas.push(args);
@@ -533,11 +536,17 @@ describe('o toque por engano continua tendo saida', () => {
     });
     await service.unassign(TENANT, BRANCH, DELIVERY_ID, 'gerente-1');
 
-    expect(escritas[0].where).toMatchObject({
-      OR: [
-        { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
-        { status: 'DELIVERED', settledAt: null },
-      ],
+    // O CAS E O ESTADO DECIDIDO SOB A TRAVA (27/09/2026): a entrega marcada e
+    // sem acerto, amarrada a hora da porta do fato que foi desfeito — e
+    // `settledAt: null` continua sendo o que impede a entrega baixada de
+    // voltar para a fila. `toEqual` sobre o WHERE inteiro.
+    expect(escritas[0].where).toEqual({
+      id: DELIVERY_ID,
+      tenantId: TENANT,
+      branchId: BRANCH,
+      status: 'DELIVERED',
+      settledAt: null,
+      deliveredAt: PORTA,
     });
     expect(escritas[0].data).toMatchObject({
       status: 'PENDING',

@@ -18,7 +18,10 @@ import type { CashWalletService } from '../cash-registers/cash-wallet.service';
 import { PrismaService } from '../database/prisma.service';
 import type { TenantContextService } from '../database/tenant-context.service';
 import { runCriticalPublicCommand } from '../domain-events/critical-command';
-import { NOOP_DOMAIN_EVENTS } from '../domain-events/domain-events.service';
+import {
+  DomainEventsService,
+  NOOP_DOMAIN_EVENTS,
+} from '../domain-events/domain-events.service';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
@@ -99,6 +102,10 @@ describe('conclusao fisica concorrente (integracao, V3-PHY06)', () => {
   afterEach(async () => {
     await tenantFixture.runInTenant(async () => {
       const prisma = prismaB;
+      // Os casos da retirada gravam o journal DE VERDADE (a retratacao precisa
+      // ser observavel no banco).
+      await prisma.outboxEvent.deleteMany({ where: { tenantId } });
+      await prisma.eventStoreEntry.deleteMany({ where: { tenantId } });
       await prisma.stockMovement.deleteMany({ where: { tenantId } });
       await prisma.operationalAlert.deleteMany({ where: { tenantId } });
       await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
@@ -401,6 +408,142 @@ describe('conclusao fisica concorrente (integracao, V3-PHY06)', () => {
       await expect(reenvio()).resolves.toEqual({ ok: true });
       expect(reexecucoes).toBe(0);
       await expectLedgerMatchesStock(prismaB, tenantId, w, 2);
+    },
+  );
+
+  /*
+   * R1 SOB CORRIDA: TIRAR O ENTREGADOR x "ENTREGUEI".
+   *
+   * O retirar lia a entrega FORA da transacao e decidia ali se havia fato a
+   * desfazer. Com o toque ainda sem commit, a leitura via DISPATCHED: nada de
+   * trava, nada de retratacao — e o CAS, que aceitava DELIVERED sem acerto em
+   * qualquer caso, casava a linha que o toque acabara de gravar. A parada
+   * voltava para a fila com `deliveredAt` apagado enquanto pedido, itens e
+   * comanda ficavam ENTREGUES e o estoque baixado, sem
+   * `delivery.physical_fact.retracted`: um estado que nada mais conserta.
+   *
+   * Os dois casos abaixo congelam um lado e disparam o outro por outro pool.
+   * A invariante e uma so: parada de volta na fila NUNCA convive com pedido
+   * ENTREGUE. O retirar ou e recusado, ou desfaz a conclusao com o evento.
+   */
+  ti(
+    'tirar o entregador ENQUANTO o Entreguei segura as travas: a retirada decide sob a trava e desfaz a conclusao com o evento',
+    async () => {
+      const w = await seedWorld(prismaB, tenantId);
+      const run = await seedRun(prismaB, w, 'dispatched', [[w.x, w.y]]);
+      const stop = run.stops[0];
+      const gate = createGate();
+      const toque = buildServices(
+        gatedPrisma(prismaA, gate, 'stockMovement', 'create'),
+        undefined,
+        { realEvents: true },
+      );
+      const central = buildServices(prismaB, undefined, { realEvents: true });
+      const corrida = await courierRun(toque.links, w, run.courierId);
+
+      const ladoToque = swallow(
+        toque.links.reportDelivered(corrida, stop.deliveryId),
+      );
+      // O toque ja gravou DELIVERED e concluiu pedido/itens/comanda, segura
+      // conta -> entrega -> insumos e congelou antes da primeira baixa.
+      await gate.hit;
+      const ladoRetirada = swallow(
+        central.delivery.unassign(
+          tenantId,
+          w.branchId,
+          stop.deliveryId,
+          'gerente-integration',
+        ),
+      );
+      const retiradaEsperou = await stillPending(ladoRetirada, 1_000);
+      gate.release();
+
+      const [resultadoToque, resultadoRetirada] = await Promise.all([
+        ladoToque,
+        ladoRetirada,
+      ]);
+      expectNoFailure(resultadoToque);
+      await expectUnassignRaceConsistent(
+        prismaB,
+        tenantId,
+        stop,
+        resultadoRetirada,
+      );
+      // CONTENCAO DE VERDADE: a retirada ESPEROU a conta que o toque segurava.
+      expect(retiradaEsperou).toBe(true);
+      // E a decisao sob a trava viu o fato: retirou E desfez a conclusao.
+      expectNoFailure(resultadoRetirada);
+      await expect(
+        retractionEvents(prismaB, tenantId, stop.deliveryId),
+      ).resolves.toBe(1);
+      // A baixa do toque FICA (nao se baixa de novo na proxima entrega).
+      await expect(
+        prismaB.stockMovement.count({
+          where: {
+            tenantId,
+            type: StockMovementType.SALE_CONSUMPTION,
+            referenceId: { in: run.itemIds },
+          },
+        }),
+      ).resolves.toBe(run.itemIds.length);
+      await expectLedgerMatchesStock(prismaB, tenantId, w, 2);
+    },
+  );
+
+  ti(
+    'Entreguei ENQUANTO a retirada segura as travas: o toque espera, perde a parada e nao conclui nada',
+    async () => {
+      const w = await seedWorld(prismaB, tenantId);
+      const run = await seedRun(prismaB, w, 'dispatched', [[w.x, w.y]]);
+      const stop = run.stops[0];
+      const gate = createGate();
+      // A retirada congela no CAS de liberacao, com o que ja tiver travado.
+      const central = buildServices(
+        gatedPrisma(prismaA, gate, 'deliveryOrder', 'updateMany'),
+        undefined,
+        { realEvents: true },
+      );
+      const toque = buildServices(prismaB, undefined, { realEvents: true });
+      const corrida = await courierRun(toque.links, w, run.courierId);
+
+      const ladoRetirada = swallow(
+        central.delivery.unassign(
+          tenantId,
+          w.branchId,
+          stop.deliveryId,
+          'gerente-integration',
+        ),
+      );
+      await gate.hit;
+      const ladoToque = swallow(
+        toque.links.reportDelivered(corrida, stop.deliveryId),
+      );
+      const toqueEsperou = await stillPending(ladoToque, 1_000);
+      gate.release();
+
+      const [resultadoRetirada, resultadoToque] = await Promise.all([
+        ladoRetirada,
+        ladoToque,
+      ]);
+      await expectUnassignRaceConsistent(
+        prismaB,
+        tenantId,
+        stop,
+        resultadoRetirada,
+      );
+      // CONTENCAO DE VERDADE: o toque ESPEROU a conta que a retirada segurava.
+      expect(toqueEsperou).toBe(true);
+      expectNoFailure(resultadoRetirada);
+      // O toque chegou depois: a parada ja nao e dele (o mesmo 404 da
+      // inexistente), e nada foi concluido nem baixado.
+      expect(resultadoToque).toBeInstanceOf(Error);
+      expect((resultadoToque as Error).name).toBe('NotFoundException');
+      await expect(
+        prismaB.stockMovement.count({ where: { tenantId } }),
+      ).resolves.toBe(0);
+      await expect(
+        retractionEvents(prismaB, tenantId, stop.deliveryId),
+      ).resolves.toBe(0);
     },
   );
 });
@@ -723,6 +866,10 @@ async function courierRun(
 function buildServices(
   prisma: PrismaService,
   runPrisma: PrismaService = prisma,
+  options: {
+    /** Journal de verdade (`EventStoreEntry`/outbox) em vez do no-op. */
+    realEvents?: boolean;
+  } = {},
 ) {
   const audit = {
     create: jest
@@ -780,7 +927,9 @@ function buildServices(
     undefined,
     undefined,
     stock,
-    NOOP_DOMAIN_EVENTS,
+    options.realEvents
+      ? new DomainEventsService(prisma, configService(''))
+      : NOOP_DOMAIN_EVENTS,
   );
   const links = new CourierLinkService(
     prisma,
@@ -827,6 +976,77 @@ async function expectOneMovementPerItem(
     expect(item.status).toBe(OrderItemStatus.DELIVERED);
     expect(item.stockConsumedAt).not.toBeNull();
   }
+}
+
+function retractionEvents(
+  prisma: PrismaService,
+  tenantId: string,
+  deliveryId: string,
+) {
+  return prisma.eventStoreEntry.count({
+    where: {
+      tenantId,
+      aggregateType: 'DeliveryOrder',
+      aggregateId: deliveryId,
+      eventType: 'delivery.physical_fact.retracted',
+    },
+  });
+}
+
+/**
+ * A INVARIANTE DO R1 depois da corrida retirar x toque: a parada de volta na
+ * fila nunca convive com pedido, itens ou comanda ENTREGUES. Ou a retirada foi
+ * RECUSADA (409, e o fato do toque fica inteiro), ou ela passou e nada do que
+ * o toque concluiu ficou de pe.
+ */
+async function expectUnassignRaceConsistent(
+  prisma: PrismaService,
+  tenantId: string,
+  stop: SeededRun['stops'][number],
+  retirada: unknown,
+) {
+  const [entrega, pedido, itens, comandas] = await Promise.all([
+    prisma.deliveryOrder.findFirstOrThrow({
+      where: { id: stop.deliveryId, tenantId },
+      select: { status: true, courierId: true, deliveredAt: true },
+    }),
+    prisma.order.findFirstOrThrow({
+      where: { id: stop.orderId, tenantId },
+      select: { status: true },
+    }),
+    prisma.orderItem.findMany({
+      where: { tenantId, orderId: stop.orderId },
+      select: { status: true },
+    }),
+    prisma.kitchenTicket.findMany({
+      where: { tenantId, orderId: stop.orderId },
+      select: { status: true },
+    }),
+  ]);
+  const retrato = {
+    parada: entrega.status,
+    pedido: pedido.status,
+    itens: [...new Set(itens.map((item) => item.status))],
+    comandas: [...new Set(comandas.map((comanda) => comanda.status))],
+  };
+  if (retirada instanceof Error) {
+    expect(retirada.name).toBe('ConflictException');
+    expect(retrato).toEqual({
+      parada: 'DELIVERED',
+      pedido: 'DELIVERED',
+      itens: ['DELIVERED'],
+      comandas: ['DELIVERED'],
+    });
+    return;
+  }
+  expect(retrato).toEqual({
+    parada: 'PENDING',
+    pedido: 'READY',
+    itens: ['READY'],
+    comandas: ['READY'],
+  });
+  expect(entrega.courierId).toBeNull();
+  expect(entrega.deliveredAt).toBeNull();
 }
 
 /** O saldo e o razao contam a mesma historia (nenhuma baixa perdida/dobrada). */
