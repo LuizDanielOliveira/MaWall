@@ -73,6 +73,17 @@ redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes
   afrouxado.
 - **Folga da rota de entregas:** 0,75 KiB. Toda mudança de UI da central
   precisa compensar o peso que acrescenta.
+  - Composição medida em 27/09 (brotli q9, fecho a partir de
+    `RoutesDeliveries` + Leaflet): 241,81 KiB em 62 chunks. Os maiores são o
+    runtime do React (49,66), o núcleo compartilhado do painel `web-*` com
+    roteador e tempo real (46,63), Leaflet (46,27), `RoutesDeliveries`
+    (22,13), i18next (12,91) e o cliente da API (12,00).
+  - Os dois maiores são comuns a todas as rotas; não há o que tirar deles só
+    para a central.
+  - UI nova da V3 na central (recibo, ocorrência, prévia de replanejamento)
+    entra como painel buscado por `import()` no clique. O modelo do orçamento
+    e o navegador não contam esses painéis na primeira carga.
+  - Nada novo pode entrar como import estático de `RoutesDeliveries`.
 
 ## Próximo passo executável
 
