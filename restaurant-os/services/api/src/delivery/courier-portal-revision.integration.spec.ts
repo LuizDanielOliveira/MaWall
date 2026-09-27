@@ -1,14 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
+import type { Prisma } from '@prisma/client';
 import { Client, type Notification } from 'pg';
 import type { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { runCriticalPublicCommand } from '../domain-events/critical-command';
+import { IdempotencyService } from '../domain-events/idempotency.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
   type TenantScopedFixture,
 } from '../testing/tenant-integration-harness';
+import { CourierLinkPublicController } from './courier-link-public.controller';
+import type { CourierRunContext } from './courier-link.guard';
+import {
+  COURIER_PORTAL_PROJECTION,
+  COURIER_PORTAL_UNREVISIONED,
+  CourierLinkService,
+  type CourierPortalView,
+} from './courier-link.service';
 import { hashRunToken } from './courier-run';
 import { DeliveryService } from './delivery.service';
 
@@ -33,7 +44,14 @@ jest.setTimeout(60_000);
  *   - reatribuir sobe os DOIS entregadores, travando as duas linhas sempre na
  *     mesma ordem — provado com duas reatribuicoes cruzadas e uma trava de
  *     porteiro, sem espera por tempo;
- *   - o despacho soma a tentativa (`attemptNo`).
+ *   - o despacho soma a tentativa (`attemptNo`);
+ *   - o CONTRATO DE INVENTARIO: o que `readRun` le e filtra (as constantes
+ *     exportadas do servico) esta nas colunas dos gatilhos;
+ *   - V3-SYN03 do lado do servidor: rotulo e conteudo saem do mesmo retrato,
+ *     inclusive com um commit no meio da leitura (porteiro deterministico);
+ *   - o caminho do portal (controller + kernel real): a vista de cada POST e
+ *     lida depois do commit, com a revisao exata, monotona no replay, e o
+ *     desfecho do comando; recibo antigo `{ ok: true }` continua replayando.
  */
 describe('a revisao do portal do entregador (integracao)', () => {
   let prisma: PrismaService;
@@ -88,6 +106,14 @@ describe('a revisao do portal do entregador (integracao)', () => {
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
       await prisma.deliveryRun.deleteMany({ where: { tenantId } });
       await prisma.courier.deleteMany({ where: { tenantId } });
+      // O kernel de idempotencia e o nucleo da conclusao fisica deixam
+      // journal, alerta e eventos da conta; saem antes do tenant.
+      await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
+      await prisma.operationalAlert.deleteMany({ where: { tenantId } });
+      await prisma.kitchenTicket.deleteMany({ where: { tenantId } });
+      await prisma.auditLog.deleteMany({ where: { tenantId } });
+      await prisma.outboxEvent.deleteMany({ where: { tenantId } });
+      await prisma.eventStoreEntry.deleteMany({ where: { tenantId } });
       await prisma.order.deleteMany({ where: { tenantId } });
       await prisma.courierPortalRevision.deleteMany({ where: { tenantId } });
       await prisma.tenant.deleteMany({ where: { id: tenantId } });
@@ -610,6 +636,426 @@ describe('a revisao do portal do entregador (integracao)', () => {
       expect(await attemptOf()).toEqual({ attemptNo: 2, runId: segunda.runId });
     },
   );
+
+  // =======================================================================
+  // O contrato de inventario: o que a vista le, os gatilhos observam
+  // =======================================================================
+
+  ti(
+    'contrato de inventario: toda coluna que readRun le ou filtra esta no gatilho da tabela',
+    async () => {
+      const observed = await triggerColumns(db);
+      /*
+       * O QUE O GATILHO OBSERVA E A VISTA AINDA NAO LE — cada uma com o
+       * motivo. Uma coluna nova aqui sem motivo e uma decisao que ninguem
+       * tomou; uma coluna que a vista passa a ler sai daqui sozinha.
+       */
+      const triggerOnly: Record<string, string[]> = {
+        // Estado da parada que decide comando antes de decidir tela: o
+        // cancelamento com hora, o motivo do codigo e as tentativas gastas
+        // (validacao de tentativa 3.3, retry do incremento 4).
+        DeliveryOrder: [
+          'cancelledAt',
+          'deliveryCodeAttempts',
+          'deliveryCodeReason',
+        ],
+        // A volta e o recolhimento da corrida: a vista agrupada pela corrida
+        // ativa (3.4) le daqui, e a revisao ja precisa subir com eles.
+        DeliveryRun: [
+          'changeFundCents',
+          'closedAt',
+          'collectedAt',
+          'courierReportedReturnAt',
+          'returnDueAt',
+          'returnedAt',
+          'settlementPendingReason',
+        ],
+        // A conta fechada/cancelada muda o que a porta cobra junto com o total.
+        Bill: ['status'],
+        PublicOrderTicket: [],
+        Courier: [],
+      };
+      expect(Object.keys(observed).sort()).toEqual(
+        Object.keys(COURIER_PORTAL_PROJECTION).sort(),
+      );
+      for (const [table, projection] of Object.entries(
+        COURIER_PORTAL_PROJECTION,
+      )) {
+        const read = new Set<string>([
+          ...projection.selects.flatMap((select) => Object.keys(select)),
+          ...projection.filters,
+        ]);
+        for (const identity of ['id', 'tenantId', 'branchId']) {
+          read.delete(identity);
+        }
+        const watched = observed[table] ?? [];
+        expect({
+          table,
+          lidasSemGatilho: [...read].filter((c) => !watched.includes(c)),
+          soNoGatilho: watched.filter((c) => !read.has(c)).sort(),
+        }).toEqual({
+          table,
+          lidasSemGatilho: [],
+          soNoGatilho: [...triggerOnly[table]].sort(),
+        });
+      }
+
+      // As tabelas que a vista le SEM revisao nao tem gatilho nenhum — e isso
+      // e declarado, com motivo, no servico.
+      const semRevisao = await db.query<{ table: string }>(
+        `SELECT c.relname AS "table" FROM pg_trigger t
+           JOIN pg_class c ON c.oid = t.tgrelid
+          WHERE t.tgname LIKE '%courier\\_portal%' AND c.relname = ANY($1)`,
+        [Object.keys(COURIER_PORTAL_UNREVISIONED)],
+      );
+      expect(semRevisao.rows).toEqual([]);
+      for (const reason of Object.values(COURIER_PORTAL_UNREVISIONED)) {
+        expect(reason.length).toBeGreaterThan(40);
+      }
+
+      // E todo gatilho da revisao e de restricao, adiado ate o COMMIT, por
+      // linha e AFTER — o que torna a trava tardia e o rollback silencioso.
+      const shape = await db.query<{
+        name: string;
+        constraint: boolean;
+        deferrable: boolean;
+        deferred: boolean;
+        rowLevel: boolean;
+        after: boolean;
+      }>(
+        `SELECT t.tgname AS name,
+                t.tgconstraint <> 0 AS "constraint",
+                t.tgdeferrable AS deferrable,
+                t.tginitdeferred AS deferred,
+                (t.tgtype & 1) = 1 AS "rowLevel",
+                (t.tgtype & 2) = 0 AND (t.tgtype & 64) = 0 AS after
+           FROM pg_trigger t
+           JOIN pg_class c ON c.oid = t.tgrelid
+          WHERE t.tgname LIKE '%courier\\_portal%'
+            AND c.relnamespace = to_regnamespace(current_schema())::oid
+          ORDER BY t.tgname`,
+      );
+      expect(shape.rows).toHaveLength(10);
+      for (const row of shape.rows) {
+        expect(row).toEqual({
+          name: row.name,
+          constraint: true,
+          deferrable: true,
+          deferred: true,
+          rowLevel: true,
+          after: true,
+        });
+      }
+    },
+  );
+
+  // =======================================================================
+  // V3-SYN03: o rotulo e exatamente o do conteudo
+  // =======================================================================
+
+  ti(
+    'V3-SYN03: com a escrita aberta a vista e a de antes (mesma revisao); commitada, revisao e conteudo sobem juntos',
+    async () => {
+      const f = await seedScope(prisma, tenantId);
+      const { links } = buildPortal(prisma);
+      const run = runOf(f);
+      const antes = await links.readRun(run);
+      const pagamentoAntes = stopOf(antes, f.deliveryId).payment;
+
+      const writer = await extraClient();
+      await writer.query('BEGIN');
+      await writer.query(
+        `UPDATE "Bill" SET "paidCents" = "totalCents" WHERE "id" = $1`,
+        [f.billId],
+      );
+      // A ESCRITA ESTA ABERTA: a leitura nao espera por ela nem a enxerga, e a
+      // revisao que desce e a do que ela mostra.
+      const durante = await links.readRun(run);
+      expect(durante.sync.revision).toBe(antes.sync.revision);
+      expect(stopOf(durante, f.deliveryId).payment).toEqual(pagamentoAntes);
+
+      await writer.query('COMMIT');
+      const depois = await links.readRun(run);
+      expect(depois.sync.revision).toBe(antes.sync.revision + 1);
+      expect(stopOf(depois, f.deliveryId).payment).not.toEqual(pagamentoAntes);
+      expect(depois.sync.revision).toBe((await revisions(f)).get(f.courierA));
+    },
+  );
+
+  ti(
+    'V3-SYN03: um commit no MEIO da leitura nao entra nela — a vista inteira sai do retrato em que a revisao foi lida',
+    async () => {
+      const f = await seedScope(prisma, tenantId);
+      const baseline = await buildPortal(prisma).links.readRun(runOf(f));
+      const pagamentoAntes = stopOf(baseline, f.deliveryId).payment;
+
+      /*
+       * O PORTEIRO: ticket e conta so saem da leitura depois que o teste
+       * deixar. Revisao, entregador e paradas ja foram lidos — o retrato ja
+       * existe — quando a leitura para aqui. Nenhum tempo e esperado: a
+       * leitura avisa que chegou e o teste avisa quando pode seguir.
+       */
+      const gate = openGate();
+      const { links } = buildPortal(gatedPrisma(prisma, gate));
+      const leitura = links.readRun(runOf(f));
+      await gate.reached;
+
+      await db.query(
+        `UPDATE "Bill" SET "paidCents" = "totalCents" WHERE "id" = $1`,
+        [f.billId],
+      );
+      const commitada = (await revisions(f)).get(f.courierA);
+      expect(commitada).toBe(baseline.sync.revision + 1);
+
+      gate.release();
+      const vista = await leitura;
+      // A conta foi lida DEPOIS do commit, mas no retrato de ANTES: rotulo e
+      // conteudo continuam os mesmos da leitura de base.
+      expect(vista.sync.revision).toBe(baseline.sync.revision);
+      expect(stopOf(vista, f.deliveryId).payment).toEqual(pagamentoAntes);
+
+      // A leitura seguinte traz os dois juntos.
+      const nova = await buildPortal(prisma).links.readRun(runOf(f));
+      expect(nova.sync.revision).toBe(commitada);
+      expect(stopOf(nova, f.deliveryId).payment).not.toEqual(pagamentoAntes);
+    },
+  );
+
+  ti('a vista recusa ser lida dentro de uma transacao ambiente', async () => {
+    const f = await seedScope(prisma, tenantId);
+    const { links } = buildPortal(prisma);
+    await expect(
+      prisma.$transaction((tx) =>
+        prisma.runWithTransaction(tx, () => links.readRun(runOf(f))),
+      ),
+    ).rejects.toMatchObject({ name: 'COURIER_PORTAL_READ_INSIDE_TRANSACTION' });
+  });
+
+  // =======================================================================
+  // O caminho do portal: comando no kernel, vista depois do commit
+  // =======================================================================
+
+  ti(
+    'portal: cada POST devolve a vista lida DEPOIS do commit, com revisao exata, monotona no replay, e o desfecho do comando',
+    async () => {
+      const f = await seedScope(prisma, tenantId);
+      const { links, portal, idempotency } = buildPortal(prisma);
+      const run = runOf(f);
+      const revisaoAgora = async () => (await revisions(f)).get(f.courierA);
+      const r0 = (await links.readRun(run)).sync.revision;
+
+      // CODIGO DA PORTA: chave sorteada, desfecho `applied`.
+      const codigo = await portal.code(
+        run,
+        f.deliveryId,
+        { code: '123456' },
+        `courier.code.${randomUUID().replaceAll('-', '')}`,
+      );
+      expect(codigo.command).toEqual({
+        outcome: 'applied',
+        target: { deliveryId: f.deliveryId, runId: null, attempt: null },
+      });
+      expect(stopOf(codigo, f.deliveryId).requiresCode).toBe(false);
+      expect(codigo.sync.revision).toBeGreaterThan(r0);
+      // O ROTULO E O DO COMMIT: lida dentro do kernel, a vista traria r0 com
+      // o codigo ja conferido.
+      expect(codigo.sync.revision).toBe(await revisaoAgora());
+
+      // UM RECIBO ANTIGO ({ ok: true }, sem desfecho) continua replayando.
+      const chaveAntiga = `courier.arrived.${f.deliveryId}`;
+      await runCriticalPublicCommand<unknown>(
+        idempotency,
+        { tenantId: f.tenantId, branchId: f.branchId },
+        {
+          scope: 'courier-run.arrived',
+          key: chaveAntiga,
+          request: { deliveryId: f.deliveryId, courierId: f.courierA },
+          resourceType: 'CourierRunToken',
+          resourceId: run.linkId,
+          serializeResult: () => ({ ok: true }),
+          replayResult: () => ({ ok: true }),
+          handler: () => links.reportArrived(run, f.deliveryId),
+        },
+      );
+      const chegada = await portal.arrived(run, f.deliveryId, chaveAntiga);
+      expect(chegada.command.outcome).toBe('replayed');
+      expect(stopOf(chegada, f.deliveryId).arrivedAt).toEqual(
+        expect.any(String),
+      );
+      expect(chegada.sync.revision).toBe(await revisaoAgora());
+      expect(chegada.sync.revision).toBeGreaterThan(codigo.sync.revision);
+
+      // ENTREGUEI: aplicado, revisao nova e exata.
+      const chave = `courier.delivered.${f.deliveryId}`;
+      const entregue = await portal.delivered(run, f.deliveryId, {}, chave);
+      expect(entregue.command).toEqual({
+        outcome: 'applied',
+        target: { deliveryId: f.deliveryId, runId: null, attempt: null },
+      });
+      expect(stopOf(entregue, f.deliveryId).status).toBe('DELIVERED');
+      expect(entregue.sync.revision).toBeGreaterThan(chegada.sync.revision);
+      expect(entregue.sync.revision).toBe(await revisaoAgora());
+
+      // O REPLAY do mesmo toque: nada executa, a revisao nao anda para tras e
+      // a vista e a mesma.
+      const replay = await portal.delivered(run, f.deliveryId, {}, chave);
+      expect(replay.command.outcome).toBe('replayed');
+      expect(replay.sync.revision).toBe(entregue.sync.revision);
+      expect(replay.run.stops).toEqual(entregue.run.stops);
+
+      // OUTRO aparelho, outra chave: o handler roda e nao ha o que aplicar.
+      const outro = await portal.delivered(
+        run,
+        f.deliveryId,
+        {},
+        `courier.delivered.${randomUUID()}`,
+      );
+      expect(outro.command.outcome).toBe('already-applied');
+      expect(outro.sync.revision).toBe(entregue.sync.revision);
+
+      // VOLTEI: alvo e a corrida, nao uma entrega.
+      const volta = await portal.returned(
+        run,
+        `courier.return.${randomUUID()}`,
+      );
+      expect(volta.command).toEqual({
+        outcome: 'applied',
+        target: { deliveryId: null, runId: null, attempt: null },
+      });
+      expect(volta.sync.revision).toBeGreaterThan(entregue.sync.revision);
+      expect(volta.sync.revision).toBe(await revisaoAgora());
+
+      // O recibo gravado e so o desfecho: nada da vista no journal.
+      const recibo = await prisma.idempotencyKey.findFirstOrThrow({
+        where: { tenantId: f.tenantId, key: chave },
+        select: { response: true },
+      });
+      const gravado = JSON.stringify(recibo.response);
+      expect(gravado).toContain('"outcome":"applied"');
+      expect(gravado).not.toContain('Cliente Revisao');
+      expect(gravado).not.toContain('Rua Um');
+    },
+  );
+
+  // =======================================================================
+  // A identidade da corrida e a tentativa na vista
+  // =======================================================================
+
+  ti(
+    'a vista diz a corrida quando ela e uma so, e diz legado quando nao e',
+    async () => {
+      const f = await seedScope(prisma, tenantId);
+      const { links } = buildPortal(prisma);
+      const run = runOf(f);
+      const saida = (
+        await db.query<{ dispatchedAt: Date }>(
+          `SELECT "dispatchedAt" FROM "DeliveryRun" WHERE "id" = $1`,
+          [f.runId],
+        )
+      ).rows[0].dispatchedAt;
+
+      const uma = await links.readRun(run);
+      expect(pick(uma.run)).toEqual({
+        id: f.runId,
+        dispatchedAt: saida.toISOString(),
+        legacy: false,
+      });
+      expect(stopOf(uma, f.deliveryId).attempt).toEqual({
+        runId: f.runId,
+        no: 0,
+      });
+
+      // Uma segunda parada NA RUA, de outra corrida: duas saidas misturadas.
+      const segunda = randomUUID();
+      await prisma.deliveryOrder.create({
+        data: {
+          id: segunda,
+          tenantId: f.tenantId,
+          branchId: f.branchId,
+          code: `#D-${randomUUID().slice(0, 4)}`,
+          customerName: 'Cliente Dois',
+          addressLine: 'Rua Dois, 200',
+          latitude: -23.53,
+          longitude: -46.64,
+          courierId: f.courierA,
+          status: 'DISPATCHED',
+          runId: f.otherRunId,
+          dispatchedAt: saida,
+          attemptNo: 3,
+        },
+      });
+      const misturada = await links.readRun(run);
+      expect(pick(misturada.run)).toEqual({
+        id: null,
+        dispatchedAt: null,
+        legacy: true,
+      });
+      expect(stopOf(misturada, segunda).attempt).toEqual({
+        runId: f.otherRunId,
+        no: 3,
+      });
+
+      // So paradas legadas (sem corrida), com a mesma saida: o par do
+      // adaptador legado, sem id.
+      await db.query(
+        `UPDATE "DeliveryOrder" SET "runId" = NULL WHERE "id" = ANY($1)`,
+        [[f.deliveryId, segunda]],
+      );
+      const legado = await links.readRun(run);
+      expect(pick(legado.run)).toEqual({
+        id: null,
+        dispatchedAt: saida.toISOString(),
+        legacy: true,
+      });
+
+      // Nada fora da loja: nada a identificar, nada legado.
+      await db.query(
+        `UPDATE "DeliveryOrder" SET "status" = 'ASSIGNED' WHERE "id" = ANY($1)`,
+        [[f.deliveryId, segunda]],
+      );
+      const naLoja = await links.readRun(run);
+      expect(pick(naLoja.run)).toEqual({
+        id: null,
+        dispatchedAt: null,
+        legacy: false,
+      });
+    },
+  );
+
+  // =======================================================================
+  // Presenca: fora do retrato, no maximo uma escrita por minuto
+  // =======================================================================
+
+  ti(
+    'abrir o portal grava lastSeenAt no maximo uma vez por minuto, nunca para tras, e sem subir a revisao',
+    async () => {
+      const f = await seedScope(prisma, tenantId);
+      const { links } = buildPortal(prisma);
+      const run = runOf(f);
+      const visto = async () =>
+        (
+          await db.query<{ lastSeenAt: Date | null }>(
+            `SELECT "lastSeenAt" FROM "CourierRunToken" WHERE "id" = $1`,
+            [f.linkId],
+          )
+        ).rows[0].lastSeenAt?.toISOString() ?? null;
+      const t0 = new Date('2026-09-27T20:00:00.000Z');
+      const at = (seconds: number) => new Date(t0.getTime() + seconds * 1_000);
+
+      const primeira = await links.readRun(run, t0);
+      expect(await visto()).toBe(t0.toISOString());
+      await links.readRun(run, at(30));
+      expect(await visto()).toBe(t0.toISOString());
+      await links.readRun(run, at(61));
+      expect(await visto()).toBe(at(61).toISOString());
+      // Um relogio mais velho nao apaga a presenca mais nova.
+      await links.readRun(run, t0);
+      expect(await visto()).toBe(at(61).toISOString());
+
+      const ultima = await links.readRun(run, at(200));
+      expect(ultima.sync.revision).toBe(primeira.sync.revision);
+    },
+  );
 });
 
 // ===========================================================================
@@ -966,6 +1412,136 @@ async function waitUntilBlockedBy(
     await new Promise<void>((resolve) => setImmediate(resolve));
   }
   throw new Error(`pid ${pid} nunca esperou por ${blockers.join(', ')}`);
+}
+
+/** O contexto que o guard entregaria para o link do entregador A. */
+function runOf(f: Fixture): CourierRunContext {
+  return {
+    linkId: f.linkId,
+    tenantId: f.tenantId,
+    branchId: f.branchId,
+    courierId: f.courierA,
+  };
+}
+
+function stopOf(view: CourierPortalView, deliveryId: string) {
+  const stop = view.run.stops.find((item) => item.deliveryId === deliveryId);
+  if (!stop) throw new Error(`parada ${deliveryId} fora da vista`);
+  return stop;
+}
+
+function pick(run: CourierPortalView['run']) {
+  return { id: run.id, dispatchedAt: run.dispatchedAt, legacy: run.legacy };
+}
+
+/**
+ * O portal inteiro sobre o banco de verdade: servico, kernel de idempotencia e
+ * controller — os mesmos objetos que o Nest monta, sem os guards (o token nao
+ * e o assunto daqui).
+ */
+function buildPortal(prisma: PrismaService) {
+  const audit = {
+    create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
+  } as unknown as AuditLogService;
+  const realtime = {
+    emitToBranch: jest.fn(),
+    emitToSession: jest.fn(),
+  } as unknown as RealtimeService;
+  const delivery = new DeliveryService(
+    prisma,
+    { hasLiveTraffic: false, publicMapboxToken: null } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    audit,
+    realtime,
+    {} as never,
+  );
+  const links = new CourierLinkService(
+    prisma,
+    configService(process.env.DATABASE_URL ?? ''),
+    audit,
+    realtime,
+    delivery,
+  );
+  const idempotency = new IdempotencyService(prisma);
+  const portal = new CourierLinkPublicController(links, idempotency);
+  return { links, portal, idempotency };
+}
+
+type TransactionOptions = {
+  maxWait?: number;
+  timeout?: number;
+  isolationLevel?: Prisma.TransactionIsolationLevel;
+};
+
+type Gate = {
+  reached: Promise<void>;
+  arrive: () => void;
+  released: Promise<void>;
+  release: () => void;
+};
+
+function openGate(): Gate {
+  let arrive = () => undefined as void;
+  let release = () => undefined as void;
+  const reached = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { reached, arrive, released, release };
+}
+
+/**
+ * O MESMO PrismaService, com um porteiro nas consultas de ticket e conta da
+ * transacao do retrato: elas avisam que chegaram e so seguem quando o teste
+ * soltar. Todo o resto passa direto para o servico de verdade.
+ */
+function gatedPrisma(prisma: PrismaService, gate: Gate): PrismaService {
+  const gated = <T extends object>(delegate: T): T =>
+    new Proxy(delegate, {
+      get(target, prop) {
+        const value: unknown = Reflect.get(target, prop);
+        if (prop !== 'findMany' || typeof value !== 'function') return value;
+        return async (...args: unknown[]) => {
+          gate.arrive();
+          await gate.released;
+          return (value as (...inner: unknown[]) => unknown).apply(
+            target,
+            args,
+          );
+        };
+      },
+    });
+  return new Proxy(prisma, {
+    get(target, prop) {
+      if (prop !== '$transaction') {
+        const value: unknown = Reflect.get(target, prop);
+        return value;
+      }
+      return (
+        operation: (tx: Prisma.TransactionClient) => Promise<unknown>,
+        options?: TransactionOptions,
+      ) =>
+        target.$transaction(
+          (tx) =>
+            operation(
+              new Proxy(tx, {
+                get(inner, name) {
+                  const value: unknown = Reflect.get(inner, name);
+                  return name === 'publicOrderTicket' || name === 'bill'
+                    ? gated(value as object)
+                    : value;
+                },
+              }),
+            ),
+          options,
+        );
+    },
+  });
 }
 
 /**

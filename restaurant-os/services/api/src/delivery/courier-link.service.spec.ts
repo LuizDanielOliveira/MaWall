@@ -398,7 +398,9 @@ function cenario(options: {
     { emitToBranch: jest.fn() } as never,
     { announceCourierReport: announce, physical } as never,
   );
-  jest
+  // Desde a 3.1 o comando NAO le a vista (o controller a le depois do
+  // commit); o duble fica para provar que ninguem o chama.
+  const readRun = jest
     .spyOn(service, 'readRun')
     .mockResolvedValue({ run: { stops: [] } } as never);
   return {
@@ -410,6 +412,7 @@ function cenario(options: {
     travas,
     ticketFindFirst,
     billFindFirst,
+    readRun,
   };
 }
 
@@ -665,7 +668,11 @@ describe('o toque ACEITO conclui pelo nucleo da conclusao fisica (V3)', () => {
       linha: { orderId: 'order-1', order: { bill: { id: 'bill-1' } } },
       bill: { id: 'bill-1', totalCents: 5_080, paidCents: 0 },
     });
-    await h.service.reportDelivered(CORRIDA, PARADA, AGORA);
+    // O desfecho, e nao a vista (Entregas V3 3.1).
+    await expect(
+      h.service.reportDelivered(CORRIDA, PARADA, AGORA),
+    ).resolves.toEqual({ outcome: 'applied' });
+    expect(h.readRun).not.toHaveBeenCalled();
 
     // A hierarquia: conta primeiro, entrega depois — a mesma da baixa, do
     // pagamento e do cancelamento do pedido.
@@ -711,7 +718,10 @@ describe('o toque ACEITO conclui pelo nucleo da conclusao fisica (V3)', () => {
 
   it('no EMPATE com a baixa o nucleo nao roda: a baixa ja passou por ele', async () => {
     const h = cenario({ claim: 0 });
-    await h.service.reportDelivered(CORRIDA, PARADA, AGORA);
+    // O bilhete do empate foi registrado: o relato valeu.
+    await expect(
+      h.service.reportDelivered(CORRIDA, PARADA, AGORA),
+    ).resolves.toEqual({ outcome: 'applied' });
     expect(h.physical.applyEffectsWithin).not.toHaveBeenCalled();
     // O relato continua sendo avisado (auditoria e previsao de volta).
     expect(h.announce).toHaveBeenCalledTimes(1);
@@ -724,7 +734,10 @@ describe('o toque ACEITO conclui pelo nucleo da conclusao fisica (V3)', () => {
         courierReportedDeliveredAt: new Date('2026-09-26T19:50:00.000Z'),
       },
     });
-    await h.service.reportDelivered(CORRIDA, PARADA, AGORA);
+    await expect(
+      h.service.reportDelivered(CORRIDA, PARADA, AGORA),
+    ).resolves.toEqual({ outcome: 'already-applied' });
+    expect(h.readRun).not.toHaveBeenCalled();
     expect(h.travas).toEqual([]);
     expect(h.escritas).toEqual([]);
     expect(h.physical.applyEffectsWithin).not.toHaveBeenCalled();
