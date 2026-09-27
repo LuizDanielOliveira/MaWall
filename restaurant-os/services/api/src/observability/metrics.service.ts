@@ -555,6 +555,7 @@ export class MetricsService {
   private rateLimitDegraded = 0;
   private rateLimitDependencyDenied = 0;
   private quotesWithoutCartSession = 0;
+  private deliveryRunCollectLegacyNullExpected = 0;
   private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
   private outbox: OutboxMetricSnapshot | null = null;
   private integrations: IntegrationMetricSnapshot | null = null;
@@ -894,6 +895,16 @@ export class MetricsService {
     this.quotesWithoutCartSession += 1;
   }
 
+  /**
+   * Recolhimento de corrida aceito com `expectedCashCents: null` junto das
+   * resolucoes (Entregas V3, P10) — a forma da tela anterior a correcao D-A,
+   * que ainda pode estar em cache. Mesmo papel do contador acima: quando
+   * zerar, a tolerancia sai e o nulo com resolucao passa a ser 409.
+   */
+  observeDeliveryRunCollectLegacyNullExpected() {
+    this.deliveryRunCollectLegacyNullExpected += 1;
+  }
+
   observeInboxDelivery(
     consumer: string,
     outcome: InboxDeliveryOutcome,
@@ -1100,6 +1111,7 @@ export class MetricsService {
     this.renderPublicQuoteQuota(lines);
     this.renderPublicOrder(lines);
     this.renderRouting(lines);
+    this.renderDeliveryRunCollect(lines);
     this.renderRateLimit(lines);
     this.renderRum(lines);
 
@@ -1229,6 +1241,14 @@ export class MetricsService {
         );
       }
     }
+  }
+
+  private renderDeliveryRunCollect(lines: string[]) {
+    lines.push(
+      '# HELP restaurant_os_delivery_run_collect_legacy_null_expected_total Recolhimentos aceitos com expectedCashCents nulo junto das resolucoes (tela antiga em cache); enquanto for maior que zero, recusar o nulo derrubaria o recolhimento dessa tela.',
+      '# TYPE restaurant_os_delivery_run_collect_legacy_null_expected_total counter',
+      `restaurant_os_delivery_run_collect_legacy_null_expected_total ${this.deliveryRunCollectLegacyNullExpected}`,
+    );
   }
 
   private renderRateLimit(lines: string[]) {

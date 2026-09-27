@@ -377,9 +377,13 @@ export class DeliveryRunResolutionDto {
  * `summaryVersion` e `expectedCashCents` sao O QUE O OPERADOR VIU no botao:
  * o servidor recomputa o resumo sob trava e recusa com 409 se algum dos dois
  * mudou (um pagamento parcial na conta durante a viagem, uma declaracao do
- * motoboy que chegou depois). `expectedCashCents` e `number | null` de
- * proposito — nulo quer dizer que a tela mostrou "desconhecido" (ha parada
- * sem forma de pagamento) e o operador esta trazendo `resolutions` para isso.
+ * motoboy que chegou depois). `summaryVersion` e o resumo ANTES das
+ * resolucoes; `expectedCashCents` e o numero do botao DEPOIS delas — com
+ * parada desconhecida, o esperado projetado pela tela, conferido contra o
+ * plano com as mesmas `resolutions` (27/09/2026, Entregas V3 6.0).
+ * `expectedCashCents` e `number | null`: o nulo junto das resolucoes e a
+ * forma da tela anterior, aceita por uma versao so quando o resumo mostrado
+ * era nulo, e contada (P10).
  *
  * `receivedCashCents` e o que ele CONTOU. Ausente vale como "o esperado, sem
  * diferenca"; presente e diferente do esperado exige `note`, e a diferenca e
