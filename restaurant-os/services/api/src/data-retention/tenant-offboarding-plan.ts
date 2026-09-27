@@ -24,7 +24,7 @@ import { PERSONAL_DATA_MODELS } from './retention-policy';
  * POR QUE O `DELETE` INGENUO NAO EXISTE — medido, nao suposto
  * ================================================================
  *
- * 28 modelos apontam para `Tenant` com `onDelete: Restrict` neste schema.
+ * 29 modelos apontam para `Tenant` com `onDelete: Restrict` neste schema.
  * Entre eles: EventStoreEntry, OutboxEvent, InboxMessage, IdempotencyKey,
  * TenantSubscription, BillingInvoice, BillingPayment, BillingEventReceipt,
  * UsageEvent, UsageReservation, RefundIntent, DataRetentionRun e

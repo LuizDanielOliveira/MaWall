@@ -283,6 +283,31 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'Cinco anos e apenas hipotese juridica; purge exige aprovacao legal posterior.',
   },
   {
+    /*
+     * O RECIBO DA CORRIDA, REVISAO A REVISAO (Entregas V3 6.1). Mesma classe,
+     * mesmo prazo e mesma disposicao da trilha de auditoria, e nao por
+     * analogia solta: `countReason` e o MESMO texto livre que a trilha ja
+     * recebe como `note` em `delivery.run.difference` ("faltou uma nota de 10,
+     * o Joao disse que..."), e pode nomear alguem. Na trilha a chave `note` e
+     * redigida na escrita (`audit-personal-data-redaction.ts`); aqui o texto
+     * fica, porque ele E a explicacao da diferenca registrada.
+     *
+     * ARCHIVE_ONLY e o unico destino possivel: a tabela e so de acrescimo (o
+     * gatilho recusa DELETE) e e evidencia de dinheiro recebido na porta.
+     */
+    key: 'delivery-run-receipt-revision',
+    dataClass: 'AUDIT',
+    model: 'DeliveryRunReceiptRevision',
+    table: 'DeliveryRunReceiptRevision',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Recibo da corrida, so de acrescimo: contagem, diferenca e motivo em texto livre (pode nomear o entregador), a mesma classe da nota de delivery.run.difference na trilha de auditoria.',
+  },
+  {
     key: 'event-store-entry',
     dataClass: 'DOMAIN_EVENT',
     model: 'EventStoreEntry',

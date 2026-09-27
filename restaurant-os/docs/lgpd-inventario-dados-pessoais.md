@@ -197,6 +197,15 @@ da linha e não redação de coluna — só o `DELETE` alcança o eco no JSON.
 | --- | --- | --- | --- |
 | `Courier.name`, `.phone`, `.document`, `.plate` | Art. 7, V (contrato) | **sem prazo por relógio, decidido** — ver **D-7** | `delivery.courier.manage` |
 | `CourierRunToken.lastLatitude`, `.lastLongitude`, `.tokenHash` | Art. 7, V | **30 dias** (DELETE automático) | o próprio entregador, pelo portal do link (`GET /public/v1/run/:token`); o painel vê só `linkActive`, `lastSeenAt`, `lastPositionAt` e a posição quando fresca (`delivery.view`) — ver decisões **D-3** e **D-12** |
+| `DeliveryRunReceiptRevision.countReason` — o motivo, em texto livre, da diferença na contagem do Recolher; pode nomear o entregador | Art. 7, II e IX | 1.825 dias, `ARCHIVE_ONLY`, a mesma classe `AUDIT` da nota de `delivery.run.difference` | `delivery.view` (o entregador vê só que há motivo, não o texto) |
+
+**O recibo da corrida é só de acréscimo (Entregas V3, 27/09/2026).** Cada
+recolhimento, acerto e fechamento acrescenta uma revisão; nenhuma é reescrita
+(o banco recusa `UPDATE`, `DELETE` e `TRUNCATE`). O motivo escrito na diferença
+é o mesmo texto que a trilha de auditoria recebe como `note` em
+`delivery.run.difference` — lá a chave é redigida na escrita, aqui ele fica,
+porque é a explicação da diferença registrada. Por isso a classe e o prazo são
+os da trilha, e a tabela está entre as que impedem a exclusão da conta.
 
 O link do entregador vive 30 dias (`COURIER_LINK_TTL_MS`) e é renovado a cada
 envio sem trocar o token — `issue` faz `updateMany` **na mesma linha**, e é por

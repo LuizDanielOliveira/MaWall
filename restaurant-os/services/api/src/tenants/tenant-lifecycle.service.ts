@@ -53,7 +53,7 @@ import { RealtimeService } from '../realtime/realtime.service';
  * POR QUE NAO EXISTE O DEGRAU 4
  * ================================================================
  *
- * 28 modelos apontam para `Tenant` com `onDelete: Restrict` neste schema. O
+ * 29 modelos apontam para `Tenant` com `onDelete: Restrict` neste schema. O
  * banco RECUSA a remocao, e recusa exatamente nas tabelas onde mora a prova de
  * que dinheiro entrou: fatura, pagamento, evento de cobranca, estorno, evento
  * do event store, chave de idempotencia, run de retencao. Um `tenant.delete()`
@@ -221,7 +221,7 @@ export function tenantLifecycleConfirmation(
 }
 
 /**
- * OS 28 MODELOS QUE O BANCO SE RECUSA A DEIXAR APAGAR.
+ * OS 29 MODELOS QUE O BANCO SE RECUSA A DEIXAR APAGAR.
  *
  * Esta lista nao e decorativa: e a resposta que a tela mostra quando alguem
  * procura o botao "excluir". Ela e conferida contra o schema no gate de
@@ -236,6 +236,9 @@ const TENANT_DELETE_RESTRICTED_MODELS = [
   'BillingPayment',
   'DataRetentionHold',
   'DataRetentionRun',
+  // O recibo da corrida, revisao a revisao (Entregas V3 6.1): evidencia de
+  // dinheiro recebido na porta, so de acrescimo.
+  'DeliveryRunReceiptRevision',
   'EventStoreEntry',
   'IdempotencyKey',
   'ImpactMetricRollup',
@@ -270,7 +273,7 @@ export function describeTenantDeletionRefusal(): TenantDeletionRefusal {
   return {
     code: 'TENANT_DELETE_REFUSED',
     message:
-      'A exclusao total de um cliente nao existe neste sistema. Vinte e oito tabelas apontam para a conta com recusa de remocao no proprio banco, e sao exatamente as que guardam fatura, pagamento, estorno e trilha de evento — a prova fiscal que a lei obriga a manter. O degrau mais fundo disponivel e a anonimizacao: o dado pessoal e eliminado e o registro financeiro permanece.',
+      'A exclusao total de um cliente nao existe neste sistema. Vinte e nove tabelas apontam para a conta com recusa de remocao no proprio banco, e sao exatamente as que guardam fatura, pagamento, estorno e trilha de evento — a prova fiscal que a lei obriga a manter. O degrau mais fundo disponivel e a anonimizacao: o dado pessoal e eliminado e o registro financeiro permanece.',
     restrictedModels: TENANT_DELETE_RESTRICTED_MODELS,
     closestAvailableStep: 'ANONYMIZE',
   };
