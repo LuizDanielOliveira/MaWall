@@ -7926,9 +7926,10 @@ async function browserInteractionAudit(pathname) {
       );
     }
 
-    // "O mapa e a tela" (17/09/2026): cadastrar e a ficha tracejada
-    // "+ Cadastrar" na base do dock (`.rd-couriers .rd-courier.is-new`), um
-    // botao como qualquer ficha — o texto continua sendo a assinatura.
+    // "O mapa e a tela" (17/09/2026): cadastrar mora na secao da equipe, na
+    // base do dock. Desde 27/09/2026 e uma acao da barra da equipe
+    // (`.rd-couriers .rd-team-register`), nao mais uma ficha tracejada — o
+    // texto continua sendo a assinatura, e o toque tem de alcanca-la.
     const registerCourier = [
       ...document.querySelectorAll(".rd-couriers button"),
     ].find((button) => button.textContent?.includes("Cadastrar"));

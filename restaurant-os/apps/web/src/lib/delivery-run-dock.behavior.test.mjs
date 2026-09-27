@@ -579,17 +579,27 @@ async function mount(t, options = {}) {
 /* U01 / U02 — as vistas e o cartao                                          */
 /* ------------------------------------------------------------------------ */
 
-test("U01: quatro vistas, e 'Na rua' e 'Recolher' contam corridas com a unidade", async (t) => {
+test("U01: tres etapas numa fileira e o historico no cabecalho; 'Na rua' e 'Recolher' contam corridas com a unidade", async (t) => {
   const view = await mount(t);
-  const tabs = view.$$(".rd-tab");
+  const label = (tab) => text(tab).replace(text(tab.querySelector("b")), "").trim();
+  /* A DOCA EM ANDARES (27/09/2026): as tres etapas de TRABALHO moram juntas
+     na fileira; "Entregues" e o livro do dia e mora no cabecalho. Quatro
+     filtros no total — nenhum a mais, nenhum sumido. */
+  const stages = view.$$(".rd-tabs .rd-tab");
   assert.deepEqual(
-    tabs.map((tab) => tab.dataset.tone),
-    ["pending", "dispatched", "collect", "delivered"],
+    stages.map((tab) => tab.dataset.tone),
+    ["pending", "dispatched", "collect"],
   );
-  assert.deepEqual(
-    tabs.map((tab) => text(tab).replace(text(tab.querySelector("b")), "").trim()),
-    ["Saídas", "Na rua", "Recolher", "Entregues"],
-  );
+  assert.deepEqual(stages.map(label), ["Saídas", "Na rua", "Recolher"]);
+  const history = view.$$(".rd-dock-header .rd-tab");
+  assert.deepEqual(history.map((tab) => tab.dataset.tone), ["delivered"]);
+  assert.equal(label(history[0]), "Entregues");
+  assert.equal(text(history[0].querySelector("b")), "3");
+  assert.match(history[0].getAttribute("aria-label"), /3 entregues hoje/);
+  assert.equal(view.$$(".rd-tab").length, 4, "quatro filtros, nenhum a mais");
+  /* O subtitulo e a pilula que repetia a contagem da aba pressionada sairam. */
+  assert.equal(view.$(".rd-dock-count"), null);
+  assert.equal(spaced(view.$(".rd-dock-header")), "Entregas Entregues 3");
   // A aba conta CORRIDAS e diz a unidade no rotulo acessivel.
   const onRoad = view.$('.rd-tab[data-tone="dispatched"]');
   assert.equal(text(onRoad.querySelector("b")), "1");
@@ -604,6 +614,12 @@ test("U01: quatro vistas, e 'Na rua' e 'Recolher' contam corridas com a unidade"
     [RUN_B],
   );
   assert.equal(spaced(view.$('[data-band="dispatched"] .rd-band-head')), "Na rua 1 corrida · 1 parada");
+  /* O rotulo da faixa repete a aba pressionada: fica no nome do cabecalho
+     para o leitor de tela e sai da vista. */
+  assert.ok(
+    view.$('[data-band="dispatched"] .rd-band-head > span').classList.contains("ros-sr-only"),
+    "o rotulo repetido da faixa e so para leitor de tela",
+  );
   // A parada na rua NAO vira linha solta ao lado do cartao.
   assert.equal(view.$('[data-delivery-id="s3"]'), null);
 
@@ -613,6 +629,9 @@ test("U01: quatro vistas, e 'Na rua' e 'Recolher' contam corridas com a unidade"
     [RUN_A, RUN_C],
   );
   assert.equal(spaced(view.$('[data-band="collect"] .rd-band-head')), "Recolher 2 corridas · 3 paradas");
+  assert.ok(
+    view.$('[data-band="collect"] .rd-band-head > span').classList.contains("ros-sr-only"),
+  );
 
   await view.tab("delivered");
   assert.equal(view.$(".rd-run-card"), null);
@@ -620,7 +639,135 @@ test("U01: quatro vistas, e 'Na rua' e 'Recolher' contam corridas com a unidade"
     view.$$("[data-delivery-id]").map((row) => row.dataset.deliveryId).sort(),
     ["s1", "s2", "s4"],
   );
+  /* Historico aberto: a pilula pressionada, NENHUMA etapa pressionada, e a
+     faixa diz a unidade do numero do servidor. */
+  assert.equal(view.$('.rd-dock-header .rd-tab').getAttribute("aria-pressed"), "true");
+  assert.deepEqual(
+    view.$$(".rd-tabs .rd-tab").map((tab) => tab.getAttribute("aria-pressed")),
+    ["false", "false", "false"],
+  );
+  assert.equal(spaced(view.$('[data-band="delivered"] .rd-band-head')), "Entregues 3 entregues hoje");
+  /* Tocar a pilula de novo fecha o livro e volta para Saidas. */
+  await view.tab("delivered");
+  assert.equal(view.$('.rd-tab[data-tone="pending"]').getAttribute("aria-pressed"), "true");
+  assert.equal(view.$('[data-band="delivered"]'), null);
   assert.ok(view.calls.every((call) => call.method === "deliveryMapSnapshot"));
+});
+
+/** Uma saida na fila: sem entregador, sem corrida, nada relatado. */
+function queued(id, code, over = {}) {
+  return stop({
+    id,
+    code,
+    customerName: `Cliente ${code}`,
+    status: "PENDING",
+    courierId: null,
+    courierName: null,
+    dispatchedAt: null,
+    deliveredAt: null,
+    arrivedAt: null,
+    routeSeq: null,
+    paymentStatus: "PENDING",
+    courierReportedDeliveredAt: null,
+    returnDueAt: null,
+    runId: null,
+    courierDeclaredPaymentMethod: null,
+    courierDeclaredTenderedCents: null,
+    courierDeclaredAt: null,
+    bill: { totalCents: 8000, paidCents: 0, remainingCents: 8000 },
+    ...over,
+  });
+}
+
+test("U01b: cada aviso na etapa dele — atraso em 'Na rua' com selo visivel de qualquer vista, lote so em Saidas", async (t) => {
+  const data = snapshot();
+  data.deliveries.push(queued("q1", "2001"), queued("q2", "2002"));
+  data.stats = { ...data.stats, pending: 2, awaitingReturnLate: 2 };
+  // O servidor ja decidiu o atraso (`deliveryMapLate`, so sobre DISPATCHED).
+  data.intel = {
+    ...data.intel,
+    late: [{ id: "s3", code: "1003", overdueMin: 12 }],
+    batches: [
+      {
+        count: 2,
+        label: "Centro",
+        totalMeters: 4200,
+        totalMinutes: 14,
+        suggestedCourierId: "courier-a",
+        suggestedCourierName: "Ana",
+        stopIds: ["q1", "q2"],
+      },
+    ],
+  };
+  const view = await mount(t, { data });
+  const lateCards = () => view.$$(".rd-intel-card.is-late");
+  const batchCards = () => view.$$(".rd-intel-card:not(.is-late)");
+
+  /* O SELO: o ponto acende na etapa com atraso e a contagem entra no nome
+     acessivel — nunca so cor. Saidas nao tem atraso decidido: sem selo. */
+  const pending = view.$('.rd-tab[data-tone="pending"]');
+  const onRoad = view.$('.rd-tab[data-tone="dispatched"]');
+  const collect = view.$('.rd-tab[data-tone="collect"]');
+  assert.equal(pending.dataset.late, undefined);
+  assert.equal(onRoad.dataset.late, "");
+  assert.match(onRoad.getAttribute("aria-label"), /1 corrida · 1 parada · 1 atrasado$/);
+  assert.equal(collect.dataset.late, "");
+  assert.match(collect.getAttribute("aria-label"), /2 corridas · 3 paradas · 2 atrasados$/);
+  assert.match(onRoad.getAttribute("title"), /1 atrasado/);
+
+  // Saidas: a sugestao de lote (atribuicao) aparece; o atraso da rua, nao.
+  assert.equal(batchCards().length, 1);
+  assert.match(text(batchCards()[0]), /Agrupar 2 entregas/);
+  assert.equal(lateCards().length, 0);
+
+  // Na rua: o atraso com as acoes dele; o lote sai.
+  await view.tab("dispatched");
+  assert.equal(lateCards().length, 1);
+  assert.match(text(lateCards()[0]), /1003/);
+  assert.match(text(lateCards()[0]), /12 min/);
+  assert.equal(batchCards().length, 0);
+
+  // Recolher: nem um nem outro — a vista e das corridas na loja.
+  await view.tab("collect");
+  assert.equal(view.$(".rd-intel"), null);
+  assert.equal(view.$(".rd-intel-card"), null);
+});
+
+test("U01c: a linha de contexto so mostra o que age sobre a vista — dinheiro com valor e ordenar com dois itens, so em Saidas", async (t) => {
+  // O instantaneo padrao: fila de saida vazia e R$ 0,00 aguardando.
+  const empty = await mount(t);
+  assert.equal(
+    empty.$(".rd-dock-overview"),
+    null,
+    "fila limpa: sem 'R$ 0,00' e sem ordenar o nada",
+  );
+  await empty.tab("delivered");
+  assert.equal(empty.$(".rd-dock-overview"), null, "o historico segue a ordem da operacao");
+});
+
+test("U01d: com saidas na fila, dinheiro e ordenar dividem a linha; as outras vistas nao herdam nenhum dos dois", async (t) => {
+  const data = snapshot();
+  data.deliveries.push(queued("q1", "2001"), queued("q2", "2002", { totalCents: 4200 }));
+  data.stats = { ...data.stats, pending: 2, pendingValueCents: 12200 };
+  const view = await mount(t, { data });
+  const overview = view.$(".rd-dock-overview");
+  assert.ok(overview, "Saidas com valor parado monta a linha de contexto");
+  // O numero rola (RollingNumber): o valor lido vem primeiro, os rolos depois.
+  const money = text(overview.querySelector(".rd-dock-money"));
+  assert.match(money, /^R\$ 122,00/);
+  assert.match(money, /aguardando atribuição$/);
+  const sort = overview.querySelector(".rd-dock-sort select");
+  assert.ok(sort, "dois itens na fila: ordenar aparece");
+  // "Ordenar" e o nome acessivel do seletor; a vista le a escolha.
+  const sortLabel = overview.querySelector(".rd-dock-sort > span");
+  assert.equal(text(sortLabel), "Ordenar");
+  assert.ok(sortLabel.classList.contains("ros-sr-only"));
+  for (const tone of ["dispatched", "collect", "delivered"]) {
+    await view.tab(tone);
+    assert.equal(view.$(".rd-dock-overview"), null, `a vista ${tone} nao herda a linha de Saidas`);
+  }
+  await view.tab("pending");
+  assert.ok(view.$(".rd-dock-overview .rd-dock-money"));
 });
 
 test("U02: o cartao e uma moto — cabecalho, progresso, fase, linha da corrida ligada a selecao", async (t) => {
@@ -1549,7 +1696,8 @@ test("M01a: antes do instantaneo a doca diz 'Carregando operacao' — nenhum zer
   assert.match(text(skeleton), /^Carregando operação/);
   assert.equal(view.$(".rd-empty"), null, "fila limpa sem instantaneo seria mentira");
   assert.equal(view.$(".rd-tab b"), null, "contagem sem instantaneo seria zero inventado");
-  assert.equal(view.$(".rd-dock-count"), null);
+  assert.equal(view.$(".rd-tab[data-late]"), null, "atraso sem instantaneo seria invencao");
+  assert.equal(view.$(".rd-dock-overview"), null, "sem instantaneo, nem dinheiro nem ordenar");
   await React.act(async () => release());
   await view.flush();
   assert.equal(view.$(".rd-dock-skeleton"), null);

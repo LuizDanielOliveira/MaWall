@@ -330,6 +330,55 @@ const CASES = [
     note: "No celular a operacao nao abre por decisao de produto anterior (largura minima do painel; o celular usa o modo garcom e o portal do entregador): a captura mostra o aviso que o operador ve.",
     run: async () => {},
   },
+  // A DOCA REORGANIZADA (27/09/2026): o historico no cabecalho e a equipe em
+  // grade. Casos no FIM da lista para nao renumerar as capturas anteriores.
+  {
+    id: "entregues-historico",
+    title: "Entregues: o livro do dia, aberto pela pilula do cabecalho",
+    profile: "operacao",
+    note: "A pilula 'Entregues' no cabecalho alterna o historico do dia; as tres etapas ficam sem pressionar e a faixa diz 'N entregues hoje'. Tocar de novo volta para Saidas (coberto pelos testes de comportamento).",
+    run: async (page) => {
+      await clickSelector(page, '.rd-dock-header .rd-tab[data-tone="delivered"]');
+      await waitCount(page, '.rd-panel [data-band="delivered"]', (n) => n > 0, 5_000);
+      await delay(700);
+    },
+  },
+  {
+    id: "equipe-aberta",
+    title: "Entregadores abertos: barra de acoes e grade de fichas",
+    profile: "operacao",
+    note: "Resumo e Cadastrar na barra da equipe (antes eram fichas tracejadas no fim da lista); as pessoas em grade de duas colunas, com anel de estado, nome e noticia.",
+    run: async (page) => {
+      await clickSelector(page, ".rd-team > summary");
+      await waitCount(page, ".rd-team[open] .rd-fiches .rd-courier", (n) => n > 0, 5_000);
+      await delay(700);
+    },
+  },
+  {
+    id: "equipe-aberta-escuro",
+    title: "Entregadores abertos, tema escuro",
+    profile: "operacao",
+    theme: "dark",
+    note: "Mesma secao no tema escuro (tokens V2).",
+    run: async (page) => {
+      await clickSelector(page, ".rd-team > summary");
+      await waitCount(page, ".rd-team[open] .rd-fiches .rd-courier", (n) => n > 0, 5_000);
+      await delay(700);
+    },
+  },
+  {
+    id: "fila-vazia-escuro",
+    title: "Fila vazia, tema escuro, equipe aberta (o estado das fotos do dono em producao)",
+    profile: "vazio",
+    theme: "dark",
+    emptyQueue: true,
+    note: "Sem entrega nenhuma: sem 'R$ 0,00', sem ordenar o nada, sem pilula de contagem; a pilula 'Entregues' fica no cabecalho e a equipe abre com a barra de acoes e a grade. O perfil sintetico tem 3 entregadores e nenhuma entrega no dia (a foto do dono tinha 1 e 2 entregues).",
+    run: async (page) => {
+      await clickSelector(page, ".rd-team > summary");
+      await waitCount(page, ".rd-team[open] .rd-fiches .rd-courier", (n) => n > 0, 5_000);
+      await delay(700);
+    },
+  },
 ];
 
 async function collectOnce(page) {
@@ -387,7 +436,12 @@ async function capture(context, testCase, outDir, index) {
       await delay(3_000);
     } else {
       await waitForMark(page, "page", "READY_SELECTOR_TIMEOUT");
-      await waitForMark(page, "dockCards", "DOCK_CARDS_TIMEOUT");
+      // Fila vazia nao tem cartao para esperar: espera a frase da fila limpa.
+      if (testCase.emptyQueue) {
+        await waitCount(page, '.rd-panel .rd-empty[data-empty="queue"]', (n) => n > 0, 10_000);
+      } else {
+        await waitForMark(page, "dockCards", "DOCK_CARDS_TIMEOUT");
+      }
       if (!testCase.blockMap) {
         await waitForMark(page, "leaflet", "MAP_READY_TIMEOUT", { optional: true });
       }
@@ -416,6 +470,15 @@ async function capture(context, testCase, outDir, index) {
           return head && line && line.width > 0 && line.top < head.bottom - 1;
         }).length,
         horizontalOverflowPx: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+        // A doca em andares (27/09/2026): as tres etapas numa fileira so e a
+        // linha de contexto sem quebrar (1 = uma linha; 0 = nao montou).
+        stageRows: new Set([...document.querySelectorAll(".rd-panel .rd-tabs .rd-tab")].map((tab) => Math.round(tab.getBoundingClientRect().top))).size,
+        // Linhas de verdade: um item so abre linha nova se comeca abaixo do
+        // fundo da linha atual (alturas diferentes nao contam como quebra).
+        contextRows: [...document.querySelectorAll(".rd-panel .rd-dock-overview > *")]
+          .map((node) => node.getBoundingClientRect())
+          .sort((a, b) => a.top - b.top)
+          .reduce((line, box) => box.top >= line.bottom - 1 ? { rows: line.rows + 1, bottom: box.bottom } : { rows: line.rows, bottom: Math.max(line.bottom, box.bottom) }, { rows: 0, bottom: -Infinity }).rows,
         gate: (document.querySelector("main")?.innerText || "").includes("Tela pequena") ? (document.body.innerText.match(/Largura atual[^\\n]*/)?.[0] ?? "aviso de tela pequena") : null,
       })`,
     );
@@ -510,7 +573,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...results.map((item, index) => {
       const facts = item.facts
-        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
+        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
       return `| ${index + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.profile} | ${(item.viewport ?? DESKTOP).width}x${(item.viewport ?? DESKTOP).height} | ${facts} | ${item.note} |`;
     }),

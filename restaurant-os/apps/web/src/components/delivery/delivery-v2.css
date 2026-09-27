@@ -604,8 +604,9 @@ html[data-rd-page] {
    com o rotulo em caixa alta que o resto do painel ja usa. Uma pilula do
    tamanho das abas ao lado delas leria como um quarto filtro que nao clica.
 
-   Zero em tinta `soft`, nao em ouro: bancada vazia e boa noticia, e ouro
-   sobre R$ 0,00 pede atencao para o nada. */
+   Zero NAO APARECE (27/09/2026): bancada vazia e boa noticia, e "R$ 0,00"
+   sobre a fila limpa pedia atencao para o nada — a tela so monta o valor
+   quando ele existe, e so na vista de Saidas. */
 [data-ui-version="2"] .rd-dock-money {
   flex: none;
   display: flex;
@@ -637,10 +638,6 @@ html[data-rd-page] {
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-}
-
-[data-ui-version="2"] .rd-dock-money[data-zero] strong {
-  color: var(--ros-text-soft);
 }
 
 [data-ui-version="2"] .rd-tab {
@@ -805,14 +802,9 @@ html[data-rd-page] {
   font-variant-numeric: tabular-nums;
 }
 
-/* "Em rota · 2": a contagem cola no rotulo (mockup) e a linha preenche o
-   resto. O ponto e decorativo. */
-[data-ui-version="2"] .rd-band-head b::before {
-  content: "·";
-  margin-inline-end: var(--ros-space-2);
-  font-family: var(--ros-font-ui);
-  font-weight: 600;
-}
+/* O rotulo da faixa ("Na rua", "Recolher", "Entregues") e so para leitor
+   de tela desde 27/09/2026 — a aba pressionada ja o diz em cima. A contagem
+   abre a linha sozinha, sem o ponto que a colava no rotulo. */
 
 /* -------------------------------------------------------------------------- */
 /* 5. O CARTAO DA FILA — 84px, coluna esquerda de 4px = ESTADO                  */
@@ -1867,14 +1859,6 @@ html[data-rd-page] {
   box-shadow:
     0 0 0 2px var(--rd-tone),
     0 0 0 4px color-mix(in srgb, var(--rd-tone) 30%, transparent);
-}
-
-/* "+ Cadastrar": avatar tracejado, sem anel. */
-[data-ui-version="2"] .rd-courier.is-new .rd-courier-av {
-  border: 1.5px dashed var(--ros-border-strong);
-  background: transparent;
-  color: var(--ros-text-soft);
-  box-shadow: none;
 }
 
 /* Avatar pequeno (28px) do cartao em rota e do seletor. */

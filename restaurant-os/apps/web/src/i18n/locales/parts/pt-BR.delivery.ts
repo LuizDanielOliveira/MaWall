@@ -95,7 +95,6 @@ const ptBRDelivery = {
     },
     routes: {
       dockTitle: "Entregas",
-      dockSubtitle: "Da saída à chegada",
       sortLabel: "Ordenar",
       sortBackend: "Ordem da operação",
       sortUrgencyOption: "Maior urgência",

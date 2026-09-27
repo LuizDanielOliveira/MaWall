@@ -2068,17 +2068,28 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       "delivery.dock.stopsCount",
       { count: counts.stops },
     )}`;
-  const viewCount = !stats
-    ? null
-    : statusFilter === "PENDING"
-      ? t("delivery.dock.countDepartures", {
-          count: stats.pending + stats.assigned,
-        })
-      : statusFilter === "DISPATCHED"
-        ? runsUnit(onRoadCounts)
-        : statusFilter === "COLLECT"
-          ? runsUnit(collectCounts)
-          : t("delivery.dock.countDelivered", { count: stats.deliveredToday });
+  /*
+   * O ATRASO APARECE NA ETAPA DONDE ELE E (27/09/2026): o selo vermelho da
+   * aba conta o que o SERVIDOR ja decidiu — entregas na rua passadas do
+   * previsto (`intel.late`) e retornos vencidos (`awaitingReturnLate`) — e
+   * vale de qualquer vista. A tela nao subtrai data nenhuma para acender.
+   */
+  const lateOnRoad = data?.intel.late.length ?? 0;
+  const lateReturn = stats?.awaitingReturnLate ?? 0;
+  const lateUnit = (count: number) =>
+    count > 0 ? ` · ${t("delivery.routes.bandReturnLate", { count })}` : "";
+  /*
+   * A LINHA DE CONTEXTO so mostra o que age sobre a vista aberta: o dinheiro
+   * parado e da fila de saida, e so quando existe; ordenar e da fila de saida
+   * e so com dois itens para trocar de lugar. No historico "maior urgencia"
+   * mediria ha quanto tempo o prazo de uma entrega FEITA passou
+   * (`delayScoreMinutes`) — um numero sem decisao nenhuma atras; as corridas
+   * seguem a ordem da rua.
+   */
+  const departures = stats ? stats.pending + stats.assigned : 0;
+  const showMoney =
+    statusFilter === "PENDING" && Boolean(stats?.pendingValueCents);
+  const showSort = statusFilter === "PENDING" && departures > 1;
 
   if (!token) return null;
 
@@ -2458,22 +2469,40 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         >
           <i aria-hidden="true" />
         </button>
+        {/*
+          A DOCA EM TRES ANDARES FIXOS (27/09/2026, pedido do dono: "muita
+          coisa junta, Entregues embaixo"): o titulo com o HISTORICO a direita,
+          as TRES ETAPAS DE TRABALHO numa fileira so, e uma linha de contexto
+          que so aparece quando tem o que dizer. "Entregues" nao e etapa — uma
+          entrega entregue ainda pode estar numa corrida na rua —, e o livro do
+          dia: mora no cabecalho, como alternancia (pressionar de novo volta
+          para Saidas). O subtitulo e a pilula de contagem sairam: repetiam a
+          aba pressionada.
+        */}
         <header className="rd-dock-header">
-          <div className="rd-dock-heading">
-            <span className="rd-dock-kicker">
-              {t("delivery.routes.dockSubtitle")}
-            </span>
-            <h2>{t("delivery.routes.dockTitle")}</h2>
-          </div>
-          {viewCount && <span className="rd-dock-count">{viewCount}</span>}
+          <h2>{t("delivery.routes.dockTitle")}</h2>
+          <QueueTab
+            tone="delivered"
+            icon={<CheckCircle2 size={14} aria-hidden="true" />}
+            label={t("delivery.routes.tabDelivered")}
+            count={stats?.deliveredToday}
+            unit={
+              stats
+                ? t("delivery.dock.countDelivered", {
+                    count: stats.deliveredToday,
+                  })
+                : undefined
+            }
+            active={statusFilter === "DELIVERED"}
+            onClick={() => toggleStatusFilter("DELIVERED")}
+          />
         </header>
         {/*
-          AS QUATRO ABAS SAO AS TRES VISTAS DE TRABALHO E O HISTORICO
-          (26/09/2026): Saidas, Na rua, Recolher e Entregues. A contagem de
-          cada aba e da MESMA projecao que a lista abaixo desenha; as duas de
-          corrida dizem a unidade no nome acessivel ("3 corridas · 7 paradas")
-          e o numero visivel e o de corridas — a unidade que o operador conta
-          quando olha para a porta.
+          AS TRES ETAPAS, na ordem da rua: Saidas -> Na rua -> Recolher. A
+          contagem de cada aba e da MESMA projecao que a lista abaixo desenha;
+          as duas de corrida dizem a unidade no nome acessivel ("3 corridas ·
+          7 paradas") e o numero visivel e o de corridas — a unidade que o
+          operador conta quando olha para a porta.
         */}
         <div
           className="rd-tabs"
@@ -2487,9 +2516,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             count={stats ? stats.pending + stats.assigned : undefined}
             unit={
               stats
-                ? t("delivery.dock.countDepartures", {
-                    count: stats.pending + stats.assigned,
-                  })
+                ? t("delivery.dock.countDepartures", { count: departures })
                 : undefined
             }
             active={statusFilter === "PENDING"}
@@ -2499,7 +2526,10 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             tone="dispatched"
             label={t("delivery.routes.tabDispatched")}
             count={data ? onRoadCounts.runs : undefined}
-            unit={data ? runsUnit(onRoadCounts) : undefined}
+            unit={
+              data ? runsUnit(onRoadCounts) + lateUnit(lateOnRoad) : undefined
+            }
+            late={lateOnRoad > 0}
             active={statusFilter === "DISPATCHED"}
             onClick={() => toggleStatusFilter("DISPATCHED")}
           />
@@ -2507,67 +2537,62 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             tone="collect"
             label={t("delivery.routes.tabCollect")}
             count={data ? collectCounts.runs : undefined}
-            unit={data ? runsUnit(collectCounts) : undefined}
+            unit={
+              data ? runsUnit(collectCounts) + lateUnit(lateReturn) : undefined
+            }
+            late={lateReturn > 0}
             active={statusFilter === "COLLECT"}
             onClick={() => toggleStatusFilter("COLLECT")}
           />
-          <QueueTab
-            tone="delivered"
-            label={t("delivery.routes.tabDelivered")}
-            count={stats?.deliveredToday}
-            unit={
-              stats
-                ? t("delivery.dock.countDelivered", {
-                    count: stats.deliveredToday,
-                  })
-                : undefined
-            }
-            active={statusFilter === "DELIVERED"}
-            onClick={() => toggleStatusFilter("DELIVERED")}
-          />
         </div>
         {/*
-          O DINHEIRO PARADO, agora encostado na fila que ele conta.
+          O DINHEIRO PARADO, encostado na fila que ele conta — e so nela.
 
           `pendingValueCents` e somado pelo servidor SO sobre PENDING — sem
-          entregador. Ele morava na faixa de contadores do topo, a uma tela de
-          distancia da lista que explica o numero; desceu junto com a faixa.
+          entregador. Em "Na rua" ou "Recolher" ele falava de outra lista, e
+          "R$ 0,00" sobre a fila limpa pedia atencao para o nada: agora so
+          aparece em Saidas e com valor.
 
           Continua sendo LEITURA, nao filtro: por isso e um `div`, sem
           `aria-pressed` e sem alvo de toque. O rotulo diz o que o servidor
-          soma ("aguardando atribuicao") — "Pendentes" na aba ao lado conta
-          tambem as atribuidas, e um "aguardando saida" aqui afirmaria a soma
-          das duas.
-
-          Zero nao e alerta (`data-zero`): bancada vazia e boa noticia.
+          soma ("aguardando atribuicao") — "Saidas" na aba conta tambem as
+          atribuidas, e um "aguardando saida" aqui afirmaria a soma das duas.
         */}
-        <div className="rd-dock-overview">
-          {stats && (
-            <div
-              className="rd-dock-money"
-              data-zero={stats.pendingValueCents === 0 ? "" : undefined}
-            >
-              <strong>
-                <RollingNumber value={brl(stats.pendingValueCents)} />
-              </strong>
-              <span>{t("delivery.routes.statOnTheWay")}</span>
-            </div>
-          )}
-          <label className="rd-dock-sort">
-            <span>{t("delivery.routes.sortLabel")}</span>
-            <select
-              value={sort}
-              onChange={(event) => setSort(event.target.value as DeliverySort)}
-            >
-              <option value="backend">
-                {t("delivery.routes.sortBackend")}
-              </option>
-              <option value="urgency">
-                {t("delivery.routes.sortUrgencyOption")}
-              </option>
-            </select>
-          </label>
-        </div>
+        {(showMoney || showSort) && (
+          <div className="rd-dock-overview">
+            {showMoney && stats && (
+              <div className="rd-dock-money">
+                <strong>
+                  <RollingNumber value={brl(stats.pendingValueCents)} />
+                </strong>
+                <span>{t("delivery.routes.statOnTheWay")}</span>
+              </div>
+            )}
+            {showSort && (
+              <label className="rd-dock-sort">
+                {/* "Ordenar" fica no nome acessivel; a vista le a escolha
+                    ("Ordem da operacao", "Maior urgencia") e cabe ao lado do
+                    dinheiro numa linha so. */}
+                <span className="ros-sr-only">
+                  {t("delivery.routes.sortLabel")}
+                </span>
+                <select
+                  value={sort}
+                  onChange={(event) =>
+                    setSort(event.target.value as DeliverySort)
+                  }
+                >
+                  <option value="backend">
+                    {t("delivery.routes.sortBackend")}
+                  </option>
+                  <option value="urgency">
+                    {t("delivery.routes.sortUrgencyOption")}
+                  </option>
+                </select>
+              </label>
+            )}
+          </div>
+        )}
         {filteredCourier && (
           <button
             type="button"
@@ -2612,62 +2637,76 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               onReconnect={realtime?.reconnect ?? null}
             />
           )}
+          {/*
+            CADA AVISO NA ETAPA DELE (27/09/2026). O atraso e de entrega NA RUA
+            (o servidor so o calcula sobre DISPATCHED) e mora em "Na rua" — de
+            qualquer outra vista, o selo vermelho da aba avisa. O lote e uma
+            sugestao de ATRIBUICAO e mora em "Saidas", ao lado da fila que ele
+            agrupa. Antes os dois apareciam em todas as vistas, e "Agrupar 2
+            entregas" empurrava para baixo as corridas de Recolher.
+          */}
+          {data && statusFilter === "DISPATCHED" && lateOnRoad > 0 && (
+            <section className="rd-intel">
+              {/* F6 — o card mais urgente da tela era o unico sem acao:
+                  texto puro, enquanto o card de lote (menos urgente) tinha
+                  botao. Agora ele leva ao pedido em vez de so anunciar o
+                  problema. */}
+              {data.intel.late.map((l) => {
+                const lateDelivery = allDeliveries.find((d) => d.id === l.id);
+                const lateNotice = lateDelivery
+                  ? noticeHrefFor(lateDelivery)
+                  : null;
+                return (
+                  <div key={l.id} className="rd-intel-card is-late">
+                    <TriangleAlert size={15} aria-hidden="true" />
+                    <div className="rd-intel-body">
+                      <span>
+                        {t("delivery.routes.lateEntry")} <b>{l.code}</b>{" "}
+                        {t("delivery.routes.lateOverdue")}{" "}
+                        <b>{l.overdueMin} min</b>{" "}
+                        {t("delivery.routes.latePrioritize")}
+                      </span>
+                    </div>
+                    <div className="rd-intel-actions">
+                      <button
+                        className="rd-btn"
+                        onPointerDown={emberPointerDown}
+                        type="button"
+                        onClick={() => focusDelivery(l.id)}
+                        title={t("delivery.routes.focusTitle", {
+                          code: l.code,
+                        })}
+                      >
+                        <Crosshair size={13} aria-hidden="true" />{" "}
+                        {t("delivery.routes.focus")}
+                      </button>
+                      {lateNotice && (
+                        <a
+                          className="rd-btn rd-btn-notice"
+                          onPointerDown={emberPointerDown}
+                          href={lateNotice}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <MessageCircle size={13} aria-hidden="true" />{" "}
+                          {t("delivery.routes.notice")}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          )}
+
           {data &&
-            (data.intel.batches.length > 0 || data.intel.late.length > 0) && (
+            statusFilter === "PENDING" &&
+            (data.intel.batches.length > 0 || batchSummary) && (
               <section className="rd-intel">
                 <span className="rd-intel-title">
                   <Sparkles size={13} aria-hidden="true" />{" "}
                   {t("delivery.routes.intelTitle")}
                 </span>
-                {/* F6 — o card mais urgente da tela era o unico sem acao:
-                    texto puro, enquanto o card de lote (menos urgente) tinha
-                    botao. Agora ele leva ao pedido em vez de so anunciar o
-                    problema. */}
-                {data.intel.late.map((l) => {
-                  const lateDelivery = allDeliveries.find((d) => d.id === l.id);
-                  const lateNotice = lateDelivery
-                    ? noticeHrefFor(lateDelivery)
-                    : null;
-                  return (
-                    <div key={l.id} className="rd-intel-card is-late">
-                      <TriangleAlert size={15} aria-hidden="true" />
-                      <div className="rd-intel-body">
-                        <span>
-                          {t("delivery.routes.lateEntry")} <b>{l.code}</b>{" "}
-                          {t("delivery.routes.lateOverdue")}{" "}
-                          <b>{l.overdueMin} min</b>{" "}
-                          {t("delivery.routes.latePrioritize")}
-                        </span>
-                      </div>
-                      <div className="rd-intel-actions">
-                        <button
-                          className="rd-btn"
-                          onPointerDown={emberPointerDown}
-                          type="button"
-                          onClick={() => focusDelivery(l.id)}
-                          title={t("delivery.routes.focusTitle", {
-                            code: l.code,
-                          })}
-                        >
-                          <Crosshair size={13} aria-hidden="true" />{" "}
-                          {t("delivery.routes.focus")}
-                        </button>
-                        {lateNotice && (
-                          <a
-                            className="rd-btn rd-btn-notice"
-                            onPointerDown={emberPointerDown}
-                            href={lateNotice}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <MessageCircle size={13} aria-hidden="true" />{" "}
-                            {t("delivery.routes.notice")}
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
                 {data.intel.batches.map((b, i) => (
                   <div key={i} className="rd-intel-card">
                     <div className="rd-intel-body">
@@ -2784,7 +2823,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             estado, ponto no canto, iniciais dentro. Cada ficha e um FILTRO
             (aria-pressed) — pressionada, a fila mostra so as entregas daquele
             entregador; "Otimizar" so aparece para quem esta na rua. As
-            contagens do eyebrow sao do proprio snapshot (lista inteira da
+            contagens do resumo sao do proprio snapshot (lista inteira da
             filial, sem pagina). */}
         <details
           className="rd-couriers rd-team ros-cascade"
@@ -2806,17 +2845,12 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             <ChevronDown size={18} aria-hidden="true" />
           </summary>
           <div className="rd-team-content">
+            {/* A BARRA DA EQUIPE (27/09/2026): "Resumo" e "Cadastrar" eram
+                fichas tracejadas no fim da lista, do tamanho de uma pessoa —
+                pareciam mais dois entregadores. Agora sao acoes, no topo, e
+                a grade abaixo e so gente. O eyebrow que repetia o resumo do
+                `summary` saiu. */}
             <div className="rd-couriers-head">
-              <span className="rd-eyebrow">
-                {t("delivery.routes.couriersTitle")} ·{" "}
-                {t("delivery.routes.couriersOnStreet", {
-                  count: couriersOnStreet,
-                })}{" "}
-                ·{" "}
-                {t("delivery.routes.couriersAvailable", {
-                  count: couriersAvailable,
-                })}
-              </span>
               {canDispatch &&
                 filteredCourier &&
                 filteredCourier.activeCount > 0 && (
@@ -2832,6 +2866,28 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                     {t("delivery.routes.optimize")}
                   </button>
                 )}
+              {/* O resumo dos entregadores mora no mesmo dialogo, na aba
+                  "Resumo". */}
+              <button
+                type="button"
+                className="rd-btn rd-team-action"
+                onPointerDown={emberPointerDown}
+                onClick={() => setCourierModal("summary")}
+              >
+                <BarChart3 size={14} aria-hidden="true" />{" "}
+                {t("delivery.routes.summary")}
+              </button>
+              {canManageCouriers && (
+                <button
+                  type="button"
+                  className="rd-btn rd-team-action rd-team-register"
+                  onPointerDown={emberPointerDown}
+                  onClick={() => setCourierModal("team")}
+                >
+                  <UserPlus size={14} aria-hidden="true" />{" "}
+                  {t("delivery.routes.register")}
+                </button>
+              )}
             </div>
             <div className="rd-fiches">
               {couriers.map((c) => (
@@ -2847,37 +2903,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                   onToggle={toggleCourierFilter}
                 />
               ))}
-              {canManageCouriers && (
-                <button
-                  type="button"
-                  className="rd-courier is-new"
-                  onPointerDown={emberPointerDown}
-                  onClick={() => setCourierModal("team")}
-                >
-                  <span className="rd-courier-av">
-                    <UserPlus size={18} aria-hidden="true" />
-                  </span>
-                  <span className="rd-courier-nm">
-                    {t("delivery.routes.register")}
-                  </span>
-                </button>
-              )}
-              {/* O resumo dos entregadores mora no mesmo dialogo, na aba
-                "Resumo": entra pela fileira como ficha, nao pelo cabecalho
-                (o cabecalho do mockup e so o rotulo). */}
-              <button
-                type="button"
-                className="rd-courier is-new"
-                onPointerDown={emberPointerDown}
-                onClick={() => setCourierModal("summary")}
-              >
-                <span className="rd-courier-av">
-                  <BarChart3 size={18} aria-hidden="true" />
-                </span>
-                <span className="rd-courier-nm">
-                  {t("delivery.routes.summary")}
-                </span>
-              </button>
             </div>
           </div>
         </details>
@@ -3567,16 +3592,25 @@ function useMapFrame(
  */
 function QueueTab({
   tone,
+  icon,
   label,
   count,
   unit,
+  late,
   active,
   onClick,
   buttonRef,
 }: {
   tone: "pending" | "dispatched" | "collect" | "delivered";
+  /** So o historico ("Entregues", no cabecalho) leva icone. */
+  icon?: ReactNode;
   label: string;
   count: number | undefined;
+  /**
+   * Ha atraso decidido pelo servidor nesta etapa: o selo vermelho no canto.
+   * A contagem dele entra em `unit` (nome acessivel e `title`), nunca so cor.
+   */
+  late?: boolean;
   /**
    * A CONTAGEM COM UNIDADE ("3 corridas · 7 paradas"), para o nome acessivel
    * e o `title`: o numero visivel sozinho nao diz o que conta, e a aba nao
@@ -3595,12 +3629,14 @@ function QueueTab({
       className="rd-tab"
       data-tone={tone}
       data-zero={count === 0 ? "" : undefined}
+      data-late={late ? "" : undefined}
       aria-pressed={active}
       aria-label={unit ? `${label} · ${unit}` : undefined}
       title={unit}
       onPointerDown={emberPointerDown}
       onClick={onClick}
     >
+      {icon}
       {label}
       {count != null && <b>{count}</b>}
     </button>
@@ -4254,13 +4290,10 @@ const DeliveryLists = memo(function DeliveryLists({
       ...sorted.filter((delivery) => delivery.status === "ASSIGNED"),
     ];
   }, [queueFiltered, sort, nowMs]);
-  const done = useMemo(
-    () =>
-      sort === "urgency"
-        ? triageDeliveries({ deliveries: doneFiltered, sort, nowMs })
-        : doneFiltered,
-    [doneFiltered, sort, nowMs],
-  );
+  /* O historico fica na ordem da operacao: "ordenar" mora so em Saidas
+     (27/09/2026), e uma escolha feita la nao reordena o livro do dia sem
+     controle visivel para desfazer. */
+  const done = doneFiltered;
   /*
    * AS CORRIDAS DE CADA VISTA, da MESMA projecao que os contadores do topo
    * leem. A busca e o entregador valem para a corrida inteira
@@ -4314,12 +4347,16 @@ const DeliveryLists = memo(function DeliveryLists({
    * O FIO DO HISTORICO: eyebrow + linha de 1px + contagem DO SERVIDOR
    * (`stats.deliveredToday`) — nunca a contagem da pagina. Com busca ou
    * entregador pressionado, "N de M": N e o que a pagina mostra desse
-   * recorte; M continua sendo o do servidor.
+   * recorte; M continua sendo o do servidor. Desde 27/09/2026 o rotulo da
+   * faixa e so para leitor de tela (a aba pressionada ja o diz), e o numero
+   * leva a unidade para nao ficar solto: "37 entregues hoje".
    */
-  const bandCount = (shown: number, total: number) =>
-    filtering
-      ? t("delivery.routes.bandCountFiltered", { shown, total })
-      : String(total);
+  const bandCount = (shown: number, total: number) => {
+    const all = t("delivery.dock.countDelivered", { count: total });
+    return filtering
+      ? t("delivery.routes.bandCountFiltered", { shown, total: all })
+      : all;
+  };
   /*
    * O FIO DAS CORRIDAS DIZ A UNIDADE: "3 corridas · 7 paradas". As duas
    * contagens sao da projecao (o instantaneo do mapa traz TODAS as entregas
@@ -4468,7 +4505,9 @@ const DeliveryLists = memo(function DeliveryLists({
           onKeyDown={moveFocusInList}
         >
           <h3 className="rd-band-head">
-            <span>{t("delivery.routes.tabDispatched")}</span>
+            <span className="ros-sr-only">
+              {t("delivery.routes.tabDispatched")}
+            </span>
             <b>{runsHead(onRoadFiltered, onRoadAll)}</b>
             <i aria-hidden="true" />
           </h3>
@@ -4496,7 +4535,9 @@ const DeliveryLists = memo(function DeliveryLists({
           onKeyDown={moveFocusInList}
         >
           <h3 className="rd-band-head">
-            <span>{t("delivery.routes.tabCollect")}</span>
+            <span className="ros-sr-only">
+              {t("delivery.routes.tabCollect")}
+            </span>
             <b>{runsHead(collectFiltered, collectAll)}</b>
             {/* O SERVIDOR CONTA O ATRASO, a faixa so repete.
                 `awaitingReturnLate` e quantos passaram do previsto + 10 min
@@ -4567,7 +4608,9 @@ const DeliveryLists = memo(function DeliveryLists({
           onKeyDown={moveFocusInList}
         >
           <h3 className="rd-band-head">
-            <span>{t("delivery.routes.tabDelivered")}</span>
+            <span className="ros-sr-only">
+              {t("delivery.routes.tabDelivered")}
+            </span>
             {counts && <b>{bandCount(done.length, counts.deliveredToday)}</b>}
             <i aria-hidden="true" />
           </h3>

@@ -500,3 +500,31 @@ Todos os runs do GitHub Actions desta branch — e da `main` desde ~18/09 — te
 `startup_failure` sob o pseudo-workflow "BuildFailed", antes de qualquer job. Não é deste diff
 (`.github/workflows` intocado; o problema precede a branch e está registrado em
 `docs/program/current-state.md`). Comentário único no PR #375 explica; a validação segue local.
+
+## Reorganização da doca (27/09, depois do merge do #375)
+
+Pedido do dono com fotos da doca em produção: "desorganizada demais, muita coisa junta… não
+gostei do Entregues embaixo… pensando no fluxo inteiro da doca". Branch recriada a partir da
+`main` (`5a4a7f2`); código em `d3c23c4`. Detalhes, antes/depois e medidas em
+[`doca-reorganizada.md`](doca-reorganizada.md).
+
+- **Diagnóstico nas capturas do "antes"** (build da `main`, guardadas em `evidencias/doca-antes/`):
+  "Entregues" na 2ª linha (grade de 3 colunas para 4 abas), a mesma contagem três vezes, dinheiro
+  parado e ordenar em toda vista, sugestões de lote em Recolher, fio de Recolher quebrado,
+  "Cadastrar"/"Resumo" como fichas de pessoa.
+- **Doca em andares**: título + pílula "Entregues" (livro do dia, alternância); as três etapas
+  numa fileira com selo de atraso decidido pelo servidor; linha de contexto só em Saídas e só com
+  o que age; atrasos só em Na rua, lotes só em Saídas; rótulo das faixas só para leitor de tela;
+  equipe com barra de ações e grade de duas colunas.
+- **Validação**: suíte do painel 3.490/3.490; doca 37/37 (U01 reescrito, U01b–U01d novos);
+  contrato estático 66/66; typecheck, lint, i18n, design, acessibilidade, tokens e linguagem
+  PASS; orçamento da rota 399,27/400 KiB; portão de navegador `/app/delivery` PASS claro e
+  escuro. O portão reprovou uma vez ("Cadastrar" em pílula tinha os cantos fora da forma): o botão
+  ganhou o raio das fichas, o portão ficou como estava.
+- **Evidências**: as 21 capturas oficiais regeneradas com o código de `d3c23c4` (4 casos
+  novos: livro do dia, equipe aberta clara/escura e a fila vazia no escuro com a equipe aberta —
+  o estado das fotos do dono) com duas medidas novas no índice — etapas em 1 fileira nas 19
+  capturas com doca; linha de contexto em 1 linha no desktop/notebook, 2 no tablet e 0 na fila
+  vazia.
+- **Não feito**: merge, deploy, validação em aparelho ou produção. O merge precisa de
+  autorização nova (dispara o deploy no Railway).

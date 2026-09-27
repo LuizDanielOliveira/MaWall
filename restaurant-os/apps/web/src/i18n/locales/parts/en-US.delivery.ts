@@ -89,7 +89,6 @@ const enUSDelivery = {
     },
     routes: {
       dockTitle: "Deliveries",
-      dockSubtitle: "From dispatch to arrival",
       sortLabel: "Sort",
       sortBackend: "Operation order",
       sortUrgencyOption: "Most urgent",
