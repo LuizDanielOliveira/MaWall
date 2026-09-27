@@ -8,6 +8,10 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import {
+  arcSource,
+  type DirectionalMatrix,
+} from '../routing/directional-matrix';
+import {
   uniqueReasonCodes,
   type PlannedRun,
   type PlanViolation,
@@ -47,6 +51,7 @@ import type {
   SinapseDeparturesResponseDto,
   SinapsePlanDto,
   SinapseStopDto,
+  SinapseSuggestionBlockerDto,
   SinapseSuggestionDto,
 } from './arrival.dto';
 
@@ -71,15 +76,26 @@ import type {
  *
  * REGRA DA SUGESTAO (fechada e testada em `arrival.service.spec.ts`):
  *  - a corrida sugerida e a PRIMEIRA do plano (`plan.runs[0]`);
- *  - DEPART_NOW quando toda parada dela tem `readyAt` observado ou previsto
- *    <= agora E a disponibilidade do entregador e FATO (`availableBasis`
- *    `now`: ele esta na loja). Um retorno previsto ja vencido NAO e fato
- *    (26/09/2026): o entregador continua na rua, e a sugestao e
- *    WAIT_FOR_READY com o motivo "retorno previsto (HH:MM) vencido";
- *  - WAIT_FOR_READY quando alguma parada ainda nao esta pronta (ou nao se sabe
- *    se esta: `readyAt` nulo entra em `waitingForStopIds`, porque nao se
- *    afirma "pronto" sem hora), ou quando o entregador so fica disponivel
- *    depois de agora (`waitingForStopIds` vazio, motivo nomeia o entregador);
+ *  - DEPART_NOW quando toda parada dela tem prontidao OBSERVADA (toda
+ *    comanda pronta) com `readyAt` <= agora E a disponibilidade do
+ *    entregador e FATO (`availableBasis` `now`: ele esta na loja). PREVISAO
+ *    NUNCA AUTORIZA SAIR (8.1, 27/09/2026): a regra era "observado ou
+ *    previsto <= agora", e o retrato prende a previsao vencida em
+ *    `ceilToMinute(max(previsao, agora))` — com `agora` na virada do minuto,
+ *    `readyAt == agora` e a comanda ainda em preparo virava DEPART_NOW. Um
+ *    retorno previsto ja vencido tambem NAO e fato (26/09/2026): o
+ *    entregador continua na rua, e a sugestao e WAIT_FOR_READY com o motivo
+ *    "retorno previsto (HH:MM) vencido";
+ *  - WAIT_FOR_READY quando alguma parada ainda nao esta pronta por
+ *    observacao (prevista — inclusive vencida —, ou sem hora: `readyAt` nulo
+ *    entra em `waitingForStopIds`, porque nao se afirma "pronto" sem hora),
+ *    ou quando o entregador so fica disponivel depois de agora
+ *    (`waitingForStopIds` vazio, motivo nomeia o entregador);
+ *  - `blockers` (8.1) diz, por fonte, o que segura a corrida sugerida
+ *    (cozinha prevista / previsao vencida / sem hora; retorno previsto /
+ *    vencido / sem hora); `applicable` so e `true` em DEPART_NOW, no modo
+ *    ASSIST, com o plano na validade. Presenca pelo retorno registrado
+ *    (`returned`) e o sinal `forecastExpired` do retrato sao 8.2;
  *  - NO_COURIER quando o plano nao tem corrida e ao menos uma parada ficou de
  *    fora por NO_COURIER;
  *  - sem corrida e sem NO_COURIER (tudo barrado por prontidao/capacidade):
@@ -169,14 +185,50 @@ interface Computation {
 export interface DeriveSuggestionOptions {
   /** Fuso IANA para as horas legiveis dos motivos; ausente = UTC. */
   timeZone?: string | null;
+  /**
+   * Modo em que a sugestao nasce. So ASSIST torna um DEPART_NOW
+   * `applicable`; ausente conta como nao-ASSIST (a sugestao pura, sem modo,
+   * nao autoriza aplicar nada).
+   */
+  mode?: SinapseArrivalMode;
 }
 
 /**
- * AS PARADAS QUE SEGURAM A SAIDA de uma corrida: sem `readyAt` (nao se afirma
- * "pronta" sem hora) ou com prontidao depois de agora. E UM conjunto so, lido
- * pela sugestao da doca (`waitingForStopIds`) e pelas dicas da cozinha
- * (`blocking`): ate 26/09/2026 cada uma tinha a sua regra, e a doca dizia
- * "esperando A" enquanto o KDS dizia que A nao segurava nada.
+ * A parada ESTA PRONTA: prontidao OBSERVADA (toda comanda pronta) com hora
+ * ate agora. Previsao nunca e prontidao — nem a vencida, nem a que o retrato
+ * prende exatamente em `agora` na virada do minuto (8.1, V3-AI04).
+ */
+function isObservedReady(stop: ArrivalStopSnapshot, nowMs: number): boolean {
+  return (
+    stop.readyBasis === 'observed' &&
+    stop.readyAt !== null &&
+    Date.parse(stop.readyAt) <= nowMs
+  );
+}
+
+/**
+ * Previsao de prontidao ja vencida (hora ate agora, sem a comanda vista
+ * pronta). O retrato prende a previsao vencida em `ceilToMinute(max(previsao,
+ * agora))`: fora da virada do minuto ela aparece como o PROXIMO minuto e so o
+ * retrato sabe que venceu (o sinal `forecastExpired` do retrato e 8.2); aqui
+ * se reconhece o que a hora mostra.
+ */
+function isExpiredForecast(stop: ArrivalStopSnapshot, nowMs: number): boolean {
+  return (
+    stop.readyBasis !== 'observed' &&
+    stop.readyAt !== null &&
+    Date.parse(stop.readyAt) <= nowMs
+  );
+}
+
+/**
+ * AS PARADAS QUE SEGURAM A SAIDA de uma corrida: toda parada que NAO esta
+ * pronta por observacao — sem `readyAt` (nao se afirma "pronta" sem hora),
+ * com prontidao depois de agora, ou PREVISTA (8.1: previsao, ate a vencida,
+ * nao e fato). E UM conjunto so, lido pela sugestao da doca
+ * (`waitingForStopIds`) e pelas dicas da cozinha (`blocking`): ate
+ * 26/09/2026 cada uma tinha a sua regra, e a doca dizia "esperando A"
+ * enquanto o KDS dizia que A nao segurava nada.
  */
 export function waitingStopIds(
   run: PlannedRun,
@@ -186,7 +238,7 @@ export function waitingStopIds(
   return run.stops
     .map((s) => stopById.get(s.id))
     .filter((s): s is ArrivalStopSnapshot => s !== undefined)
-    .filter((s) => s.readyAt === null || Date.parse(s.readyAt) > nowMs)
+    .filter((s) => !isObservedReady(s, nowMs))
     .map((s) => s.id);
 }
 
@@ -244,27 +296,55 @@ export function deriveSuggestion(
           },
           ...runCodes,
         ]),
+        applicable:
+          options.mode === 'ASSIST' && Date.parse(plan.expiresAt) > nowMs,
+        blockers: [],
       };
     }
     const reasons = [...run.reasons];
     const codes: ReasonCode[] = [...runCodes];
+    const blockers: SinapseSuggestionBlockerDto[] = [];
     for (const id of waiting) {
       const stop = stopById.get(id);
+      const readyAt = stop?.readyAt ? normalizeIso(stop.readyAt) : null;
+      const expired = stop ? isExpiredForecast(stop, nowMs) : false;
       reasons.push(
-        stop?.readyAt
-          ? `aguardando prontidao de ${id} (${stop.readyBasis}: ${stop.readyAt})`
-          : `prontidao de ${id} desconhecida`,
+        readyAt === null
+          ? `prontidao de ${id} desconhecida`
+          : expired
+            ? `previsao de prontidao de ${id} vencida (${readyAt}); comanda ainda nao vista pronta`
+            : `aguardando prontidao de ${id} (${stop?.readyBasis}: ${stop?.readyAt})`,
       );
+      // Codigo do catalogo que a doca ja traduz (8.1 nao cria codigo novo):
+      // a previsao vencida segue WAIT_READY com a hora que o retrato deu; o
+      // FATO de que venceu vai em `blockers`.
       codes.push(
-        stop?.readyAt
-          ? {
-              code: 'WAIT_READY',
-              params: { stopId: id, readyAt: normalizeIso(stop.readyAt) },
-            }
-          : { code: 'READY_UNKNOWN', params: { stopId: id } },
+        readyAt === null
+          ? { code: 'READY_UNKNOWN', params: { stopId: id } }
+          : { code: 'WAIT_READY', params: { stopId: id, readyAt } },
+      );
+      blockers.push(
+        readyAt === null
+          ? { kind: 'KITCHEN_UNKNOWN', stopId: id }
+          : {
+              kind: expired ? 'KITCHEN_FORECAST_EXPIRED' : 'KITCHEN_FORECAST',
+              stopId: id,
+              at: readyAt,
+            },
       );
     }
     if (!courierNow) {
+      blockers.push(
+        courierAvailableMs === null
+          ? { kind: 'COURIER_UNKNOWN', courierId: run.courierId }
+          : {
+              kind: forecastExpired
+                ? 'COURIER_RETURN_OVERDUE'
+                : 'COURIER_RETURN_FORECAST',
+              courierId: run.courierId,
+              at: new Date(courierAvailableMs).toISOString(),
+            },
+      );
       reasons.push(
         forecastExpired && courierAvailableMs !== null
           ? `retorno previsto (${formatHhmm(courierAvailableMs, options.timeZone)}) vencido; entregador ${run.courierId} ainda em rota`
@@ -303,6 +383,8 @@ export function deriveSuggestion(
       waitingForStopIds: waiting,
       reasons,
       reasonCodes: uniqueReasonCodes(codes),
+      applicable: false,
+      blockers,
     };
   }
 
@@ -317,6 +399,8 @@ export function deriveSuggestion(
       waitingForStopIds: [],
       reasons: [...new Set(noCourier.map((v) => v.detail))],
       reasonCodes: uniqueReasonCodes(noCourier.map(violationReasonCode)),
+      applicable: false,
+      blockers: [],
     };
   }
   return {
@@ -327,6 +411,58 @@ export function deriveSuggestion(
     waitingForStopIds: unassignedIds,
     reasons: [...new Set(plan.violations.map((v) => v.detail))],
     reasonCodes: uniqueReasonCodes(plan.violations.map(violationReasonCode)),
+    applicable: false,
+    blockers: [],
+  };
+}
+
+/**
+ * PROVENIENCIA DOS TRECHOS (V3-AI01, 8.1; desenho §4.1): depois de planejar,
+ * conta por corrida os trechos cujo tempo veio de ESTIMATIVA (rotulo
+ * `estimate` na matriz, de `mergeProviderBlocks`) — loja -> 1a parada, entre
+ * paradas e a volta, quando ha volta — e acrescenta `ARC_ESTIMATED {count}`
+ * nas duas listas paralelas (`reasons` e `reasonCodes`). O planejador nao e
+ * tocado. Matriz sem rotulo por celula (a de producao ate 8.6) devolve o
+ * plano como veio: sem rotulo, nao se afirma "estimado" nem "medido".
+ *
+ * `stopIds` e a ordem em que as paradas entraram na matriz (indice 1..n) —
+ * a mesma que o planejador recebeu. Vale para corridas de `planRuns`, que
+ * partem da loja.
+ */
+export function withArcProvenance<P extends StoredPlan>(
+  plan: P,
+  matrix: DirectionalMatrix,
+  stopIds: readonly string[],
+): P {
+  if (!matrix.cellSource) return plan;
+  const indexById = new Map(stopIds.map((id, i) => [id, i + 1] as const));
+  return {
+    ...plan,
+    runs: plan.runs.map((run) => {
+      let count = 0;
+      let prev = 0;
+      for (const stop of run.stops) {
+        const index = indexById.get(stop.id);
+        if (index === undefined) return run;
+        if (arcSource(matrix, prev, index) === 'estimate') count += 1;
+        prev = index;
+      }
+      if (run.returnSec !== null && arcSource(matrix, prev, 0) === 'estimate') {
+        count += 1;
+      }
+      if (count === 0) return run;
+      return {
+        ...run,
+        reasons: [
+          ...run.reasons,
+          `${count} trecho(s) desta corrida com tempo estimado (linha reta x sinuosidade), nao medido pelo provedor`,
+        ],
+        reasonCodes: [
+          ...run.reasonCodes,
+          { code: 'ARC_ESTIMATED', params: { count } },
+        ],
+      };
+    }),
   };
 }
 
@@ -459,13 +595,18 @@ function storedRecommendation(
   return {
     plan: candidate as StoredPlan,
     // Registro gravado antes dos codigos (R2-B6): sem codigo, lista vazia —
-    // o painel cai para `reasons`.
+    // o painel cai para `reasons`. Antes de 8.1 nao havia `applicable` nem
+    // `blockers`: a regra antiga aceitava previsao como prontidao, entao o
+    // registro velho nao prova que pode ser aplicado (`false`), e o que o
+    // segurava nao foi gravado (lista vazia, nunca inventada).
     suggestion: stored
       ? {
           ...stored,
           reasonCodes: Array.isArray(stored.reasonCodes)
             ? stored.reasonCodes
             : [],
+          applicable: stored.applicable === true,
+          blockers: Array.isArray(stored.blockers) ? stored.blockers : [],
         }
       : null,
   };
@@ -496,7 +637,8 @@ export class ArrivalService {
     now: Date = new Date(),
   ): Promise<SinapseDeparturesResponseDto> {
     const c = await this.compute(tenantId, branchId, now);
-    const arriveById = new Map<string, string>();
+    // `null` depois de um arco ausente (8.1): a qualidade fica sem chegada.
+    const arriveById = new Map<string, string | null>();
     for (const run of c.plan?.runs ?? []) {
       for (const stop of run.stops) arriveById.set(stop.id, stop.arriveAt);
     }
@@ -572,10 +714,14 @@ export class ArrivalService {
         if (stop.readyBasis === 'observed') continue;
         const readyMs = stop.readyAt === null ? null : Date.parse(stop.readyAt);
         // `blocking` e subconjunto de `waitingForStopIds`: nunca "segura a
-        // saida" uma parada que a doca nao lista como esperada.
+        // saida" uma parada que a doca nao lista como esperada. Previsao ja
+        // vencida (8.1) conta como hora desconhecida: a doca espera por ela,
+        // e a cozinha ouve o mesmo — na virada do minuto a previsao presa em
+        // "agora" empatava com o entregador e saia como "nao segura nada".
         const blocking =
           waiting.has(stop.id) &&
           (readyMs === null ||
+            isExpiredForecast(stop, nowMs) ||
             (readyMs === latestReadyMs && readyMs > courierMs));
         hints.push({
           orderId: stop.orderId,
@@ -843,7 +989,7 @@ export class ArrivalService {
       };
     }
 
-    const plan = planRuns({
+    const planned = planRuns({
       now: nowIso,
       origin: snapshot.origin,
       stops,
@@ -859,12 +1005,19 @@ export class ArrivalService {
         ...(snapshot.timeZone ? { timeZone: snapshot.timeZone } : {}),
       },
     });
+    // ARC_ESTIMATED por corrida, do rotulo por celula (8.1). A matriz de hoje
+    // nao tem rotulo, e o plano volta como veio.
+    const plan = withArcProvenance(
+      planned,
+      snapshot.matrix,
+      snapshot.stops.map((s) => s.id),
+    );
     const suggestion = deriveSuggestion(
       plan,
       snapshot.stops,
       planCouriers,
       nowIso,
-      { timeZone: snapshot.timeZone },
+      { timeZone: snapshot.timeZone, mode },
     );
     const { alternatives, ...planWithoutAlternatives } = plan;
     if (reusable) {

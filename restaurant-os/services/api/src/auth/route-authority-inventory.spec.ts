@@ -679,6 +679,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /delivery/:id/code/waive | delivery.code.waive | ReleaseCapabilityGuard',
   'POST /delivery/:id/deliver | delivery.deliver | ReleaseCapabilityGuard',
   'POST /delivery/:id/dispatch | delivery.dispatch | ReleaseCapabilityGuard',
+  // 27/09/2026 — ENTREGAS V3: REAPLICAR os efeitos fisicos (conclusao do
+  // pedido e baixa `ON_ITEM_DELIVERED`) de uma entrega JA entregue, depois de
+  // uma pendencia de estoque ou em linha legada. `delivery.deliver`, a mesma
+  // autoridade de quem baixa a entrega; nao move dinheiro.
+  'POST /delivery/:id/physical-effects/apply | delivery.deliver | ReleaseCapabilityGuard',
   'POST /delivery/:id/reassign | delivery.assign | ReleaseCapabilityGuard',
   'POST /delivery/:id/return | delivery.return | ReleaseCapabilityGuard',
   'POST /delivery/:id/route-options | delivery.dispatch | ReleaseCapabilityGuard',

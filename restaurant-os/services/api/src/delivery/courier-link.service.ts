@@ -12,7 +12,12 @@ import type { CourierPayModel, PaymentMethod, Prisma } from '@prisma/client';
 import { resolveBranchDateRange } from '@restaurant-os/money-core';
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
+import { courierDomainActor } from '../auth/domain-actor';
 import { PrismaService } from '../database/prisma.service';
+import {
+  lockBillForUpdate,
+  lockDeliveryForUpdate,
+} from '../database/transaction-locks';
 import { publicStoreTokenKeyring } from '../public-store/public-store-token-keyring';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { CourierRunContext } from './courier-link.guard';
@@ -51,6 +56,7 @@ import {
 } from './delivery-door-code';
 import { DeliveryService } from './delivery.service';
 import type { DeliveryConfig } from './delivery-zones';
+import type { PhysicalEffectsOutcome } from './physical-completion';
 import { CourierJourneyService } from './courier-journey.service';
 import { lockCourierJourney } from './courier-journey-lock';
 import {
@@ -1225,6 +1231,27 @@ export class CourierLinkService {
    * mas o que o motoboy afirmou continua valendo como auditoria. O toque
    * REPETIDO (parada ja relatada) nao regrava nada, declaracao inclusive: a
    * primeira vale, e a correcao e do recolhimento.
+   *
+   * ===== O TOQUE CONCLUI A OPERACAO (V3, 27/09/2026) =====
+   *
+   * Ate aqui o toque parava no `DeliveryOrder`, e o pedido, os itens, a
+   * comanda e o estoque `ON_ITEM_DELIVERED` esperavam a baixa ou o Recolher —
+   * que, com o caixa fechado, nao vinham nunca. Agora a MESMA transacao que
+   * aceita o fato chama o nucleo canonico
+   * (`DeliveryService.physical.applyEffectsWithin`) com o motoboy como AUTOR
+   * (`courier:<id>`, um `DomainActor`, nunca um JWT fabricado). Para isso ela
+   * trava na ordem da hierarquia: conta do pedido (quando ha) -> entrega ->
+   * insumos -> comandas -> itens -> pedido -> corrida. Sem a conta primeiro,
+   * o cancelamento do pedido (conta -> mesa -> pedido -> entrega) e o
+   * recolhimento se cruzariam com este toque.
+   *
+   * Dentro do kernel do portal a transacao e a AMBIENTE: o fato, a conclusao,
+   * o estoque, o evento, o alerta e o recibo do journal commitam juntos, e os
+   * avisos (Central, cozinha, pedido, estoque) so saem depois desse commit. Um
+   * rollback depois do handler nao deixa aviso nenhum de pe.
+   *
+   * O DINHEIRO CONTINUA INTOCADO: nada de `settledAt`, `ExternalPaymentRecord`,
+   * caixa ou recebimento — a baixa e o Recolher cuidam disso.
    */
   async reportDelivered(
     run: CourierRunContext,
@@ -1281,11 +1308,81 @@ export class CourierLinkService {
           courierDeclaredAt: now,
         }
       : {};
+    // O TOQUE REPETIDO nao reabre nada: a primeira vale, sem efeito novo.
     if (
-      delivery.status === 'DISPATCHED' &&
-      delivery.courierReportedDeliveredAt === null
+      delivery.status !== 'DISPATCHED' ||
+      delivery.courierReportedDeliveredAt !== null
     ) {
-      const updated = await this.prisma.deliveryOrder.updateMany({
+      return this.readRun(run, now);
+    }
+    const actor = courierDomainActor(run);
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      /*
+       * AS TRAVAS, NA ORDEM DA HIERARQUIA: conta -> entrega. A conta e
+       * descoberta pelo pedido (unica por pedido) e conferida de novo sob a
+       * trava da entrega; se mudou no meio, 409 e o motoboy toca de novo.
+       */
+      const billRef = delivery.orderId
+        ? await tx.bill.findFirst({
+            where: {
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              orderId: delivery.orderId,
+            },
+            select: { id: true },
+          })
+        : null;
+      const billId = billRef?.id ?? null;
+      if (
+        billId &&
+        !(await lockBillForUpdate(tx, run.tenantId, run.branchId, billId))
+      ) {
+        throw new NotFoundException('Entrega não encontrada');
+      }
+      if (
+        !(await lockDeliveryForUpdate(
+          tx,
+          run.tenantId,
+          run.branchId,
+          delivery.id,
+        ))
+      ) {
+        throw new NotFoundException('Entrega não encontrada');
+      }
+      const locked = await tx.deliveryOrder.findFirst({
+        where: {
+          id: delivery.id,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+        },
+        select: {
+          deliveryCode: true,
+          deliveryCodeVerifiedAt: true,
+          deliveryCodeWaivedAt: true,
+          settledAt: true,
+          order: { select: { bill: { select: { id: true } } } },
+        },
+      });
+      // Tirada deste entregador entre a leitura e a trava: a de outro
+      // entregador recebe o mesmo 404 da inexistente.
+      if (!locked) throw new NotFoundException('Entrega não encontrada');
+      if ((locked.order?.bill?.id ?? null) !== billId) {
+        throw new ConflictException({
+          code: 'DELIVERY_BILL_CHANGED',
+          message: 'A conta da entrega mudou. Toque em "Entreguei" de novo.',
+        });
+      }
+      // A guarda do codigo, RELIDA sob a trava: a pendencia so pode ter sido
+      // resolvida no meio, nunca criada — mas quem decide e esta leitura.
+      if (codigoPendente(locked)) {
+        throw new ConflictException({
+          code: 'DELIVERY_CODE_REQUIRED',
+          message: 'Confirme o código de entrega com o cliente antes.',
+        });
+      }
+
+      const updated = await tx.deliveryOrder.updateMany({
         where: {
           id: delivery.id,
           tenantId: run.tenantId,
@@ -1327,6 +1424,7 @@ export class CourierLinkService {
           version: { increment: 1 },
         },
       });
+      const accepted = updated.count === 1;
       /*
        * O EMPATE: O OPERADOR BAIXOU NO MESMO INSTANTE EM QUE ELE TOCOU.
        *
@@ -1342,85 +1440,120 @@ export class CourierLinkService {
        * de entrega ja foi decidida pela baixa, e reescreve-la agora criaria
        * uma entrega com hora de porta DEPOIS da hora do dinheiro. O CAS e
        * igualmente estreito — `settledAt` nao nulo e o bilhete ainda vazio —,
-       * entao ele nao pode roubar o caso normal.
+       * entao ele nao pode roubar o caso normal. A baixa, que chegou antes,
+       * ja passou pelo nucleo da conclusao fisica: aqui nao ha efeito a mais.
        */
       const registrado =
-        updated.count === 1
-          ? true
-          : (
-              await this.prisma.deliveryOrder.updateMany({
-                where: {
-                  id: delivery.id,
-                  tenantId: run.tenantId,
-                  branchId: run.branchId,
-                  courierId: run.courierId,
-                  status: 'DELIVERED',
-                  settledAt: { not: null },
-                  courierReportedDeliveredAt: null,
-                },
-                data: { courierReportedDeliveredAt: now, ...declarationData },
-              })
-            ).count === 1;
-      if (registrado) {
-        const stillOut = await this.prisma.deliveryOrder.count({
-          where: {
+        accepted ||
+        (
+          await tx.deliveryOrder.updateMany({
+            where: {
+              id: delivery.id,
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              courierId: run.courierId,
+              status: 'DELIVERED',
+              settledAt: { not: null },
+              courierReportedDeliveredAt: null,
+            },
+            data: { courierReportedDeliveredAt: now, ...declarationData },
+          })
+        ).count === 1;
+      if (!registrado) return { registrado, effects: null };
+
+      /*
+       * O FATO CONCLUI A OPERACAO, NA MESMA TRANSACAO (V3). Pedido, itens,
+       * comanda e estoque `ON_ITEM_DELIVERED` — ou so o fato, quando a matriz
+       * de autoridade diz que quem conclui e o canal ou o passe. Recusa da
+       * regra de estoque vira pendencia gravada; qualquer outra falha sobe e
+       * desfaz o toque inteiro.
+       */
+      const effects: PhysicalEffectsOutcome | null = accepted
+        ? await this.delivery.physical.applyEffectsWithin(tx, {
             tenantId: run.tenantId,
             branchId: run.branchId,
-            courierId: run.courierId,
-            status: 'DISPATCHED',
-            courierReportedDeliveredAt: null,
-          },
-        });
-        if (stillOut === 0) {
-          const returnDueAt = returnDueFrom(
-            now,
-            delivery.returnRouteDurationSec,
-          );
-          if (returnDueAt) {
-            await this.prisma.deliveryOrder.updateMany({
+            deliveryId: delivery.id,
+            actor,
+            source: 'COURIER_LINK',
+          })
+        : null;
+
+      const stillOut = await tx.deliveryOrder.count({
+        where: {
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+          status: 'DISPATCHED',
+          courierReportedDeliveredAt: null,
+        },
+      });
+      if (stillOut === 0) {
+        const returnDueAt = returnDueFrom(now, delivery.returnRouteDurationSec);
+        if (returnDueAt) {
+          await tx.deliveryOrder.updateMany({
+            where: {
+              id: delivery.id,
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              returnDueAt: null,
+            },
+            data: { returnDueAt },
+          });
+          /*
+           * A CORRIDA TAMBEM GANHA A PREVISAO (26/09/2026). O recolhimento
+           * le a volta prevista da `DeliveryRun`, nao da parada; sem esta
+           * linha o painel mostraria "sem previsao" numa corrida cuja
+           * ultima parada acabou de dizer a hora. First-write-wins, como na
+           * parada: um relato repetido nao move o horario. Linha legada
+           * (sem `runId`) nao tem corrida para carimbar, e fica como esta.
+           */
+          if (delivery.runId) {
+            await tx.deliveryRun.updateMany({
               where: {
-                id: delivery.id,
+                id: delivery.runId,
                 tenantId: run.tenantId,
                 branchId: run.branchId,
+                courierId: run.courierId,
                 returnDueAt: null,
               },
               data: { returnDueAt },
             });
-            /*
-             * A CORRIDA TAMBEM GANHA A PREVISAO (26/09/2026). O recolhimento
-             * le a volta prevista da `DeliveryRun`, nao da parada; sem esta
-             * linha o painel mostraria "sem previsao" numa corrida cuja
-             * ultima parada acabou de dizer a hora. First-write-wins, como na
-             * parada: um relato repetido nao move o horario. Linha legada
-             * (sem `runId`) nao tem corrida para carimbar, e fica como esta.
-             */
-            if (delivery.runId) {
-              await this.prisma.deliveryRun.updateMany({
-                where: {
-                  id: delivery.runId,
-                  tenantId: run.tenantId,
-                  branchId: run.branchId,
-                  courierId: run.courierId,
-                  returnDueAt: null,
-                },
-                data: { returnDueAt },
-              });
-            }
-          } else {
-            // Sem a volta medida no despacho nao ha previsao: o operador ve
-            // "sem previsao" em vez de um horario inventado.
-            this.logger.warn(
-              `Ultima parada relatada sem returnRouteDurationSec; returnDueAt fica nulo (delivery=${delivery.id})`,
-            );
           }
+        } else {
+          // Sem a volta medida no despacho nao ha previsao: o operador ve
+          // "sem previsao" em vez de um horario inventado.
+          this.logger.warn(
+            `Ultima parada relatada sem returnRouteDurationSec; returnDueAt fica nulo (delivery=${delivery.id})`,
+          );
         }
-        await this.touch(run, now);
-        this.delivery.announceCourierReport(
-          run.tenantId,
-          run.branchId,
-          delivery.id,
-        );
       }
+      await tx.courierRunToken.updateMany({
+        where: {
+          id: run.runId,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+        },
+        data: { lastSeenAt: now },
+      });
+      return { registrado, effects };
+    });
+
+    if (outcome.registrado) {
+      /*
+       * A TRILHA DE ESTOQUE E OS AVISOS. Dentro do kernel do portal isto ainda
+       * esta na transacao ambiente: o `AuditLog` da baixa commita junto com o
+       * fato, e cada aviso (Central, cozinha/bar, pedido, estoque, alerta) e
+       * pendurado para DEPOIS do commit — um rollback do kernel nao deixa
+       * nenhum de pe. Chamado sem kernel (specs), a transacao acima ja
+       * commitou.
+       */
+      await this.delivery.physical.recordStockAudit(outcome.effects);
+      this.delivery.announceCourierReport(
+        run.tenantId,
+        run.branchId,
+        delivery.id,
+      );
+      this.delivery.physical.announce(outcome.effects);
     }
     return this.readRun(run, now);
   }

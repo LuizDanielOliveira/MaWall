@@ -45,6 +45,11 @@ import type {
   CompleteDeliveryDto,
 } from './delivery.dto';
 import { DeliveryService, type SettlementOutcome } from './delivery.service';
+import { userDomainActor } from '../auth/domain-actor';
+import {
+  DeliveryPhysicalCompletion,
+  type PhysicalEffectsOutcome,
+} from './physical-completion';
 
 /**
  * A CORRIDA E O RECOLHIMENTO (26/09/2026).
@@ -759,25 +764,40 @@ export class DeliveryRunService {
        * a baixa do pago no aplicativo sem conta nao toca estoque, e com o
        * caixa fechado nada e baixado.
        */
-      if (!registerClosed) {
-        const stockOrderIds = planned.plan
-          .filter(
-            (item) =>
-              item.kind === 'CASH' ||
-              item.kind === 'ELECTRONIC' ||
-              item.kind === 'PREPAID',
-          )
-          .map((item) => stopById.get(item.deliveryId))
-          .filter((stop) => !!stop?.order?.bill?.id)
-          .map((stop) => stop?.orderId)
-          .filter((orderId): orderId is string => !!orderId);
-        if (stockOrderIds.length > 0) {
-          await this.delivery.lockSettlementStockWithin(
-            tx,
-            actor,
-            stockOrderIds,
-          );
-        }
+      /*
+       * (d1) AS PARADAS QUE JA ACONTECERAM E NAO CONCLUIRAM (V3). Desde a V3 o
+       * "Entreguei" conclui e baixa na propria transacao; o que sobra aqui e
+       * linha LEGADA (tocada antes da V3) ou pendencia de estoque. Elas entram
+       * na pre-trava MESMO com o caixa fechado — sao recuperadas nesta
+       * transacao, pelo nucleo, sem depender do dinheiro.
+       */
+      const physicalPending = await this.delivery.pendingPhysicalEffectsWithin(
+        tx,
+        tenantId,
+        branchId,
+        stops.map((stop) => stop.id),
+      );
+      const settledStockOrderIds = registerClosed
+        ? []
+        : planned.plan
+            .filter(
+              (item) =>
+                item.kind === 'CASH' ||
+                item.kind === 'ELECTRONIC' ||
+                item.kind === 'PREPAID',
+            )
+            .map((item) => stopById.get(item.deliveryId))
+            .filter((stop) => !!stop?.order?.bill?.id)
+            .map((stop) => stop?.orderId)
+            .filter((orderId): orderId is string => !!orderId);
+      const stockOrderIds = [
+        ...new Set([
+          ...settledStockOrderIds,
+          ...physicalPending.map((row) => row.orderId),
+        ]),
+      ];
+      if (stockOrderIds.length > 0) {
+        await this.delivery.lockSettlementStockWithin(tx, actor, stockOrderIds);
       }
 
       // (e) A BAIXA, PARADA A PARADA, pelo nucleo unico. A chave do comando so
@@ -790,6 +810,8 @@ export class DeliveryRunService {
         runId: string | null;
       }> = [];
       const stopSummaries: CollectionSummaryJson['stops'] = [];
+      // As paradas cuja baixa passou pelo nucleo da conclusao fisica.
+      const settledViaCore = new Set<string>();
       let keyUsed = false;
       for (const item of planned.plan) {
         const stop = stopById.get(item.deliveryId)!;
@@ -818,12 +840,14 @@ export class DeliveryRunService {
               idempotencyKeyId:
                 !keyUsed && command.journaled ? command.commandId : null,
               billId,
-              orderOrigin: stop.order?.origin ?? null,
+              source: 'RUN_COLLECT',
+              ingredientsPreLocked: true,
               cashRegister,
               paymentNote: `Recebido na entrega ${stop.code} · recolhimento ${command.commandId}`,
               refreshRun: false,
             });
             if (outcome.paymentId) keyUsed = true;
+            settledViaCore.add(stop.id);
             settledOutcomes.push(outcome);
             settledRow = outcome.settled;
             paymentId = outcome.paymentId;
@@ -859,6 +883,43 @@ export class DeliveryRunService {
           changeCents: settledRow.changeCents,
           paymentId,
         });
+      }
+
+      /*
+       * (e2) A RECUPERACAO DO LEGADO (V3). Parada que ja aconteceu, ficou sem
+       * conclusao e NAO vai passar pela baixa agora (caixa fechado, "nao
+       * recebido", pre-paga sem conta): o MESMO nucleo, nesta transacao, com
+       * os insumos ja pre-travados. Quando isto aplica alguma coisa, houve uma
+       * lacuna — e o log diz qual.
+       */
+      const recoveredOutcomes: PhysicalEffectsOutcome[] = [];
+      for (const row of physicalPending) {
+        if (settledViaCore.has(row.deliveryId)) continue;
+        const recovered = await this.delivery.physical.applyEffectsWithin(tx, {
+          tenantId,
+          branchId,
+          deliveryId: row.deliveryId,
+          actor: userDomainActor(actor),
+          source: 'RUN_COLLECT',
+          ingredientsPreLocked: true,
+        });
+        if (
+          DeliveryPhysicalCompletion.changed(recovered) ||
+          recovered.pending
+        ) {
+          this.logger.warn(
+            JSON.stringify({
+              event: 'delivery_physical_effects_recovered_on_collect',
+              deliveryId: row.deliveryId,
+              runId,
+              evidence: row.evidence,
+              concludedItems: recovered.concludedItemIds.length,
+              consumedItems: recovered.consumedItemIds.length,
+              pendingReason: recovered.pending?.reason ?? null,
+            }),
+          );
+        }
+        recoveredOutcomes.push(recovered);
       }
 
       /*
@@ -1142,6 +1203,7 @@ export class DeliveryRunService {
         summary,
         version: run.version + 1,
         settledOutcomes,
+        recoveredOutcomes,
         settledStopIds: [
           ...settledOutcomes.map((outcome) => outcome.settled.id),
           ...partnerSettled.map((row) => row.id),
@@ -1158,6 +1220,10 @@ export class DeliveryRunService {
         actor,
         settled,
       );
+    }
+    for (const recovered of outcome.recoveredOutcomes) {
+      await this.delivery.physical.recordStockAudit(recovered);
+      this.delivery.physical.announce(recovered);
     }
     for (const deliveryId of outcome.settledStopIds) {
       if (outcome.settledOutcomes.some((o) => o.settled.id === deliveryId))

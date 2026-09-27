@@ -116,7 +116,7 @@ describe('StockService', () => {
       },
     };
 
-    const result = await service.consumeOrderItems(tx as never, user as never, [
+    const result = await service.consumeOrderItems(tx as never, user, [
       'item-1',
     ]);
 
@@ -363,7 +363,7 @@ describe('StockService', () => {
       });
       const tx = txWithoutStock([{ id: 'produto-1' }, { id: 'produto-2' }]);
 
-      await service.consumeOrderItems(tx as never, user as never, ['item-1']);
+      await service.consumeOrderItems(tx as never, user, ['item-1']);
 
       expect(channelAvailability.propagate).toHaveBeenCalledTimes(1);
       const [db, scope, productIds, available, context] = channelAvailability
@@ -411,9 +411,7 @@ describe('StockService', () => {
         const h = serviceComPropagacao(1);
         const tx = txWithoutStock([{ id: 'produto-1' }]);
 
-        await h.service.consumeOrderItems(tx as never, user as never, [
-          'item-1',
-        ]);
+        await h.service.consumeOrderItems(tx as never, user, ['item-1']);
 
         // Dentro da transacao: NADA saiu. O comando ainda nao e visivel para a
         // conexao do drain e um rollback o faria desaparecer.
@@ -434,9 +432,7 @@ describe('StockService', () => {
         const h = serviceComPropagacao(0);
         const tx = txWithoutStock([{ id: 'produto-1' }]);
 
-        await h.service.consumeOrderItems(tx as never, user as never, [
-          'item-1',
-        ]);
+        await h.service.consumeOrderItems(tx as never, user, ['item-1']);
 
         expect(h.prisma.deferAfterCommit).not.toHaveBeenCalled();
         expect(h.channelAvailability.drainNow).not.toHaveBeenCalled();
@@ -450,9 +446,7 @@ describe('StockService', () => {
         delete (h.prisma as { deferAfterCommit?: unknown }).deferAfterCommit;
         const tx = txWithoutStock([{ id: 'produto-1' }]);
 
-        await h.service.consumeOrderItems(tx as never, user as never, [
-          'item-1',
-        ]);
+        await h.service.consumeOrderItems(tx as never, user, ['item-1']);
 
         expect(h.channelAvailability.drainNow).toHaveBeenCalledTimes(1);
       });
@@ -465,7 +459,7 @@ describe('StockService', () => {
       });
       const tx = txWithoutStock([{ id: 'produto-1' }]);
 
-      await service.consumeOrderItems(tx as never, user as never, ['item-1']);
+      await service.consumeOrderItems(tx as never, user, ['item-1']);
 
       expect(tx.product.updateMany).not.toHaveBeenCalled();
       expect(channelAvailability.propagate).not.toHaveBeenCalled();
@@ -478,7 +472,7 @@ describe('StockService', () => {
       });
       const tx = txWithoutStock([]);
 
-      await service.consumeOrderItems(tx as never, user as never, ['item-1']);
+      await service.consumeOrderItems(tx as never, user, ['item-1']);
 
       expect(tx.product.updateMany).not.toHaveBeenCalled();
       expect(channelAvailability.propagate).not.toHaveBeenCalled();
@@ -606,7 +600,7 @@ describe('StockService', () => {
 
       const ordem = await service.lockPendingIngredientsWithin(
         tx as never,
-        user as never,
+        user,
         ['order-2', 'order-1', 'order-2', 'order-3'],
       );
 

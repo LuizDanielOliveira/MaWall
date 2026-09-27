@@ -44,6 +44,7 @@
     "eval:ai:offline": "tsx src/core-ai/evals/offline-eval.cli.ts",
     "retention": "tsx src/data-retention/retention.cli.ts",
     "dlq:drain": "tsx src/background-jobs/dead-letter-drain.cli.ts",
+    "delivery:physical-repair": "tsx src/delivery/physical-completion-repair.cli.ts",
     "secrets:rewrap": "tsx src/secrets/secret-rewrap.cli.ts",
     "reset:operational": "tsx prisma/reset-operational-data.ts",
     "rbac:segregate-cash": "tsx prisma/segregate-cash-duty.ts",

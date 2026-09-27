@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { CourierRunContext } from './courier-link.guard';
 import {
   CourierLinkService,
@@ -320,6 +320,8 @@ function cenario(options: {
 }) {
   const escritas: Escrita[] = [];
   const corridas: Escrita[] = [];
+  /** As travas `FOR UPDATE` do toque, na ordem em que foram pedidas. */
+  const travas: string[] = [];
   // As duas consultas da conta da porta, com nome: as assercoes perguntam a
   // ELAS (e nao a `prisma.x.y`, que e `any`) se e com que escopo foram feitas.
   const ticketFindFirst = jest.fn().mockResolvedValue(options.ticket ?? null);
@@ -365,14 +367,36 @@ function cenario(options: {
     publicOrderTicket: { findFirst: ticketFindFirst },
     bill: { findFirst: billFindFirst },
     courierRunToken: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    // V3: o toque trava conta -> entrega (`SELECT ... FOR UPDATE`) dentro de
+    // uma transacao; o duble devolve a linha travada e roda o callback sobre
+    // o proprio Prisma dublado, entao as escritas continuam registradas aqui.
+    $queryRaw: jest.fn((sql: { strings?: string[] }) => {
+      travas.push(
+        (sql.strings ?? []).join('?').includes('FROM "Bill"')
+          ? 'Bill'
+          : 'DeliveryOrder',
+      );
+      return Promise.resolve([{ id: PARADA }]);
+    }),
+    $transaction: jest.fn((run: (tx: AnyRecord) => Promise<unknown>) =>
+      run(prisma),
+    ),
   };
   const announce = jest.fn();
+  // O nucleo da conclusao fisica tem spec proprio e integracao contra o
+  // Postgres (`physical-completion.integration.spec.ts`); aqui ele e so a
+  // chamada que o toque ACEITO faz, e o registro dela.
+  const physical = {
+    applyEffectsWithin: jest.fn().mockResolvedValue(null),
+    recordStockAudit: jest.fn().mockResolvedValue(undefined),
+    announce: jest.fn(),
+  };
   const service = new CourierLinkService(
     prisma as never,
     { get: jest.fn() } as never,
     { create: jest.fn().mockResolvedValue(undefined) } as never,
     { emitToBranch: jest.fn() } as never,
-    { announceCourierReport: announce } as never,
+    { announceCourierReport: announce, physical } as never,
   );
   jest
     .spyOn(service, 'readRun')
@@ -382,6 +406,8 @@ function cenario(options: {
     escritas,
     corridas,
     announce,
+    physical,
+    travas,
     ticketFindFirst,
     billFindFirst,
   };
@@ -630,6 +656,96 @@ describe('a declaracao no "Entreguei"', () => {
       paymentMethod: 'PIX_EXTERNAL',
     });
     expect(escritas).toHaveLength(0);
+  });
+});
+
+describe('o toque ACEITO conclui pelo nucleo da conclusao fisica (V3)', () => {
+  it('uma chamada, com o motoboy como AUTOR estreito, depois das travas conta -> entrega e do CAS', async () => {
+    const h = cenario({
+      linha: { orderId: 'order-1', order: { bill: { id: 'bill-1' } } },
+      bill: { id: 'bill-1', totalCents: 5_080, paidCents: 0 },
+    });
+    await h.service.reportDelivered(CORRIDA, PARADA, AGORA);
+
+    // A hierarquia: conta primeiro, entrega depois — a mesma da baixa, do
+    // pagamento e do cancelamento do pedido.
+    expect(h.travas).toEqual(['Bill', 'DeliveryOrder']);
+    expect(h.physical.applyEffectsWithin).toHaveBeenCalledTimes(1);
+    expect(h.physical.applyEffectsWithin).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        tenantId: CORRIDA.tenantId,
+        branchId: CORRIDA.branchId,
+        deliveryId: PARADA,
+        // `courier:<id>`, nunca um JWT fabricado: sem e-mail, sem permissao.
+        actor: {
+          kind: 'COURIER',
+          sub: `courier:${CORRIDA.courierId}`,
+          tenantId: CORRIDA.tenantId,
+          branchId: CORRIDA.branchId,
+        },
+        source: 'COURIER_LINK',
+      },
+    );
+    // O nucleo roda DEPOIS do CAS que aceitou o fato.
+    const claimOrder = (
+      h.service as unknown as {
+        prisma: { deliveryOrder: { updateMany: jest.Mock } };
+      }
+    ).prisma.deliveryOrder.updateMany.mock.invocationCallOrder[0];
+    expect(
+      h.physical.applyEffectsWithin.mock.invocationCallOrder[0],
+    ).toBeGreaterThan(claimOrder);
+    // Trilha de estoque e avisos, uma vez cada, depois da transacao.
+    expect(h.physical.recordStockAudit).toHaveBeenCalledTimes(1);
+    expect(h.physical.announce).toHaveBeenCalledTimes(1);
+    expect(h.announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('parada sem pedido/conta trava so a entrega', async () => {
+    const h = cenario({});
+    await h.service.reportDelivered(CORRIDA, PARADA, AGORA);
+    expect(h.travas).toEqual(['DeliveryOrder']);
+    expect(h.physical.applyEffectsWithin).toHaveBeenCalledTimes(1);
+  });
+
+  it('no EMPATE com a baixa o nucleo nao roda: a baixa ja passou por ele', async () => {
+    const h = cenario({ claim: 0 });
+    await h.service.reportDelivered(CORRIDA, PARADA, AGORA);
+    expect(h.physical.applyEffectsWithin).not.toHaveBeenCalled();
+    // O relato continua sendo avisado (auditoria e previsao de volta).
+    expect(h.announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('o toque REPETIDO nao abre transacao, nao trava e nao chama o nucleo', async () => {
+    const h = cenario({
+      linha: {
+        status: 'DELIVERED',
+        courierReportedDeliveredAt: new Date('2026-09-26T19:50:00.000Z'),
+      },
+    });
+    await h.service.reportDelivered(CORRIDA, PARADA, AGORA);
+    expect(h.travas).toEqual([]);
+    expect(h.escritas).toEqual([]);
+    expect(h.physical.applyEffectsWithin).not.toHaveBeenCalled();
+    expect(h.announce).not.toHaveBeenCalled();
+  });
+
+  it('conta que mudou entre a leitura e a trava: 409, sem escrita e sem nucleo', async () => {
+    const h = cenario({
+      linha: { orderId: 'order-1', order: { bill: { id: 'bill-OUTRA' } } },
+      bill: { id: 'bill-1', totalCents: 5_080, paidCents: 0 },
+    });
+    const erro = await recusaDe(
+      h.service.reportDelivered(CORRIDA, PARADA, AGORA),
+    );
+    expect(erro).toBeInstanceOf(ConflictException);
+    expect((erro as ConflictException).getResponse()).toMatchObject({
+      code: 'DELIVERY_BILL_CHANGED',
+    });
+    expect(h.escritas).toEqual([]);
+    expect(h.physical.applyEffectsWithin).not.toHaveBeenCalled();
+    expect(h.announce).not.toHaveBeenCalled();
   });
 });
 

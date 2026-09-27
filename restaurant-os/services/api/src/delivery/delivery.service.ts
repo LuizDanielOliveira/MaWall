@@ -17,8 +17,6 @@ import {
   type CourierPayModel,
   KitchenTicketStatus,
   OrderChannel,
-  OrderItemStatus,
-  OrderStatus,
   PaymentMethod,
   Prisma,
   type DeliveryStatus,
@@ -84,6 +82,18 @@ import {
 } from '../audit/audit.service';
 import { pseudonymousOperationalRef } from '../observability/safe-log';
 import { RefundIntentService } from '../payments/refund-intent.service';
+import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
+import { systemDomainActor, userDomainActor } from '../auth/domain-actor';
+import type { StockActor } from '../inventory/stock.service';
+import {
+  DeliveryPhysicalCompletion,
+  type PhysicalEffectsOutcome,
+  type PhysicalEffectsSource,
+} from './physical-completion';
+import {
+  findPendingPhysicalEffects,
+  type PendingPhysicalEffect,
+} from './physical-completion-selector';
 import {
   MAX_TENTATIVAS,
   codigoPendente,
@@ -221,6 +231,23 @@ export interface DeliverySettlementResult {
   awaitingCourierReturn: boolean;
 }
 
+/**
+ * O RECIBO DA RECUPERACAO DOS EFEITOS FISICOS (V3) — o que o operador ve depois
+ * de `POST /delivery/:id/physical-effects/apply`. So ids, contagens e o que
+ * faltou de insumo; nunca dado de cliente.
+ */
+export interface PhysicalEffectsReceipt {
+  ok: true;
+  deliveryId: string;
+  authority: string;
+  skipped: string | null;
+  concludedTicketCount: number;
+  concludedItemCount: number;
+  orderStatus: string | null;
+  consumedItemCount: number;
+  pending: PhysicalEffectsOutcome['pending'];
+}
+
 /** Uma forma de pagamento da baixa, ja conferida contra o saldo. */
 export interface SettlementPart {
   method: PaymentMethod;
@@ -256,6 +283,14 @@ export interface SettlementOutcome {
   paymentId: string | null;
   parts: SettlementPart[];
   stockChanges: Awaited<ReturnType<StockService['consumeOrderItemsAtTiming']>>;
+  /**
+   * O QUE O NUCLEO DA CONCLUSAO FISICA FEZ nesta baixa (V3). Quando o motoboy
+   * ja tinha tocado "Entreguei", e um no-op (tudo vazio); quando o operador
+   * baixa uma parada ainda em rota, a propria baixa e o aceite do fato e o
+   * nucleo conclui e baixa aqui. Os avisos saem depois do commit, por
+   * `afterSettlementCommitted`.
+   */
+  physical: PhysicalEffectsOutcome;
   /**
    * A corrida que esta baixa unitaria tocou (fechamento recalculado), com a
    * versao resultante, para o aviso `delivery.run.updated` sair depois do
@@ -855,7 +890,31 @@ export class DeliveryService {
      * constroem este servico por posicao.
      */
     private readonly domainEvents: DomainEventsService = NOOP_DOMAIN_EVENTS,
-  ) {}
+    /*
+     * A PENDENCIA DA CONCLUSAO FISICA vira alerta (V3). `@Optional()` e no FIM
+     * pelo motivo de sempre (os specs constroem este servico por posicao); a
+     * presenca em producao e travada por `grafo-de-injecao.spec.ts`.
+     */
+    @Optional()
+    private readonly alerts?: OperationalAlertsService,
+  ) {
+    this.physical = new DeliveryPhysicalCompletion(
+      prisma,
+      domainEvents,
+      realtime,
+      stock,
+      alerts,
+    );
+  }
+
+  /**
+   * A CONCLUSAO FISICA CANONICA (V3, incremento 2) — ver `physical-completion.ts`.
+   * Exposta como propriedade, e nao como servico Nest proprio, pelo mesmo
+   * motivo de `CourierLinkService` construir `CourierJourneyService`: ela usa
+   * exatamente as dependencias que este servico ja tem, e o portal do
+   * entregador, a baixa, o recolhimento e o reparo a alcancam por aqui.
+   */
+  readonly physical: DeliveryPhysicalCompletion;
 
   async overview(tenantId: string, branchId: string, now: Date = new Date()) {
     return this.readOverview(tenantId, branchId, now);
@@ -3907,6 +3966,7 @@ export class DeliveryService {
     const preflight = await this.prisma.deliveryOrder.findFirst({
       where: { id: deliveryId, tenantId, branchId },
       select: {
+        orderId: true,
         order: {
           select: {
             origin: true,
@@ -3967,6 +4027,18 @@ export class DeliveryService {
       if (!lockedDelivery)
         throw new NotFoundException('Entrega não encontrada');
       /*
+       * OS INSUMOS DO PEDIDO INTEIRO, UMA VEZ, EM ORDEM GLOBAL (V3). A baixa
+       * pode consumir em DOIS momentos na mesma transacao: `ON_ITEM_DELIVERED`
+       * (a conclusao fisica, quando o motoboy ainda nao tocou) e
+       * `ON_BILL_CLOSED` (dentro de `closeBillWithin`). Cada um ordena as
+       * travas so dentro de si; a pre-trava do superconjunto (todo item ainda
+       * nao baixado) faz as duas escreverem so em linha ja segura, na ordem
+       * conta -> entrega -> insumos da hierarquia.
+       */
+      if (preflight.orderId) {
+        await this.lockSettlementStockWithin(tx, actor, [preflight.orderId]);
+      }
+      /*
        * O NUCLEO DA BAIXA E UM SO (26/09/2026). Tudo o que acontece daqui ate
        * a conta fechada — codigo da porta, claim CAS, estoque, conclusao do
        * pedido, parcelas, caixa — mora em `settleDeliveryWithin`, que o
@@ -3984,7 +4056,8 @@ export class DeliveryService {
         input,
         idempotencyKeyId,
         billId: preflightBillId,
-        orderOrigin: preflight.order?.origin ?? null,
+        source: 'OPERATOR_SETTLE',
+        ingredientsPreLocked: true,
       });
     });
 
@@ -4026,7 +4099,13 @@ export class DeliveryService {
       input: CompleteDeliveryDto;
       idempotencyKeyId: string | null;
       billId: string;
-      orderOrigin: OrderOrigin | null;
+      /** Quem aceita o fato quando a parada ainda estava em rota (V3). */
+      source?: Extract<
+        PhysicalEffectsSource,
+        'OPERATOR_SETTLE' | 'RUN_COLLECT'
+      >;
+      /** O chamador ja pre-travou os insumos do pedido (V3). */
+      ingredientsPreLocked?: boolean;
       cashRegister?: { id: string } | null;
       /** A nota do `ExternalPaymentRecord`; sem ela vale a prova/`Recebido na entrega`. */
       paymentNote?: string | null;
@@ -4147,40 +4226,37 @@ export class DeliveryService {
       await this.rejectLostSettlementClaim(tx, tenantId, branchId, deliveryId);
     }
 
-    // O MOMENTO DE ENTREGA DO PEDIDO DA LOJA COM CORRIDA (11/09/2026).
-    //
-    // Homologacao do iFood: o passe parou de concluir pedido de entrega da
-    // loja publica com corrida — ele vai ate PRONTO, e quem conclui e esta
-    // baixa. Ate aqui o "Entregue ao salao" era o gatilho de
-    // ON_ITEM_DELIVERED desses itens, e esse e o momento PADRAO da filial.
-    // Na MESMA transacao: se a baixa de estoque recusar, a entrega reverte
-    // inteira. So loja publica: o pedido interno continua concluido pelo
-    // passe, e o do iFood tem a matriz de autoridade e o CON.
-    const ehPedidoDaLoja = params.orderOrigin === OrderOrigin.PUBLIC_LINK;
-    const stockChanges = ehPedidoDaLoja
-      ? await this.consumeDeliveredItemsWithin(
-          tx,
-          actor,
-          tenantId,
-          branchId,
-          delivery.orderId,
-        )
-      : [];
-    // E A MESMA BAIXA CONCLUI O PEDIDO. Sem isto, tirar o pedido do passe o
-    // deixava READY para sempre: "So atrasados" e `lateCount` eternos, a
-    // comanda contando como producao aberta no `liveSnapshot` dos relatorios
-    // e nunca aparecendo no historico do passe. Ver
-    // `concludeRouteOrderWithin`.
-    if (ehPedidoDaLoja) {
-      await this.concludeRouteOrderWithin(
-        tx,
-        actor,
-        tenantId,
-        branchId,
-        delivery.orderId,
-        now,
-      );
-    }
+    /*
+     * A CONCLUSAO FISICA E DO NUCLEO, E NAO DESTA BAIXA (V3, 27/09/2026).
+     *
+     * Ate a V3 era aqui — e SO aqui — que o pedido da loja com corrida virava
+     * ENTREGUE e o estoque `ON_ITEM_DELIVERED` saia: com o caixa fechado ou o
+     * pagamento nao recebido, o pedido ficava PRONTO para sempre enquanto o
+     * cliente ja via "Entregue". Agora o fato fisico conclui na propria
+     * transacao do "Entreguei" (`CourierLinkService.reportDelivered`), e esta
+     * baixa chama o MESMO nucleo como consumidor idempotente:
+     *
+     *   - o motoboy ja tocou: tudo ja esta concluido e baixado; no-op;
+     *   - a parada ainda estava em rota: esta baixa E o aceite do fato (o
+     *     claim acima acabou de gravar DELIVERED com a hora), e o nucleo
+     *     conclui e baixa agora, com a mesma regra.
+     *
+     * Quem decide se ha efeito e a matriz de autoridade do passe, nao a
+     * origem lida aqui: iFood e pedido interno recebem so o fato. Uma recusa
+     * DETERMINISTICA do estoque nao reverte mais a baixa — o dinheiro entra, a
+     * pendencia fica gravada e alertada (politica de falha da V3). O
+     * `ON_BILL_CLOSED` continua no fechamento canonico logo abaixo, e so ele
+     * pode recusar a baixa inteira: e o momento financeiro.
+     */
+    const physical = await this.physical.applyEffectsWithin(tx, {
+      tenantId,
+      branchId,
+      deliveryId,
+      actor: userDomainActor(actor),
+      source: params.source ?? 'OPERATOR_SETTLE',
+      ingredientsPreLocked: params.ingredientsPreLocked,
+    });
+    const stockChanges = physical.stockChanges;
 
     // O DINHEIRO É RELIDO AQUI DENTRO, sob a trava da conta adquirida antes
     // da entrega. Cancelamento e pagamento seguem a mesma ordem.
@@ -4330,6 +4406,7 @@ export class DeliveryService {
       paymentId,
       parts,
       stockChanges,
+      physical,
       runUpdate,
     };
   }
@@ -4389,7 +4466,7 @@ export class DeliveryService {
    */
   async lockSettlementStockWithin(
     tx: Prisma.TransactionClient,
-    actor: JwtPayload,
+    actor: StockActor,
     orderIds: readonly string[],
   ): Promise<string[]> {
     if (!this.stock || orderIds.length === 0) return [];
@@ -4415,6 +4492,9 @@ export class DeliveryService {
       });
     }
     this.announce(tenantId, branchId, outcome.settled.id, 'settle');
+    // O que a conclusao fisica fez nesta baixa (quando fez): comanda e pedido
+    // para a cozinha e o salao, e o alerta de pendencia.
+    this.physical.announce(outcome.physical);
     // A corrida mudou junto (fechamento recalculado pelo caminho unitario): a
     // ficha dela no painel precisa saber, com a versao nova.
     if (outcome.runUpdate) {
@@ -4425,6 +4505,114 @@ export class DeliveryService {
         outcome.runUpdate.version,
       );
     }
+  }
+
+  /**
+   * QUAIS PARADAS DESTE CONJUNTO JA ACONTECERAM E NAO CONCLUIRAM (V3) — o
+   * predicado unico de `physical-completion-selector.ts`, sobre o `tx` do
+   * chamador. O recolhimento pergunta pelas paradas da corrida dele.
+   */
+  pendingPhysicalEffectsWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    deliveryIds: readonly string[],
+  ): Promise<PendingPhysicalEffect[]> {
+    return findPendingPhysicalEffects(
+      tx,
+      { tenantId, branchId },
+      { deliveryIds, limit: Math.max(1, deliveryIds.length) },
+    );
+  }
+
+  /**
+   * RECUPERAR OS EFEITOS DE UM FATO JA ACEITO (V3) —
+   * `POST /delivery/:id/physical-effects/apply`.
+   *
+   * A saida de uma pendencia: o insumo que faltou entrou no estoque, ou a
+   * entrega e legada. Trava conta -> entrega, rele e chama o MESMO nucleo do
+   * "Entreguei", com o operador como autor. Idempotente: sem nada pendente, e
+   * um no-op. Nao cria fato: entrega que nao esta entregue recebe 409.
+   */
+  async applyPhysicalEffects(
+    user: JwtPayload,
+    deliveryId: string,
+  ): Promise<PhysicalEffectsReceipt> {
+    const actor = userDomainActor(user);
+    const { tenantId, branchId } = actor;
+    const preflight = await this.prisma.deliveryOrder.findFirst({
+      where: { id: deliveryId, tenantId, branchId },
+      select: { order: { select: { bill: { select: { id: true } } } } },
+    });
+    if (!preflight) throw new NotFoundException('Entrega não encontrada');
+    const billId = preflight.order?.bill?.id ?? null;
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      if (billId && !(await lockBillForUpdate(tx, tenantId, branchId, billId)))
+        throw new NotFoundException('Conta não encontrada');
+      if (!(await lockDeliveryForUpdate(tx, tenantId, branchId, deliveryId)))
+        throw new NotFoundException('Entrega não encontrada');
+      const current = await tx.deliveryOrder.findFirst({
+        where: { id: deliveryId, tenantId, branchId },
+        select: {
+          status: true,
+          deliveredAt: true,
+          order: { select: { bill: { select: { id: true } } } },
+        },
+      });
+      if (!current) throw new NotFoundException('Entrega não encontrada');
+      if ((current.order?.bill?.id ?? null) !== billId) {
+        throw new ConflictException({
+          code: 'DELIVERY_BILL_CHANGED',
+          message: 'A conta da entrega mudou. Recarregue antes de reaplicar.',
+        });
+      }
+      if (current.status !== 'DELIVERED' || !current.deliveredAt) {
+        throw new ConflictException({
+          code: 'DELIVERY_PHYSICAL_FACT_MISSING',
+          message:
+            'Esta entrega ainda não foi entregue: não há fato físico para aplicar.',
+        });
+      }
+      return this.physical.applyEffectsWithin(tx, {
+        tenantId,
+        branchId,
+        deliveryId,
+        actor,
+        source: 'OPERATOR_RECOVERY',
+      });
+    });
+
+    await this.physical.recordStockAudit(outcome);
+    if (DeliveryPhysicalCompletion.changed(outcome) || outcome.pending) {
+      await this.audit.create({
+        tenantId,
+        branchId,
+        userId: user.sub,
+        action: 'delivery.physical_effects.recovered',
+        entity: 'DeliveryOrder',
+        entityId: deliveryId,
+        metadata: {
+          orderId: outcome.orderId,
+          authority: outcome.authority,
+          concludedItemIds: outcome.concludedItemIds,
+          consumedItemIds: outcome.consumedItemIds,
+          pendingReason: outcome.pending?.reason ?? null,
+        },
+      });
+    }
+    this.physical.announce(outcome);
+    return {
+      ok: true,
+      deliveryId,
+      authority: outcome.authority,
+      skipped: outcome.skipped,
+      concludedTicketCount: outcome.concludedTickets.length,
+      concludedItemCount: outcome.concludedItemIds.length,
+      orderStatus: outcome.orderStatus,
+      consumedItemCount: outcome.consumedItemIds.length,
+      pending: outcome.pending,
+    };
   }
 
   /**
@@ -5215,21 +5403,114 @@ export class DeliveryService {
       );
     }
 
+    /*
+     * O TOQUE DESFEITO LEVA JUNTO O QUE ELE CONCLUIU (V3, R1).
+     *
+     * Desde a V3 o "Entreguei" conclui pedido, itens e comanda e baixa o
+     * estoque no mesmo commit. Devolver so a entrega para a fila deixaria o
+     * pedido ENTREGUE com a parada de novo esperando entregador — e o passe,
+     * que recusa pedido com corrida viva, sem nada a concluir. Entao, quando a
+     * entrega esta relatada sem acerto, a retirada reverte, na MESMA transacao,
+     * so o que aquele fato concluiu; o estoque baixado fica
+     * (`DeliveryPhysicalCompletion.retractWithin`).
+     *
+     * A DECISAO E TOMADA SOB A TRAVA, NUNCA NA LEITURA DE CIMA (27/09/2026).
+     * A leitura de cima so serve para o 400 rapido. Ela nao decide se ha fato
+     * a desfazer: com o "Entreguei" do motoboy ainda sem commit (ou segurando a
+     * trava que esta retirada vai esperar), ela ve DISPATCHED — e a versao
+     * anterior, que so travava e so retratava quando ESTA leitura ja via
+     * DELIVERED, seguia sem trava ate um CAS que aceitava DELIVERED sem acerto
+     * de qualquer jeito. O toque commitava, o CAS casava a linha recem
+     * entregue, a parada voltava para a fila com `deliveredAt` apagado e o
+     * pedido, os itens, a comanda e o estoque ficavam ENTREGUES e baixados,
+     * sem `delivery.physical_fact.retracted` — um estado que nada mais
+     * conserta. Agora TODA retirada trava conta -> entrega (a hierarquia do
+     * toque, da baixa e do pagamento; o toque tambem trava a conta primeiro,
+     * entao os dois se enfileiram na conta), rele sob a trava — a conta
+     * inclusive, como o toque e a recuperacao fazem, com o mesmo
+     * `DELIVERY_BILL_CHANGED` — e so entao escolhe entre a retirada simples e
+     * a retratacao. O CAS repete EXATAMENTE o estado escolhido.
+     */
+    const retractActor = actorId
+      ? userDomainActor({ sub: actorId, tenantId, branchId })
+      : systemDomainActor(tenantId, branchId, 'delivery-unassign');
+
     const outcome = await this.prisma.$transaction(async (tx) => {
+      const billRef = delivery.orderId
+        ? await tx.bill.findFirst({
+            where: { tenantId, branchId, orderId: delivery.orderId },
+            select: { id: true },
+          })
+        : null;
+      const billId = billRef?.id ?? null;
+      if (
+        billId &&
+        !(await lockBillForUpdate(tx, tenantId, branchId, billId))
+      ) {
+        throw new NotFoundException('Conta não encontrada');
+      }
+      if (!(await lockDeliveryForUpdate(tx, tenantId, branchId, deliveryId)))
+        throw new NotFoundException('Entrega não encontrada');
+      const current = await tx.deliveryOrder.findFirst({
+        where: { id: deliveryId, tenantId, branchId },
+        select: {
+          status: true,
+          settledAt: true,
+          deliveredAt: true,
+          orderId: true,
+          courierId: true,
+          order: { select: { bill: { select: { id: true } } } },
+        },
+      });
+      if (!current) throw new NotFoundException('Entrega não encontrada');
+      // A trava foi tirada na conta que o pedido tinha na leitura. Se ela
+      // trocou no meio, a trava protege a conta ERRADA: 409, e o operador tenta
+      // de novo com a leitura nova.
+      if ((current.order?.bill?.id ?? null) !== billId) {
+        throw new ConflictException({
+          code: 'DELIVERY_BILL_CHANGED',
+          message:
+            'A conta da entrega mudou enquanto o entregador era retirado. Recarregue a Central de Rotas.',
+        });
+      }
+      const decision = unassignDecision(current);
+      if (!decision) {
+        // Baixada, cancelada ou ja de volta a fila entre a leitura e a trava.
+        throw new ConflictException(
+          'Esta entrega mudou de estado enquanto o entregador era retirado. Recarregue a Central de Rotas.',
+        );
+      }
+      const retraction =
+        decision.kind === 'RETRACT'
+          ? await this.physical.retractWithin(tx, {
+              tenantId,
+              branchId,
+              deliveryId,
+              orderId: current.orderId,
+              physicalDeliveredAt: decision.physicalDeliveredAt,
+              actor: retractActor,
+              reason: 'UNASSIGN',
+            })
+          : null;
       const released = await tx.deliveryOrder.updateMany({
         where: {
           id: deliveryId,
           tenantId,
           branchId,
-          // O CAS repete a regra do guard em vez de confiar nele: entre a
-          // leitura e esta escrita a baixa pode ter acontecido, e e aqui que
-          // ela tem de perder. `settledAt: null` no ramo DELIVERED e o que
-          // impede a entrega baixada de voltar para PENDING e reabrir a porta
-          // do recebimento em dobro.
-          OR: [
-            { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
-            { status: 'DELIVERED', settledAt: null },
-          ],
+          // O CAS E O ESTADO DECIDIDO, e nao uma lista de estados aceitaveis.
+          // A linha esta travada desde a releitura, entao ele casa sempre; se
+          // um dia nao casar, a retirada perde (409) em vez de devolver para a
+          // fila um estado que ninguem decidiu. No ramo da retratacao,
+          // `settledAt: null` continua sendo o que impede uma entrega baixada
+          // de voltar para PENDING e reabrir o recebimento em dobro, e a hora
+          // fisica amarra o CAS ao MESMO fato que acabou de ser desfeito.
+          ...(decision.kind === 'RETRACT'
+            ? {
+                status: 'DELIVERED' as const,
+                settledAt: null,
+                deliveredAt: decision.physicalDeliveredAt,
+              }
+            : { status: decision.status }),
         },
         data: {
           status: 'PENDING',
@@ -5260,16 +5541,23 @@ export class DeliveryService {
           'Esta entrega mudou de estado enquanto o entregador era retirado. Recarregue a Central de Rotas.',
         );
       }
-      const courierReleased = delivery.courierId
+      // O entregador liberado e o que estava na entrega SOB A TRAVA, e nao o
+      // da leitura de cima: foi dele que a parada saiu.
+      const courierReleased = current.courierId
         ? await releaseCourierIfIdle(
             tx,
             tenantId,
             branchId,
-            delivery.courierId,
+            current.courierId,
             deliveryId,
           )
         : false;
-      return { courierReleased };
+      return {
+        courierReleased,
+        retraction,
+        previousStatus: current.status,
+        courierId: current.courierId,
+      };
     });
 
     /*
@@ -5304,19 +5592,26 @@ export class DeliveryService {
       entity: 'DeliveryOrder',
       entityId: deliveryId,
       metadata: {
-        previousStatus: delivery.status,
-        courierId: delivery.courierId,
+        previousStatus: outcome.previousStatus,
+        courierId: outcome.courierId,
         courierReleased: outcome.courierReleased,
+        // O que a retirada reverteu do fato fisico (V3, R1). So ids.
+        retractedTicketIds:
+          outcome.retraction?.revertedTickets.map((ticket) => ticket.id) ?? [],
+        retractedItemIds: outcome.retraction?.revertedItemIds ?? [],
+        keptConsumedItemIds: outcome.retraction?.keptConsumedItemIds ?? [],
       },
     });
     this.announce(tenantId, branchId, deliveryId, 'unassign');
-    if (delivery.courierId) {
+    this.physical.announceRetraction(outcome.retraction);
+    const releasedCourierId = outcome.courierId;
+    if (releasedCourierId) {
       try {
-        await this.optimizeCourierRoute(tenantId, branchId, delivery.courierId);
+        await this.optimizeCourierRoute(tenantId, branchId, releasedCourierId);
       } catch (error) {
         const detalhe = error instanceof Error ? error.message : String(error);
         this.logger.warn(
-          `Fila do entregador ${delivery.courierId} nao reotimizada apos o retirar de ${deliveryId} (${detalhe})`,
+          `Fila do entregador ${releasedCourierId} nao reotimizada apos o retirar de ${deliveryId} (${detalhe})`,
         );
       }
     }
@@ -6350,150 +6645,6 @@ export class DeliveryService {
   }
 
   /**
-   * Baixa ON_ITEM_DELIVERED dos itens do pedido que ainda nao baixaram — o
-   * momento que o passe disparava antes de parar em PRONTO para pedido de canal
-   * (11/09/2026). Cada item so baixa se o momento congelado nele for este
-   * (`consumeOrderItemsAtTiming`), e a baixa e idempotente por
-   * `stockConsumedAt`: item ja baixado por outro caminho nao dobra.
-   */
-  private async consumeDeliveredItemsWithin(
-    tx: Prisma.TransactionClient,
-    actor: JwtPayload,
-    tenantId: string,
-    branchId: string,
-    orderId: string | null,
-  ) {
-    if (!orderId || !this.stock) return [];
-    const items = await tx.orderItem.findMany({
-      where: {
-        orderId,
-        tenantId,
-        branchId,
-        stockConsumedAt: null,
-        status: { notIn: [OrderItemStatus.DRAFT, OrderItemStatus.CANCELLED] },
-      },
-      select: { id: true },
-    });
-    if (items.length === 0) return [];
-    return this.stock.consumeOrderItemsAtTiming(
-      tx,
-      actor,
-      items.map((item) => item.id),
-      'ON_ITEM_DELIVERED',
-    );
-  }
-
-  /**
-   * A BAIXA NA PORTA CONCLUI O PEDIDO DA LOJA COM CORRIDA.
-   *
-   * Desde 11/09/2026 o passe recusa entregar pedido de entrega da loja publica
-   * com corrida viva (`pass-release-policy.ts`): a cozinha vai ate PRONTO e
-   * quem conclui e esta baixa. Ninguem mais levava esse pedido a DELIVERED — a
-   * baixa so trocava o status da CORRIDA —, entao pedido, comanda e itens
-   * ficavam READY para sempre: o pedido entrava para sempre em "So atrasados" e
-   * no `lateCount`, contava como ativo nas metricas, a comanda contava como
-   * producao em aberto no `liveSnapshot` dos relatorios e nunca aparecia no
-   * historico do passe, que so lista DELIVERED.
-   *
-   * Faz, para o pedido inteiro, o que `KitchenService.deliverTicket` fazia por
-   * comanda: comandas e itens PRONTOS viram DELIVERED com `deliveredAt`, o
-   * `order.item.delivered` entra no journal e o pedido e recontado pela MESMA
-   * regra da cozinha — DELIVERED so quando todo item ativo foi entregue —, com
-   * `order.status.changed` para a projecao nao congelar em READY.
-   *
-   * So o que estava PRONTO: o despacho ja exige o pedido pronto, entao nao ha
-   * producao viva para tras; e se houver, o pedido NAO vira DELIVERED por cima
-   * dela. Idempotente por construcao — toda escrita e condicionada ao status de
-   * origem, e o pedido que o passe antigo ja entregou nao muda.
-   */
-  private async concludeRouteOrderWithin(
-    tx: Prisma.TransactionClient,
-    actor: JwtPayload,
-    tenantId: string,
-    branchId: string,
-    orderId: string | null,
-    now: Date,
-  ) {
-    if (!orderId) return;
-    await tx.kitchenTicket.updateMany({
-      where: { orderId, tenantId, branchId, status: KitchenTicketStatus.READY },
-      data: { status: KitchenTicketStatus.DELIVERED, deliveredAt: now },
-    });
-    const readyItems = await tx.orderItem.findMany({
-      where: { orderId, tenantId, branchId, status: OrderItemStatus.READY },
-      select: { id: true },
-    });
-    const deliveredItemIds = readyItems.map((item) => item.id);
-    if (deliveredItemIds.length > 0) {
-      await tx.orderItem.updateMany({
-        where: {
-          id: { in: deliveredItemIds },
-          tenantId,
-          branchId,
-          status: OrderItemStatus.READY,
-        },
-        data: { status: OrderItemStatus.DELIVERED, deliveredAt: now },
-      });
-      await this.domainEvents.appendWithin(tx, {
-        tenantId,
-        branchId,
-        aggregateType: 'Order',
-        aggregateId: orderId,
-        eventType: 'order.item.delivered',
-        payload: {
-          orderId,
-          orderItemIds: deliveredItemIds,
-          status: OrderItemStatus.DELIVERED,
-        },
-        metadata: { source: 'DeliveryService.settleDelivery' },
-        createdBy: actor.sub,
-      });
-    }
-
-    const order = await tx.order.findFirst({
-      where: { id: orderId, tenantId, branchId },
-      select: { status: true, items: { select: { status: true } } },
-    });
-    if (
-      !order ||
-      order.status === OrderStatus.DELIVERED ||
-      order.status === OrderStatus.CANCELLED
-    ) {
-      return;
-    }
-    const activeItems = order.items.filter(
-      (item) => item.status !== OrderItemStatus.CANCELLED,
-    );
-    if (
-      activeItems.length === 0 ||
-      !activeItems.every((item) => item.status === OrderItemStatus.DELIVERED)
-    ) {
-      return;
-    }
-    // CAS no status lido: quem mudou o pedido embaixo desta transacao ganha, e
-    // a conclusao nao passa por cima.
-    const concluded = await tx.order.updateMany({
-      where: { id: orderId, tenantId, branchId, status: order.status },
-      data: { status: OrderStatus.DELIVERED },
-    });
-    if (concluded.count !== 1) return;
-    await this.domainEvents.appendWithin(tx, {
-      tenantId,
-      branchId,
-      aggregateType: 'Order',
-      aggregateId: orderId,
-      eventType: 'order.status.changed',
-      payload: {
-        orderId,
-        fromStatus: order.status,
-        status: OrderStatus.DELIVERED,
-      },
-      metadata: { source: 'DeliveryService.settleDelivery' },
-      createdBy: actor.sub,
-    });
-  }
-
-  /**
    * O AVISO QUE FAZ O SEGUNDO TABLET CONVERGIR — sempre DEPOIS do commit.
    *
    * A Central roda em varios aparelhos ao mesmo tempo (balcao, cozinha, o
@@ -6989,4 +7140,30 @@ function emptyIntel() {
     }>,
     late: [] as Array<{ id: string; overdueMin: number; code: string }>,
   };
+}
+
+/**
+ * O QUE A RETIRADA DO ENTREGADOR FAZ COM A ENTREGA COMO ELA ESTA SOB A TRAVA
+ * (V3, R1). `RELEASE` devolve para a fila a entrega que ainda esta na mao do
+ * entregador; `RETRACT` desfaz antes o que o "Entreguei" concluiu (so a
+ * entrega sem acerto); `null` e a entrega que nao volta mais para a fila
+ * (baixada, cancelada, ou ja de volta nela). Pura de proposito: quem decide e
+ * a releitura feita com conta e entrega travadas, nunca a leitura de fora.
+ */
+type UnassignDecision =
+  | { kind: 'RELEASE'; status: 'ASSIGNED' | 'DISPATCHED' }
+  | { kind: 'RETRACT'; physicalDeliveredAt: Date | null };
+
+function unassignDecision(current: {
+  status: DeliveryStatus;
+  settledAt: Date | null;
+  deliveredAt: Date | null;
+}): UnassignDecision | null {
+  if (current.status === 'ASSIGNED' || current.status === 'DISPATCHED') {
+    return { kind: 'RELEASE', status: current.status };
+  }
+  if (current.status === 'DELIVERED' && current.settledAt === null) {
+    return { kind: 'RETRACT', physicalDeliveredAt: current.deliveredAt };
+  }
+  return null;
 }

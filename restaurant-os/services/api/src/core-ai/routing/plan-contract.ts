@@ -20,13 +20,21 @@ export const PLAN_VERSION = 1 as const;
 
 export type PlanStatus = 'FEASIBLE' | 'PARTIAL' | 'INFEASIBLE';
 
+/*
+ * `QUALITY_LIMIT` e `LOAD_INCOMPATIBLE` (8.1, 27/09/2026) so nascem com as
+ * travas opcionais do planejador ligadas (`PlanConfig.enforceQualityLimit`,
+ * `PlanConfig.separateIncompatibleLoads`); desligadas — o padrao, e o que o
+ * servico da Sinapse passa hoje —, nenhuma avaliacao os produz.
+ */
 export type ViolationCode =
   | 'CAPACITY'
   | 'MAX_STOPS'
   | 'NOT_READY'
   | 'NO_COURIER'
   | 'MISSING_ARC'
-  | 'TIME_BUDGET';
+  | 'TIME_BUDGET'
+  | 'QUALITY_LIMIT'
+  | 'LOAD_INCOMPATIBLE';
 
 export interface PlanViolation {
   code: ViolationCode;
@@ -36,13 +44,29 @@ export interface PlanViolation {
   courierId?: string;
 }
 
+/*
+ * O RELOGIO PARA NO PRIMEIRO ARCO AUSENTE (V3-AI01, 8.1, 27/09/2026).
+ *
+ * Sem o tempo de um trecho nao ha chegada ao fim dele — nem a nenhuma parada
+ * depois. Ate 8.1 a avaliacao somava ZERO segundo no arco ausente e seguia
+ * carimbando horas: no replan (unico caminho que mantem uma corrida com
+ * MISSING_ARC — a de quem ja saiu), a doca mostraria "chegada ~HH:MM"
+ * calculada sem o trecho. Agora, da parada do primeiro ARC_MISSING em
+ * diante, `arriveAt`, `departAt` e `lateSec` sao `null` ("nao e
+ * estimativa"), o trecho ausente tem `travelSecFromPrev: null` (como
+ * `metersFromPrev` ja tinha), e a volta da corrida (`PlannedRun.returnAt`)
+ * tambem fica sem hora. Trechos medidos DEPOIS do ausente continuam com a
+ * duracao deles. Atraso desconhecido nao entra em `totalLateSec` (mesma
+ * regra de "sem promessa, sem atraso contado").
+ */
 export interface PlannedStop {
   id: string;
   /** 1-based dentro da corrida. */
   sequence: number;
-  arriveAt: string;
-  /** Saida da parada (chegada + serviceSec). */
-  departAt: string;
+  /** `null` a partir do primeiro ARC_MISSING da corrida (ver acima). */
+  arriveAt: string | null;
+  /** Saida da parada (chegada + serviceSec); `null` quando `arriveAt` e `null`. */
+  departAt: string | null;
   /**
    * Espera na loja atribuivel a esta parada: quanto o entregador esperou
    * alem do seu `availableAt` porque ESTA parada ainda nao estava pronta.
@@ -50,9 +74,13 @@ export interface PlannedStop {
    * nao vira espera).
    */
   waitSec: number;
-  /** Chegada alem de `promisedAt`; 0 sem promessa (sem promessa, sem atraso contado). */
-  lateSec: number;
-  travelSecFromPrev: number;
+  /**
+   * Chegada alem de `promisedAt`; 0 sem promessa (sem promessa, sem atraso
+   * contado); `null` sem chegada (a partir do primeiro ARC_MISSING).
+   */
+  lateSec: number | null;
+  /** `null` so no trecho AUSENTE da matriz (nunca 0 por ausencia). */
+  travelSecFromPrev: number | null;
   /** `null` quando a matriz nao tem metros para o arco (nunca 0 por ausencia). */
   metersFromPrev: number | null;
 }
@@ -75,9 +103,12 @@ export interface PlannedStop {
  *  - COURIER_AVAILABILITY_UNKNOWN (courierId): entregador sem hora de
  *    disponibilidade;
  *  - READY_UNKNOWN (stopId): prontidao desconhecida;
- *  - ARC_ESTIMATED (count): reservado. O planejador nao emite hoje — a
- *    matriz nao marca celula a celula o que e estimado; a fonte vai em
- *    `dataQuality.matrixSource`;
+ *  - ARC_ESTIMATED (count): trechos da corrida cujo tempo veio de estimativa
+ *    geodesica. O PLANEJADOR nao o emite: o servico da Sinapse o acrescenta
+ *    depois de planejar (8.1), lendo o rotulo por celula da matriz
+ *    (`DirectionalMatrix.cellSource`, de `mergeProviderBlocks`). Matriz sem
+ *    rotulo (as de hoje em producao) nao produz o codigo; a fonte continua
+ *    em `dataQuality.matrixSource`;
  *  - ARC_MISSING (fromStopId | 'origin', stopId): arco sem tempo na matriz;
  *    horarios dali em diante nao sao estimativa;
  *  - PREFIX_LOCKED (count): replan com prefixo executado copiado;
@@ -86,7 +117,8 @@ export interface PlannedStop {
  *  - DEPART_NOW (courierId, count): tudo pronto e entregador na loja;
  *  - STOP_UNPLACED (violation, stopId?): parada fora do plano por uma
  *    restricao (`violation` e o `ViolationCode`: CAPACITY, MAX_STOPS,
- *    NOT_READY, MISSING_ARC).
+ *    NOT_READY, MISSING_ARC; QUALITY_LIMIT e LOAD_INCOMPATIBLE so com as
+ *    travas opcionais ligadas, que o servico ainda nao liga).
  */
 export type ReasonCodeName =
   | 'WAIT_READY'
@@ -112,10 +144,16 @@ export interface PlannedRun {
   /** Saida da loja: max(availableAt do entregador, agora, prontidao de todas as paradas). */
   departAt: string;
   stops: PlannedStop[];
-  /** Volta a loja; `null` quando `returnToStore` esta desligado. */
+  /**
+   * Volta a loja; `null` quando `returnToStore` esta desligado, quando o
+   * arco de volta falta, ou quando o relogio da corrida parou num arco
+   * ausente antes (a duracao da volta, se medida, continua em `returnSec`).
+   */
   returnAt: string | null;
   returnSec: number | null;
+  /** Soma dos trechos MEDIDOS (o ausente nao entra como zero: nao entra). */
   totalTravelSec: number;
+  /** Soma dos atrasos CONHECIDOS (`lateSec` nulo nao entra). */
   totalLateSec: number;
   loadUnits: number;
   /** Explicacoes legiveis (espera por prontidao, prefixo bloqueado, arco ausente...). */

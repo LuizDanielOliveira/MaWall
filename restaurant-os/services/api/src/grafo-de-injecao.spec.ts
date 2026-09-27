@@ -23,6 +23,7 @@ import { CouponsService } from './coupons/coupons.service';
 import { DeliveryService } from './delivery/delivery.service';
 import { DomainEventsService } from './domain-events/domain-events.service';
 import { StockService } from './inventory/stock.service';
+import { OperationalAlertsService } from './operational-alerts/operational-alerts.service';
 
 /**
  * O TESTE QUE FALTAVA, e o dia em que a falta apareceu.
@@ -181,6 +182,21 @@ describe('o grafo de injecao monta', () => {
     expect(
       (delivery as unknown as { domainEvents?: unknown }).domainEvents,
     ).toBeInstanceOf(DomainEventsService);
+    /*
+     * E A CONCLUSAO FISICA CANONICA (Entregas V3, 27/09/2026) RECEBEU O ESTOQUE
+     * E OS ALERTAS. O nucleo e construido dentro do `DeliveryService` com as
+     * dependencias dele; `alerts` e `@Optional()` no fim do construtor pelo
+     * motivo de sempre. Sem o estoque, o "Entreguei" concluiria o pedido sem
+     * baixar insumo; sem os alertas, a recusa da regra de estoque depois do
+     * fato viraria pendencia MUDA — gravada no evento, sem ninguem avisado.
+     */
+    const physical = (
+      delivery as unknown as {
+        physical?: { stock?: unknown; alerts?: unknown };
+      }
+    ).physical;
+    expect(physical?.stock).toBeInstanceOf(StockService);
+    expect(physical?.alerts).toBeInstanceOf(OperationalAlertsService);
     await modulo.close();
   }, 120_000);
 

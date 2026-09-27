@@ -44,6 +44,7 @@ import {
   CHANNEL_ORDER_HELD,
   CHANNEL_POLLING_FAILING,
   CHANNEL_TOKEN_REFRESH_FAILING,
+  DELIVERY_PHYSICAL_EFFECT_PENDING,
   PRINT_FEED_UNATTENDED,
   PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
   PUBLIC_LINK_ORDER_WAITING_DECISION,
@@ -79,6 +80,12 @@ import {
   PUBLIC_STOREFRONT_FLOOD,
   publicStorefrontFloodEntityId,
 } from './public-storefront-flood.service';
+import {
+  findPendingPhysicalEffects,
+  lockPhysicalPendingAlert,
+  PHYSICAL_PENDING_MAX_ROWS,
+  physicalPendingAlertInput,
+} from '../delivery/physical-completion-selector';
 
 /**
  * Janela operacional: além disso, uma reserva atrasada ou uma espera na fila
@@ -230,6 +237,25 @@ const PUBLIC_LINK_WAITING_MAX_ALERTS = 25;
  * ninguem, e o operador procuraria na fila um cartao que nao esta la.
  */
 const PUBLIC_LINK_DEFAULT_PREP_MINUTES = 40;
+
+/**
+ * V3 — ENTREGA QUE ACONTECEU E NAO CONCLUIU POR DENTRO: a carencia, a janela e
+ * o teto do detector.
+ *
+ * DOIS MINUTOS DE CARENCIA contados da hora FISICA: o nucleo conclui no mesmo
+ * commit do "Entreguei", entao uma entrega ainda pendente dois minutos depois
+ * nao e corrida de relogio — e lacuna. A pendencia de estoque que o proprio
+ * nucleo grava ja nasce com alerta, sem esperar a carencia.
+ *
+ * TRINTA DIAS DE JANELA para ABRIR alerta: a varredura roda a cada minuto e
+ * nao pode reler a historia inteira da filial. O legado mais velho que isso e
+ * do reparo (`delivery:physical-repair`). A janela NUNCA fecha alerta: o que
+ * ja esta aberto e reconferido pelo id, com qualquer idade, e so resolve quando
+ * a pendencia some de verdade.
+ */
+const DELIVERY_PHYSICAL_PENDING_GRACE_MS = 2 * 60_000;
+const DELIVERY_PHYSICAL_PENDING_LOOKBACK_MS = 30 * 24 * 3_600_000;
+const DELIVERY_PHYSICAL_PENDING_MAX_ALERTS = 25;
 
 type BranchScanClaim = {
   tenantId: string;
@@ -474,6 +500,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
             now,
             claim,
           );
+          await this.checkDeliveryPhysicalEffectsPending(ctx, now, claim);
           await this.completeBranchScan(claim);
           result.checked += 1;
         } catch (error) {
@@ -679,9 +706,17 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private async withBranchScanEffect<T>(
     claim: BranchScanClaim,
     operation: (tx: Prisma.TransactionClient) => Promise<T>,
+    /**
+     * Uma trava de transacao a tomar ANTES de qualquer outra coisa — antes da
+     * lease do job (`FOR UPDATE`) e da cerca da filial —, para quem precisa
+     * se serializar com outro escritor sem segurar linha nenhuma enquanto
+     * espera (ver `lockPhysicalPendingAlert`).
+     */
+    serialize?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<T> {
     return this.prisma.$transaction(
       async (tx) => {
+        if (serialize) await serialize(tx);
         // O fence global da fila e o efeito operacional ficam no mesmo commit;
         // o fence por filial continua protegendo slots concorrentes.
         await claim.execution?.assertOwnedWithin(tx);
@@ -696,12 +731,40 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private async upsertAlert(
     claim: BranchScanClaim,
     input: AlertInput,
+    serialize?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<void> {
-    const alert = await this.withBranchScanEffect(claim, (tx) =>
-      this.alerts.createOrUpdate(input, tx, false),
+    const alert = await this.withBranchScanEffect(
+      claim,
+      (tx) => this.alerts.createOrUpdate(input, tx, false),
+      serialize,
     );
     claim.execution?.signal.throwIfAborted();
     this.alerts.publishUpsert(input, alert);
+  }
+
+  /** Fecha os alertas ativos de EXATAMENTE estas entidades (e so delas). */
+  private async resolveReconfirmedAlerts(
+    claim: BranchScanClaim,
+    types: string[],
+    entity: string,
+    entityIds: readonly string[],
+  ): Promise<void> {
+    if (entityIds.length === 0) return;
+    const resolved = await this.withBranchScanEffect(claim, (tx) =>
+      this.alerts.resolveByReferences(
+        claim.tenantId,
+        claim.branchId,
+        types,
+        entity,
+        entityIds,
+        tx,
+        false,
+      ),
+    );
+    claim.execution?.signal.throwIfAborted();
+    if (resolved > 0) {
+      this.alerts.publishResolvedStale(claim.tenantId, claim.branchId, types);
+    }
   }
 
   private async resolveStaleAlerts(
@@ -2341,6 +2404,126 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       claim,
       [PUBLIC_LINK_ORDER_WAITING_DECISION],
       esperando.map((ticket) => ticket.id),
+    );
+  }
+
+  /**
+   * V3 — ENTREGA QUE ACONTECEU E NAO CONCLUIU POR DENTRO.
+   *
+   * O predicado e o de `physical-completion-selector.ts`, o MESMO que o
+   * recolhimento e o reparo usam: entrega DELIVERED com evidencia do fato, da
+   * loja publica, e algo ficou para tras (comanda ou item PRONTO, baixa
+   * `ON_ITEM_DELIVERED` devida e nao feita, pedido que ja podia ser ENTREGUE).
+   * Um alerta por entrega, CRITICAL, sem dado pessoal, com o MESMO texto que o
+   * nucleo grava quando a regra de estoque recusa — `createOrUpdate` reconhece
+   * o alerta aberto e nao o reescreve a cada minuto.
+   *
+   * RESOLVE SOZINHO, e so quando a pendencia some: os alertas abertos sao
+   * reconferidos pelo proprio id (sem janela), e so os que sairam do predicado
+   * sao fechados.
+   *
+   * OS TETOS NAO PODEM MENTIR (27/09/2026). Tres defeitos da primeira versao,
+   * todos da mesma familia — um teto de leitura virando decisao:
+   *
+   *   - "recentes" pegava as 25 pendencias mais velhas da janela, e as
+   *     permanentes (ja alertadas, esperando estoque) enchiam o teto para
+   *     sempre: uma pendencia nova nunca acendia. Agora "recentes" so traz
+   *     entrega SEM alerta ativo; as alertadas sao reconferidas pelo id.
+   *   - o fechamento era `resolveStale` ("fecha tudo o que nao esta na lista
+   *     dos ainda pendentes"): com mais de 500 abertos, os que ficavam alem do
+   *     teto de leitura eram fechados sem reconferencia — e o alerta que o
+   *     nucleo commitava entre as leituras e o fechamento tambem. Agora so
+   *     fecha o que ESTA passada reconferiu E viu deixar de pender.
+   *   - a reconferencia de ate 525 entregas numa consulta com teto de 500
+   *     cortava as ultimas, que viravam "deixou de pender". Agora ela vai em
+   *     lotes do tamanho do teto.
+   *
+   * A CRIACAO e serializada com o nucleo por entrega (`lockPhysicalPendingAlert`),
+   * tomada como a PRIMEIRA trava da transacao de efeito — a varredura nao
+   * segura linha nenhuma enquanto espera o nucleo commitar.
+   */
+  private async checkDeliveryPhysicalEffectsPending(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const scope = { tenantId: ctx.tenantId, branchId: ctx.branchId };
+    const recentes = await findPendingPhysicalEffects(this.prisma, scope, {
+      deliveredAfter: new Date(
+        now.getTime() - DELIVERY_PHYSICAL_PENDING_LOOKBACK_MS,
+      ),
+      deliveredBefore: new Date(
+        now.getTime() - DELIVERY_PHYSICAL_PENDING_GRACE_MS,
+      ),
+      excludeAlerted: true,
+      limit: DELIVERY_PHYSICAL_PENDING_MAX_ALERTS,
+    });
+    for (const pendente of recentes) {
+      await this.upsertAlert(
+        claim,
+        physicalPendingAlertInput(
+          scope,
+          {
+            deliveryId: pendente.deliveryId,
+            orderId: pendente.orderId,
+            code: pendente.code,
+          },
+          {
+            evidence: pendente.evidence,
+            readyTickets: pendente.readyTickets,
+            readyItems: pendente.readyItems,
+            dueUnconsumedItems: pendente.dueUnconsumedItems,
+            minutesSincePhysical: minutesSince(pendente.deliveredAt, now),
+          },
+        ),
+        (tx) => lockPhysicalPendingAlert(tx, scope, pendente.deliveryId),
+      );
+    }
+
+    // Os abertos (de qualquer idade, inclusive os que o nucleo abriu antes da
+    // carencia) sao reconferidos pelo id: so fecha o que deixou de pender. Em
+    // ordem estavel (os mais antigos primeiro): alem do teto, um aberto fica
+    // para a proxima passada — nunca e fechado sem ser reconferido.
+    const abertos = await this.prisma.operationalAlert.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        type: DELIVERY_PHYSICAL_EFFECT_PENDING,
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+        entityId: { not: null },
+      },
+      select: { entityId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: PHYSICAL_PENDING_MAX_ROWS,
+    });
+    const reconferir = [
+      ...new Set([
+        ...recentes.map((pendente) => pendente.deliveryId),
+        ...abertos
+          .map((alerta) => alerta.entityId)
+          .filter((id): id is string => id !== null),
+      ]),
+    ];
+    const aindaPendentes = new Set<string>();
+    for (
+      let inicio = 0;
+      inicio < reconferir.length;
+      inicio += PHYSICAL_PENDING_MAX_ROWS
+    ) {
+      const lote = reconferir.slice(inicio, inicio + PHYSICAL_PENDING_MAX_ROWS);
+      for (const pendente of await findPendingPhysicalEffects(
+        this.prisma,
+        scope,
+        { deliveryIds: lote, limit: lote.length },
+      )) {
+        aindaPendentes.add(pendente.deliveryId);
+      }
+    }
+    await this.resolveReconfirmedAlerts(
+      claim,
+      [DELIVERY_PHYSICAL_EFFECT_PENDING],
+      'DeliveryOrder',
+      reconferir.filter((deliveryId) => !aindaPendentes.has(deliveryId)),
     );
   }
 

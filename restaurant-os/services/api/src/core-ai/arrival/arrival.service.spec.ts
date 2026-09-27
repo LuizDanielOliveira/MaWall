@@ -4,7 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { fromHaversineEstimate } from '../routing/directional-matrix';
+import {
+  fromHaversineEstimate,
+  mergeProviderBlocks,
+} from '../routing/directional-matrix';
 import * as runPlanner from '../routing/run-planner';
 import { PLAN_TTL_SEC } from '../routing/run-planner';
 import {
@@ -15,11 +18,13 @@ import {
 } from './arrival-data.service';
 import {
   ArrivalService,
+  deriveSuggestion,
   SINAPSE_ARRIVAL_ACTOR,
   SINAPSE_ARRIVAL_DECISION_TYPE,
   SINAPSE_ARRIVAL_MODE_ENV,
   SINAPSE_PLAN_EXPIRED,
   SINAPSE_STOPS_ALREADY_ACCEPTED,
+  withArcProvenance,
 } from './arrival.service';
 import { isPiiKey, type DecisionRecord } from './decision-log';
 
@@ -1402,5 +1407,316 @@ describe('ArrivalService — E05 plano expirado e reserva do roteiro (27/09/2026
         new Date(NOW.getTime() + 6_000),
       ),
     ).resolves.toMatchObject({ operatorAction: 'ACCEPTED' });
+  });
+});
+
+describe('ArrivalService — 8.1 DEPART_NOW so com prontidao OBSERVADA (V3-AI04)', () => {
+  /**
+   * O retrato prende a previsao vencida em `ceilToMinute(max(previsao,
+   * agora))`. Com `agora` exatamente na virada do minuto, `readyAt == agora`
+   * e a regra antiga ("readyAt observado OU previsto <= agora") via a parada
+   * como pronta: DEPART_NOW sobre uma PREVISAO — a comanda ainda em preparo.
+   */
+  function boundaryPlan(stops: ArrivalStopSnapshot[]) {
+    const snap = snapshot(stops, [courier('k1')]);
+    const plan = runPlanner.planRuns({
+      now: NOW_ISO,
+      origin: ORIGIN,
+      stops: stops.map((s) => ({
+        id: s.id,
+        readyAt: s.readyAt,
+        promisedAt: s.promisedAt,
+        serviceSec: 180,
+        units: s.units,
+      })),
+      couriers: [
+        {
+          id: 'k1',
+          availableAt: NOW_ISO,
+          availableBasis: 'now',
+          capacityUnits: 6,
+          maxStops: 4,
+        },
+      ],
+      matrix: snap.matrix!,
+      config: {
+        timeBudgetMs: 1_000,
+        waitAtStoreForReadyMaxSec: 900,
+        returnToStore: true,
+        seed: 1,
+      },
+      clock: () => 0,
+    });
+    return { snap, plan };
+  }
+
+  it('previsao presa exatamente em agora (virada do minuto) NUNCA e DEPART_NOW: WAIT_FOR_READY, bloqueio KITCHEN_FORECAST_EXPIRED, applicable false', () => {
+    expect(NOW.getTime() % 60_000).toBe(0);
+    const stops = [
+      stop('a'),
+      stop('b', { readyAt: NOW_ISO, readyBasis: 'forecast' }),
+    ];
+    const { snap, plan } = boundaryPlan(stops);
+    // O planejador sai agora: pela conta dele b "esta pronta" as 12:00.
+    expect(plan.runs[0].departAt).toBe(NOW_ISO);
+
+    const suggestion = deriveSuggestion(
+      plan,
+      snap.stops,
+      snap.couriers,
+      NOW_ISO,
+      { mode: 'ASSIST' },
+    );
+    expect(suggestion).toMatchObject({
+      kind: 'WAIT_FOR_READY',
+      courierId: 'k1',
+      waitingForStopIds: ['b'],
+      applicable: false,
+      blockers: [
+        { kind: 'KITCHEN_FORECAST_EXPIRED', stopId: 'b', at: NOW_ISO },
+      ],
+    });
+    expect(suggestion?.reasonCodes.map((c) => c.code)).not.toContain(
+      'DEPART_NOW',
+    );
+  });
+
+  it('pela rota inteira: a doca espera a previsao vencida e a cozinha ouve que ela segura a saida', async () => {
+    const { service, rows } = build(
+      snapshot(
+        [stop('a'), stop('b', { readyAt: NOW_ISO, readyBasis: 'forecast' })],
+        [courier('k1')],
+      ),
+    );
+    const doca = await service.departures(TENANT, BRANCH, NOW);
+    expect(doca.suggestion).toMatchObject({
+      kind: 'WAIT_FOR_READY',
+      waitingForStopIds: ['b'],
+      applicable: false,
+      blockers: [
+        { kind: 'KITCHEN_FORECAST_EXPIRED', stopId: 'b', at: NOW_ISO },
+      ],
+    });
+    // Codigo do catalogo que a doca ja traduz; a frase diz que venceu.
+    expect(doca.suggestion?.reasonCodes).toEqual([
+      { code: 'WAIT_READY', params: { stopId: 'b', readyAt: NOW_ISO } },
+    ]);
+    expect(doca.suggestion?.reasons.join(' ')).toContain(
+      'previsao de prontidao de b vencida',
+    );
+    // O registro guarda a mesma sugestao, com o bloqueio.
+    const record = rows[0].decisionData as DecisionRecord;
+    expect(
+      (record.recommendation as { suggestion: { blockers: unknown[] } })
+        .suggestion.blockers,
+    ).toEqual([{ kind: 'KITCHEN_FORECAST_EXPIRED', stopId: 'b', at: NOW_ISO }]);
+
+    const cozinha = await service.departureHints(TENANT, BRANCH, NOW);
+    const b = cozinha.hints.find((h) => h.deliveryId === 'b');
+    // Antes de 8.1 a previsao presa em "agora" empatava com o entregador
+    // (tambem "agora") e saia `blocking: false` — enquanto a doca esperava.
+    expect(b?.blocking).toBe(true);
+    expect(doca.suggestion?.waitingForStopIds).toContain(b?.deliveryId);
+  });
+
+  it('DEPART_NOW com tudo observado e entregador na loja: applicable so em ASSIST; em OBSERVE o registro guarda applicable false', async () => {
+    const { service: assist } = build(
+      snapshot([stop('a'), stop('b')], [courier('k1')]),
+    );
+    const out = await assist.departures(TENANT, BRANCH, NOW);
+    expect(out.suggestion).toMatchObject({
+      kind: 'DEPART_NOW',
+      applicable: true,
+      blockers: [],
+    });
+
+    const { service: observe, rows } = build(
+      snapshot([stop('a'), stop('b')], [courier('k1')]),
+      'OBSERVE',
+    );
+    const quiet = await observe.departures(TENANT, BRANCH, NOW);
+    expect(quiet.suggestion).toBeNull();
+    const record = rows[0].decisionData as DecisionRecord;
+    expect(
+      (record.recommendation as { suggestion: Record<string, unknown> })
+        .suggestion,
+    ).toMatchObject({ kind: 'DEPART_NOW', applicable: false, blockers: [] });
+
+    // Pura, sem modo: nao autoriza aplicar nada.
+    const { snap, plan } = boundaryPlan([stop('a'), stop('b')]);
+    expect(
+      deriveSuggestion(plan, snap.stops, snap.couriers, NOW_ISO),
+    ).toMatchObject({ kind: 'DEPART_NOW', applicable: false });
+    // Plano vencido tambem nao.
+    expect(
+      deriveSuggestion(
+        { ...plan, expiresAt: NOW_ISO },
+        snap.stops,
+        snap.couriers,
+        NOW_ISO,
+        { mode: 'ASSIST' },
+      ),
+    ).toMatchObject({ kind: 'DEPART_NOW', applicable: false });
+  });
+
+  it('blockers por fonte: previsao futura, sem hora, retorno previsto, retorno vencido, entregador sem hora', () => {
+    const stops = [
+      stop('a'),
+      stop('b', { readyAt: at(6), readyBasis: 'forecast' }),
+      stop('c', { readyAt: null, readyBasis: 'unknown' }),
+    ];
+    const { snap, plan } = boundaryPlan(stops);
+    const run = plan.runs[0];
+    const order = run.stops.map((s) => s.id).filter((id) => id !== 'a');
+    const kitchen = order.map((id) =>
+      id === 'b'
+        ? { kind: 'KITCHEN_FORECAST', stopId: 'b', at: at(6) }
+        : { kind: 'KITCHEN_UNKNOWN', stopId: 'c' },
+    );
+    const derive = (k: ArrivalCourierSnapshot[]) =>
+      deriveSuggestion(plan, snap.stops, k, NOW_ISO, { mode: 'ASSIST' });
+
+    // Entregador na loja: so a cozinha segura, na ordem das paradas.
+    expect(derive([courier('k1')])?.blockers).toEqual(kitchen);
+    // Na rua, voltando as 12:08.
+    expect(
+      derive([
+        courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: at(8),
+          availableBasis: 'run.returnDueAt',
+        }),
+      ])?.blockers,
+    ).toEqual([
+      ...kitchen,
+      { kind: 'COURIER_RETURN_FORECAST', courierId: 'k1', at: at(8) },
+    ]);
+    // Na rua, devia ter voltado as 11:53.
+    expect(
+      derive([
+        courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: at(-7),
+          availableBasis: 'stop.returnDueAt',
+        }),
+      ])?.blockers,
+    ).toEqual([
+      ...kitchen,
+      { kind: 'COURIER_RETURN_OVERDUE', courierId: 'k1', at: at(-7) },
+    ]);
+    // Entregador da corrida fora da lista (sem hora): nao se afirma nada.
+    const semHora = derive([]);
+    expect(semHora?.blockers).toEqual([
+      ...kitchen,
+      { kind: 'COURIER_UNKNOWN', courierId: 'k1' },
+    ]);
+    expect(semHora?.applicable).toBe(false);
+  });
+
+  it('sem corrida (NO_COURIER, espera por restricao): applicable false e blockers vazio — a restricao vai em reasonCodes', async () => {
+    const { service: semFrota } = build(snapshot([stop('a')], []));
+    const none = await semFrota.departures(TENANT, BRANCH, NOW);
+    expect(none.suggestion).toMatchObject({
+      kind: 'NO_COURIER',
+      applicable: false,
+      blockers: [],
+    });
+    const { service: grande } = build(
+      snapshot([stop('a', { units: 10 })], [courier('k1')]),
+    );
+    const tooBig = await grande.departures(TENANT, BRANCH, NOW);
+    expect(tooBig.suggestion).toMatchObject({
+      kind: 'WAIT_FOR_READY',
+      courierId: null,
+      applicable: false,
+      blockers: [],
+    });
+  });
+
+  it('registro gravado antes de 8.1 (sem applicable nem blockers), reutilizado: applicable false e blockers vazio — nunca inventado', async () => {
+    const { service, rows } = build(
+      snapshot([stop('a'), stop('b')], [courier('k1')]),
+    );
+    const first = await service.departures(TENANT, BRANCH, NOW);
+    expect(first.suggestion?.applicable).toBe(true);
+    const record = rows[0].decisionData as {
+      recommendation: { suggestion: Record<string, unknown> };
+    };
+    delete record.recommendation.suggestion.applicable;
+    delete record.recommendation.suggestion.blockers;
+    const again = await service.departures(
+      TENANT,
+      BRANCH,
+      new Date(NOW.getTime() + 10_000),
+    );
+    expect(again.decisionId).toBe(first.decisionId);
+    expect(again.suggestion).toMatchObject({
+      kind: 'DEPART_NOW',
+      applicable: false,
+      blockers: [],
+    });
+  });
+
+  it('ARC_ESTIMATED: com rotulo por celula, cada corrida conta os trechos estimados nas duas listas; sem rotulo, nada muda', async () => {
+    const stops = [
+      stop('a'),
+      stop('b', { position: { lat: -23.56, lng: -46.64 } }),
+    ];
+    const points = [ORIGIN, ...stops.map((s) => s.position)];
+    const estimate = fromHaversineEstimate(points, {
+      speedKmh: 25,
+      detourFactor: 1.3,
+      computedAt: NOW_ISO,
+    });
+    // O provedor mediu so a linha da loja (loja -> a, loja -> b).
+    const labelled = mergeProviderBlocks(estimate, [
+      {
+        sources: [0],
+        destinations: [1, 2],
+        durations: [[240, 600]],
+        computedAt: NOW_ISO,
+      },
+    ]);
+    const { service } = build(
+      snapshot(stops, [courier('k1')], { matrix: labelled }),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    const run = out.plan!.runs[0];
+    expect(run.stops).toHaveLength(2);
+    // loja -> 1a parada: provedor; 1a -> 2a: estimativa; volta: estimativa.
+    expect(run.reasonCodes).toEqual([
+      { code: 'ARC_ESTIMATED', params: { count: 2 } },
+    ]);
+    expect(run.reasons).toHaveLength(1);
+    expect(run.reasons[0]).toContain(
+      '2 trecho(s) desta corrida com tempo estimado',
+    );
+    expect(out.suggestion?.reasonCodes).toEqual([
+      { code: 'DEPART_NOW', params: { courierId: 'k1', count: 2 } },
+      { code: 'ARC_ESTIMATED', params: { count: 2 } },
+    ]);
+
+    // A funcao pura: sem rotulo, o plano volta como veio (mesmo objeto).
+    const { plan } = boundaryPlan([stop('a')]);
+    expect(withArcProvenance(plan, estimate, ['a'])).toBe(plan);
+    // Tudo medido: nenhum trecho estimado, nenhum codigo.
+    const measured = mergeProviderBlocks(
+      fromHaversineEstimate([ORIGIN, stop('a').position], {
+        speedKmh: 25,
+        detourFactor: 1.3,
+      }),
+      [
+        {
+          sources: [0, 1],
+          destinations: [0, 1],
+          durations: [
+            [0, 200],
+            [210, 0],
+          ],
+        },
+      ],
+    );
+    const same = withArcProvenance(plan, measured, ['a']);
+    expect(same.runs[0].reasonCodes).toEqual(plan.runs[0].reasonCodes);
   });
 });

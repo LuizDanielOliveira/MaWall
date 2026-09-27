@@ -204,7 +204,10 @@ export function departureCard(
       ? (dto.plan.runs.find((run) => run.courierId === suggestion.courierId) ??
         null)
       : null;
-  const planStopById = new Map<string, { arriveAt: string; lateSec: number }>();
+  const planStopById = new Map<
+    string,
+    { arriveAt: string | null; lateSec: number | null }
+  >();
   for (const stop of planRun?.stops ?? []) {
     planStopById.set(stop.id, {
       arriveAt: stop.arriveAt,
