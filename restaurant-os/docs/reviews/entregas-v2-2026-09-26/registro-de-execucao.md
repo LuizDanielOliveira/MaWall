@@ -436,6 +436,37 @@ com servidor simulado de comandos e latência configurável), rodado sozinho na 
 | aba oculta (P29) | 5 min oculta de verdade: 2 leituras no período; na volta instantâneo relido, primeiro quadro em 37 ms, 0 long tasks em 5 s, motos direto na posição do relógio sem animar o atraso |
 | 1.000 paradas (P11) | `bench/estresse/dock.md`: doca em 1,5 s, DOM limitado (13,4 mil nós, 127 cartões, 988 marcadores leves), heap estável; **bloqueios acima do orçamento** (parado 23 long tasks/10 s; gestos rAF p95 217 ms) |
 
+### Capturas de evidência, dois defeitos reais e permanência (27/09)
+
+- **Capturas** (`scripts/capture-delivery-evidence.mjs` → `evidencias/indice.md`): 17 estados
+  alcançados por gestos reais no build de produção, com fatos lidos na página (cartões, linhas,
+  sobreposição do cartão, rolagem horizontal, erros). Elas acharam dois defeitos que nenhum teste
+  via, ambos corrigidos com teste (`d62bf59`):
+  - **sem o chunk do motor do mapa, a Central inteira caía no "modo seguro"** (a rejeição do
+    `lazy` subia até a fronteira da aplicação). Agora o motor tem fronteira própria: a fila segue,
+    o lugar do mapa diz "Mapa indisponível agora", a falha vai para a telemetria; como o Chromium
+    guarda a falha do `import()` por endereço (medido), a segunda tentativa oferece "Recarregar a
+    tela" em vez de insistir;
+  - **o cartão de corrida desenhava a linha das paradas por cima do cabeçalho** (a grade de duas
+    colunas da linha de entrega vencia a regra do cartão por especificidade).
+  Celular e zoom 200% caem no aviso de largura mínima do painel (anterior a este trabalho;
+  registrado em U17 e R4-12).
+- **Permanência 30 min** (`bench/cenario-permanencia.md`): nós DOM e ouvintes estáveis, long tasks
+  por minuto sem tendência, um mapa só, 0 erros; heap 14,3 → 15,6 MiB sem estabilizar na janela
+  (P05 parcial); leituras da Central 3/min independentemente dos cartões (P32).
+- **A/B no mesmo momento** (`bench/ab-mesmo-momento/`): só o código do painel muda (`d2de792` ×
+  HEAD). Prontidão e quadros parados iguais nas duas colunas — a divergência contra 26/09 era do
+  ambiente —; gestos no pico 31 → 11 long tasks; recolher 230 → 67–147 ms; abrir o planejador
+  459–474 → 113–136 ms; confirmar despacho parado sem melhora (R4-8, aberto).
+
+### Ferramentas instaladas para o gate completo
+
+O `gate:local --required` (o mesmo do CI) recusa rodar com Node diferente de 22.23.2 e recusa o
+lint de workflows sem `shellcheck` — nos dois casos a recusa é correta: sem a ferramenta não há
+medição. Nesta máquina havia Node 22.22.2 e nenhum `shellcheck`: o Node 22.23.2 oficial foi
+baixado de nodejs.org com o SHA-256 conferido contra `SHASUMS256.txt` e usado só no PATH do gate;
+o `shellcheck` 0.9.0 veio do apt. Nada no repositório mudou por isso.
+
 ### Autorização de merge
 
 Em 27/09 o dono do repositório autorizou explicitamente o merge (squash) na `main` **depois** da
