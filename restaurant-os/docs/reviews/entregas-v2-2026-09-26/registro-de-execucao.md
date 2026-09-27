@@ -340,6 +340,108 @@ Sinapse no painel e KDS; geo-sim, motores, medidor e Sinapse na API). **Nenhum a
   demanda; tirar `delivery.*` do catálogo núcleo daria folga às outras rotas, não a esta); i18n, design (19), acessibilidade (68) e tokens OK; gate de navegador `/app/delivery`
   PASS com 0 erros de runtime.
 
+## Fase final (27/09) — o que faltava, por lote
+
+O CI remoto continua sem executar (ver [CI remoto](#ci-remoto)); toda prova abaixo é local,
+com o comando e o resultado registrados.
+
+### Lote A — painel (`2f4474e`)
+
+- **U04**: motivo curto por pedido na fila de Saídas ("Pronto para sair (às HH:MM)", "Na
+  cozinha", "Agendado HH:MM") — nunca "pronto" por ausência de dado; campos opcionais no DTO.
+- **P18**: `snapshot-monotonic.ts` — um poll que saiu antes de um recolhimento ou de um 409 não
+  sobrescreve a corrida ou a entrega mais nova do cache (versão estritamente maior vence).
+- **U10**: dinheiro nunca cortado; nome e endereço em até 2 linhas com texto integral no `title` e
+  no inspetor. **M12**: inspetor sobreposto ao mapa, `resize` só quando o tamanho muda (5
+  aberturas = 0 resize). **D04/P31**: a doca remonta por empresa+filial.
+- Orçamento: `CourierLinkSendButton` sob demanda com fallback do mesmo tamanho.
+
+### Sinapse (`5c590d1`)
+
+- **R3-M7**: amostras de preparo em cache por filial (TTL 60 s), teto de 300 paradas candidatas
+  com o excedente nomeado em `missing`. **C02**: agendado fora da janela fica fora do plano de
+  agora. **C08**: logística do parceiro fora do plano, pela MESMA regra do despacho
+  (`isPartnerLogistics`). **R2-B6**: `reasonCodes` com parâmetros crus ao lado de `reasons`.
+  **E05**: aceitar sob trava consultiva por filial; plano vencido e parada já aceita respondem 409
+  nomeado; aceitar de novo devolve o mesmo corpo.
+
+### Lote B — cenários parciais ganham prova (`e92638b`)
+
+Cinco defeitos reais achados pelos testes novos e corrigidos: prévia de rota com chave só por id
+(C04); "Preparar despacho" antes da resposta e 409 no erro genérico (E05); resposta velha da
+Sinapse substituindo a nova (P16); trecho percorrido simulado sob o marcador real no Mapbox
+(M09); "burst" de chegada que aconteceu com a aba escondida (M10). Provas de comportamento que já
+passavam sem mudança de código: A08, A11, A12, M08, M11, U13 e D02 no portal.
+
+### Catálogo de entregas fora do núcleo (`4d18b20`)
+
+- O núcleo do catálogo é baixado por TODA rota do painel e carregava centenas de chaves que só a
+  Central lê; com o gate de script por rota em settings 399,32 / delivery 398,54 KiB (teto de 400
+  que não sobe), a próxima chave de qualquer tela reprovaria Configurações.
+- `parts/<locale>.delivery.ts` leva os ramos que só a Central lê (ficam no núcleo `address`,
+  `location`, `new`, `status`, lidos por Configurações e Pedidos). A divisão sozinha deixava a
+  própria rota de entregas em **400,86 KiB** (compressão pior em arquivo menor + 300 B de
+  cabeçalho); `parts/<locale>.ifoodDriver.ts` tira o texto do painel "Entregador iFood" (que já
+  era um chunk sob demanda) da abertura da rota, e 21 chaves sem nenhum uso saíram dos dois
+  idiomas.
+- Resultado medido: delivery **398,55**, settings **389,95**, orders 366,14 KiB. Contratos:
+  `catalog-core-parts-contract` prende as duas fronteiras (mutação conferida),
+  `channel-shipping-contract` lê cada metade no seu arquivo.
+
+### Desempenho dos comandos (`c01b789`) — P04/P36
+
+O cenário novo `comandos` de `scripts/bench-delivery-scenarios.mjs` mediu, no perfil pico, o
+toque até o quadro pintado em **250–580 ms no Recolher e 400–1.270 ms ao abrir o planejador**,
+contra o orçamento do roteiro (§23.2: resposta visual p95 ≤ 100 ms; interação crítica p95 ≤ 200
+ms com mapa ocupado). Perfil de CPU com sourcemaps, trace do Chromium com rastreamento de
+invalidação e um comparador temporário de `memo` (não commitado) acharam sete causas, todas de
+identidade ou de CSS — não trabalho necessário:
+
+| causa | efeito medido | correção |
+| --- | --- | --- |
+| `invalidate` recriada a cada render (era o aviso `exhaustive-deps` da linha) | todo `RunCard` renderizava a cada render da Central | `useCallback` |
+| `collectRun` dependia de `collectStates` | `onCollect` novo para todos os cartões a cada recolhimento | guarda lida por ref |
+| `giveUp`/`waiveCode` dependiam do objeto do `useMutation` (novo a cada render no TanStack v5) | 76 `DeliveryRow` + 40 `ActiveRow` por toque | `mutate` desestruturado |
+| `onToggle` das fichas era uma seta por ficha | 60 `CourierFiche` por render | callback estável com o id |
+| `selectedStopId` global | todo `RunCard` a cada seleção | só o cartão da parada recebe o id |
+| `html:has([data-ui-version="2"] .rd-page)` | recálculo de estilo do documento inteiro (5.929 elementos, 264 ms) a cada nó inserido | atributo `data-rd-page` posto pela Central montada |
+| `visibility: hidden` (herdada) na doca durante o planejamento | recálculo de cada linha da fila (~1.500 nós) | faixas `.rd-list` com `content-visibility: hidden` e tamanho lembrado; rolagem devolvida ao fechar (conferida igual à anterior) |
+
+Um erro de percurso também ficou registrado: a primeira versão da regra de CSS usava `> *` e o
+trace mostrou que um universal sob `[data-planning]` invalida a subárvore inteira da página
+(4.356 elementos); a regra final mira a classe. `entregas-memo-estavel.contract.test.mjs` prende
+as regras (mutação conferida nas três principais).
+
+O bench também deixou de medir um custo que era dele: o dublê fazia `JSON.stringify` do
+instantâneo (até 2 MiB) na thread da página a cada leitura; agora serializa uma vez por objeto
+(em produção quem serializa é o servidor; o parse continua acontecendo).
+
+Depois das correções (`bench/cenario-comandos.md`, perfil pico, latência 0/800/3000 ms, mapa
+parado e em movimento, 36 toques, 0 falhas): recolher 108–135 ms do toque ao quadro (mediana),
+confirmar despacho 85–229 ms, abrir o planejador 113–194 ms; o "em andamento" não cresce com a
+latência e só a conclusão acompanha a rede (P36). A meta de 100 ms de resposta visual continua
+**não cumprida**; a de 200 ms de interação fica no limite (máximos 203–247 ms). O que resta está
+em `revisao-transversal.md` R4-8 e R4-9.
+
+### Bancada nova — cenários que faltavam (27/09)
+
+`scripts/bench-delivery-scenarios.mjs` (mesmo build, preview, Chromium e dublê da bancada da doca,
+com servidor simulado de comandos e latência configurável), rodado sozinho na máquina:
+
+| cenário | resultado |
+| --- | --- |
+| comandos (P04/P36) | ver acima |
+| inspetor (P21) | 20 ciclos do inspetor + 20 da vista × 3 execuções: 20/20, foco devolvido 20/20, 0 erros; nós DOM sobem durante os ciclos em 2 de 3 execuções e voltam ao remontar a vista |
+| qualidade (P28) | 206 comandos habilitados e mesmos rótulos em completo, leve e automático; a melhora do leve **não aparece** sem GPU (long tasks dos gestos 1.233 × 1.541 ms, rAF p95 ≈ 83–100 ms nos dois) |
+| aba oculta (P29) | 5 min oculta de verdade: 2 leituras no período; na volta instantâneo relido, primeiro quadro em 37 ms, 0 long tasks em 5 s, motos direto na posição do relógio sem animar o atraso |
+| 1.000 paradas (P11) | `bench/estresse/dock.md`: doca em 1,5 s, DOM limitado (13,4 mil nós, 127 cartões, 988 marcadores leves), heap estável; **bloqueios acima do orçamento** (parado 23 long tasks/10 s; gestos rAF p95 217 ms) |
+
+### Autorização de merge
+
+Em 27/09 o dono do repositório autorizou explicitamente o merge (squash) na `main` **depois** da
+validação local final verde e documentada, sabendo que o merge dispara o deploy no Railway e roda
+as duas migrações aditivas em produção. Nenhum merge, deploy ou migração foi feito antes disso.
+
 ## CI remoto
 
 Todos os runs do GitHub Actions desta branch — e da `main` desde ~18/09 — terminam em
