@@ -35,7 +35,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PREFIX = "mawall-migration-review-";
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 // Entregas V3 (27/09/2026): everything before the first new migration is the
-// N-1 schema; the merge base with main is the window of exactly the new three.
+// N-1 schema; the merge base with main is the window of exactly the new four
+// (the portal revision is split: column/table first, triggers after).
 const ENTREGAS_V3_FIRST = "20260927180000";
 const ENTREGAS_V3_BASE = "b88e662d8533f7a503d4a66a8c8f45eddef02f7a";
 const N1_DATABASE = "mawall_review_n1";
@@ -53,11 +54,17 @@ const MIGRATIONS = {
   terminal: "20260826160000_maquininha_pareada_por_filial",
   ifoodGrant: "20260923150000_ifood_orders_production_grants",
   courierPortal: "20260927180000_courier_portal_revision",
+  courierPortalTriggers: "20260927180100_courier_portal_revision_triggers",
   receipt: "20260927200000_recibo_da_corrida",
   receiptCodeIndex: "20260927200100_recibo_da_corrida_codigo_da_parada",
   promiseIndex: "20260714120100_onda3_delivery_promise_index",
 };
-const ENTREGAS_V3_KEYS = ["courierPortal", "receipt", "receiptCodeIndex"];
+const ENTREGAS_V3_KEYS = [
+  "courierPortal",
+  "courierPortalTriggers",
+  "receipt",
+  "receiptCodeIndex",
+];
 // Synthetic N-1 rows written with N-1 column lists only. Two tenants, three
 // couriers with stops, a delivery bill, a counter bill without delivery, a
 // dine-in bill, a public ticket, and the GPS/trace rows that must stay silent.
@@ -284,7 +291,7 @@ async function main() {
     proof.entregasV3PolicyEvaluation.verifierSha256 =
       proof.policyEvaluation.verifierSha256;
     proof.entregasV3PolicyEvaluation.boundary =
-      "Merge base with main before the three Entregas V3 migrations; committed SQL with current working verifier; not full release preflight or promotion";
+      "Merge base with main before the four Entregas V3 migrations; committed SQL with current working verifier; not full release preflight or promotion";
     directory = await mkdtemp(join(tmpdir(), PREFIX));
     if (process.platform === "win32") {
       const sid = (
@@ -1418,11 +1425,12 @@ async function main() {
       }
     });
     // ===== ENTREGAS V3 (27/09/2026) =====
-    // Portal revision (deferred constraint triggers + pg_notify), the
-    // append-only run receipt and the online stop-code index. The N-1 schema
-    // is the committed migration history before ENTREGAS_V3_FIRST, applied
-    // once by the installed Prisma CLI into a private template database. Each
-    // check clones it and executes the ORIGINAL bytes of the new migrations.
+    // Portal revision in two migrations (column/table commit first, then the
+    // deferred constraint triggers; no NOTIFY anywhere), the append-only run
+    // receipt and the online stop-code index. The N-1 schema is the committed
+    // migration history before ENTREGAS_V3_FIRST, applied once by the
+    // installed Prisma CLI into a private template database. Each check clones
+    // it and executes the ORIGINAL bytes of the new migrations.
     const v3 = { boundaries: {} };
     proof.compatibility.entregasV3 = v3;
     const migrationsRoot = join(ROOT, "services/api/prisma/migrations");
@@ -1448,7 +1456,7 @@ async function main() {
         { flag: "wx", mode: 0o600 },
       );
     };
-    const prismaDeploy = async (migrationsPath, database) => {
+    const prismaMigrate = async (args, migrationsPath, database) => {
       deployRuns += 1;
       const configPath = join(directory, `v3-prisma-${deployRuns}.config.mjs`);
       await writeFile(
@@ -1458,7 +1466,7 @@ async function main() {
       );
       const result = await runProcess(
         process.execPath,
-        [prismaCli, "migrate", "deploy", "--config", configPath],
+        [prismaCli, "migrate", ...args, "--config", configPath],
         {
           env: {
             ...environment,
@@ -1469,7 +1477,10 @@ async function main() {
           timeoutMs: 180000,
         },
       );
-      if (result.exitCode !== 0)
+      return result.exitCode;
+    };
+    const prismaDeploy = async (migrationsPath, database) => {
+      if ((await prismaMigrate(["deploy"], migrationsPath, database)) !== 0)
         throw new Error("PRISMA_MIGRATE_DEPLOY_FAILED");
     };
     const connectTo = async (database, count) => {
@@ -1516,8 +1527,12 @@ async function main() {
           .filter((key) => after[key] !== (before[key] ?? 0))
           .map((key) => [key, after[key] - (before[key] ?? 0)]),
       );
-    const payload = (courier, revision) =>
-      `tenant-a:branch-a:${courier}:${revision}`;
+    // The portal revision ships as two migrations: the column/table one
+    // commits on its own before the trigger one starts.
+    const applyPortal = async (client) => {
+      await client.query(sql.courierPortal);
+      await client.query(sql.courierPortalTriggers);
+    };
     const waitForLockWait = async (observer, pid) => {
       const deadline = Date.now() + 5000;
       while (Date.now() < deadline) {
@@ -1533,8 +1548,10 @@ async function main() {
       }
       throw new Error("LOCK_WAIT_NOT_OBSERVED");
     };
-    // Notifications are delivered in commit order, so a sentinel committed
-    // after the action proves every notification of the action has arrived.
+    // Sub-step 3.1 sends NO notification (the channel arrives in 3.6 with its
+    // listener). Notifications are delivered in commit order, so a sentinel
+    // committed after the action proves that anything the action would have
+    // sent on courier_portal has already arrived: every drain must be empty.
     const listen = async (client) => {
       const seen = [];
       const sentinels = new Map();
@@ -1580,7 +1597,81 @@ async function main() {
         client,
         `SELECT count(*)::int AS n FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE '%\\_courier\\_portal\\_%'`,
       ),
+      // No installed portal function sends anything (pg_notify or NOTIFY).
+      notifyingFunctions: await scalar(
+        client,
+        `SELECT count(*)::int AS n FROM pg_proc WHERE proname LIKE 'courier\\_portal\\_%' AND prosrc ~* 'notify'`,
+      ),
     });
+    // Receipt revision rows written column by column (synthetic, run-a).
+    const receiptBase = {
+      tenantId: "tenant-a",
+      branchId: "branch-a",
+      runId: "run-a",
+      seq: 1,
+      kind: "COLLECT",
+      supersedesId: null,
+      actorId: "fixture",
+      settlement: "SETTLED",
+      settlementPendingReason: null,
+      expectedCashCents: 1000,
+      countKind: "COUNTED",
+      countedCashCents: 990,
+      differenceCents: -10,
+      countReason: "faltou uma nota",
+      cashSalesCents: 1000,
+      changeFundCents: 0,
+      prepaidCents: 0,
+      electronicCents: 0,
+      notReceivedCents: 0,
+      cashRegisterIds: ["cash-1"],
+      body: { schema: 2 },
+    };
+    const receiptNone = {
+      countKind: "NONE",
+      countedCashCents: null,
+      differenceCents: null,
+      countReason: null,
+    };
+    const insertReceiptRevision = (target, id, patch = {}) => {
+      const row = { id, commandId: id, ...receiptBase, ...patch };
+      const columns = Object.keys(row);
+      return target.query(
+        `INSERT INTO "DeliveryRunReceiptRevision" (${columns.map((column) => `"${column}"`).join(", ")}) VALUES (${columns.map((_, index) => `$${index + 1}`).join(", ")})`,
+        columns.map((column) =>
+          column === "body" ? JSON.stringify(row[column]) : row[column],
+        ),
+      );
+    };
+    // rev-1..rev-4 of run-a: COLLECT, SETTLEMENT pending, STOP_CLOSURE and
+    // STOP_SETTLEMENT without a command id.
+    const seedReceiptChain = async (client) => {
+      await insertReceiptRevision(client, "rev-1");
+      await insertReceiptRevision(client, "rev-2", {
+        seq: 2,
+        kind: "SETTLEMENT",
+        supersedesId: "rev-1",
+        settlement: "PENDING",
+        settlementPendingReason: "caixa fechado",
+      });
+      await insertReceiptRevision(client, "rev-3", {
+        seq: 3,
+        kind: "STOP_CLOSURE",
+        supersedesId: "rev-2",
+        commandId: null,
+        ...receiptNone,
+      });
+      await insertReceiptRevision(client, "rev-4", {
+        seq: 4,
+        kind: "STOP_SETTLEMENT",
+        supersedesId: "rev-3",
+        commandId: null,
+        ...receiptNone,
+        countKind: "NOT_APPLICABLE",
+        expectedCashCents: null,
+        cashRegisterIds: [],
+      });
+    };
     await check(
       "entregas-v3-n1-schema-from-committed-migration-history",
       async () => {
@@ -1622,6 +1713,7 @@ async function main() {
             attemptNo: 0,
             functions: 0,
             triggers: 0,
+            notifyingFunctions: 0,
           });
           for (const relation of [
             "DeliveryRunReceiptRevision",
@@ -1692,7 +1784,41 @@ async function main() {
             ).rows;
           const before = await snapshot();
           const readBefore = await n1Read();
+          // Migration 1 alone: table and column, nothing that bumps yet. An
+          // N-1 writer between the two migrations (deploy window) is silent.
           await client.query(sql.courierPortal);
+          assert.deepEqual(await portalObjects(client), {
+            table: '"CourierPortalRevision"',
+            attemptNo: 1,
+            functions: 0,
+            triggers: 0,
+            notifyingFunctions: 0,
+          });
+          await client.query(N1_DELIVERY_INSERT, [
+            "n1-between",
+            "#D-89",
+            "courier-a",
+            null,
+          ]);
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT "attemptNo" FROM "DeliveryOrder" WHERE id='n1-between'`,
+            ),
+            0,
+          );
+          await client.query(
+            `DELETE FROM "DeliveryOrder" WHERE id='n1-between'`,
+          );
+          assert.deepEqual(await revisions(client), {});
+          await client.query(sql.courierPortalTriggers);
+          assert.deepEqual(await portalObjects(client), {
+            table: '"CourierPortalRevision"',
+            attemptNo: 1,
+            functions: 6,
+            triggers: 10,
+            notifyingFunctions: 0,
+          });
           const after = await snapshot();
           assert.ok(after.DeliveryOrder.every((row) => row.attemptNo === 0));
           after.DeliveryOrder = after.DeliveryOrder.map((row) =>
@@ -1752,7 +1878,7 @@ async function main() {
             0,
           );
           assert.deepEqual(await revisions(client), { "courier-b": 1 });
-          assert.deepEqual(await drain(), [payload("courier-b", 1)]);
+          assert.deepEqual(await drain(), []);
           await client.query(
             `UPDATE "DeliveryOrder" SET status='DISPATCHED', "dispatchedAt"=now(), "updatedAt"=now() WHERE id='n1-writer'`,
           );
@@ -1767,19 +1893,14 @@ async function main() {
             "courier-c": 1,
             "courier-n1": 1,
           });
-          assert.deepEqual(
-            await drain(),
-            [
-              payload("courier-b", 2),
-              payload("courier-c", 1),
-              payload("courier-n1", 1),
-            ].sort(),
-          );
+          assert.deepEqual(await drain(), []);
           v3.portal = {
             existingRowsUnchangedExceptAttemptNoDefault: true,
             attemptNoForExistingRowsAndN1Writers: 0,
             revisionRowsCreatedByMigration: 0,
-            notificationsDuringMigration: 0,
+            n1WriterBetweenTheTwoMigrationsSilent: true,
+            notificationsSent: 0,
+            installedFunctionsCallingNotify: 0,
             n1ReaderColumnsReturnSameRows: true,
             deferredConstraintTriggers: triggers.length,
           };
@@ -1793,8 +1914,9 @@ async function main() {
       async () => {
         const [client, listener] = await freshN1("portal_columns", 2);
         try {
-          await client.query(sql.courierPortal);
+          await applyPortal(client);
           const drain = await listen(listener);
+          let bumpsWithoutNotification = 0;
           const expectBumps = async (label, action, expected) => {
             const before = await revisions(client);
             await action();
@@ -1806,11 +1928,9 @@ async function main() {
               Object.fromEntries(couriers.map((id) => [id, 1])),
               label,
             );
-            assert.deepEqual(
-              await drain(),
-              couriers.map((id) => payload(id, after[id])).sort(),
-              label,
-            );
+            // The revision moved, and nothing was sent on the channel.
+            assert.deepEqual(await drain(), [], label);
+            bumpsWithoutNotification += couriers.length;
           };
           await expectBumps(
             "six-writes-one-transaction",
@@ -2069,9 +2189,10 @@ async function main() {
               [...watched[table]].sort(),
               `every watched ${table} column was exercised`,
             );
-          // The migration comment says a frozen tuple reads xmin 2. On PG18 a
-          // frozen tuple keeps its raw xmin (flag bits only). Record it; the
-          // equality only misfires after a full 2^32 xid wrap onto that value.
+          // What the trigger migration comment states: on PG18 a frozen tuple
+          // keeps its raw xmin (only the frozen flag bits are set), and the
+          // 32-bit comparison can only misfire after a full 2^32 xid wrap
+          // lands exactly on that value (one skipped bump, never an extra).
           await client.query("CREATE EXTENSION pageinspect");
           const tuple = (
             await client.query(
@@ -2117,7 +2238,10 @@ async function main() {
           v3.portal.gpsPresenceTrackingTraceSilent = true;
           v3.portal.sameValueWriteSilent = true;
           v3.portal.billOrTicketWithoutDeliverySilent = true;
+          v3.portal.bumpsObservedWithoutAnyNotification =
+            bumpsWithoutNotification;
           v3.portal.frozenTupleXmin = "RAW_XID_WITH_FROZEN_FLAG_BITS";
+          v3.portal.bumpAfterFreeze = true;
         } finally {
           await release([client, listener]);
         }
@@ -2128,7 +2252,7 @@ async function main() {
       async () => {
         const [client, listener] = await freshN1("portal_rollback", 2);
         try {
-          await client.query(sql.courierPortal);
+          await applyPortal(client);
           const drain = await listen(listener);
           await client.query("BEGIN");
           await client.query(
@@ -2198,10 +2322,11 @@ async function main() {
             "delivery bill control",
           );
           assert.deepEqual(await revisions(client), { "courier-a": 1 });
-          assert.deepEqual(await drain(), [payload("courier-a", 1)]);
+          assert.deepEqual(await drain(), []);
           v3.portal.rollback = {
-            rolledBackTransactionRevisionsAndNotifies: 0,
-            rolledBackSavepointRevisionsAndNotifies: 0,
+            rolledBackTransactionRevisions: 0,
+            rolledBackSavepointRevisions: 0,
+            notificationsSent: 0,
             dineInBillTriggerFunctionCalls: 0,
             counterBillFunctionCallsWithoutBump: 1,
             deliveryBillControlBumps: 1,
@@ -2219,7 +2344,7 @@ async function main() {
           5,
         );
         try {
-          await client.query(sql.courierPortal);
+          await applyPortal(client);
           const drain = await listen(listener);
           let before = await revisions(client);
           await client.query(
@@ -2230,13 +2355,7 @@ async function main() {
             "courier-a": 1,
             "courier-b": 1,
           });
-          assert.deepEqual(
-            await drain(),
-            [
-              payload("courier-a", after["courier-a"]),
-              payload("courier-b", after["courier-b"]),
-            ].sort(),
-          );
+          assert.deepEqual(await drain(), []);
           // Crossed reassigns A->B and B->A. The gate holds the LOWER key, so
           // both commits queue on it; with sorted locking neither holds B.
           before = after;
@@ -2277,11 +2396,12 @@ async function main() {
             "courier-a": 2,
             "courier-b": 2,
           });
-          assert.equal((await drain()).length, 4);
+          assert.deepEqual(await drain(), []);
           v3.portal.reassign = {
             reassignBumpsOldAndNewCourier: true,
             crossedReassignsBothCommitted: true,
             waitersHeldNoHigherKeyWhileQueuedOnLowerKey: true,
+            notificationsSent: 0,
           };
         } finally {
           await release([client, first, other, gate, listener]);
@@ -2296,7 +2416,7 @@ async function main() {
           5,
         );
         try {
-          await client.query(sql.courierPortal);
+          await applyPortal(client);
           await client.query(N1_DELIVERY_INSERT, [
             "delivery-b2",
             "#D-30",
@@ -2356,10 +2476,7 @@ async function main() {
             delta(before, after),
             Object.fromEntries(survivors.map((id) => [id, 1])),
           );
-          assert.deepEqual(
-            await drain(),
-            survivors.map((id) => payload(id, after[id])).sort(),
-          );
+          assert.deepEqual(await drain(), []);
           const committedRows = (
             await client.query(
               `SELECT id FROM "DeliveryOrder" WHERE "routeSeq" IN (21, 22) ORDER BY id`,
@@ -2373,11 +2490,12 @@ async function main() {
             deadlockPossible: true,
             sqlstate: "40P01",
             victim: firstSurvived ? "second-committer" : "first-committer",
-            victimRevisionsAndNotifies: 0,
+            victimRevisions: 0,
             victimRowsRolledBack: true,
             survivorCommitted: true,
+            notificationsSent: 0,
             scope:
-              "Sorted locking covers one event with two couriers (reassign); single-courier events of different rows follow write order",
+              "Sorted locking covers one event with two couriers (reassign); single-courier events of different rows fire at COMMIT in write order, so two transactions writing rows of two couriers in opposite order can deadlock; the victim rolls back entirely",
           };
         } finally {
           await release([client, first, other, gate, listener]);
@@ -2389,7 +2507,7 @@ async function main() {
       async () => {
         const [client, listener] = await freshN1("portal_rerun", 2);
         try {
-          await client.query(sql.courierPortal);
+          await applyPortal(client);
           await client.query(
             `UPDATE "DeliveryOrder" SET "routeSeq"=3, "attemptNo"=1 WHERE id='delivery-a1'`,
           );
@@ -2424,36 +2542,83 @@ async function main() {
           const installed = await catalog();
           assert.equal(installed.triggers.length, 10);
           assert.equal(installed.functions.length, 6);
-          await client.query(sql.courierPortal);
-          for (const statement of splitSqlStatements(sql.courierPortal))
-            await client.query(statement);
+          for (const key of ["courierPortal", "courierPortalTriggers"]) {
+            await client.query(sql[key]);
+            for (const statement of splitSqlStatements(sql[key]))
+              await client.query(statement);
+          }
           assert.deepEqual(await catalog(), installed);
           assert.deepEqual(await drain(), []);
           v3.portal.rerun = {
-            wholeFileAndStatementByStatementRerunsAreNoop: true,
+            bothMigrationsWholeFileAndStatementByStatementRerunsAreNoop: true,
             triggerOidsUnchanged: true,
             functionOidsAndDefinitionsUnchanged: true,
             revisionsAndAttemptsUnchanged: true,
+            notificationsSent: 0,
           };
         } finally {
           await release([client, listener]);
         }
-        const [migrator, holder, reader] = await freshN1("portal_failure", 3);
+        const [migrator, holder, reader, writer] = await freshN1(
+          "portal_failure",
+          4,
+        );
         try {
-          const statements = splitSqlStatements(sql.courierPortal);
-          const rules = statements.map(
-            (statement) => classifyStatement(statement).rule,
-          );
-          assert.equal(rules[0], "transaction-control");
-          assert.equal(rules.at(-1), "transaction-control");
-          assert.equal(
-            rules.filter((rule) => rule === "transaction-control").length,
-            2,
-          );
+          const envelope = (key) => {
+            const statements = splitSqlStatements(sql[key]);
+            const rules = statements.map(
+              (statement) => classifyStatement(statement).rule,
+            );
+            assert.equal(rules[0], "transaction-control", key);
+            assert.equal(rules.at(-1), "transaction-control", key);
+            assert.equal(
+              rules.filter((rule) => rule === "transaction-control").length,
+              2,
+              key,
+            );
+            assert.deepEqual(
+              statements.slice(1, 3),
+              [
+                "SET LOCAL lock_timeout = '5s'",
+                "SET LOCAL statement_timeout = '60s'",
+              ],
+              key,
+            );
+            return { statements, rules };
+          };
+          const columns = envelope("courierPortal");
+          // The column/table migration has no function, trigger or DO block.
+          assert.deepEqual(columns.rules.slice(3, -1), [
+            "create-table",
+            "add-column",
+          ]);
+          const { statements, rules } = envelope("courierPortalTriggers");
+          assert.ok(!rules.includes("add-column"));
+          assert.ok(!rules.includes("create-table"));
           const doIndex = rules.indexOf("do-block");
           assert.equal(doIndex, statements.length - 2);
-          // A hot-table writer holds Courier during deploy: the LAST trigger
-          // cannot take its lock; every earlier object must roll back.
+          // Migration 1 commits on its own: afterwards the migrator holds no
+          // lock on DeliveryOrder and other sessions see the column.
+          await migrator.query(sql.courierPortal);
+          assert.equal(
+            await scalar(
+              reader,
+              `SELECT count(*)::int AS n FROM pg_locks WHERE pid=$1 AND relation=to_regclass('"DeliveryOrder"')`,
+              [migrator.processID],
+            ),
+            0,
+          );
+          assert.deepEqual(await portalObjects(reader), {
+            table: '"CourierPortalRevision"',
+            attemptNo: 1,
+            functions: 0,
+            triggers: 0,
+            notifyingFunctions: 0,
+          });
+          // A hot-table writer holds Courier during the trigger migration: the
+          // LAST trigger cannot take its lock. Readers pass meanwhile, writers
+          // of the tables already locked wait at most their own lock_timeout,
+          // and the whole trigger migration rolls back after its 5 s.
           await holder.query("BEGIN");
           await holder.query(
             `UPDATE "Courier" SET phone='0000' WHERE id='courier-a'`,
@@ -2466,6 +2631,164 @@ async function main() {
             (error) => error,
           );
           await waitForLockWait(reader, migrator.processID);
+          const locks = (
+            await reader.query(
+              `SELECT c.relname AS relation, l.mode, l.granted FROM pg_locks l JOIN pg_class c ON c.oid=l.relation WHERE l.pid=$1 AND c.relname IN ('DeliveryOrder', 'DeliveryRun', 'Bill', 'PublicOrderTicket', 'Courier') ORDER BY c.relname, l.mode`,
+              [migrator.processID],
+            )
+          ).rows;
+          assert.deepEqual(locks, [
+            { relation: "Bill", mode: "ShareRowExclusiveLock", granted: true },
+            {
+              relation: "Courier",
+              mode: "ShareRowExclusiveLock",
+              granted: false,
+            },
+            {
+              relation: "DeliveryOrder",
+              mode: "ShareRowExclusiveLock",
+              granted: true,
+            },
+            {
+              relation: "DeliveryRun",
+              mode: "ShareRowExclusiveLock",
+              granted: true,
+            },
+            {
+              relation: "PublicOrderTicket",
+              mode: "ShareRowExclusiveLock",
+              granted: true,
+            },
+          ]);
+          await reader.query("SET lock_timeout='150ms'");
+          for (const table of [
+            "DeliveryOrder",
+            "DeliveryRun",
+            "Bill",
+            "PublicOrderTicket",
+          ])
+            assert.ok(
+              (await scalar(
+                reader,
+                `SELECT count(*)::int AS n FROM "${table}"`,
+              )) > 0,
+              `${table} readable while the trigger migration waits`,
+            );
+          assert.equal(
+            await scalar(
+              reader,
+              `SELECT max("attemptNo")::int AS n FROM "DeliveryOrder"`,
+            ),
+            0,
+          );
+          await reader.query("SET lock_timeout=0");
+          await writer.query("SET lock_timeout='150ms'");
+          await rejectsSql(
+            writer,
+            `UPDATE "DeliveryOrder" SET "etaMinutes"=5 WHERE id='delivery-free'`,
+            "55P03",
+          );
+          await writer.query("SET lock_timeout=0");
+          const failure = await pending;
+          const waitedMs = Date.now() - started;
+          assert.equal(failure?.code, "55P03");
+          assert.ok(waitedMs >= 4500 && waitedMs < 15000);
+          await migrator.query("ROLLBACK");
+          await holder.query("COMMIT");
+          // Functions and triggers rolled back; the committed column and
+          // table of migration 1 stay (they are additive and unread by N-1).
+          assert.deepEqual(await portalObjects(reader), {
+            table: '"CourierPortalRevision"',
+            attemptNo: 1,
+            functions: 0,
+            triggers: 0,
+            notifyingFunctions: 0,
+          });
+          await reader.query(N1_DELIVERY_INSERT, [
+            "after-failure",
+            "#D-40",
+            "courier-a",
+            null,
+          ]);
+          assert.deepEqual(await revisions(reader), {});
+          assert.equal(
+            await scalar(
+              reader,
+              `SELECT phone FROM "Courier" WHERE id='courier-a'`,
+            ),
+            "0000",
+          );
+          // Retrying the trigger migration after the writer is gone succeeds.
+          await migrator.query(sql.courierPortalTriggers);
+          assert.deepEqual(await portalObjects(reader), {
+            table: '"CourierPortalRevision"',
+            attemptNo: 1,
+            functions: 6,
+            triggers: 10,
+            notifyingFunctions: 0,
+          });
+          await reader.query(
+            `UPDATE "DeliveryOrder" SET "routeSeq"=4 WHERE id='after-failure'`,
+          );
+          assert.deepEqual(await revisions(reader), { "courier-a": 1 });
+          v3.portal.failure = {
+            statementsExecutedSeparately: true,
+            singleTransactionEnvelopePerMigration: true,
+            columnMigrationCommittedBeforeTriggerMigration: true,
+            migratorHeldNoDeliveryOrderLockAfterColumnMigration: true,
+            failedStatementRule: "do-block",
+            waitingOn: "Courier",
+            heldWhileWaiting: {
+              mode: "ShareRowExclusiveLock",
+              relations: [
+                "Bill",
+                "DeliveryOrder",
+                "DeliveryRun",
+                "PublicOrderTicket",
+              ],
+            },
+            readersOfLockedTablesPassedWithLockTimeoutMs: 150,
+            deliveryOrderWriterRefusedSqlstate: "55P03",
+            sqlstate: "55P03",
+            migrationLockTimeoutMs: 5000,
+            observedWaitMs: Math.round(waitedMs / 100) * 100,
+            triggerMigrationRolledBackColumnAndTableKept: true,
+            n1WriterAfterFailure: true,
+            retryAfterFailureApplied: true,
+          };
+        } finally {
+          await release([migrator, holder, reader, writer]);
+        }
+      },
+    );
+    await check(
+      "courier-portal-revision-split-column-migration-commits-alone-and-lock-timeouts-bound-deploy",
+      async () => {
+        // The column migration's own lock wait: a long reader holds
+        // DeliveryOrder, ADD COLUMN queues for ACCESS EXCLUSIVE, new readers
+        // queue behind it for at most the 5 s lock_timeout, then nothing
+        // changed at all.
+        const [migrator, holder, reader] = await freshN1(
+          "portal_column_lock",
+          3,
+        );
+        let columnWaitMs;
+        try {
+          const statements = splitSqlStatements(sql.courierPortal);
+          const addIndex = statements.findIndex(
+            (statement) => classifyStatement(statement).rule === "add-column",
+          );
+          assert.equal(addIndex, statements.length - 2);
+          await holder.query("BEGIN");
+          await holder.query(`SELECT count(*) FROM "DeliveryOrder"`);
+          for (const statement of statements.slice(0, addIndex))
+            await migrator.query(statement);
+          const started = Date.now();
+          const pending = migrator.query(statements[addIndex]).then(
+            () => null,
+            (error) => error,
+          );
+          await waitForLockWait(reader, migrator.processID);
           await reader.query("SET lock_timeout='150ms'");
           await rejectsSql(
             reader,
@@ -2474,9 +2797,9 @@ async function main() {
           );
           await reader.query("SET lock_timeout=0");
           const failure = await pending;
-          const waitedMs = Date.now() - started;
+          columnWaitMs = Date.now() - started;
           assert.equal(failure?.code, "55P03");
-          assert.ok(waitedMs >= 4500 && waitedMs < 15000);
+          assert.ok(columnWaitMs >= 4500 && columnWaitMs < 15000);
           await migrator.query("ROLLBACK");
           await holder.query("COMMIT");
           assert.deepEqual(await portalObjects(reader), {
@@ -2484,37 +2807,136 @@ async function main() {
             attemptNo: 0,
             functions: 0,
             triggers: 0,
+            notifyingFunctions: 0,
           });
-          await reader.query(N1_DELIVERY_INSERT, [
-            "after-failure",
-            "#D-40",
-            "courier-a",
-            null,
-          ]);
+          await migrator.query(sql.courierPortal);
           assert.equal(
-            await scalar(
-              reader,
-              `SELECT phone FROM "Courier" WHERE id='courier-a'`,
-            ),
-            "0000",
+            (await portalObjects(reader)).attemptNo,
+            1,
+            "retry after the reader is gone",
           );
-          v3.portal.failure = {
-            statementsExecutedSeparately: true,
-            singleTransactionEnvelope: true,
-            failedStatementRule: "do-block",
-            sqlstate: "55P03",
-            migrationLockTimeoutMs: 5000,
-            observedWaitMs: Math.round(waitedMs / 100) * 100,
-            wholeMigrationRolledBack: true,
-            n1WriterAfterFailure: true,
-          };
-          v3.boundaries.deployLockWindow = {
-            deliveryOrderReadsBlockedWhileMigrationWaitsLaterLock: true,
-            boundedByLockTimeoutMsPerLock: 5000,
-            note: "ADD COLUMN holds ACCESS EXCLUSIVE on DeliveryOrder until COMMIT while triggers wait for locks on DeliveryRun, Bill, PublicOrderTicket and Courier",
-          };
         } finally {
           await release([migrator, holder, reader]);
+        }
+        // The real deploy: a writer holds Courier. prisma migrate deploy
+        // records the column migration as finished, fails the trigger
+        // migration on lock_timeout and stops before the receipt ones; it
+        // refuses to continue until the operator marks it rolled back, and
+        // the retry applies the rest.
+        const [client, holderDeploy] = await freshN1("portal_split_deploy", 2);
+        try {
+          const names = (await readdir(migrationsRoot, { withFileTypes: true }))
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => entry.name)
+            .sort();
+          const path = join(directory, "split-migrations");
+          await copyMigrations(names, path);
+          const v3Rows = async () =>
+            (
+              await client.query(
+                `SELECT migration_name AS name, checksum, finished_at IS NOT NULL AS finished, rolled_back_at IS NOT NULL AS "rolledBack" FROM "_prisma_migrations" WHERE migration_name >= $1 ORDER BY migration_name, started_at`,
+                [ENTREGAS_V3_FIRST],
+              )
+            ).rows;
+          await holderDeploy.query("BEGIN");
+          await holderDeploy.query(
+            `UPDATE "Courier" SET phone='1111' WHERE id='courier-b'`,
+          );
+          const firstExit = await prismaMigrate(
+            ["deploy"],
+            path,
+            "portal_split_deploy",
+          );
+          await holderDeploy.query("COMMIT");
+          assert.notEqual(firstExit, 0);
+          assert.deepEqual(await v3Rows(), [
+            {
+              name: MIGRATIONS.courierPortal,
+              checksum: proof.migrations.courierPortal.fileSha256,
+              finished: true,
+              rolledBack: false,
+            },
+            {
+              name: MIGRATIONS.courierPortalTriggers,
+              checksum: proof.migrations.courierPortalTriggers.fileSha256,
+              finished: false,
+              rolledBack: false,
+            },
+          ]);
+          assert.deepEqual(await portalObjects(client), {
+            table: '"CourierPortalRevision"',
+            attemptNo: 1,
+            functions: 0,
+            triggers: 0,
+            notifyingFunctions: 0,
+          });
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT to_regclass('"DeliveryRunReceiptRevision"')::text AS found`,
+            ),
+            null,
+          );
+          const blockedExit = await prismaMigrate(
+            ["deploy"],
+            path,
+            "portal_split_deploy",
+          );
+          assert.notEqual(blockedExit, 0, "a failed migration blocks deploy");
+          assert.equal(
+            await prismaMigrate(
+              ["resolve", "--rolled-back", MIGRATIONS.courierPortalTriggers],
+              path,
+              "portal_split_deploy",
+            ),
+            0,
+          );
+          await prismaDeploy(path, "portal_split_deploy");
+          const rows = await ledger(client);
+          assert.deepEqual(
+            rows.map((row) => row.migration_name),
+            names,
+          );
+          for (const key of ENTREGAS_V3_KEYS)
+            assert.equal(
+              rows.find((row) => row.migration_name === MIGRATIONS[key])
+                .checksum,
+              proof.migrations[key].fileSha256,
+            );
+          assert.deepEqual(await portalObjects(client), {
+            table: '"CourierPortalRevision"',
+            attemptNo: 1,
+            functions: 6,
+            triggers: 10,
+            notifyingFunctions: 0,
+          });
+          await prismaDeploy(path, "portal_split_deploy");
+          assert.deepEqual(await ledger(client), rows);
+          v3.boundaries.deployLockWindow = {
+            split: [MIGRATIONS.courierPortal, MIGRATIONS.courierPortalTriggers],
+            columnMigration: {
+              holdsAccessExclusiveOnDeliveryOrderOnlyUntilItsOwnCommit: true,
+              readersQueueBehindPendingAddColumnAtMostLockTimeoutMs: 5000,
+              failureOnLockTimeoutChangesNothing: true,
+              observedWaitMs: Math.round(columnWaitMs / 100) * 100,
+            },
+            triggerMigration: {
+              lockMode: "ShareRowExclusiveLock",
+              readersNeverBlocked: true,
+              writersOfAlreadyLockedTablesWaitWhileItWaits: true,
+              eachLockWaitBoundedByLockTimeoutMs: 5000,
+              failureRollsBackFunctionsAndTriggersOnly: true,
+            },
+            prismaDeploy: {
+              failedDeployRecordedColumnMigrationFinished: true,
+              failedDeployStoppedBeforeReceiptMigrations: true,
+              redeployBlockedUntilResolveRolledBack: true,
+              retryAfterResolveAppliedRemainingMigrations: true,
+              secondDeployNoop: true,
+            },
+          };
+        } finally {
+          await release([client, holderDeploy]);
         }
       },
     );
@@ -2523,7 +2945,7 @@ async function main() {
       async () => {
         const [client, other, listener] = await freshN1("receipt", 3);
         try {
-          await client.query(sql.courierPortal);
+          await applyPortal(client);
           const runs = async () =>
             (
               await client.query(
@@ -2567,76 +2989,15 @@ async function main() {
           );
           assert.deepEqual(await revisions(client), portalBefore);
           assert.deepEqual(await drain(), []);
-          const base = {
-            tenantId: "tenant-a",
-            branchId: "branch-a",
-            runId: "run-a",
-            seq: 1,
-            kind: "COLLECT",
-            supersedesId: null,
-            actorId: "fixture",
-            settlement: "SETTLED",
-            settlementPendingReason: null,
-            expectedCashCents: 1000,
-            countKind: "COUNTED",
-            countedCashCents: 990,
-            differenceCents: -10,
-            countReason: "faltou uma nota",
-            cashSalesCents: 1000,
-            changeFundCents: 0,
-            prepaidCents: 0,
-            electronicCents: 0,
-            notReceivedCents: 0,
-            cashRegisterIds: ["cash-1"],
-            body: { schema: 2 },
-          };
-          const insertRevision = (target, id, patch = {}) => {
-            const row = { id, commandId: id, ...base, ...patch };
-            const columns = Object.keys(row);
-            return target.query(
-              `INSERT INTO "DeliveryRunReceiptRevision" (${columns.map((column) => `"${column}"`).join(", ")}) VALUES (${columns.map((_, index) => `$${index + 1}`).join(", ")})`,
-              columns.map((column) =>
-                column === "body" ? JSON.stringify(row[column]) : row[column],
-              ),
-            );
-          };
+          const insertRevision = insertReceiptRevision;
+          const none = receiptNone;
           const refused = async (id, patch, code, constraint) =>
             assert.rejects(
               insertRevision(client, id, patch),
               (error) => error.code === code && error.constraint === constraint,
               `${id} must fail ${code} on ${constraint}`,
             );
-          const none = {
-            countKind: "NONE",
-            countedCashCents: null,
-            differenceCents: null,
-            countReason: null,
-          };
-          await insertRevision(client, "rev-1");
-          await insertRevision(client, "rev-2", {
-            seq: 2,
-            kind: "SETTLEMENT",
-            supersedesId: "rev-1",
-            settlement: "PENDING",
-            settlementPendingReason: "caixa fechado",
-          });
-          await insertRevision(client, "rev-3", {
-            seq: 3,
-            kind: "STOP_CLOSURE",
-            supersedesId: "rev-2",
-            commandId: null,
-            ...none,
-          });
-          await insertRevision(client, "rev-4", {
-            seq: 4,
-            kind: "STOP_SETTLEMENT",
-            supersedesId: "rev-3",
-            commandId: null,
-            ...none,
-            countKind: "NOT_APPLICABLE",
-            expectedCashCents: null,
-            cashRegisterIds: [],
-          });
+          await seedReceiptChain(client);
           const checks = [
             ["seq-zero", { seq: 0 }, "seq_check"],
             [
@@ -2712,37 +3073,6 @@ async function main() {
               "23514",
               `DeliveryRunReceiptRevision_${constraint}`,
             );
-          // Three-valued logic: a CHECK passes when it evaluates to NULL.
-          // Record what PostgreSQL does with these rows; never assume it.
-          const nullCases = {
-            "collect-with-null-command-id": {
-              kind: "COLLECT",
-              commandId: null,
-            },
-            "counted-and-expected-with-null-difference": {
-              differenceCents: null,
-            },
-            "body-object-without-schema-key": { body: {} },
-          };
-          const nullSemantics = {};
-          await client.query("BEGIN");
-          for (const [label, patch] of Object.entries(nullCases)) {
-            await client.query("SAVEPOINT null_case");
-            nullSemantics[label] = await insertRevision(
-              client,
-              `null-${label}`,
-              { seq: 20, supersedesId: "rev-4", ...patch },
-            ).then(
-              () => "ACCEPTED",
-              (error) => error.code,
-            );
-            await client.query("ROLLBACK TO SAVEPOINT null_case");
-          }
-          await client.query("ROLLBACK");
-          v3.boundaries.receiptCheckNullSemantics = {
-            ...nullSemantics,
-            note: "Rows inserted inside a rolled-back savepoint; a CHECK expression that evaluates to NULL is accepted by PostgreSQL",
-          };
           await refused(
             "duplicate-seq",
             { seq: 4, supersedesId: "rev-3", kind: "COUNT_CORRECTION" },
@@ -2956,11 +3286,177 @@ async function main() {
       },
     );
     await check(
+      "recibo-da-corrida-null-shapes-refused-by-named-checks-and-write-path-shapes-accepted",
+      async () => {
+        const [client] = await freshN1("receipt_null", 1);
+        try {
+          await applyPortal(client);
+          await client.query(sql.receipt);
+          await seedReceiptChain(client);
+          // Three-valued logic: a CHECK that evaluates to NULL passes. Each
+          // shape below would evaluate to NULL without the explicit IS NOT
+          // NULL terms; every one must be refused by the CHECK that names it.
+          const nullShapes = [
+            [
+              "collect-null-command-id",
+              { kind: "COLLECT", commandId: null },
+              "kind_check",
+            ],
+            [
+              "settlement-null-command-id",
+              { kind: "SETTLEMENT", commandId: null },
+              "kind_check",
+            ],
+            [
+              "count-correction-null-command-id",
+              {
+                kind: "COUNT_CORRECTION",
+                countKind: "CORRECTED",
+                commandId: null,
+              },
+              "kind_check",
+            ],
+            [
+              "counted-and-expected-null-difference",
+              { differenceCents: null },
+              "count_check",
+            ],
+            [
+              "counted-null-expected-any-difference",
+              { expectedCashCents: null },
+              "count_check",
+            ],
+            [
+              "counted-null-expected-null-difference",
+              { expectedCashCents: null, differenceCents: null },
+              "count_check",
+            ],
+            ["body-object-without-schema", { body: {} }, "body_check"],
+            ["body-schema-null", { body: { schema: null } }, "body_check"],
+          ];
+          for (const [label, patch, constraint] of nullShapes)
+            await assert.rejects(
+              insertReceiptRevision(client, `null-${label}`, {
+                seq: 20,
+                supersedesId: "rev-4",
+                ...patch,
+              }),
+              (error) =>
+                error.code === "23514" &&
+                error.constraint === `DeliveryRunReceiptRevision_${constraint}`,
+              `${label} must fail on ${constraint}`,
+            );
+          // Every shape the write paths produce (delivery-run.service.ts
+          // executeCollect, delivery-run-receipt-revisions.ts closure and the
+          // design of the 6.5 correction) stays valid. Each row is inserted
+          // inside a savepoint and rolled back, at the same seq.
+          const writePathShapes = {
+            "collect-counted": {},
+            "collect-confirmed-expected": {
+              countKind: "CONFIRMED_EXPECTED",
+              countedCashCents: 1000,
+              differenceCents: 0,
+              countReason: null,
+            },
+            "collect-not-applicable": {
+              countKind: "NOT_APPLICABLE",
+              expectedCashCents: 0,
+              countedCashCents: null,
+              differenceCents: null,
+              countReason: null,
+              cashSalesCents: 0,
+              cashRegisterIds: [],
+            },
+            "collect-pending": {
+              settlement: "PENDING",
+              settlementPendingReason: "CASH_REGISTER_CLOSED",
+              countKind: "CONFIRMED_EXPECTED",
+              countedCashCents: 1000,
+              differenceCents: 0,
+              countReason: null,
+              cashRegisterIds: [],
+            },
+            "settlement-carried": { kind: "SETTLEMENT", countKind: "CARRIED" },
+            "settlement-not-applicable": {
+              kind: "SETTLEMENT",
+              countKind: "NOT_APPLICABLE",
+              expectedCashCents: 0,
+              countedCashCents: null,
+              differenceCents: null,
+              countReason: null,
+            },
+            "stop-settlement-carried-unit-command": {
+              kind: "STOP_SETTLEMENT",
+              commandId: "unit-settle-key-1",
+              countKind: "CARRIED",
+            },
+            "stop-settlement-none-no-command": {
+              kind: "STOP_SETTLEMENT",
+              commandId: null,
+              ...receiptNone,
+            },
+            "stop-settlement-not-applicable-no-command": {
+              kind: "STOP_SETTLEMENT",
+              commandId: null,
+              ...receiptNone,
+              countKind: "NOT_APPLICABLE",
+              expectedCashCents: 0,
+            },
+            "stop-closure-none-no-command": {
+              kind: "STOP_CLOSURE",
+              commandId: null,
+              ...receiptNone,
+              expectedCashCents: 1500,
+            },
+            "stop-closure-none-unit-command": {
+              kind: "STOP_CLOSURE",
+              commandId: "unit-settle-key-2",
+              ...receiptNone,
+            },
+            "count-correction-corrected": {
+              kind: "COUNT_CORRECTION",
+              countKind: "CORRECTED",
+              countedCashCents: 1000,
+              differenceCents: 0,
+              countReason: "recontado",
+            },
+          };
+          await client.query("BEGIN");
+          for (const [label, patch] of Object.entries(writePathShapes)) {
+            await client.query("SAVEPOINT shape");
+            await insertReceiptRevision(client, `shape-${label}`, {
+              seq: 20,
+              supersedesId: "rev-4",
+              ...patch,
+            });
+            await client.query("ROLLBACK TO SAVEPOINT shape");
+          }
+          await client.query("ROLLBACK");
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "DeliveryRunReceiptRevision"`,
+            ),
+            4,
+          );
+          v3.receipt.nullShapesRefusedByNamedCheck = Object.fromEntries(
+            nullShapes.map(([label, , constraint]) => [
+              label,
+              `DeliveryRunReceiptRevision_${constraint}`,
+            ]),
+          );
+          v3.receipt.writePathShapesAccepted = Object.keys(writePathShapes);
+        } finally {
+          await release([client]);
+        }
+      },
+    );
+    await check(
       "recibo-da-corrida-late-failure-restores-prior-schema",
       async () => {
         const [client] = await freshN1("receipt_failure", 1);
         try {
-          await client.query(sql.courierPortal);
+          await applyPortal(client);
           // Synthetic late conflict: the deny function name already exists.
           await client.query(
             `CREATE FUNCTION "deny_delivery_run_receipt_revision_mutation"() RETURNS TRIGGER LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$`,
@@ -3052,7 +3548,7 @@ async function main() {
           5,
         );
         try {
-          await client.query(sql.courierPortal);
+          await applyPortal(client);
           await client.query(sql.receipt);
           const indexName = "DeliveryOrder_tenantId_branchId_code_idx";
           const shape = {};
@@ -3232,6 +3728,7 @@ async function main() {
             attemptNo: 1,
             functions: 6,
             triggers: 10,
+            notifyingFunctions: 0,
           });
           assert.equal(
             await scalar(
@@ -3265,6 +3762,52 @@ async function main() {
           };
         } finally {
           await release([client]);
+        }
+        // A brand-new empty database: the whole history, once.
+        await db.query("CREATE DATABASE entregas_fresh");
+        const [fresh] = await connectTo("entregas_fresh", 1);
+        try {
+          const names = (await readdir(migrationsRoot, { withFileTypes: true }))
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => entry.name)
+            .sort();
+          await prismaDeploy(
+            join(directory, "all-migrations"),
+            "entregas_fresh",
+          );
+          const rows = await ledger(fresh);
+          assert.deepEqual(
+            rows.map((row) => row.migration_name),
+            names,
+          );
+          for (const row of rows)
+            assert.equal(
+              row.checksum,
+              hash(
+                await readFile(
+                  join(migrationsRoot, row.migration_name, "migration.sql"),
+                ),
+              ),
+            );
+          assert.deepEqual(await portalObjects(fresh), {
+            table: '"CourierPortalRevision"',
+            attemptNo: 1,
+            functions: 6,
+            triggers: 10,
+            notifyingFunctions: 0,
+          });
+          await prismaDeploy(
+            join(directory, "all-migrations"),
+            "entregas_fresh",
+          );
+          assert.deepEqual(await ledger(fresh), rows);
+          v3.deploy.freshEmptyDatabase = {
+            migrationsApplied: rows.length,
+            checksumsEqualFileSha256: true,
+            secondDeployLedgerUnchanged: true,
+          };
+        } finally {
+          await release([fresh]);
         }
       },
     );

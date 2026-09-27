@@ -2663,11 +2663,12 @@ model CourierRunToken {
 ///
 /// Um contador por entregador, mantido pelo BANCO: gatilhos de restricao
 /// adiados em `DeliveryOrder`, `DeliveryRun`, `Bill`, `PublicOrderTicket` e
-/// `Courier` (ver a migration `20260927180000_courier_portal_revision`) somam 1
-/// no COMMIT de toda transacao que muda uma coluna que a vista do portal le, e
-/// avisam por `pg_notify('courier_portal', ...)`. A aplicacao NUNCA escreve
-/// aqui: um escritor esquecido nao pode deixar uma leitura atrasada parecer
-/// nova.
+/// `Courier` (ver as migrations `20260927180000_courier_portal_revision` e
+/// `20260927180100_courier_portal_revision_triggers`) somam 1 no COMMIT de toda
+/// transacao que muda uma coluna que a vista do portal le. Nenhum aviso sai
+/// por NOTIFY ainda: o canal de mudancas chega no 3.6, junto com quem o escuta.
+/// A aplicacao NUNCA escreve aqui: um escritor esquecido nao pode deixar uma
+/// leitura atrasada parecer nova.
 ///
 /// ORDENA, e so isso. `readRun` le esta linha e a vista no MESMO retrato
 /// (RepeatableRead), entao a revisao que desce e exatamente a do conteudo; a

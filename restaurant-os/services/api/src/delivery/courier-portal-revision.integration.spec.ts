@@ -40,7 +40,9 @@ jest.setTimeout(60_000);
  *   - GPS, presenca, tracking, conta de mesa e colunas fora da vista NAO sobem
  *     (V3-SYN09);
  *   - a revisao sobe UMA vez por transacao e so no COMMIT: rollback nao deixa
- *     revisao nem NOTIFY (escuta num cliente separado);
+ *     revisao; e nenhum aviso sai no canal `courier_portal` (escuta num
+ *     cliente separado, com sentinela) — o NOTIFY chega no 3.6, com quem o
+ *     escuta;
  *   - reatribuir sobe os DOIS entregadores, travando as duas linhas sempre na
  *     mesma ordem — provado com duas reatribuicoes cruzadas e uma trava de
  *     porteiro, sem espera por tempo;
@@ -422,23 +424,34 @@ describe('a revisao do portal do entregador (integracao)', () => {
   );
 
   // =======================================================================
-  // O COMMIT: uma vez por transacao, NOTIFY so do que commitou
+  // O COMMIT: uma vez por transacao, e nenhum aviso no canal ainda
   // =======================================================================
 
   ti(
-    'rollback nao deixa revisao nem NOTIFY; o commit sobe UMA vez e avisa so com ids',
+    'rollback nao deixa revisao; o commit sobe UMA vez; nenhum aviso sai em courier_portal',
     async () => {
       const f = await seedScope(prisma, tenantId);
       const listener = await extraClient();
+      /*
+       * O 3.1 so SOBE a revisao: nenhum NOTIFY. O canal de mudancas chega no
+       * 3.6, junto com quem o escuta. Qualquer aviso em `courier_portal` —
+       * de qualquer tenant, de qualquer transacao — e um erro aqui.
+       */
       const heard: string[] = [];
+      const sentinel = `fim-${randomUUID()}`;
       let wake: (() => void) | null = null;
       listener.on('notification', (message: Notification) => {
-        if (message.channel !== 'courier_portal') return;
-        if (!message.payload?.startsWith(`${f.tenantId}:`)) return;
-        heard.push(message.payload);
-        wake?.();
+        if (message.channel === 'courier_portal') {
+          heard.push(message.payload ?? '');
+        } else if (
+          message.channel === 'courier_portal_sentinel' &&
+          message.payload === sentinel
+        ) {
+          wake?.();
+        }
       });
       await listener.query('LISTEN courier_portal');
+      await listener.query('LISTEN courier_portal_sentinel');
       const before = await revisions(f);
 
       // A TRANSACAO QUE VOLTA ATRAS: conta paga e chegada, e ROLLBACK.
@@ -455,10 +468,7 @@ describe('a revisao do portal do entregador (integracao)', () => {
       expect(await revisions(f)).toEqual(before);
 
       // A MESMA transacao, agora commitada: quatro escritas que a vista le, em
-      // tres tabelas — a revisao do entregador sobe UMA vez, e um aviso so.
-      const arrived = new Promise<void>((resolve) => {
-        wake = resolve;
-      });
+      // tres tabelas — a revisao do entregador sobe UMA vez.
       await db.query('BEGIN');
       await db.query(
         `UPDATE "Bill" SET "paidCents" = "paidCents" + 100 WHERE "id" = $1`,
@@ -477,23 +487,25 @@ describe('a revisao do portal do entregador (integracao)', () => {
         [f.ticketId],
       );
       await db.query('COMMIT');
-      await arrived;
 
       const after = await revisions(f);
       const revisionA = before.get(f.courierA) ?? 0;
       expect(after.get(f.courierA)).toBe(revisionA + 1);
       expect(after.get(f.courierB)).toBe(before.get(f.courierB));
       /*
-       * Os avisos chegam na ordem dos commits: se o ROLLBACK tivesse avisado,
-       * o aviso dele teria chegado ANTES deste. So ids e o numero — nenhum
-       * nome, telefone, endereco ou valor.
+       * O SENTINELA. Os avisos chegam na ordem dos commits: um aviso commitado
+       * DEPOIS do ROLLBACK e do COMMIT acima so chega depois de qualquer aviso
+       * que eles tivessem mandado. Quando ele chega, o canal ja disse tudo o
+       * que diria sobre essas duas transacoes — e nao disse nada.
        */
-      expect(heard).toEqual([
-        `${f.tenantId}:${f.branchId}:${f.courierA}:${revisionA + 1}`,
+      const sentinelArrived = new Promise<void>((resolve) => {
+        wake = resolve;
+      });
+      await db.query(`SELECT pg_notify('courier_portal_sentinel', $1)`, [
+        sentinel,
       ]);
-      expect(heard[0]).toMatch(
-        /^[0-9a-f-]{36}:[0-9a-f-]{36}:[0-9a-f-]{36}:\d+$/,
-      );
+      await sentinelArrived;
+      expect(heard).toEqual([]);
     },
   );
 
