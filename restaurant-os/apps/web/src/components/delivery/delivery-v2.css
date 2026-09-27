@@ -114,8 +114,11 @@
    ~15px quando a barra aparece; aqui a pagina e a janela e nao rola, e a
    calha reservada era uma faixa de ~12px no extremo direito, fora do mapa
    (medido: html 1428px numa janela de 1440px). So esta rota, so quando a
-   pagina de Entregas esta montada; as outras telas seguem com a calha. */
-html:has([data-ui-version="2"] .rd-page) {
+   pagina de Entregas esta montada; as outras telas seguem com a calha.
+   O atributo e posto pela propria Central enquanto montada (RoutesDeliveries,
+   `pageRef`): um seletor `:has()` no html aqui recalculava o estilo do
+   documento inteiro a cada no inserido (27/09/2026). */
+html[data-rd-page] {
   scrollbar-gutter: auto;
 }
 

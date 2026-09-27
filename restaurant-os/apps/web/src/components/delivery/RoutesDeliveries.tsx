@@ -887,7 +887,55 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     return selected?.geometry ?? null;
   }, [routePlanningId, routeOptionsQuery.data, selectedRouteIndex]);
 
-  const invalidate = () => invalidateDeliveryQueries(queryClient);
+  /*
+   * A CALHA DA BARRA DE ROLAGEM SAI POR ATRIBUTO NO ELEMENTO html (27/09/2026).
+   *
+   * Era `html:has([data-ui-version="2"] .rd-page)` na folha. Um `:has()` no
+   * elemento raiz com argumento de descendente faz o Chromium reavalia-lo a
+   * cada no inserido na pagina — e o recalculo cai no DOCUMENTO INTEIRO: no
+   * perfil pico, abrir o planejador de rota custava dois recalculos de
+   * ~5.900 elementos (264 e 160 ms), medidos por trace em
+   * `bench-delivery-scenarios.mjs`. O atributo vale o mesmo (so esta rota,
+   * so montada, so na UI 2) e nao observa a arvore.
+   */
+  const pageRef = useRef<HTMLDivElement>(null);
+  const hasToken = Boolean(token);
+  useLayoutEffect(() => {
+    if (!hasToken) return;
+    if (!pageRef.current?.closest('[data-ui-version="2"]')) return;
+    const root = document.documentElement;
+    root.dataset.rdPage = "";
+    return () => {
+      delete root.dataset.rdPage;
+    };
+  }, [hasToken]);
+  /*
+   * A ROLAGEM DA FILA SOBREVIVE AO PLANEJADOR. Com ele aberto os blocos da
+   * fila pulam o conteudo (`content-visibility`, delivery-flow.css) e so o
+   * tamanho lembrado segura a altura; onde o navegador nao lembrar, a lista
+   * encolheria e a rolagem voltaria ao topo. Guardada ao abrir, devolvida ao
+   * fechar.
+   */
+  const planning = routePlanningId !== null;
+  useLayoutEffect(() => {
+    if (!planning) return;
+    const scroll =
+      panelRef.current?.querySelector<HTMLElement>(".rd-dock-scroll") ?? null;
+    if (!scroll) return;
+    const top = scroll.scrollTop;
+    return () => {
+      if (scroll.isConnected && scroll.scrollTop !== top) scroll.scrollTop = top;
+    };
+  }, [planning]);
+  // Estavel (27/09/2026): recriada a cada render, ela mudava a identidade de
+  // `confirmRunAfterUncertainty` -> `confirmAgain` -> `onConfirmAgain`, e
+  // TODO `RunCard` (memo) renderizava de novo a cada render da Central — o
+  // aviso `react-hooks/exhaustive-deps` desta linha. No perfil pico, um toque
+  // em Recolher custava ~180-290 ms ate o quadro seguinte por causa disso.
+  const invalidate = useCallback(
+    () => invalidateDeliveryQueries(queryClient),
+    [queryClient],
+  );
   /*
    * TODA RECUSA DESTA TELA ERA SILENCIOSA (17/09/2026).
    *
@@ -1739,11 +1787,21 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * Desistir da entrega. Fica ao lado de `assign` de proposito: sao as duas
    * saidas de PENDING, e ate hoje so uma delas existia.
    */
+  /*
+   * `mutate`, NUNCA o objeto do `useMutation` (27/09/2026). No TanStack Query
+   * v5 o objeto devolvido e novo a cada render; depender dele recriava
+   * `giveUp`/`waiveCode` sempre, e com eles `onCancel`/`onWaiveCode` de TODA
+   * linha da fila (memo): 76 `DeliveryRow` + 40 `ActiveRow` renderizavam de
+   * novo a cada toque no perfil pico (medido com um comparador temporario de
+   * memo). As outras acoes ja usavam `mutate` desestruturado.
+   */
+  const { mutate: cancelDelivery } = cancelMut;
+  const { mutate: waiveDeliveryCode } = waiveCodeMut;
   const giveUp = useCallback(
     (id: string, reason: string) => {
-      cancelMut.mutate({ id, reason });
+      cancelDelivery({ id, reason });
     },
-    [cancelMut],
+    [cancelDelivery],
   );
   /*
    * Liberar fica ao lado de desistir de proposito: sao as duas decisoes desta
@@ -1751,9 +1809,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    */
   const waiveCode = useCallback(
     (id: string, reason: string) => {
-      waiveCodeMut.mutate({ id, reason });
+      waiveDeliveryCode({ id, reason });
     },
-    [waiveCodeMut],
+    [waiveDeliveryCode],
   );
   const assign = useCallback(
     (id: string, courierId: string) => assignDelivery({ id, courierId }),
@@ -1816,6 +1874,13 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     );
   }, []);
   const closeInspector = useCallback(() => setInspector(null), []);
+  // Estavel: uma seta por ficha no render renderizava TODAS as fichas
+  // (memo) a cada render da Central (60 no perfil pico).
+  const toggleCourierFilter = useCallback((courierId: string) => {
+    withQueueTransition(panelRef.current, () =>
+      setCourierFilter((value) => (value === courierId ? "" : courierId)),
+    );
+  }, []);
   const openReceipt = useCallback((runId: string, receiptId: string) => {
     inspectorTriggerRef.current =
       document.activeElement instanceof HTMLElement
@@ -1824,12 +1889,25 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     setRoutePlanningId(null);
     setInspector({ runId, receiptId });
   }, []);
+  /*
+   * `collectRun` TEM IDENTIDADE ESTAVEL (27/09/2026). Ele depende de
+   * `collectStates` so para a guarda de duplo envio, e ate aqui isso entrava
+   * nas dependencias: cada mudanca de estado de UM recolhimento criava uma
+   * funcao nova, `onCollect` mudava para TODOS os `RunCard` (memo) e a aba
+   * Recolher inteira renderizava de novo a cada toque — ~460 ms de React no
+   * perfil pico (29 cartoes), medido por `bench-delivery-scenarios.mjs`. A
+   * guarda le o estado corrente por ref; `mutate` do TanStack Query ja e
+   * estavel. So o cartao cujo `collectState` mudou renderiza.
+   */
+  const collectStatesRef = useRef(collectStates);
+  collectStatesRef.current = collectStates;
+  const collectMutate = collectMut.mutate;
   const collectRun = useCallback(
     (dock: DockRun, body: DeliveryRunCollectBody) => {
       // Duplo envio (mouse ou teclado) morre aqui: a corrida ja em voo nao
       // recebe um segundo comando. O botao tambem esta desabilitado; a guarda
       // e a segunda tranca.
-      const current = collectStates[dock.id]?.status;
+      const current = collectStatesRef.current[dock.id]?.status;
       if (current === "collecting" || current === "confirming") return;
       // A base deste gesto: o que o cartao mostrou e o que viaja no POST.
       collectBases.set(dock.id, {
@@ -1837,9 +1915,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         summaryVersion: body.summaryVersion,
       });
       setCollectState(dock.id, { status: "collecting" });
-      collectMut.mutate({ dock, body });
+      collectMutate({ dock, body });
     },
-    [collectBases, collectMut, collectStates, setCollectState],
+    [collectBases, collectMutate, setCollectState],
   );
   const confirmAgain = useCallback(
     (runId: string) => {
@@ -1950,6 +2028,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
 
   return (
     <div
+      ref={pageRef}
       className="rd-page"
       data-dock={dockOpen ? "open" : "closed"}
       data-perspective={usingMapbox ? perspective : "flat"}
@@ -2685,11 +2764,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                   optimizable={
                     canDispatch && c.status === "ON_ROUTE" && c.activeCount > 0
                   }
-                  onToggle={() =>
-                    withQueueTransition(panelRef.current, () =>
-                      setCourierFilter((value) => (value === c.id ? "" : c.id)),
-                    )
-                  }
+                  onToggle={toggleCourierFilter}
                 />
               ))}
               {canManageCouriers && (
@@ -3619,7 +3694,7 @@ const CourierFiche = memo(function CourierFiche({
   clock: LiveClock;
   pressed: boolean;
   optimizable: boolean;
-  onToggle: () => void;
+  onToggle: (courierId: string) => void;
 }) {
   const { t } = useTranslation();
   const live = Boolean(courier.position);
@@ -3661,7 +3736,7 @@ const CourierFiche = memo(function CourierFiche({
         .filter(Boolean)
         .join(" · ")}
       onPointerDown={emberPointerDown}
-      onClick={onToggle}
+      onClick={() => onToggle(courier.id)}
     >
       <span className="rd-courier-av">
         {/*
@@ -4223,13 +4298,19 @@ const DeliveryLists = memo(function DeliveryLists({
       onReturn={onReturn}
     />
   );
+  // So o cartao que TEM a parada selecionada recebe o id: com o id global,
+  // cada selecao renderizava todos os cartoes (memo) da vista.
   const runCard = (dock: DockRun, view: "onRoad" | "collect") => (
     <RunCard
       key={dock.id}
       dock={dock}
       courier={couriersById.get(dock.courierId) ?? null}
       view={view}
-      selectedStopId={selectedId}
+      selectedStopId={
+        selectedId !== null && dock.stops.some((stop) => stop.id === selectedId)
+          ? selectedId
+          : null
+      }
       inspectorOpen={inspectorRunId === dock.id}
       canCollect={canCollect}
       apiUnavailable={apiUnavailable}

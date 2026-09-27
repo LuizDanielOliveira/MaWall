@@ -85,8 +85,8 @@ import {
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const DEFAULT_OUT = "docs/reviews/entregas-v2-2026-09-26/bench";
 const DEFAULT_PROFILES = ["pequeno", "operacao", "pico"];
-const ROUTE = "/app/delivery";
-const TIMEOUTS = Object.freeze({
+export const ROUTE = "/app/delivery";
+export const TIMEOUTS = Object.freeze({
   PREVIEW_NOT_READY: 20_000,
   BROWSER_NOT_READY: 60_000,
   DOCUMENT_LOAD_TIMEOUT: 30_000,
@@ -98,10 +98,10 @@ const TIMEOUTS = Object.freeze({
   TARGET_CLOSE_TIMEOUT: 5_000,
 });
 
-const delay = (ms) =>
+export const delay = (ms) =>
   new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
 
-function withTimeout(promise, ms, name) {
+export function withTimeout(promise, ms, name) {
   let timer;
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(
@@ -117,9 +117,10 @@ function withTimeout(promise, ms, name) {
 // ---------------------------------------------------------------------------
 
 /** Tema fixo, tempo real desligado (ver quality-audit-mode.ts) e diagnostico do mapa ligado. */
-function storagePinScript() {
+export function storagePinScript({ quality = null } = {}) {
   return `try {
-    localStorage.setItem("ros-theme", "light");
+    localStorage.setItem("ros-theme", "light");${quality ? `
+    localStorage.setItem("rd-map-quality", ${JSON.stringify(quality)});` : ""}
     sessionStorage.setItem("ros-quality-audit", "realtime-off");
     localStorage.setItem("mawall.mapDiag", "on");
     if (document.documentElement) document.documentElement.dataset.mapDiag = "on";
@@ -132,24 +133,37 @@ function storagePinScript() {
  * gate ja trocou. Tambem instala o gravador de janelas (long tasks e rAF),
  * os marcos de prontidao e o registro de erros, em `globalThis.__mawallBench`.
  */
-function benchFixtureScript(snapshot) {
+export function benchFixtureScript(snapshot, { mutations = false } = {}) {
   const embedded = JSON.stringify(JSON.stringify(snapshot));
   return `(() => {
-    const snapshot = JSON.parse(${embedded});
-    const withoutReturned = {
-      ...snapshot,
-      deliveries: snapshot.deliveries.filter(
+    const MUTATIONS = ${mutations ? "true" : "false"};
+    let snapshot = JSON.parse(${embedded});
+    const withoutReturnedOf = (source) => ({
+      ...source,
+      deliveries: source.deliveries.filter(
         (delivery) => !(delivery.status === "DELIVERED" && delivery.returnedAt),
       ),
-    };
+    });
+    let withoutReturned = withoutReturnedOf(snapshot);
     const bench = {
       requests: [],
       marks: {},
       errors: [],
       windows: {},
       snapshotBytes: ${embedded}.length,
+      // So com MUTATIONS: atraso artificial de TODA resposta de
+      // /api/delivery/* (leituras e comandos), para separar a
+      // responsividade da tela da latencia de rede (P36).
+      latencyMs: 0,
+      commands: [],
     };
     globalThis.__mawallBench = bench;
+    // Troca do instantaneo em voo (cenario de permanencia): a proxima leitura
+    // da tela ve o novo.
+    bench.swapSnapshot = (next) => {
+      snapshot = next;
+      withoutReturned = withoutReturnedOf(next);
+    };
     const nowMs = () => performance.now();
 
     // ---- marcos de prontidao: MutationObserver, sem polling na pagina -----
@@ -253,8 +267,23 @@ function benchFixtureScript(snapshot) {
 
     // ---- o dublê dos endpoints da central ----------------------------------
     const base = globalThis.fetch.bind(globalThis);
+    // O CORPO SERIALIZADO UMA VEZ POR OBJETO (27/09/2026). Em producao quem
+    // serializa o instantaneo e o SERVIDOR; o navegador so faz o parse. O
+    // duble fazia \`JSON.stringify\` de ate 2 MiB NA THREAD DA PAGINA a cada
+    // leitura, e esse custo (que nao e da app) entrava nas long tasks
+    // medidas. O parse (\`response.json()\`) continua acontecendo, como la.
+    const bodies = new WeakMap();
+    const bodyOf = (payload) => {
+      if (payload === null || typeof payload !== "object") return JSON.stringify(payload);
+      let body = bodies.get(payload);
+      if (body === undefined) {
+        body = JSON.stringify(payload);
+        bodies.set(payload, body);
+      }
+      return body;
+    };
     const json = (payload, status = 200) =>
-      Promise.resolve(new Response(JSON.stringify(payload), {
+      Promise.resolve(new Response(bodyOf(payload), {
         status,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
       }));
@@ -269,8 +298,79 @@ function benchFixtureScript(snapshot) {
       bench.requests.push(entry);
       const respond = (payload, status = 200) => {
         entry.status = status;
+        const latency = MUTATIONS ? bench.latencyMs : 0;
+        if (latency > 0) {
+          return new Promise((resolvePromise) => setTimeout(resolvePromise, latency)).then(() => json(payload, status));
+        }
         return json(payload, status);
       };
+      if (MUTATIONS) {
+        // O SERVIDOR SIMULADO DOS COMANDOS (27/09/2026): despachar e recolher
+        // respondem 200 com a forma de \`api.ts\`, montada do proprio
+        // instantaneo. O instantaneo NAO muda depois do comando (a doca
+        // continua vendo o mesmo estado); mede-se a tela do clique a resposta,
+        // nao a coerencia do servidor, que e assunto das suites de integracao.
+        const dispatchMatch = /^\\/api\\/delivery\\/([^/]+)\\/dispatch$/.exec(url.pathname);
+        const optionsMatch = /^\\/api\\/delivery\\/([^/]+)\\/route-options$/.exec(url.pathname);
+        const collectMatch = /^\\/api\\/delivery\\/runs\\/([^/]+)\\/collect$/.exec(url.pathname);
+        if (method === "POST" && optionsMatch) {
+          const delivery = snapshot.deliveries.find((item) => item.id === decodeURIComponent(optionsMatch[1]));
+          if (!delivery) return respond({ code: "DELIVERY_NOT_FOUND" }, 404);
+          const geometry = Array.isArray(delivery.routeGeometry) && delivery.routeGeometry.length > 1
+            ? delivery.routeGeometry
+            : [[snapshot.origin.lng, snapshot.origin.lat], [delivery.lng, delivery.lat]];
+          return respond({
+            deliveryId: delivery.id,
+            computedAt: new Date().toISOString(),
+            options: [{
+              index: 0,
+              label: "Rota sintetica",
+              geometry,
+              durationSec: delivery.routeDurationSec ?? 900,
+              distanceMeters: delivery.distanceMeters ?? 3000,
+              source: "osrm",
+              liveTraffic: false,
+              congestion: "UNKNOWN",
+              trafficDelaySec: null,
+              deltaMinutes: 0,
+            }],
+          });
+        }
+        if (method === "POST" && dispatchMatch) {
+          const id = decodeURIComponent(dispatchMatch[1]);
+          const delivery = snapshot.deliveries.find((item) => item.id === id);
+          if (!delivery) return respond({ code: "DELIVERY_NOT_FOUND" }, 404);
+          bench.commands.push({ kind: "dispatch", id, respondedAt: performance.now() + bench.latencyMs });
+          return respond({
+            ok: true,
+            deliveryId: id,
+            courierId: delivery.courierId ?? null,
+            stops: [{ id, code: delivery.code, customerName: delivery.customerName, routeSeq: 1, etaMinutes: delivery.etaMinutes ?? 20, legMeters: delivery.distanceMeters ?? 3000 }],
+            skipped: [],
+          });
+        }
+        if (method === "POST" && collectMatch) {
+          const runId = decodeURIComponent(collectMatch[1]);
+          const run = snapshot.runs.find((item) => item.id === runId);
+          if (!run) return respond({ code: "RUN_NOT_FOUND" }, 404);
+          bench.commands.push({ kind: "collect", id: runId, respondedAt: performance.now() + bench.latencyMs });
+          const at = new Date().toISOString();
+          return respond({
+            ok: true,
+            receiptId: "bench-receipt-" + runId,
+            runId,
+            collectedAt: at,
+            returnedAt: at,
+            settlement: "SETTLED",
+            settlementPendingReason: null,
+            cashCollectedCents: run.collect?.expectedCashCents ?? 0,
+            changeFundReturnedCents: run.changeFundCents ?? 0,
+            differenceCents: 0,
+            closed: true,
+            stops: run.stopIds.map((deliveryId) => ({ deliveryId, settled: true, paymentStatus: "PAID", receivedCents: null, changeCents: 0 })),
+          });
+        }
+      }
       if (method !== "GET") {
         // Nenhuma mutacao e respondida pelo benchmark: 503 nomeado, e o
         // relatorio lista a chamada para quem quiser decidir o que fazer.
@@ -321,7 +421,7 @@ function benchFixtureScript(snapshot) {
 // CDP: avaliacao, esperas e gestos
 // ---------------------------------------------------------------------------
 
-async function evaluate(cdp, expression) {
+export async function evaluate(cdp, expression) {
   const response = await withTimeout(
     cdp.send("Runtime.evaluate", {
       expression,
@@ -339,7 +439,7 @@ async function evaluate(cdp, expression) {
   return response.result.value;
 }
 
-async function waitForDocument(cdp) {
+export async function waitForDocument(cdp) {
   const deadline = Date.now() + TIMEOUTS.DOCUMENT_LOAD_TIMEOUT;
   while (Date.now() < deadline) {
     if ((await evaluate(cdp, "document.readyState")) === "complete") return;
@@ -355,7 +455,7 @@ async function waitForDocument(cdp) {
  * — `atMs` e `performance.now()` no instante do marco (ms desde a navegacao).
  * Opcional: no estouro devolve `null` em vez de lancar, e o relatorio diz.
  */
-async function waitForMark(cdp, name, timeoutName, { optional = false } = {}) {
+export async function waitForMark(cdp, name, timeoutName, { optional = false } = {}) {
   const timeoutMs = TIMEOUTS[timeoutName];
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -388,7 +488,7 @@ async function waitForMark(cdp, name, timeoutName, { optional = false } = {}) {
   );
 }
 
-async function rectOf(cdp, selector, { scroll = true } = {}) {
+export async function rectOf(cdp, selector, { scroll = true } = {}) {
   return evaluate(
     cdp,
     `(() => {
@@ -402,7 +502,7 @@ async function rectOf(cdp, selector, { scroll = true } = {}) {
   );
 }
 
-async function mouse(cdp, type, x, y, extra = {}) {
+export async function mouse(cdp, type, x, y, extra = {}) {
   await cdp.send("Input.dispatchMouseEvent", {
     type,
     x: Math.round(x),
@@ -411,7 +511,7 @@ async function mouse(cdp, type, x, y, extra = {}) {
   });
 }
 
-async function click(cdp, x, y) {
+export async function click(cdp, x, y) {
   await mouse(cdp, "mouseMoved", x, y);
   await mouse(cdp, "mousePressed", x, y, {
     button: "left",
@@ -426,14 +526,14 @@ async function click(cdp, x, y) {
 }
 
 /** Clica no centro do primeiro elemento do seletor; `false` quando ele nao esta na tela. */
-async function clickSelector(cdp, selector) {
+export async function clickSelector(cdp, selector) {
   const box = await rectOf(cdp, selector);
   if (!box) return false;
   await click(cdp, box.x, box.y);
   return true;
 }
 
-async function key(
+export async function key(
   cdp,
   { key: keyName, code, text, windowsVirtualKeyCode, modifiers = 0, commands },
 ) {
@@ -451,7 +551,7 @@ async function key(
 // O roteiro de gestos
 // ---------------------------------------------------------------------------
 
-async function scrollDock(cdp) {
+export async function scrollDock(cdp) {
   const box = await rectOf(cdp, ".rd-panel .rd-dock-scroll", { scroll: false });
   if (!box) return { done: false };
   await mouse(cdp, "mouseMoved", box.x, box.y);
@@ -471,7 +571,7 @@ async function scrollDock(cdp) {
  * ter ate quatro), na ordem da doca; linhas soltas completam quando a vista
  * tem menos paradas que isso. `available` diz quantas havia de fato.
  */
-async function selectCards(cdp, wanted) {
+export async function selectCards(cdp, wanted) {
   const targets = await evaluate(
     cdp,
     `(() => {
@@ -508,7 +608,7 @@ async function selectCards(cdp, wanted) {
  * tecla — os sete primeiros zeros casam com os telefones de fixture (DDD 00),
  * o oitavo esvazia a lista, entao a janela cobre a lista cheia e o vazio.
  */
-async function typeSearch(cdp, text) {
+export async function typeSearch(cdp, text) {
   // A ILHA NASCE FECHADA: e uma lupa de 2,75rem, e o `input` dentro dela tem
   // largura zero ate a ilha receber foco ou hover. O gesto do operador e
   // clicar na lupa (o `label` foca o campo, a pilula cresce) e so entao
@@ -539,7 +639,7 @@ async function typeSearch(cdp, text) {
   return { done: true, typed: text.length };
 }
 
-async function clearSearch(cdp) {
+export async function clearSearch(cdp) {
   const current = await evaluate(
     cdp,
     `document.querySelector(".rd-triage-search input")?.value ?? ""`,
@@ -589,7 +689,7 @@ async function clearSearch(cdp) {
   );
 }
 
-async function panZoomMap(cdp) {
+export async function panZoomMap(cdp) {
   const box = await rectOf(cdp, ".rd-page .rd-map", { scroll: false });
   if (!box) return { done: false };
   // A direita do centro: longe da doca (esquerda) e da ilha de busca (topo).
@@ -626,7 +726,7 @@ async function panZoomMap(cdp) {
 // Heap: 3 ciclos abrir/fechar
 // ---------------------------------------------------------------------------
 
-async function heapUsedBytes(cdp) {
+export async function heapUsedBytes(cdp) {
   await cdp.send("HeapProfiler.collectGarbage");
   await delay(200);
   const { metrics } = await cdp.send("Performance.getMetrics");
@@ -634,7 +734,7 @@ async function heapUsedBytes(cdp) {
   return metric ? metric.value : null;
 }
 
-async function waitCount(cdp, selector, predicate, timeoutMs) {
+export async function waitCount(cdp, selector, predicate, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const count = await evaluate(
@@ -647,7 +747,7 @@ async function waitCount(cdp, selector, predicate, timeoutMs) {
   return false;
 }
 
-async function heapCycles(cdp, cycles) {
+export async function heapCycles(cdp, cycles) {
   const handle = await rectOf(cdp, ".rd-panel .rd-dock-handle", {
     scroll: false,
   });
@@ -694,7 +794,7 @@ async function heapCycles(cdp, cycles) {
 // Uma execucao
 // ---------------------------------------------------------------------------
 
-function summarizeWindow(window) {
+export function summarizeWindow(window) {
   if (!window) return null;
   const frames = percentiles(window.frameIntervals);
   return {
@@ -937,7 +1037,7 @@ function aggregate(runs) {
 // Navegador
 // ---------------------------------------------------------------------------
 
-function resolveChromium() {
+export function resolveChromium() {
   const candidates = [
     process.env.CHROME_BIN,
     "/opt/pw-browsers/chromium-1194/chrome-linux/chrome",
@@ -947,7 +1047,7 @@ function resolveChromium() {
   return findBrowserExecutable();
 }
 
-function launchChromium({
+export function launchChromium({
   executable,
   debuggingPort,
   userDataDirectory,
@@ -978,7 +1078,7 @@ function launchChromium({
   });
 }
 
-async function stopBrowser(browser) {
+export async function stopBrowser(browser) {
   if (!browser || browser.exitCode !== null) return;
   const exited = new Promise((resolvePromise) =>
     browser.once("exit", resolvePromise),
@@ -995,7 +1095,7 @@ async function stopBrowser(browser) {
 // main
 // ---------------------------------------------------------------------------
 
-function parseViewport(value) {
+export function parseViewport(value) {
   const match = /^(\d{3,4})x(\d{3,4})$/u.exec(String(value ?? "1440x900"));
   if (!match)
     throw new Error(
@@ -1403,9 +1503,13 @@ function renderMarkdown(
   ].join("\n");
 }
 
-main().catch((error) => {
-  process.stderr.write(
-    `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
-  );
-  process.exitCode = 1;
-});
+// Importado por `bench-delivery-scenarios.mjs` (que reusa CDP, gestos e o
+// duble): so roda a medicao quando e o script chamado.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    process.stderr.write(
+      `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+    );
+    process.exitCode = 1;
+  });
+}

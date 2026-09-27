@@ -390,8 +390,9 @@ test("static route strokes are shared and viewport reconciliation preserves keyb
  *     na transicao — um `setTimeout` para isso reprova.
  *  9. Dock e calha: piso da pagina maior que a area util de 640px reprova;
  *     a fila sem `min-block-size: 0`/`overflow-y: auto` reprova; as fichas
- *     com `flex` que encolhe reprova; a calha sem a regra `html:has(...)`
- *     reprova; tirar o `scrollbar-gutter: stable` da casca reprova.
+ *     com `flex` que encolhe reprova; a calha sem a regra `html[data-rd-page]`
+ *     (posta e tirada pela Central) reprova, e um `html:has(...)` tambem;
+ *     tirar o `scrollbar-gutter: stable` da casca reprova.
  * ============================================================================
  */
 import ts from "typescript";
@@ -1244,10 +1245,19 @@ test("o dock nunca corta as fichas e a pagina de Entregas nao invade a calha da 
     css.slice(css.indexOf("@media (max-width: 760px)")),
     /\.rd-panel \{[^}]*block-size: var\(--rd-sheet-h\);[^}]*max-block-size: none;/,
   );
-  // A calha: fora nesta rota, mantida na casca.
-  assert.match(
+  // A calha: fora nesta rota, mantida na casca. Por ATRIBUTO no <html>, que a
+  // Central poe montada e tira desmontada (27/09/2026): o `html:has(...)` de
+  // antes recalculava o estilo do documento inteiro a cada no inserido.
+  assert.match(css, /html\[data-rd-page\] \{\s*scrollbar-gutter: auto;\s*\}/);
+  assert.doesNotMatch(
     css,
-    /html:has\(\[data-ui-version="2"\] \.rd-page\) \{\s*scrollbar-gutter: auto;\s*\}/,
+    /html:has\(/,
+    "`:has()` no <html> reavalia a pagina inteira a cada insercao",
+  );
+  assert.match(
+    source,
+    /if \(!pageRef\.current\?\.closest\('\[data-ui-version="2"\]'\)\) return;\s*const root = document\.documentElement;\s*root\.dataset\.rdPage = "";\s*return \(\) => \{\s*delete root\.dataset\.rdPage;\s*\};/,
+    "a Central poe o atributo montada e o tira ao desmontar",
   );
   assert.doesNotMatch(
     css,
