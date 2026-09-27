@@ -135,6 +135,9 @@ estilo e um comparador temporário de `memo` (não commitado).
 | R4-7 | médio | `visibility: hidden` herdada na doca durante o planejamento → recálculo de ~1.500 nós | corrigido: `content-visibility` nas faixas com tamanho lembrado; rolagem devolvida (conferida igual à anterior) |
 | R4-8 | médio | `busy` das mutações renderiza todas as linhas ao confirmar um despacho | **aberto**: próximo passo é o estado de ocupado por contexto nos botões folha; registrado como desvio de P04 |
 | R4-9 | baixo | vidro (`backdrop-filter`) custa caro com renderização por software: o despacho mede mais rápido com o mapa em movimento, quando o vidro é desligado | **aberto**: hipótese a confirmar em aparelho com GPU |
+| R4-10 | alto | chunk do motor do mapa fora do ar → a rejeição do `lazy` subia até a fronteira da aplicação e a Central inteira virava "modo seguro" (doca, fila e Recolher junto) — achado pela captura com o chunk bloqueado | corrigido: `MapEngineBoundary` (aviso no lugar do mapa, telemetria, nova tentativa e depois "Recarregar a tela", porque o Chromium guarda a falha do `import()` por endereço); `sem-mapa-a-central-continua.behavior.test.mjs` |
+| R4-11 | médio | cartão de corrida com a linha das paradas por cima do cabeçalho: `.rd-panel .rd-row` (duas colunas) vencia a regra do cartão por especificidade — achado pelas capturas de "Na rua" e "Recolher" | corrigido em `delivery-workspace.css`; `cartao-de-corrida-uma-coluna.contract.test.mjs`; sobreposição medida em cada captura (0) |
+| R4-12 | baixo | fora do escopo de Entregas: com zoom 200% num monitor de 1440 px (720 px CSS) o painel mostra o aviso de largura mínima, e o aviso tem título sobreposto ao cabeçalho nessa largura | **aberto**, registrado em U17 para decisão de produto |
 
 Depois das sete correções (mediana, 36 toques, latência 0/800/3000 ms): recolher 108–135 ms,
 confirmar despacho 85–229 ms, abrir o planejador 113–194 ms. A meta de 100 ms de resposta visual

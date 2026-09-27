@@ -30,7 +30,7 @@ prova citada é a que demonstra o **resultado exigido**, pelo conteúdo do teste
 Nível: o mais alto alcançado com evidência nesta execução, no vocabulário do roteiro; "(parcial)"
 quando a prova cobre só parte do resultado exigido.
 
-Contagem por nível: testado automaticamente: 100; medido em laboratório: 11; integrado: 3; testado automaticamente (parcial): 3; não iniciado: 3; medido em laboratório (parcial): 3; validado visualmente (parcial): 2; validado visualmente: 2; implementado: 2; testado automaticamente (API): 1.
+Contagem por nível (27/09, depois das medições, capturas e correções da fase final): testado automaticamente: 101; medido em laboratório: 18; validado visualmente: 4; integrado: 3; validado visualmente (parcial): 1 (U17); testado automaticamente (API): 1 (U22); medido em laboratório (parcial): 1 (P05); implementado: 1 (P33); não iniciado: 0. Nenhum ID está validado em aparelho, com parceiro ou em produção. "Medido" não quer dizer "cumprido": P02, P04, P11 e P28 foram medidos e **não** cumprem o orçamento — o motivo está na coluna de pendência.
 
 | ID | Cenário e resultado exigido | Prova | Nível | Pendência |
 | --- | --- | --- | --- | --- |
@@ -82,8 +82,8 @@ Contagem por nível: testado automaticamente: 100; medido em laboratório: 11; i
 | E06 | Previsão versus promessa → atraso não some | `promisedDeadlineAt` congelado; `run-planner.spec.ts` (atraso contado contra a promessa); geo-sim: promessa não vence cedo | testado automaticamente | — |
 | E07 | Qualidade sem amostra → regra ou indisponível | `arrival-quality.spec.ts` (UNKNOWN sem perfil/amostra; taxa só com amostra mínima); doca: "sem dado" | testado automaticamente | perfis de qualidade não cadastrados (sempre UNKNOWN) |
 | F01 | Clientes antigos e novos → contratos compatíveis | doca "servidor anterior (sem runs) — corrida legada, nada inventado"; migrations aditivas; chave `legacy:` | testado automaticamente | ensaio de rollout com dois clientes |
-| F02 | Regressão visual e acessibilidade | `check-web-design-contract` 19, `check-web-accessibility-contract` 68, gate de navegador (6 viewports na doca; `/app/delivery` na árvore final) | validado visualmente (parcial) | comparação de capturas antes/depois; leitor de tela real |
-| F03 | Carga representativa | `bench/geo-sim.md`, `bench/dock.md` | medido em laboratório | sem GPU/Mapbox; sem 30 min (P05) |
+| F02 | Regressão visual e acessibilidade | `check-web-design-contract` 19, `check-web-accessibility-contract` 68, gate de navegador; `evidencias/indice.md`: 17 capturas por gestos reais nos dois temas, notebook, tablet e zoom 200%, com sobreposição do cartão medida (0) e rolagem horizontal medida (0) — as capturas acharam e corrigiram o cartão de corrida com a linha por cima do cabeçalho | validado visualmente | leitor de tela real; comparação de pixels antes/depois não automatizada |
+| F03 | Carga representativa | `bench/geo-sim.md`, `bench/dock.md`, `bench/estresse/dock.md` (1.000 paradas), `bench/cenario-permanencia.md` (30 min: leituras da Central 3/min, sem tempestade) | medido em laboratório | sem GPU/Mapbox |
 | U01 | Primeira abertura com API lenta → sem zero falso | doca: "antes do instantaneo 'Carregando operacao' — nenhum zero" | testado automaticamente | — |
 | U02 | Vazio confirmado versus consulta falha | doca: "sem instantaneo E com falha, o erro e a unica coisa"; `delivery-honest-states-contract.test.mjs` | testado automaticamente | — |
 | U03 | Corrida com 2/3 paradas → um card e uma linha; unidade explícita | doca: "quatro vistas… contam corridas com a unidade", "o cartao e uma moto" | testado automaticamente | — |
@@ -98,9 +98,9 @@ Contagem por nível: testado automaticamente: 100; medido em laboratório: 11; i
 | U12 | Pan manual após acompanhar → câmera não é tomada | `delivery-map-camera.test.mjs` (câmera só por intenção); "never takes the camera during overview updates" | testado automaticamente | — |
 | U13 | Inspetor e bottom sheet não escondem CTA; sem modais empilhados | U13 no viewport estreito: folha com foco, doca inerte por baixo, no máximo um modal, foco volta ao "Mais" do mesmo cartão | testado automaticamente | — |
 | U14 | Teclado e leitor de tela | doca: setas/Home/End/Enter/Escape; lista textual dos pinos leves com rótulo; gate de acessibilidade 68 | testado automaticamente | leitor de tela real |
-| U15 | Temas claro/escuro | `leaflet-map-theme.behavior.test.mjs`; contratos de design | testado automaticamente (parcial) | capturas nos dois temas |
-| U16 | Tablet e notebook baixo | gate de navegador em 6 viewports (doca) | validado visualmente | — |
-| U17 | Celular, teclado virtual e zoom 200% | gate de navegador inclui celular | validado visualmente (parcial) | zoom 200% e teclado virtual |
+| U15 | Temas claro/escuro | `leaflet-map-theme.behavior.test.mjs`; contratos de design; `evidencias/01` e `02` (mesma tela nos dois temas) | validado visualmente | contraste medido em aparelho |
+| U16 | Tablet e notebook baixo | gate de navegador em 6 viewports (doca); `evidencias/14` (1366×768) e `15` (820×1180), rolagem horizontal 0 | validado visualmente | — |
+| U17 | Celular, teclado virtual e zoom 200% | `evidencias/16` e `17`: no celular e com zoom 200% num monitor de 1440 px o painel operacional mostra o aviso de largura mínima ("A operação abre no tablet ou no computador", 768 px; anterior a este trabalho) — o celular usa o modo garçom e o portal do entregador | validado visualmente (parcial) | **achado**: zoom 200% no desktop cai no aviso em vez da Central, e o aviso tem título sobreposto nessa largura (fora do escopo de Entregas; registrado); teclado virtual não testado |
 | U18 | Motoboy entrega A → portal mostra B | `journey-app.test.ts`, `render.test.ts` | testado automaticamente | aparelho físico |
 | U19 | Portal com rede ruim | `state.test.ts`, `api.test.ts` | testado automaticamente | aparelho físico |
 | U20 | Cliente vê o fato físico sem esperar dinheiro | `public-order-tracking.ts` não lê `settledAt`/`returnedAt` (leitura + spec) | testado automaticamente | — |
@@ -123,12 +123,12 @@ Contagem por nível: testado automaticamente: 100; medido em laboratório: 11; i
 | M13 | Dinheiro atualiza → valor final exato, sem intermediários | doca: "o botao diz o compromisso e o valor final do servidor"; valor tabular nunca animado | testado automaticamente | — |
 | M14 | Eventos duplicados → efeito não se repete | sinais trocados só na transição; ping só em veículo novo (contrato de paridade) | testado automaticamente | — |
 | M15 | Moto e rótulo no motor do mapa → não quebram o wrapper | "mapbox vehicle animation is paint-only" (`delivery-map-performance.test.mjs`) | testado automaticamente | — |
-| M16 | Teste visual separado do temporal | gate de navegador (composição) e bench da doca (quadros, long tasks) | medido em laboratório | capturas determinísticas antes/depois |
-| P01 | Baseline antes/depois | bench geo-sim (antes/depois da assinatura) e bench da doca (antes/depois do lote 2) | medido em laboratório | — |
+| M16 | Teste visual separado do temporal | capturas determinísticas (`evidencias/`, estado alcançado por gestos, relógio real) separadas das medições temporais (`bench/`, quadros e long tasks) | medido em laboratório | — |
+| P01 | Baseline antes/depois | bench geo-sim (antes/depois da assinatura); bench da doca (antes/depois do lote 2); `bench/ab-mesmo-momento/` (mesmo momento, mesma bancada, só o código do painel muda) | medido em laboratório | — |
 | P02 | Pico com pan/zoom e GPS | bench da doca no pico (gestos) | medido em laboratório | **não cumprido**: rAF p95 83 ms; rajada de GPS não incluída |
 | P03 | Buscar enquanto o mapa move | bench: 8 teclas durante o roteiro; 0 chamadas externas | medido em laboratório | — |
 | P04 | Despachar/recolher com mapa ocupado | `bench/cenario-comandos.md` (pico, mapa parado e em movimento, latência 0/800/3000 ms, 36 toques, 0 falhas): recolher toque→quadro 108–135 ms (mediana), confirmar despacho 85–229 ms, abrir o planejador 113–194 ms; versão/`If-Match` e "em andamento" corretos em todos. Sete causas de renderização corrigidas no caminho (`entregas-memo-estavel.contract.test.mjs`); antes: 250–580 ms no recolher e até 1.270 ms no planejador | medido em laboratório | **não cumprido** no orçamento §23.2: resposta visual p95 ≤ 100 ms não atingida; interação ≤ 200 ms no limite (máximos 203–247 ms). Restante: `busy` das mutações renderiza as linhas no confirmar; vidro (`backdrop-filter`) caro sem GPU |
-| P05 | 30 min de operação | — | não iniciado | teste de permanência não executado |
+| P05 | 30 min de operação | `bench/cenario-permanencia.md`: 30 min com roteiro por minuto e instantâneo renovado a cada 5 min — nós DOM e ouvintes estáveis, long tasks por minuto sem tendência (4 → 1–2), rAF p95 33 ms, um mapa só, 0 erros | medido em laboratório (parcial) | heap 14,3 → 15,6 MiB (~45 KiB/min) sem estabilizar na janela; parte pode ser a instrumentação (registros de interação crescem por construção) — ausência de crescimento sustentado **não** demonstrada |
 | P06 | 20 montagens/desmontagens | H2.9 (`map-engine-lifecycle.test.mjs`); `leaflet-engine-lifecycle.test.mjs` | testado automaticamente | — |
 | P07 | GPS sem mudança de rota | H2.1 (GPS não reescreve rotas) | testado automaticamente | — |
 | P08 | Tick do ETA não rerenderiza a página | "the clock subscribes only time-dependent leaves" | testado automaticamente | — |
@@ -155,7 +155,7 @@ Contagem por nível: testado automaticamente: 100; medido em laboratório: 11; i
 | P29 | Aba oculta 5 min | `bench/cenario-aba-oculta.md`: aba oculta de verdade 5 min (rAF parado, 2 leituras no período); na volta o instantâneo é relido, primeiro quadro em 37 ms, 0 long tasks nos 5 s, motos direto na posição do relógio (p95 62 px) sem animar o atraso (200 ms → 2 s: p95 0,25 px); `markGap` na visibilidade (teste) | medido em laboratório | — |
 | P30 | Histórico de 10 mil registros | bench geo-sim perfil histórico | medido em laboratório | — |
 | P31 | Sessão/filial muda | doca remonta por empresa+filial; `queryClient.clear()` na troca (D04 na doca) | testado automaticamente | — |
-| P32 | Vários componentes observam a operação | consultas compartilhadas por chave (TanStack Query) | implementado | sem contagem de conexões |
+| P32 | Vários componentes observam a operação | consultas compartilhadas por chave (TanStack Query); `bench/cenario-permanencia.md`: instantâneo, resumo e Sinapse lidos 3×/min cada com 60 entregas e 17 corridas na tela — nenhuma leitura por cartão | medido em laboratório | — |
 | P33 | Cálculo pesado de distância | geometria em cache; matriz da Sinapse no servidor sem provedor | implementado | sem medição dedicada |
 | P34 | Leitura de snapshot em carga | `delivery-snapshot-load.integration.spec.ts`: mesmo número de statements com 10 e 60 entregas (sem N+1); medianas 30,2→47,9 ms (snapshot) e 23→36,7 ms (overview) em Postgres local | medido em laboratório | CPU do servidor sob carga concorrente não medida |
 | P35 | Long tasks e frame pacing | bench da doca (long tasks + intervalos de rAF) | medido em laboratório | — |
@@ -163,6 +163,6 @@ Contagem por nível: testado automaticamente: 100; medido em laboratório: 11; i
 | P37 | Máquina de referência limitada | bench em 4 vCPUs sem GPU, declarado não equivalente | medido em laboratório | validado em aparelho pendente |
 | P38 | Bundle/SDK sob demanda | Mapbox e Leaflet sob demanda; catálogo de entregas fora do núcleo e painel do iFood como parte própria; `check-web-bundle-budget` PASS (delivery 398,80, settings 390,03 KiB) | testado automaticamente | — |
 | P39 | Telemetria de performance limitada | `map-diagnostics.test.mjs` (buffer limitado, desligado é no-op) | testado automaticamente | overhead não medido |
-| P40 | Sem mapa, backend saudável | doca funciona com o mapa ausente (testes montam sem motor); fallback Leaflet | testado automaticamente (parcial) | — |
+| P40 | Sem mapa, backend saudável | `sem-mapa-a-central-continua.behavior.test.mjs` (motor falha ao carregar: fila segue, aviso "Mapa indisponível agora", telemetria, nova tentativa sem laço); `evidencias/12` (chunk bloqueado no Chromium: doca com 14 linhas) e `13` (mapa de volta pela recarga); fallback Leaflet | testado automaticamente | defeito achado pela captura e corrigido: antes a Central inteira caía no "modo seguro" |
 
 Invariantes do §25.1 (testes além da tabela): tempo sozinho não movimenta dinheiro (A06, `o-selo-de-eta-nao-vence-cedo`); entrega física não depende de recolhimento (A01, A05); recolhimento não duplica fatos físicos (retorno first-write, `collectedAt` first-write); nenhuma parada pula de tentativa por retry antigo (CAS por versão; D02 parcial); nenhum trajeto observado é inventado em lacuna de GPS (A10/M09 parcial).
