@@ -366,6 +366,19 @@ const CASES = [
       await delay(700);
     },
   },
+  {
+    id: "fila-vazia-escuro",
+    title: "Fila vazia, tema escuro, equipe aberta (o estado das fotos do dono em producao)",
+    profile: "vazio",
+    theme: "dark",
+    emptyQueue: true,
+    note: "Sem entrega nenhuma: sem 'R$ 0,00', sem ordenar o nada, sem pilula de contagem; a pilula 'Entregues' fica no cabecalho e a equipe abre com a barra de acoes e a grade. O perfil sintetico tem 3 entregadores e nenhuma entrega no dia (a foto do dono tinha 1 e 2 entregues).",
+    run: async (page) => {
+      await clickSelector(page, ".rd-team > summary");
+      await waitCount(page, ".rd-team[open] .rd-fiches .rd-courier", (n) => n > 0, 5_000);
+      await delay(700);
+    },
+  },
 ];
 
 async function collectOnce(page) {
@@ -423,7 +436,12 @@ async function capture(context, testCase, outDir, index) {
       await delay(3_000);
     } else {
       await waitForMark(page, "page", "READY_SELECTOR_TIMEOUT");
-      await waitForMark(page, "dockCards", "DOCK_CARDS_TIMEOUT");
+      // Fila vazia nao tem cartao para esperar: espera a frase da fila limpa.
+      if (testCase.emptyQueue) {
+        await waitCount(page, '.rd-panel .rd-empty[data-empty="queue"]', (n) => n > 0, 10_000);
+      } else {
+        await waitForMark(page, "dockCards", "DOCK_CARDS_TIMEOUT");
+      }
       if (!testCase.blockMap) {
         await waitForMark(page, "leaflet", "MAP_READY_TIMEOUT", { optional: true });
       }

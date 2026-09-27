@@ -4,15 +4,15 @@ Capturas do build de producao do painel num Chromium headless real, geradas por 
 
 ## Ambiente
 
-- **Commit**: d3c23c4da633028be6cd3222e40729df9d336d86 (arvore com mudancas nao commitadas)
+- **Commit**: 5998bc63485111091a7e1f619537ba88197d4e3c (arvore com mudancas nao commitadas)
 - **Node**: v22.23.2
 - **Sistema**: linux 6.18.44-fc-v37 x64
-- **CPU**: Intel(R) Xeon(R) Processor @ 2.80GHz × 4
+- **CPU**: Intel(R) Xeon(R) Processor @ 2.10GHz × 4
 - **Memoria**: 16095.7 MiB
 - **Chromium**: Chrome/141.0.7390.37 (/opt/pw-browsers/chromium-1194/chrome-linux/chrome)
 - **Build (dist/index.html)**: 2026-09-27T10:56:11.941Z
 - **Modo do mapa**: leaflet (sem token Mapbox; tiles indisponiveis sem rede — o fundo do mapa aparece vazio)
-- **Capturado em**: 2026-09-27T10:56:16.685Z
+- **Capturado em**: 2026-09-27T15:11:19.569Z
 
 ## Capturas
 
@@ -38,6 +38,7 @@ Capturas do build de producao do painel num Chromium headless real, geradas por 
 | 18 | [18-entregues-historico.jpg](18-entregues-historico.jpg) | Entregues: o livro do dia, aberto pela pilula do cabecalho | operacao | 1440x900 | cartoes 0, linhas 37, leaflet 1, modo full, tema light, etapas em 1 fileira(s), linha de contexto em 0 linha(s), rolagem horizontal 0 px, erros de runtime 0 | A pilula 'Entregues' no cabecalho alterna o historico do dia; as tres etapas ficam sem pressionar e a faixa diz 'N entregues hoje'. Tocar de novo volta para Saidas (coberto pelos testes de comportamento). |
 | 19 | [19-equipe-aberta.jpg](19-equipe-aberta.jpg) | Entregadores abertos: barra de acoes e grade de fichas | operacao | 1440x900 | cartoes 0, linhas 14, leaflet 1, modo full, tema light, etapas em 1 fileira(s), linha de contexto em 1 linha(s), rolagem horizontal 0 px, erros de runtime 0 | Resumo e Cadastrar na barra da equipe (antes eram fichas tracejadas no fim da lista); as pessoas em grade de duas colunas, com anel de estado, nome e noticia. |
 | 20 | [20-equipe-aberta-escuro.jpg](20-equipe-aberta-escuro.jpg) | Entregadores abertos, tema escuro | operacao | 1440x900 | cartoes 0, linhas 14, leaflet 1, modo full, tema dark, etapas em 1 fileira(s), linha de contexto em 1 linha(s), rolagem horizontal 0 px, erros de runtime 0 | Mesma secao no tema escuro (tokens V2). |
+| 21 | [21-fila-vazia-escuro.jpg](21-fila-vazia-escuro.jpg) | Fila vazia, tema escuro, equipe aberta (o estado das fotos do dono em producao) | vazio | 1440x900 | cartoes 0, linhas 0, leaflet 1, modo full, tema dark, etapas em 1 fileira(s), linha de contexto em 0 linha(s), rolagem horizontal 0 px, erros de runtime 0 | Sem entrega nenhuma: sem 'R$ 0,00', sem ordenar o nada, sem pilula de contagem; a pilula 'Entregues' fica no cabecalho e a equipe abre com a barra de acoes e a grade. O perfil sintetico tem 3 entregadores e nenhuma entrega no dia (a foto do dono tinha 1 e 2 entregues). |
 
 ## Fora destas capturas
 

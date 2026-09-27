@@ -88,7 +88,7 @@ sintético: [`evidencias/doca-antes/`](evidencias/doca-antes/).
 
 Mesmo build de produção, mesmo Chromium headless, mesmo instantâneo sintético (semente 1),
 mesmos gestos. O "depois" é o conjunto oficial de [`evidencias/`](evidencias/indice.md),
-regenerado a partir de `d3c23c4`.
+regenerado com o código de `d3c23c4`.
 
 | Estado | Antes (`5a4a7f2`) | Depois (`d3c23c4`) |
 | --- | --- | --- |
@@ -101,17 +101,19 @@ regenerado a partir de `d3c23c4`.
 | Entregues (livro) | — (era a 4ª aba, na 2ª linha) | [18](evidencias/18-entregues-historico.jpg) |
 | Equipe aberta, claro | foto do dono | [19](evidencias/19-equipe-aberta.jpg) |
 | Equipe aberta, escuro | foto do dono | [20](evidencias/20-equipe-aberta-escuro.jpg) |
+| **Fila vazia, escuro, equipe aberta** (o estado das fotos do dono) | fotos do dono | [21](evidencias/21-fila-vazia-escuro.jpg) |
 
 ### Medidas lidas na página (índice das evidências)
 
-- **Etapas numa fileira só: 18 de 18** capturas em que a doca aparece (as outras 2, zoom 200% e
+- **Etapas numa fileira só: 19 de 19** capturas em que a doca aparece (as outras 2, zoom 200% e
   celular, mostram o aviso de largura mínima do painel, anterior a este trabalho). Nas 6
   capturas guardadas do "antes" as abas ocupavam duas fileiras em todas (a medida não existia
   então; lido nas imagens — e é estrutural: grade de 3 colunas para 4 abas).
 - **Linha de contexto**: 1 linha no desktop e no notebook; **2 linhas no tablet** (doca de
   20 rem: dinheiro e ordenar não cabem lado a lado, e o ordenar desce alinhado à direita); 0 nas
-  vistas sem contexto (Na rua, Recolher, Entregues).
-- Rolagem horizontal 0 px, cartões com a linha sobre o cabeçalho 0, erros de runtime 0 nas 20.
+  vistas sem contexto (Na rua, Recolher, Entregues) e na fila vazia (nada de "R$ 0,00" nem
+  ordenar o nada).
+- Rolagem horizontal 0 px, cartões com a linha sobre o cabeçalho 0, erros de runtime 0 nas 21.
 
 ## 4. Validação
 

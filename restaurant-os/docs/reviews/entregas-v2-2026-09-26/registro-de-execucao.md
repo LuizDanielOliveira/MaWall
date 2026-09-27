@@ -521,9 +521,10 @@ gostei do Entregues embaixo… pensando no fluxo inteiro da doca". Branch recria
   PASS; orçamento da rota 399,27/400 KiB; portão de navegador `/app/delivery` PASS claro e
   escuro. O portão reprovou uma vez ("Cadastrar" em pílula tinha os cantos fora da forma): o botão
   ganhou o raio das fichas, o portão ficou como estava.
-- **Evidências**: as 20 capturas oficiais regeneradas a partir de `d3c23c4` (3 casos novos:
-  livro do dia e equipe aberta clara/escura) com duas medidas novas no índice — etapas em 1
-  fileira nas 18 capturas com doca; linha de contexto em 1 linha no desktop/notebook e em 2 no
-  tablet.
+- **Evidências**: as 21 capturas oficiais regeneradas com o código de `d3c23c4` (4 casos
+  novos: livro do dia, equipe aberta clara/escura e a fila vazia no escuro com a equipe aberta —
+  o estado das fotos do dono) com duas medidas novas no índice — etapas em 1 fileira nas 19
+  capturas com doca; linha de contexto em 1 linha no desktop/notebook, 2 no tablet e 0 na fila
+  vazia.
 - **Não feito**: merge, deploy, validação em aparelho ou produção. O merge precisa de
   autorização nova (dispara o deploy no Railway).
