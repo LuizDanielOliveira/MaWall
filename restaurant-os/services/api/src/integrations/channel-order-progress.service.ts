@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { IfoodProductionGrantsService } from './ifood-production-grants.service';
 import { Prisma, ProviderCommandType } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
@@ -61,7 +61,47 @@ export const CHANNEL_PROGRESS_LOOKBACK_MS = 24 * 60 * 60_000;
  */
 export const SWEEP_LIMIT = 50;
 
+/**
+ * NENHUM VINCULO SEGURA A FILA DOS OUTROS (27/09/2026).
+ *
+ * Ate aqui a eleicao era "os 50 vinculos mais velhos da plataforma", e o laco
+ * nao tinha protecao por item. Tres coisas prendiam a fila:
+ *
+ * - ACUMULO DE UMA CONEXAO. Uma loja com 300 pedidos elegiveis (backlog depois
+ *   de o scheduler ficar parado, uma importacao) ocupava as 50 vagas de cada
+ *   rodada, e o pedido novo de OUTRA loja esperava todas as rodadas dela. Foi
+ *   o que a suite de integracao mediu em 27/09: as 300 entregas do caso C10 da
+ *   logistica reversa na frente do pedido do piloto do iFood.
+ * - VINCULO RECUSADO. `enqueue` recusado (em producao, `mayProcessOrder` nega)
+ *   nao escreve linha no diario, entao o vinculo continuava elegivel — no topo
+ *   da fila, rodada apos rodada, pelas 24 h da janela.
+ * - VINCULO COM ERRO. Um upsert que lanca (por exemplo a trigger
+ *   `ProviderCommandJournal_bind_revision` com a revisao da conexao trocada)
+ *   abortava a varredura INTEIRA: os vinculos depois dele nao eram nem
+ *   tentados, e o `processPending` engolia o erro em silencio.
+ *
+ * O conserto, sem coluna nova:
+ *
+ * - ELEICAO JUSTA: `ROW_NUMBER()` por conexao e a ordem e por esse posto — o
+ *   mais velho de CADA conexao primeiro, depois o segundo de cada uma. Uma loja
+ *   com acumulo leva uma vaga por volta do rodizio, nao as 50.
+ * - ERRO POR ITEM: um vinculo que lanca vira log estruturado e recuo; os
+ *   outros da rodada seguem.
+ * - RECUO: recusado ou com erro sai da eleicao por um intervalo que dobra a
+ *   cada falha (`SWEEP_RETRY_BASE_MS` ate `SWEEP_RETRY_MAX_MS`) e volta
+ *   sozinho — a permissao pode chegar e a revisao pode ser corrigida. A
+ *   memoria e do processo: um reinicio tenta cada um de novo uma vez, e duas
+ *   replicas recuam cada uma por conta propria, o que e barato e nao muda
+ *   nenhum resultado (a chave de idempotencia continua sendo a garantia de
+ *   "um comando por vinculo e transicao").
+ */
+export const SWEEP_RETRY_BASE_MS = 60_000;
+export const SWEEP_RETRY_MAX_MS = 30 * 60_000;
+/** Teto da memoria de recuo: acima disso sai quem recuou ha mais tempo. */
+export const SWEEP_BACKOFF_CAPACITY = 5_000;
+
 type DueLink = {
+  linkId: string;
   tenantId: string;
   branchId: string;
   connectionId: string;
@@ -70,8 +110,23 @@ type DueLink = {
   orderId: string;
 };
 
+type EnqueueOutcome = 'enqueued' | 'already' | 'refused';
+
+type Backoff = { retryAtMs: number; failures: number };
+
+export type ProgressSweep = {
+  scanned: number;
+  enqueued: number;
+  /** Recusados ou com erro nesta rodada: sairam da eleicao pelo recuo. */
+  deferred: number;
+};
+
 @Injectable()
 export class ChannelOrderProgressService {
+  private readonly logger = new Logger(ChannelOrderProgressService.name);
+  /** Recuo por (transicao, vinculo). Ver "NENHUM VINCULO SEGURA A FILA". */
+  private readonly backoff = new Map<string, Backoff>();
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional()
@@ -86,10 +141,15 @@ export class ChannelOrderProgressService {
    * cru com os joins ja feitos; a escrita no diario volta a ter tenantId
    * literal.
    */
-  async startPreparationForProducingOrders(now = new Date()) {
+  async startPreparationForProducingOrders(
+    now = new Date(),
+  ): Promise<ProgressSweep> {
+    const type = ProviderCommandType.START_PREPARATION;
     const since = new Date(now.getTime() - CHANNEL_PROGRESS_LOOKBACK_MS);
-    const due = await this.prisma.$queryRaw<DueLink[]>(Prisma.sql`
+    const due = await this.electFairly(Prisma.sql`
       SELECT
+        link."id" AS "linkId",
+        link."createdAt" AS "electedAt",
         link."tenantId",
         link."branchId",
         link."connectionId",
@@ -157,24 +217,9 @@ export class ChannelOrderProgressService {
             AND aceite."type" = 'ACCEPT_ORDER'::"ProviderCommandType"
             AND aceite."status" <> 'SUCCEEDED'::"ProviderCommandStatus"
         )
-      ORDER BY link."createdAt" ASC
-      LIMIT 50
+        ${this.notBackedOff(type, now)}
     `);
-
-    let enqueued = 0;
-    for (const link of due) {
-      if (
-        await this.enqueue(
-          link,
-          ProviderCommandType.START_PREPARATION,
-          undefined,
-          'producao-iniciada',
-        )
-      ) {
-        enqueued += 1;
-      }
-    }
-    return { scanned: due.length, enqueued };
+    return this.enqueueAll(due, type, undefined, 'producao-iniciada', now);
   }
 
   /**
@@ -192,10 +237,13 @@ export class ChannelOrderProgressService {
    * DELIVERY fica de fora de proposito: ali o readyToPickup e so um aviso de
    * coleta opcional, e a Central de Rotas e quem fala com o parceiro.
    */
-  async notifyReadyForPickupOrders(now = new Date()) {
+  async notifyReadyForPickupOrders(now = new Date()): Promise<ProgressSweep> {
+    const type = ProviderCommandType.READY_TO_PICKUP;
     const since = new Date(now.getTime() - CHANNEL_PROGRESS_LOOKBACK_MS);
-    const due = await this.prisma.$queryRaw<DueLink[]>(Prisma.sql`
+    const due = await this.electFairly(Prisma.sql`
       SELECT
+        link."id" AS "linkId",
+        link."createdAt" AS "electedAt",
         link."tenantId",
         link."branchId",
         link."connectionId",
@@ -234,24 +282,9 @@ export class ChannelOrderProgressService {
             AND aceite."type" = 'ACCEPT_ORDER'::"ProviderCommandType"
             AND aceite."status" <> 'SUCCEEDED'::"ProviderCommandStatus"
         )
-      ORDER BY link."createdAt" ASC
-      LIMIT 50
+        ${this.notBackedOff(type, now)}
     `);
-
-    let enqueued = 0;
-    for (const link of due) {
-      if (
-        await this.enqueue(
-          link,
-          ProviderCommandType.READY_TO_PICKUP,
-          undefined,
-          'producao-concluida',
-        )
-      ) {
-        enqueued += 1;
-      }
-    }
-    return { scanned: due.length, enqueued };
+    return this.enqueueAll(due, type, undefined, 'producao-concluida', now);
   }
 
   /**
@@ -284,10 +317,13 @@ export class ChannelOrderProgressService {
    * `NULL` conta como entrega propria — a mesma regra ja usada no aceite e no
    * reporte reverso, porque o payload nem sempre traz o campo.
    */
-  async dispatchDepartedOrders(now = new Date()) {
+  async dispatchDepartedOrders(now = new Date()): Promise<ProgressSweep> {
+    const type = ProviderCommandType.DISPATCH_ORDER;
     const since = new Date(now.getTime() - CHANNEL_PROGRESS_LOOKBACK_MS);
-    const due = await this.prisma.$queryRaw<DueLink[]>(Prisma.sql`
+    const due = await this.electFairly(Prisma.sql`
       SELECT
+        link."id" AS "linkId",
+        entrega."dispatchedAt" AS "electedAt",
         link."tenantId",
         link."branchId",
         link."connectionId",
@@ -325,27 +361,147 @@ export class ChannelOrderProgressService {
             AND aceite."type" = 'ACCEPT_ORDER'::"ProviderCommandType"
             AND aceite."status" <> 'SUCCEEDED'::"ProviderCommandStatus"
         )
-      ORDER BY entrega."dispatchedAt" ASC
+        ${this.notBackedOff(type, now)}
+    `);
+    return this.enqueueAll(
+      due,
+      type,
+      // O contrato do parceiro para despacho de frota propria. Redundante com
+      // o filtro acima de proposito: quem ler o diario precisa ver de QUEM era
+      // a entrega sem ter de reconstruir o vinculo.
+      { deliveredBy: 'MERCHANT' },
+      'saiu-para-entrega',
+      now,
+    );
+  }
+
+  /**
+   * A ELEICAO JUSTA, comum as tres varreduras.
+   *
+   * `candidates` e a consulta de cada varredura SEM ordem nem teto, com duas
+   * colunas a mais: `linkId` (desempate estavel e chave do recuo) e
+   * `electedAt` (a idade que ordena dentro da conexao — `createdAt` do
+   * vinculo, ou `dispatchedAt` no despacho). O posto por conexao vem primeiro
+   * na ordem: todas as conexoes com trabalho levam o seu mais velho antes de
+   * qualquer uma levar o segundo. Com uma conexao so, e exatamente a ordem de
+   * antes.
+   */
+  private electFairly(candidates: Prisma.Sql): Promise<DueLink[]> {
+    return this.prisma.$queryRaw<DueLink[]>(Prisma.sql`
+      SELECT
+        eleito."linkId",
+        eleito."tenantId",
+        eleito."branchId",
+        eleito."connectionId",
+        eleito."merchantRef",
+        eleito."externalId",
+        eleito."orderId"
+      FROM (
+        SELECT
+          candidato.*,
+          ROW_NUMBER() OVER (
+            PARTITION BY candidato."connectionId"
+            ORDER BY candidato."electedAt" ASC, candidato."linkId" ASC
+          ) AS "connectionRank"
+        FROM (${candidates}) AS candidato
+      ) AS eleito
+      ORDER BY
+        eleito."connectionRank" ASC,
+        eleito."electedAt" ASC,
+        eleito."linkId" ASC
       LIMIT 50
     `);
+  }
 
-    let enqueued = 0;
-    for (const link of due) {
-      if (
-        await this.enqueue(
-          link,
-          ProviderCommandType.DISPATCH_ORDER,
-          // O contrato do parceiro para despacho de frota propria. Redundante
-          // com o filtro acima de proposito: quem ler o diario precisa ver de
-          // QUEM era a entrega sem ter de reconstruir o vinculo.
-          { deliveredBy: 'MERCHANT' },
-          'saiu-para-entrega',
-        )
-      ) {
-        enqueued += 1;
+  /**
+   * O filtro do recuo: os vinculos desta transicao que recusaram ou falharam
+   * e ainda estao dentro do intervalo nao entram na eleicao. Aproveita a
+   * passada para esquecer quem recuou ha mais que a janela de 24 h — esse
+   * vinculo ja nem e elegivel.
+   */
+  private notBackedOff(type: ProviderCommandType, now: Date): Prisma.Sql {
+    const nowMs = now.getTime();
+    const waiting: string[] = [];
+    for (const [key, entry] of this.backoff) {
+      if (nowMs - entry.retryAtMs > CHANNEL_PROGRESS_LOOKBACK_MS) {
+        this.backoff.delete(key);
+        continue;
+      }
+      const separator = key.indexOf(':');
+      if (key.slice(0, separator) === type && entry.retryAtMs > nowMs) {
+        waiting.push(key.slice(separator + 1));
       }
     }
-    return { scanned: due.length, enqueued };
+    return Prisma.sql`AND NOT (link."id" = ANY(${waiting}::text[]))`;
+  }
+
+  /**
+   * O laco da rodada, com o erro contido POR ITEM: um vinculo que lanca nao
+   * leva os outros junto. Recusado ou com erro, recua; enfileirado, esquece o
+   * recuo que tivesse.
+   */
+  private async enqueueAll(
+    due: DueLink[],
+    type: ProviderCommandType,
+    payload: Record<string, unknown> | undefined,
+    requestedBy: string,
+    now: Date,
+  ): Promise<ProgressSweep> {
+    let enqueued = 0;
+    let deferred = 0;
+    for (const link of due) {
+      const key = `${type}:${link.linkId}`;
+      let outcome: EnqueueOutcome;
+      try {
+        outcome = await this.enqueue(link, type, payload, requestedBy);
+      } catch (error) {
+        const entry = this.backOff(key, now);
+        deferred += 1;
+        this.logger.warn(
+          JSON.stringify({
+            event: 'channel_progress_enqueue_failed',
+            type,
+            tenantId: link.tenantId,
+            connectionId: link.connectionId,
+            linkId: link.linkId,
+            error: error instanceof Error ? error.name : 'unknown',
+            code: (error as { code?: unknown } | null)?.code ?? null,
+            failures: entry.failures,
+            retryAt: new Date(entry.retryAtMs).toISOString(),
+          }),
+        );
+        continue;
+      }
+      if (outcome === 'enqueued') {
+        enqueued += 1;
+        this.backoff.delete(key);
+      } else if (outcome === 'refused') {
+        this.backOff(key, now);
+        deferred += 1;
+      }
+    }
+    return { scanned: due.length, enqueued, deferred };
+  }
+
+  /** Dobra o intervalo a cada falha seguida, ate o teto; memoria limitada. */
+  private backOff(key: string, now: Date): Backoff {
+    const failures = (this.backoff.get(key)?.failures ?? 0) + 1;
+    const delay = Math.min(
+      SWEEP_RETRY_BASE_MS * 2 ** Math.min(failures - 1, 20),
+      SWEEP_RETRY_MAX_MS,
+    );
+    const entry = { retryAtMs: now.getTime() + delay, failures };
+    // Reinsere no fim: a ordem do Map e a ordem de quem recuou por ultimo.
+    this.backoff.delete(key);
+    this.backoff.set(key, entry);
+    // Acima do teto, sai quem recuou ha mais tempo (o comeco do Map).
+    let excess = this.backoff.size - SWEEP_BACKOFF_CAPACITY;
+    for (const oldest of this.backoff.keys()) {
+      if (excess <= 0) break;
+      this.backoff.delete(oldest);
+      excess -= 1;
+    }
+    return entry;
   }
 
   /**
@@ -361,12 +517,12 @@ export class ChannelOrderProgressService {
     type: ProviderCommandType,
     payload: Record<string, unknown> | undefined,
     requestedBy: string,
-  ): Promise<boolean> {
+  ): Promise<EnqueueOutcome> {
     if (
       process.env.NODE_ENV === 'production' &&
       !(await this.productionGrants?.mayProcessOrder(link))
     )
-      return false;
+      return 'refused';
     const idempotencyKey = deriveCommandIdempotencyKey({
       connectionId: link.connectionId,
       merchantRef: link.merchantRef,
@@ -383,7 +539,7 @@ export class ChannelOrderProgressService {
       },
       select: { id: true },
     });
-    if (existing) return false;
+    if (existing) return 'already';
     const source =
       process.env.NODE_ENV === 'production'
         ? await this.prisma.integrationExternalRecord.findFirst({
@@ -421,6 +577,6 @@ export class ChannelOrderProgressService {
       },
       update: {},
     });
-    return true;
+    return 'enqueued';
   }
 }
