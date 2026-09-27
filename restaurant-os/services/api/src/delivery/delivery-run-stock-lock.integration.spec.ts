@@ -19,6 +19,7 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import { purgeDeliveryRunReceiptRevisionsForTest } from '../testing/delivery-run-receipt-revisions';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
@@ -90,6 +91,9 @@ describe('recolhimentos concorrentes com ingredientes cruzados (integracao)', ()
   });
 
   afterEach(async () => {
+    // O recibo da corrida (Entregas V3 6.1) e so de acrescimo e RESTRICT para
+    // a corrida: sai antes dela, pelo atalho que so existe no banco descartavel.
+    await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
     await tenantFixture.runInTenant(async () => {
       const prisma = prismaB;
       await prisma.stockMovement.deleteMany({ where: { tenantId } });

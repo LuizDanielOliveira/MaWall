@@ -15,6 +15,7 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import type { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import { purgeDeliveryRunReceiptRevisionsForTest } from '../testing/delivery-run-receipt-revisions';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
@@ -86,6 +87,9 @@ describe('o recolhimento da corrida (integracao)', () => {
   });
 
   afterEach(async () => {
+    // O recibo da corrida (6.1) e so de acrescimo e RESTRICT para a corrida:
+    // sai antes dela, pelo atalho que so existe no banco descartavel.
+    await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
     await tenantFixture.runInTenant(async () => {
       // O razao financeiro nao e destrutivel por efeito colateral (RESTRICT em
       // recebimento -> conta, recebimento -> chave, parada -> corrida,

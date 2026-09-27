@@ -37,6 +37,19 @@ import {
   type StopResolutionInput,
 } from './delivery-run-collect';
 import {
+  changeFundReturnedCents,
+  collectCountOf,
+  collectResultFromRevision,
+  headFromLegacySummary,
+  type CollectRunResult,
+  type ReceiptHead,
+  type ReceiptRevisionStop,
+} from './delivery-run-receipt';
+import {
+  insertReceiptRevisionWithin,
+  readReceiptHeadWithin,
+} from './delivery-run-receipt-revisions';
+import {
   markRunReturnedWithin,
   registerStopReturnWithin,
 } from './delivery-run-return';
@@ -83,26 +96,11 @@ const PERMANENT_COLLECT_IDEMPOTENCY_EXPIRY = new Date(
   '9999-12-31T23:59:59.999Z',
 );
 
-export type CollectRunResult = {
-  ok: true;
-  receiptId: string;
-  runId: string;
-  collectedAt: string;
-  returnedAt: string;
-  settlement: 'SETTLED' | 'PENDING';
-  settlementPendingReason: string | null;
-  cashCollectedCents: number;
-  changeFundReturnedCents: number;
-  differenceCents: number;
-  closed: boolean;
-  stops: Array<{
-    deliveryId: string;
-    settled: boolean;
-    paymentStatus: string;
-    receivedCents: number | null;
-    changeCents: number;
-  }>;
-};
+/**
+ * A resposta do recolhimento. O tipo mora no modulo puro do recibo
+ * (`delivery-run-receipt.ts`), que tambem a reconstroi de uma revisao.
+ */
+export type { CollectRunResult };
 
 /**
  * UM RECOLHIMENTO ANTERIOR da mesma corrida (26/09/2026). A corrida recolhida
@@ -402,16 +400,42 @@ export class DeliveryRunService {
   }
 
   /**
-   * Retry com a MESMA chave depois de um commit cuja resposta se perdeu: a
-   * corrida carrega o id do comando como recibo, e o recibo tem a composicao
-   * inteira. Devolver o mesmo 200 e a unica saida que nao recusa o operador
-   * nem recolhe duas vezes.
+   * Retry com a MESMA chave depois de um commit cuja resposta se perdeu.
+   * Devolver o mesmo 200 e a unica saida que nao recusa o operador nem recolhe
+   * duas vezes.
+   *
+   * A RESPOSTA E A DO PROPRIO GESTO (Entregas V3 6.1, B03). Ate aqui a busca
+   * era pela corrida cujo `collectionReceiptId` e o id do comando — e esse
+   * campo e reescrito pelo recolhimento seguinte. Depois do acerto (R2), a
+   * chave do primeiro recolhimento (R1) nao achava mais nada e o operador
+   * levava 409 "resultado desconhecido" por um recolhimento que deu certo. A
+   * revisao do recibo guarda o id do comando e nunca e reescrita: e por ela
+   * que a resposta volta. O JSON v1 fica para as linhas de antes desta tabela.
    */
   private async recoverCollect(
     tenantId: string,
     branchId: string,
     commandId: string,
   ): Promise<{ result: CollectRunResult } | null> {
+    const revision = await this.prisma.deliveryRunReceiptRevision.findFirst({
+      where: { tenantId, branchId, commandId },
+      select: {
+        id: true,
+        runId: true,
+        kind: true,
+        settlement: true,
+        settlementPendingReason: true,
+        countedCashCents: true,
+        differenceCents: true,
+        cashSalesCents: true,
+        changeFundCents: true,
+        body: true,
+      },
+    });
+    if (revision) {
+      const result = collectResultFromRevision(revision);
+      if (result) return { result };
+    }
     const run = await this.prisma.deliveryRun.findFirst({
       where: { tenantId, branchId, collectionReceiptId: commandId },
       select: { id: true, collectionSummary: true },
@@ -679,18 +703,36 @@ export class DeliveryRunService {
        * a diferenca e a mesma); nunca o esperado, que faria uma contagem
        * curta virar "bateu" no segundo recibo. Um valor novo no corpo vale
        * como recontagem, e ai o motivo e o do corpo.
+       *
+       * DE ONDE VEM O "ANTES" (Entregas V3 6.1): da revisao mais recente do
+       * recibo — a unica que uma correcao de contagem (6.5) atualiza. Para a
+       * corrida recolhida antes desta tabela, do JSON v1, lido como cabeca. Sem
+       * correcao as duas fontes dizem o mesmo numero e o mesmo motivo.
        */
       const previous = readPreviousSummary(run.collectionSummary);
+      const receiptHead: (ReceiptHead & { id: string }) | null =
+        run.receiptSeq > 0
+          ? await readReceiptHeadWithin(tx, {
+              tenantId,
+              branchId,
+              runId,
+              seq: run.receiptSeq,
+            })
+          : null;
+      const priorHead: ReceiptHead | null =
+        receiptHead ??
+        (run.collectedAt ? headFromLegacySummary(run.collectionSummary) : null);
       const expectedCashCents = planned.collect.expectedCashCents ?? 0;
       const recounted = body.receivedCashCents !== undefined;
       const receivedCashCents =
         body.receivedCashCents ??
-        previous?.receivedCashCents ??
+        // "Nada em especie" antes (NOT_APPLICABLE) e zero na mao, como o v1.
+        (priorHead ? (priorHead.countedCashCents ?? 0) : undefined) ??
         expectedCashCents;
       const differenceCents = receivedCashCents - expectedCashCents;
       const note =
         body.note?.trim() ||
-        (!recounted && previous ? previous.note : null) ||
+        (!recounted && priorHead ? priorHead.countReason : null) ||
         null;
       if (differenceCents !== 0 && !note) {
         throw new ConflictException({
@@ -810,6 +852,8 @@ export class DeliveryRunService {
         runId: string | null;
       }> = [];
       const stopSummaries: CollectionSummaryJson['stops'] = [];
+      // O mesmo retrato para a revisao do recibo, com TODAS as parcelas (D-D).
+      const revisionStops: ReceiptRevisionStop[] = [];
       // As paradas cuja baixa passou pelo nucleo da conclusao fisica.
       const settledViaCore = new Set<string>();
       let keyUsed = false;
@@ -822,6 +866,8 @@ export class DeliveryRunService {
         } = stop;
         let settledNow = false;
         let paymentId: string | null = null;
+        let paymentIds: string[] = [];
+        let stopCashRegisterId: string | null = null;
         const settleHere =
           !registerClosed &&
           (item.kind === 'CASH' ||
@@ -851,6 +897,8 @@ export class DeliveryRunService {
             settledOutcomes.push(outcome);
             settledRow = outcome.settled;
             paymentId = outcome.paymentId;
+            paymentIds = outcome.paymentIds;
+            stopCashRegisterId = outcome.cashRegisterId;
           } else {
             // Sem conta: so o pre-pago comprovado chega aqui (o resto e
             // `UNKNOWN` e ja foi recusado). Mesmo caminho da baixa unitaria
@@ -882,6 +930,22 @@ export class DeliveryRunService {
           receivedCents: settledRow.amountReceivedCents,
           changeCents: settledRow.changeCents,
           paymentId,
+        });
+        revisionStops.push({
+          deliveryId: stop.id,
+          code: stop.code,
+          kind: item.kind,
+          remainingCents: item.remainingCents,
+          parts: item.parts.map((part) => ({ ...part })),
+          declared: item.declared,
+          declaredTenderedCents: item.declaredTenderedCents,
+          settled: settledNow || item.kind === 'SETTLED',
+          paymentStatus: settledRow.paymentStatus,
+          receivedCents: settledRow.amountReceivedCents,
+          changeCents: settledRow.changeCents,
+          paymentIds: [...paymentIds],
+          cashRegisterId: stopCashRegisterId,
+          declaration: null,
         });
       }
 
@@ -1057,6 +1121,7 @@ export class DeliveryRunService {
           settlementPendingReason,
           closedAt: closed ? now : null,
           version: { increment: 1 },
+          receiptSeq: { increment: 1 },
         },
       });
       if (stamped.count !== 1) {
@@ -1066,6 +1131,83 @@ export class DeliveryRunService {
           current,
         });
       }
+
+      /*
+       * (g2) O RECIBO GANHA UMA REVISAO, e a anterior fica como estava
+       * (Entregas V3 6.1). Depois do CAS e so de acrescimo: ninguem mais trava
+       * nada depois daqui. O id e o do comando — e por ele que a recuperacao de
+       * uma resposta perdida acha o recibo DESTE gesto, mesmo depois de outro
+       * recolhimento ter reescrito `collectionReceiptId`. O JSON v1 acima
+       * continua sendo escrito (compatibilidade por uma versao, P1).
+       */
+      const count = collectCountOf({
+        settlementOfPending: run.collectedAt !== null,
+        recounted,
+        expectedCashCents,
+        receivedCashCents,
+        priorCountedCashCents: priorHead
+          ? priorHead.countedCashCents
+          : undefined,
+        note,
+      });
+      const paymentsWritten = settledOutcomes.some(
+        (outcome) => outcome.paymentIds.length > 0,
+      );
+      await insertReceiptRevisionWithin(tx, {
+        id: command.commandId,
+        tenantId,
+        branchId,
+        runId,
+        seq: run.receiptSeq + 1,
+        kind: run.collectedAt ? 'SETTLEMENT' : 'COLLECT',
+        supersedesId: receiptHead?.id ?? null,
+        commandId: command.commandId,
+        actorId: actor.sub,
+        createdAt: now,
+        columns: {
+          settlement: summary.settlement,
+          settlementPendingReason,
+          expectedCashCents,
+          ...count,
+          cashSalesCents: planned.collect.cashSalesCents,
+          changeFundCents: run.changeFundCents,
+          prepaidCents: planned.collect.prepaidCents,
+          electronicCents: planned.collect.electronic.reduce(
+            (sum, entry) => sum + entry.cents,
+            0,
+          ),
+          notReceivedCents: summary.notReceived.reduce(
+            (sum, item) => sum + item.remainingCents,
+            0,
+          ),
+          cashRegisterIds:
+            cashRegister && paymentsWritten ? [cashRegister.id] : [],
+          body: {
+            schema: 2,
+            collectedAt: summary.collectedAt,
+            returnedAt: summary.returnedAt,
+            summaryVersion: summary.summaryVersion,
+            alreadySettledCents: summary.alreadySettledCents,
+            electronic: planned.collect.electronic.map((entry) => ({
+              ...entry,
+            })),
+            notReceived: summary.notReceived.map((entry) => ({ ...entry })),
+            stops: revisionStops,
+            stopsChanged: [
+              ...settledOutcomes.map((outcome) => outcome.settled.id),
+              ...partnerSettled.map((row) => row.id),
+            ],
+            // A pendencia que ESTE acerto encerrou (nula se continua pendente).
+            resolvedPendingReason:
+              run.collectedAt && closed ? run.settlementPendingReason : null,
+            closedByStopId: null,
+            legacyMaterialized,
+            supersedesLegacyReceiptId: receiptHead
+              ? null
+              : (run.collectionReceiptId ?? null),
+          },
+        },
+      });
 
       // (h) A TRILHA, dentro da transacao: por parada baixada (a mesma linha
       // da baixa unitaria, com a corrida e o recibo), o retorno e o
@@ -1385,19 +1527,13 @@ export class DeliveryRunService {
       settlement: summary.settlement,
       settlementPendingReason: summary.settlementPendingReason,
       cashCollectedCents: summary.receivedCashCents,
-      /*
-       * O FUNDO QUE VOLTOU E O QUE SOBROU DEPOIS DA RECEITA (26/09/2026). A
-       * receita das paradas e a que foi gravada no razao — ela nao encolhe
-       * porque a contagem veio curta. O que falta cai na custodia do fundo de
-       * troco: fundo 30, esperado 100, contado 90 → 70 de receita, 20 de fundo
-       * devolvido e 10 de diferenca registrada. Afirmar "fundo 30 devolvido"
-       * com 90 na mao seria afirmar 100. Nunca negativo, nunca acima do fundo
-       * que saiu; a sobra (contado acima do esperado) fica na diferenca.
-       */
-      changeFundReturnedCents: Math.min(
-        Math.max(summary.receivedCashCents - summary.cashSalesCents, 0),
-        summary.changeFundCents,
-      ),
+      // A regra do fundo devolvido mora no modulo puro do recibo (D-E): e a
+      // mesma que reconstroi a resposta a partir de uma revisao.
+      changeFundReturnedCents: changeFundReturnedCents({
+        countedCashCents: summary.receivedCashCents,
+        cashSalesCents: summary.cashSalesCents,
+        changeFundCents: summary.changeFundCents,
+      }),
       differenceCents: summary.differenceCents,
       closed: summary.closed,
       stops: summary.stops.map((stop) => ({

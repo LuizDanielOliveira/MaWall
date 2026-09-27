@@ -280,7 +280,14 @@ export interface SettlementOutcome {
   tenderedCents: number;
   changeCents: number;
   cashRegisterId: string | null;
+  /** A primeira parcela (a que carrega a chave), como sempre foi. */
   paymentId: string | null;
+  /**
+   * TODAS as parcelas gravadas por esta baixa, na ordem (Entregas V3 6.1,
+   * D-D). Um pagamento dividido tem dois `ExternalPaymentRecord`; o recibo da
+   * corrida precisa das duas referencias, e `paymentId` so guarda a primeira.
+   */
+  paymentIds: string[];
   parts: SettlementPart[];
   stockChanges: Awaited<ReturnType<StockService['consumeOrderItemsAtTiming']>>;
   /**
@@ -4282,7 +4289,7 @@ export class DeliveryService {
     const changeCents = parts.reduce((sum, part) => sum + part.changeCents, 0);
 
     let cashRegisterId: string | null = null;
-    let paymentId: string | null = null;
+    const paymentIds: string[] = [];
     if (!prepaid) {
       // O caixa é travado FOR SHARE dentro da mesma transação: fechar o caixa
       // pede trava de update, então nenhum fechamento passa na frente de um
@@ -4339,9 +4346,10 @@ export class DeliveryService {
           },
           select: { id: true },
         });
-        paymentId = paymentId ?? payment.id;
+        paymentIds.push(payment.id);
       }
     }
+    const paymentId = paymentIds[0] ?? null;
 
     // 3. FECHAMENTO PELO CAMINHO CANÔNICO. Um `tx.bill.update` aqui fecharia
     // a conta sem o gatilho de estoque da filial (`ON_BILL_CLOSED`) e sem o
@@ -4396,6 +4404,15 @@ export class DeliveryService {
         runId: settled.runId,
         now,
         actorId,
+        // Se esta baixa fechar a corrida, o recibo leva as referencias exatas
+        // dela (todas as parcelas, o caixa), e nao uma releitura por conta.
+        settledStop: {
+          deliveryId,
+          paymentIds: [...paymentIds],
+          cashRegisterId,
+          parts: parts.map((part) => ({ ...part })),
+          commandId: params.idempotencyKeyId,
+        },
       });
       if (refreshed.version !== null) {
         runUpdate = { runId: settled.runId, version: refreshed.version };
@@ -4410,6 +4427,7 @@ export class DeliveryService {
       changeCents,
       cashRegisterId,
       paymentId,
+      paymentIds,
       parts,
       stockChanges,
       physical,
@@ -4727,6 +4745,14 @@ export class DeliveryService {
         runId: settled.runId,
         now,
         actorId: params.actor.sub,
+        // Pago no aplicativo: nenhuma parcela, nenhum caixa.
+        settledStop: {
+          deliveryId,
+          paymentIds: [],
+          cashRegisterId: null,
+          parts: [],
+          commandId: null,
+        },
       });
     }
     return settled;

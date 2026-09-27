@@ -41,6 +41,7 @@ type RunHeadFake = RunHeadInput & {
   collectedBy: string | null;
   collectedCashCents: number | null;
   collectionSummary: unknown;
+  receiptSeq: number;
 };
 
 type TxFake = {
@@ -56,6 +57,14 @@ type TxFake = {
     count: jest.Mock;
   };
   courier: { updateMany: jest.Mock };
+  /** O recibo da corrida, revisao a revisao (Entregas V3 6.1). */
+  deliveryRunReceiptRevision: {
+    findFirst: jest.Mock;
+    create: jest.Mock<
+      Promise<{ id: string }>,
+      [{ data: Record<string, unknown> }]
+    >;
+  };
 };
 
 /** O `DeliveryService` visto pelo recolhimento: so o que ele chama. */
@@ -222,6 +231,7 @@ function runHead(overrides: Partial<RunHeadFake> = {}): RunHeadFake {
     collectionReceiptId: null,
     settlementPendingReason: null,
     closedAt: null,
+    receiptSeq: 0,
     ...overrides,
   };
 }
@@ -312,6 +322,12 @@ function cenario(
       count: jest.fn().mockResolvedValue(0),
     },
     courier: { updateMany: jest.fn(registrar('courier.updateMany')) },
+    deliveryRunReceiptRevision: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn((args: { data: Record<string, unknown> }) =>
+        Promise.resolve({ id: String(args.data.id) }),
+      ),
+    },
   };
   const located = legacy
     ? null
@@ -378,6 +394,7 @@ function cenario(
       changeCents: prepaid ? 0 : tendered - remaining,
       cashRegisterId: prepaid ? null : (params.cashRegister?.id ?? null),
       paymentId: prepaid ? null : `pay-${stop.id}`,
+      paymentIds: prepaid ? [] : [`pay-${stop.id}`],
       parts: prepaid
         ? []
         : [
@@ -1901,5 +1918,196 @@ describe('a recuperacao do legado no recolhimento (V3)', () => {
     expect(
       [...h.delivery.lockSettlementStockWithin.mock.calls[0][2]].sort(),
     ).toEqual(['order-d-a', 'order-d-b']);
+  });
+});
+
+describe('o recibo revisao a revisao (Entregas V3 6.1)', () => {
+  type RevisaoCriada = { data: Record<string, unknown> };
+  const PRIMEIRA_VEZ = new Date('2026-09-26T20:00:00.000Z');
+  const retornadas = () => [
+    { ...PARADA_B, returnedAt: PRIMEIRA_VEZ },
+    { ...PARADA_A, returnedAt: PRIMEIRA_VEZ },
+  ];
+
+  it('acrescenta UMA revisao DEPOIS do CAS da corrida, com o id do comando, a contagem e todas as parcelas', async () => {
+    const h = cenario();
+
+    const resultado = await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto),
+      ATOR,
+      CHAVE,
+      3,
+    );
+
+    expect(h.tx.deliveryRunReceiptRevision.create).toHaveBeenCalledTimes(1);
+    // Nada a ler antes: a corrida nunca foi recolhida (`receiptSeq` 0).
+    expect(h.tx.deliveryRunReceiptRevision.findFirst).not.toHaveBeenCalled();
+    const [criada] = h.tx.deliveryRunReceiptRevision.create.mock.calls[0] as [
+      RevisaoCriada,
+    ];
+    expect(criada.data).toMatchObject({
+      id: resultado.receiptId,
+      commandId: resultado.receiptId,
+      tenantId: TENANT,
+      branchId: BRANCH,
+      runId: RUN_ID,
+      seq: 1,
+      kind: 'COLLECT',
+      supersedesId: null,
+      actorId: 'operador-1',
+      settlement: 'SETTLED',
+      settlementPendingReason: null,
+      expectedCashCents: 10_000,
+      countKind: 'CONFIRMED_EXPECTED',
+      countedCashCents: 10_000,
+      differenceCents: 0,
+      countReason: null,
+      cashSalesCents: 7_000,
+      changeFundCents: 3_000,
+      prepaidCents: 5_000,
+      electronicCents: 0,
+      notReceivedCents: 0,
+      cashRegisterIds: ['caixa-1'],
+    });
+    expect(criada.data.body).toMatchObject({
+      schema: 2,
+      stopsChanged: ['d-b', 'd-a'],
+      stops: [
+        { deliveryId: 'd-b', kind: 'PREPAID', paymentIds: [] },
+        {
+          deliveryId: 'd-a',
+          kind: 'CASH',
+          paymentIds: ['pay-d-a'],
+          cashRegisterId: 'caixa-1',
+        },
+      ],
+    });
+
+    // A ordem: o CAS da corrida (a ultima trava) antes da revisao, e o
+    // `receiptSeq` sobe na MESMA escrita.
+    const carimbo = h.escritas.find(
+      (e) => e.model === 'deliveryRun.updateMany' && e.args.data.collectedAt,
+    );
+    expect(carimbo?.args.data).toMatchObject({
+      receiptSeq: { increment: 1 },
+    });
+    const ordemCas = Math.max(
+      ...h.tx.deliveryRun.updateMany.mock.invocationCallOrder,
+    );
+    expect(
+      h.tx.deliveryRunReceiptRevision.create.mock.invocationCallOrder[0],
+    ).toBeGreaterThan(ordemCas);
+  });
+
+  it('o acerto le a CABECA (seq = receiptSeq), carrega a contagem dela e encadeia a proxima', async () => {
+    const h = cenario({
+      stops: retornadas(),
+      run: {
+        version: 4,
+        collectedAt: PRIMEIRA_VEZ,
+        collectedBy: 'operador-0',
+        collectedCashCents: 9_000,
+        collectionReceiptId: 'cmd-r1',
+        collectionSummary: {
+          schema: 1,
+          receiptId: 'cmd-r1',
+          collectedAt: PRIMEIRA_VEZ.toISOString(),
+          expectedCashCents: 10_000,
+          receivedCashCents: 9_000,
+          note: 'Faltou uma nota de 10',
+        },
+        settlementPendingReason: 'CASH_REGISTER_CLOSED',
+        returnedAt: PRIMEIRA_VEZ,
+        receiptSeq: 1,
+      },
+    });
+    h.tx.deliveryRunReceiptRevision.findFirst.mockResolvedValue({
+      id: 'cmd-r1',
+      seq: 1,
+      expectedCashCents: 10_000,
+      countKind: 'COUNTED',
+      countedCashCents: 9_000,
+      differenceCents: -1_000,
+      countReason: 'Faltou uma nota de 10',
+      cashSalesCents: 7_000,
+      changeFundCents: 3_000,
+      prepaidCents: 5_000,
+      electronicCents: 0,
+      body: {
+        schema: 2,
+        collectedAt: PRIMEIRA_VEZ.toISOString(),
+        returnedAt: PRIMEIRA_VEZ.toISOString(),
+        stops: [],
+      },
+    });
+
+    const resultado = await h.service.collect(
+      TENANT,
+      BRANCH,
+      RUN_ID,
+      corpo(h.visto),
+      ATOR,
+      'acerta-agora-0002',
+      4,
+    );
+
+    expect(resultado).toMatchObject({
+      settlement: 'SETTLED',
+      cashCollectedCents: 9_000,
+      differenceCents: -1_000,
+    });
+    expect(h.tx.deliveryRunReceiptRevision.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: TENANT, branchId: BRANCH, runId: RUN_ID, seq: 1 },
+      }),
+    );
+    const [criada] = h.tx.deliveryRunReceiptRevision.create.mock.calls[0] as [
+      RevisaoCriada,
+    ];
+    expect(criada.data).toMatchObject({
+      seq: 2,
+      kind: 'SETTLEMENT',
+      supersedesId: 'cmd-r1',
+      countKind: 'CARRIED',
+      countedCashCents: 9_000,
+      differenceCents: -1_000,
+      countReason: 'Faltou uma nota de 10',
+      settlement: 'SETTLED',
+    });
+    expect(criada.data.body).toMatchObject({
+      resolvedPendingReason: 'CASH_REGISTER_CLOSED',
+      supersedesLegacyReceiptId: null,
+    });
+  });
+
+  it('`receiptSeq` apontando para uma revisao que nao existe falha fechado, sem escrever recibo', async () => {
+    const h = cenario({
+      stops: retornadas(),
+      run: {
+        version: 4,
+        collectedAt: PRIMEIRA_VEZ,
+        collectionReceiptId: 'cmd-r1',
+        settlementPendingReason: 'CASH_REGISTER_CLOSED',
+        returnedAt: PRIMEIRA_VEZ,
+        receiptSeq: 1,
+      },
+    });
+
+    await expect(
+      h.service.collect(
+        TENANT,
+        BRANCH,
+        RUN_ID,
+        corpo(h.visto),
+        ATOR,
+        'acerta-agora-0003',
+        4,
+      ),
+    ).rejects.toThrow(/sem a revisao 1/);
+    expect(h.tx.deliveryRunReceiptRevision.create).not.toHaveBeenCalled();
+    expect(h.delivery.settleDeliveryWithin).not.toHaveBeenCalled();
   });
 });

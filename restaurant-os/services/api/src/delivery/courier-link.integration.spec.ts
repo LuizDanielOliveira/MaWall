@@ -9,6 +9,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import type { TenantContextService } from '../database/tenant-context.service';
 import type { RealtimeService } from '../realtime/realtime.service';
+import { purgeDeliveryRunReceiptRevisionsForTest } from '../testing/delivery-run-receipt-revisions';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
@@ -96,6 +97,9 @@ describe('o link do entregador (integracao)', () => {
   });
 
   afterEach(async () => {
+    // O recibo da corrida (Entregas V3 6.1) e so de acrescimo e RESTRICT para
+    // a corrida: sai antes dela, pelo atalho que so existe no banco descartavel.
+    await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
     await tenantFixture.runInTenant(async () => {
       await prisma.publicOrderTicket.deleteMany({ where: { tenantId } });
       await prisma.bill.deleteMany({ where: { tenantId } });

@@ -936,6 +936,9 @@ export const RUN_HEAD_SELECT = {
   collectionReceiptId: true,
   settlementPendingReason: true,
   closedAt: true,
+  // A ultima revisao do recibo (Entregas V3 6.1): o recolhimento acrescenta a
+  // proxima com `receiptSeq + 1`, lido sob a mesma trava.
+  receiptSeq: true,
 } satisfies Prisma.DeliveryRunSelect;
 
 /** A linha da parada como as projecoes acima a devolvem (campos opcionais nas antigas). */

@@ -25,6 +25,7 @@ import { KitchenService } from '../kitchen/kitchen.service';
 import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import { purgeDeliveryRunReceiptRevisionsForTest } from '../testing/delivery-run-receipt-revisions';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
@@ -97,6 +98,9 @@ describe('Entreguei conclui o pedido e o estoque antes do recolhimento (integrac
   });
 
   afterEach(async () => {
+    // O recibo da corrida (Entregas V3 6.1) e so de acrescimo e RESTRICT para
+    // a corrida: sai antes dela, pelo atalho que so existe no banco descartavel.
+    await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
     await tenantFixture.runInTenant(async () => {
       await prisma.stockMovement.deleteMany({ where: { tenantId } });
       await prisma.operationalAlert.deleteMany({ where: { tenantId } });

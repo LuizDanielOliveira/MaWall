@@ -13,6 +13,7 @@ import { EntitlementsService } from '../commercial/entitlements.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { PrismaService } from '../database/prisma.service';
+import { purgeDeliveryRunReceiptRevisionsForTest } from '../testing/delivery-run-receipt-revisions';
 import { TenantContextService } from '../database/tenant-context.service';
 import type { AddressSearchService } from '../delivery/address-search.service';
 import { DeliveryService } from '../delivery/delivery.service';
@@ -1489,6 +1490,10 @@ async function cleanupJourneyWorld(
     // apontam para Order, e DeliveryOrder aponta para Courier.
     await prisma.publicOrderTicket.deleteMany({ where: { tenantId } });
     await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+    // O RECIBO DA CORRIDA (Entregas V3 6.1) e so de acrescimo e RESTRICT para
+    // a corrida: o fechamento pelo caminho unitario o escreve, entao ele sai
+    // antes dela, pelo atalho que so existe no banco descartavel.
+    await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
     // A CORRIDA (DeliveryRun, 26/09/2026) aponta para Courier com RESTRICT:
     // o despacho a cria, entao ela sai depois das paradas e antes da pessoa.
     await prisma.deliveryRun.deleteMany({ where: { tenantId } });
