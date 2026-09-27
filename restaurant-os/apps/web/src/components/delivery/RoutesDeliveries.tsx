@@ -92,9 +92,12 @@ import {
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
-import { joinNoticeLines, whatsAppNoticeHref } from "./customer-notice.js";
+import {
+  joinNoticeLines,
+  normalizeWhatsAppPhone,
+  whatsAppNoticeHref,
+} from "./customer-notice.js";
 import { useCourierLinkSender } from "./courier-link";
-import { CourierLinkSendButton } from "./CourierLinkActions";
 import {
   courierPositionState,
   courierReportRollup,
@@ -196,6 +199,20 @@ const RunInspector = retryableLazyComponent(() =>
 const SinapseDepartureCard = retryableLazyComponent(() =>
   import("./SinapseDepartureCard").then((module) => ({
     default: module.SinapseDepartureCard,
+  })),
+);
+/*
+ * O BOTAO "MANDAR PELO WHATSAPP" DA FAIXA "SAIU" TAMBEM E SOB DEMANDA
+ * (27/09/2026). A faixa so nasce depois de um despacho, e o modulo
+ * `CourierLinkActions` (~3 KiB comprimidos) ja e um chunk proprio por causa
+ * do `CourierOperationsModal`, que e lazy e importa o `CourierLinkCard` dele:
+ * os dois imports dinamicos dividem o MESMO chunk. O fallback e o botao
+ * desativado com a mesma classe, o mesmo icone e o mesmo rotulo — a faixa nao
+ * muda de tamanho quando o chunk chega.
+ */
+const CourierLinkSendButton = retryableLazyComponent(() =>
+  import("./CourierLinkActions").then((module) => ({
+    default: module.CourierLinkSendButton,
   })),
 );
 import "./delivery-v2.css";
@@ -1998,16 +2015,24 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                   name: dispatchedCourier.name,
                 })}
               </span>
-              <CourierLinkSendButton
-                courier={dispatchedCourier}
-                sender={courierLink}
-                onRegister={() => {
-                  setCourierModalFocusId(dispatchedCourier.id);
-                  setCourierModal("team");
-                  setDispatchedCourierId(null);
-                }}
-                canRegister={canManageCouriers}
-              />
+              <Suspense
+                fallback={
+                  <CourierLinkSendPlaceholder
+                    phone={dispatchedCourier.phone}
+                  />
+                }
+              >
+                <CourierLinkSendButton
+                  courier={dispatchedCourier}
+                  sender={courierLink}
+                  onRegister={() => {
+                    setCourierModalFocusId(dispatchedCourier.id);
+                    setCourierModal("team");
+                    setDispatchedCourierId(null);
+                  }}
+                  canRegister={canManageCouriers}
+                />
+              </Suspense>
               <button
                 type="button"
                 className="rd-link-prompt-close"
@@ -2998,6 +3023,35 @@ function subscribeToThemeAttribute(onChange: () => void) {
     attributeFilter: ["data-theme"],
   });
   return () => observer.disconnect();
+}
+
+/*
+ * O LUGAR DO BOTAO "MANDAR PELO WHATSAPP" ENQUANTO O CHUNK CHEGA: mesma
+ * classe, mesmo icone e o mesmo rotulo que o botao real escolheria para
+ * este telefone — so desativado e fora da arvore de acessibilidade, para que
+ * a faixa nao cresca nem encolha quando o botao de verdade assume o lugar.
+ */
+function CourierLinkSendPlaceholder({ phone }: { phone: string | null }) {
+  const { t } = useTranslation();
+  const reachable = normalizeWhatsAppPhone(phone) !== null;
+  return (
+    <button
+      type="button"
+      className="rd-btn rd-btn-notice"
+      disabled
+      aria-hidden="true"
+      tabIndex={-1}
+    >
+      {reachable ? (
+        <MessageCircle size={13} aria-hidden="true" />
+      ) : (
+        <UserPlus size={13} aria-hidden="true" />
+      )}{" "}
+      {reachable
+        ? t("delivery.courierLink.send")
+        : t("delivery.courierLink.noPhone")}
+    </button>
+  );
 }
 
 function DeliveryDialogLoading({ onClose }: { onClose: () => void }) {
