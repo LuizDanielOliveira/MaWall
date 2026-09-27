@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { isPartnerLogistics as isChannelPartnerLogistics } from '../../delivery/delivery-kitchen-schedule';
 import { resolveScheduledPreparationStart } from '../../integrations/channel-order-materializer';
 import {
   fromHaversineEstimate,
@@ -80,6 +81,16 @@ import {
  *    `preparationStartAt` do parceiro ou, sem ele e com `orderTiming`
  *    SCHEDULED, `scheduledTo` (a mesma barreira da comanda).
  * Quantas ficaram fora vai em `missing: stops:scheduled:<n>` e em nota.
+ *
+ * LOGISTICA DO PARCEIRO NAO E DA FROTA DA CASA (C08, 27/09/2026). Entrega
+ * cujo vinculo de canal tem `deliveredBy === 'IFOOD'` e levada pelo
+ * entregador do parceiro; o despacho recusa a frota propria nela (409
+ * `DELIVERY_PARTNER_LOGISTICS`), entao ela nao entra nas candidatas — a
+ * Sinapse nao sugere "sair agora" com uma parada que nenhum entregador da
+ * casa pode levar. Ausente ou `MERCHANT` continua frota propria (a mesma
+ * regra do aceite e do despacho). Quantas ficaram fora vai em
+ * `missing: stops:partner-logistics:<n>` e em nota. Parada que e do parceiro
+ * E agendada conta so como do parceiro.
  */
 
 export const PREP_SAMPLE_WINDOW_DAYS = 7;
@@ -111,7 +122,6 @@ const CANDIDATE_STATUSES: Array<'PENDING' | 'ASSIGNED'> = [
   'PENDING',
   'ASSIGNED',
 ];
-
 export type ReadyBasis = 'observed' | 'forecast' | 'unknown';
 
 export interface ArrivalStopSnapshot {
@@ -160,9 +170,14 @@ export interface ArrivalBranchSnapshot {
   notes: string[];
 }
 
-/** O agendamento do pedido do canal, lido junto com a parada. */
-const CHANNEL_SCHEDULE_SELECT = {
-  select: { orderTiming: true, scheduledTo: true, preparationStartAt: true },
+/** Agendamento e logistica do pedido do canal, lidos junto com a parada. */
+const CHANNEL_LINK_SELECT = {
+  select: {
+    orderTiming: true,
+    scheduledTo: true,
+    preparationStartAt: true,
+    deliveredBy: true,
+  },
 } as const;
 
 const STOP_SELECT = {
@@ -208,7 +223,7 @@ const STOP_SELECT = {
           deliveredAt: true,
         },
       },
-      channelLink: CHANNEL_SCHEDULE_SELECT,
+      channelLink: CHANNEL_LINK_SELECT,
     },
   },
 } satisfies Prisma.DeliveryOrderSelect;
@@ -225,7 +240,7 @@ const CANDIDATE_SELECT = {
   placedAt: true,
   promisedAt: true,
   promisedDeadlineAt: true,
-  order: { select: { channelLink: CHANNEL_SCHEDULE_SELECT } },
+  order: { select: { channelLink: CHANNEL_LINK_SELECT } },
 } satisfies Prisma.DeliveryOrderSelect;
 
 interface ActiveTicket {
@@ -260,16 +275,30 @@ function promiseMsOf(row: {
   return promise ? promise.getTime() : null;
 }
 
-/** O que se le de uma candidata para saber se o pedido dela e agendado. */
-interface ScheduleShape {
+/**
+ * O que se le de uma candidata para saber se ela sai do plano de agora:
+ * agendamento e logistica do pedido.
+ */
+interface OutOfPlanShape {
   orderId: string | null;
   order: {
     channelLink: {
       orderTiming: string | null;
       scheduledTo: Date | null;
       preparationStartAt: Date | null;
+      deliveredBy: string | null;
     } | null;
   } | null;
+}
+
+/**
+ * A entrega e levada pelo entregador do parceiro (C08). A regra e a MESMA que
+ * barra o despacho da frota propria (`isPartnerLogistics` em
+ * `delivery/delivery-kitchen-schedule.ts`): uma regra so, para a sugestao e o
+ * comando nunca discordarem sobre quem leva o pedido.
+ */
+function isPartnerLogistics(row: OutOfPlanShape): boolean {
+  return isChannelPartnerLogistics(row.order?.channelLink ?? null);
 }
 
 /**
@@ -278,7 +307,7 @@ interface ScheduleShape {
  * cedo: na duvida a parada entra no plano, nao some dele.
  */
 function scheduledPrepStartMs(
-  row: ScheduleShape,
+  row: OutOfPlanShape,
   publicScheduledFor: ReadonlyMap<string, Date>,
   prepWindowMinutes: number,
   now: Date,
@@ -401,8 +430,9 @@ export class ArrivalDataService {
   // -------------------------------------------------------------- candidatas
 
   /**
-   * Quem entra no retrato: sem os agendados alem da janela de preparo e, acima
-   * do teto, so as de promessa mais antiga. `firstRows` e a leitura de ate
+   * Quem entra no retrato: sem as de logistica do parceiro, sem os agendados
+   * cujo preparo ainda nao comecou e, acima do teto, so as de promessa mais
+   * antiga. `firstRows` e a leitura de ate
    * `MAX_CANDIDATE_STOPS + 1` linhas por ordem de chegada; so quando ela
    * estoura o teto as candidatas sao relidas na forma leve, escolhidas por
    * promessa e as escolhidas lidas por inteiro.
@@ -417,7 +447,7 @@ export class ArrivalDataService {
     notes: string[],
   ): Promise<StopRow[]> {
     if (firstRows.length <= MAX_CANDIDATE_STOPS) {
-      return this.withoutScheduled(
+      return this.withoutOutOfPlan(
         tenantId,
         branchId,
         now,
@@ -431,7 +461,7 @@ export class ArrivalDataService {
       where: { tenantId, branchId, status: { in: CANDIDATE_STATUSES } },
       select: CANDIDATE_SELECT,
     });
-    const eligible = await this.withoutScheduled(
+    const eligible = await this.withoutOutOfPlan(
       tenantId,
       branchId,
       now,
@@ -474,10 +504,11 @@ export class ArrivalDataService {
   }
 
   /**
-   * As candidatas sem os pedidos agendados cujo preparo ainda nao comecou;
-   * quantas sairam vai em `missing` e em nota.
+   * As candidatas sem as entregas de logistica do parceiro e sem os pedidos
+   * agendados cujo preparo ainda nao comecou; quantas sairam, por motivo, vai
+   * em `missing` e em nota.
    */
-  private async withoutScheduled<T extends ScheduleShape>(
+  private async withoutOutOfPlan<T extends OutOfPlanShape>(
     tenantId: string,
     branchId: string,
     now: Date,
@@ -486,15 +517,23 @@ export class ArrivalDataService {
     missing: string[],
     notes: string[],
   ): Promise<T[]> {
+    const ownFleet = rows.filter((row) => !isPartnerLogistics(row));
+    const partnerOut = rows.length - ownFleet.length;
+    if (partnerOut > 0) {
+      missing.push(`stops:partner-logistics:${partnerOut}`);
+      notes.push(
+        `logistica do parceiro: ${partnerOut} entrega(s) com entregador do parceiro (iFood) fora do plano; a frota da casa nao as leva`,
+      );
+    }
     const publicScheduledFor = await this.loadPublicSchedule(
       tenantId,
       branchId,
-      rows
+      ownFleet
         .map((row) => row.orderId)
         .filter((id): id is string => typeof id === 'string'),
     );
     const nowMs = now.getTime();
-    const eligible = rows.filter((row) => {
+    const eligible = ownFleet.filter((row) => {
       const startMs = scheduledPrepStartMs(
         row,
         publicScheduledFor,
@@ -503,7 +542,7 @@ export class ArrivalDataService {
       );
       return startMs === null || startMs <= nowMs;
     });
-    const scheduledOut = rows.length - eligible.length;
+    const scheduledOut = ownFleet.length - eligible.length;
     if (scheduledOut > 0) {
       missing.push(`stops:scheduled:${scheduledOut}`);
       notes.push(

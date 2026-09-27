@@ -771,3 +771,77 @@ describe('ArrivalDataService — C02 agendado futuro fora do plano de agora (27/
     expect(snapshot.notes.join(' ')).not.toContain('agendamento');
   });
 });
+
+describe('ArrivalDataService — C08 logistica do parceiro fora do plano (27/09/2026)', () => {
+  const withDeliveredBy = (
+    id: string,
+    deliveredBy: string | null | undefined,
+    extra: Record<string, unknown> = {},
+  ) =>
+    deliveryRow(
+      id,
+      {},
+      {
+        items: [item(`${id}-i1`)],
+        kitchenTickets: [],
+        channelLink:
+          deliveredBy === undefined
+            ? null
+            : {
+                orderTiming: 'IMMEDIATE',
+                scheduledTo: null,
+                preparationStartAt: null,
+                deliveredBy,
+                ...extra,
+              },
+      },
+    );
+
+  it("deliveredBy === 'IFOOD' fica fora com missing stops:partner-logistics:<n> e nota; MERCHANT, nulo e sem vinculo sao frota propria", async () => {
+    const { snapshot, prisma } = await load({
+      stops: [
+        withDeliveredBy('parceiro', 'IFOOD'),
+        withDeliveredBy('merchant', 'MERCHANT'),
+        withDeliveredBy('campo-nulo', null),
+        withDeliveredBy('sem-vinculo', undefined),
+      ],
+    });
+    expect(snapshot.stops.map((s) => s.id)).toEqual([
+      'merchant',
+      'campo-nulo',
+      'sem-vinculo',
+    ]);
+    expect(snapshot.missing).toContain('stops:partner-logistics:1');
+    expect(snapshot.notes).toContain(
+      'logistica do parceiro: 1 entrega(s) com entregador do parceiro (iFood) fora do plano; a frota da casa nao as leva',
+    );
+    // A parada do parceiro nem entra na consulta de agendamento do link.
+    const ticketWhere = prisma.publicOrderTicket.findMany.mock.calls[0][0]
+      .where as { orderId: { in: string[] } };
+    expect(ticketWhere.orderId.in).not.toContain('order-parceiro');
+  });
+
+  it('do parceiro E agendada conta uma vez, como do parceiro', async () => {
+    const { snapshot } = await load({
+      stops: [
+        withDeliveredBy('parceiro-agendado', 'IFOOD', {
+          orderTiming: 'SCHEDULED',
+          scheduledTo: at(180),
+          preparationStartAt: at(120),
+        }),
+        withDeliveredBy('casa', 'MERCHANT'),
+      ],
+    });
+    expect(snapshot.stops.map((s) => s.id)).toEqual(['casa']);
+    expect(snapshot.missing).toContain('stops:partner-logistics:1');
+    expect(snapshot.missing.join(' ')).not.toContain('scheduled');
+  });
+
+  it('sem entrega do parceiro nada muda: nem missing nem nota de logistica', async () => {
+    const { snapshot } = await load({
+      stops: [withDeliveredBy('casa', 'MERCHANT')],
+    });
+    expect(snapshot.missing.join(' ')).not.toContain('partner-logistics');
+    expect(snapshot.notes.join(' ')).not.toContain('logistica do parceiro');
+  });
+});

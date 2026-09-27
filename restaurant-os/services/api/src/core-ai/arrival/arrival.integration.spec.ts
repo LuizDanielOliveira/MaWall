@@ -136,6 +136,8 @@ describe('Sinapse Chegada — integracao', () => {
       lng?: number;
       /** Pedido do link publico agendado para esta hora (C02). */
       scheduledFor?: Date;
+      /** Vinculo de canal com esta logistica (C08). */
+      deliveredBy?: 'IFOOD' | 'MERCHANT';
     },
   ) {
     const product = await prisma.product.create({
@@ -231,6 +233,32 @@ describe('Sinapse Chegada — integracao', () => {
           expiresAt: new Date(options.scheduledFor.getTime() + 3_600_000),
           sourceIpHash: 'hash-sinapse',
           status: 'ACCEPTED',
+        },
+      });
+    }
+    if (options.deliveredBy) {
+      const connection = await prisma.integrationConnection.create({
+        data: {
+          tenantId,
+          branchId: seed.branchId,
+          provider: 'ifood',
+          displayName: 'iFood da Sinapse',
+        },
+        select: { id: true },
+      });
+      await prisma.channelOrderLink.create({
+        data: {
+          tenantId,
+          branchId: seed.branchId,
+          connectionId: connection.id,
+          merchantRef: 'merchant-sinapse',
+          externalId: randomUUID(),
+          orderId: order.id,
+          externalStatus: 'CONFIRMED',
+          authorityMode: 'CONTROL_PLANE_READ',
+          sourceChecksum: 'checksum-sinapse',
+          orderTiming: 'IMMEDIATE',
+          deliveredBy: options.deliveredBy,
         },
       });
     }
@@ -594,6 +622,48 @@ describe('Sinapse Chegada — integracao', () => {
       expect(out.suggestion?.reasonCodes).toEqual([
         { code: 'DEPART_NOW', params: { courierId: courier.id, count: 2 } },
       ]);
+    },
+  );
+
+  ti(
+    'C08 (27/09/2026): entrega com logistica do parceiro (deliveredBy IFOOD) nao entra no plano; MERCHANT e frota propria',
+    async () => {
+      const seed = await seedBranch();
+      const courier = await seedCourier(seed.branchId, 'AVAILABLE');
+      const parceiro = await seedDelivery(seed, {
+        kitchen: 'ready',
+        deliveredBy: 'IFOOD',
+      });
+      const casa = await seedDelivery(seed, {
+        kitchen: 'ready',
+        lat: -23.553,
+        lng: -46.634,
+        deliveredBy: 'MERCHANT',
+      });
+
+      const { service } = services('ASSIST');
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+
+      expect(out.stops.map((s) => s.id)).toEqual([casa.deliveryId]);
+      expect(out.missing).toContain('stops:partner-logistics:1');
+      expect(out.suggestion).toMatchObject({
+        kind: 'DEPART_NOW',
+        courierId: courier.id,
+        stopIds: [casa.deliveryId],
+      });
+      expect(out.suggestion?.stopIds).not.toContain(parceiro.deliveryId);
+      const hints = await service.departureHints(tenantId, seed.branchId, NOW);
+      expect(hints.hints.map((h) => h.deliveryId)).not.toContain(
+        parceiro.deliveryId,
+      );
+      const row = await prisma.aiDecisionLog.findFirstOrThrow({
+        where: { id: out.decisionId!, tenantId, branchId: seed.branchId },
+      });
+      expect(
+        (row.decisionData as unknown as DecisionRecord).dataQuality.notes,
+      ).toContain(
+        'logistica do parceiro: 1 entrega(s) com entregador do parceiro (iFood) fora do plano; a frota da casa nao as leva',
+      );
     },
   );
 
