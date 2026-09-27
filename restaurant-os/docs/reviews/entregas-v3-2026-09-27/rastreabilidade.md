@@ -10,10 +10,10 @@ Dimensões separadas: implementação · integração · verificação · aceite
 ## Resumo
 
 - Requisitos: 230
-- implementation: not_started 99 · partial 0 · implemented 1 · unknown 130
-- integration: not_integrated 99 · partial 0 · integrated 1 · unknown 130
-- verification: not_run 229 · passed 1 · failed 0 · blocked 0
-- acceptance: not_evaluated 229 · approved 1 · rejected 0
+- implementation: not_started 84 · partial 9 · implemented 7 · unknown 130
+- integration: not_integrated 84 · partial 9 · integrated 7 · unknown 130
+- verification: not_run 223 · passed 6 · failed 0 · blocked 1
+- acceptance: not_evaluated 224 · approved 6 · rejected 0
 
 ## V3-PHY — Conclusão física
 
@@ -33,7 +33,7 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
 | --- | --- | --- | --- | --- | --- |
 | V3-RUN01 | Corridas distintas com entregador e horários coincidentes | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-RUN02 | Token duradouro com nova corrida | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN02 | Token duradouro com nova corrida | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | logica de corrida no cliente pronta e testada (state: V3-RUN02), dormente ate o servidor enviar run.id (subpassos 3.1/3.4) |
 | V3-RUN03 | Nova tentativa do mesmo deliveryId | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-RUN04 | A entregue antes/depois do plano | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-RUN05 | B entregue antes de A | not_started · not_integrated · not_run · not_evaluated | — | — | — |
@@ -46,15 +46,15 @@ Dimensões separadas: implementação · integração · verificação · aceite
 
 | id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
 | --- | --- | --- | --- | --- | --- |
-| V3-SYN01 | GET antigo termina após POST de conclusão | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-SYN02 | GET retorna durante POST pendente | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-SYN03 | GET iniciado depois lê réplica atrasada | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-SYN04 | Evento ocorre entre snapshot e assinatura | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-SYN05 | Loja libera código enquanto o campo está focado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-SYN06 | Pagamento/cancelamento chega durante digitação | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN01 | GET antigo termina após POST de conclusão | implemented · integrated · passed · approved | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts`; decisão: ordem de leitura pela revisao da visao quando o servidor a envia; sem revisao, pela epoca de comando (leitura iniciada antes do ultimo comando e descartada) | teste: journey-app: V3-SYN01: GET antigo que termina depois do POST de conclusao nao regride a parada; teste: state: V3-SYN01 (reducer); teste: state: regua legada (API sem revisao); `2362cc7` pnpm --filter @restaurant-os/menu test → 890 pass, 0 fail, 0 skipped; `2362cc7` pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark) → exit 0 | — |
+| V3-SYN02 | GET retorna durante POST pendente | implemented · integrated · passed · approved | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts`; decisão: leitura nunca toca a lista de comandos; busy virou seletor derivado (canStart/commandFor) | teste: journey-app: V3-SYN02: GET que responde com o POST em voo nao libera o comando nem um segundo envio; teste: state: V3-SYN02 (reducer); `2362cc7` pnpm --filter @restaurant-os/menu test → 890 pass, 0 fail, 0 skipped; `2362cc7` pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark) → exit 0 | — |
+| V3-SYN03 | GET iniciado depois lê réplica atrasada | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | regra do cliente pronta e testada (state: V3-SYN03); falta a revisao operacional do servidor (subpasso 3.1) |
+| V3-SYN04 | Evento ocorre entre snapshot e assinatura | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | releitura unica com outra em voo pronta (journey-app: V3-SYN04); falta o canal com cursor (subpasso 3.6) |
+| V3-SYN05 | Loja libera código enquanto o campo está focado | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | suspensao de 60 s removida e campo preservado (journey-app: V3-SYN05); a mudanca ainda espera a proxima leitura — canal no subpasso 3.6 |
+| V3-SYN06 | Pagamento/cancelamento chega durante digitação | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | mudanca aparece sem perder o campo (journey-app: V3-UX03 / V3-SYN06); descarte do rascunho de pagamento por base alterada no subpasso 3.7 |
 | V3-SYN07 | Revogação com stream aberto e sem novo clique | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-SYN08 | Resposta de credencial/filial anterior chega depois da troca | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-SYN09 | Somente GPS muda | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN08 | Resposta de credencial/filial anterior chega depois da troca | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | geracao e abort de leitura/comando apos gone testados (journey-app e state: V3-SYN08); mapa/worker da jornada ainda sem prova |
+| V3-SYN09 | Somente GPS muda | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | cliente so toca a regiao do GPS (journey-app: V3-UX04 / V3-SYN09); exclusao do GPS da revisao do servidor no subpasso 3.1 |
 | V3-SYN10 | Central, KDS, cliente e portal abertos com permissões distintas | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-SYN11 | Worker/socket cai e volta após eventos perdidos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-SYN12 | Volta de Maps/Waze e bfcache repetidos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
@@ -64,12 +64,12 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
 | --- | --- | --- | --- | --- | --- |
 | V3-CMD01 | Timeout após commit de Concluir entrega | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-CMD02 | Mesma intenção reenviada | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-CMD03 | Pagamento/rascunho alterado com intenção ainda incerta | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-CMD02 | Mesma intenção reenviada | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | toque duplo e Enter repetido fazem uma chamada (journey-app: V3-CMD02); reenvio da mesma intencao com chave/corpo identicos apos incerteza no subpasso 3.3 |
+| V3-CMD03 | Pagamento/rascunho alterado com intenção ainda incerta | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | envelope congelado testado (state: V3-CMD03); reconciliacao do desfecho anterior no subpasso 3.3 |
 | V3-CMD04 | Código correto seguido de falha no envio da conclusão | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-CMD05 | Código errado, replay do envio e nova tentativa legítima | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-CMD06 | Digitar sexto dígito sem gesto de concluir | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-CMD07 | Trocar de parada enquanto o comando anterior responde | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-CMD07 | Trocar de parada enquanto o comando anterior responde | implemented · integrated · passed · approved | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts`; decisão: o aviso nomeia a parada do comando; a proxima parada vem da visao que ficou na tela, nunca de resposta descartada | teste: state: V3-CMD07: a resposta fala do alvo ORIGINAL; `2362cc7` pnpm --filter @restaurant-os/menu test → 890 pass, 0 fail, 0 skipped; `2362cc7` pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark) → exit 0 | — |
 | V3-CMD08 | Dois dispositivos concluem a mesma tentativa com chaves diferentes | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 
 ## V3-PAY — Pagamento na porta
@@ -105,10 +105,10 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | --- | --- | --- | --- | --- | --- |
 | V3-UX01 | Primeira dobra em 360×800 com tarefa ativa | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-UX02 | Endereço/nome/observação longos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-UX03 | Teclado virtual, IME, autofill e novo snapshot | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-UX04 | Portal recebe GPS/estado de conexão | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-UX03 | Teclado virtual, IME, autofill e novo snapshot | implemented · integrated · blocked · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | teste: journey-app: V3-UX03 / V3-SYN06 (no, digitos e caret preservados com visao nova); `2362cc7` pnpm --filter @restaurant-os/menu test → 890 pass, 0 fail, 0 skipped; `2362cc7` pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark) → exit 0 | bloqueio: teclado virtual, IME e autofill exigem aparelho fisico; jsdom e Chromium headless provam no, valor e caret preservados |
+| V3-UX04 | Portal recebe GPS/estado de conexão | implemented · integrated · passed · approved | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts`; decisão: DOM por regioes com chave (patch.ts); raiz inteira so em troca de fase ou abertura/fechamento da jornada | teste: journey-app: V3-UX04 / V3-SYN09: so a posicao mudou — so a pilula do GPS e tocada; `2362cc7` pnpm --filter @restaurant-os/menu test → 890 pass, 0 fail, 0 skipped; `2362cc7` pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark) → exit 0 | — |
 | V3-UX05 | Concluir A com movimento habilitado e reduzido | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-UX06 | Evento de fundo muda a fila enquanto há foco | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-UX06 | Evento de fundo muda a fila enquanto há foco | implemented · integrated · passed · approved | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts`; decisão: reordenacao por insertBefore sem mover o no focado | teste: journey-app: V3-UX06: uma mudanca de fundo na fila nao rouba foco nem scroll; `2362cc7` pnpm --filter @restaurant-os/menu test → 890 pass, 0 fail, 0 skipped; `2362cc7` pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark) → exit 0 | — |
 | V3-UX07 | Leitor de tela e teclado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-UX08 | Retorno, recolhido e acerto pendente | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-UX09 | Tema claro/escuro e texto ampliado | not_started · not_integrated · not_run · not_evaluated | — | — | — |

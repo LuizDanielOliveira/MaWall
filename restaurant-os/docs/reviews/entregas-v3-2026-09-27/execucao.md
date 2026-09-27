@@ -206,3 +206,65 @@ camadas: teto do ambiente, chave do tenant e modo da filial.
 - Um ambiente que hoje define `SINAPSE_ARRIVAL_MODE=ASSIST` cai para OBSERVE
   até que a chave do tenant e o modo da filial sejam ligados.
 - O PR desse subpasso vai trazer esse aviso.
+
+## Incremento 3 — portal no cliente (subpassos 3.2 e 3.5)
+
+Commits `5d9b7f5`, `c1ffd38` e `2362cc7`, todos só em `apps/menu/src/courier/`.
+O que vai no fio é o mesmo de antes, byte a byte: chaves e corpos dos comandos
+não mudaram (o gate de navegador do portal registra as mesmas chaves).
+
+- **3.2 — a leitura não vence mais o comando.**
+  - `busy` deu lugar a `sync` e `commands`, e "ocupado" virou seletor derivado
+    (`canStart`, `commandFor`).
+  - Admissão da leitura: pela revisão da visão quando o servidor a manda; sem
+    ela, pela época de comando. Uma leitura iniciada antes do último comando é
+    descartada.
+  - Leitura em voo única, com no máximo uma releitura se chegar pedido no meio.
+  - `gone` incrementa a geração e aborta o que está em voo.
+  - Os campos novos da V3 (`sync`, `run`, `stop.attempt`, `command`) são
+    lidos como opcionais.
+- **3.5 — a tela muda só onde mudou.** A raiz inteira só é trocada na mudança
+  de fase e ao abrir ou fechar a jornada; o resto passa por regiões com chave
+  (`patch.ts`).
+  - O campo focado nunca tem o valor reescrito.
+  - A reordenação nunca move o nó focado.
+  - Erro no próprio cartão e anunciador `role=status` escondido.
+  - A pílula do GPS é uma região própria.
+  - A suspensão da leitura de 60 s enquanto se digita foi removida.
+
+**Vermelho → verde**
+- SYN01 e SYN02: os testes do incremento 1 entraram sem mudar as asserções.
+  Falhavam na base e passam em `5d9b7f5`.
+- SYN04 e SYN08 também eram vermelhos na base.
+- UX03/SYN06, UX04/SYN09 e UX06 eram vermelhos com o `app.ts` do 3.2 e
+  passam em `c1ffd38`.
+- SYN05 era vermelho em `c1ffd38` e passa em `2362cc7`.
+
+**Validação em `2362cc7`**
+- `pnpm --filter @restaurant-os/menu test`: 890/890 (eram 865 na base).
+- Typecheck e build: OK.
+- `pnpm check:menu:browser`: exit 0, incluindo `courier-portal` e
+  `courier-portal-dark`, sem erro de runtime nem violação de CSP.
+- Peso do JS do portal: 75.642 → 82.890 bytes (brotli 21.956 → 23.996).
+- Todo o JS do `dist` do menu: 150.995 de 155.648 bytes brotli (o teto do
+  `performance-budget.test.mjs`).
+
+**Mudanças que valem revisão**
+- O aviso depois de "Entreguei" agora nomeia a parada tocada: "Entrega #D-1042
+  relatada. Próxima: #D-1045 · Pinheiros". Duas asserções de texto exato em
+  `journey-app.test.ts` foram atualizadas para a frase nova e continuam
+  exigindo igualdade.
+- Testes existentes de estado e renderização migraram das ações removidas
+  (`view`, `busy`, `action-failed`, `code-failed`) para as novas. Nenhuma
+  asserção foi retirada; cada troca está explicada nos commits.
+- Uma leitura bem-sucedida ainda limpa o aviso do topo, porque há teste
+  existente que exige isso. O desfecho do comando agora também fica no cartão
+  e no anunciador, que a leitura não limpa.
+
+**Ainda não feito, com o subpasso em que entra**
+- 3.3: fases "incerto" e "conferindo", chave e corpo v2 com tentativa. Hoje
+  toda falha ainda descarta o comando como antes, e a captura
+  `portal-antes/17-envio-caiu` continua valendo.
+- 3.6: faixa de conexão separada e canal de mudanças.
+- 3.7: descartar o rascunho de pagamento quando a base muda.
+- Teclado virtual e IME reais: bloqueado sem aparelho (V3-UX03).
