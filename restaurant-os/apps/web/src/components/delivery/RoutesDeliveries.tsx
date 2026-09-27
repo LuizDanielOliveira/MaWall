@@ -1,6 +1,8 @@
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import {
+  Component,
+  Fragment,
   lazy,
   memo,
   Suspense,
@@ -13,9 +15,12 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type ErrorInfo,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
+import { reportClientError } from "../../lib/client-error-telemetry";
 import { createPortal } from "react-dom";
 // Import proprio, de proposito: os contratos de dialogo (lib/operational-
 // dialogs-contract.test.mjs:152 e irmaos) casam a linha exata
@@ -151,21 +156,72 @@ import type {
   LeafletDeliveryMapHandle,
   LeafletMapData,
 } from "./LeafletDeliveryMap";
-const LeafletDeliveryMap = lazy(() =>
+const loadLeafletMap = () =>
   import("./LeafletDeliveryMap").then((module) => ({
     default: module.LeafletDeliveryMap,
-  })),
-);
+  }));
+const loadMapboxMap = () =>
+  import("./MapboxDeliveryMap").then((module) => ({
+    default: module.MapboxDeliveryMap,
+  }));
+// `let` DE PROPOSITO (27/09/2026): um `lazy` cujo import falhou fica rejeitado
+// para sempre. "Tentar carregar o mapa" (`MapEngineBoundary`) precisa de um
+// `lazy` novo para buscar o chunk outra vez — remontar sozinho relancaria a
+// mesma rejeicao.
+let LeafletDeliveryMap = lazy(loadLeafletMap);
 // OS DOIS MOTORES SAO ALTERNATIVAS, NUNCA SOMA (26/09/2026). Uma filial sem
 // token do Mapbox nunca monta este involucro, e ate hoje ele viajava inteiro no
 // chunk da rota como peso morto — ~7 KiB comprimidos que o gate de orcamento
 // cobrava de TODA loja. Sob demanda, cada tela baixa so o motor que vai usar;
 // o gate (`check-web-bundle-budget.mjs`) mede a rota com o MAIOR dos dois.
-const MapboxDeliveryMap = lazy(() =>
-  import("./MapboxDeliveryMap").then((module) => ({
-    default: module.MapboxDeliveryMap,
-  })),
-);
+let MapboxDeliveryMap = lazy(loadMapboxMap);
+function reloadMapEngines() {
+  LeafletDeliveryMap = lazy(loadLeafletMap);
+  MapboxDeliveryMap = lazy(loadMapboxMap);
+}
+
+/*
+ * SEM MAPA, A CENTRAL CONTINUA (P40, 27/09/2026).
+ *
+ * Com o chunk do motor bloqueado (`capture-delivery-evidence.mjs`, caso
+ * "mapa indisponivel"), a rejeicao do `lazy` subia ate a fronteira da
+ * APLICACAO e a Central inteira virava a tela de "modo seguro": a doca, a fila
+ * e o Recolher sumiam junto com o mapa. Esta fronteira segura so o motor: o
+ * lugar do mapa diz que ele esta indisponivel, a doca segue pela lista, e a
+ * falha vai para a mesma telemetria da fronteira global.
+ */
+class MapEngineBoundary extends Component<
+  {
+    children: ReactNode;
+    renderFailure: (retry: () => void, failures: number) => ReactNode;
+  },
+  { failed: boolean; attempt: number; failures: number }
+> {
+  state = { failed: false, attempt: 0, failures: 0 };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown, _info: ErrorInfo) {
+    reportClientError(error, "delivery-map");
+    this.setState((state) => ({ failures: state.failures + 1 }));
+  }
+  /*
+   * A nova tentativa recria o `lazy`, e isso basta onde o navegador nao guarda
+   * a falha. O Chromium GUARDA: medido em 27/09/2026, depois de desbloquear o
+   * chunk o mesmo `import()` continua rejeitando, e so outro endereco carrega.
+   * Por isso a segunda falha oferece "Recarregar a tela" — a unica volta
+   * confiavel —, sem recarregar por conta propria: o operador decide.
+   */
+  private retry = () => {
+    reloadMapEngines();
+    this.setState((state) => ({ failed: false, attempt: state.attempt + 1 }));
+  };
+  render() {
+    if (this.state.failed)
+      return this.props.renderFailure(this.retry, this.state.failures);
+    return <Fragment key={this.state.attempt}>{this.props.children}</Fragment>;
+  }
+}
 // Keep team management and partner logistics out of the map's initial transfer.
 const CourierOperationsModal = retryableLazyComponent(() =>
   import("./CourierOperationsModal").then((module) => ({
@@ -2041,6 +2097,29 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         {!data?.origin && !overviewQuery.isLoading && (
           <div className="rd-map-empty">{t("delivery.routes.noOrigin")}</div>
         )}
+        <MapEngineBoundary
+          renderFailure={(retry, failures) => (
+            <div className="rd-map" data-map-unavailable="true">
+              <div className="rd-map-empty" role="alert">
+                <strong>{t("delivery.map.unavailable")}</strong>
+                <p>{t("delivery.map.unavailableHint")}</p>
+                {failures > 1 && <p>{t("delivery.map.unavailableStill")}</p>}
+                <button
+                  type="button"
+                  className="rd-map-retry"
+                  onPointerDown={emberPointerDown}
+                  onClick={
+                    failures > 1 ? () => window.location.reload() : retry
+                  }
+                >
+                  {failures > 1
+                    ? t("delivery.map.unavailableReload")
+                    : t("delivery.map.unavailableRetry")}
+                </button>
+              </div>
+            </div>
+          )}
+        >
         {usingMapbox && mapboxToken && data?.origin ? (
           <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
             <MapboxDeliveryMap
@@ -2095,6 +2174,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         ) : (
           <div className="rd-map" />
         )}
+        </MapEngineBoundary>
         {/* O DEGRAU DE CIMA DO MAPA (18/09/2026).
             No largo estes dois avisos moram em cantos opostos e este involucro
             some (`display: contents`). No estreito nao ha cantos: os dois

@@ -222,6 +222,20 @@
   background: var(--ros-canvas-soft);
 }
 
+/* O CARTAO DE CORRIDA TAMBEM E `.rd-row` (foco, selecao, navegacao por
+   teclado), mas NAO usa a grade de duas colunas da linha de entrega (dinheiro
+   a direita). Com a regra acima vencendo por especificidade, a linha da
+   corrida caia na segunda coluna, ao lado de um cabecalho espremido: nome
+   quebrado letra a letra, "N/N paradas" e o selo da fase por baixo dos nos —
+   visto nas capturas de 27/09/2026 (`evidencias/03`, `05`, `07`). Cabecalho,
+   linha e status empilham numa coluna so, com o respiro do proprio cartao. */
+[data-ui-version="2"] .rd-panel .rd-run-card {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 0.5rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+}
+
 [data-ui-version="2"] .rd-panel .rd-row-main {
   grid-column: 1 / -1;
   gap: 0.1875rem;

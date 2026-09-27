@@ -2030,6 +2030,18 @@ html[data-rd-page] {
   backdrop-filter: blur(10px);
 }
 
+/* Motor do mapa fora do ar (P40): titulo, o que continua funcionando e a
+   acao, empilhados — a doca segue ao lado. */
+[data-ui-version="2"] .rd-map[data-map-unavailable="true"] .rd-map-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--ros-space-2);
+}
+
+[data-ui-version="2"] .rd-map[data-map-unavailable="true"] .rd-map-empty p {
+  margin: 0;
+}
+
 /* -------------------------------------------------------------------------- */
 /* 10. FERRAMENTAS DO MAPA — trilho de vidro no canto superior direito          */
 /* -------------------------------------------------------------------------- */

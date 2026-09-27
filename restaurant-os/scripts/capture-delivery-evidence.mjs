@@ -269,9 +269,31 @@ const CASES = [
     title: "Motor do mapa fora do ar (chunk do Leaflet bloqueado)",
     profile: "operacao",
     blockMap: true,
-    note: "Network.setBlockedURLs no chunk do Leaflet: a doca e os comandos continuam na tela (P40). Nao prova falha do SDK do Mapbox real.",
-    run: async () => {
-      await delay(2_500);
+    note: "Network.setBlockedURLs no chunk do motor: a doca, a fila e os comandos continuam; o lugar do mapa diz que ele esta indisponivel e oferece 'Tentar carregar o mapa' (P40). Antes da correcao de 27/09 a Central inteira caia no 'modo seguro'. Nao prova falha do SDK do Mapbox real.",
+    run: async (page) => {
+      await waitCount(page, '[data-map-unavailable="true"] [role="alert"]', (n) => n > 0, 10_000);
+      await delay(800);
+    },
+  },
+  {
+    id: "mapa-recuperado",
+    title: "Mapa de volta: chunk desbloqueado + 'Tentar carregar o mapa'",
+    profile: "operacao",
+    blockMap: true,
+    note: "Mesmo bloqueio do caso anterior; o bloqueio sai e o operador toca 'Tentar carregar o mapa'. No Chromium a falha do import() fica guardada por endereco e a tentativa falha de novo: o aviso passa a 'Recarregar a tela' e, tocado, o mapa volta. A captura e o estado DEPOIS da recarga.",
+    run: async (page) => {
+      await waitCount(page, '[data-map-unavailable="true"] [role="alert"]', (n) => n > 0, 10_000);
+      await page.send("Network.setBlockedURLs", { urls: [] });
+      await clickSelector(page, '[data-map-unavailable="true"] .rd-map-retry');
+      await delay(1_500);
+      const still = await evaluate(page, `Boolean(document.querySelector('[data-map-unavailable="true"]'))`);
+      if (still) {
+        await clickSelector(page, '[data-map-unavailable="true"] .rd-map-retry');
+        await delay(1_000);
+        await waitForDocument(page);
+      }
+      await waitCount(page, ".leaflet-container", (n) => n > 0, 20_000);
+      await delay(1_500);
     },
   },
   {
@@ -295,7 +317,8 @@ const CASES = [
     title: "Zoom de 200% (1440x900 com fator 2)",
     profile: "operacao",
     viewport: { width: 720, height: 450, mobile: false, scale: 2 },
-    note: "Mesma janela de 1440x900 com zoom de 200% (720x450 px CSS, fator 2): a doca continua operavel. Nao prova teclado virtual.",
+    gate: true,
+    note: "Mesma janela de 1440x900 com zoom de 200% (720x450 px CSS, fator 2). O painel operacional tem largura minima (aviso 'A operacao abre no tablet ou no computador', anterior a este trabalho): com zoom de 200% o operador ve o aviso, nao a Central. Registrado como achado de U17.",
     run: async () => {},
   },
   {
@@ -303,7 +326,8 @@ const CASES = [
     title: "Celular 390x844: folha inferior",
     profile: "operacao",
     viewport: { width: 390, height: 844, mobile: true },
-    note: "Doca vira folha inferior com alca; o mapa ocupa o resto.",
+    gate: true,
+    note: "No celular a operacao nao abre por decisao de produto anterior (largura minima do painel; o celular usa o modo garcom e o portal do entregador): a captura mostra o aviso que o operador ve.",
     run: async () => {},
   },
 ];
@@ -359,11 +383,17 @@ async function capture(context, testCase, outDir, index) {
     }
     await page.send("Page.navigate", { url: `${previewUrl}${ROUTE}` });
     await waitForDocument(page);
-    await waitForMark(page, "page", "READY_SELECTOR_TIMEOUT");
-    await waitForMark(page, "dockCards", "DOCK_CARDS_TIMEOUT");
-    await waitForMark(page, "leaflet", "MAP_READY_TIMEOUT", { optional: true });
-    await delay(1_200);
-    await testCase.run(page);
+    if (testCase.gate) {
+      await delay(3_000);
+    } else {
+      await waitForMark(page, "page", "READY_SELECTOR_TIMEOUT");
+      await waitForMark(page, "dockCards", "DOCK_CARDS_TIMEOUT");
+      if (!testCase.blockMap) {
+        await waitForMark(page, "leaflet", "MAP_READY_TIMEOUT", { optional: true });
+      }
+      await delay(1_200);
+      await testCase.run(page);
+    }
     const facts = await evaluate(
       page,
       `JSON.stringify({
@@ -377,6 +407,16 @@ async function capture(context, testCase, outDir, index) {
         collectDone: document.querySelectorAll(".rd-collect-done").length,
         status: [...document.querySelectorAll(".rd-run-card [role=status], .rd-run-card [role=alert]")].map((n) => n.textContent.replace(/\\s+/g, " ").trim()).slice(0, 3),
         errors: globalThis.__mawallBench?.errors?.length ?? null,
+        mapUnavailable: Boolean(document.querySelector('[data-map-unavailable="true"]')),
+        // Cartao de corrida: a linha das paradas comeca DEPOIS do cabecalho
+        // (sobreposicao vista nas capturas de 27/09/2026).
+        runCardOverlap: [...document.querySelectorAll(".rd-run-card")].filter((card) => {
+          const head = card.querySelector(".rd-run-head")?.getBoundingClientRect();
+          const line = card.querySelector(".rd-runline")?.getBoundingClientRect();
+          return head && line && line.width > 0 && line.top < head.bottom - 1;
+        }).length,
+        horizontalOverflowPx: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+        gate: (document.querySelector("main")?.innerText || "").includes("Tela pequena") ? (document.body.innerText.match(/Largura atual[^\\n]*/)?.[0] ?? "aviso de tela pequena") : null,
       })`,
     );
     const { data } = await page.send("Page.captureScreenshot", { format: "jpeg", quality: 78 });
@@ -470,7 +510,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...results.map((item, index) => {
       const facts = item.facts
-        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}, erros de runtime ${item.facts.errors}`
+        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
       return `| ${index + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.profile} | ${(item.viewport ?? DESKTOP).width}x${(item.viewport ?? DESKTOP).height} | ${facts} | ${item.note} |`;
     }),

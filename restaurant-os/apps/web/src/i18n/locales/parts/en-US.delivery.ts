@@ -40,6 +40,13 @@ const enUSDelivery = {
       prepaid: "Prepaid",
     },
     map: {
+      unavailable: "Map unavailable right now",
+      unavailableHint:
+        "The queue, the cards and the commands keep working from the list.",
+      unavailableRetry: "Try loading the map",
+      unavailableStill:
+        "Still no map: reloading the screen fetches the files again. Unsaved drafts on this screen may need to be redone.",
+      unavailableReload: "Reload the screen",
       lightPinsList: "Stops outside the map focus",
       zoneTooltip: "Up to {{km}} km · {{fee}}",
       courierFallback: "Courier",

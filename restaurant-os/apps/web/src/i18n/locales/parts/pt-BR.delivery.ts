@@ -40,6 +40,13 @@ const ptBRDelivery = {
       prepaid: "Pré-pago",
     },
     map: {
+      unavailable: "Mapa indisponível agora",
+      unavailableHint:
+        "A fila, os cartões e os comandos continuam funcionando pela lista.",
+      unavailableRetry: "Tentar carregar o mapa",
+      unavailableStill:
+        "Ainda sem o mapa: recarregar a tela busca os arquivos de novo. Rascunhos não salvos nesta tela podem precisar ser refeitos.",
+      unavailableReload: "Recarregar a tela",
       lightPinsList: "Paradas fora do foco do mapa",
       zoneTooltip: "Até {{km}} km · {{fee}}",
       courierFallback: "Entregador",
