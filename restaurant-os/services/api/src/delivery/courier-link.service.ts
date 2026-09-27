@@ -250,10 +250,78 @@ export type CourierCommandOutcome = 'applied' | 'already-applied';
 export type CourierCommandReport = { outcome: CourierCommandOutcome };
 
 /**
+ * A TENTATIVA QUE O TOQUE QUIS ATINGIR (Entregas V3 3.3): a corrida e o numero
+ * da tentativa que a tela mostrava no gesto. Ausentes = portal antigo, que nao
+ * distingue tentativa (ver `assertCurrentAttempt`).
+ */
+export type CourierCommandIdentity = {
+  runId?: string | null;
+  attempt?: number | null;
+};
+
+/**
+ * A TENTATIVA DO TOQUE CONTRA A DA ENTREGA — a guarda de V3-RUN03.
+ *
+ * A chave de idempotencia e do GESTO, e o token e da PESSOA: nenhum dos dois
+ * sabe que a entrega voltou para a loja e saiu de novo. Quem sabe e a linha
+ * (`runId` muda a cada despacho, `attemptNo` soma um). Entao:
+ *
+ *   - o toque disse a tentativa e ela nao e a atual (outro numero OU outra
+ *     corrida): 409 `COURIER_STOP_ATTEMPT_STALE`, com a tentativa atual para a
+ *     tela se reconciliar — mesmo com o token valido. A intencao antiga nao
+ *     atinge a tentativa nova, e a nova intencao legitima (com o numero novo)
+ *     passa normalmente;
+ *   - o toque NAO disse a tentativa (portal anterior a 3.3) e a entrega ja
+ *     esta numa saida seguinte (`attemptNo > 1`): 409
+ *     `COURIER_CLIENT_OUTDATED`. `0` e a linha legada (despachada antes da
+ *     coluna) e `1` a primeira saida — as duas continuam valendo sem o campo,
+ *     que e a convivencia de versoes do roteiro (secao 22).
+ *
+ * `runId` ausente com `attempt` presente vale como "sem corrida" (a parada
+ * legada, ou ainda nao despachada, desce com `attempt.runId` nulo).
+ */
+export function assertCurrentAttempt(
+  delivery: { runId: string | null; attemptNo: number },
+  command: CourierCommandIdentity,
+): void {
+  const attempt = command.attempt ?? null;
+  const runId = command.runId ?? null;
+  if (attempt === null && runId === null) {
+    if (delivery.attemptNo > 1) {
+      throw new ConflictException({
+        code: 'COURIER_CLIENT_OUTDATED',
+        message:
+          'Esta tela está desatualizada para esta entrega. Recarregue a página.',
+      });
+    }
+    return;
+  }
+  if (
+    runId !== delivery.runId ||
+    (attempt !== null && attempt !== delivery.attemptNo)
+  ) {
+    throw new ConflictException({
+      code: 'COURIER_STOP_ATTEMPT_STALE',
+      message:
+        'Esta entrega mudou (outra tentativa ou corrida). Atualize a tela.',
+      current: { runId: delivery.runId, attempt: delivery.attemptNo },
+    });
+  }
+  if (attempt === null && delivery.attemptNo > 1) {
+    throw new ConflictException({
+      code: 'COURIER_CLIENT_OUTDATED',
+      message:
+        'Esta tela está desatualizada para esta entrega. Recarregue a página.',
+    });
+  }
+}
+
+/**
  * O BLOCO `command` DAS RESPOSTAS DE POST. `target` nomeia o alvo do toque —
- * a entrega (nula no "Voltei", que e da corrida). Corrida e tentativa do alvo
- * ficam nulas enquanto o pedido nao as carrega (o envelope v2 e o passo 3.3):
- * o servidor nao inventa a tentativa que o toque quis atingir.
+ * a entrega (nula no "Voltei", que e da corrida) e, desde o envelope v2
+ * (3.3), a corrida e a tentativa QUE O TOQUE DISSE. Um toque do portal antigo
+ * nao as diz, e elas descem nulas: o servidor nao inventa a tentativa que o
+ * toque quis atingir.
  */
 export type CourierPortalCommand = {
   outcome: CourierCommandOutcome | 'replayed';
@@ -1289,13 +1357,19 @@ export class CourierLinkService {
    * DEPOIS do commit — lida aqui dentro, ela sairia com a revisao de antes do
    * proprio toque. `applied` quando a chegada nasceu agora; `already-applied`
    * na repeticao (ou numa parada que nao esta na rua).
+   *
+   * A TENTATIVA (3.3): o toque que disse outra tentativa e recusado antes de
+   * qualquer escrita (`assertCurrentAttempt`), e o CAS so grava na tentativa
+   * que a guarda conferiu.
    */
   async reportArrived(
     run: CourierRunContext,
     deliveryId: string,
     now: Date = new Date(),
+    identity: CourierCommandIdentity = {},
   ): Promise<CourierCommandReport> {
     const delivery = await this.findOwnDelivery(run, deliveryId);
+    assertCurrentAttempt(delivery, identity);
     if (delivery.arrivedAt === null && delivery.courierReportedDeliveredAt) {
       throw new ConflictException({
         code: 'COURIER_RUN_STOP_ALREADY_REPORTED',
@@ -1335,6 +1409,7 @@ export class CourierLinkService {
           courierId: run.courierId,
           status: 'DISPATCHED',
           arrivedAt: null,
+          attemptNo: delivery.attemptNo,
         },
         data: {
           arrivedAt: now,
@@ -1384,18 +1459,24 @@ export class CourierLinkService {
    * O ACERTO devolve o desfecho (Entregas V3 3.1): `applied` quando esta
    * conferencia gravou `deliveryCodeVerifiedAt`; `already-applied` quando nao
    * havia o que conferir ou outro toque conferiu no mesmo instante.
+   *
+   * A TENTATIVA (3.3) e conferida antes do codigo: um "Conferir" de uma saida
+   * anterior recebe o 409 da tentativa velha e NAO gasta uma das cinco
+   * tentativas da saida atual. Os dois CAS so escrevem na tentativa conferida.
    */
   async verifyDeliveryCode(
     run: CourierRunContext,
     deliveryId: string,
     codigoDigitado: string,
     now: Date = new Date(),
+    identity: CourierCommandIdentity = {},
   ): Promise<{
     ok: true;
     restantes: number;
     outcome: CourierCommandOutcome;
   }> {
     const delivery = await this.findOwnDelivery(run, deliveryId);
+    assertCurrentAttempt(delivery, identity);
 
     // Ja liberada pela loja, ja conferida, ou nunca exigiu: a tela nao deveria
     // ter chegado aqui, e responder "ok" e mais honesto que inventar um erro.
@@ -1428,6 +1509,7 @@ export class CourierLinkService {
           branchId: run.branchId,
           courierId: run.courierId,
           deliveryCodeVerifiedAt: null,
+          attemptNo: delivery.attemptNo,
         },
         data: { deliveryCodeVerifiedAt: now },
       });
@@ -1468,6 +1550,7 @@ export class CourierLinkService {
         courierId: run.courierId,
         deliveryCodeAttempts: delivery.deliveryCodeAttempts,
         deliveryCodeVerifiedAt: null,
+        attemptNo: delivery.attemptNo,
       },
       data: { deliveryCodeAttempts: { increment: 1 } },
     });
@@ -1577,14 +1660,26 @@ export class CourierLinkService {
    * `already-applied` no toque repetido. A vista e lida pelo controller DEPOIS
    * do commit do kernel — aqui dentro ela sairia com a revisao de antes deste
    * toque, porque a revisao so sobe no COMMIT.
+   *
+   * ===== A TENTATIVA (Entregas V3 3.3) =====
+   *
+   * O toque que disse outra tentativa (ou o portal antigo numa saida seguinte)
+   * e recusado ANTES de tudo, e de novo SOB A TRAVA da entrega: um redespacho
+   * que commitou entre a leitura e a trava tambem recusa, em vez de o toque
+   * velho concluir a saida nova. O CAS so casa a tentativa conferida — o
+   * segundo aparelho na MESMA tentativa perde o CAS e recebe
+   * `already-applied` com a vista (V3-CMD08): um fato so, duas respostas
+   * recuperaveis.
    */
   async reportDelivered(
     run: CourierRunContext,
     deliveryId: string,
     now: Date = new Date(),
     declaration?: CourierDeliveredDeclaration,
+    identity: CourierCommandIdentity = {},
   ): Promise<CourierCommandReport> {
     const delivery = await this.findOwnDelivery(run, deliveryId);
+    assertCurrentAttempt(delivery, identity);
     /*
      * A GUARDA DO CODIGO, E ELA VEM ANTES DE TUDO.
      *
@@ -1686,12 +1781,17 @@ export class CourierLinkService {
           deliveryCodeVerifiedAt: true,
           deliveryCodeWaivedAt: true,
           settledAt: true,
+          runId: true,
+          attemptNo: true,
           order: { select: { bill: { select: { id: true } } } },
         },
       });
       // Tirada deste entregador entre a leitura e a trava: a de outro
       // entregador recebe o mesmo 404 da inexistente.
       if (!locked) throw new NotFoundException('Entrega não encontrada');
+      // A tentativa, RELIDA sob a trava: o redespacho que commitou depois da
+      // primeira leitura tambem recusa o toque velho.
+      assertCurrentAttempt(locked, identity);
       if ((locked.order?.bill?.id ?? null) !== billId) {
         throw new ConflictException({
           code: 'DELIVERY_BILL_CHANGED',
@@ -1715,6 +1815,8 @@ export class CourierLinkService {
           courierId: run.courierId,
           status: 'DISPATCHED',
           courierReportedDeliveredAt: null,
+          // SO A TENTATIVA CONFERIDA SOB A TRAVA (V3-CMD08, V3-RUN03).
+          attemptNo: locked.attemptNo,
         },
         data: {
           status: 'DELIVERED',
@@ -1780,6 +1882,7 @@ export class CourierLinkService {
               status: 'DELIVERED',
               settledAt: { not: null },
               courierReportedDeliveredAt: null,
+              attemptNo: locked.attemptNo,
             },
             data: { courierReportedDeliveredAt: now, ...declarationData },
           })
@@ -1893,11 +1996,22 @@ export class CourierLinkService {
    *
    * Devolve so o desfecho (Entregas V3 3.1): `applied` quando carimbou alguma
    * parada agora, `already-applied` no "Voltei" repetido.
+   *
+   * A CORRIDA (Entregas V3 3.3): com `scope.runId`, o bloqueio de parada
+   * pendente e o carimbo ficam dentro DESTA corrida — o "Voltei" de uma volta
+   * nao e barrado pela corrida seguinte ja atribuida, nem carimba paradas de
+   * outra saida. Sem ela (portal antigo), todas as paradas do entregador
+   * ainda sem volta confirmada, como sempre.
    */
   async reportReturn(
     run: CourierRunContext,
     now: Date = new Date(),
+    scope: { runId?: string | null } = {},
   ): Promise<CourierCommandReport> {
+    const runId = scope.runId ?? null;
+    // So a corrida pedida, quando o toque a disse. Filtro de CORRIDA, nunca de
+    // tenant: tenant e filial continuam literais em cada consulta abaixo.
+    const ofRun = runId === null ? {} : { runId };
     // `tenantId`/`branchId` LITERAIS em cada consulta, e nao num objeto
     // espalhado: o gate de escopo por tenant le o argumento como texto.
     const unreported = await this.prisma.deliveryOrder.count({
@@ -1907,6 +2021,7 @@ export class CourierLinkService {
         courierId: run.courierId,
         status: 'DISPATCHED',
         courierReportedDeliveredAt: null,
+        ...ofRun,
       },
     });
     if (unreported > 0) {
@@ -1924,6 +2039,7 @@ export class CourierLinkService {
         status: { in: ['DISPATCHED', 'DELIVERED'] },
         returnedAt: null,
         courierReportedReturnAt: null,
+        ...ofRun,
       },
       data: { courierReportedReturnAt: now },
     });
@@ -1936,6 +2052,7 @@ export class CourierLinkService {
           courierId: run.courierId,
           courierReportedReturnAt: now,
           returnedAt: null,
+          ...ofRun,
         },
         select: { id: true, runId: true },
       });
@@ -2036,6 +2153,9 @@ export class CourierLinkService {
         // A CORRIDA a que a parada pertence (26/09/2026): e nela que o relato
         // da ultima parada carimba a volta prevista. Nula na linha legada.
         runId: true,
+        // A TENTATIVA (Entregas V3 3.3): com `runId`, e o que
+        // `assertCurrentAttempt` compara com o que o toque disse.
+        attemptNo: true,
         // COMO A PORTA PAGA, para recusar uma declaracao onde nao ha o que
         // receber (pre-pago, cortesia). `orderId` puxa ticket e conta so
         // quando uma declaracao de fato chegou.

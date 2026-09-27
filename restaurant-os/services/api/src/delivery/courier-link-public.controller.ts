@@ -23,10 +23,17 @@ import { runCriticalPublicCommand } from '../domain-events/critical-command';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
-import { CourierDeliveredDeclarationDto } from './courier-link.dto';
+import {
+  CourierArrivedDto,
+  CourierDeliveredDeclarationDto,
+  CourierDeliveryCodeDto,
+  CourierReturnDto,
+  type CourierCommandIdentityDto,
+} from './courier-link.dto';
 import { CourierLinkGuard, type CourierRunContext } from './courier-link.guard';
 import {
   CourierLinkService,
+  type CourierCommandIdentity,
   type CourierCommandOutcome,
   type CourierCommandReport,
   type CourierDeliveredDeclaration,
@@ -37,11 +44,7 @@ import {
 } from './courier-link.service';
 import { CourierPortalNotFoundFilter } from './courier-portal-not-found.filter';
 import { CurrentCourierRun } from './decorators/current-courier-run.decorator';
-import {
-  CourierDeliveryCodeDto,
-  CourierPositionDto,
-  CourierTrackingDto,
-} from './delivery.dto';
+import { CourierPositionDto, CourierTrackingDto } from './delivery.dto';
 import type {
   CourierJourneyView,
   CourierTrackingView,
@@ -169,6 +172,35 @@ function declarationOf(
     declaration.tenderedCents = body.tenderedCents;
   }
   return declaration;
+}
+
+/**
+ * A TENTATIVA QUE O TOQUE DISSE (envelope v2, Entregas V3 3.3) — com a mesma
+ * disciplina de `declarationOf`: so as chaves que vieram, porque ela ENTRA no
+ * fingerprint do kernel. O toque do portal antigo (sem corpo) produz `{}` e o
+ * fingerprint dele fica exatamente o de antes; o do portal novo fecha sobre a
+ * corrida e a tentativa, e a mesma chave com OUTRA tentativa e conflito do
+ * kernel, nunca o recibo de outra saida.
+ */
+function identityOf(
+  body: Partial<CourierCommandIdentityDto> | undefined,
+): CourierCommandIdentity {
+  const identity: CourierCommandIdentity = {};
+  if (body?.runId != null) identity.runId = body.runId;
+  if (body?.attempt != null) identity.attempt = body.attempt;
+  return identity;
+}
+
+/** O alvo do bloco `command`: o que o toque disse, nulo quando nao disse. */
+function commandTarget(
+  deliveryId: string | null,
+  identity: CourierCommandIdentity,
+): CourierPortalCommand['target'] {
+  return {
+    deliveryId,
+    runId: identity.runId ?? null,
+    attempt: identity.attempt ?? null,
+  };
 }
 
 /**
@@ -328,7 +360,13 @@ export class CourierLinkPublicController {
     return this.links.reportPosition(run, body);
   }
 
-  /** "Cheguei" numa parada. Idempotente por construcao e por recibo. */
+  /**
+   * "Cheguei" numa parada. Idempotente por construcao e por recibo.
+   *
+   * O corpo e opcional desde o envelope v2 (3.3): a corrida e a tentativa que
+   * a tela mostrava (`CourierArrivedDto`). O portal antigo continua mandando
+   * sem corpo.
+   */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.arrived)
   @Header(...PUBLIC_HEADERS.cache)
@@ -340,14 +378,18 @@ export class CourierLinkPublicController {
     @CurrentCourierRun() run: CourierRunContext,
     @Param('deliveryId') deliveryId: string,
     @Headers('idempotency-key') key?: string,
+    // Depois da chave, e nao antes: quem ja chamava `(run, id, chave)` — os
+    // specs do kernel — continua chamando o mesmo toque sem corpo.
+    @Body() body?: CourierArrivedDto,
   ): Promise<CourierPortalCommandView> {
+    const identity = identityOf(body);
     return this.command(
       run,
       COURIER_RUN_IDEMPOTENCY.arrived,
       key,
-      { deliveryId },
-      deliveryId,
-      () => this.links.reportArrived(run, deliveryId),
+      { deliveryId, ...identity },
+      commandTarget(deliveryId, identity),
+      () => this.links.reportArrived(run, deliveryId, new Date(), identity),
     );
   }
 
@@ -362,6 +404,12 @@ export class CourierLinkPublicController {
    * chave com OUTRA declaracao recebe o conflito do kernel em vez de fingir
    * que gravou o que nao gravou. A tela ja trata esse conflito relendo a
    * rota, e a rota mostra o que de fato ficou.
+   *
+   * O ENVELOPE V2 (3.3) acrescenta a corrida e a tentativa ao mesmo corpo, e
+   * elas tambem entram no fingerprint. A chave do portal novo e da INTENCAO
+   * (`courier.v2.deliver.<corrida>.<entrega>.<tentativa>.<gesto>`): o reenvio
+   * da mesma intencao rele o recibo; dois aparelhos com chaves diferentes
+   * disputam o CAS do servico, e so um fato nasce (V3-CMD08).
    */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.delivered)
@@ -377,14 +425,21 @@ export class CourierLinkPublicController {
     @Headers('idempotency-key') key?: string,
   ): Promise<CourierPortalCommandView> {
     const declaration = declarationOf(body);
+    const identity = identityOf(body);
     return this.command(
       run,
       COURIER_RUN_IDEMPOTENCY.delivered,
       key,
-      { deliveryId, ...declaration },
-      deliveryId,
+      { deliveryId, ...declaration, ...identity },
+      commandTarget(deliveryId, identity),
       () =>
-        this.links.reportDelivered(run, deliveryId, new Date(), declaration),
+        this.links.reportDelivered(
+          run,
+          deliveryId,
+          new Date(),
+          declaration,
+          identity,
+        ),
     );
   }
 
@@ -429,6 +484,12 @@ export class CourierLinkPublicController {
    * botao "Entreguei" sem precisar saber por que. Errado ou esgotado, o
    * servico lanca — e a mensagem ja vem pronta para a tela, com quantas
    * tentativas restam.
+   *
+   * O ENVELOPE V2 (3.3) nao muda nada disso: a chave continua uma por GESTO
+   * (agora `courier.v2.code.<corrida>.<entrega>.<tentativa>.<gesto>`), o
+   * reenvio incerto da MESMA intencao rele a MESMA recusa sem gastar outra
+   * tentativa, e um gesto novo e um comando novo (V3-CMD05). A corrida e a
+   * tentativa entram no fingerprint; o codigo, nunca.
    */
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.code)
@@ -443,18 +504,21 @@ export class CourierLinkPublicController {
     @Body() body: CourierDeliveryCodeDto,
     @Headers('idempotency-key') key?: string,
   ): Promise<CourierPortalCommandView> {
+    const identity = identityOf(body);
     return this.command(
       run,
       COURIER_RUN_IDEMPOTENCY.code,
       key,
-      { deliveryId },
-      deliveryId,
+      { deliveryId, ...identity },
+      commandTarget(deliveryId, identity),
       async () => {
         try {
           const verified = await this.links.verifyDeliveryCode(
             run,
             deliveryId,
             body.code,
+            new Date(),
+            identity,
           );
           return { outcome: verified.outcome };
         } catch (error) {
@@ -468,7 +532,12 @@ export class CourierLinkPublicController {
     );
   }
 
-  /** "Voltei": relato em toda entrega sem retorno confirmado. Nao libera. */
+  /**
+   * "Voltei": relato em toda entrega sem retorno confirmado. Nao libera.
+   *
+   * Com o corpo do envelope v2 (`{ runId }`, 3.3) o relato fica dentro DESSA
+   * corrida; sem corpo, o portal antigo relata como sempre.
+   */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.return)
   @Header(...PUBLIC_HEADERS.cache)
@@ -479,14 +548,17 @@ export class CourierLinkPublicController {
   returned(
     @CurrentCourierRun() run: CourierRunContext,
     @Headers('idempotency-key') key?: string,
+    // Depois da chave, como no "Cheguei": `(run, chave)` continua valendo.
+    @Body() body?: CourierReturnDto,
   ): Promise<CourierPortalCommandView> {
+    const scope = identityOf({ runId: body?.runId });
     return this.command(
       run,
       COURIER_RUN_IDEMPOTENCY.return,
       key,
-      {},
-      null,
-      () => this.links.reportReturn(run),
+      { ...scope },
+      commandTarget(null, scope),
+      () => this.links.reportReturn(run, new Date(), scope),
     );
   }
 
@@ -522,7 +594,7 @@ export class CourierLinkPublicController {
     policy: { scope: string },
     key: string | undefined,
     request: Record<string, unknown>,
-    targetDeliveryId: string | null,
+    target: CourierPortalCommand['target'],
     handler: () => Promise<CourierCommandReport | CourierCodeRefusal>,
   ): Promise<CourierPortalCommandView> {
     // O desfecho de QUEM EXECUTOU neste pedido. Continua nulo quando o kernel
@@ -561,7 +633,7 @@ export class CourierLinkPublicController {
     }
     const command: CourierPortalCommand = {
       outcome: execution.outcome ?? 'replayed',
-      target: { deliveryId: targetDeliveryId, runId: null, attempt: null },
+      target,
     };
     const view: CourierPortalView = await this.links.readRun(run);
     return { ...view, command };

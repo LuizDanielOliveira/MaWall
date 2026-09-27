@@ -1,6 +1,12 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
-import { CourierDeliveredDeclarationDto } from './courier-link.dto';
+import {
+  COURIER_COMMAND_MAX_ATTEMPT,
+  CourierArrivedDto,
+  CourierDeliveredDeclarationDto,
+  CourierDeliveryCodeDto,
+  CourierReturnDto,
+} from './courier-link.dto';
 
 /**
  * O CORPO OPCIONAL DO "ENTREGUEI" — a forma de cada campo, pelo mesmo pipe
@@ -85,5 +91,76 @@ describe('o corpo do "Entreguei"', () => {
     await expect(validar({ code: '482915' })).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+});
+
+/*
+ * O ENVELOPE V2 (Entregas V3 3.3): a corrida e a tentativa que o toque quis
+ * atingir, nos quatro corpos do portal. Opcionais — o portal antigo manda sem
+ * — e, quando vem, com forma estrita: `runId` e o uuid da `DeliveryRun`,
+ * `attempt` e o inteiro de `attemptNo`.
+ */
+const RUN_ID = '0b7f5a52-7c1e-4d7a-9a55-3f2c2f1f9e11';
+const com = (metatype: new () => object) => (corpo: unknown) =>
+  pipe.transform(corpo, { type: 'body', metatype, data: '' });
+
+describe('a tentativa nos corpos do portal (envelope v2)', () => {
+  it('Cheguei, Entreguei e Voltei continuam valendo sem corpo nenhum', async () => {
+    await expect(com(CourierArrivedDto)({})).resolves.toEqual({});
+    await expect(com(CourierDeliveredDeclarationDto)({})).resolves.toEqual({});
+    await expect(com(CourierReturnDto)({})).resolves.toEqual({});
+    await expect(
+      com(CourierDeliveryCodeDto)({ code: '482915' }),
+    ).resolves.toEqual({ code: '482915' });
+  });
+
+  it('aceita a corrida e a tentativa em cada comando, e so no Voltei a corrida sozinha', async () => {
+    const identidade = { runId: RUN_ID, attempt: 2 };
+    await expect(com(CourierArrivedDto)(identidade)).resolves.toEqual(
+      identidade,
+    );
+    await expect(
+      com(CourierDeliveredDeclarationDto)({
+        ...identidade,
+        paymentMethod: 'CASH',
+        tenderedCents: 5_000,
+      }),
+    ).resolves.toEqual({
+      ...identidade,
+      paymentMethod: 'CASH',
+      tenderedCents: 5_000,
+    });
+    await expect(
+      com(CourierDeliveryCodeDto)({ ...identidade, code: '482915' }),
+    ).resolves.toEqual({ ...identidade, code: '482915' });
+    // A parada legada (sem corrida) diz so o numero, que e zero.
+    await expect(com(CourierArrivedDto)({ attempt: 0 })).resolves.toEqual({
+      attempt: 0,
+    });
+    await expect(com(CourierReturnDto)({ runId: RUN_ID })).resolves.toEqual({
+      runId: RUN_ID,
+    });
+    // O "Voltei" e da corrida: tentativa nao e campo dele.
+    await expect(
+      com(CourierReturnDto)({ runId: RUN_ID, attempt: 1 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('recusa corrida que nao e uuid e tentativa que nao e inteiro da faixa', async () => {
+    for (const corpo of [
+      { runId: 'corrida-1', attempt: 1 },
+      { runId: 123, attempt: 1 },
+      { attempt: -1 },
+      { attempt: 1.5 },
+      { attempt: '2' },
+      { attempt: COURIER_COMMAND_MAX_ATTEMPT + 1 },
+    ]) {
+      await expect(com(CourierArrivedDto)(corpo)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(
+        com(CourierDeliveryCodeDto)({ ...corpo, code: '482915' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
   });
 });

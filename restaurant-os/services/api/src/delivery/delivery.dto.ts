@@ -736,22 +736,6 @@ export class CourierTrackingDto {
   consentVersion!: string;
 }
 
-/**
- * O CODIGO DA PORTA, como o motoboy digita.
- *
- * `MaxLength(16)` e nao `Matches(/^\d{6}$/)`: quem normaliza e o servidor
- * (`normalizarCodigoDigitado` tira espaco, hifen e ponto — o motoboy digita de
- * luva, no sol), e quem confere e `codigoConfere`, em tempo constante. Uma
- * regra de formato AQUI recusaria "482 915" com 400 antes de qualquer
- * conferencia, e o motoboy leria "requisicao invalida" onde digitou o codigo
- * certo. O teto existe so para um corpo gigante nao chegar ao comparador.
- */
-export class CourierDeliveryCodeDto {
-  @IsString()
-  @MaxLength(16)
-  code!: string;
-}
-
 export class CourierSummaryQueryDto {
   @IsOptional()
   @IsDateString()
