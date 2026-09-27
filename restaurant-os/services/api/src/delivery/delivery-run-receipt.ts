@@ -707,6 +707,546 @@ export function headFromLegacySummary(
 }
 
 // ---------------------------------------------------------------------------
+// A LEITURA DO RECIBO (Entregas V3 6.2)
+//
+// O que segue e a metade de LEITURA da custodia: a revisao como a tela a le
+// (da tabela, ou do JSON v1 pelo adaptador P2), a custodia de uma revisao e o
+// estado financeiro da corrida. Continua sem banco e — de proposito — sem
+// `courier-pay`: a remuneracao do entregador mora em
+// `delivery-run-remuneration.ts` e so se encontra com a custodia na projecao,
+// como bloco IRMAO, nunca somada nem subtraida dela (FIN07). Um contrato
+// (`delivery-run-receipt-projection.spec.ts`) le os imports deste arquivo.
+// ---------------------------------------------------------------------------
+
+/**
+ * O CODIGO CURTO de um id (corrida ou recibo): os seis ultimos caracteres
+ * alfanumericos, em maiusculas — a mesma regra de `runCodeOf` na doca. Sai do
+ * servidor para a doca, o caixa e o portal pararem de derivar cada um o seu.
+ */
+export function shortCodeOf(id: string): string {
+  return id
+    .replace(/[^A-Za-z0-9]/g, '')
+    .slice(-6)
+    .toUpperCase();
+}
+
+/**
+ * UMA REVISAO PRONTA PARA A LEITURA, venha ela da tabela ou do JSON v1.
+ *
+ * `seq` e o da tabela; o adaptador do legado (P2) nao inventa numero — nulo.
+ * `partial` diz que a composicao nao existe mais: os recolhimentos anteriores
+ * guardados no v1 (`previousCollections`) so tem o cabecalho (esperado,
+ * contado, diferenca, motivo). Nesse caso as categorias que o cabecalho nao
+ * tem sao NULAS, e nao zero: zero afirmaria "nada em especie", nulo diz "nao
+ * se sabe mais".
+ */
+export type ReceiptRevisionRecord = {
+  id: string;
+  seq: number | null;
+  kind: ReceiptRevisionKind;
+  supersedesId: string | null;
+  commandId: string | null;
+  actorId: string | null;
+  /** Quando a revisao foi escrita. Nulo so no legado, quando o v1 nao diz. */
+  at: string | null;
+  settlement: 'SETTLED' | 'PENDING';
+  settlementPendingReason: string | null;
+  expectedCashCents: number | null;
+  countKind: ReceiptCountKind;
+  countedCashCents: number | null;
+  differenceCents: number | null;
+  countReason: string | null;
+  cashSalesCents: number | null;
+  changeFundCents: number | null;
+  prepaidCents: number | null;
+  electronicCents: number | null;
+  notReceivedCents: number | null;
+  cashRegisterIds: string[];
+  body: ReceiptRevisionBody | null;
+  partial: boolean;
+  legacy: boolean;
+};
+
+/** A linha da tabela como a leitura a pede (todas as colunas menos escopo). */
+export type StoredReceiptRevisionRow = {
+  id: string;
+  seq: number;
+  kind: string;
+  supersedesId: string | null;
+  commandId: string | null;
+  actorId: string | null;
+  createdAt: Date;
+  settlement: string;
+  settlementPendingReason: string | null;
+  expectedCashCents: number | null;
+  countKind: string;
+  countedCashCents: number | null;
+  differenceCents: number | null;
+  countReason: string | null;
+  cashSalesCents: number;
+  changeFundCents: number | null;
+  prepaidCents: number;
+  electronicCents: number;
+  notReceivedCents: number;
+  cashRegisterIds: string[];
+  body: Prisma.JsonValue;
+};
+
+/**
+ * A linha da tabela vira revisao de leitura. O banco garante `kind`,
+ * `countKind` e `settlement` por CHECK; um valor fora deles e corrupcao, e a
+ * leitura falha fechada em vez de mostrar um recibo que ninguem escreveu.
+ */
+export function receiptRecordFromRow(
+  row: StoredReceiptRevisionRow,
+): ReceiptRevisionRecord {
+  const body = readRevisionBody(row.body);
+  return {
+    id: row.id,
+    seq: row.seq,
+    kind: knownRevisionKind(row.kind),
+    supersedesId: row.supersedesId,
+    commandId: row.commandId,
+    actorId: row.actorId,
+    at: row.createdAt.toISOString(),
+    settlement: knownSettlement(row.settlement),
+    settlementPendingReason: row.settlementPendingReason,
+    expectedCashCents: row.expectedCashCents,
+    countKind: knownCountKind(row.countKind),
+    countedCashCents: row.countedCashCents,
+    differenceCents: row.differenceCents,
+    countReason: row.countReason,
+    cashSalesCents: row.cashSalesCents,
+    changeFundCents: row.changeFundCents,
+    prepaidCents: row.prepaidCents,
+    electronicCents: row.electronicCents,
+    notReceivedCents: row.notReceivedCents,
+    cashRegisterIds: [...row.cashRegisterIds],
+    body,
+    partial: body === null,
+    legacy: false,
+  };
+}
+
+/**
+ * O ADAPTADOR DO LEGADO (P2, sem backfill): o recibo v1 (`collectionSummary`,
+ * schema 1) lido como revisoes, do mais antigo ao mais recente.
+ *
+ * - Cada recolhimento anterior guardado em `previousCollections` vira uma
+ *   revisao `partial: true` — o v1 so guardou o cabecalho dele.
+ * - O proprio JSON vira a ultima, com a composicao inteira.
+ *
+ * O que o v1 NAO diz fica nulo: a hora dos recolhimentos do meio (o v1 so
+ * guarda a primeira, first-write-wins) e quem os fez. A hora do ultimo, quando
+ * ele fechou a corrida, e `closedAt` — o mesmo instante que o recolhimento
+ * carimbou. O rotulo da contagem e o que os numeros permitem afirmar: sem nada
+ * em especie, `NOT_APPLICABLE`; o mesmo contado e motivo do anterior,
+ * `CARRIED`; contado igual ao esperado sem motivo, `CONFIRMED_EXPECTED`; o
+ * resto, `COUNTED`.
+ */
+export function legacyRevisionsFromSummary(
+  value: Prisma.JsonValue | null,
+  context: { closedAt: Date | null } = { closedAt: null },
+): ReceiptRevisionRecord[] {
+  const head = headFromLegacySummary(value);
+  if (!head || !isRecord(value)) return [];
+  const receiptId = stringOrNull(value.receiptId);
+  if (!receiptId) return [];
+  const changeFundCents = head.changeFundCents;
+  const previous = Array.isArray(value.previousCollections)
+    ? only(value.previousCollections, isLegacyPreviousCollection)
+    : [];
+  const records: ReceiptRevisionRecord[] = [];
+  let prior: {
+    countedCashCents: number | null;
+    countReason: string | null;
+  } | null = null;
+  const countOf = (
+    expected: number,
+    received: number,
+    difference: number,
+    note: string | null,
+  ): ReceiptCount => {
+    if (expected === 0 && received === 0) {
+      return {
+        countKind: 'NOT_APPLICABLE',
+        countedCashCents: null,
+        differenceCents: null,
+        countReason: note,
+      };
+    }
+    const countKind: ReceiptCountKind =
+      prior !== null &&
+      prior.countedCashCents === received &&
+      prior.countReason === note
+        ? 'CARRIED'
+        : received === expected && !note
+          ? 'CONFIRMED_EXPECTED'
+          : 'COUNTED';
+    return {
+      countKind,
+      countedCashCents: received,
+      differenceCents: difference,
+      countReason: note,
+    };
+  };
+  const collectedAt = stringOrNull(value.collectedAt);
+  const collectedBy = stringOrNull(value.collectedBy);
+  for (const [index, entry] of previous.entries()) {
+    const note = entry.note?.trim() || null;
+    const count = countOf(
+      entry.expectedCashCents,
+      entry.receivedCashCents,
+      entry.differenceCents,
+      note,
+    );
+    records.push({
+      id: entry.receiptId,
+      seq: null,
+      kind: index === 0 ? 'COLLECT' : 'SETTLEMENT',
+      supersedesId: records.at(-1)?.id ?? null,
+      commandId: entry.receiptId,
+      actorId: index === 0 ? collectedBy : null,
+      at: index === 0 ? collectedAt : null,
+      // So ficou para tras quem ficou PENDENTE: o acerto veio depois.
+      settlement: 'PENDING',
+      settlementPendingReason: entry.settlementPendingReason ?? null,
+      expectedCashCents: entry.expectedCashCents,
+      ...count,
+      cashSalesCents: null,
+      changeFundCents,
+      prepaidCents: null,
+      electronicCents: null,
+      notReceivedCents: null,
+      cashRegisterIds: [],
+      body: null,
+      partial: true,
+      legacy: true,
+    });
+    prior = {
+      countedCashCents: count.countedCashCents,
+      countReason: count.countReason,
+    };
+  }
+  const note = head.countReason?.trim() || null;
+  const count = countOf(
+    head.expectedCashCents ?? 0,
+    head.countedCashCents ?? 0,
+    head.differenceCents ?? 0,
+    note,
+  );
+  const settlement: 'SETTLED' | 'PENDING' =
+    value.settlement === 'SETTLED' ? 'SETTLED' : 'PENDING';
+  const notReceivedCents = head.body.notReceived.reduce(
+    (sum, item) => sum + item.remainingCents,
+    0,
+  );
+  records.push({
+    id: receiptId,
+    seq: null,
+    kind: previous.length === 0 ? 'COLLECT' : 'SETTLEMENT',
+    supersedesId: records.at(-1)?.id ?? null,
+    commandId: receiptId,
+    actorId: previous.length === 0 ? collectedBy : null,
+    at:
+      previous.length === 0
+        ? collectedAt
+        : settlement === 'SETTLED'
+          ? (context.closedAt?.toISOString() ?? null)
+          : null,
+    settlement,
+    settlementPendingReason: stringOrNull(value.settlementPendingReason),
+    expectedCashCents: head.expectedCashCents,
+    ...count,
+    cashSalesCents: head.cashSalesCents,
+    changeFundCents,
+    prepaidCents: head.prepaidCents,
+    electronicCents: head.electronicCents,
+    notReceivedCents,
+    cashRegisterIds: [],
+    body: { ...head.body, supersedesLegacyReceiptId: null },
+    partial: false,
+    legacy: true,
+  });
+  return records;
+}
+
+/**
+ * AS REVISOES DA CORRIDA, NA ORDEM EM QUE ACONTECERAM: as da tabela e, antes
+ * delas, as do recibo v1 que a primeira revisao sucede.
+ *
+ * - Sem linha na tabela: a corrida recolhida antes dela e lida inteira pelo
+ *   adaptador (P2).
+ * - Com linha: a primeira revisao diz qual recibo v1 ela sucede
+ *   (`supersedesLegacyReceiptId`). O JSON e lido so ATE esse recibo: um
+ *   recolhimento depois da tabela tambem reescreve o v1 (espelho, P1), e a
+ *   cabeca do JSON passa a ser a propria revisao — que ja esta na tabela.
+ */
+export function receiptRevisionsOf(input: {
+  rows: readonly StoredReceiptRevisionRow[];
+  legacySummary: Prisma.JsonValue | null;
+  collectedAt: Date | null;
+  closedAt: Date | null;
+}): ReceiptRevisionRecord[] {
+  const table = [...input.rows]
+    .sort((left, right) => left.seq - right.seq)
+    .map(receiptRecordFromRow);
+  if (!input.collectedAt) return table;
+  const legacy = legacyRevisionsFromSummary(input.legacySummary, {
+    closedAt: input.closedAt,
+  });
+  if (table.length === 0) return legacy;
+  const supersedes = table[0].body?.supersedesLegacyReceiptId ?? null;
+  if (!supersedes) return table;
+  const index = legacy.findIndex((record) => record.id === supersedes);
+  if (index < 0) return table;
+  return [...legacy.slice(0, index + 1), ...table];
+}
+
+/** A CONTAGEM como a tela a le. `reason` e da equipe; o portal so ve `hasReason`. */
+export type ReceiptCountView = {
+  kind: ReceiptCountKind;
+  countedCashCents: number | null;
+  differenceCents: number | null;
+  reason: string | null;
+  hasReason: boolean;
+  /** A revisao em que ESTE contado foi feito (o `CARRIED` aponta para tras). */
+  fromSeq: number | null;
+  fromReceiptId: string | null;
+};
+
+/**
+ * A CUSTODIA DE UMA REVISAO: a especie que devia voltar, de onde ela vem
+ * (vendas em especie e fundo) e o que foi contado. Nao ha total geral aqui —
+ * pre-pago, eletronico e nao recebido sao outras categorias — e nao ha
+ * remuneracao: essa e um bloco irmao da projecao.
+ */
+export type ReceiptCustody = {
+  expectedCashCents: number | null;
+  cashSalesCents: number | null;
+  changeFundCents: number | null;
+  /**
+   * O fundo que voltou, pela regra unica (`changeFundReturnedCents`). Nulo
+   * quando nao houve contagem (nada em especie, fechada sem recolhimento) ou
+   * quando a loja nao registrou fundo — nulo nao e zero.
+   */
+  changeFundReturnedCents: number | null;
+  /** Nulo so antes do recolhimento (o resumo ao vivo). */
+  count: ReceiptCountView | null;
+};
+
+/**
+ * A custodia de uma revisao. `origin` e a revisao em que o contado foi feito
+ * (ver `countOriginsOf`); sem ela, a propria.
+ */
+export function custodyOf(
+  revision: Pick<
+    ReceiptRevisionRecord,
+    | 'id'
+    | 'seq'
+    | 'expectedCashCents'
+    | 'countKind'
+    | 'countedCashCents'
+    | 'differenceCents'
+    | 'countReason'
+    | 'cashSalesCents'
+    | 'changeFundCents'
+  >,
+  origin?: { seq: number | null; receiptId: string } | null,
+): ReceiptCustody {
+  const counted = revision.countedCashCents;
+  const reason = revision.countReason?.trim() || null;
+  const from =
+    origin === undefined
+      ? counted === null
+        ? null
+        : { seq: revision.seq, receiptId: revision.id }
+      : origin;
+  return {
+    expectedCashCents: revision.expectedCashCents,
+    cashSalesCents: revision.cashSalesCents,
+    changeFundCents: revision.changeFundCents,
+    changeFundReturnedCents:
+      counted !== null &&
+      revision.cashSalesCents !== null &&
+      revision.changeFundCents !== null
+        ? changeFundReturnedCents({
+            countedCashCents: counted,
+            cashSalesCents: revision.cashSalesCents,
+            changeFundCents: revision.changeFundCents,
+          })
+        : null,
+    count: {
+      kind: revision.countKind,
+      countedCashCents: counted,
+      differenceCents: revision.differenceCents,
+      reason,
+      hasReason: reason !== null,
+      fromSeq: from?.seq ?? null,
+      fromReceiptId: from?.receiptId ?? null,
+    },
+  };
+}
+
+/**
+ * DE ONDE VEM O CONTADO DE CADA REVISAO. `CARRIED` aponta para a revisao que
+ * contou; uma contagem nova (`COUNTED`, `CONFIRMED_EXPECTED`, `CORRECTED`)
+ * aponta para si; sem contagem (`NOT_APPLICABLE`, `NONE`), para nada.
+ */
+export function countOriginsOf(
+  revisions: readonly Pick<ReceiptRevisionRecord, 'id' | 'seq' | 'countKind'>[],
+): Array<{ seq: number | null; receiptId: string } | null> {
+  const origins: Array<{ seq: number | null; receiptId: string } | null> = [];
+  let last: { seq: number | null; receiptId: string } | null = null;
+  for (const revision of revisions) {
+    switch (revision.countKind) {
+      case 'CARRIED':
+        break;
+      case 'NOT_APPLICABLE':
+      case 'NONE':
+        last = null;
+        break;
+      default:
+        last = { seq: revision.seq, receiptId: revision.id };
+    }
+    origins.push(last);
+  }
+  return origins;
+}
+
+/**
+ * O ESTADO FINANCEIRO DA CORRIDA (projeto do incremento 6, secao 7). Os sete,
+ * e so eles. Funcao pura da linha da corrida e das revisoes.
+ *
+ * - `NOT_COLLECTED`: nem recolhida nem fechada.
+ * - `PENDING_REGISTER_CLOSED` (FIN05): recolhida, nao fechada, caixa fechado.
+ *   NUNCA "acertada": nenhum pagamento foi gravado.
+ * - `PENDING_NOT_RECEIVED`: parada declarada nao recebida.
+ * - `PENDING_OTHER`: qualquer outro motivo (os do incremento 4 entram aqui).
+ * - `CLOSED_BY_STOP_SETTLEMENT`: fechada, nunca recolhida — baixas
+ *   individuais, sem contagem da corrida.
+ * - `SETTLED_NOTHING_TO_RECEIVE` (FIN04): fechada, toda parada pre-paga, paga
+ *   no aplicativo ou cancelada, nenhum pagamento — nada a receber na porta.
+ *   Nao e "contado R$ 0,00".
+ * - `SETTLED`: fechada, com pagamento ou acerto anterior.
+ *
+ * A duvida vai para `SETTLED`, o valor antigo: so se afirma "nada a receber"
+ * com a composicao inteira na mao (nenhuma revisao parcial).
+ */
+export const RUN_FINANCIAL_STATES = [
+  'NOT_COLLECTED',
+  'PENDING_REGISTER_CLOSED',
+  'PENDING_NOT_RECEIVED',
+  'PENDING_OTHER',
+  'SETTLED',
+  'SETTLED_NOTHING_TO_RECEIVE',
+  'CLOSED_BY_STOP_SETTLEMENT',
+] as const;
+export type RunFinancialState = (typeof RUN_FINANCIAL_STATES)[number];
+
+export function financialStateOf(
+  head: {
+    collectedAt: Date | string | null;
+    closedAt: Date | string | null;
+    settlementPendingReason: string | null;
+  },
+  revisions: readonly Pick<
+    ReceiptRevisionRecord,
+    | 'partial'
+    | 'body'
+    | 'cashSalesCents'
+    | 'electronicCents'
+    | 'notReceivedCents'
+    | 'cashRegisterIds'
+  >[],
+): RunFinancialState {
+  if (!head.closedAt) {
+    if (!head.collectedAt) return 'NOT_COLLECTED';
+    switch (head.settlementPendingReason) {
+      case 'CASH_REGISTER_CLOSED':
+        return 'PENDING_REGISTER_CLOSED';
+      case 'STOP_NOT_RECEIVED':
+        return 'PENDING_NOT_RECEIVED';
+      default:
+        return 'PENDING_OTHER';
+    }
+  }
+  if (!head.collectedAt) return 'CLOSED_BY_STOP_SETTLEMENT';
+  return nothingToReceive(revisions) ? 'SETTLED_NOTHING_TO_RECEIVE' : 'SETTLED';
+}
+
+function nothingToReceive(
+  revisions: Parameters<typeof financialStateOf>[1],
+): boolean {
+  if (revisions.length === 0) return false;
+  for (const revision of revisions) {
+    if (revision.partial || revision.body === null) return false;
+    if (
+      revision.cashSalesCents !== 0 ||
+      revision.electronicCents !== 0 ||
+      revision.notReceivedCents !== 0 ||
+      revision.cashRegisterIds.length > 0 ||
+      revision.body.alreadySettledCents !== 0
+    ) {
+      return false;
+    }
+    for (const stop of revision.body.stops) {
+      if (stop.paymentIds.length > 0) return false;
+      if (stop.kind !== 'PREPAID' && stop.kind !== 'CANCELLED') return false;
+    }
+  }
+  return true;
+}
+
+function knownRevisionKind(value: string): ReceiptRevisionKind {
+  const known = RECEIPT_REVISION_KINDS.find((kind) => kind === value);
+  if (!known) {
+    throw new Error(`kind desconhecido no recibo da corrida: ${value}`);
+  }
+  return known;
+}
+
+function knownCountKind(value: string): ReceiptCountKind {
+  const known = RECEIPT_COUNT_KINDS.find((kind) => kind === value);
+  if (!known) {
+    throw new Error(`countKind desconhecido no recibo da corrida: ${value}`);
+  }
+  return known;
+}
+
+function knownSettlement(value: string): 'SETTLED' | 'PENDING' {
+  if (value === 'SETTLED' || value === 'PENDING') return value;
+  throw new Error(`settlement desconhecido no recibo da corrida: ${value}`);
+}
+
+type LegacyPreviousCollection = {
+  receiptId: string;
+  expectedCashCents: number;
+  receivedCashCents: number;
+  differenceCents: number;
+  note?: string | null;
+  settlementPendingReason?: string | null;
+};
+
+function isLegacyPreviousCollection(
+  value: unknown,
+): value is LegacyPreviousCollection {
+  return (
+    isRecord(value) &&
+    typeof value.receiptId === 'string' &&
+    typeof value.expectedCashCents === 'number' &&
+    typeof value.receivedCashCents === 'number' &&
+    typeof value.differenceCents === 'number' &&
+    (value.note === null ||
+      value.note === undefined ||
+      typeof value.note === 'string') &&
+    (value.settlementPendingReason === null ||
+      value.settlementPendingReason === undefined ||
+      typeof value.settlementPendingReason === 'string')
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Apoio: leitura defensiva do JSON gravado
 // ---------------------------------------------------------------------------
 
