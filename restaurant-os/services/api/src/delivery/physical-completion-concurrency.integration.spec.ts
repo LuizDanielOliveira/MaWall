@@ -17,6 +17,7 @@ import { BillsService } from '../bills/bills.service';
 import type { CashWalletService } from '../cash-registers/cash-wallet.service';
 import { PrismaService } from '../database/prisma.service';
 import type { TenantContextService } from '../database/tenant-context.service';
+import { runCriticalPublicCommand } from '../domain-events/critical-command';
 import { NOOP_DOMAIN_EVENTS } from '../domain-events/domain-events.service';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { StockService } from '../inventory/stock.service';
@@ -48,6 +49,10 @@ let guardContext: TenantContextService;
  * ele ja segura tudo o que vai segurar — e dispara o outro por OUTRO pool,
  * que precisa esperar ou passar; entao solta. A prova, em todos: nenhum
  * 40P01 (deadlock), os dois lados terminam, e cada item baixa UMA vez.
+ *
+ * O ultimo caso e o comportamento de RETENTATIVA: o mesmo toque reenviado com
+ * a mesma chave enquanto o primeiro ainda segura as travas passa pelo kernel
+ * de idempotencia de verdade — espera, devolve o recibo e nao reexecuta.
  *
  * O gate e o proxy sao os de `delivery-run-stock-lock.integration.spec.ts`.
  */
@@ -316,6 +321,85 @@ describe('conclusao fisica concorrente (integracao, V3-PHY06)', () => {
         select: { paidCents: true },
       });
       expect(conta.paidCents).toBe(1_000);
+      await expectLedgerMatchesStock(prismaB, tenantId, w, 2);
+    },
+  );
+
+  ti(
+    'o MESMO Entreguei reenviado com o primeiro ainda segurando as travas (mesma chave, kernel real): espera, devolve o recibo, efeito unico',
+    async () => {
+      const w = await seedWorld(prismaB, tenantId);
+      const run = await seedRun(prismaB, w, 'dispatched', [[w.x, w.y]]);
+      const gate = createGate();
+      const um = buildServices(
+        gatedPrisma(prismaA, gate, 'stockMovement', 'create'),
+      );
+      const dois = buildServices(prismaB);
+      const corrida = await courierRun(um.links, w, run.courierId);
+      const deliveryId = run.stops[0].deliveryId;
+      // A chave deterministica do celular: o reenvio e o MESMO comando.
+      const chave = `courier.delivered.${deliveryId}`;
+      const comando = (
+        kernel: IdempotencyService,
+        handler: () => Promise<unknown>,
+      ) =>
+        runCriticalPublicCommand(
+          kernel,
+          { tenantId, branchId: w.branchId },
+          {
+            scope: 'courier-run.delivered',
+            key: chave,
+            request: { deliveryId, courierId: run.courierId },
+            resourceType: 'CourierRunToken',
+            resourceId: corrida.runId,
+            serializeResult: () => ({ ok: true }),
+            replayResult: () => ({ ok: true }),
+            handler,
+          },
+        );
+      let reexecucoes = 0;
+      const reenvio = () =>
+        comando(new IdempotencyService(prismaB), () => {
+          reexecucoes += 1;
+          return dois.links.reportDelivered(corrida, deliveryId);
+        });
+
+      const primeiro = swallow(
+        comando(new IdempotencyService(prismaA), () =>
+          um.links.reportDelivered(corrida, deliveryId),
+        ),
+      );
+      // O primeiro envio segura kernel -> conta -> entrega -> insumos e
+      // congelou antes da primeira baixa.
+      await gate.hit;
+      const segundo = swallow(reenvio());
+      // CONTENCAO DE VERDADE: o reenvio esta ESPERANDO a identidade do comando.
+      expect(await stillPending(segundo, 1_000)).toBe(true);
+      gate.release();
+
+      const [resultadoPrimeiro, resultadoSegundo] = await Promise.all([
+        primeiro,
+        segundo,
+      ]);
+      expectNoFailure(resultadoPrimeiro);
+      expectNoFailure(resultadoSegundo);
+      // Os dois recebem o MESMO recibo; o handler do reenvio nunca rodou.
+      expect(resultadoPrimeiro).toEqual({ ok: true });
+      expect(resultadoSegundo).toEqual({ ok: true });
+      expect(reexecucoes).toBe(0);
+      await expectOneMovementPerItem(prismaB, tenantId, run.itemIds);
+      await expectLedgerMatchesStock(prismaB, tenantId, w, 2);
+      await expect(
+        prismaB.idempotencyKey.findFirstOrThrow({
+          where: { tenantId, key: chave },
+          select: { status: true, attemptCount: true },
+        }),
+      ).resolves.toEqual({ status: 'COMPLETED', attemptCount: 1 });
+
+      // A RETENTATIVA DEPOIS DO COMMIT (tela recarregada, rede voltou): recibo,
+      // nada reexecuta, nada novo no razao.
+      await expect(reenvio()).resolves.toEqual({ ok: true });
+      expect(reexecucoes).toBe(0);
       await expectLedgerMatchesStock(prismaB, tenantId, w, 2);
     },
   );
