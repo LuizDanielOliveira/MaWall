@@ -41,13 +41,49 @@
       "source": "V3 Anexo A",
       "scenario": "Entreguei em pedido público com ON_ITEM_DELIVERED",
       "requirement": "Antes de recolher: entrega, pedido/itens, consumidor operacional e movimento de estoque corretos; zero recebimentos novos por esse gesto.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration physical-completion.integration (codigo de 0ce2530 com o spec vermelho aplicado por cima; o spec nao existe nesse commit, conteudo em 10bbea0)",
+          "sha": "0ce2530",
+          "result": "failed (vermelho esperado: base 0ce2530 + o spec vermelho do desenho, antes da correcao) — V3-PHY01: Order.status READY, esperado DELIVERED; Tests: 1 failed, 1 total"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration physical-completion.integration (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — \"V3-PHY01: so o Entreguei do portal...\" e \"V3-PHY01 (autoria, journal e Recolher)\": pedido/item/comanda DELIVERED, 1 movimento SALE_CONSUMPTION autorado courier:<id>, insumo -1, zero ExternalPaymentRecord, conta OPEN com 0 pago, settledAt nulo; Recolher com caixa fechado e depois aberto nao baixa de novo"
+        },
+        {
+          "command": "cd services/api && pnpm test:e2e delivery-physical-completion (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — 1/1: link emitido pela Central, POST /api/public/v1/run/:token/stops/:id/delivered com Idempotency-Key courier.delivered.<id>, banco certo, replay sem linha nova, acompanhamento publico ENTREGUE"
+        },
+        {
+          "command": "cd services/api && pnpm test:e2e (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — Test Suites: 4 passed, 4 total; Tests: 14 passed, 14 total"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — Test Suites: 114 passed, 114 total; Tests: 880 passed, 880 total"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b0dee39",
+          "result": "OK - 53 etapas verdes; integracao 115 suites/891 testes; unitarios 642/8929"
+        },
+        {
+          "command": "pnpm --filter api test:e2e (worktree das correcoes, arvore identica a b0dee39)",
+          "sha": "b0dee39",
+          "result": "5 suites, 16/16"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Nucleo DeliveryPhysicalCompletion.applyEffectsWithin na transacao do fato; o toque trava Bill -> DeliveryOrder dentro da transacao ambiente do kernel. Pagamento na porta continua declaracao."
     },
     {
       "id": "V3-PHY02",
@@ -55,13 +91,34 @@
       "source": "V3 Anexo A",
       "scenario": "ON_BILL_CLOSED ou consumo já realizado na produção",
       "requirement": "Concluir fisicamente não antecipa o timing financeiro nem repete consumo anterior.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration physical-completion.integration (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — \"V3-PHY02: ON_BILL_CLOSED nao e antecipado\" e \"V3-PHY02: consumo ja feito no envio ou no pronto nao se repete; pedido misto baixa so o que e da entrega\""
+        },
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — delivery-pass-stock.spec.ts e stock-consumption-*.spec.ts dentro da suite unitaria completa: Test Suites 637/637, Tests 8601/8601"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — Test Suites: 114 passed, 114 total; Tests: 880 passed, 880 total"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b0dee39",
+          "result": "OK - 53 etapas verdes; integracao 115 suites/891 testes; unitarios 642/8929"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "O timing congelado por item decide; ON_BILL_CLOSED so baixa no fechamento financeiro; stockConsumedAt e a unicidade do movimento impedem a segunda baixa."
     },
     {
       "id": "V3-PHY03",
@@ -69,13 +126,39 @@
       "source": "V3 Anexo A",
       "scenario": "Entrega física repetida com mesma chave e com outra chave",
       "requirement": "Uma conclusão por tentativa e um efeito por item; recibo/replay coerentes.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration physical-completion.integration (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — \"V3-PHY03: a mesma chave devolve o recibo sem rodar o handler; outra chave nao produz efeito novo\""
+        },
+        {
+          "command": "cd services/api && pnpm test:integration physical-completion-concurrency (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — reenvio concorrente com a mesma chave pelo kernel real espera, recebe o mesmo recibo, handler nao reexecuta, journal COMPLETED com 1 tentativa"
+        },
+        {
+          "command": "cd services/api && pnpm test:e2e delivery-physical-completion (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — 1/1: link emitido pela Central, POST /api/public/v1/run/:token/stops/:id/delivered com Idempotency-Key courier.delivered.<id>, banco certo, replay sem linha nova, acompanhamento publico ENTREGUE"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b0dee39",
+          "result": "OK - 53 etapas verdes; integracao 115 suites/891 testes; unitarios 642/8929"
+        },
+        {
+          "command": "pnpm --filter api test:e2e (worktree das correcoes, arvore identica a b0dee39)",
+          "sha": "b0dee39",
+          "result": "5 suites, 16/16"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Uma conclusao por tentativa: o toque repetido sem efeito volta cedo; outra chave roda o handler mas a parada ja relatada nao reabre nada."
     },
     {
       "id": "V3-PHY04",
@@ -83,13 +166,29 @@
       "source": "V3 Anexo A",
       "scenario": "Rollback da transação ambiente depois do handler",
       "requirement": "Nenhum evento de sucesso nem projeção confirmada de fato revertido.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration physical-completion.integration (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — \"V3-PHY04: rollback do kernel depois do handler\": zero emits com RealtimeService e AuditLogService reais, zero EventStoreEntry/OutboxEvent/auditoria de estoque, journal FAILED; a retentativa com a mesma chave emite cada aviso uma vez, nas salas certas"
+        },
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — physical-completion.spec.ts (announce so pendura dentro de transacao ambiente), na suite unitaria completa: Test Suites 637/637, Tests 8601/8601"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b0dee39",
+          "result": "OK - 53 etapas verdes; integracao 115 suites/891 testes; unitarios 642/8929"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Eventos duraveis pelo outbox na transacao; KDS, Central, pedido, estoque e alertas so depois do commit (prisma.deferAfterCommit)."
     },
     {
       "id": "V3-PHY05",
@@ -97,13 +196,34 @@
       "source": "V3 Anexo A",
       "scenario": "Fato aceito e efeito operacional temporariamente indisponível",
       "requirement": "Pendência explícita/durável e recuperação canônica; nenhuma entrega falsa, erro engolido ou estoque inventado.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration physical-completion.integration (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — \"V3-PHY05: piso de estoque depois do fato\" (conclui, nao baixa, evento pending + alerta CRITICAL sem PII; entrada + POST /delivery/:id/physical-effects/apply resolvem) e \"V3-PHY05: falha TECNICA desfaz tudo (fato inclusive) e a mesma chave aplica depois\""
+        },
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — physical-completion.spec.ts (politica de falha) e delivery-physical-pending-alert.spec.ts (varredura), na suite unitaria completa: Test Suites 637/637, Tests 8601/8601"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — Test Suites: 114 passed, 114 total; Tests: 880 passed, 880 total"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b0dee39",
+          "result": "OK - 53 etapas verdes; integracao 115 suites/891 testes; unitarios 642/8929"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Recusa deterministica (piso, insumo ausente) nao desfaz o fato: pendencia derivada + evento + OperationalAlert DELIVERY_PHYSICAL_EFFECT_PENDING. Erro tecnico propaga sem catch; o kernel reverte e a mesma chave reexecuta."
     },
     {
       "id": "V3-PHY06",
@@ -111,13 +231,32 @@
       "source": "V3 Anexo A",
       "scenario": "Duas conclusões/recolhimentos com ingredientes cruzados",
       "requirement": "Locks compatíveis, efeito único e comportamento de retry comprovado em Postgres real.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration physical-completion-concurrency (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — 5/5 em Postgres real com dois pools e gate: Entreguei x Recolher com insumos cruzados, Entreguei x baixa unitaria da mesma parada, dois Entreguei com insumos cruzados, Entreguei x pagamento, reenvio concorrente da mesma chave pelo kernel; contencao verificada em todos, nenhum 40P01, um movimento por item, saldo = razao"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — Test Suites: 114 passed, 114 total; Tests: 880 passed, 880 total"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b0dee39",
+          "result": "OK - 53 etapas verdes; integracao 115 suites/891 testes; unitarios 642/8929"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Ordem: kernel -> Bill -> DeliveryOrder -> [caixa FOR SHARE] -> insumos (superconjunto pre-travado, ordenado) -> comanda -> item -> pedido -> corrida. Cancelamento do pedido concorrente foi analisado (conta primeiro nos dois caminhos) mas nao tem teste dedicado.",
+      "tests": [
+        "concorrencia: tirar o entregador x Entreguei, os dois lados da trava (d96258c)"
+      ]
     },
     {
       "id": "V3-PHY07",
@@ -125,13 +264,29 @@
       "source": "V3 Anexo A",
       "scenario": "Balcão, link público e canal com autoridade distinta",
       "requirement": "Conclusão e eventos adequados a cada origem, sem assumir controle de estoque/conta do parceiro.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration physical-completion.integration (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — \"V3-PHY07: pedido INTERNO\" (so o fato; o passe conclui depois) e \"V3-PHY07: pedido do iFood\" (so o fato; nada de pedido, conta ou estoque); PUBLIC_LINK coberto por V3-PHY01"
+        },
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — physical-completion.spec.ts (quem conclui, por origem) e kitchen.service.spec.ts (frase nova da recusa do passe), na suite unitaria completa: Test Suites 637/637, Tests 8601/8601"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b0dee39",
+          "result": "OK - 53 etapas verdes; integracao 115 suites/891 testes; unitarios 642/8929"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Autoridade pelo passReleaseVerdict: ROUTE_OWNS_CONCLUSION conclui; CHANNEL_OWNS_CONCLUSION (iFood) e FLOOR (INTERNAL) ficam so com o fato."
     },
     {
       "id": "V3-PHY08",
@@ -139,13 +294,29 @@
       "source": "V3 Anexo A",
       "scenario": "Reparar legado já entregue e ainda não concluído internamente",
       "requirement": "Dry-run explica elegibilidade; aplicação idempotente não duplica razão nem altera horários sem prova.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration physical-completion-repair (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — 2/2: dry-run classifica APPLY, PENDING_STOCK_FLOOR, SKIP_OUT_OF_AUTHORITY, SKIP_ORDER_CANCELLED, SKIP_BLOCKED_LIVE_PRODUCTION, SKIP_NO_EVIDENCE e razao parcial sem gravar nada; --apply exige --confirm-tenant, conclui com a hora fisica, autor system:delivery-physical-repair, DeliveryOrder byte a byte igual, segunda rodada sem APPLY"
+        },
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json (rodado em ad26f76 no worktree do agente; mesmo codigo do commit 328de71 da branch)",
+          "sha": "328de71",
+          "result": "passed — physical-completion-repair.cli.spec.ts (parser do CLI), na suite unitaria completa: Test Suites 637/637, Tests 8601/8601"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b0dee39",
+          "result": "OK - 53 etapas verdes; integracao 115 suites/891 testes; unitarios 642/8929"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Rodou so no banco descartavel; nenhuma execucao contra dados reais nesta sessao."
     },
     {
       "id": "V3-RUN01",
@@ -1413,13 +1584,17 @@
       "source": "V3 Anexo A",
       "scenario": "Matriz com mão única e trechos inacessíveis",
       "requirement": "Custos direcionais respeitados; nulo não vira zero; oráculo pequeno confere viabilidade.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "nucleo puro pronto: mergeProviderBlocks separa sem rota de desconhecido, nulo nunca vira zero, oraculo dirigido 40 instancias (run-planner.directed-oracle.spec.ts, 77a9f83); falta matriz do provedor em producao (8.6)",
+      "paths": [
+        "services/api/src/core-ai/routing/directional-matrix.ts",
+        "services/api/src/core-ai/routing/run-planner.ts"
+      ]
     },
     {
       "id": "V3-AI02",
@@ -1455,13 +1630,16 @@
       "source": "V3 Anexo A",
       "scenario": "Previsão de pronto vencida e motoboy ainda na rua",
       "requirement": "Não oferecer despacho como se prontidão/presença tivessem sido observadas.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "DEPART_NOW exige pronto observado (arrival.service.spec: previsao presa exatamente em agora NUNCA e DEPART_NOW, 77a9f83); falta presenca returned, forecastExpired dos dados e blockedBy na cozinha (8.2)",
+      "paths": [
+        "services/api/src/core-ai/arrival/arrival.service.ts"
+      ]
     },
     {
       "id": "V3-AI05",

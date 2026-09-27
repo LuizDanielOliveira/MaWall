@@ -329,3 +329,260 @@ Testes: 168 + 113 + 5.
   INFO para `STORE_CANCELLED_IN_ROUTE`).
 - Vale na porta em pedido do link público: a política lê só a configuração da
   filial. Ao ligar, alinhar com a capacidade global que o checkout confere.
+
+## Incremento 2 — conclusão física canônica (V3-PHY01..08)
+
+Na branch de trabalho, o código está em quatro commits: `79d3a3d` (ator de
+domínio e plano da baixa), `10bbea0` (núcleo e caminhos), `6ec5702` (reparo
+do legado) e `328de71` (reenvio concorrente pelo kernel). Depois vieram as
+correções da revisão adversarial (abaixo). O desenvolvimento foi num worktree
+criado de `0ce2530`, a base lida pelo projeto. **Nenhuma migração**: a
+pendência deriva de colunas que já existiam, mais um evento de domínio e um
+alerta operacional.
+
+### O que mudou
+
+**Reproduzido em teste antes da correção:** no HEAD `0ce2530`, o "Entreguei"
+de um pedido do link público gravava só o fato; pedido, itens, comanda e a
+baixa `ON_ITEM_DELIVERED` esperavam o Recolher.
+
+```text
+$ pnpm test:integration physical-completion.integration
+# código de 0ce2530 + o arquivo de spec vermelho do incremento 1 aplicado por cima
+# (o spec não existe no commit 0ce2530; o conteúdo está em 10bbea0)
+- "status": "DELIVERED",
++ "status": "READY",
+Tests:       1 failed, 1 total
+```
+
+- **Um núcleo só**, `DeliveryPhysicalCompletion` (`src/delivery/physical-completion.ts`),
+  construído dentro do `DeliveryService` e exposto como `delivery.physical`.
+  `applyEffectsWithin` roda na transação que aceita o fato: autoridade pelo
+  `passReleaseVerdict` (só `ROUTE_OWNS_CONCLUSION` conclui — link público com
+  entrega); comanda e itens PRONTOS → ENTREGUES com a hora **física** do fato,
+  pedido concluído, baixa dos itens com timing vencido e ainda não baixados, e
+  o evento durável `delivery.physical_effects.applied` (ids, sem dado pessoal).
+- **Todos os caminhos passam por ele:** o toque do motoboy
+  (`reportDelivered`, agora travando conta → entrega dentro da transação
+  ambiente do kernel), a baixa unitária (`settleDeliveryWithin`), o Recolher
+  (`executeCollect`, inclusive recuperação de parada relatada que ficou
+  pendente, com log quando aplica algo) e a rota nova
+  `POST /delivery/:id/physical-effects/apply` (`delivery.deliver`, comando
+  crítico idempotente, registrada nos inventários de autoridade e de
+  idempotência). `consumeDeliveredItemsWithin` foi apagado.
+- **Ator de domínio estreito** (`src/auth/domain-actor.ts`): `courier:<id>`,
+  `system:<nome>` ou o usuário da filial ativa. Nenhum JWT fabricado; o
+  `StockService` passou a pedir só
+  `Pick<JwtPayload,'sub'|'tenantId'|'branchId'>` — mudança só de tipo, nenhum
+  guard afrouxado.
+- **R1 (decidido):** tirar da corrida uma parada relatada e não acertada chama
+  `retractWithin` na mesma transação: comanda, itens e pedido com a hora
+  daquele fato voltam a PRONTO, `order.status.changed` sai pelo outbox,
+  `delivery.physical_fact.retracted` registra quem e o quê, e o estoque já
+  baixado **fica** (provado que a conclusão seguinte não baixa de novo).
+- **R3:** baixa unitária com recusa de piso agora registra o dinheiro e deixa o
+  estoque pendente; `ON_BILL_CLOSED` continua bloqueando, por ser o timing
+  financeiro. **R4:** a recusa do passe diz que quem conclui é o "Entreguei"
+  do entregador (ou a baixa na Central, se ele não tocou). **R2** segue para o
+  incremento 4.
+- **Reparo do legado** (`physical-completion-repair.runner.ts` + CLI
+  `pnpm delivery:physical-repair`): dry-run por padrão (simulação revertida),
+  `--apply` exige `--confirm-tenant`, trava conta → entrega, reconfere e aplica
+  pelo mesmo núcleo com `system:delivery-physical-repair` e a hora física; o
+  `DeliveryOrder` não é escrito.
+- Pagamento na porta continua **declaração**: nenhum recebimento nasce do toque.
+
+### Ordem de travas
+
+Kernel (advisory + journal) → `Bill` → `DeliveryOrder` → [`CashRegister`
+FOR SHARE] → insumos (ordenados por `compareIngredientLockOrder`, superconjunto
+pré-travado) → `KitchenTicket` → `OrderItem` → `Order` → `DeliveryRun` →
+append-only (event store, outbox, alerta, auditoria). É a hierarquia que já
+existia; a mudança é o toque do motoboy, que antes só fazia CAS e agora começa
+pela conta — o que o serializa com Recolher, baixa, pagamento e cancelamento,
+que também começam por ela.
+
+### Política de falha
+
+- **Recusa determinística depois do fato** (piso de estoque, insumo ausente na
+  filial): o fato fica e o pedido é concluído; nenhuma linha de estoque é
+  escrita (o plano roda antes de qualquer escrita, sobre insumos travados);
+  a pendência fica em três lugares no mesmo commit — item ENTREGUE sem
+  `stockConsumedAt`, evento `delivery.physical_effects.pending` com as faltas, e
+  alerta ativo `DELIVERY_PHYSICAL_EFFECT_PENDING` (CRITICAL, módulo INVENTORY,
+  sem dado pessoal). Recuperação: entrada de estoque e depois a rota de
+  recuperação, o Recolher ou o CLI; o alerta fecha sozinho.
+- **Qualquer outro erro** propaga sem `catch`; o kernel reverte tudo, inclusive
+  o fato, marca o journal como FAILED e a mesma chave reexecuta.
+- **Varredura:** `checkDeliveryPhysicalEffectsPending` no motor de alertas
+  acende pendências com mais de 2 min (janela de 30 dias) e fecha as que
+  deixaram de pender, reconferindo pelo id todo alerta aberto.
+- **Avisos só depois do commit:** KDS (`kitchen|bar.ticket.delivered`, sala da
+  filial), `order.updated`, `stock.updated` e alertas saem por
+  `prisma.deferAfterCommit`; rollback não anuncia nada.
+
+### O que rodou no worktree do agente (sha `ad26f76`, antes da revisão; Node 22.23.2, Postgres 16 e Redis locais)
+
+| Comando (em `services/api`)                                                   | Resultado                                                                                       |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `pnpm test:integration physical-completion.integration` (antes, em `0ce2530`) | 1 failed, 1 total (vermelho esperado)                                                           |
+| `pnpm test:integration`                                                       | Test Suites: 114 passed, 114 total; Tests: 880 passed, 880 total                                |
+| `npx jest --config ./test/jest-unit.json`                                     | Test Suites: 637 passed, 637 total; Tests: 8601 passed, 8601 total                              |
+| `pnpm test:e2e`                                                               | Test Suites: 4 passed, 4 total; Tests: 14 passed, 14 total (inclui o e2e HTTP novo do V3-PHY01) |
+| `npx tsc --noEmit -p tsconfig.build.json`                                     | sem erro                                                                                        |
+| `node --max-old-space-size=4096 ./scripts/lint-budget.mjs`                    | status: PASS, dívida total 897 (igual à linha de base; nenhuma regra subiu)                     |
+| `npx prettier --check` nos 41 arquivos alterados                              | All matched files use Prettier code style!                                                      |
+| `node scripts/check-tenant-query-scoping.mjs` (raiz)                          | OK — nenhuma query nova sem tenantId                                                            |
+
+Também na raiz: `check-tenant-isolation`, `check-integration-specs-registered`
+(754 specs), `check-spec-emit`, `check-fixture-credentials`,
+`check-scientific-language` e `check-public-store-isolation` — todos OK. A
+matriz: `node scripts/check-delivery-v3-criteria.mjs` consistente e
+`node --test scripts/tests/delivery-v3-criteria.test.mjs` 5/5.
+
+Os 18 testes de integração novos: 11 em `physical-completion.integration`
+(PHY01 ×2, PHY02 ×2, PHY03, PHY04, PHY05 ×2, PHY07 ×2, R1), 5 em
+`physical-completion-concurrency` (PHY06: Entreguei × Recolher com insumos
+cruzados, × baixa unitária da mesma parada, dois Entreguei cruzados, × pagamento
+e o reenvio concorrente da mesma chave pelo kernel real — contenção verificada
+em todos, nenhum 40P01, um movimento por item, saldo = razão) e 2 em
+`physical-completion-repair` (PHY08).
+
+### Desvios do desenho
+
+- **SQL sem `OR`** no seletor e no reparo: o guard de tenant recusa `OR`/`UNION`
+  sob escopo de tenant; a condição "algo pendente" virou soma de indicadores e a
+  evidência do fato, `COALESCE(courierReportedDeliveredAt, settledAt)`.
+- **CLI do reparo** roda sob `runWithTenant` do tenant pedido (não
+  `runWithSystemScope`) e exige `--tenant`: o reparo nunca varre a plataforma.
+  O dry-run é uma simulação revertida — o banco termina igual, mas valores de
+  sequência podem ser consumidos.
+- **Planos extras** no relatório do reparo: `SKIP_NO_EVIDENCE`,
+  `SKIP_NOTHING_TO_DO` e `PENDING_INGREDIENT_UNAVAILABLE`.
+- **O plano da baixa trava os insumos que lê** (a pré-trava continua valendo;
+  a segunda trava é reentrante), para o caminho sem pré-trava também decidir
+  sobre linha travada.
+- **`retractWithin` emite `*.ticket.updated`** para o KDS reabrir a comanda.
+- **O evento `pending` é gravado a cada tentativa** que continua pendente (é
+  append-only; o alerta é que é único por entrega).
+- **Recolher** também recupera paradas de parceiro pagas no app com pendência
+  (para iFood o núcleo não faz nada, por autoridade).
+- **Auditoria de estoque do toque** roda depois da transação interna, ainda
+  dentro da transação do kernel.
+- **PHY06** ganhou um quinto caso (reenvio concorrente da mesma chave) para
+  provar o comportamento de retentativa que o critério pede.
+- A catraca de `check-tenant-query-scoping` acusa **1 melhoria** (a busca de
+  duplicata da baixa agora leva tenant e filial); a linha de base fica em
+  `scripts/`, fora do escopo deste incremento, e não foi apertada.
+
+### Revisão adversarial e correções
+
+Uma revisão independente leu o diff inteiro. Estão corretos: dinheiro,
+estoque, ordem de travas, avisos depois do commit, segurança e os specs que já
+existiam. Ela achou um defeito real e três problemas operacionais, todos
+corrigidos com teste que falha no código anterior e passa depois, em Postgres
+real.
+
+1. **Tirar o entregador × "Entreguei" ao mesmo tempo** (`d96258c`).
+   - **Defeito:** a decisão de retratar vinha de uma leitura sem trava. A
+     corrida deixava a parada PENDENTE com pedido e itens ENTREGUES e estoque
+     baixado, sem registro de retratação, e isso ficava permanente.
+   - **Correção:** trava conta → entrega, relê sob a trava (inclusive a
+     conta, `DELIVERY_BILL_CHANGED`) e decide. O `WHERE` da escrita casa
+     exatamente com o estado decidido.
+   - **Prova:** dois casos, um para cada lado segurando a trava. Vermelho
+     antes: `"parada": "PENDING"` com `"pedido": "DELIVERED"`.
+   - **Efeito colateral:** tirar o entregador de uma parada em rota agora
+     também trava a conta. Nenhum caminho trava a conta depois da entrega, então
+     isso não cria ciclo.
+2. **Reparo do legado** (`f5cfb44`).
+   - Candidatos ordenados em SQL pela mesma regra do relatório (consertável
+     primeiro), com o teto dividido entre filiais.
+   - Falha por linha vira `FAILED_<código>` no relatório, sem a mensagem, que
+     pode ter dados. O CLI sai com código 1 quando algo falha.
+   - Transação de 60 s por linha: o dobro do teto de 30 s do kernel.
+   - Vermelho antes: quatro linhas irreparáveis no teto 2 não deixavam reparar
+     nada, e uma falha abortava sem relatório.
+3. **Detector de alertas** (`b9e687b`).
+   - As entregas já alertadas saem da janela de novas.
+   - Só fecha o que reconferiu nesta passada.
+   - A reconferência roda em lotes de 500.
+   - Vermelho antes: lacuna nova sem alerta, 498 de 500 alertas fechados por
+     engano, e o alerta recém-criado pelo núcleo fechado no meio da varredura.
+4. **Criação concorrente do mesmo alerta** (`b9e687b`). A criação do alerta
+   desta pendência é serializada com `pg_advisory_xact_lock` por entrega.
+   - No núcleo, é a última trava, depois de todas as linhas.
+   - No detector, é a primeira instrução da transação, que não segura trava de
+     linha (conferido em `pg_locks`).
+   - Vermelho antes: a violação de unicidade desfazia a transação inteira do
+     toque.
+
+Validação das correções no worktree:
+- unitários: 642 suítes, 8.929 testes;
+- integração: 115 suítes, 891 testes;
+- e2e: 16/16;
+- tipos OK, lint 897, escopo de tenant OK.
+
+### O que não rodou ou ficou de fora
+
+- **Cancelamento do pedido concorrente com o toque**: analisado (os dois
+  caminhos começam pela conta) mas sem teste dedicado.
+- **Reparo contra dados reais**: só no banco descartável; nenhuma execução em
+  produção ou cópia dela.
+- **CI remoto**: não executa (conta sem pagamento); tudo acima é local.
+- `node --test scripts/tests/*.test.mjs` inteiro não rodou: este incremento não
+  altera `scripts/`; rodou só o teste da matriz.
+
+### Gate do incremento 2 na branch de trabalho
+
+`pnpm gate:local -- --required --fail-fast` no `b0dee39`, que é o incremento
+2 com as correções da revisão e mais o 8.1: **OK, 53 etapas verdes**.
+- Unitários: 642 suítes, 8.929 testes.
+- Integração: 115 suítes, 891 testes.
+- Rota `/app/delivery`: 399,27 de 400 KiB.
+- `pnpm test:e2e` 16/16 rodou no worktree das correções (`aa072a4`), com
+  árvore idêntica à do `b0dee39`.
+
+## Incremento 8, subpasso 8.1: núcleo da Sinapse honesto
+
+Commits `a81671a`, `77a9f83`, `284a024` e `d3cbef9`. Nenhuma migração,
+nenhuma rota nova, nenhum código novo que a central veja.
+
+**Reproduzido e corrigido**
+- **"Sair agora" com base em previsão.** Uma previsão de preparo vencida,
+  presa exatamente em "agora" na virada do minuto, dava `DEPART_NOW`. Agora
+  `DEPART_NOW` exige pronto observado; previsão vencida vira
+  `WAIT_FOR_READY` com bloqueio `KITCHEN_FORECAST_EXPIRED`. Vermelho antes:
+  `Received "kind": "DEPART_NOW"`.
+- **Trecho sem rota virava zero.** Da primeira `ARC_MISSING` em diante,
+  chegada, partida, atraso e volta ficam `null`. Antes: `arriveAt` calculado
+  com trecho de 0 s e `lateSec: 0`, que a doca mostraria como "sem atraso
+  previsto".
+- **Nome da parada depois do replanejamento.** O `ARC_MISSING` saía como
+  `"ponto#1"` em vez de `"s1"`.
+- **Cozinha na virada do minuto.** A dica da cozinha dizia que não bloqueava
+  enquanto a doca esperava.
+- **Matriz.** Uma célula que o provedor cobriu e respondeu "sem rota" fica
+  `null` e rotulada `unreachable`, nunca linha reta. `mergeWithEstimates`
+  segue igual.
+
+**Achados pelo oráculo dirigido** (40 instâncias semeadas, assimétricas, com
+10–20% de células sem rota, mão única e parada isolada)
+- Uma parada alcançável só a partir de outra parada era descartada de vez.
+- A busca local parava 11,3% acima do ótimo.
+- Foram corrigidos com uma passada de reparo e com reordenação exata para
+  corridas de até 6 paradas. Isso só entra quando a matriz tem trecho faltando
+  ou há fixação ou regra ligada. Hoje nenhuma matriz de produção é rotulada, e
+  a busca atual de produção não muda.
+- Resultado: 30 de 30 viáveis no ótimo exato; as 10 inviáveis ficam `PARTIAL`
+  com `MISSING_ARC`.
+
+**Validação no worktree do agente:** unitários 8.581, integração 862/862,
+tipos OK, lint 897. Zero bytes a mais na rota: a web só mudou tipos, e a saída
+minificada ficou idêntica. Depois entrou no gate do `b0dee39`.
+
+**Ficou para 8.2 e 8.6**
+- Base de presença `returned` e sinal `forecastExpired` vindo dos dados. Até
+  lá, previsão vencida só é reconhecida exatamente na virada do minuto.
+- `blockedBy` na dica da cozinha.
+- Matriz do provedor rotulada em produção, que liga o `ARC_ESTIMATED`.
