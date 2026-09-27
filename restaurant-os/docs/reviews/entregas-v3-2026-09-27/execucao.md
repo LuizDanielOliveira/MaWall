@@ -81,3 +81,53 @@ incremento 3):
   (V3-PAY01..04).
 - Frases de confirmação antiga ("o restaurante confirma") em `strings.ts`
   (V3-UX08).
+
+**Reproduzido em teste, API** — `reportDelivered` só grava `DeliveryOrder`,
+`DeliveryRun` e o token do entregador. Conclusão do pedido, dos itens, dos
+tickets e o consumo `ON_ITEM_DELIVERED` só acontecem em `settleDeliveryWithin`
+(baixa unitária e Recolher). Um teste de integração com Postgres real (pedido
+público `READY`, item com receita `ON_ITEM_DELIVERED`, conta aberta, pagamento
+na porta em dinheiro) chama o "Entreguei" pelo serviço com o guard real do link
+e falha:
+
+```text
+V3-PHY01 … expect(order.status).toBe('DELIVERED')
+  Expected: "DELIVERED"
+  Received: "READY"
+```
+
+Como os testes do portal, ele entra no repositório junto com a correção
+(incremento 2).
+
+### Referência visual e de peso
+
+Detalhes em [`performance.md`](performance.md).
+
+- **Portal:** 18 capturas "antes" do build de produção em
+  [`evidencias/portal-antes/`](evidencias/portal-antes/indice.md), claro e
+  escuro, 390×844 e 360×800, geradas por `scripts/capture-courier-portal.mjs`
+  (duble na mesma origem, fixture sintética). Duas coisas aparecem nelas:
+  - A ação principal fica abaixo da dobra em 360×800 quando o código é exigido
+    (V3-UX01).
+  - Depois de uma conexão que caiu, o portal afirma "Não foi registrado" sem
+    saber, e o aviso fica fora da tela (V3-CMD01).
+- **Central:** as 21 capturas da V2 em
+  `docs/reviews/entregas-v2-2026-09-26/evidencias/` são do `93831da`, com
+  árvore web idêntica à desta base.
+- **Peso:** a rota `/app/delivery` está em 399,25 de 400 KiB (folga de
+  0,75 KiB). O portal tem 75,64 kB de JS (25,00 kB gzip).
+
+### Rastreabilidade
+
+[`rastreabilidade.md`](rastreabilidade.md) é gerado de `criterios.json` por
+`node scripts/check-delivery-v3-criteria.mjs --write-trace`. Cada requisito
+aceita os campos opcionais `paths`, `consumers`, `tests` e `decision`, com o
+tipo validado. Um teste compara o documento byte a byte com o gerador, e o
+arquivo está no `.prettierignore` como artefato gerado.
+
+### Não executado no incremento 1
+
+- **Bench de desempenho "antes":** a máquina estava ocupada com suítes em
+  paralelo. Fica para o incremento 7, num worktree do `93616ec`.
+- **Bloqueado:** aparelho físico, Mapbox com GPU e sandbox de parceiro
+  (`performance.md`).

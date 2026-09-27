@@ -1,0 +1,346 @@
+# Entregas V3 — rastreabilidade por requisito
+
+Gerado por `node scripts/check-delivery-v3-criteria.mjs --write-trace` a partir de
+[`criterios.json`](criterios.json). Não edite à mão: mude a matriz e gere de novo
+(o teste `scripts/tests/delivery-v3-criteria.test.mjs` reprova quando divergem).
+
+Dimensões separadas: implementação · integração · verificação · aceite.
+`approved` só existe com verificação aprovada e evidência com comando, SHA e resultado.
+
+## Resumo
+
+- Requisitos: 230
+- implementation: not_started 100 · partial 0 · implemented 0 · unknown 130
+- integration: not_integrated 100 · partial 0 · integrated 0 · unknown 130
+- verification: not_run 230 · passed 0 · failed 0 · blocked 0
+- acceptance: not_evaluated 230 · approved 0 · rejected 0
+
+## V3-PHY — Conclusão física
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V3-PHY01 | Entreguei em pedido público com ON_ITEM_DELIVERED | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PHY02 | ON_BILL_CLOSED ou consumo já realizado na produção | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PHY03 | Entrega física repetida com mesma chave e com outra chave | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PHY04 | Rollback da transação ambiente depois do handler | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PHY05 | Fato aceito e efeito operacional temporariamente indisponível | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PHY06 | Duas conclusões/recolhimentos com ingredientes cruzados | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PHY07 | Balcão, link público e canal com autoridade distinta | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PHY08 | Reparar legado já entregue e ainda não concluído internamente | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+
+## V3-RUN — Identidade de corrida e tentativa
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V3-RUN01 | Corridas distintas com entregador e horários coincidentes | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN02 | Token duradouro com nova corrida | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN03 | Nova tentativa do mesmo deliveryId | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN04 | A entregue antes/depois do plano | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN05 | B entregue antes de A | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN06 | Cancelar B em loja→A→B→C | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN07 | Cancelar a última ou todas as paradas restantes | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN08 | Aplicar prévia enquanto muda endereço, prontidão ou vínculo | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN09 | Filtro oculta parada concluída e mapa faz culling | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+
+## V3-SYN — Sincronização do portal
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V3-SYN01 | GET antigo termina após POST de conclusão | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN02 | GET retorna durante POST pendente | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN03 | GET iniciado depois lê réplica atrasada | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN04 | Evento ocorre entre snapshot e assinatura | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN05 | Loja libera código enquanto o campo está focado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN06 | Pagamento/cancelamento chega durante digitação | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN07 | Revogação com stream aberto e sem novo clique | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN08 | Resposta de credencial/filial anterior chega depois da troca | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN09 | Somente GPS muda | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN10 | Central, KDS, cliente e portal abertos com permissões distintas | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN11 | Worker/socket cai e volta após eventos perdidos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-SYN12 | Volta de Maps/Waze e bfcache repetidos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+
+## V3-CMD — Comandos do portal
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V3-CMD01 | Timeout após commit de Concluir entrega | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-CMD02 | Mesma intenção reenviada | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-CMD03 | Pagamento/rascunho alterado com intenção ainda incerta | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-CMD04 | Código correto seguido de falha no envio da conclusão | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-CMD05 | Código errado, replay do envio e nova tentativa legítima | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-CMD06 | Digitar sexto dígito sem gesto de concluir | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-CMD07 | Trocar de parada enquanto o comando anterior responde | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-CMD08 | Dois dispositivos concluem a mesma tentativa com chaves diferentes | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+
+## V3-PAY — Pagamento na porta
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V3-PAY01 | Cliente escolheu cartão e pagou Pix na porta | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PAY02 | Pagamento dividido em dinheiro + eletrônico | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PAY03 | Pagamento parcial | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PAY04 | Entregue e não recebeu pagamento | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PAY05 | PIX_ONLINE escolhido, mas não liquidado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PAY06 | Pagamento online comprovado durante preparação do comando | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PAY07 | Dinheiro efetivamente recebido e pagamento online posterior | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PAY08 | Fundo 30; A=70; nota100; troco30; B=50 pré-pago | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PAY09 | Meio proibido para a loja/canal ou payload inválido | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PAY10 | Valor monetário muda durante pointerdown/submit | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+
+## V3-INC — Ocorrências
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V3-INC01 | Cliente ausente | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-INC02 | Endereço incorreto | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-INC03 | Mercadoria deve voltar | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-INC04 | Loja envia instrução | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-INC05 | Mesma ocorrência reenviada por rede | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-INC06 | Ocorrência pede estorno ou ajuste de estoque | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-INC07 | Pessoa retorna com acerto pendente | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+
+## V3-UX — Experiência do portal
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V3-UX01 | Primeira dobra em 360×800 com tarefa ativa | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-UX02 | Endereço/nome/observação longos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-UX03 | Teclado virtual, IME, autofill e novo snapshot | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-UX04 | Portal recebe GPS/estado de conexão | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-UX05 | Concluir A com movimento habilitado e reduzido | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-UX06 | Evento de fundo muda a fila enquanto há foco | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-UX07 | Leitor de tela e teclado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-UX08 | Retorno, recolhido e acerto pendente | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-UX09 | Tema claro/escuro e texto ampliado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-UX10 | Central em zoom 200% e portal em 320 px | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+
+## V3-FIN — Recolhimento, recibo e histórico
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V3-FIN01 | Recolher normal depois da conclusão física | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-FIN02 | Abrir recibo depois de corrida sair do snapshot | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-FIN03 | Acerto posterior à contagem inicial | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-FIN04 | Tudo pré-pago e caixa fechado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-FIN05 | Caixa fechado com valores a acertar | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-FIN06 | Resumo visto no portal versus resumo da central | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-FIN07 | Ganhos do motoboy e dinheiro da loja | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+
+## V3-PER — Desempenho
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V3-PER01 | Confirmar despacho no pico, parado e em movimento | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PER02 | Rajada de GPS de muitos entregadores | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PER03 | Mil paradas sintéticas | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PER04 | Mapa e portal por 30 min com eventos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PER05 | 20 ciclos de abertura/fechamento e troca de motor | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PER06 | Geometria curva e teto menor que conjunto de âncoras | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PER07 | Hover, tema, contador e mudança financeira | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PER08 | Mapa WebGL/SDK/chunk realmente indisponível | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PER09 | Modo completo versus leve no mesmo hardware | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PER10 | Aba oculta por 5 min e volta | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PER11 | Solver em carga e plano obsoleto retornando tarde | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-PER12 | Benchmark antes/depois do motor real | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+
+## V3-AI — Sinapse Chegada
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V3-AI01 | Matriz com mão única e trechos inacessíveis | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-AI02 | Roteador indisponível/cota esgotada | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-AI03 | Configurar capacidades distintas por entregador | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-AI04 | Previsão de pronto vencida e motoboy ainda na rua | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-AI05 | Perfil de embalagem/qualidade cadastrado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-AI06 | Sem amostra de qualidade | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-AI07 | Aplicar sugestão versus atribuição manual concorrente | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-AI08 | Prévia aceita e corrida efetivamente despachada | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-AI09 | Duas filiais com modos diferentes e kill switch global | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-AI10 | Corrida termina ou é cancelada | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+
+## V3-MIG — Migração e convivência de versões
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V3-MIG01 | Frontend antigo durante corrida V3 | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-MIG02 | Uma corrida em andamento atravessa rollout | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-MIG03 | Migrations e backfill repetidos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-MIG04 | Rollback com novos fatos já gravados | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-MIG05 | Atualização em tenant/filial distintos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-MIG06 | Fonte externa indisponível para validação | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-MIG07 | Matriz de conclusão inclui critério reprovado ou não executado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+
+## V2-A (herdados da V2)
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V2-A01 | Duas paradas; A entregue pelo portal | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-A02 | A entregue antes/depois do previsto | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-A03 | Três paradas | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-A04 | Só `Cheguei` em A | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-A05 | Última entrega realizada | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-A06 | ETA de ida/volta vencido | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-A07 | Primeira parada oculta por filtro | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-A08 | F5, reconexão, outro tablet | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-A09 | Mapbox indisponível | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-A10 | GPS atual, velho e depois ausente | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-A11 | Dois tablets observando | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-A12 | Respostas/eventos fora de ordem | unknown · unknown · not_run · not_evaluated | — | — | — |
+
+## V2-B (herdados da V2)
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V2-B01 | Corrida com valores conhecidos | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B02 | Recolhimento normal | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B03 | Duplo clique/timeout após commit | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B04 | Dois operadores, chaves diferentes | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B05 | Recolhimento concorre com caixa/pagamento | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B06 | Todos os pedidos pré-pagos | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B07 | Fundo de troco do exemplo | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B08 | Pagamento parcial/online durante a viagem | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B09 | Cartão/Pix externo não comprovado | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B10 | Diferença real | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B11 | Caixa fechado | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B12 | Duas corridas do mesmo motoboy | unknown · unknown · not_run · not_evaluated | — | — | — |
+
+## V2-C (herdados da V2)
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V2-C01 | Pedido do balcão/link/iFood | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-C02 | Agendado futuro | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-C03 | Pedido ainda na cozinha | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-C04 | Endereço alterado após prévia | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-C05 | Parada cancelada/entrega frustrada | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-C06 | Entrega física versus estoque | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-C07 | Reserva com motoboy ainda na rua | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-C08 | Entregador externo ativo | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-C09 | Worker parado por mais de 15 minutos | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-C10 | Volume superior a 200 transições | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-C11 | Parceiro aceitou, resposta se perdeu | unknown · unknown · not_run · not_evaluated | — | — | — |
+
+## V2-D (herdados da V2)
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V2-D01 | Token de outra pessoa/filial/tenant | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-D02 | Link revogado e comando offline antigo | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-D03 | Código correto/errado/limite/retry | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-D04 | Troca de filial/sessão | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-D05 | Cliente público | unknown · unknown · not_run · not_evaluated | — | — | — |
+
+## V2-E (herdados da V2)
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V2-E01 | Matriz dirigida com mão única | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-E02 | Capacidade/prazos/produção | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-E03 | Prefixo já executado | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-E04 | Sem dados/roteador/timeout | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-E05 | Plano expirado/duas aceitações simultâneas | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-E06 | Previsão versus promessa | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-E07 | Qualidade sem amostra | unknown · unknown · not_run · not_evaluated | — | — | — |
+
+## V2-F (herdados da V2)
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V2-F01 | Clientes antigos e novos | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-F02 | Regressão visual e acessibilidade | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-F03 | Carga representativa | unknown · unknown · not_run · not_evaluated | — | — | — |
+
+## V2-U (herdados da V2)
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V2-U01 | Primeira abertura com API lenta | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U02 | Vazio confirmado versus consulta falha | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U03 | Corrida com duas/três paradas | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U04 | Pronto, cozinha e reserva futura | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U05 | Despacho com composição conhecida | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U06 | Recolhimento normal | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U07 | Valor muda durante a interação | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U08 | Lista reordena durante pointerdown | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U09 | Card selecionado recebe atualização | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U10 | Cards/valores/endereços longos | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U11 | Seleção mapa↔lista | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U12 | Pan manual após acompanhar | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U13 | Inspetor e bottom sheet | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U14 | Teclado e leitor de tela | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U15 | Temas claro/escuro | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U16 | Tablet e notebook baixo | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U17 | Celular, teclado virtual e zoom 200% | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U18 | Motoboy entrega A | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U19 | Portal com rede ruim | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U20 | Cliente acompanha entrega concluída | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U21 | KDS/expedição recebem previsão | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U22 | Histórico/caixa após recolhimento | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U23 | Busca local de pedido/telefone | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U24 | Plano Sinapse expirado/incompleto | unknown · unknown · not_run · not_evaluated | — | — | — |
+
+## V2-M (herdados da V2)
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V2-M01 | Refetch sem mudança | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M02 | Entrega A antes/depois da previsão | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M03 | Animação interrompida/desativada | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M04 | Última entrega | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M05 | Falha do recolhimento | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M06 | Sucesso do recolhimento | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M07 | Preferência de movimento reduzido | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M08 | Troca rápida de seleção | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M09 | GPS recente→velho→novo | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M10 | Aba suspensa e retomada | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M11 | Card saindo durante interação | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M12 | Inspetor abre/fecha | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M13 | Dinheiro atualiza | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M14 | Eventos duplicados | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M15 | Moto e rótulo no motor do mapa | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-M16 | Teste visual e teste temporal | unknown · unknown · not_run · not_evaluated | — | — | — |
+
+## V2-P (herdados da V2)
+
+| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
+| --- | --- | --- | --- | --- | --- |
+| V2-P01 | Baseline antes/depois | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P02 | Pico com pan/zoom e GPS | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P03 | Buscar enquanto o mapa move | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P04 | Despachar/recolher com mapa ocupado | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P05 | 30 min de operação | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P06 | 20 montagens/desmontagens | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P07 | GPS sem mudança de rota | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P08 | Tick do ETA | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P09 | Hover/seleção | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P10 | Fonte dinâmica | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P11 | Mil paradas sintéticas | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P12 | Rotas com muitos vértices | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P13 | Simplificação visual | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P14 | Muitos motoboys | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P15 | CPU-bound no planejador | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P16 | Worker entrega plano obsoleto | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P17 | Rajada de eventos | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P18 | Snapshot atrasado após evento novo | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P19 | Mudança financeira isolada | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P20 | Troca de tema | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P21 | Abrir doca/inspetor repetidamente | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P22 | Sem intenção de câmera | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P23 | Snapshot leve | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P24 | Portal recebe/envia posição | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P25 | CDN/tiles/estilo falham | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P26 | Perda/restauração WebGL | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P27 | Automático detecta carga sustentada | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P28 | Modo leve | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P29 | Aba oculta por 5 min | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P30 | Histórico de 10 mil registros | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P31 | Sessão/filial muda | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P32 | Vários componentes observam operação | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P33 | Cálculo pesado de distância | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P34 | Leitura de snapshot em carga | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P35 | Long tasks e frame pacing | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P36 | Responsividade versus rede | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P37 | Máquina de referência limitada | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P38 | Bundle/SDK | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P39 | Telemetria de performance | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P40 | Sem mapa, backend saudável | unknown · unknown · not_run · not_evaluated | — | — | — |
