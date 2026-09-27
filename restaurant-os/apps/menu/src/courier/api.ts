@@ -188,6 +188,37 @@ export type CourierStop = Readonly<{
   requiresCode: boolean;
   /** Ausente numa API mais antiga: a tela simplesmente nao escreve a linha. */
   payment: CourierStopPayment | null;
+  /**
+   * A TENTATIVA desta parada (Entregas V3): a corrida em que ela esta e o
+   * numero da tentativa. Ausente numa API anterior: `null`, e o rascunho fica
+   * preso so a entrega, como sempre foi.
+   */
+  attempt?: CourierStopAttempt | null;
+}>;
+
+export type CourierStopAttempt = Readonly<{ runId: string | null; no: number }>;
+
+/**
+ * A REVISAO DA VIEW (Entregas V3): um contador por entregador, mantido pelo
+ * banco, que ORDENA as leituras — a tela nunca aceita uma revisao menor que a
+ * que ja mostra. `channel` anuncia o canal de mudancas; um canal que esta
+ * tela nao conhece vira `null` e ela simplesmente nao o usa.
+ */
+export type CourierSync = Readonly<{
+  revision: number;
+  channel: "changes-v1" | null;
+}>;
+
+/** O desfecho que o servidor da ao comando — so nas respostas de POST. */
+export type CourierCommandOutcome = "applied" | "already-applied" | "replayed";
+
+export type CourierCommandResult = Readonly<{
+  outcome: CourierCommandOutcome;
+  target: Readonly<{
+    deliveryId: string | null;
+    runId: string | null;
+    attempt: number | null;
+  }>;
 }>;
 
 /**
@@ -278,6 +309,13 @@ export type CourierRun = Readonly<{
   returnLate: boolean;
   returnedAt: string | null;
   courierReportedReturnAt: string | null;
+  /**
+   * A IDENTIDADE DA CORRIDA (Entregas V3) — identidade, nao ordem: quem ordena
+   * e `sync.revision`. Ausentes numa API anterior: `null`.
+   */
+  id?: string | null;
+  dispatchedAt?: string | null;
+  legacy?: boolean | null;
 }>;
 
 export type CourierRunView = Readonly<{
@@ -302,6 +340,10 @@ export type CourierRunView = Readonly<{
   history: readonly CourierHistoryEntry[];
   positionFreshMinutes: number;
   tracking?: CourierTracking | null;
+  /** Ausente numa API anterior: `null`, e a ordem cai na regra legada. */
+  sync?: CourierSync | null;
+  /** So nas respostas de comando de uma API V3; `null` em todo o resto. */
+  command?: CourierCommandResult | null;
 }>;
 
 /**
@@ -495,7 +537,16 @@ export function idempotencyKeyFor(
  * `randomUUID`) porque ele vale tambem fora de contexto seguro.
  */
 export function freshIdempotencyKey(): string {
-  const aleatorio = globalThis.crypto?.getRandomValues
+  return `courier.code.${newIntentId()}`;
+}
+
+/**
+ * O SORTEIO DE 128 BITS por tras da chave do codigo — e, desde Entregas V3, a
+ * identidade de cada GESTO explicito (`intentId`). Uma intencao nasce uma vez
+ * por toque e nunca e reescrita.
+ */
+export function newIntentId(): string {
+  return globalThis.crypto?.getRandomValues
     ? [...globalThis.crypto.getRandomValues(new Uint8Array(16))]
         .map((byte) => byte.toString(16).padStart(2, "0"))
         .join("")
@@ -505,7 +556,34 @@ export function freshIdempotencyKey(): string {
       `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}${Math.random()
         .toString(36)
         .slice(2, 12)}`;
-  return `courier.code.${aleatorio}`;
+}
+
+/** Os quatro comandos do portal. A posicao nao e comando: e leitura. */
+export type CommandKind = "arrive" | "deliver" | "code" | "return";
+
+/**
+ * A CHAVE QUE O COMANDO LEVA — a MESMA de hoje, byte a byte (Entregas V3.2).
+ *
+ * Os tres relatos continuam deterministicos (`idempotencyKeyFor`); o codigo
+ * continua sorteado, agora com o sorteio do proprio gesto — uma chave por
+ * "Conferir", como antes. A chave nova com corrida e tentativa espera a API
+ * aceitar esses campos.
+ */
+export function commandKey(
+  kind: CommandKind,
+  deliveryId: string,
+  intentId: string,
+): string {
+  return kind === "code"
+    ? `courier.code.${intentId}`
+    : idempotencyKeyFor(
+        kind === "arrive"
+          ? "arrived"
+          : kind === "deliver"
+            ? "delivered"
+            : "return",
+        deliveryId,
+      );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -532,6 +610,73 @@ function num(value: unknown, field: string): number {
 function bool(value: unknown, field: string): boolean {
   if (typeof value !== "boolean") throw new TypeError(`${field}: boolean`);
   return value;
+}
+
+/**
+ * CONTADOR: inteiro seguro e nao negativo. `10.5` ou `"10"` numa revisao nao e
+ * "mais ou menos 10" — e resposta torta, e comparar com ela seria ordenar a
+ * tela por um numero que o servidor nao mandou.
+ */
+function int(value: unknown, field: string): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) {
+    throw new TypeError(`${field}: integer`);
+  }
+  return value as number;
+}
+
+/**
+ * OS CAMPOS DE ENTREGAS V3, todos OPCIONAIS: a API que ainda nao os manda e a
+ * mesma de ontem, e a tela cai na regra legada em vez de derrubar a rota.
+ * Presentes, sao conferidos com o mesmo rigor do resto.
+ */
+function parseSync(value: unknown): CourierSync | null {
+  if (value == null) return null;
+  if (!isRecord(value)) throw new TypeError("sync: object");
+  return {
+    revision: int(value.revision, "sync.revision"),
+    channel:
+      strOrNull(value.channel, "sync.channel") === "changes-v1"
+        ? "changes-v1"
+        : null,
+  };
+}
+
+function parseAttempt(
+  value: unknown,
+  field: string,
+): CourierStopAttempt | null {
+  if (value == null) return null;
+  if (!isRecord(value)) throw new TypeError(`${field}: object`);
+  return {
+    runId: strOrNull(value.runId, `${field}.runId`),
+    no: int(value.no, `${field}.no`),
+  };
+}
+
+const OUTCOMES: readonly string[] = ["applied", "already-applied", "replayed"];
+
+function parseCommand(value: unknown): CourierCommandResult | null {
+  if (value == null) return null;
+  if (!isRecord(value)) throw new TypeError("command: object");
+  const target = value.target;
+  if (!isRecord(target)) throw new TypeError("command.target: object");
+  const outcome = str(value.outcome, "command.outcome");
+  if (!OUTCOMES.includes(outcome)) {
+    throw new TypeError(
+      "command.outcome: applied | already-applied | replayed",
+    );
+  }
+  return {
+    outcome: outcome as CourierCommandOutcome,
+    target: {
+      deliveryId: strOrNull(target.deliveryId, "command.target.deliveryId"),
+      runId: strOrNull(target.runId, "command.target.runId"),
+      attempt:
+        target.attempt == null
+          ? null
+          : int(target.attempt, "command.target.attempt"),
+    },
+  };
 }
 
 function list(value: unknown, field: string): readonly unknown[] {
@@ -643,6 +788,7 @@ function parseStop(value: unknown, field: string): CourierStop {
         ? false
         : bool(value.requiresCode, `${field}.requiresCode`),
     payment: parsePayment(value.payment, `${field}.payment`),
+    attempt: parseAttempt(value.attempt, `${field}.attempt`),
   };
 }
 
@@ -769,6 +915,9 @@ export function parseRunView(value: unknown): CourierRunView {
         run.courierReportedReturnAt,
         "run.courierReportedReturnAt",
       ),
+      id: strOrNull(run.id, "run.id"),
+      dispatchedAt: strOrNull(run.dispatchedAt, "run.dispatchedAt"),
+      legacy: run.legacy == null ? null : bool(run.legacy, "run.legacy"),
     },
     today: parseTotals(value.today, "today"),
     period: {
@@ -783,6 +932,8 @@ export function parseRunView(value: unknown): CourierRunView {
       "positionFreshMinutes",
     ),
     tracking: value.tracking == null ? null : parseTracking(value.tracking),
+    sync: parseSync(value.sync),
+    command: parseCommand(value.command),
   };
 }
 
@@ -793,6 +944,13 @@ export const runViewSchema: RuntimeSchema<CourierRunView> = Object.freeze({
 
 export type CourierRunClientDeps = Readonly<{
   fetcher?: typeof fetch;
+  /** Cancela a chamada — o link venceu ou a pagina foi desmontada. */
+  signal?: AbortSignal;
+  /**
+   * A chave que o ENVELOPE do comando ja carrega (`commandKey`). Ausente, a
+   * rota calcula a mesma de sempre.
+   */
+  idempotencyKey?: string;
 }>;
 
 function toCourierError(error: unknown): CourierRunError {
@@ -874,8 +1032,13 @@ async function request(
   try {
     return await fetchJson<CourierRunView>(
       `${BASE}${path}`,
-      requestInit(init, idempotencyKey),
-      { timeoutMs, schema: runViewSchema, fetcher: deps.fetcher },
+      requestInit(init, deps.idempotencyKey ?? idempotencyKey),
+      {
+        timeoutMs,
+        schema: runViewSchema,
+        fetcher: deps.fetcher,
+        signal: deps.signal,
+      },
     );
   } catch (error) {
     throw toCourierError(error);
@@ -897,6 +1060,7 @@ async function requestRaw(
     return await fetchJson<unknown>(`${BASE}${path}`, requestInit(init, key), {
       timeoutMs,
       fetcher: deps.fetcher,
+      signal: deps.signal,
     });
   } catch (error) {
     throw toCourierError(error);

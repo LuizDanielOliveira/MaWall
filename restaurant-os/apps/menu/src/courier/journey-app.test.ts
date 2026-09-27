@@ -545,9 +545,10 @@ test("Entreguei without a choice still goes out with no body, names the next sto
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     assert.deepEqual(sent, [null], "no choice, no body — the declaration never blocks");
+    // V3-CMD07: a frase nomeia a entrega TOCADA (#D-1042) e aponta a próxima.
     assert.equal(
       h.root.querySelector('[role="status"]')?.textContent,
-      "Entrega relatada. Próxima: #D-1045 · Pinheiros",
+      "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros",
     );
     assert.equal(h.window.document.activeElement?.getAttribute("data-stop"), "del-1045");
     assert.deepEqual(h.scrolls, [], "no scrollTo(top): the list updates in place");
@@ -649,7 +650,7 @@ test("after the last stop the success line points to the return and the return c
     await tick();
     assert.equal(
       h.root.querySelector('[role="status"]')?.textContent,
-      "Entrega relatada. Foi a última parada — toque em Voltei ao chegar na loja.",
+      "Entrega #D-1042 relatada. Foi a última parada — toque em Voltei ao chegar na loja.",
     );
     assert.equal(h.window.document.activeElement?.className, "crun-ret");
     assert.equal(
@@ -1261,5 +1262,350 @@ test("hostile journey names render as text, with no extra elements or event hand
     );
   } finally {
     h.close();
+  }
+});
+
+/*
+ * V3-SYN01 / V3-SYN02 — A LEITURA NAO VENCE O COMANDO (27/09/2026).
+ *
+ * Reproducao da ordem adversa do roteiro V3 (secao 10): uma leitura periodica
+ * (GET A) comeca ANTES do "Entreguei" e termina DEPOIS da resposta do
+ * comando. A resposta do comando ja trouxe a parada seguinte; a leitura
+ * atrasada ainda traz a parada entregue como ativa. E a ordem inversa: a
+ * leitura responde com o comando ainda em voo.
+ */
+function deliveredFirstStop(view: CourierRunView): CourierRunView {
+  return {
+    ...view,
+    run: {
+      ...view.run,
+      stops: view.run.stops.map((stop) =>
+        stop.deliveryId === "del-1042"
+          ? {
+              ...stop,
+              courierReportedDeliveredAt: view.serverNow,
+              canArrive: false,
+              canDeliver: false,
+            }
+          : stop.deliveryId === "del-1045"
+            ? { ...stop, canArrive: true, canDeliver: true, requiresCode: false }
+            : stop,
+      ),
+    },
+  };
+}
+
+test("V3-SYN01: GET antigo que termina depois do POST de conclusao nao regride a parada", async () => {
+  const before = makeView();
+  const after = deliveredFirstStop(before);
+  const staleRead = deferred<CourierRunView>();
+  const command = deferred<CourierRunView>();
+  let reads = 0;
+  const h = await mount({
+    view: before,
+    api: {
+      // A primeira leitura e a da montagem; a SEGUNDA e a leitura periodica
+      // que fica pendurada ate depois do comando.
+      fetchRun: async () => {
+        reads += 1;
+        return reads === 1 ? structuredClone(before) : staleRead.promise;
+      },
+      reportDelivered: async () => command.promise,
+    },
+  });
+  try {
+    h.interval(REFRESH_INTERVAL_MS); // GET A comeca
+    await tick();
+    h.click('[data-action="deliver"][data-id="del-1042"]'); // POST comeca
+    await tick();
+    command.resolve(structuredClone(after)); // POST responde: parada 2 ativa
+    await tick();
+    assert.equal(
+      h.root
+        .querySelector('.crun-stop[data-state="active"]')
+        ?.getAttribute("data-stop"),
+      "del-1045",
+    );
+    staleRead.resolve(structuredClone(before)); // GET A termina com o antes
+    await tick();
+    assert.equal(
+      h.root
+        .querySelector('.crun-stop[data-state="active"]')
+        ?.getAttribute("data-stop"),
+      "del-1045",
+      "a leitura antiga nao pode devolver a parada entregue como ativa",
+    );
+    assert.equal(
+      h.root.querySelector('[data-action="deliver"][data-id="del-1042"]'),
+      null,
+      "a parada entregue nao pode voltar a oferecer Entreguei",
+    );
+  } finally {
+    h.close();
+  }
+});
+
+test("V3-SYN02: GET que responde com o POST em voo nao libera o comando nem um segundo envio", async () => {
+  const before = makeView();
+  const command = deferred<CourierRunView>();
+  let delivers = 0;
+  const h = await mount({
+    view: before,
+    api: {
+      reportDelivered: async () => {
+        delivers += 1;
+        return command.promise;
+      },
+    },
+  });
+  try {
+    const action = '[data-action="deliver"][data-id="del-1042"]';
+    h.click(action); // POST em voo
+    await tick();
+    assert.ok(h.root.querySelector(`${action}[aria-busy="true"]`));
+    h.interval(REFRESH_INTERVAL_MS); // leitura responde no meio do comando
+    await tick();
+    await tick();
+    assert.ok(
+      h.root.querySelector(`${action}[aria-busy="true"]`),
+      "a leitura nao pode apagar o estado do comando em voo",
+    );
+    h.click(action); // o segundo toque nao pode virar segundo envio
+    await tick();
+    assert.equal(delivers, 1);
+    command.resolve(structuredClone(deliveredFirstStop(before)));
+    await tick();
+  } finally {
+    h.close();
+  }
+});
+
+/*
+ * V3-SYN04 — O PEDIDO DE RELER QUE CHEGA NO MEIO DE UMA LEITURA NAO SE PERDE.
+ *
+ * Ate a V3 o `loading` simplesmente engolia o pedido: a mudanca que o servidor
+ * gravou entre a foto em voo e o pedido so aparecia 60 s depois. Agora os
+ * pedidos do meio viram UMA releitura, logo depois — nem zero, nem uma por
+ * pedido.
+ */
+test("V3-SYN04: pedidos de leitura com outra em voo viram exatamente UMA releitura", async () => {
+  const view = makeView();
+  const changed: CourierRunView = {
+    ...view,
+    courier: { ...view.courier, name: "Mudou durante a leitura" },
+  };
+  const slow = deferred<CourierRunView>();
+  let reads = 0;
+  const h = await mount({
+    view,
+    api: {
+      fetchRun: async () => {
+        reads += 1;
+        if (reads === 2) return slow.promise;
+        return structuredClone(reads === 3 ? changed : view);
+      },
+    },
+  });
+  try {
+    assert.equal(reads, 1, "a leitura da montagem");
+    h.interval(REFRESH_INTERVAL_MS); // a leitura 2 fica pendurada
+    await tick();
+    assert.equal(reads, 2);
+    // Quatro pedidos no meio dela: foco, aba visivel, a recarga e os 60 s.
+    h.window.dispatchEvent(new h.window.Event("focus"));
+    h.window.document.dispatchEvent(new h.window.Event("visibilitychange"));
+    const round = h.app.refresh();
+    h.interval(REFRESH_INTERVAL_MS);
+    await tick();
+    assert.equal(reads, 2, "nenhuma leitura em paralelo");
+    slow.resolve(structuredClone(view));
+    await round;
+    assert.equal(
+      reads,
+      3,
+      "exatamente uma releitura depois da que estava em voo",
+    );
+    assert.equal(h.app.state().view?.courier.name, "Mudou durante a leitura");
+    await tick();
+    await tick();
+    assert.equal(reads, 3, "e nenhuma a mais");
+  } finally {
+    h.close();
+  }
+});
+
+/*
+ * V3-CMD02 — O MESMO GESTO REPETIDO E UM ENVIO SO.
+ *
+ * Toque duplo de luva, e o Enter do teclado numerico que manda o formulario
+ * mesmo com o "Conferir" apagado. A trava nao e so o `disabled` do DOM: um
+ * clique que chegue ao manipulador (DOM atrasado, botao reabilitado) tambem
+ * nao vira segundo comando, porque quem decide e `canStart`.
+ */
+test("V3-CMD02: toque duplo no Entreguei e Enter repetido no codigo fazem UMA chamada cada", async () => {
+  const view = makeView();
+  const command = deferred<CourierRunView>();
+  let delivers = 0;
+  const h = await mount({
+    view,
+    api: {
+      reportDelivered: async () => {
+        delivers += 1;
+        return command.promise;
+      },
+    },
+  });
+  try {
+    const action = '[data-action="deliver"][data-id="del-1042"]';
+    h.click(action);
+    h.click(action);
+    // Um clique que escapa do `disabled` (DOM atrasado) chega ao manipulador:
+    const stale = h.root.querySelector(action) as HTMLElement;
+    stale.removeAttribute("disabled");
+    stale.dispatchEvent(new h.window.MouseEvent("click", { bubbles: true }));
+    await tick();
+    assert.equal(delivers, 1, "um gesto, um envio");
+    command.resolve(structuredClone(view));
+    await tick();
+    // Com o desfecho, um gesto NOVO sai normalmente: a trava nao prende.
+    h.click(action);
+    await tick();
+    assert.equal(delivers, 2);
+  } finally {
+    h.close();
+  }
+
+  const pede: CourierRunView = {
+    ...view,
+    run: {
+      ...view.run,
+      stops: view.run.stops.map((stop) =>
+        stop.deliveryId === "del-1042" ? { ...stop, requiresCode: true } : stop,
+      ),
+    },
+  };
+  const check = deferred<CourierRunView>();
+  const codes: string[] = [];
+  const c = await mount({
+    view: pede,
+    api: {
+      verifyDeliveryCode: async (_token, _id, code) => {
+        codes.push(code);
+        return check.promise;
+      },
+    },
+  });
+  try {
+    const field = c.root.querySelector(
+      'input[data-action="code"][data-id="del-1042"]',
+    ) as HTMLInputElement;
+    field.value = "482 915";
+    field.dispatchEvent(new c.window.Event("input", { bubbles: true }));
+    const enter = () =>
+      c.root
+        .querySelector("form[data-code]")!
+        .dispatchEvent(
+          new c.window.Event("submit", { bubbles: true, cancelable: true }),
+        );
+    enter();
+    await tick();
+    enter(); // o Enter de novo, com o primeiro "Conferir" em voo
+    await tick();
+    assert.deepEqual(codes, ["482915"], "o segundo Enter nao sai");
+    assert.equal(
+      c.root.querySelector(".crun-code__err")?.textContent,
+      "Ainda estou enviando o toque anterior. Espere e toque em “Conferir”.",
+      "e ele nao e mudo",
+    );
+    check.resolve(structuredClone(view));
+    await tick();
+  } finally {
+    c.close();
+  }
+});
+
+/*
+ * V3-SYN08 — DEPOIS DO 404, NADA DA SESSAO ANTERIOR REAPARECE.
+ *
+ * O link morreu com uma leitura (ou um comando) ainda em voo. O que voltar
+ * depois nao pode repovoar a tela, nem regravar a filial no aparelho, nem
+ * trocar a tela "Vencido" por "falhou" — e o que estava em voo e cancelado.
+ */
+test("V3-SYN08: a leitura e o comando que estavam em voo quando o link morreu nao reaparecem", async () => {
+  const view = makeView();
+  const late: CourierRunView = {
+    ...view,
+    branch: { ...view.branch, name: "Filial da resposta atrasada" },
+  };
+  const lateRead = deferred<CourierRunView>();
+  const signals: (AbortSignal | undefined)[] = [];
+  let reads = 0;
+  const stored = new Map<string, string>();
+  const h = await mount({
+    view,
+    stored,
+    api: {
+      fetchRun: async (_token, deps) => {
+        signals.push(deps?.signal);
+        return ++reads === 2 ? lateRead.promise : structuredClone(view);
+      },
+      reportArrived: async () => {
+        throw new CourierRunError("gone", 404);
+      },
+    },
+  });
+  try {
+    const branchBefore = stored.get("courier:branch:v1");
+    h.interval(REFRESH_INTERVAL_MS); // leitura em voo
+    await tick();
+    h.click('[data-action="arrive"][data-id="del-1042"]'); // 404: link morto
+    await tick();
+    assert.equal(h.app.state().phase, "gone");
+    assert.equal(signals[1]?.aborted, true, "a leitura em voo foi cancelada");
+    lateRead.resolve(structuredClone(late));
+    await tick();
+    assert.equal(h.app.state().phase, "gone");
+    assert.equal(h.app.state().view, null);
+    assert.match(h.root.textContent ?? "", /Este link não vale mais/);
+    assert.equal(h.root.querySelector("[data-stop]"), null);
+    assert.equal(stored.get("courier:branch:v1"), branchBefore);
+    assert.doesNotMatch(h.root.textContent ?? "", /resposta atrasada/);
+  } finally {
+    h.close();
+  }
+
+  // O inverso: o comando em voo, e a LEITURA descobre o 404.
+  const lateCommand = deferred<CourierRunView>();
+  let second = 0;
+  const g = await mount({
+    view,
+    api: {
+      fetchRun: async () => {
+        if (++second === 2) throw new CourierRunError("gone", 404);
+        return structuredClone(view);
+      },
+      reportArrived: async () => lateCommand.promise,
+    },
+  });
+  try {
+    g.click('[data-action="arrive"][data-id="del-1042"]');
+    await tick();
+    g.interval(REFRESH_INTERVAL_MS);
+    await tick();
+    assert.equal(g.app.state().phase, "gone");
+    lateCommand.resolve(structuredClone(late));
+    await tick();
+    assert.equal(g.app.state().phase, "gone");
+    assert.equal(
+      g.app.state().notice,
+      null,
+      "nenhuma frase de sucesso de um link morto",
+    );
+    assert.doesNotMatch(
+      g.root.textContent ?? "",
+      /Chegada registrada|resposta atrasada/,
+    );
+  } finally {
+    g.close();
   }
 });

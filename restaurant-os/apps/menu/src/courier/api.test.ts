@@ -4,6 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  commandKey,
   CourierRunError,
   DELIVERY_CODE_LOCKED,
   DELIVERY_CODE_WRONG,
@@ -11,6 +12,7 @@ import {
   freshIdempotencyKey,
   idempotencyKeyFor,
   IDEMPOTENCY_KEY_PATTERN,
+  newIntentId,
   parseRunView,
   POSITION_UNUSABLE_CODE,
   reportArrived,
@@ -752,4 +754,183 @@ test("requiresCode: a fixture pede codigo na terceira parada, e a API antiga nao
     run: { ...fixture.run, stops: [antiga] },
   });
   assert.equal(velha.run.stops[0]?.requiresCode, false);
+});
+
+/*
+ * ENTREGAS V3 — revisao, corrida, tentativa e desfecho do comando.
+ *
+ * A API de hoje NAO manda nenhum deles, e a tela tem de continuar lendo a view
+ * exatamente como lia: cada campo novo e opcional (`null` quando falta). Quando
+ * vem, vem conferido: uma revisao que nao e inteira ordenaria a tela por um
+ * numero que o servidor nao mandou.
+ */
+const semCamposV3 = (value: ReturnType<typeof parseRunView>) => {
+  const { sync: _sync, command: _command, run, ...rest } = value;
+  const {
+    id: _id,
+    dispatchedAt: _at,
+    legacy: _legacy,
+    stops,
+    ...runRest
+  } = run;
+  return {
+    ...rest,
+    run: {
+      ...runRest,
+      stops: stops.map(({ attempt: _attempt, ...stop }) => stop),
+    },
+  };
+};
+
+test("Entregas V3: os campos novos sao opcionais — a view de hoje le igual, com null no lugar", () => {
+  const hoje = parseRunView(fixture);
+  assert.equal(hoje.sync, null);
+  assert.equal(hoje.command, null);
+  assert.equal(hoje.run.id, null);
+  assert.equal(hoje.run.dispatchedAt, null);
+  assert.equal(hoje.run.legacy, null);
+  assert.deepEqual(
+    hoje.run.stops.map((stop) => stop.attempt),
+    [null, null, null],
+  );
+  const v3 = parseRunView({
+    ...fixture,
+    sync: { revision: 11, channel: "changes-v1" },
+    command: {
+      outcome: "already-applied",
+      target: { deliveryId: "del-1042", runId: "run-A", attempt: 2 },
+    },
+    run: {
+      ...fixture.run,
+      id: "run-A",
+      dispatchedAt: "2026-09-18T22:30:00.000Z",
+      legacy: false,
+      stops: fixture.run.stops.map((stop) => ({
+        ...stop,
+        attempt: { runId: "run-A", no: 2 },
+      })),
+    },
+  });
+  assert.deepEqual(v3.sync, { revision: 11, channel: "changes-v1" });
+  assert.deepEqual(v3.command, {
+    outcome: "already-applied",
+    target: { deliveryId: "del-1042", runId: "run-A", attempt: 2 },
+  });
+  assert.equal(v3.run.id, "run-A");
+  assert.equal(v3.run.dispatchedAt, "2026-09-18T22:30:00.000Z");
+  assert.equal(v3.run.legacy, false);
+  assert.deepEqual(v3.run.stops[1]?.attempt, { runId: "run-A", no: 2 });
+  // Tudo o que existia antes sai IDENTICO nas duas leituras.
+  assert.deepEqual(semCamposV3(v3), semCamposV3(hoje));
+  // Um canal que esta tela nao conhece nao e erro: ela so nao o usa.
+  assert.equal(
+    parseRunView({ ...fixture, sync: { revision: 3, channel: "changes-v9" } })
+      .sync?.channel,
+    null,
+  );
+  // O alvo do comando pode vir sem tentativa (API legada da corrida).
+  assert.deepEqual(
+    parseRunView({
+      ...fixture,
+      command: { outcome: "applied", target: { deliveryId: null } },
+    }).command,
+    {
+      outcome: "applied",
+      target: { deliveryId: null, runId: null, attempt: null },
+    },
+  );
+});
+
+test("Entregas V3: revisao e tentativa sao inteiros, e o desfecho e um dos tres — senao a view e torta", () => {
+  for (const revision of [10.5, "10", -1, Number.MAX_SAFE_INTEGER + 1, null]) {
+    assert.throws(
+      () => parseRunView({ ...fixture, sync: { revision, channel: null } }),
+      /sync\.revision: integer/,
+      String(revision),
+    );
+  }
+  assert.throws(
+    () =>
+      parseRunView({
+        ...fixture,
+        run: {
+          ...fixture.run,
+          stops: [
+            { ...fixture.run.stops[0], attempt: { runId: "r", no: 1.5 } },
+          ],
+        },
+      }),
+    /run\.stops\[0\]\.attempt\.no: integer/,
+  );
+  assert.throws(
+    () =>
+      parseRunView({
+        ...fixture,
+        command: { outcome: "done", target: {} },
+      }),
+    /command\.outcome/,
+  );
+  assert.throws(
+    () => parseRunView({ ...fixture, command: { outcome: "applied" } }),
+    /command\.target: object/,
+  );
+  assert.throws(
+    () => parseRunView({ ...fixture, run: { ...fixture.run, legacy: "sim" } }),
+    /run\.legacy: boolean/,
+  );
+});
+
+test("o envelope do comando leva a MESMA chave de hoje; o sinal cancela a chamada", async () => {
+  const { fetcher, calls } = fetcherOf(() => ok());
+  // A chave que o envelope carrega (`commandKey`) e a que a rota calcularia.
+  await reportArrived(TOKEN, "del-1042", {
+    fetcher,
+    idempotencyKey: commandKey("arrive", "del-1042", "x"),
+  });
+  await reportDelivered(TOKEN, "del-1042", null, {
+    fetcher,
+    idempotencyKey: commandKey("deliver", "del-1042", "x"),
+  });
+  await reportReturn(TOKEN, "del-1045", {
+    fetcher,
+    idempotencyKey: commandKey("return", "del-1045", "x"),
+  });
+  const intent = newIntentId();
+  assert.match(intent, /^[0-9a-f]{32}$/);
+  await verifyDeliveryCode(TOKEN, "del-1045", "482915", {
+    fetcher,
+    idempotencyKey: commandKey("code", "del-1045", intent),
+  });
+  assert.deepEqual(
+    calls.map((call) => headerOf(call, "idempotency-key")),
+    [
+      idempotencyKeyFor("arrived", "del-1042"),
+      idempotencyKeyFor("delivered", "del-1042"),
+      idempotencyKeyFor("return", "del-1045"),
+      `courier.code.${intent}`,
+    ],
+  );
+  // O corpo continua o de hoje: sem corrida, sem tentativa.
+  assert.equal(calls[1]?.init.body, undefined);
+  assert.equal(calls[3]?.init.body, JSON.stringify({ code: "482915" }));
+  // Cancelada (link vencido, pagina desmontada), a chamada nao vira view.
+  const controller = new AbortController();
+  const hanging = fetcherOf(
+    (call) =>
+      new Promise<Response>((_resolve, reject) =>
+        call.init.signal?.addEventListener("abort", () =>
+          reject(new DOMException("aborted", "AbortError")),
+        ),
+      ),
+  );
+  const pending = fetchRun(TOKEN, {
+    fetcher: hanging.fetcher,
+    signal: controller.signal,
+  });
+  controller.abort();
+  await assert.rejects(pending, (error: unknown) => {
+    assert.ok(error instanceof CourierRunError);
+    assert.equal(error.kind, "network");
+    return true;
+  });
 });

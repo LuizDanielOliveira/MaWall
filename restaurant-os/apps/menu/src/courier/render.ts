@@ -44,7 +44,27 @@ import {
   type StopState,
 } from "./model.ts";
 import type { AppState, Tab } from "./state.ts";
-import { CODE_FIELD_MAXLENGTH, failureMessage } from "./state.ts";
+import {
+  canStart,
+  CODE_FIELD_MAXLENGTH,
+  commandFor,
+  commandTarget,
+  failureMessage,
+} from "./state.ts";
+import type { CommandKind } from "./api.ts";
+
+/**
+ * O "OCUPADO" DE CADA BOTAO, derivado dos comandos em voo (Entregas V3):
+ * `sending` e o proprio botao tocado; `blocked`, qualquer um que nao possa
+ * comecar agora. Uma leitura que chega no meio nao mexe em nenhum dos dois.
+ */
+function sending(app: AppState, kind: CommandKind, id: string | null): boolean {
+  return commandFor(app, kind, id)?.phase === "sending";
+}
+
+function blocked(app: AppState, kind: CommandKind, id: string): boolean {
+  return !canStart(app, kind, commandTarget(app.view, kind, id));
+}
 import { ct } from "./strings.ts";
 import { navigationLinks, type NavigationPlace } from "./navigation.ts";
 import { renderJourney } from "./journey-view.ts";
@@ -345,9 +365,8 @@ function renderPayment(stop: CourierStop): string {
  * debaixo do dedo dele.
  */
 function renderCodeField(stop: CourierStop, state: AppState): string {
-  const busyId = `code:${stop.deliveryId}`;
-  const sending = state.busy === busyId;
-  const anyBusy = state.busy !== null;
+  const checking = sending(state, "code", stop.deliveryId);
+  const anyBusy = blocked(state, "code", stop.deliveryId);
   const draft =
     state.codeDraft?.stopId === stop.deliveryId ? state.codeDraft.value : "";
   const failure =
@@ -401,8 +420,8 @@ function renderCodeField(stop: CourierStop, state: AppState): string {
     `aria-describedby="${hintId} ${errorId}"${locked ? " disabled" : ""}/>` +
     `<button type="submit" class="crun-btn crun-btn--primary crun-code__go" ` +
     `data-action="code-go" data-id="${esc(stop.deliveryId)}"` +
-    `${anyBusy || locked ? " disabled" : ""}${sending ? ' aria-busy="true"' : ""}>` +
-    `${sending ? ct.code.checking : ct.code.confirm}</button>` +
+    `${anyBusy || locked ? " disabled" : ""}${checking ? ' aria-busy="true"' : ""}>` +
+    `${checking ? ct.code.checking : ct.code.confirm}</button>` +
     `</div>` +
     // A faixa de erro e SEMPRE desenhada (vazia, a folha a esconde): assim o
     // `aria-describedby` acima nunca aponta para um id que nao existe.
@@ -442,7 +461,7 @@ function renderDeclaration(stop: CourierStop, app: AppState): string {
     app.declarationError?.stopId === stop.deliveryId
       ? app.declarationError
       : null;
-  const anyBusy = app.busy !== null;
+  const anyBusy = blocked(app, "deliver", stop.deliveryId);
   const selected = plan.choices.length === 0 ? "CASH" : (draft?.method ?? null);
   const seg =
     plan.choices.length === 0
@@ -499,7 +518,6 @@ function renderOpenStop(
   app: AppState,
   options: FormatOptions,
 ): string {
-  const busy = app.busy;
   const tel = telHref(stop.phone);
   const items = stop.items
     .map((item) =>
@@ -511,9 +529,10 @@ function renderOpenStop(
     ? `<a class="crun-call" href="${esc(tel)}" aria-label="${esc(ct.stop.callTo(stop.customerName))}">${icon(ICON.phone, 20)}${ct.stop.call}</a>`
     : "";
   const isActive = state === "active" || state === "arrived";
-  const arriveBusy = busy === `arrive:${stop.deliveryId}`;
-  const deliverBusy = busy === `deliver:${stop.deliveryId}`;
-  const anyBusy = busy !== null;
+  const arriveBusy = sending(app, "arrive", stop.deliveryId);
+  const deliverBusy = sending(app, "deliver", stop.deliveryId);
+  const arriveLocked = blocked(app, "arrive", stop.deliveryId);
+  const deliverLocked = blocked(app, "deliver", stop.deliveryId);
   // A RESPOSTA AO "CHEGUEI" NO TOPO DO CARTAO, longe do polegar: o chip do
   // carimbo nasce debaixo do dedo que acabou de tocar, e quem esta de luva no
   // sol nao ve movimento nenhum fora da area que a propria mao cobriu. A linha
@@ -531,7 +550,7 @@ function renderOpenStop(
         : "";
     const arrive =
       stop.canArrive && stop.arrivedAt === null
-        ? `<button type="button" class="crun-btn" data-action="arrive" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${arriveBusy ? ' aria-busy="true"' : ""}>${arriveBusy ? ct.status.sending : ct.stop.arrive}</button>`
+        ? `<button type="button" class="crun-btn" data-action="arrive" data-id="${esc(stop.deliveryId)}"${arriveLocked ? " disabled" : ""}${arriveBusy ? ' aria-busy="true"' : ""}>${arriveBusy ? ct.status.sending : ct.stop.arrive}</button>`
         : "";
     // ENQUANTO A PARADA PEDIR CODIGO, o lugar do "Entreguei" e do campo: o
     // botao ali seria um convite para o 409 da guarda do servidor.
@@ -539,7 +558,7 @@ function renderOpenStop(
       ? ""
       : stop.requiresCode
         ? renderCodeField(stop, app)
-        : `<button type="button" class="crun-btn crun-btn--primary" data-action="deliver" data-id="${esc(stop.deliveryId)}"${anyBusy ? " disabled" : ""}${deliverBusy ? ' aria-busy="true"' : ""}>${deliverBusy ? ct.status.sending : `${stop.arrivedAt !== null ? icon(ICON.check, 22) : ""}${ct.stop.deliver}`}</button>`;
+        : `<button type="button" class="crun-btn crun-btn--primary" data-action="deliver" data-id="${esc(stop.deliveryId)}"${deliverLocked ? " disabled" : ""}${deliverBusy ? ' aria-busy="true"' : ""}>${deliverBusy ? ct.status.sending : `${stop.arrivedAt !== null ? icon(ICON.check, 22) : ""}${ct.stop.deliver}`}</button>`;
     // O SELETOR ACOMPANHA O "ENTREGUEI", e so ele: com o codigo ainda pendente
     // o verbo do cartao e "Conferir", e perguntar a forma antes da prova da
     // porta seria pedir duas coisas ao mesmo dedo.
@@ -730,13 +749,14 @@ function renderReturn(
         ? `<span class="crun-legend">${esc(ct.ret.legend(legend.minutes, legend.neighborhood))}</span>`
         : "");
   }
-  const busy = state.busy !== null;
   // Sem parada nenhuma nao ha rota para encerrar — e nao ha alvo para a chave
   // de idempotencia do relato (ver `idempotencyKeyFor`). O botao some em vez
   // de sair um POST que o servidor recusaria.
+  const last = run.stops[run.stops.length - 1];
+  const returning = sending(state, "return", null);
   const button =
-    awaitingReturn && run.canReturn && run.stops.length > 0
-      ? `<button type="button" class="crun-btn crun-btn--primary" data-action="return"${busy ? " disabled" : ""}${state.busy === "return" ? ' aria-busy="true"' : ""}>${state.busy === "return" ? ct.status.sending : `${icon(ICON.store, 22)}${ct.ret.back}`}</button>`
+    awaitingReturn && run.canReturn && last
+      ? `<button type="button" class="crun-btn crun-btn--primary" data-action="return"${blocked(state, "return", last.deliveryId) ? " disabled" : ""}${returning ? ' aria-busy="true"' : ""}>${returning ? ct.status.sending : `${icon(ICON.store, 22)}${ct.ret.back}`}</button>`
       : "";
   // A NOTA DIZ COISA DIFERENTE ANTES E DEPOIS DO TOQUE. Ate 19/09/2026 ela
   // nascia "Relatado · o restaurante confirma" com o botao "Voltei" ainda
@@ -989,7 +1009,7 @@ function renderFailed(state: AppState): string {
   return (
     `<main class="crun-main"><div class="crun-fail" role="alert">` +
     `<p>${esc(message)}</p>` +
-    `<button type="button" class="crun-btn" data-action="retry"${state.busy === "retry" ? " disabled" : ""}>${ct.status.retry}</button>` +
+    `<button type="button" class="crun-btn" data-action="retry"${state.sync.loadingSnapshot ? " disabled" : ""}>${ct.status.retry}</button>` +
     `</div></main>`
   );
 }
