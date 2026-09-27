@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseRunView, type CourierRunView, type CourierStop } from "./api.ts";
+import {
+  parseRunView,
+  type CommandKind,
+  type CourierRunView,
+  type CourierStop,
+} from "./api.ts";
 import semValor from "./fixtures/run-sem-valor.json" with { type: "json" };
 import fixture from "./fixtures/run.json" with { type: "json" };
 import { esc, focusSelectors, renderApp, renderGone } from "./render.ts";
 import {
+  buildEnvelope,
   CODE_FIELD_MAXLENGTH,
   initialState,
   reduce,
@@ -30,7 +36,38 @@ function ready(
   patch: Partial<AppState> = {},
 ): AppState {
   return {
-    ...reduce(initialState(), { type: "view", view: base, receivedAt: 1000 }),
+    ...reduce(initialState(), {
+      type: "snapshot",
+      view: base,
+      receivedAt: 1000,
+      generation: 0,
+      startedEpoch: 0,
+    }),
+    ...patch,
+  };
+}
+
+/**
+ * O MESMO "ready", com um comando EM VOO — o antigo `busy: "<acao>:<id>"`.
+ * Desde Entregas V3 o ocupado nao e campo: e derivado do comando que o toque
+ * pos em `commands`, e e isso que o teste monta.
+ */
+function tocado(
+  base: CourierRunView,
+  kind: CommandKind,
+  deliveryId: string,
+  patch: Partial<AppState> = {},
+): AppState {
+  const state = ready(base);
+  return {
+    ...reduce(state, {
+      type: "command-start",
+      envelope: buildEnvelope(
+        state,
+        { kind, deliveryId, body: null },
+        "intent-render",
+      ),
+    }),
     ...patch,
   };
 }
@@ -242,7 +279,7 @@ test("depois de 'Cheguei' o botao vira o carimbo e sobra so 'Entreguei'", () => 
 });
 
 test("com a acao em voo os botoes ficam desabilitados e a parada NAO muda", () => {
-  const html = renderApp(ready(view, { busy: "deliver:del-1042" }), env());
+  const html = renderApp(tocado(view, "deliver", "del-1042"), env());
   assert.ok(
     html.includes(
       'data-action="deliver" data-id="del-1042" disabled aria-busy="true"',
@@ -820,7 +857,7 @@ test("o 'Entreguei' NAO apaga o carimbo do 'Cheguei': a nota conta os dois relat
 });
 
 test("com a acao em voo o botao tocado diz 'Enviando…' — e so ele", () => {
-  const arrive = renderApp(ready(view, { busy: "arrive:del-1042" }), env());
+  const arrive = renderApp(tocado(view, "arrive", "del-1042"), env());
   assert.ok(
     arrive.includes(
       'data-action="arrive" data-id="del-1042" disabled aria-busy="true">Enviando…</button>',
@@ -830,7 +867,7 @@ test("com a acao em voo o botao tocado diz 'Enviando…' — e so ele", () => {
     arrive.includes("Entreguei"),
     "o irmao desabilitado continua com o verbo dele",
   );
-  const deliver = renderApp(ready(view, { busy: "deliver:del-1042" }), env());
+  const deliver = renderApp(tocado(view, "deliver", "del-1042"), env());
   assert.ok(
     deliver.includes(
       'data-action="deliver" data-id="del-1042" disabled aria-busy="true">Enviando…</button>',
@@ -845,7 +882,7 @@ test("com a acao em voo o botao tocado diz 'Enviando…' — e so ele", () => {
       returnDueAt: "2026-09-18T23:14:00.000Z",
     },
   };
-  const back = renderApp(ready(voltando, { busy: "return" }), env());
+  const back = renderApp(tocado(voltando, "return", "del-1045"), env());
   assert.ok(
     back.includes(
       'data-action="return" disabled aria-busy="true">Enviando…</button>',
@@ -855,11 +892,13 @@ test("com a acao em voo o botao tocado diz 'Enviando…' — e so ele", () => {
 });
 
 test("o relato que deu certo ganha faixa de sucesso, com role status", () => {
-  const ok = reduce(ready(), {
-    type: "view",
+  // O "Cheguei" em voo e a resposta dele: a frase nasce do comando que voltou.
+  const chegando = tocado(view, "arrive", "del-1042");
+  const ok = reduce(chegando, {
+    type: "command-response",
+    intentId: chegando.commands[0]!.envelope.intentId,
     view,
     receivedAt: 2000,
-    success: "Chegada registrada no restaurante.",
   });
   const html = renderApp(ok, env());
   assert.ok(
@@ -867,7 +906,13 @@ test("o relato que deu certo ganha faixa de sucesso, com role status", () => {
   );
   assert.ok(html.includes("Chegada registrada no restaurante."));
   // A leitura de rotina que vem depois nao deixa a faixa presa na tela.
-  const rotina = reduce(ok, { type: "view", view, receivedAt: 3000 });
+  const rotina = reduce(ok, {
+    type: "snapshot",
+    view,
+    receivedAt: 3000,
+    generation: ok.sync.generation,
+    startedEpoch: ok.sync.commandEpoch,
+  });
   assert.equal(renderApp(rotina, env()).includes("crun-notice"), false);
 });
 
@@ -1161,8 +1206,7 @@ test("travado: o campo e o 'Conferir' param de aceitar dedo", () => {
 
 test("com o codigo em voo o botao diz 'Conferindo…' e o campo continua editavel", () => {
   const html = renderApp(
-    ready(pedeCodigo, {
-      busy: "code:del-1042",
+    tocado(pedeCodigo, "code", "del-1042", {
       codeDraft: { stopId: "del-1042", value: "482915" },
     }),
     env(),
@@ -1336,7 +1380,10 @@ test("a nota ilegivel e um alerta DENTRO do bloco; em voo os alvos apagam como o
   const semErro = cartaoAtivo(renderApp(ready(ativaCom({ method: "UNKNOWN" })), env()));
   assert.ok(semErro.includes('id="crun-declare-erro" role="alert"></p>'));
   const emVoo = cartaoAtivo(
-    renderApp(ready(ativaCom({ method: "UNKNOWN" }), { busy: "deliver:del-1042" }), env()),
+    renderApp(
+      tocado(ativaCom({ method: "UNKNOWN" }), "deliver", "del-1042"),
+      env(),
+    ),
   );
   const alvos = emVoo.match(/<button[^>]*data-action="declare"[^>]*>/g) ?? [];
   assert.equal(alvos.length, 5);
@@ -1423,4 +1470,117 @@ test("o codigo NUNCA aparece em rotulo, aviso ou aria — so no campo que ele di
   for (const atributo of html.match(/aria-label="[^"]*"/g) ?? []) {
     assert.equal(atributo.includes("482915"), false);
   }
+});
+
+/*
+ * ENTREGAS V3.5 — REGIOES COM IDENTIDADE, O ERRO NO CARTAO E O ANUNCIADOR.
+ */
+test("o erro do toque aparece DENTRO do cartao do alvo, e o anunciador existe sempre", () => {
+  const emVoo = tocado(view, "deliver", "del-1042");
+  const falha = reduce(emVoo, {
+    type: "command-failed",
+    intentId: emVoo.commands[0]!.envelope.intentId,
+    kind: "network",
+  });
+  const html = renderApp(falha, env());
+  const texto = "Não foi registrado. Confira a internet e toque de novo.";
+  assert.ok(
+    cartaoAtivo(html).includes(`<p class="crun-stop__err">${texto}</p>`),
+    "o erro mora no cartao que falhou, debaixo do botao",
+  );
+  assert.equal(count(html, "crun-stop__err"), 1, "e so nele");
+  // A faixa do topo continua (outro ciclo), e o anunciador diz o desfecho.
+  assert.ok(
+    html.includes('class="crun-notice" data-tone="error" role="alert"'),
+  );
+  assert.ok(
+    html.includes(
+      `<p class="crun-sr" role="status" data-key="announce">${texto}</p>`,
+    ),
+  );
+  // Sem nada a dizer, o anunciador existe vazio: a regiao viva ja esta la
+  // quando o proximo desfecho chegar.
+  assert.ok(
+    renderApp(ready(), env()).includes(
+      '<p class="crun-sr" role="status" data-key="announce"></p>',
+    ),
+  );
+  // Cada cartao leva a identidade entrega + tentativa; a API de hoje nao
+  // manda tentativa, e a chave fica so com a entrega.
+  assert.ok(
+    html.includes('data-stop="del-1042" tabindex="-1" data-key="s:del-1042:"'),
+  );
+  const comTentativa = withStops(view, (stop) => ({
+    ...stop,
+    attempt: { runId: "run-A", no: 2 },
+  }));
+  assert.ok(
+    renderApp(ready(comTentativa), env()).includes('data-key="s:del-1042:2"'),
+  );
+  // Id que nao cabe no alfabeto fica sem chave (nunca vira seletor).
+  const torto = withStops(view, (stop) =>
+    stop.deliveryId === "del-1042" ? { ...stop, deliveryId: 'del"1042' } : stop,
+  );
+  assert.equal(
+    renderApp(ready(torto), env()).includes('data-key="s:del&quot;1042'),
+    false,
+  );
+});
+
+test("o erro do 'Voltei' fica no cartao da volta; o do codigo continua na faixa do codigo", () => {
+  const voltando: CourierRunView = {
+    ...allReported,
+    run: { ...allReported.run, canReturn: true },
+  };
+  const emVoo = tocado(voltando, "return", "del-1045");
+  const falha = reduce(emVoo, {
+    type: "command-failed",
+    intentId: emVoo.commands[0]!.envelope.intentId,
+    kind: "rate",
+  });
+  const html = renderApp(falha, env());
+  const ret = html.slice(
+    html.indexOf('class="crun-ret"'),
+    html.indexOf("</section>", html.indexOf('class="crun-ret"')),
+  );
+  assert.ok(
+    ret.includes(
+      '<p class="crun-stop__err">Muitas tentativas. Espere um minuto e tente de novo.</p>',
+    ),
+  );
+  assert.equal(count(html, "crun-stop__err"), 1);
+  // O codigo tem a faixa propria (`codeError`): nada duplicado no cartao.
+  const conferindo = tocado(pedeCodigo, "code", "del-1042");
+  const errou = reduce(conferindo, {
+    type: "command-failed",
+    intentId: conferindo.commands[0]!.envelope.intentId,
+    kind: "other",
+    code: "DELIVERY_CODE_WRONG",
+    restantes: 3,
+  });
+  const codigo = renderApp(errou, env());
+  assert.equal(count(codigo, "crun-stop__err"), 0);
+  assert.ok(codigo.includes("Código errado. Restam 3 tentativas."));
+});
+
+test("a pilula do GPS e uma regiao so dela, em todos os estados", () => {
+  const at = (status: AppState["position"]["status"], consent = true) =>
+    renderApp(
+      ready(view, {
+        tab: "posicao",
+        position: { consent, status, lastSentAt: 500 },
+      }),
+      env(),
+    );
+  for (const status of [
+    "off",
+    "locating",
+    "waiting",
+    "sent",
+    "denied",
+    "unsupported",
+    "failed",
+  ] as const)
+    assert.equal(count(at(status), 'data-key="gps"'), 1, status);
+  assert.equal(count(at("off", false), 'data-key="gps"'), 1);
 });

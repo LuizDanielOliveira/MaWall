@@ -17,7 +17,7 @@
  *   E o gate DESTE escopo; nao entra no gate global de CI (o roteiro pede
  *   para nao alterar a politica global sem necessidade).
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,6 +33,19 @@ const VOCABULARY = {
   verification: ["not_run", "passed", "failed", "blocked"],
   acceptance: ["not_evaluated", "approved", "rejected"],
 };
+
+export const TRACE_PATH = resolve(
+  root,
+  "docs/reviews/entregas-v3-2026-09-27/rastreabilidade.md",
+);
+
+/**
+ * Campos opcionais de rastreabilidade por requisito: caminho real no codigo,
+ * consumidores da mudanca e testes que a provam (listas de texto), e a
+ * decisao tomada (texto). `rastreabilidade.md` e GERADO destes campos — a
+ * tabela nunca e escrita a mao, para nao divergir da matriz.
+ */
+const TRACE_LISTS = ["paths", "consumers", "tests"];
 
 /** Uma evidencia so conta com comando, SHA e resultado. */
 function isCompleteEvidence(entry) {
@@ -87,6 +100,22 @@ export function criteriaProblems(doc) {
     if (item.verification === "blocked" && !item.blockingReason) {
       problems.push(`${id}: verification=blocked sem blockingReason`);
     }
+    for (const field of TRACE_LISTS) {
+      if (
+        item[field] !== undefined &&
+        !(
+          Array.isArray(item[field]) &&
+          item[field].every(
+            (entry) => typeof entry === "string" && entry.trim() !== "",
+          )
+        )
+      ) {
+        problems.push(`${id}: ${field} precisa ser uma lista de textos`);
+      }
+    }
+    if (item.decision !== undefined && typeof item.decision !== "string") {
+      problems.push(`${id}: decision precisa ser texto`);
+    }
     if (item.acceptance === "approved") {
       if (item.verification !== "passed") {
         problems.push(`${id}: aprovado sem verificacao aprovada`);
@@ -124,9 +153,107 @@ export function criteriaSummary(doc) {
   return { total: doc.requirements.length, counts, notApproved };
 }
 
+const cell = (value) =>
+  String(value ?? "")
+    .replace(/\|/g, "\\|")
+    .replace(/\s+/g, " ")
+    .trim() || "—";
+
+const GROUP_TITLES = {
+  PHY: "Conclusão física",
+  RUN: "Identidade de corrida e tentativa",
+  SYN: "Sincronização do portal",
+  CMD: "Comandos do portal",
+  PAY: "Pagamento na porta",
+  INC: "Ocorrências",
+  UX: "Experiência do portal",
+  FIN: "Recolhimento, recibo e histórico",
+  PER: "Desempenho",
+  AI: "Sinapse Chegada",
+  MIG: "Migração e convivência de versões",
+};
+
+/** O documento de rastreabilidade, gerado da matriz (deterministico). */
+export function traceMarkdown(doc) {
+  const summary = criteriaSummary(doc);
+  const groups = new Map();
+  for (const item of doc.requirements) {
+    const key = `${item.id.slice(0, 2)}-${item.group}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  const lines = [
+    "# Entregas V3 — rastreabilidade por requisito",
+    "",
+    "Gerado por `node scripts/check-delivery-v3-criteria.mjs --write-trace` a partir de",
+    "[`criterios.json`](criterios.json). Não edite à mão: mude a matriz e gere de novo",
+    "(o teste `scripts/tests/delivery-v3-criteria.test.mjs` reprova quando divergem).",
+    "",
+    "Dimensões separadas: implementação · integração · verificação · aceite.",
+    "`approved` só existe com verificação aprovada e evidência com comando, SHA e resultado.",
+    "",
+    "## Resumo",
+    "",
+    `- Requisitos: ${summary.total}`,
+    ...Object.entries(summary.counts).map(
+      ([field, values]) =>
+        `- ${field}: ${Object.entries(values)
+          .map(([value, count]) => `${value} ${count}`)
+          .join(" · ")}`,
+    ),
+    "",
+  ];
+  for (const [key, items] of groups) {
+    const [origin, group] = key.split("-");
+    const title =
+      origin === "V3"
+        ? `${key} — ${GROUP_TITLES[group] ?? group}`
+        : `${key} (herdados da V2)`;
+    lines.push(`## ${title}`, "");
+    lines.push(
+      "| id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |",
+      "| --- | --- | --- | --- | --- | --- |",
+    );
+    for (const item of items) {
+      const state = `${item.implementation} · ${item.integration} · ${item.verification} · ${item.acceptance}`;
+      const where = [
+        ...(item.paths ?? []).map((path) => `\`${path}\``),
+        item.decision ? `decisão: ${item.decision}` : "",
+        ...(item.consumers?.length
+          ? [`consumidores: ${item.consumers.join(", ")}`]
+          : []),
+      ]
+        .filter(Boolean)
+        .join("; ");
+      const proof = [
+        ...(item.tests ?? []).map((name) => `teste: ${name}`),
+        ...item.evidence.map(
+          (entry) =>
+            `\`${entry.sha.slice(0, 9)}\` ${entry.command} → ${entry.result}`,
+        ),
+      ].join("; ");
+      const notes = [
+        item.blockingReason ? `bloqueio: ${item.blockingReason}` : "",
+        item.notes ?? "",
+      ]
+        .filter(Boolean)
+        .join("; ");
+      lines.push(
+        `| ${item.id} | ${cell(item.scenario)} | ${state} | ${cell(where)} | ${cell(proof)} | ${cell(notes)} |`,
+      );
+    }
+    lines.push("");
+  }
+  return `${lines.join("\n")}`;
+}
+
 function main() {
   const gate = process.argv.includes("--gate");
   const doc = JSON.parse(readFileSync(CRITERIA_PATH, "utf8"));
+  if (process.argv.includes("--write-trace")) {
+    writeFileSync(TRACE_PATH, traceMarkdown(doc));
+    process.stdout.write(`[delivery-v3] ${TRACE_PATH} gerado\n`);
+  }
   const problems = criteriaProblems(doc);
   const summary = criteriaSummary(doc);
   process.stdout.write(
@@ -151,7 +278,8 @@ function main() {
   }
   if (!gate) return;
   const { rejected, failed, blocked, pending } = summary.notApproved;
-  const open = rejected.length + failed.length + blocked.length + pending.length;
+  const open =
+    rejected.length + failed.length + blocked.length + pending.length;
   if (open === 0) {
     process.stdout.write("[delivery-v3] gate: todos os requisitos aprovados\n");
     return;

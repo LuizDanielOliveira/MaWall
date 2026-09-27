@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   CRITERIA_PATH,
+  TRACE_PATH,
   criteriaProblems,
   criteriaSummary,
+  traceMarkdown,
 } from "../check-delivery-v3-criteria.mjs";
 
 /**
@@ -38,7 +40,11 @@ const base = {
   verification: "passed",
   acceptance: "approved",
   evidence: [
-    { command: "pnpm --filter api test:integration", sha: "abc1234", result: "2 passed" },
+    {
+      command: "pnpm --filter api test:integration",
+      sha: "abc1234",
+      result: "2 passed",
+    },
   ],
   blockingReason: null,
 };
@@ -74,6 +80,39 @@ test("bloqueado exige motivo e nao conta como aprovado no resumo", () => {
   assert.deepEqual(criteriaProblems({ requirements: [withReason] }), []);
   const summary = criteriaSummary({ requirements: [withReason, base] });
   assert.deepEqual(summary.notApproved.blocked, ["V3-PHY01"]);
+});
+
+test("rastreabilidade.md e exatamente o que a matriz gera (nunca editada a mao)", () => {
+  assert.equal(
+    readFileSync(TRACE_PATH, "utf8"),
+    traceMarkdown(doc),
+    "rode: node scripts/check-delivery-v3-criteria.mjs --write-trace",
+  );
+});
+
+test("campos de rastreabilidade tem tipo fechado e aparecem no documento", () => {
+  assert.notDeepEqual(
+    criteriaProblems({ requirements: [{ ...base, paths: "src/x.ts" }] }),
+    [],
+  );
+  assert.notDeepEqual(
+    criteriaProblems({ requirements: [{ ...base, tests: [""] }] }),
+    [],
+  );
+  const traced = {
+    ...base,
+    paths: ["services/api/src/delivery/physical-completion.ts"],
+    tests: ["V3-PHY01 conclui antes de recolher"],
+    decision: "um nucleo so",
+  };
+  assert.deepEqual(criteriaProblems({ requirements: [traced] }), []);
+  const markdown = traceMarkdown({ requirements: [traced] });
+  assert.match(markdown, /physical-completion\.ts/);
+  assert.match(markdown, /teste: V3-PHY01 conclui antes de recolher/);
+  assert.match(
+    markdown,
+    /`abc1234` pnpm --filter api test:integration → 2 passed/,
+  );
 });
 
 test("valor fora do vocabulario e reprovado (medido nao e um estado de aceitacao)", () => {

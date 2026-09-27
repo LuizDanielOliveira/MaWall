@@ -19,6 +19,11 @@ function nextLine(code: string, neighborhood: string | null): string {
   return neighborhood ? `Próxima: ${code} · ${neighborhood}` : `Próxima: ${code}`;
 }
 
+/** "Entrega #D-1042 relatada." — o alvo do toque, quando a tela o conhecia. */
+function delivered(target: string): string {
+  return target ? `Entrega ${target} relatada.` : "Entrega relatada.";
+}
+
 export const ct = {
   title: "Portal do entregador",
 
@@ -336,14 +341,22 @@ export const ct = {
      * confirmacao a cada pedido e nao dizia para onde ir; agora ela nasce da
      * VIEW devolvida: a parada que virou ativa (codigo e bairro) ou, depois da
      * ultima, a volta — e "Voltei" so e citado quando o servidor o liberou.
+     *
+     * A ENTREGA ANUNCIADA E A QUE FOI TOCADA (27/09/2026, V3-CMD07). "Entrega
+     * relatada." sem nome, chegando com OUTRA parada ativa na tela, se lia
+     * como a entrega dessa outra. O codigo vem do envelope do toque, nunca da
+     * parada que por acaso esta ativa quando a resposta chega.
      */
     arriveOk: "Chegada registrada no restaurante.",
-    deliverOkNext: (code: string, neighborhood: string | null) =>
-      `Entrega relatada. ${nextLine(code, neighborhood)}`,
-    deliverOkLast: (canReturn: boolean) =>
+    deliverOkNext: (
+      target: string,
+      code: string,
+      neighborhood: string | null,
+    ) => `${delivered(target)} ${nextLine(code, neighborhood)}`,
+    deliverOkLast: (target: string, canReturn: boolean) =>
       canReturn
-        ? "Entrega relatada. Foi a última parada — toque em Voltei ao chegar na loja."
-        : "Entrega relatada. Foi a última parada.",
+        ? `${delivered(target)} Foi a última parada — toque em Voltei ao chegar na loja.`
+        : `${delivered(target)} Foi a última parada.`,
     returnOk: "Retorno relatado. O restaurante confirma.",
     /**
      * O 409 do "Voltei": o servidor conta as paradas e diz que ainda falta uma.

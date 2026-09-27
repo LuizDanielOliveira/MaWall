@@ -545,9 +545,10 @@ test("Entreguei without a choice still goes out with no body, names the next sto
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     assert.deepEqual(sent, [null], "no choice, no body — the declaration never blocks");
+    // V3-CMD07: a frase nomeia a entrega TOCADA (#D-1042) e aponta a próxima.
     assert.equal(
       h.root.querySelector('[role="status"]')?.textContent,
-      "Entrega relatada. Próxima: #D-1045 · Pinheiros",
+      "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros",
     );
     assert.equal(h.window.document.activeElement?.getAttribute("data-stop"), "del-1045");
     assert.deepEqual(h.scrolls, [], "no scrollTo(top): the list updates in place");
@@ -649,7 +650,7 @@ test("after the last stop the success line points to the return and the return c
     await tick();
     assert.equal(
       h.root.querySelector('[role="status"]')?.textContent,
-      "Entrega relatada. Foi a última parada — toque em Voltei ao chegar na loja.",
+      "Entrega #D-1042 relatada. Foi a última parada — toque em Voltei ao chegar na loja.",
     );
     assert.equal(h.window.document.activeElement?.className, "crun-ret");
     assert.equal(
@@ -1258,6 +1259,606 @@ test("hostile journey names render as text, with no extra elements or event hand
     assert.equal(
       new URL(h.root.querySelector("img")!.src).origin,
       "https://api.mapbox.com",
+    );
+  } finally {
+    h.close();
+  }
+});
+
+/*
+ * V3-SYN01 / V3-SYN02 — A LEITURA NAO VENCE O COMANDO (27/09/2026).
+ *
+ * Reproducao da ordem adversa do roteiro V3 (secao 10): uma leitura periodica
+ * (GET A) comeca ANTES do "Entreguei" e termina DEPOIS da resposta do
+ * comando. A resposta do comando ja trouxe a parada seguinte; a leitura
+ * atrasada ainda traz a parada entregue como ativa. E a ordem inversa: a
+ * leitura responde com o comando ainda em voo.
+ */
+function deliveredFirstStop(view: CourierRunView): CourierRunView {
+  return {
+    ...view,
+    run: {
+      ...view.run,
+      stops: view.run.stops.map((stop) =>
+        stop.deliveryId === "del-1042"
+          ? {
+              ...stop,
+              courierReportedDeliveredAt: view.serverNow,
+              canArrive: false,
+              canDeliver: false,
+            }
+          : stop.deliveryId === "del-1045"
+            ? { ...stop, canArrive: true, canDeliver: true, requiresCode: false }
+            : stop,
+      ),
+    },
+  };
+}
+
+test("V3-SYN01: GET antigo que termina depois do POST de conclusao nao regride a parada", async () => {
+  const before = makeView();
+  const after = deliveredFirstStop(before);
+  const staleRead = deferred<CourierRunView>();
+  const command = deferred<CourierRunView>();
+  let reads = 0;
+  const h = await mount({
+    view: before,
+    api: {
+      // A primeira leitura e a da montagem; a SEGUNDA e a leitura periodica
+      // que fica pendurada ate depois do comando.
+      fetchRun: async () => {
+        reads += 1;
+        return reads === 1 ? structuredClone(before) : staleRead.promise;
+      },
+      reportDelivered: async () => command.promise,
+    },
+  });
+  try {
+    h.interval(REFRESH_INTERVAL_MS); // GET A comeca
+    await tick();
+    h.click('[data-action="deliver"][data-id="del-1042"]'); // POST comeca
+    await tick();
+    command.resolve(structuredClone(after)); // POST responde: parada 2 ativa
+    await tick();
+    assert.equal(
+      h.root
+        .querySelector('.crun-stop[data-state="active"]')
+        ?.getAttribute("data-stop"),
+      "del-1045",
+    );
+    staleRead.resolve(structuredClone(before)); // GET A termina com o antes
+    await tick();
+    assert.equal(
+      h.root
+        .querySelector('.crun-stop[data-state="active"]')
+        ?.getAttribute("data-stop"),
+      "del-1045",
+      "a leitura antiga nao pode devolver a parada entregue como ativa",
+    );
+    assert.equal(
+      h.root.querySelector('[data-action="deliver"][data-id="del-1042"]'),
+      null,
+      "a parada entregue nao pode voltar a oferecer Entreguei",
+    );
+  } finally {
+    h.close();
+  }
+});
+
+test("V3-SYN02: GET que responde com o POST em voo nao libera o comando nem um segundo envio", async () => {
+  const before = makeView();
+  const command = deferred<CourierRunView>();
+  let delivers = 0;
+  const h = await mount({
+    view: before,
+    api: {
+      reportDelivered: async () => {
+        delivers += 1;
+        return command.promise;
+      },
+    },
+  });
+  try {
+    const action = '[data-action="deliver"][data-id="del-1042"]';
+    h.click(action); // POST em voo
+    await tick();
+    assert.ok(h.root.querySelector(`${action}[aria-busy="true"]`));
+    h.interval(REFRESH_INTERVAL_MS); // leitura responde no meio do comando
+    await tick();
+    await tick();
+    assert.ok(
+      h.root.querySelector(`${action}[aria-busy="true"]`),
+      "a leitura nao pode apagar o estado do comando em voo",
+    );
+    h.click(action); // o segundo toque nao pode virar segundo envio
+    await tick();
+    assert.equal(delivers, 1);
+    command.resolve(structuredClone(deliveredFirstStop(before)));
+    await tick();
+  } finally {
+    h.close();
+  }
+});
+
+/*
+ * V3-SYN04 — O PEDIDO DE RELER QUE CHEGA NO MEIO DE UMA LEITURA NAO SE PERDE.
+ *
+ * Ate a V3 o `loading` simplesmente engolia o pedido: a mudanca que o servidor
+ * gravou entre a foto em voo e o pedido so aparecia 60 s depois. Agora os
+ * pedidos do meio viram UMA releitura, logo depois — nem zero, nem uma por
+ * pedido.
+ */
+test("V3-SYN04: pedidos de leitura com outra em voo viram exatamente UMA releitura", async () => {
+  const view = makeView();
+  const changed: CourierRunView = {
+    ...view,
+    courier: { ...view.courier, name: "Mudou durante a leitura" },
+  };
+  const slow = deferred<CourierRunView>();
+  let reads = 0;
+  const h = await mount({
+    view,
+    api: {
+      fetchRun: async () => {
+        reads += 1;
+        if (reads === 2) return slow.promise;
+        return structuredClone(reads === 3 ? changed : view);
+      },
+    },
+  });
+  try {
+    assert.equal(reads, 1, "a leitura da montagem");
+    h.interval(REFRESH_INTERVAL_MS); // a leitura 2 fica pendurada
+    await tick();
+    assert.equal(reads, 2);
+    // Quatro pedidos no meio dela: foco, aba visivel, a recarga e os 60 s.
+    h.window.dispatchEvent(new h.window.Event("focus"));
+    h.window.document.dispatchEvent(new h.window.Event("visibilitychange"));
+    const round = h.app.refresh();
+    h.interval(REFRESH_INTERVAL_MS);
+    await tick();
+    assert.equal(reads, 2, "nenhuma leitura em paralelo");
+    slow.resolve(structuredClone(view));
+    await round;
+    assert.equal(
+      reads,
+      3,
+      "exatamente uma releitura depois da que estava em voo",
+    );
+    assert.equal(h.app.state().view?.courier.name, "Mudou durante a leitura");
+    await tick();
+    await tick();
+    assert.equal(reads, 3, "e nenhuma a mais");
+  } finally {
+    h.close();
+  }
+});
+
+/*
+ * V3-CMD02 — O MESMO GESTO REPETIDO E UM ENVIO SO.
+ *
+ * Toque duplo de luva, e o Enter do teclado numerico que manda o formulario
+ * mesmo com o "Conferir" apagado. A trava nao e so o `disabled` do DOM: um
+ * clique que chegue ao manipulador (DOM atrasado, botao reabilitado) tambem
+ * nao vira segundo comando, porque quem decide e `canStart`.
+ */
+test("V3-CMD02: toque duplo no Entreguei e Enter repetido no codigo fazem UMA chamada cada", async () => {
+  const view = makeView();
+  const command = deferred<CourierRunView>();
+  let delivers = 0;
+  const h = await mount({
+    view,
+    api: {
+      reportDelivered: async () => {
+        delivers += 1;
+        return command.promise;
+      },
+    },
+  });
+  try {
+    const action = '[data-action="deliver"][data-id="del-1042"]';
+    h.click(action);
+    h.click(action);
+    // Um clique que escapa do `disabled` (DOM atrasado) chega ao manipulador:
+    const stale = h.root.querySelector(action) as HTMLElement;
+    stale.removeAttribute("disabled");
+    stale.dispatchEvent(new h.window.MouseEvent("click", { bubbles: true }));
+    await tick();
+    assert.equal(delivers, 1, "um gesto, um envio");
+    command.resolve(structuredClone(view));
+    await tick();
+    // Com o desfecho, um gesto NOVO sai normalmente: a trava nao prende.
+    h.click(action);
+    await tick();
+    assert.equal(delivers, 2);
+  } finally {
+    h.close();
+  }
+
+  const pede: CourierRunView = {
+    ...view,
+    run: {
+      ...view.run,
+      stops: view.run.stops.map((stop) =>
+        stop.deliveryId === "del-1042" ? { ...stop, requiresCode: true } : stop,
+      ),
+    },
+  };
+  const check = deferred<CourierRunView>();
+  const codes: string[] = [];
+  const c = await mount({
+    view: pede,
+    api: {
+      verifyDeliveryCode: async (_token, _id, code) => {
+        codes.push(code);
+        return check.promise;
+      },
+    },
+  });
+  try {
+    const field = c.root.querySelector(
+      'input[data-action="code"][data-id="del-1042"]',
+    ) as HTMLInputElement;
+    field.value = "482 915";
+    field.dispatchEvent(new c.window.Event("input", { bubbles: true }));
+    const enter = () =>
+      c.root
+        .querySelector("form[data-code]")!
+        .dispatchEvent(
+          new c.window.Event("submit", { bubbles: true, cancelable: true }),
+        );
+    enter();
+    await tick();
+    enter(); // o Enter de novo, com o primeiro "Conferir" em voo
+    await tick();
+    assert.deepEqual(codes, ["482915"], "o segundo Enter nao sai");
+    assert.equal(
+      c.root.querySelector(".crun-code__err")?.textContent,
+      "Ainda estou enviando o toque anterior. Espere e toque em “Conferir”.",
+      "e ele nao e mudo",
+    );
+    check.resolve(structuredClone(view));
+    await tick();
+  } finally {
+    c.close();
+  }
+});
+
+/*
+ * V3-SYN08 — DEPOIS DO 404, NADA DA SESSAO ANTERIOR REAPARECE.
+ *
+ * O link morreu com uma leitura (ou um comando) ainda em voo. O que voltar
+ * depois nao pode repovoar a tela, nem regravar a filial no aparelho, nem
+ * trocar a tela "Vencido" por "falhou" — e o que estava em voo e cancelado.
+ */
+test("V3-SYN08: a leitura e o comando que estavam em voo quando o link morreu nao reaparecem", async () => {
+  const view = makeView();
+  const late: CourierRunView = {
+    ...view,
+    branch: { ...view.branch, name: "Filial da resposta atrasada" },
+  };
+  const lateRead = deferred<CourierRunView>();
+  const signals: (AbortSignal | undefined)[] = [];
+  let reads = 0;
+  const stored = new Map<string, string>();
+  const h = await mount({
+    view,
+    stored,
+    api: {
+      fetchRun: async (_token, deps) => {
+        signals.push(deps?.signal);
+        return ++reads === 2 ? lateRead.promise : structuredClone(view);
+      },
+      reportArrived: async () => {
+        throw new CourierRunError("gone", 404);
+      },
+    },
+  });
+  try {
+    const branchBefore = stored.get("courier:branch:v1");
+    h.interval(REFRESH_INTERVAL_MS); // leitura em voo
+    await tick();
+    h.click('[data-action="arrive"][data-id="del-1042"]'); // 404: link morto
+    await tick();
+    assert.equal(h.app.state().phase, "gone");
+    assert.equal(signals[1]?.aborted, true, "a leitura em voo foi cancelada");
+    lateRead.resolve(structuredClone(late));
+    await tick();
+    assert.equal(h.app.state().phase, "gone");
+    assert.equal(h.app.state().view, null);
+    assert.match(h.root.textContent ?? "", /Este link não vale mais/);
+    assert.equal(h.root.querySelector("[data-stop]"), null);
+    assert.equal(stored.get("courier:branch:v1"), branchBefore);
+    assert.doesNotMatch(h.root.textContent ?? "", /resposta atrasada/);
+  } finally {
+    h.close();
+  }
+
+  // O inverso: o comando em voo, e a LEITURA descobre o 404.
+  const lateCommand = deferred<CourierRunView>();
+  let second = 0;
+  const g = await mount({
+    view,
+    api: {
+      fetchRun: async () => {
+        if (++second === 2) throw new CourierRunError("gone", 404);
+        return structuredClone(view);
+      },
+      reportArrived: async () => lateCommand.promise,
+    },
+  });
+  try {
+    g.click('[data-action="arrive"][data-id="del-1042"]');
+    await tick();
+    g.interval(REFRESH_INTERVAL_MS);
+    await tick();
+    assert.equal(g.app.state().phase, "gone");
+    lateCommand.resolve(structuredClone(late));
+    await tick();
+    assert.equal(g.app.state().phase, "gone");
+    assert.equal(
+      g.app.state().notice,
+      null,
+      "nenhuma frase de sucesso de um link morto",
+    );
+    assert.doesNotMatch(
+      g.root.textContent ?? "",
+      /Chegada registrada|resposta atrasada/,
+    );
+  } finally {
+    g.close();
+  }
+});
+
+/*
+ * ENTREGAS V3.5 — A TELA MUDA SO ONDE MUDOU.
+ *
+ * Ate aqui cada leitura trocava a raiz inteira: o campo em que ele digita o
+ * codigo era recriado debaixo do dedo. Estes casos prendem o redesenho
+ * localizado (`patch.ts`) no app montado, com o DOM de verdade (jsdom).
+ */
+const nbspFree = (text: string | null | undefined) =>
+  (text ?? "").replace(/ /g, " ");
+
+function pedindoCodigo(view: CourierRunView): CourierRunView {
+  return {
+    ...view,
+    run: {
+      ...view.run,
+      stops: view.run.stops.map((stop) =>
+        stop.deliveryId === "del-1042" ? { ...stop, requiresCode: true } : stop,
+      ),
+    },
+  };
+}
+
+test("V3-UX03 / V3-SYN06: a view nova com o campo do codigo focado mantem o no, os digitos e o cursor — e a mudanca aparece", async () => {
+  const pede = pedindoCodigo(makeView());
+  // O pagamento da parada muda na loja enquanto ele digita o codigo.
+  const mudou: CourierRunView = {
+    ...pede,
+    run: {
+      ...pede.run,
+      stops: pede.run.stops.map((stop) =>
+        stop.deliveryId === "del-1042"
+          ? { ...stop, payment: { ...stop.payment!, totalCents: 9990 } }
+          : stop,
+      ),
+    },
+  };
+  let reads = 0;
+  const h = await mount({
+    view: pede,
+    api: {
+      fetchRun: async () => structuredClone(++reads === 1 ? pede : mudou),
+    },
+  });
+  try {
+    const selector = 'input[data-action="code"][data-id="del-1042"]';
+    const field = h.root.querySelector(selector) as HTMLInputElement;
+    field.focus();
+    field.value = "4829";
+    field.dispatchEvent(new h.window.Event("input", { bubbles: true }));
+    field.setSelectionRange(2, 2);
+    await h.app.refresh();
+    assert.equal(reads, 2);
+    assert.equal(
+      h.root.querySelector(selector),
+      field,
+      "o MESMO no, nao uma copia",
+    );
+    assert.equal(h.window.document.activeElement, field, "o teclado nao fecha");
+    assert.equal(field.value, "4829", "os digitos ficam");
+    assert.equal(field.selectionStart, 2, "o cursor fica onde estava");
+    assert.equal(field.selectionEnd, 2);
+    // E a mudanca critica aparece no cartao, sem esperar ele terminar.
+    assert.match(
+      nbspFree(
+        h.root.querySelector('[data-stop="del-1042"] .crun-stop__pay')
+          ?.textContent,
+      ),
+      /R\$ 99,90/,
+    );
+  } finally {
+    h.close();
+  }
+});
+
+test("V3-UX04 / V3-SYN09: so a posicao mudou — so a pilula do GPS e tocada", async () => {
+  const view = makeView();
+  const fixes: Parameters<GeolocationLike["getCurrentPosition"]>[0][] = [];
+  const h = await mount({
+    hash: "#posicao",
+    savedPositionConsent: true,
+    view,
+    geolocation: {
+      getCurrentPosition(fix) {
+        fixes.push(fix);
+      },
+    },
+    // A posicao responde a view inteira (igual): tambem ela nao pode mexer
+    // em nada alem do GPS.
+    api: { sendPosition: async () => structuredClone(view) },
+  });
+  try {
+    const gps = h.root.querySelector('[data-key="gps"]');
+    assert.match(gps?.textContent ?? "", /Localizando o aparelho/);
+    const records: MutationRecord[] = [];
+    const observer = new h.window.MutationObserver((list: MutationRecord[]) =>
+      records.push(...list),
+    );
+    observer.observe(h.root, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+    fixes[0]!({
+      coords: { latitude: -23.5, longitude: -47.45, accuracy: 10 },
+      timestamp: Date.now(),
+    });
+    await tick();
+    await tick();
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    assert.equal(
+      h.root.querySelector('[data-key="gps"]'),
+      gps,
+      "a regiao e a mesma",
+    );
+    assert.match(gps?.textContent ?? "", /Enviando · última posição há 0 s/);
+    assert.ok(records.length > 0, "a pilula mudou");
+    for (const record of records) {
+      const target =
+        record.target.nodeType === 1
+          ? (record.target as Element)
+          : record.target.parentElement;
+      assert.ok(
+        gps?.contains(target),
+        `mutacao fora da regiao do GPS: ${record.type} em ${target?.outerHTML.slice(0, 80)}`,
+      );
+    }
+  } finally {
+    h.close();
+  }
+});
+
+test("V3-UX06: uma mudanca de fundo na fila nao rouba foco nem scroll, nem poe o botao de outra parada sob o dedo", async () => {
+  const view = makeView();
+  // A loja reordenou a fila: a 1045 passa na frente da 1042.
+  const [first, d1042, d1045] = view.run.stops;
+  const reordered: CourierRunView = {
+    ...view,
+    run: {
+      ...view.run,
+      stops: [
+        first!,
+        { ...d1045!, canArrive: true, canDeliver: true, requiresCode: false },
+        { ...d1042!, canArrive: false, canDeliver: false },
+      ],
+    },
+  };
+  const serverNews = { ...view, serverNow: "2026-09-18T22:59:00.000Z" };
+  let reads = 0;
+  const h = await mount({
+    view,
+    api: {
+      fetchRun: async () =>
+        structuredClone([view, serverNews, reordered][Math.min(reads++, 2)]!),
+    },
+  });
+  const proto = h.window.HTMLElement.prototype;
+  let focusCalls = 0;
+  let scrolled = 0;
+  const focus = proto.focus;
+  try {
+    // 1) O foco num controle que SOBREVIVE a leitura: nada o toca.
+    const tab = h.root.querySelector('[data-tab="hoje"]') as HTMLElement;
+    tab.focus();
+    proto.focus = function (this: HTMLElement, options?: FocusOptions) {
+      focusCalls++;
+      return focus.call(this, options);
+    };
+    proto.scrollIntoView = () => {
+      scrolled++;
+    };
+    await h.app.refresh();
+    assert.equal(h.window.document.activeElement, tab);
+    assert.equal(focusCalls, 0, "nenhum focus() numa mudanca de fundo");
+    assert.equal(scrolled, 0);
+    assert.deepEqual(h.scrolls, [], "nenhum scrollTo");
+    // 2) O foco no "Cheguei" da 1042, e a fila muda por baixo: o botao some
+    // da 1042 e nasce na 1045. O foco NAO pode cair no "Cheguei" da 1045.
+    (
+      h.root.querySelector(
+        '[data-action="arrive"][data-id="del-1042"]',
+      ) as HTMLElement
+    ).focus();
+    await h.app.refresh();
+    const active = h.window.document.activeElement as HTMLElement | null;
+    assert.notEqual(active?.getAttribute("data-id"), "del-1045");
+    assert.equal(
+      active?.closest("[data-stop]")?.getAttribute("data-stop"),
+      "del-1042",
+      "o foco fica com a parada em que ele estava",
+    );
+    assert.equal(scrolled, 0, "nenhum scroll para a parada nova");
+    assert.deepEqual(h.scrolls, []);
+  } finally {
+    proto.focus = focus;
+    h.close();
+  }
+});
+
+/*
+ * V3-SYN05 — A LOJA LIBERA O CODIGO ENQUANTO ELE DIGITA.
+ *
+ * Com a raiz inteira sendo trocada, a pagina SUSPENDIA a leitura de 60 s
+ * enquanto o dedo estava no campo — e a liberacao da loja so aparecia quando
+ * ele saisse dele. Com o redesenho localizado a suspensao sai: a leitura de
+ * rotina passa, o campo continua o mesmo enquanto a parada pedir codigo, e o
+ * "Entreguei" aparece assim que a loja libera.
+ */
+test("V3-SYN05: a leitura de 60 s passa com o dedo no campo do codigo, sem perder o campo, e a liberacao da loja aparece", async () => {
+  const pede = pedindoCodigo(makeView());
+  const liberada = makeView();
+  let reads = 0;
+  const h = await mount({
+    view: pede,
+    api: {
+      fetchRun: async () => structuredClone(++reads <= 2 ? pede : liberada),
+    },
+  });
+  try {
+    const selector = 'input[data-action="code"][data-id="del-1042"]';
+    const field = h.root.querySelector(selector) as HTMLInputElement;
+    field.focus();
+    field.value = "48";
+    field.dispatchEvent(new h.window.Event("input", { bubbles: true }));
+    field.setSelectionRange(2, 2);
+    // Os 60 s passam com ele digitando: a leitura SAI, e o campo fica.
+    h.interval(REFRESH_INTERVAL_MS);
+    await tick();
+    assert.equal(reads, 2, "a leitura de rotina nao espera ele sair do campo");
+    assert.equal(h.root.querySelector(selector), field);
+    assert.equal(h.window.document.activeElement, field);
+    assert.equal(field.value, "48");
+    assert.equal(field.selectionStart, 2);
+    // A loja liberou: a proxima leitura troca o campo pelo "Entreguei".
+    h.interval(REFRESH_INTERVAL_MS);
+    await tick();
+    assert.equal(reads, 3);
+    assert.equal(h.root.querySelector(selector), null);
+    assert.ok(
+      h.root.querySelector('[data-action="deliver"][data-id="del-1042"]'),
+    );
+    assert.equal(h.app.state().codeDraft, null, "o rascunho sai com o campo");
+    // O foco fica no cartao da parada em que ele estava — nunca num botao.
+    assert.equal(
+      (h.window.document.activeElement as HTMLElement | null)?.getAttribute(
+        "data-stop",
+      ),
+      "del-1042",
     );
   } finally {
     h.close();

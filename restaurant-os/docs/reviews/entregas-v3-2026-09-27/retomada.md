@@ -1,0 +1,96 @@
+# Entregas V3 — retomada
+
+Como continuar este trabalho de onde parou, sem depender da conversa que o
+produziu. Atualize a cada incremento: SHA, o que entrou, o que falta e o
+próximo passo executável.
+
+## Estado
+
+- **Branch de trabalho:** `permis/gracious-albattani-ej9gob`.
+- **Mergeado na `main`:**
+  - PR #376: doca reorganizada, `93831da`.
+  - PR #377: varreduras de progresso justas mais a base da V3 (roteiro,
+    matriz e validador), `93616ec`.
+- **Branch reiniciada da `main`:** depois de cada squash, a branch recomeça da
+  `main` e um merge `-s ours` junta a ponta antiga sem mudar a árvore. O push
+  seguinte é normal; nunca use force-push.
+
+| Incremento | Estado |
+| --- | --- |
+| 1 | Matriz, rastreabilidade gerada, referência visual e de peso, achados reproduzidos (SYN01/02 e PHY01 vermelhos). Registro em [`execucao.md`](execucao.md). |
+| 2 | Conclusão física canônica: em implementação. |
+| 3 | Estado do portal no cliente (subpasso 3.2) e DOM localizado (3.5): em implementação. Servidor (3.0, 3.1, 3.3, 3.4, 3.6): a fazer. |
+| 4–9 | A fazer. |
+
+Os projetos detalhados dos incrementos 2 e 3 (primitiva, ordem de locks,
+política de falha, revisão do portal, envelope de comando, canal) estão
+resumidos em `execucao.md` quando cada um entra. O incremento 3 segue os
+subpassos 3.0 a 3.7, cada um entregue verde.
+
+## Ambiente local que funciona
+
+```bash
+# Node exigido pelo gate:local
+export PATH=<node-22.23.2>/bin:$PATH
+export TEST_DATABASE_URL=postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os_test
+export REDIS_URL=redis://127.0.0.1:6379
+pg_isready -h 127.0.0.1 -q || service postgresql start
+redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes
+# Se o Postgres voltar sem o papel de teste:
+#   CREATE ROLE restaurant LOGIN SUPERUSER PASSWORD 'restaurant';
+#   CREATE DATABASE restaurant_os_test OWNER restaurant;
+```
+
+## Comandos reais de validação
+
+| O quê | Comando (a partir de `restaurant-os/`) |
+| --- | --- |
+| Gate completo | `pnpm gate:local -- --required --fail-fast` (cerca de 18 min, 53 etapas) |
+| API, unitários | `cd services/api && npx jest --config ./test/jest-unit.json` |
+| API, integração | `cd services/api && pnpm test:integration [padrão]`. Um spec novo precisa estar em `test/jest-integration.json`. |
+| API, typecheck | `cd services/api && npx tsc --noEmit -p tsconfig.build.json` |
+| API, orçamento de lint | `cd services/api && node --max-old-space-size=4096 ./scripts/lint-budget.mjs`. Só pode baixar: `--update-baseline` aperta, e nunca se usa `--permitir-subida`. |
+| Portal | `pnpm --filter @restaurant-os/menu test`, `… typecheck`, `… build` |
+| Painel | `cd apps/web && node --test ./src/lib/*.test.mjs`; o orçamento de peso roda dentro do gate |
+| Matriz V3 | `node scripts/check-delivery-v3-criteria.mjs` (consistência), `--write-trace` (gera a rastreabilidade), `--gate` (reprova enquanto houver requisito sem aprovação) |
+| Capturas do portal | `pnpm --filter @restaurant-os/menu build && node scripts/capture-courier-portal.mjs --out=<dir>` |
+| Capturas da central | `pnpm --filter web build && node scripts/capture-delivery-evidence.mjs --out=<dir>` |
+
+## Regras que continuam valendo
+
+- **Nunca, para ficar verde:**
+  - pular, desativar ou enfraquecer teste;
+  - aumentar timeout, orçamento ou meta;
+  - usar force-push ou `reset --hard`.
+- **Sem autorização específica:**
+  - deploy;
+  - migração em produção;
+  - cobrança, estorno ou contratação de logística externa.
+- **Merge:** autorizado pelo dono quando a tarefa estiver validada (gate verde).
+- **Não pode aparecer em relatórios:** segredos, tokens de portal, dados de
+  clientes nem URLs assinadas.
+- **Guards e JWT:** nenhum JWT de administrador fabricado, nenhum guard
+  afrouxado.
+- **Folga da rota de entregas:** 0,75 KiB. Toda mudança de UI da central
+  precisa compensar o peso que acrescenta.
+  - Composição medida em 27/09 (brotli q9, fecho a partir de
+    `RoutesDeliveries` + Leaflet): 241,81 KiB em 62 chunks. Os maiores são o
+    runtime do React (49,66), o núcleo compartilhado do painel `web-*` com
+    roteador e tempo real (46,63), Leaflet (46,27), `RoutesDeliveries`
+    (22,13), i18next (12,91) e o cliente da API (12,00).
+  - Os dois maiores são comuns a todas as rotas; não há o que tirar deles só
+    para a central.
+  - UI nova da V3 na central (recibo, ocorrência, prévia de replanejamento)
+    entra como painel buscado por `import()` no clique. O modelo do orçamento
+    e o navegador não contam esses painéis na primeira carga.
+  - Nada novo pode entrar como import estático de `RoutesDeliveries`.
+
+## Próximo passo executável
+
+Integrar o incremento 2 e o estado do portal do incremento 3 (subpassos 3.2 e
+3.5) quando validados. Depois:
+
+1. Rodar o gate completo, abrir o PR e fazer o merge.
+2. Seguir com o servidor do incremento 3:
+   - 3.0: renomear `CourierRunContext.runId` para `linkId`;
+   - 3.1: tabela de revisão com triggers, `attemptNo` e leitura em snapshot.

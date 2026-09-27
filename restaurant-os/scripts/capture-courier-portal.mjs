@@ -1,0 +1,468 @@
+#!/usr/bin/env node
+/**
+ * CAPTURAS DO PORTAL DO ENTREGADOR (V3, 27/09/2026).
+ *
+ * O build de producao do portal (`apps/menu/dist/courier.html`), servido por
+ * um servidor estatico deste script na mesma origem de um duble da API
+ * publica (`/api/public/v1/run/<token>`), num Chromium headless real com
+ * metricas de celular. Cada caso e uma variacao DECLARADA da fixture do
+ * repositorio (`apps/menu/src/courier/fixtures/run.json`, dados sinteticos):
+ * o duble responde a leitura e, quando o caso pede, os comandos. Os estados
+ * que dependem de um gesto (o envio que falha) sao alcancados por clique.
+ *
+ * Saida: `<out>/<nn>-<caso>-<tema>-<largura>.jpg` e `indice.md`.
+ * Flags: --only=a,b --out=<dir> (padrao: evidencias da V3, pasta `portal-antes`).
+ *
+ * O QUE NAO PROVA: aparelho real, teclado virtual, GPS, Maps/Waze, rede
+ * oscilando de verdade nem o servidor real (o duble nao muda depois de um
+ * comando, salvo onde o caso diz).
+ */
+import { existsSync } from "node:fs";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { extname, join, normalize, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  clickSelector,
+  delay,
+  evaluate,
+  launchChromium,
+  resolveChromium,
+  stopBrowser,
+  waitCount,
+  waitForDocument,
+  withTimeout,
+} from "./bench-delivery-dock.mjs";
+import {
+  CdpClient,
+  availablePort,
+  captureOutput,
+  waitForBrowserJson,
+} from "./check-web-browser-quality.mjs";
+import {
+  environmentInfo,
+  environmentLines,
+  parseFlags,
+  parseList,
+} from "./lib/bench-report.mjs";
+
+const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const DIST = resolve(root, "apps/menu/dist");
+const FIXTURE = resolve(root, "apps/menu/src/courier/fixtures/run.json");
+const DEFAULT_OUT =
+  "docs/reviews/entregas-v3-2026-09-27/evidencias/portal-antes";
+const PHONE = { width: 390, height: 844, scale: 2 };
+// A primeira dobra que o V3-UX01 cobra: 360x800.
+const SMALL = { width: 360, height: 800, scale: 2 };
+
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".woff2": "font/woff2",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webmanifest": "application/manifest+json",
+};
+
+/** Token sintetico por caso: mesmo formato que o portal aceita (16+). */
+const tokenOf = (id) =>
+  `captura_${id}`.replace(/[^A-Za-z0-9_-]/g, "_").padEnd(16, "0");
+
+const stop = (view, id) =>
+  view.run.stops.find((item) => item.deliveryId === id);
+
+/**
+ * Os casos. `view(base)` devolve a leitura que o duble responde (ou `null`
+ * para 404, o link vencido); `post` responde os comandos; `run` e o gesto.
+ */
+const CASES = [
+  {
+    id: "em-rota",
+    title:
+      "Corrida com tres paradas: uma relatada, a atual em dinheiro, a seguinte com codigo",
+    view: (base) => base,
+    widths: [PHONE, SMALL],
+  },
+  {
+    id: "na-porta",
+    title: "Cheguei registrado na parada atual (dinheiro com troco)",
+    view: (base) => {
+      stop(base, "del-1042").arrivedAt = base.serverNow;
+      stop(base, "del-1042").canArrive = false;
+      return base;
+    },
+  },
+  {
+    id: "codigo",
+    title:
+      "Parada que exige o codigo do cliente e declaracao de cartao na porta",
+    view: (base) => {
+      const current = stop(base, "del-1042");
+      current.courierReportedDeliveredAt = base.serverNow;
+      current.canArrive = false;
+      current.canDeliver = false;
+      const next = stop(base, "del-1045");
+      next.arrivedAt = base.serverNow;
+      next.canDeliver = true;
+      return base;
+    },
+    widths: [PHONE, SMALL],
+  },
+  {
+    id: "retorno",
+    title: "Todas as paradas relatadas: voltar para a loja",
+    view: (base) => {
+      for (const item of base.run.stops) {
+        item.arrivedAt ??= base.serverNow;
+        item.courierReportedDeliveredAt ??= base.serverNow;
+        item.canArrive = false;
+        item.canDeliver = false;
+      }
+      base.run.canReturn = true;
+      base.run.returnDueAt = new Date(
+        Date.parse(base.serverNow) + 12 * 60_000,
+      ).toISOString();
+      return base;
+    },
+  },
+  {
+    id: "sem-corrida",
+    title: "Entregador sem corrida no momento",
+    view: (base) => {
+      base.run.stops = [];
+      base.run.canReturn = false;
+      base.run.returnDueAt = null;
+      return base;
+    },
+  },
+  {
+    id: "link-vencido",
+    title: "Link vencido ou revogado (404 uniforme)",
+    view: () => null,
+  },
+  {
+    id: "servidor-fora",
+    title: "Entreguei enviado e o servidor respondeu 503",
+    view: atTheDoor,
+    post: { status: 503 },
+    run: tapDelivered,
+  },
+  {
+    id: "envio-caiu",
+    title:
+      "Entreguei enviado e a conexao caiu sem resposta: o portal afirma que nao foi registrado sem saber (V3-CMD01)",
+    view: atTheDoor,
+    post: { drop: true },
+    run: tapDelivered,
+  },
+];
+
+function atTheDoor(base) {
+  stop(base, "del-1042").arrivedAt = base.serverNow;
+  stop(base, "del-1042").canArrive = false;
+  return base;
+}
+
+async function tapDelivered(page) {
+  await clickSelector(page, '[data-action="deliver"][data-id="del-1042"]');
+  await delay(1_000);
+  // Dinheiro pode pedir a declaracao do valor recebido antes do envio.
+  const pending = await evaluate(
+    page,
+    `String(Boolean(document.querySelector('[data-action="declare"]')))`,
+  );
+  if (pending === "true") {
+    await clickSelector(page, '[data-action="declare"]');
+    await delay(400);
+    await clickSelector(
+      page,
+      '[data-action="deliver"][data-id="del-1042"]',
+    ).catch(() => {});
+  }
+  await delay(2_500);
+}
+
+function serve(port, responders) {
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    const api = /^\/api\/public\/v1\/run\/([A-Za-z0-9_-]+)(\/.*)?$/.exec(
+      url.pathname,
+    );
+    if (api) {
+      const answer = responders.get(api[1]);
+      const isRead = request.method === "GET" && !api[2];
+      const payload = !answer
+        ? null
+        : isRead
+          ? answer.read()
+          : answer.post(api[2] ?? "");
+      if (payload?.drop) {
+        request.socket.destroy();
+        return;
+      }
+      if (!payload || payload.status === 404) {
+        response.writeHead(404, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ message: "Not Found", statusCode: 404 }));
+        return;
+      }
+      response.writeHead(payload.status, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      });
+      response.end(JSON.stringify(payload.body ?? {}));
+      return;
+    }
+    const file = /^\/pedir\/e\/[A-Za-z0-9_-]{16,128}\/?$/.test(url.pathname)
+      ? join(DIST, "courier.html")
+      : normalize(join(DIST, decodeURIComponent(url.pathname)));
+    if (!file.startsWith(DIST + sep) || !existsSync(file)) {
+      response.writeHead(404);
+      response.end();
+      return;
+    }
+    const body = await readFile(file);
+    response.writeHead(200, {
+      "Content-Type": TYPES[extname(file)] ?? "application/octet-stream",
+    });
+    response.end(body);
+  });
+  return new Promise((resolvePromise) =>
+    server.listen(port, "127.0.0.1", () => resolvePromise(server)),
+  );
+}
+
+async function capture(context, testCase, theme, viewport, outDir, index) {
+  const { browserCdp, port, origin } = context;
+  const { targetId } = await browserCdp.send("Target.createTarget", {
+    url: "about:blank",
+  });
+  const page = await CdpClient.connect(
+    `ws://127.0.0.1:${port}/devtools/page/${targetId}`,
+  );
+  try {
+    await page.send("Page.enable");
+    await page.send("Runtime.enable");
+    await page.send("Emulation.setDeviceMetricsOverride", {
+      width: viewport.width,
+      height: viewport.height,
+      deviceScaleFactor: viewport.scale,
+      mobile: true,
+    });
+    await page.send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 5,
+    });
+    await page.send("Emulation.setEmulatedMedia", {
+      features: [
+        { name: "prefers-color-scheme", value: theme },
+        { name: "prefers-reduced-motion", value: "reduce" },
+      ],
+    });
+    await page.send("Storage.clearDataForOrigin", {
+      origin,
+      storageTypes: "all",
+    });
+    await page.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `globalThis.__capturaErros = []; addEventListener("error", (e) => globalThis.__capturaErros.push(String(e.message)));`,
+    });
+    await page.send("Page.navigate", {
+      url: `${origin}/pedir/e/${tokenOf(testCase.id)}`,
+    });
+    await waitForDocument(page);
+    await waitCount(page, "#root > *", (n) => n > 0, 10_000);
+    await delay(1_500);
+    if (testCase.run) await testCase.run(page);
+    const facts = JSON.parse(
+      await evaluate(
+        page,
+        `JSON.stringify({
+          theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+          stops: document.querySelectorAll("[data-stop], .crun-stop").length,
+          actions: [...document.querySelectorAll("button[data-action]")].filter((b) => !b.disabled).map((b) => b.dataset.action).slice(0, 8),
+          notice: (document.querySelector("[role=alert], [role=status]")?.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 140),
+          horizontalOverflowPx: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+          documentHeightPx: document.documentElement.scrollHeight,
+          errors: globalThis.__capturaErros.length,
+        })`,
+      ),
+    );
+    const { data } = await page.send("Page.captureScreenshot", {
+      format: "jpeg",
+      quality: 78,
+    });
+    const file = `${String(index + 1).padStart(2, "0")}-${testCase.id}-${theme === "dark" ? "escuro" : "claro"}-${viewport.width}.jpg`;
+    await writeFile(join(outDir, file), Buffer.from(data, "base64"));
+    return {
+      id: testCase.id,
+      title: testCase.title,
+      theme,
+      viewport,
+      file,
+      facts,
+    };
+  } finally {
+    page.close();
+    await withTimeout(
+      browserCdp.send("Target.closeTarget", { targetId }),
+      5_000,
+      "TARGET_CLOSE",
+    ).catch(() => {});
+  }
+}
+
+async function main() {
+  const flags = parseFlags(process.argv.slice(2), ["only", "out"]);
+  const only = parseList(flags.only);
+  const outDir = resolve(
+    root,
+    typeof flags.out === "string" ? flags.out : DEFAULT_OUT,
+  );
+  const html = join(DIST, "courier.html");
+  if (!existsSync(html)) {
+    process.stderr.write(
+      "COURIER_BUILD_MISSING: gere o build antes (pnpm --filter @restaurant-os/menu build)\n",
+    );
+    process.exitCode = 2;
+    return;
+  }
+  await mkdir(outDir, { recursive: true });
+  const base = JSON.parse(await readFile(FIXTURE, "utf8"));
+  const selected = CASES.filter((item) => !only || only.includes(item.id));
+  const responders = new Map(
+    selected.map((item) => [
+      tokenOf(item.id),
+      {
+        read: () => {
+          const view = item.view(structuredClone(base));
+          return view ? { status: 200, body: view } : null;
+        },
+        post: () =>
+          item.post ?? { status: 200, body: item.view(structuredClone(base)) },
+      },
+    ]),
+  );
+  const environment = environmentInfo(root);
+  const executable = resolveChromium();
+  const buildTime = (await stat(html)).mtime.toISOString();
+  let server = null;
+  let browser = null;
+  let browserCdp = null;
+  let profileDirectory = null;
+  let browserVersion = null;
+  const results = [];
+  try {
+    const appPort = await availablePort();
+    server = await serve(appPort, responders);
+    const port = await availablePort();
+    profileDirectory = await mkdtemp(join(tmpdir(), "restaurant-os-portal-"));
+    browser = launchChromium({
+      executable,
+      debuggingPort: port,
+      userDataDirectory: profileDirectory,
+      headful: false,
+      viewport: PHONE,
+    });
+    const browserOutput = captureOutput(browser);
+    browserVersion = await waitForBrowserJson({
+      url: `http://127.0.0.1:${port}/json/version`,
+      timeoutMs: 60_000,
+      code: "BROWSER_NOT_READY",
+      browser,
+      browserOutput,
+    });
+    browserCdp = await CdpClient.connect(browserVersion.webSocketDebuggerUrl);
+    const context = { browserCdp, port, origin: `http://127.0.0.1:${appPort}` };
+    let index = 0;
+    for (const testCase of selected) {
+      for (const viewport of testCase.widths ?? [PHONE]) {
+        for (const theme of viewport === PHONE
+          ? ["light", "dark"]
+          : ["light"]) {
+          try {
+            const result = await capture(
+              context,
+              testCase,
+              theme,
+              viewport,
+              outDir,
+              index,
+            );
+            results.push(result);
+            process.stdout.write(
+              `[portal] ${result.file}: ${JSON.stringify(result.facts)}\n`,
+            );
+          } catch (error) {
+            results.push({
+              id: testCase.id,
+              title: testCase.title,
+              theme,
+              viewport,
+              file: null,
+              error: String(error?.message ?? error).slice(0, 300),
+            });
+            process.stdout.write(
+              `[portal] ${testCase.id}/${theme}: FALHOU ${String(error?.message ?? error).slice(0, 200)}\n`,
+            );
+          }
+          index += 1;
+        }
+      }
+    }
+  } finally {
+    if (browserCdp) browserCdp.close();
+    await stopBrowser(browser);
+    if (server)
+      await new Promise((resolvePromise) => server.close(resolvePromise));
+    if (profileDirectory)
+      await rm(profileDirectory, { recursive: true, force: true }).catch(
+        () => {},
+      );
+  }
+  const lines = [
+    "# Portal do entregador — capturas",
+    "",
+    "Build de producao do portal (`apps/menu/dist/courier.html`) num Chromium headless real com metricas de celular, gerado por `scripts/capture-courier-portal.mjs`. A API e um duble na mesma origem que responde variacoes declaradas da fixture sintetica `apps/menu/src/courier/fixtures/run.json` (nenhum dado real de cliente). Movimento reduzido emulado para a captura ser estavel.",
+    "",
+    "## Ambiente",
+    "",
+    environmentLines(environment, {
+      Chromium: `${browserVersion?.Browser ?? "?"} (${executable})`,
+      "Build (dist/courier.html)": buildTime,
+    }),
+    "",
+    "## Capturas",
+    "",
+    "| # | arquivo | estado | tema | viewport | fatos lidos na pagina |",
+    "| --- | --- | --- | --- | --- | --- |",
+    ...results.map((item, position) => {
+      const facts = item.facts
+        ? `paradas ${item.facts.stops}, acoes habilitadas [${item.facts.actions.join(", ")}]${item.facts.notice ? `, aviso: "${item.facts.notice}"` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, altura ${item.facts.documentHeightPx} px, erros de runtime ${item.facts.errors}`
+        : `FALHOU: ${item.error}`;
+      return `| ${position + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.theme === "dark" ? "escuro" : "claro"} | ${item.viewport.width}x${item.viewport.height} @${item.viewport.scale}x | ${facts} |`;
+    }),
+    "",
+    "## Fora destas capturas",
+    "",
+    "- Aparelho real, teclado virtual aberto, retorno do Maps/Waze, GPS e rede oscilando de verdade: exigem aparelho (bloqueado neste ambiente).",
+    "- Servidor real: a leitura e os comandos vem do duble; o estado nao muda depois de um comando.",
+  ];
+  await writeFile(join(outDir, "indice.md"), `${lines.join("\n")}\n`);
+  process.stdout.write(`\nindice: ${join(outDir, "indice.md")}\n`);
+}
+
+main().catch((error) => {
+  process.stderr.write(
+    `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+  );
+  process.exitCode = 1;
+});

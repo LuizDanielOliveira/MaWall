@@ -1,0 +1,87 @@
+# Entregas V3 — desempenho: referência e método
+
+Roteiro: seção 19 de [`roteiro-v3.md`](roteiro-v3.md). Medido, melhorou e
+aprovado são três respostas diferentes; este arquivo só registra o que rodou,
+com SHA, e o que ficou bloqueado.
+
+## Referência de partida (incremento 1)
+
+Base: `main` em `93616ec`. A árvore de `apps/web` e de `apps/menu` é idêntica à
+de `93831da`, o SHA do roteiro: o único merge entre os dois só mexeu na API
+(varreduras de progresso) e em documentos.
+
+### Pesos de build (medidos em 27/09/2026 neste ambiente)
+
+| Superfície | Medida | Limite do gate | Folga |
+| --- | --- | --- | --- |
+| Rota `/app/delivery` (central) | 399,25 KiB, 113 respostas | 400,00 KiB | **0,75 KiB** |
+| JS de entrada do painel | 162,19 KiB | 165,00 KiB | 2,81 KiB |
+| CSS global do painel | 64,11 KiB | 70,00 KiB | 5,89 KiB |
+| Portal do entregador, JS (`courier-*.js`) | 75,64 kB (25,00 kB gzip) | — (o portal não pesa no checkout: `performance-budget.test.mjs`) | — |
+| Portal do entregador, CSS (`courier-*.css`) | 47,35 kB (9,68 kB gzip) | — | — |
+
+Fontes: saída de `check:web:bundle-budget` dentro de
+`pnpm gate:local -- --required` no `0ce2530` (mesma árvore web) e
+`pnpm --filter @restaurant-os/menu build` no `93616ec`.
+
+**A folga da central é de 0,75 KiB.** Toda mudança de UI da V3 na rota de
+entregas precisa sair de onde entrou: mover para um chunk sob demanda o que
+não é da primeira pintura, ou remover código morto. O orçamento de 400 KiB
+**não** será aumentado.
+
+### Referência visual
+
+- **Central:** 21 capturas do build de produção em
+  `docs/reviews/entregas-v2-2026-09-26/evidencias/`, feitas no `93831da` com
+  a mesma árvore web desta base. Cobrem Saídas claro e escuro, Na rua,
+  inspetor, Recolher (sucesso, pendente e erro), planejador, Sinapse, modo
+  leve, mapa indisponível e recuperado, 1366, 820, zoom de 200%, celular 390,
+  histórico, equipe e fila vazia no escuro. O índice está no mesmo diretório.
+  Elas são a referência "antes" da central para a V3.
+- **Portal:** 18 capturas novas em
+  [`evidencias/portal-antes/`](evidencias/portal-antes/indice.md), geradas por
+  `scripts/capture-courier-portal.mjs`:
+  - estados: em rota, na porta, código com cartão, retorno, sem corrida, link
+    vencido, servidor fora (503) e conexão caída depois do envio;
+  - claro e escuro a 390×844, e em 360×800 para em rota e código (a dobra do
+    V3-UX01).
+
+  Achados visíveis nas capturas "antes":
+  - Em 360×800, com o código exigido, o campo do código e a ação principal
+    ficam abaixo da primeira dobra (V3-UX01).
+  - Depois de uma conexão que caiu, o portal diz "Não foi registrado. Confira
+    a internet e toque de novo." sem saber se o servidor gravou (V3-CMD01).
+    Além disso, a página rola até o cartão e o aviso fica fora da tela.
+
+## Método das medições (seção 19.1)
+
+- **Central:** `scripts/bench-delivery-dock.mjs` e
+  `scripts/bench-delivery-scenarios.mjs`. Usam build de produção, preview
+  comprimido, Chromium 141 headless, instantâneo sintético de
+  `apps/web/src/lib/testing/delivery-fixtures.mjs` (semente fixa), perfis
+  vazio, 10/3, 60/15, 250/60 e 1.000/200, cinco ou mais rodadas por célula com
+  aquecimento, e p50/p95 com dispersão (`scripts/lib/bench-report.mjs`).
+- **Antes × depois:** o "antes" roda num worktree limpo do `93616ec`, com a
+  mesma máquina, perfis, viewport, DPR e modo visual do "depois". Nunca
+  compare a mediana anterior com o p95 posterior.
+- **Máquina ociosa:** a medição principal só roda com a máquina sem outras
+  suítes em paralelo, porque este ambiente tem 4 vCPUs compartilhadas. Perfil
+  e vídeo rodam separados da medição principal.
+
+### O que ainda não rodou
+
+- **Bench "antes" da V3:** não rodou neste incremento. A máquina estava
+  ocupada por duas suítes de teste em paralelo, e medir assim enviesaria a
+  referência. Fica para o incremento 7, antes das otimizações, no worktree do
+  `93616ec`.
+- **Bloqueado neste ambiente:**
+  - Mapbox real com GPU representativa: sem credencial de mapa e sem GPU.
+    Aqui o Chromium roda com `--disable-gpu` e tiles indisponíveis, então a
+    fluidez cartográfica não é provada.
+  - Aparelho físico do entregador.
+  - INP de campo: não há amostra de usuários.
+
+  Os resultados de laboratório não substituem nenhum desses.
+- **Resultados da V2:** os relatórios em
+  `docs/reviews/entregas-v2-2026-09-26/bench/` foram produzidos pela execução
+  anterior. Servem para localizar causas e não são medidas desta V3.

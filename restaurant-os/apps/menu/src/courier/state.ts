@@ -6,23 +6,34 @@
  * espera" sao provaveis sem navegador.
  *
  * NENHUM ESTADO OTIMISTA. Um toque em "Entreguei" nao marca a parada: ele poe
- * a acao em voo (`busy`), e a parada so muda quando a view devolvida pelo
- * servidor chega em `view`. Falhou, a tela continua exatamente como estava,
- * com um aviso por cima.
+ * um COMANDO em voo (`commands`), e a parada so muda quando a view devolvida
+ * pelo servidor chega. Falhou, a tela continua exatamente como estava, com um
+ * aviso por cima.
+ *
+ * DUAS METADES QUE NAO SE TOCAM (Entregas V3). `sync` diz qual leitura a tela
+ * mostra e em que ordem elas valem; `commands` diz o que o motoboy mandou e
+ * ainda nao voltou. Uma leitura NUNCA mexe num comando — foi assim que um GET
+ * de rotina, respondendo no meio do "Entreguei", apagava o "Enviando…" e
+ * liberava um segundo toque (V3-SYN02). E uma leitura mais velha que a tela
+ * nunca entra (`admissible`) — foi assim que o GET que saiu antes do
+ * "Entreguei" e chegou depois devolvia a parada entregue como ativa (V3-SYN01).
  */
 
 import {
+  commandKey,
   DELIVERY_CODE_LOCKED,
   DELIVERY_CODE_REQUIRED,
   DELIVERY_CODE_RETRY,
   DELIVERY_CODE_WRONG,
   STOPS_PENDING_CODE,
+  type CommandKind,
   type CourierDeclaredMethod,
+  type CourierDeliveredDeclaration,
   type CourierRunFailureKind,
   type CourierRunView,
   type CourierStop,
 } from "./api.ts";
-import type { DeclarationDraft, Period } from "./model.ts";
+import { nextOpenStop, type DeclarationDraft, type Period } from "./model.ts";
 import { ct } from "./strings.ts";
 import type { CourierJourney, CourierTracking } from "./journey-types.ts";
 
@@ -104,6 +115,69 @@ export type CodeError = Readonly<{
  */
 export type DeclarationError = Readonly<{ stopId: string; text: string }> | null;
 
+/**
+ * A LEITURA QUE A TELA MOSTRA — e a regua que ordena as proximas.
+ *
+ *   generation .... sobe quando o link morre (`gone`): toda resposta de uma
+ *                   geracao anterior e descartada, chegue quando chegar.
+ *   revision ...... a revisao do servidor na view mostrada (`view.sync`), ou
+ *                   `null` numa API que ainda nao a manda.
+ *   commandEpoch .. sobe a cada resposta de comando aplicada. E a regua
+ *                   LEGADA: sem revisao, uma leitura que comecou antes da
+ *                   ultima resposta de comando e mais velha que ela.
+ *   connection .... o estado do canal; sem canal de mudancas (3.6) a tela so
+ *                   le a cada 60 s ("polling").
+ */
+export type SyncState = Readonly<{
+  generation: number;
+  loadingSnapshot: boolean;
+  connection: "connecting" | "live" | "polling" | "reconnecting" | "offline";
+  revision: number | null;
+  runId: string | null;
+  lastSyncedAt: number | null;
+  commandEpoch: number;
+}>;
+
+/**
+ * O ALVO de um comando, congelado no toque. `code` e o codigo da entrega
+ * (`#D-1042`) para a frase do desfecho: a resposta fala do alvo ORIGINAL,
+ * nunca da parada que por acaso esta ativa quando ela chega (V3-CMD07).
+ */
+export type CommandTarget = Readonly<{
+  deliveryId: string | null;
+  runId: string | null;
+  attempt: number | null;
+  code: string;
+}>;
+
+export type CommandBody =
+  CourierDeliveredDeclaration | Readonly<{ code: string }> | null;
+
+/**
+ * O COMANDO COMO SAIU: intencao, alvo, chave e corpo, CONGELADOS no gesto.
+ * Mexer no rascunho depois do toque nao muda o que esta em voo (V3-CMD03).
+ * Nada daqui vai para `storage.ts`: depois de um F5 quem decide e a view.
+ */
+export type CommandEnvelope = Readonly<{
+  intentId: string;
+  kind: CommandKind;
+  target: CommandTarget;
+  key: string;
+  body: CommandBody;
+  baseRevision: number | null;
+  generation: number;
+}>;
+
+export type CommandPhase =
+  "sending" | "confirmed" | "refused" | "uncertain" | "reconciling";
+
+export type ActiveCommand = Readonly<{
+  envelope: CommandEnvelope;
+  phase: CommandPhase;
+  tries: number;
+  error: Readonly<{ kind: CourierRunFailureKind; code: string | null }> | null;
+}>;
+
 export type AppState = Readonly<{
   journey: {
     id: string;
@@ -122,9 +196,32 @@ export type AppState = Readonly<{
   failure: CourierRunFailureKind | null;
   tab: Tab;
   period: Period;
-  /** Id da acao em voo (`arrive:<id>`, `deliver:<id>`, `return`) ou null. */
-  busy: string | null;
+  sync: SyncState;
+  /**
+   * Os comandos ainda sem desfecho — no maximo um por alvo. O "ocupado" da
+   * tela nao e mais um campo: e derivado daqui (`commandFor`, `canStart`).
+   */
+  commands: readonly ActiveCommand[];
+  /**
+   * A FAIXA DA PAGINA: conexao, avisos e o desfecho do ultimo toque. Uma
+   * leitura boa a apaga — e por isso o desfecho do comando tambem vive em
+   * lugares com ciclo proprio (`cardError`, `announce`), que leitura nenhuma
+   * apaga (roteiro V3, 15.1).
+   */
   notice: Notice;
+  /**
+   * O ERRO DO TOQUE, DENTRO DO CARTAO que o recebeu (o "Cheguei"/"Entreguei"
+   * da parada, ou o "Voltei"): "erro pertence ao campo, nao a um aviso fora
+   * da tela". Fica enquanto o alvo ainda pede aquele toque e sai no proximo
+   * toque ou no desfecho dele. O do codigo continua em `codeError`.
+   */
+  cardError: Readonly<{
+    kind: CommandKind;
+    stopId: string;
+    text: string;
+  }> | null;
+  /** O texto do anunciador (`role="status"`) — o desfecho do ultimo comando. */
+  announce: string;
   position: Readonly<{
     consent: boolean;
     status: PositionStatus;
@@ -141,7 +238,7 @@ export type AppState = Readonly<{
    * Mora no estado pela mesma razao mecanica do rascunho do codigo: a tela
    * redesenha por string, e um toque em "Crédito" que vivesse so no DOM seria
    * apagado pela recarga de 60 s antes do "Entreguei". E SOBREVIVE A FALHA DO
-   * TOQUE: `action-failed` nao o apaga, entao a retentativa manda a MESMA
+   * TOQUE: `command-failed` nao o apaga, entao a retentativa manda a MESMA
    * declaracao com a MESMA chave — que e o que o recibo do servidor espera.
    */
   declarationDraft: DeclarationDraft;
@@ -158,16 +255,16 @@ export type Action =
   | Readonly<{ type: "journey-map-failed" }>
   | Readonly<{ type: "tracking-busy"; busy: boolean }>
   | Readonly<{ type: "tracking-updated"; tracking: CourierTracking }>
+  /** Uma leitura (GET, ou a view que a posicao devolveu) chegou. */
   | Readonly<{
-      type: "view";
+      type: "snapshot";
       view: CourierRunView;
       receivedAt: number;
-      /**
-       * A frase de SUCESSO do relato que trouxe esta view (`ct.status.*Ok`),
-       * quando ela veio de um toque. Uma leitura de rotina nao traz nenhuma.
-       */
-      success?: string | null;
+      /** A geracao e a regua legada no instante em que a leitura SAIU. */
+      generation: number;
+      startedEpoch: number;
     }>
+  | Readonly<{ type: "snapshot-reading"; generation: number; on: boolean }>
   | Readonly<{
       type: "load-failed";
       kind: CourierRunFailureKind;
@@ -176,26 +273,25 @@ export type Action =
   | Readonly<{ type: "gone" }>
   | Readonly<{ type: "tab"; tab: Tab }>
   | Readonly<{ type: "period"; period: Period }>
-  | Readonly<{ type: "busy"; id: string | null }>
+  | Readonly<{ type: "command-start"; envelope: CommandEnvelope }>
   | Readonly<{
-      type: "action-failed";
+      type: "command-response";
+      intentId: string;
+      view: CourierRunView;
+      receivedAt: number;
+    }>
+  | Readonly<{
+      type: "command-failed";
+      intentId: string;
       kind: CourierRunFailureKind;
-      retryAfterSeconds?: number | null;
       /** O `code` que o servidor declarou, quando declarou um. */
       code?: string | null;
+      /** As tentativas restantes do codigo, quando o servidor as CONTOU. */
+      restantes?: number | null;
     }>
   | Readonly<{ type: "code-draft"; stopId: string; value: string }>
   | Readonly<{ type: "code-blank"; stopId: string }>
   | Readonly<{ type: "code-busy"; stopId: string }>
-  | Readonly<{
-      type: "code-failed";
-      stopId: string;
-      kind: CourierRunFailureKind;
-      /** O `code` que o servidor declarou, quando declarou um. */
-      code?: string | null;
-      /** As tentativas restantes, quando o servidor as CONTOU. */
-      restantes?: number | null;
-    }>
   | Readonly<{
       type: "declare-method";
       stopId: string;
@@ -223,8 +319,19 @@ export function initialState(
     failure: null,
     tab: input.tab ?? "agora",
     period: "today",
-    busy: null,
+    sync: {
+      generation: 0,
+      loadingSnapshot: false,
+      connection: "connecting",
+      revision: null,
+      runId: null,
+      lastSyncedAt: null,
+      commandEpoch: 0,
+    },
+    commands: [],
     notice: null,
+    cardError: null,
+    announce: "",
     position: {
       consent: input.consent ?? false,
       status: "off",
@@ -406,58 +513,21 @@ export function reduce(state: AppState, action: Action): AppState {
         trackingBusy: false,
         view: state.view ? { ...state.view, tracking: action.tracking } : null,
       };
-    case "view":
-      return {
-        ...state,
-        phase: "ready",
-        view: action.view,
-        receivedAt: action.receivedAt,
-        failure: null,
-        busy: null,
-        /*
-         * Uma leitura boa apaga o aviso de "sem conexao"; um aviso de erro de
-         * acao ja foi lido e tambem sai — a tela nova e a resposta.
-         *
-         * O UNICO AVISO QUE SOBREVIVE A ESTA LINHA e o que NASCE dela: ate
-         * 19/09/2026 o sucesso era o unico desfecho mudo do portal (so o erro
-         * ganhava faixa), porque a view da resposta chegava aqui e zerava o
-         * aviso sem por nada no lugar. Zerar continua certo — o que faltava era
-         * a frase do proprio relato, que vem junto com a view que o provou.
-         */
-        notice: action.success ? { tone: "info", text: action.success } : null,
-        goneBranch: {
-          name: action.view.branch.name,
-          phone: action.view.branch.phone,
-        },
-        /*
-         * A PARADA QUE NAO PEDE MAIS CODIGO NAO GUARDA RASCUNHO NEM RECUSA.
-         *
-         * `requiresCode` cai sozinho quando ele acerta e quando a loja libera
-         * — e nos dois casos o campo sai da tela. Um rascunho sobrevivente
-         * seria meia duzia de digitos guardados na memoria da aba sem nada que
-         * os use; uma recusa sobrevivente seria a frase "Código errado"
-         * debaixo de um botao "Entreguei" que ja funciona.
-         */
-        codeDraft: keepForStop(state.codeDraft, action.view, requiresCode),
-        codeError: keepForStop(state.codeError, action.view, requiresCode),
-        /*
-         * A MESMA REGRA PARA O SELETOR: a parada que deixou de pedir
-         * declaracao (o toque foi aceito e `declared` chegou, ou a loja
-         * acertou) nao guarda escolha nem recusa. Enquanto ela ainda pede —
-         * inclusive depois de um toque que FALHOU na rede — a escolha fica, e
-         * a retentativa a leva de novo.
-         */
-        declarationDraft: keepForStop(
-          state.declarationDraft,
-          action.view,
-          needsDeclaration,
-        ),
-        declarationError: keepForStop(
-          state.declarationError,
-          action.view,
-          needsDeclaration,
-        ),
-      };
+    case "snapshot":
+      /*
+       * A LEITURA SO ENTRA SE FOR DESTA GERACAO E NAO FOR MAIS VELHA QUE A
+       * TELA — e, entrando, nunca toca em `commands` (V3-SYN02).
+       */
+      if (action.generation !== state.sync.generation || state.phase === "gone")
+        return state;
+      return admissible(state, action.view, action.startedEpoch)
+        ? applyView(state, action.view, action.receivedAt)
+        : state;
+    case "snapshot-reading":
+      return action.generation !== state.sync.generation ||
+        state.sync.loadingSnapshot === action.on
+        ? state
+        : { ...state, sync: { ...state.sync, loadingSnapshot: action.on } };
     case "gone":
       return {
         ...state,
@@ -465,8 +535,19 @@ export function reduce(state: AppState, action: Action): AppState {
         journey: null,
         trackingBusy: false,
         view: null,
-        busy: null,
+        /*
+         * A GERACAO SOBE: tudo o que ainda estiver em voo pertence a um link
+         * que nao vale mais, e nada do que voltar reaparece (V3-SYN08).
+         */
+        sync: {
+          ...initialState().sync,
+          generation: state.sync.generation + 1,
+          connection: "offline",
+        },
+        commands: [],
         notice: null,
+        cardError: null,
+        announce: "",
         codeDraft: null,
         codeError: null,
         declarationDraft: null,
@@ -474,11 +555,19 @@ export function reduce(state: AppState, action: Action): AppState {
         position: { ...state.position, status: "off" },
       };
     case "load-failed": {
+      // Uma falha que chega depois do "Vencido" e de uma leitura que ja nao
+      // importa: a tela de link vencido nao vira "falhou".
+      if (state.phase === "gone") return state;
       if (state.view) {
-        // Ja ha uma leitura: ela continua na tela, com a idade dita.
+        // Ja ha uma leitura: ela continua na tela, com a idade dita. Nenhum
+        // comando em voo e tocado — a leitura falhou, nao o toque.
         return {
           ...state,
-          busy: null,
+          sync: {
+            ...state.sync,
+            connection:
+              action.kind === "network" ? "offline" : state.sync.connection,
+          },
           notice: {
             tone: "error",
             text: failureMessage(action.kind, { stale: true }),
@@ -489,7 +578,6 @@ export function reduce(state: AppState, action: Action): AppState {
         ...state,
         phase: "failed",
         failure: action.kind,
-        busy: null,
         notice: null,
       };
     }
@@ -499,20 +587,101 @@ export function reduce(state: AppState, action: Action): AppState {
       return state.period === action.period
         ? state
         : { ...state, period: action.period };
-    case "busy":
-      return { ...state, busy: action.id };
-    case "action-failed":
+    case "command-start":
+      // Um alvo, um comando: o segundo toque (ou o Enter) com o primeiro em
+      // voo nao vira segundo envio (V3-CMD02). Quem chama ja conferiu; esta
+      // linha e a garantia de que nenhum caminho escapa.
+      return state.phase !== "ready" ||
+        !canStart(state, action.envelope.kind, action.envelope.target)
+        ? state
+        : {
+            ...state,
+            commands: [
+              ...state.commands,
+              {
+                envelope: action.envelope,
+                phase: "sending",
+                tries: 1,
+                error: null,
+              },
+            ],
+            // Um toque novo e outra tentativa: o erro e o anuncio do anterior
+            // saem, e o desfecho deste chega como mudanca no anunciador.
+            cardError: null,
+            announce: "",
+          };
+    case "command-response": {
+      if (state.phase === "gone") return state;
+      const cmd = state.commands.find(
+        (entry) => entry.envelope.intentId === action.intentId,
+      );
+      /*
+       * A RESPOSTA DO COMANDO TAMBEM E UMA LEITURA — e passa pela mesma regua.
+       * Na regua legada ela e a mais nova possivel (nada pode ter sido
+       * respondido depois dela); com revisao, uma leitura mais nova ja na tela
+       * continua na tela.
+       */
+      const next = admissible(state, action.view, state.sync.commandEpoch)
+        ? applyView(state, action.view, action.receivedAt)
+        : state;
+      if (!cmd || cmd.envelope.generation !== state.sync.generation)
+        return next;
+      /*
+       * A FRASE DO DESFECHO NASCE DO ALVO ORIGINAL, e so a seta "Próxima" le
+       * a tela que ficou. Uma resposta que chega com outra parada ativa nao
+       * anuncia a entrega dessa outra (V3-CMD07).
+       */
+      const text = successText(cmd.envelope, next.view);
+      return {
+        ...next,
+        commands: next.commands.filter((entry) => entry !== cmd),
+        sync: { ...next.sync, commandEpoch: next.sync.commandEpoch + 1 },
+        notice: { tone: "info", text },
+        cardError: null,
+        announce: text,
+      };
+    }
+    case "command-failed": {
+      const cmd = state.commands.find(
+        (entry) => entry.envelope.intentId === action.intentId,
+      );
+      if (!cmd || state.phase === "gone") return state;
+      const rest = state.commands.filter((entry) => entry !== cmd);
+      const stopId = cmd.envelope.target.deliveryId ?? "";
+      if (cmd.envelope.kind === "code") {
+        /*
+         * A RECUSA DO CODIGO e da parada, nao da pagina: diz se ainda ha
+         * tentativa e pode encerrar o caminho (`codeMessage`).
+         */
+        const message = codeMessage(
+          action.code ?? null,
+          action.kind,
+          action.restantes ?? null,
+        );
+        return {
+          ...state,
+          commands: rest,
+          codeError: { stopId, text: message.text, locked: message.locked },
+          codeDraft:
+            message.clears && state.codeDraft?.stopId === stopId
+              ? null
+              : state.codeDraft,
+        };
+      }
+      const text =
+        action.kind === "network" || action.kind === "other"
+          ? ct.status.actionFailed
+          : failureMessage(action.kind, { code: action.code ?? null });
       return {
         ...state,
-        busy: null,
-        notice: {
-          tone: "error",
-          text:
-            action.kind === "network" || action.kind === "other"
-              ? ct.status.actionFailed
-              : failureMessage(action.kind, { code: action.code ?? null }),
-        },
+        commands: rest,
+        notice: { tone: "error", text },
+        // O mesmo erro, no cartao do alvo e no anunciador: a faixa do topo
+        // pode estar fora da tela, e a proxima leitura a apaga.
+        cardError: { kind: cmd.envelope.kind, stopId, text },
+        announce: text,
       };
+    }
     case "code-draft":
       /*
        * SO O RASCUNHO MUDA — a recusa anterior fica onde esta.
@@ -558,26 +727,6 @@ export function reduce(state: AppState, action: Action): AppState {
         ...state,
         codeError: { stopId: action.stopId, text: ct.code.busy, locked: false },
       };
-    case "code-failed": {
-      const message = codeMessage(
-        action.code ?? null,
-        action.kind,
-        action.restantes ?? null,
-      );
-      return {
-        ...state,
-        busy: null,
-        codeError: {
-          stopId: action.stopId,
-          text: message.text,
-          locked: message.locked,
-        },
-        codeDraft:
-          message.clears && state.codeDraft?.stopId === action.stopId
-            ? null
-            : state.codeDraft,
-      };
-    }
     case "declare-method": {
       /*
        * UM TOQUE ESCOLHE. A escolha e da PARADA: mudar de parada zera a nota
@@ -655,11 +804,122 @@ export function reduce(state: AppState, action: Action): AppState {
 }
 
 /**
+ * A REGUA: esta view pode substituir a que esta na tela?
+ *
+ *   - as duas com revisao: so se nao for MENOR (vale entre corridas tambem —
+ *     o contador e do entregador, nao da corrida). E o que fecha a leitura
+ *     que comecou depois mas leu uma replica atrasada (V3-SYN03);
+ *   - a tela com revisao e a view sem: uma API mais antiga respondeu depois
+ *     de uma mais nova, no meio de um deploy — fica a mais nova;
+ *   - senao, a regua LEGADA: a leitura que saiu antes da ultima resposta de
+ *     comando e mais velha que ela (V3-SYN01 contra a API de hoje).
+ */
+export function admissible(
+  state: AppState,
+  view: CourierRunView,
+  startedEpoch: number,
+): boolean {
+  const revision = view.sync?.revision ?? null;
+  const current = state.sync.revision;
+  if (revision !== null && current !== null) return revision >= current;
+  if (revision === null && current !== null) return false;
+  return startedEpoch >= state.sync.commandEpoch;
+}
+
+/**
+ * A VIEW ADMITIDA ENTRA. Nunca toca em `commands`: o que esta em voo continua
+ * em voo, com o "Enviando…" e os botoes apagados (V3-SYN02).
+ */
+function applyView(
+  state: AppState,
+  view: CourierRunView,
+  receivedAt: number,
+): AppState {
+  const runId = view.run.id ?? null;
+  /*
+   * OUTRA CORRIDA, NENHUM RASCUNHO. O link dura mais que a corrida; os seis
+   * digitos e a nota digitados na anterior nao sao da nova (V3-RUN02). So
+   * compara quando as DUAS pontas sabem a corrida — uma API antiga (sem `id`)
+   * nao e "outra corrida", e apagar o que ele digitou por isso seria castigo.
+   */
+  const otherRun =
+    state.sync.runId !== null && runId !== null && runId !== state.sync.runId;
+  const keep = <T extends Readonly<{ stopId: string }> | null>(
+    held: T,
+    stillAsks: (stop: CourierStop) => boolean,
+  ): T =>
+    otherRun ? (null as T) : keepForStop(held, state.view, view, stillAsks);
+  return {
+    ...state,
+    phase: "ready",
+    view,
+    receivedAt,
+    failure: null,
+    sync: {
+      ...state.sync,
+      revision: view.sync?.revision ?? null,
+      runId,
+      lastSyncedAt: receivedAt,
+      connection: "polling",
+    },
+    /*
+     * Uma leitura boa apaga o aviso de "sem conexao"; um aviso de erro de
+     * acao ja foi lido e tambem sai — a tela nova e a resposta. O aviso de
+     * SUCESSO de um toque nasce depois desta linha, em `command-response`,
+     * junto com a view que o provou.
+     */
+    notice: null,
+    goneBranch: { name: view.branch.name, phone: view.branch.phone },
+    /*
+     * A PARADA QUE NAO PEDE MAIS CODIGO NAO GUARDA RASCUNHO NEM RECUSA.
+     *
+     * `requiresCode` cai sozinho quando ele acerta e quando a loja libera
+     * — e nos dois casos o campo sai da tela. Um rascunho sobrevivente
+     * seria meia duzia de digitos guardados na memoria da aba sem nada que
+     * os use; uma recusa sobrevivente seria a frase "Código errado"
+     * debaixo de um botao "Entreguei" que ja funciona.
+     */
+    codeDraft: keep(state.codeDraft, requiresCode),
+    codeError: keep(state.codeError, requiresCode),
+    /*
+     * A MESMA REGRA PARA O SELETOR: a parada que deixou de pedir
+     * declaracao (o toque foi aceito e `declared` chegou, ou a loja
+     * acertou) nao guarda escolha nem recusa. Enquanto ela ainda pede —
+     * inclusive depois de um toque que FALHOU na rede — a escolha fica, e
+     * a retentativa a leva de novo.
+     */
+    declarationDraft: keep(state.declarationDraft, needsDeclaration),
+    declarationError: keep(state.declarationError, needsDeclaration),
+    /*
+     * O ERRO DO TOQUE NAO E APAGADO POR UMA LEITURA (15.1): fica enquanto o
+     * alvo ainda pede aquele toque — a parada que ainda chega/entrega, a
+     * volta que ainda pode ser relatada.
+     */
+    cardError:
+      state.cardError &&
+      !otherRun &&
+      (state.cardError.kind === "return"
+        ? view.run.canReturn
+        : view.run.stops.some(
+            (stop) =>
+              stop.deliveryId === state.cardError?.stopId &&
+              (stop.canArrive || stop.canDeliver),
+          ))
+        ? state.cardError
+        : null,
+  };
+}
+
+/**
  * Um rascunho ou uma recusa so sobrevive enquanto a PARADA dele continuar
- * pedindo (codigo, ou declaracao) na view que o servidor acabou de mandar.
+ * pedindo (codigo, ou declaracao) na view que o servidor acabou de mandar —
+ * e enquanto for a MESMA TENTATIVA: a entrega que voltou para a rua numa
+ * tentativa nova nao herda o que foi digitado na anterior. Sem tentativa
+ * numa das pontas (API antiga), vale so a entrega, como sempre.
  */
 function keepForStop<T extends Readonly<{ stopId: string }> | null>(
   held: T,
+  before: CourierRunView | null,
   view: CourierRunView,
   stillAsks: (stop: CourierStop) => boolean,
 ): T {
@@ -667,9 +927,129 @@ function keepForStop<T extends Readonly<{ stopId: string }> | null>(
   const stop = view.run.stops.find(
     (candidate) => candidate.deliveryId === held.stopId,
   );
-  return (stop && stillAsks(stop) ? held : null) as T;
+  const was = before?.run.stops.find(
+    (candidate) => candidate.deliveryId === held.stopId,
+  )?.attempt;
+  const now = stop?.attempt;
+  const sameAttempt =
+    !was || !now || (was.no === now.no && was.runId === now.runId);
+  return (stop && stillAsks(stop) && sameAttempt ? held : null) as T;
 }
 
 const requiresCode = (stop: CourierStop) => stop.requiresCode;
 const needsDeclaration = (stop: CourierStop) =>
   stop.payment?.needsDeclaration === true;
+
+/** A frase do toque que deu certo — do alvo que foi tocado. */
+function successText(
+  envelope: CommandEnvelope,
+  view: CourierRunView | null,
+): string {
+  switch (envelope.kind) {
+    case "arrive":
+      return ct.status.arriveOk;
+    case "code":
+      return ct.code.ok;
+    case "return":
+      return ct.status.returnOk;
+    default: {
+      // "Próxima" e a seta para onde ir, lida da tela que ficou; a entrega
+      // anunciada e sempre a do envelope.
+      const next = view ? nextOpenStop(view) : null;
+      return next
+        ? ct.status.deliverOkNext(
+            envelope.target.code,
+            next.code,
+            next.neighborhood,
+          )
+        : ct.status.deliverOkLast(
+            envelope.target.code,
+            view?.run.canReturn ?? false,
+          );
+    }
+  }
+}
+
+const unresolved = (command: ActiveCommand) =>
+  command.phase !== "confirmed" && command.phase !== "refused";
+
+/** O comando em voo daquele tipo naquela entrega (`null` = qualquer uma). */
+export function commandFor(
+  state: AppState,
+  kind: CommandKind,
+  deliveryId: string | null,
+): ActiveCommand | null {
+  return (
+    state.commands.find(
+      (command) =>
+        command.envelope.kind === kind &&
+        (deliveryId === null ||
+          command.envelope.target.deliveryId === deliveryId),
+    ) ?? null
+  );
+}
+
+/**
+ * PODE COMECAR? Nao com um comando ainda viajando ou sendo conferido, nem com
+ * outro sem desfecho no mesmo alvo; e o "Voltei" espera todo "Entreguei" sem
+ * desfecho. E o antigo `busy !== null`, agora derivado do que esta em voo.
+ */
+export function canStart(
+  state: AppState,
+  kind: CommandKind,
+  target: CommandTarget,
+): boolean {
+  return state.commands.every(
+    (command) =>
+      command.phase !== "sending" &&
+      command.phase !== "reconciling" &&
+      !(
+        unresolved(command) &&
+        ((command.envelope.target.deliveryId === target.deliveryId &&
+          command.envelope.target.runId === target.runId &&
+          command.envelope.target.attempt === target.attempt) ||
+          (kind === "return" && command.envelope.kind === "deliver"))
+      ),
+  );
+}
+
+/** O alvo de um toque, lido da view na tela no instante do gesto. */
+export function commandTarget(
+  view: CourierRunView | null,
+  kind: CommandKind,
+  deliveryId: string,
+): CommandTarget {
+  const stop = view?.run.stops.find((entry) => entry.deliveryId === deliveryId);
+  return kind === "return"
+    ? { deliveryId, runId: view?.run.id ?? null, attempt: null, code: "" }
+    : {
+        deliveryId,
+        runId: stop?.attempt?.runId ?? view?.run.id ?? null,
+        attempt: stop?.attempt?.no ?? null,
+        code: stop?.code ?? "",
+      };
+}
+
+/**
+ * PREPARAR O COMANDO — puro: o mesmo gesto, a mesma tela e a mesma intencao
+ * produzem o mesmo envelope. A chave e o corpo sao os de HOJE, byte a byte
+ * (`commandKey`); o corpo e congelado para que nenhum rascunho o altere depois
+ * do toque. `deliveryId` do "Voltei" e a ultima parada da rota (a chave dele).
+ */
+export function buildEnvelope(
+  state: AppState,
+  input: Readonly<{ kind: CommandKind; deliveryId: string; body: CommandBody }>,
+  intentId: string,
+): CommandEnvelope {
+  return Object.freeze({
+    intentId,
+    kind: input.kind,
+    target: Object.freeze(
+      commandTarget(state.view, input.kind, input.deliveryId),
+    ),
+    key: commandKey(input.kind, input.deliveryId, intentId),
+    body: input.body === null ? null : Object.freeze({ ...input.body }),
+    baseRevision: state.sync.revision,
+    generation: state.sync.generation,
+  });
+}

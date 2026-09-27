@@ -167,13 +167,20 @@
       "source": "V3 Anexo A",
       "scenario": "Token duradouro com nova corrida",
       "requirement": "Credencial continua válida para a pessoa sem fazer uma viagem herdar estado, rascunho ou comando de outra.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "logica de corrida no cliente pronta e testada (state: V3-RUN02), dormente ate o servidor enviar run.id (subpassos 3.1/3.4)",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-RUN03",
@@ -279,13 +286,37 @@
       "source": "V3 Anexo A",
       "scenario": "GET antigo termina após POST de conclusão",
       "requirement": "Visão nova e próxima parada permanecem; teste reproduz a ordem adversa explicitamente.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "2362cc7",
+          "result": "890 pass, 0 fail, 0 skipped"
+        },
+        {
+          "command": "pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark)",
+          "sha": "2362cc7",
+          "result": "exit 0"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ],
+      "tests": [
+        "journey-app: V3-SYN01: GET antigo que termina depois do POST de conclusao nao regride a parada",
+        "state: V3-SYN01 (reducer)",
+        "state: regua legada (API sem revisao)"
+      ],
+      "decision": "ordem de leitura pela revisao da visao quando o servidor a envia; sem revisao, pela epoca de comando (leitura iniciada antes do ultimo comando e descartada)"
     },
     {
       "id": "V3-SYN02",
@@ -293,13 +324,36 @@
       "source": "V3 Anexo A",
       "scenario": "GET retorna durante POST pendente",
       "requirement": "Não apaga activeCommand/busy nem libera segundo envio incompatível.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "2362cc7",
+          "result": "890 pass, 0 fail, 0 skipped"
+        },
+        {
+          "command": "pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark)",
+          "sha": "2362cc7",
+          "result": "exit 0"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ],
+      "tests": [
+        "journey-app: V3-SYN02: GET que responde com o POST em voo nao libera o comando nem um segundo envio",
+        "state: V3-SYN02 (reducer)"
+      ],
+      "decision": "leitura nunca toca a lista de comandos; busy virou seletor derivado (canStart/commandFor)"
     },
     {
       "id": "V3-SYN03",
@@ -307,13 +361,20 @@
       "source": "V3 Anexo A",
       "scenario": "GET iniciado depois lê réplica atrasada",
       "requirement": "Revisão operacional, e não apenas requestId local, impede regressão.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "regra do cliente pronta e testada (state: V3-SYN03); falta a revisao operacional do servidor (subpasso 3.1)",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-SYN04",
@@ -321,13 +382,20 @@
       "source": "V3 Anexo A",
       "scenario": "Evento ocorre entre snapshot e assinatura",
       "requirement": "Cursor/buffer/releitura recupera sem perder a mudança.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "releitura unica com outra em voo pronta (journey-app: V3-SYN04); falta o canal com cursor (subpasso 3.6)",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-SYN05",
@@ -335,13 +403,20 @@
       "source": "V3 Anexo A",
       "scenario": "Loja libera código enquanto o campo está focado",
       "requirement": "Capacidade atualiza sem perder nó, rascunho, seleção ou teclado; nenhuma espera de 60 s obrigatória.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "suspensao de 60 s removida e campo preservado (journey-app: V3-SYN05); a mudanca ainda espera a proxima leitura — canal no subpasso 3.6",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-SYN06",
@@ -349,13 +424,20 @@
       "source": "V3 Anexo A",
       "scenario": "Pagamento/cancelamento chega durante digitação",
       "requirement": "Mudança crítica aparece; intenção velha não confirma valor/alvo novo.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "mudanca aparece sem perder o campo (journey-app: V3-UX03 / V3-SYN06); descarte do rascunho de pagamento por base alterada no subpasso 3.7",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-SYN07",
@@ -377,13 +459,20 @@
       "source": "V3 Anexo A",
       "scenario": "Resposta de credencial/filial anterior chega depois da troca",
       "requirement": "Nada da sessão anterior reaparece em DOM, store, mapa ou worker.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "geracao e abort de leitura/comando apos gone testados (journey-app e state: V3-SYN08); mapa/worker da jornada ainda sem prova",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-SYN09",
@@ -391,13 +480,20 @@
       "source": "V3 Anexo A",
       "scenario": "Somente GPS muda",
       "requirement": "Revisão de posição não invalida resumo monetário, pedido, permissão ou geometria estável.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "cliente so toca a regiao do GPS (journey-app: V3-UX04 / V3-SYN09); exclusao do GPS da revisao do servidor no subpasso 3.1",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-SYN10",
@@ -461,13 +557,20 @@
       "source": "V3 Anexo A",
       "scenario": "Mesma intenção reenviada",
       "requirement": "Mesma chave e corpo imutável, mesma tentativa e efeito único.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "toque duplo e Enter repetido fazem uma chamada (journey-app: V3-CMD02); reenvio da mesma intencao com chave/corpo identicos apos incerteza no subpasso 3.3",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-CMD03",
@@ -475,13 +578,20 @@
       "source": "V3 Anexo A",
       "scenario": "Pagamento/rascunho alterado com intenção ainda incerta",
       "requirement": "Novo conteúdo não substitui envelope em voo; desfecho anterior é reconciliado primeiro.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "envelope congelado testado (state: V3-CMD03); reconciliacao do desfecho anterior no subpasso 3.3",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-CMD04",
@@ -531,13 +641,35 @@
       "source": "V3 Anexo A",
       "scenario": "Trocar de parada enquanto o comando anterior responde",
       "requirement": "Resultado aplicado ao alvo original; não disparar ou anunciar entrega da nova parada.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "2362cc7",
+          "result": "890 pass, 0 fail, 0 skipped"
+        },
+        {
+          "command": "pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark)",
+          "sha": "2362cc7",
+          "result": "exit 0"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ],
+      "tests": [
+        "state: V3-CMD07: a resposta fala do alvo ORIGINAL"
+      ],
+      "decision": "o aviso nomeia a parada do comando; a proxima parada vem da visao que ficou na tela, nunca de resposta descartada"
     },
     {
       "id": "V3-CMD08",
@@ -825,13 +957,34 @@
       "source": "V3 Anexo A",
       "scenario": "Teclado virtual, IME, autofill e novo snapshot",
       "requirement": "Campo/nó/caret preservados; CTA e erro não ficam encobertos.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "blocked",
       "acceptance": "not_evaluated",
-      "evidence": [],
-      "blockingReason": null,
-      "notes": ""
+      "evidence": [
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "2362cc7",
+          "result": "890 pass, 0 fail, 0 skipped"
+        },
+        {
+          "command": "pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark)",
+          "sha": "2362cc7",
+          "result": "exit 0"
+        }
+      ],
+      "blockingReason": "teclado virtual, IME e autofill exigem aparelho fisico; jsdom e Chromium headless provam no, valor e caret preservados",
+      "notes": "",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ],
+      "tests": [
+        "journey-app: V3-UX03 / V3-SYN06 (no, digitos e caret preservados com visao nova)"
+      ]
     },
     {
       "id": "V3-UX04",
@@ -839,13 +992,35 @@
       "source": "V3 Anexo A",
       "scenario": "Portal recebe GPS/estado de conexão",
       "requirement": "Não substitui toda a raiz nem remonta formulário/mapa sem necessidade.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "2362cc7",
+          "result": "890 pass, 0 fail, 0 skipped"
+        },
+        {
+          "command": "pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark)",
+          "sha": "2362cc7",
+          "result": "exit 0"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ],
+      "tests": [
+        "journey-app: V3-UX04 / V3-SYN09: so a posicao mudou — so a pilula do GPS e tocada"
+      ],
+      "decision": "DOM por regioes com chave (patch.ts); raiz inteira so em troca de fase ou abertura/fechamento da jornada"
     },
     {
       "id": "V3-UX05",
@@ -867,13 +1042,35 @@
       "source": "V3 Anexo A",
       "scenario": "Evento de fundo muda a fila enquanto há foco",
       "requirement": "Sem roubo de foco/scroll nem botão de outra parada embaixo do dedo.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "2362cc7",
+          "result": "890 pass, 0 fail, 0 skipped"
+        },
+        {
+          "command": "pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark)",
+          "sha": "2362cc7",
+          "result": "exit 0"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/patch.ts",
+        "apps/menu/src/courier/api.ts",
+        "apps/menu/src/courier/render.ts"
+      ],
+      "tests": [
+        "journey-app: V3-UX06: uma mudanca de fundo na fila nao rouba foco nem scroll"
+      ],
+      "decision": "reordenacao por insertBefore sem mover o no focado"
     },
     {
       "id": "V3-UX07",
@@ -1427,13 +1624,29 @@
       "source": "V3 Anexo A",
       "scenario": "Matriz de conclusão inclui critério reprovado ou não executado",
       "requirement": "Resumo agregado não declara tudo concluído; evidência e aceitação são dimensões distintas.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test scripts/tests/delivery-v3-criteria.test.mjs (tambem em pnpm check:recovery-contract)",
+          "sha": "26b7c04",
+          "result": "7 pass, 0 fail"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "o gate deste escopo nao entra no gate global de CI (roteiro: nao alterar a politica global sem necessidade)",
+      "paths": [
+        "scripts/check-delivery-v3-criteria.mjs",
+        "docs/reviews/entregas-v3-2026-09-27/criterios.json"
+      ],
+      "tests": [
+        "aprovado sem verificacao aprovada, sem evidencia ou so implementado e reprovado",
+        "bloqueado exige motivo e nao conta como aprovado no resumo",
+        "valor fora do vocabulario e reprovado"
+      ],
+      "decision": "quatro dimensoes separadas; --gate lista rejeitados, reprovados, bloqueados e nao executados em grupos distintos e sai 1 enquanto houver requisito sem aprovacao"
     },
     {
       "id": "V2-A01",

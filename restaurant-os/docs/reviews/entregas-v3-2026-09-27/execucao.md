@@ -81,3 +81,190 @@ incremento 3):
   (V3-PAY01..04).
 - Frases de confirmação antiga ("o restaurante confirma") em `strings.ts`
   (V3-UX08).
+
+**Reproduzido em teste, API** — `reportDelivered` só grava `DeliveryOrder`,
+`DeliveryRun` e o token do entregador. Conclusão do pedido, dos itens, dos
+tickets e o consumo `ON_ITEM_DELIVERED` só acontecem em `settleDeliveryWithin`
+(baixa unitária e Recolher). Um teste de integração com Postgres real (pedido
+público `READY`, item com receita `ON_ITEM_DELIVERED`, conta aberta, pagamento
+na porta em dinheiro) chama o "Entreguei" pelo serviço com o guard real do link
+e falha:
+
+```text
+V3-PHY01 … expect(order.status).toBe('DELIVERED')
+  Expected: "DELIVERED"
+  Received: "READY"
+```
+
+Como os testes do portal, ele entra no repositório junto com a correção
+(incremento 2).
+
+### Referência visual e de peso
+
+Detalhes em [`performance.md`](performance.md).
+
+- **Portal:** 18 capturas "antes" do build de produção em
+  [`evidencias/portal-antes/`](evidencias/portal-antes/indice.md), claro e
+  escuro, 390×844 e 360×800, geradas por `scripts/capture-courier-portal.mjs`
+  (duble na mesma origem, fixture sintética). Duas coisas aparecem nelas:
+  - A ação principal fica abaixo da dobra em 360×800 quando o código é exigido
+    (V3-UX01).
+  - Depois de uma conexão que caiu, o portal afirma "Não foi registrado" sem
+    saber, e o aviso fica fora da tela (V3-CMD01).
+- **Central:** as 21 capturas da V2 em
+  `docs/reviews/entregas-v2-2026-09-26/evidencias/` são do `93831da`, com
+  árvore web idêntica à desta base.
+- **Peso:** a rota `/app/delivery` está em 399,25 de 400 KiB (folga de
+  0,75 KiB). O portal tem 75,64 kB de JS (25,00 kB gzip).
+
+### Rastreabilidade
+
+[`rastreabilidade.md`](rastreabilidade.md) é gerado de `criterios.json` por
+`node scripts/check-delivery-v3-criteria.mjs --write-trace`. Cada requisito
+aceita os campos opcionais `paths`, `consumers`, `tests` e `decision`, com o
+tipo validado. Um teste compara o documento byte a byte com o gerador, e o
+arquivo está no `.prettierignore` como artefato gerado.
+
+### Não executado no incremento 1
+
+- **Bench de desempenho "antes":** a máquina estava ocupada com suítes em
+  paralelo. Fica para o incremento 7, num worktree do `93616ec`.
+- **Bloqueado:** aparelho físico, Mapbox com GPU e sandbox de parceiro
+  (`performance.md`).
+
+## Projetos dos incrementos 2 a 8 e decisões adotadas
+
+Os projetos foram feitos por leitura do código, sem alterações, e estão em
+[`projetos/`](projetos/): conclusão física, portal (revisão e comandos),
+pagamento e ocorrências, replanejamento e mapa, recibo financeiro e Sinapse.
+Cada um termina em subpassos que entram verdes um a um.
+
+Em cada decisão de produto marcada no projeto adotou-se o padrão recomendado.
+A lista abaixo registra as que mudam comportamento visível.
+
+**Conclusão física (inc. 2)**
+- Desatribuir uma parada relatada e ainda não acertada continua possível.
+  Hoje a central usa isso quando o entregador toca na parada errada.
+- A conclusão é desfeita com evento durável que registra quem desfez e por
+  quê. O estoque permanece consumido, sem segundo consumo.
+
+**Pagamento e ocorrências (inc. 4)**
+- Balcão e telefone aceitam os cinco meios de porta. No iFood, só com conta
+  local não pré-paga (D1).
+- O entregador corrige a declaração até o recolhimento, no máximo 3 revisões
+  auditadas (D2).
+- Dinheiro recebido junto com um pagamento online vira custódia, não receita,
+  e o caso é encaminhado ao financeiro (D3).
+- Pix online não confirmado nunca vira "cobrar" por padrão (D4).
+- "Vista" significa que alguém abriu o painel da ocorrência. Entrega ao
+  socket não conta (D5).
+- Alerta quando a ocorrência fica 2 min sem ser vista (D6).
+- Com acerto pendente, o entregador é liberado e a pendência fica visível
+  (D7).
+- As permissões existentes são reaproveitadas (D8).
+- Entrega depois de uma volta autorizada é aceita: o fato físico vence (D9).
+- Texto livre fica retido por 90 dias (D10).
+- Sem gorjeta: valor acima do devido é recusado (D11).
+- Novo estado para o cliente: `ENTREGA_NAO_CONCLUIDA` (D12).
+- Sem foto como evidência (D13).
+
+**Replanejamento e mapa (inc. 5)**
+- A revisão mantém a ordem relativa e só retira paradas encerradas (1, 2).
+- O "Entendi" do entregador nunca bloqueia (3).
+- Retorno sem roteador fica "pendente", sem `returnDueAt` (4).
+- Trecho em linha reta aparece pontilhado e sem animação (5).
+- Replanejar nunca muda a remuneração (6).
+- A prévia vale 5 minutos (9).
+
+**Trava de saída simultânea (V2-C07)**
+- É exigência do roteiro (seção 5), não opção de produto.
+- Enquanto o entregador tem corrida em rota, uma nova saída é recusada.
+- Se a corrida anterior está voltando, a nova saída pede confirmação de
+  presença. Essa confirmação registra só presença, nada de dinheiro.
+- O projeto da Sinapse (PD4) chega à mesma trava por outro caminho.
+
+**Recibo (inc. 6)**
+- Revisões do recibo em tabela só de acréscimo (P1).
+- Sem backfill do histórico (P2).
+- O entregador vê a custódia, mas não o texto do motivo nem quem registrou
+  (P4).
+- Corrigir a contagem exige a permissão de ajuste de caixa (P5).
+- Os ganhos do entregador ficam separados da custódia e nunca aparecem como
+  "pagos": não existe livro de repasse (P6, FIN07).
+
+**Sinapse (inc. 8)**
+- Um gesto aplica o plano pelo mesmo comando canônico de despacho (PD1).
+- Composição que mudou ou parada que não está pronta: recusa com motivo, sem
+  despacho parcial (PD2, PD3).
+- A Sinapse respeita as atribuições manuais (PD5).
+- Chamadas pagas de matriz desligadas por padrão (PD7).
+- A capacidade é contada em "itens (aprox.)" (PD8).
+- Qualidade só avisa (PD9).
+
+**Aviso de implantação (Sinapse, PD6).** O modo passa a ser o menor de três
+camadas: teto do ambiente, chave do tenant e modo da filial.
+- Um ambiente que hoje define `SINAPSE_ARRIVAL_MODE=ASSIST` cai para OBSERVE
+  até que a chave do tenant e o modo da filial sejam ligados.
+- O PR desse subpasso vai trazer esse aviso.
+
+## Incremento 3 — portal no cliente (subpassos 3.2 e 3.5)
+
+Commits `5d9b7f5`, `c1ffd38` e `2362cc7`, todos só em `apps/menu/src/courier/`.
+O que vai no fio é o mesmo de antes, byte a byte: chaves e corpos dos comandos
+não mudaram (o gate de navegador do portal registra as mesmas chaves).
+
+- **3.2 — a leitura não vence mais o comando.**
+  - `busy` deu lugar a `sync` e `commands`, e "ocupado" virou seletor derivado
+    (`canStart`, `commandFor`).
+  - Admissão da leitura: pela revisão da visão quando o servidor a manda; sem
+    ela, pela época de comando. Uma leitura iniciada antes do último comando é
+    descartada.
+  - Leitura em voo única, com no máximo uma releitura se chegar pedido no meio.
+  - `gone` incrementa a geração e aborta o que está em voo.
+  - Os campos novos da V3 (`sync`, `run`, `stop.attempt`, `command`) são
+    lidos como opcionais.
+- **3.5 — a tela muda só onde mudou.** A raiz inteira só é trocada na mudança
+  de fase e ao abrir ou fechar a jornada; o resto passa por regiões com chave
+  (`patch.ts`).
+  - O campo focado nunca tem o valor reescrito.
+  - A reordenação nunca move o nó focado.
+  - Erro no próprio cartão e anunciador `role=status` escondido.
+  - A pílula do GPS é uma região própria.
+  - A suspensão da leitura de 60 s enquanto se digita foi removida.
+
+**Vermelho → verde**
+- SYN01 e SYN02: os testes do incremento 1 entraram sem mudar as asserções.
+  Falhavam na base e passam em `5d9b7f5`.
+- SYN04 e SYN08 também eram vermelhos na base.
+- UX03/SYN06, UX04/SYN09 e UX06 eram vermelhos com o `app.ts` do 3.2 e
+  passam em `c1ffd38`.
+- SYN05 era vermelho em `c1ffd38` e passa em `2362cc7`.
+
+**Validação em `2362cc7`**
+- `pnpm --filter @restaurant-os/menu test`: 890/890 (eram 865 na base).
+- Typecheck e build: OK.
+- `pnpm check:menu:browser`: exit 0, incluindo `courier-portal` e
+  `courier-portal-dark`, sem erro de runtime nem violação de CSP.
+- Peso do JS do portal: 75.642 → 82.890 bytes (brotli 21.956 → 23.996).
+- Todo o JS do `dist` do menu: 150.995 de 155.648 bytes brotli (o teto do
+  `performance-budget.test.mjs`).
+
+**Mudanças que valem revisão**
+- O aviso depois de "Entreguei" agora nomeia a parada tocada: "Entrega #D-1042
+  relatada. Próxima: #D-1045 · Pinheiros". Duas asserções de texto exato em
+  `journey-app.test.ts` foram atualizadas para a frase nova e continuam
+  exigindo igualdade.
+- Testes existentes de estado e renderização migraram das ações removidas
+  (`view`, `busy`, `action-failed`, `code-failed`) para as novas. Nenhuma
+  asserção foi retirada; cada troca está explicada nos commits.
+- Uma leitura bem-sucedida ainda limpa o aviso do topo, porque há teste
+  existente que exige isso. O desfecho do comando agora também fica no cartão
+  e no anunciador, que a leitura não limpa.
+
+**Ainda não feito, com o subpasso em que entra**
+- 3.3: fases "incerto" e "conferindo", chave e corpo v2 com tentativa. Hoje
+  toda falha ainda descarta o comando como antes, e a captura
+  `portal-antes/17-envio-caiu` continua valendo.
+- 3.6: faixa de conexão separada e canal de mudanças.
+- 3.7: descartar o rascunho de pagamento quando a base muda.
+- Teclado virtual e IME reais: bloqueado sem aparelho (V3-UX03).
