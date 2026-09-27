@@ -82,6 +82,14 @@ export const LOCALE_PARTS = [
    * teto de 400 — a proxima chave de qualquer tela reprovaria Configuracoes.
    */
   "delivery",
+  /*
+   * "ifoodDriver" e o texto do painel "Entregador iFood", que ja era um chunk
+   * proprio dentro da Central (27/09/2026). Na parte `delivery` ele custava
+   * ~2,5 KiB a toda abertura de `/app/delivery` e deixava a rota 0,86 KiB
+   * acima do teto; agora chega com o modal. Fica em `delivery` so o que a
+   * fila desenha antes do toque (`ifoodDriver.pill`, `.rowCta`).
+   */
+  "ifoodDriver",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -105,6 +113,7 @@ const partLoaders: Record<
     onboarding: () => import("./locales/parts/pt-BR.onboarding"),
     salonStudio: () => import("./locales/parts/pt-BR.salonStudio"),
     delivery: () => import("./locales/parts/pt-BR.delivery"),
+    ifoodDriver: () => import("./locales/parts/pt-BR.ifoodDriver"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -122,6 +131,7 @@ const partLoaders: Record<
     onboarding: () => import("./locales/parts/en-US.onboarding"),
     salonStudio: () => import("./locales/parts/en-US.salonStudio"),
     delivery: () => import("./locales/parts/en-US.delivery"),
+    ifoodDriver: () => import("./locales/parts/en-US.ifoodDriver"),
   },
 };
 

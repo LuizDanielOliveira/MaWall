@@ -90,6 +90,7 @@ import {
   parseMoneyInput,
 } from "../../ui/formatters";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
+import { withLocalePart } from "../../i18n";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import {
@@ -171,10 +172,14 @@ const CourierOperationsModal = retryableLazyComponent(() =>
     default: module.CourierOperationsModal,
   })),
 );
-const IfoodDriverModal = retryableLazyComponent(() =>
-  import("./IfoodDriverModal").then((module) => ({
-    default: module.IfoodDriverModal,
-  })),
+// O texto do painel e uma parte propria do catalogo (`ifoodDriver`), que chega
+// junto com este chunk: nem o codigo nem as frases viajam na abertura da rota.
+const IfoodDriverModal = retryableLazyComponent(
+  withLocalePart("ifoodDriver", () =>
+    import("./IfoodDriverModal").then((module) => ({
+      default: module.IfoodDriverModal,
+    })),
+  ),
 );
 /*
  * O CARTAO DE CORRIDA E O INSPETOR FICAM FORA DA TRANSFERENCIA INICIAL

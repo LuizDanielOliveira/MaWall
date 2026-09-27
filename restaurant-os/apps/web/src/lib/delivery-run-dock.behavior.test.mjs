@@ -753,9 +753,11 @@ test("U02b: singular do catalogo — '1/1 parada', 'Corrida de Carla · 1 de 1 p
   assert.equal(i18next.t("common.close"), "Fechar");
   const { default: enUS } = await import("../i18n/locales/en-US.ts");
   assert.equal(enUS.common.close, "Close");
-  assert.equal(enUS.delivery.run.line.aria_one, "Run path: store and {{count}} stop");
-  assert.equal(enUS.delivery.run.stopsProgress_one, "{{done}}/{{total}} stop");
-  assert.equal(enUS.delivery.run.cardAria_one, "{{courier}}'s run · {{done}} of {{total}} stop · {{phase}}");
+  // `delivery.run` mora na parte lazy da Central desde 27/09/2026.
+  const { default: enUSDelivery } = await import("../i18n/locales/parts/en-US.delivery.ts");
+  assert.equal(enUSDelivery.delivery.run.line.aria_one, "Run path: store and {{count}} stop");
+  assert.equal(enUSDelivery.delivery.run.stopsProgress_one, "{{done}}/{{total}} stop");
+  assert.equal(enUSDelivery.delivery.run.cardAria_one, "{{courier}}'s run · {{done}} of {{total}} stop · {{phase}}");
 });
 
 /* ------------------------------------------------------------------------ */
@@ -2111,7 +2113,8 @@ test("U04: a fila de saidas diz o motivo do SERVIDOR — pronto (com hora), na c
   assert.doesNotMatch(text(assigned), /Bruno/);
 
   // Em en-US as chaves existem com a mesma interpolacao.
-  const { default: enUS } = await import("../i18n/locales/en-US.ts");
+  // `delivery.queue` mora na parte lazy da Central desde 27/09/2026.
+  const { default: enUS } = await import("../i18n/locales/parts/en-US.delivery.ts");
   assert.equal(enUS.delivery.queue.kitchen.ready, "Ready to go");
   assert.equal(enUS.delivery.queue.kitchen.readyAt, "Ready to go · ready at {{time}}");
   assert.equal(enUS.delivery.queue.kitchen.inKitchen, "In the kitchen");

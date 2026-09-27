@@ -251,11 +251,16 @@ const BrainCenter = retryableLazyComponent(
     ),
   ),
 );
-const RoutesDeliveries = retryableLazyComponent(() =>
-  loadSectionModule<typeof RoutesDeliveriesModule>("delivery").then(
-    ({ RoutesDeliveries }) => ({
-      default: RoutesDeliveries,
-    }),
+const RoutesDeliveries = retryableLazyComponent(
+  // `delivery` e parte desde 27/09/2026, mas so os ramos que so esta rota le:
+  // `address`, `location`, `new` e `status` ficam no nucleo (Configuracoes e
+  // Pedidos montam componentes de `components/delivery/` que os leem).
+  withLocalePart("delivery", () =>
+    loadSectionModule<typeof RoutesDeliveriesModule>("delivery").then(
+      ({ RoutesDeliveries }) => ({
+        default: RoutesDeliveries,
+      }),
+    ),
   ),
 );
 /*

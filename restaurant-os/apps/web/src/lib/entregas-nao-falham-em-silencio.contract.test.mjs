@@ -61,8 +61,19 @@ const servico = ler(
 );
 const dto = ler(raiz, "services", "api", "src", "delivery", "delivery.dto.ts");
 const portao = ler(raiz, "scripts", "check-web-browser-quality.mjs");
-const ptBR = ler(lib, "..", "i18n", "locales", "pt-BR.ts");
-const enUS = ler(lib, "..", "i18n", "locales", "en-US.ts");
+/*
+ * Nucleo + parte `delivery`: desde 27/09/2026 os ramos de `delivery` que so a
+ * Central le (routes, settlement, dock...) moram em
+ * `parts/<locale>.delivery.ts`. O texto e o mesmo de antes, em dois arquivos
+ * — inclusive para as AUSENCIAS que este contrato afirma.
+ */
+const catalogoDaCentral = (idioma) =>
+  [
+    ler(lib, "..", "i18n", "locales", `${idioma}.ts`),
+    ler(lib, "..", "i18n", "locales", "parts", `${idioma}.delivery.ts`),
+  ].join("\n");
+const ptBR = catalogoDaCentral("pt-BR");
+const enUS = catalogoDaCentral("en-US");
 
 /* ------------------------ nenhuma recusa em silencio -------------------- */
 
@@ -609,7 +620,7 @@ test("desistir exige motivo, e o minimo e o do servidor", () => {
 
 test("os dois catalogos dizem as mesmas coisas sobre desistir", () => {
   for (const arquivo of ["pt-BR.ts", "en-US.ts"]) {
-    const catalogo = ler(lib, "..", "i18n", "locales", arquivo);
+    const catalogo = catalogoDaCentral(arquivo.replace(/\.ts$/, ""));
     for (const chave of [
       "cancel:",
       "cancelTitle:",
@@ -2497,7 +2508,7 @@ test("a espera pelo codigo vai para a BORDA ESQUERDA, nunca no vermelho da marca
 
 test("os dois catalogos dizem as mesmas coisas sobre o codigo da porta", () => {
   for (const arquivo of ["pt-BR.ts", "en-US.ts"]) {
-    const catalogo = ler(lib, "..", "i18n", "locales", arquivo);
+    const catalogo = catalogoDaCentral(arquivo.replace(/\.ts$/, ""));
     for (const chave of [
       "codeWaiting:",
       "codeReasonHighValue:",
