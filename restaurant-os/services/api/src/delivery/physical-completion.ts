@@ -25,7 +25,10 @@ import type {
   OperationalAlertsService,
 } from '../operational-alerts/operational-alerts.service';
 import type { RealtimeService } from '../realtime/realtime.service';
-import { physicalPendingAlertInput } from './physical-completion-selector';
+import {
+  lockPhysicalPendingAlert,
+  physicalPendingAlertInput,
+} from './physical-completion-selector';
 
 /**
  * A CONCLUSAO FISICA CANONICA DE UMA ENTREGA (Entregas V3, incremento 2).
@@ -72,7 +75,10 @@ import { physicalPendingAlertInput } from './physical-completion-selector';
  * PRE-CONDICAO: quem chama ja segura a conta (quando o pedido tem conta) e a
  * entrega, `FOR UPDATE`, nessa ordem. Daqui para baixo a ordem e a da
  * hierarquia existente: insumos (pre-trava em ordem global, superconjunto) ->
- * comandas -> itens -> pedido -> append-only (evento, outbox, alerta).
+ * comandas -> itens -> pedido -> append-only (evento, outbox, alerta). O
+ * alerta de pendencia, quando nasce, vem precedido da trava de transacao
+ * `lockPhysicalPendingAlert` (por entrega), a ultima pedida aqui — depois de
+ * todas as de linha; a varredura do motor a pede sem segurar linha nenhuma.
  *
  * ===== FALHA =====
  *
@@ -384,6 +390,12 @@ export class DeliveryPhysicalCompletion {
           { deliveryId, orderId: order.id, code: delivery.code },
           { reason: pending.reason, shortages: pending.shortages, source },
         );
+        // A criacao deste alerta e serializada por entrega com a varredura do
+        // motor: sem isto, os dois inseriam o primeiro alerta ao mesmo tempo e
+        // a violacao de unicidade desfazia o FATO inteiro desta transacao
+        // (ver `lockPhysicalPendingAlert`). Ultima trava pedida aqui: todas as
+        // de linha ja estao seguras.
+        await lockPhysicalPendingAlert(tx, { tenantId, branchId }, deliveryId);
         const record = await this.alerts.createOrUpdate(input, tx, false);
         outcome.alert = { input, record };
       } else {

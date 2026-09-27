@@ -77,6 +77,13 @@ export async function findPendingPhysicalEffects(
     deliveredAfter?: Date;
     /** Restringe a estas entregas (o recolhimento pergunta pelas suas). */
     deliveryIds?: readonly string[];
+    /**
+     * Deixa de fora a entrega que JA tem alerta de pendencia ativo. E o que a
+     * varredura pede para "recentes": sem isto, o teto se enchia com as
+     * pendencias permanentes mais velhas (ja alertadas) e uma pendencia nova
+     * nunca acendia. As alertadas continuam reconferidas pelo id.
+     */
+    excludeAlerted?: boolean;
     limit: number;
   },
 ): Promise<PendingPhysicalEffect[]> {
@@ -91,6 +98,17 @@ export async function findPendingPhysicalEffects(
     : Prisma.empty;
   const only = options.deliveryIds
     ? Prisma.sql`AND d."id" IN (${Prisma.join([...options.deliveryIds])})`
+    : Prisma.empty;
+  const notAlerted = options.excludeAlerted
+    ? Prisma.sql`AND NOT EXISTS (
+        SELECT 1 FROM "OperationalAlert" a
+        WHERE a."tenantId" = ${tenantId}
+          AND a."branchId" = ${branchId}
+          AND a."type" = ${DELIVERY_PHYSICAL_EFFECT_PENDING}
+          AND a."entity" = 'DeliveryOrder'
+          AND a."entityId" = d."id"
+          AND a."status" IN ('OPEN', 'ACKNOWLEDGED')
+      )`
     : Prisma.empty;
 
   /*
@@ -173,6 +191,7 @@ export async function findPendingPhysicalEffects(
         ${before}
         ${after}
         ${only}
+        ${notAlerted}
     ) AS candidate
     WHERE candidate."readyTickets"
         + candidate."readyItems"
@@ -195,6 +214,43 @@ export async function findPendingPhysicalEffects(
     readyItems: Number(row.readyItems),
     dueUnconsumedItems: Number(row.dueUnconsumedItems),
   }));
+}
+
+/**
+ * A CRIACAO DO ALERTA DE PENDENCIA E SERIALIZADA POR ENTREGA (27/09/2026).
+ *
+ * Dois escritores criam o mesmo alerta: o nucleo, na transacao do fato, e a
+ * varredura do motor. Os dois leem "nenhum ativo" e inserem; o indice parcial
+ * de alertas ativos (`OperationalAlert_active_entity_key`) deixa um passar e
+ * o outro toma violacao de unicidade — e `createOrUpdate`, dentro da
+ * transacao de quem chamou, relanca (o Postgres ja abortou a transacao; sem
+ * savepoint nao ha como reler). Quando o perdedor era o nucleo, o "Entreguei",
+ * a baixa ou o Recolher inteiro era desfeito por causa de um ALERTA.
+ *
+ * A saida, sem savepoint e sem afrouxar `createOrUpdate` para os outros
+ * chamadores: os dois escritores tomam esta trava de transacao, pela entrega,
+ * logo antes de `createOrUpdate`. Quem chega depois espera o commit de quem
+ * chegou antes e, sob READ COMMITTED, a leitura seguinte ja ve o alerta
+ * commitado e o atualiza em vez de inserir.
+ *
+ * ONDE ELA MORA NA ORDEM DAS TRAVAS: na fase append-only, depois de TODAS as
+ * travas de linha. No nucleo ela vem depois de conta -> entrega -> insumos ->
+ * comandas -> itens -> pedido (e do evento). Na varredura ela e a PRIMEIRA
+ * coisa da transacao de efeito, antes da lease do job e da cerca da filial —
+ * a varredura nao segura linha nenhuma quando a pede. E nenhum dos dois espera
+ * por outra coisa que o outro segure: quem espera por ela e ou o nucleo de
+ * OUTRA transacao sobre a mesma entrega (impossivel: a trava da entrega ja os
+ * serializou antes) ou a varredura, que nao segura nada que o nucleo queira.
+ */
+export async function lockPhysicalPendingAlert(
+  db: Db,
+  scope: { tenantId: string; branchId: string },
+  deliveryId: string,
+): Promise<void> {
+  const identity = `delivery-physical-effect-pending:${scope.tenantId}:${scope.branchId}:${deliveryId}`;
+  await db.$queryRaw(
+    Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${identity}, 0)) IS NULL AS "locked"`,
+  );
 }
 
 /**

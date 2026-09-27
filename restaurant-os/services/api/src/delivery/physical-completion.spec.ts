@@ -1,4 +1,4 @@
-import { OrderItemStatus, OrderStatus } from '@prisma/client';
+import { OrderItemStatus, OrderStatus, type Prisma } from '@prisma/client';
 import type { DomainActor } from '../auth/domain-actor';
 import {
   DeliveryPhysicalCompletion,
@@ -50,8 +50,16 @@ function cenario(
   const eventos: string[] = [];
   const emitidos: string[] = [];
   const adiados: Array<() => void> = [];
+  // A trava de transacao do alerta e o alerta, na ordem em que acontecem.
+  const travasDoAlerta: Prisma.Sql[] = [];
+  const faseDoAlerta: string[] = [];
   const origin = options.origin === undefined ? 'PUBLIC_LINK' : options.origin;
   const tx = {
+    $queryRaw: jest.fn((sql: Prisma.Sql) => {
+      travasDoAlerta.push(sql);
+      faseDoAlerta.push('trava');
+      return Promise.resolve([{ locked: false }]);
+    }),
     deliveryOrder: {
       findFirst: jest.fn().mockResolvedValue({
         id: DELIVERY,
@@ -143,7 +151,10 @@ function cenario(
     }),
   };
   const alerts = {
-    createOrUpdate: jest.fn().mockResolvedValue({ id: 'alerta-1' }),
+    createOrUpdate: jest.fn(() => {
+      faseDoAlerta.push('alerta');
+      return Promise.resolve({ id: 'alerta-1' });
+    }),
     resolveByReference: jest.fn().mockResolvedValue(0),
     publishUpsert: jest.fn(() => emitidos.push('alerta')),
     publishResolvedStale: jest.fn(() => emitidos.push('alerta-resolvido')),
@@ -186,6 +197,8 @@ function cenario(
     eventos,
     emitidos,
     adiados,
+    travasDoAlerta,
+    faseDoAlerta,
     aplicar,
   };
 }
@@ -205,6 +218,8 @@ describe('quem conclui: a matriz do passe decide, por origem', () => {
       'pedido',
       'baixa',
     ]);
+    // Sem pendencia nao nasce alerta — e nao se pede a trava dele.
+    expect(h.travasDoAlerta).toEqual([]);
     expect(outcome.concludedTickets).toEqual([
       { id: 'ticket-k', scope: 'kitchen' },
       { id: 'ticket-b', scope: 'bar' },
@@ -339,6 +354,17 @@ describe('a politica de falha (V3-PHY05)', () => {
     // Sem dado pessoal: o texto cita o CODIGO da entrega, nunca cliente.
     expect(JSON.stringify(input)).not.toMatch(/customer|telefone|phone/i);
     expect(outcome.alert?.record).toEqual({ id: 'alerta-1' });
+    // A CRIACAO E SERIALIZADA COM A VARREDURA, por entrega: a trava de
+    // transacao vem logo antes do alerta (e depois de todas as escritas de
+    // linha), com a identidade estavel da entrega.
+    expect(h.faseDoAlerta).toEqual(['trava', 'alerta']);
+    expect(h.travasDoAlerta).toHaveLength(1);
+    expect(h.travasDoAlerta[0].strings.join('?')).toBe(
+      'SELECT pg_advisory_xact_lock(hashtextextended(?, 0)) IS NULL AS "locked"',
+    );
+    expect(h.travasDoAlerta[0].values).toEqual([
+      `delivery-physical-effect-pending:${TENANT}:${BRANCH}:${DELIVERY}`,
+    ]);
   });
 
   it('insumo ausente na filial vira INGREDIENT_UNAVAILABLE', async () => {
@@ -363,6 +389,7 @@ describe('a politica de falha (V3-PHY05)', () => {
     expect(h.eventos).not.toContain('delivery.physical_effects.pending');
     expect(h.alerts.createOrUpdate).not.toHaveBeenCalled();
     expect(h.alerts.resolveByReference).not.toHaveBeenCalled();
+    expect(h.travasDoAlerta).toEqual([]);
   });
 });
 

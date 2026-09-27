@@ -301,6 +301,45 @@ export class OperationalAlertsService {
     return result.count;
   }
 
+  /**
+   * Resolve os alertas ativos de EXATAMENTE estas entidades — e de nenhuma
+   * outra. E o contrario de `resolveStale` (que fecha tudo o que NAO esta na
+   * lista): serve a quem so pode afirmar que a condicao sumiu para o que ele
+   * mesmo reconferiu, como a varredura da pendencia fisica, que le os abertos
+   * com teto e convive com o nucleo abrindo alertas no meio dela.
+   */
+  async resolveByReferences(
+    tenantId: string,
+    branchId: string,
+    types: string[],
+    entity: string,
+    entityIds: readonly string[],
+    db: OperationalAlertsDb = this.prisma,
+    publishRealtime = true,
+  ) {
+    if (entityIds.length === 0) return 0;
+    const result = await db.operationalAlert.updateMany({
+      where: {
+        tenantId,
+        branchId,
+        type: { in: types },
+        entity,
+        entityId: { in: [...entityIds] },
+        status: { in: ACTIVE },
+      },
+      data: {
+        status: AlertStatus.RESOLVED,
+        resolvedAt: new Date(),
+        autoResolved: true,
+        resolvedReason: 'A condição deixou de existir.',
+      },
+    });
+    if (result.count > 0 && publishRealtime) {
+      this.emit(tenantId, branchId, 'operational_alert.resolved', { types });
+    }
+    return result.count;
+  }
+
   /** Resolve alertas de um tipo cujo entityId não está mais na lista de ativos. */
   async resolveStale(
     tenantId: string,
