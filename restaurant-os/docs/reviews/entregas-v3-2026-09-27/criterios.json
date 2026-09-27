@@ -1427,13 +1427,29 @@
       "source": "V3 Anexo A",
       "scenario": "Matriz de conclusão inclui critério reprovado ou não executado",
       "requirement": "Resumo agregado não declara tudo concluído; evidência e aceitação são dimensões distintas.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test scripts/tests/delivery-v3-criteria.test.mjs (tambem em pnpm check:recovery-contract)",
+          "sha": "26b7c04",
+          "result": "7 pass, 0 fail"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "o gate deste escopo nao entra no gate global de CI (roteiro: nao alterar a politica global sem necessidade)",
+      "paths": [
+        "scripts/check-delivery-v3-criteria.mjs",
+        "docs/reviews/entregas-v3-2026-09-27/criterios.json"
+      ],
+      "tests": [
+        "aprovado sem verificacao aprovada, sem evidencia ou so implementado e reprovado",
+        "bloqueado exige motivo e nao conta como aprovado no resumo",
+        "valor fora do vocabulario e reprovado"
+      ],
+      "decision": "quatro dimensoes separadas; --gate lista rejeitados, reprovados, bloqueados e nao executados em grupos distintos e sai 1 enquanto houver requisito sem aprovacao"
     },
     {
       "id": "V2-A01",

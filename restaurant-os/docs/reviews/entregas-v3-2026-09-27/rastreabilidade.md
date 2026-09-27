@@ -10,10 +10,10 @@ Dimensões separadas: implementação · integração · verificação · aceite
 ## Resumo
 
 - Requisitos: 230
-- implementation: not_started 100 · partial 0 · implemented 0 · unknown 130
-- integration: not_integrated 100 · partial 0 · integrated 0 · unknown 130
-- verification: not_run 230 · passed 0 · failed 0 · blocked 0
-- acceptance: not_evaluated 230 · approved 0 · rejected 0
+- implementation: not_started 99 · partial 0 · implemented 1 · unknown 130
+- integration: not_integrated 99 · partial 0 · integrated 1 · unknown 130
+- verification: not_run 229 · passed 1 · failed 0 · blocked 0
+- acceptance: not_evaluated 229 · approved 1 · rejected 0
 
 ## V3-PHY — Conclusão física
 
@@ -168,7 +168,7 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | V3-MIG04 | Rollback com novos fatos já gravados | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-MIG05 | Atualização em tenant/filial distintos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-MIG06 | Fonte externa indisponível para validação | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-MIG07 | Matriz de conclusão inclui critério reprovado ou não executado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-MIG07 | Matriz de conclusão inclui critério reprovado ou não executado | implemented · integrated · passed · approved | `scripts/check-delivery-v3-criteria.mjs`; `docs/reviews/entregas-v3-2026-09-27/criterios.json`; decisão: quatro dimensoes separadas; --gate lista rejeitados, reprovados, bloqueados e nao executados em grupos distintos e sai 1 enquanto houver requisito sem aprovacao | teste: aprovado sem verificacao aprovada, sem evidencia ou so implementado e reprovado; teste: bloqueado exige motivo e nao conta como aprovado no resumo; teste: valor fora do vocabulario e reprovado; `26b7c04` node --test scripts/tests/delivery-v3-criteria.test.mjs (tambem em pnpm check:recovery-contract) → 7 pass, 0 fail | o gate deste escopo nao entra no gate global de CI (roteiro: nao alterar a politica global sem necessidade) |
 
 ## V2-A (herdados da V2)
 
