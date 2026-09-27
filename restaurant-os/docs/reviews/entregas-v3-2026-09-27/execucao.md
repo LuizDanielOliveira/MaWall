@@ -131,3 +131,78 @@ arquivo está no `.prettierignore` como artefato gerado.
   paralelo. Fica para o incremento 7, num worktree do `93616ec`.
 - **Bloqueado:** aparelho físico, Mapbox com GPU e sandbox de parceiro
   (`performance.md`).
+
+## Projetos dos incrementos 2 a 8 e decisões adotadas
+
+Os projetos foram feitos por leitura do código, sem alterações, e estão em
+[`projetos/`](projetos/): conclusão física, portal (revisão e comandos),
+pagamento e ocorrências, replanejamento e mapa, recibo financeiro e Sinapse.
+Cada um termina em subpassos que entram verdes um a um.
+
+Em cada decisão de produto marcada no projeto adotou-se o padrão recomendado.
+A lista abaixo registra as que mudam comportamento visível.
+
+**Conclusão física (inc. 2)**
+- Desatribuir uma parada relatada e ainda não acertada continua possível.
+  Hoje a central usa isso quando o entregador toca na parada errada.
+- A conclusão é desfeita com evento durável que registra quem desfez e por
+  quê. O estoque permanece consumido, sem segundo consumo.
+
+**Pagamento e ocorrências (inc. 4)**
+- Balcão e telefone aceitam os cinco meios de porta. No iFood, só com conta
+  local não pré-paga (D1).
+- O entregador corrige a declaração até o recolhimento, no máximo 3 revisões
+  auditadas (D2).
+- Dinheiro recebido junto com um pagamento online vira custódia, não receita,
+  e o caso é encaminhado ao financeiro (D3).
+- Pix online não confirmado nunca vira "cobrar" por padrão (D4).
+- "Vista" significa que alguém abriu o painel da ocorrência. Entrega ao
+  socket não conta (D5).
+- Alerta quando a ocorrência fica 2 min sem ser vista (D6).
+- Com acerto pendente, o entregador é liberado e a pendência fica visível
+  (D7).
+- As permissões existentes são reaproveitadas (D8).
+- Entrega depois de uma volta autorizada é aceita: o fato físico vence (D9).
+- Texto livre fica retido por 90 dias (D10).
+- Sem gorjeta: valor acima do devido é recusado (D11).
+- Novo estado para o cliente: `ENTREGA_NAO_CONCLUIDA` (D12).
+- Sem foto como evidência (D13).
+
+**Replanejamento e mapa (inc. 5)**
+- A revisão mantém a ordem relativa e só retira paradas encerradas (1, 2).
+- O "Entendi" do entregador nunca bloqueia (3).
+- Retorno sem roteador fica "pendente", sem `returnDueAt` (4).
+- Trecho em linha reta aparece pontilhado e sem animação (5).
+- Replanejar nunca muda a remuneração (6).
+- A prévia vale 5 minutos (9).
+
+**Trava de saída simultânea (V2-C07)**
+- É exigência do roteiro (seção 5), não opção de produto.
+- Enquanto o entregador tem corrida em rota, uma nova saída é recusada.
+- Se a corrida anterior está voltando, a nova saída pede confirmação de
+  presença. Essa confirmação registra só presença, nada de dinheiro.
+- O projeto da Sinapse (PD4) chega à mesma trava por outro caminho.
+
+**Recibo (inc. 6)**
+- Revisões do recibo em tabela só de acréscimo (P1).
+- Sem backfill do histórico (P2).
+- O entregador vê a custódia, mas não o texto do motivo nem quem registrou
+  (P4).
+- Corrigir a contagem exige a permissão de ajuste de caixa (P5).
+- Os ganhos do entregador ficam separados da custódia e nunca aparecem como
+  "pagos": não existe livro de repasse (P6, FIN07).
+
+**Sinapse (inc. 8)**
+- Um gesto aplica o plano pelo mesmo comando canônico de despacho (PD1).
+- Composição que mudou ou parada que não está pronta: recusa com motivo, sem
+  despacho parcial (PD2, PD3).
+- A Sinapse respeita as atribuições manuais (PD5).
+- Chamadas pagas de matriz desligadas por padrão (PD7).
+- A capacidade é contada em "itens (aprox.)" (PD8).
+- Qualidade só avisa (PD9).
+
+**Aviso de implantação (Sinapse, PD6).** O modo passa a ser o menor de três
+camadas: teto do ambiente, chave do tenant e modo da filial.
+- Um ambiente que hoje define `SINAPSE_ARRIVAL_MODE=ASSIST` cai para OBSERVE
+  até que a chave do tenant e o modo da filial sejam ligados.
+- O PR desse subpasso vai trazer esse aviso.
