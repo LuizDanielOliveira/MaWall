@@ -397,12 +397,24 @@ function CollectSection({
    * A releitura pos-incerteza pode dizer "recolhida" sem
    * `collectionReceiptId`, e um botao para um recibo que nao existe seria a
    * tela inventando um comprovante.
+   *
+   * O estado da sessao vem primeiro (e o gesto que acabou de voltar); sem
+   * ele, o id que o SERVIDOR tem na corrida (Entregas V3 6.0): depois de
+   * recarregar a pagina a sessao esta vazia, e a corrida recolhida com
+   * acerto pendente continuava na doca sem caminho ate o proprio recibo.
    */
   const receiptId =
-    (collectState.status === "done" || collectState.status === "pending") &&
-    collectState.receiptId
-      ? collectState.receiptId
-      : null;
+    ((collectState.status === "done" || collectState.status === "pending") &&
+      collectState.receiptId) ||
+    dock.collectionReceiptId;
+  /*
+   * ACERTO PENDENTE: o da sessao (200 PENDING agora ha pouco) ou o do
+   * servidor (`settlementPendingReason` na corrida, que sobrevive ao
+   * reload). Nos dois o botao e "Acertar agora", nunca "Recolher R$ …" — o
+   * motoboy ja foi recebido; falta o caixa.
+   */
+  const settlementPending =
+    collectState.status === "pending" || !!dock.settlementPendingReason;
 
   const receivedResult = differenceOpen
     ? parseMoneyInput(receivedText, {
@@ -424,7 +436,7 @@ function CollectSection({
   if (collectState.status === "collecting") label = t("delivery.collect.collecting");
   else if (collectState.status === "confirming")
     label = t("delivery.collect.confirming");
-  else if (collectState.status === "pending") {
+  else if (settlementPending) {
     /*
      * R2-B10 (27/09/2026): "Acertar agora" obedece a MESMA regra do botao
      * principal. Sem resumo (`unavailable`) o toque nao teria o que mandar e
@@ -846,7 +858,7 @@ function CollectSection({
         canCollect &&
         label !== null && (
           <div className="rd-collect-actions">
-            {collectState.status === "pending" && receiptId && (
+            {settlementPending && receiptId && (
               <button
                 type="button"
                 className="rd-btn"

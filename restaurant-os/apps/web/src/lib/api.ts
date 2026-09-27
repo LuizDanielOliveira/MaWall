@@ -6335,9 +6335,27 @@ export type DeliveryRunCollectSummary = {
   }>;
   prepaidCents: number;
   alreadySettledCents: number;
-  unknown: Array<{ deliveryId: string; remainingCents: number }>;
+  /**
+   * As paradas que o servidor NAO sabe fechar. `reason` diz por que
+   * (`StopUnknownReason` do servidor); `declaredTenderedCents` e a nota que o
+   * motoboy declarou quando a razao e `UNDERPAID_DECLARED`.
+   */
+  unknown: Array<{
+    deliveryId: string;
+    remainingCents: number;
+    reason: DeliveryRunUnknownReason | null;
+    declaredTenderedCents: number | null;
+  }>;
   summaryVersion: string;
 };
+
+/** Por que uma parada e desconhecida no resumo (`StopUnknownReason`). */
+export type DeliveryRunUnknownReason =
+  | "NO_METHOD"
+  | "CARD_BRAND_UNKNOWN"
+  | "ONLINE_NOT_CONFIRMED"
+  | "NO_ACCOUNT"
+  | "UNDERPAID_DECLARED";
 
 export type DeliveryRunDto = {
   /** Id persistido, ou `legacy:<courierId>@<dispatchedAt ISO>`. */
@@ -6405,12 +6423,94 @@ export type DeliveryRunCollectResult = {
   }>;
 };
 
+/** Uma parcela gravada no recibo (`PlannedPart` do servidor). */
+export type DeliveryRunReceiptPart = {
+  method: DeliveryRunResolutionMethod;
+  amountCents: number;
+  tenderedCents: number;
+  changeCents: number;
+};
+
+/**
+ * O RECIBO v1 GRAVADO (`CollectionSummaryJson` do servidor, schema 1): o que
+ * foi CONTADO e acertado no recolhimento, nao o resumo de antes dele.
+ * `expectedCashCents` aqui e sempre numero — o recolhimento so grava depois
+ * de resolver toda parada desconhecida. `closed`, `settlement` e
+ * `settlementPendingReason` sao relidos da linha da corrida a cada leitura.
+ */
+export type DeliveryRunCollectionSummary = {
+  schema: 1;
+  receiptId: string;
+  previousReceiptIds: string[];
+  /** Recolhimentos anteriores da mesma corrida, do mais antigo ao mais recente. */
+  previousCollections: Array<{
+    receiptId: string;
+    collectedAt: string;
+    collectedBy: string | null;
+    expectedCashCents: number;
+    receivedCashCents: number;
+    differenceCents: number;
+    note: string | null;
+    settlementPendingReason: string | null;
+  }>;
+  runId: string;
+  collectedAt: string;
+  collectedBy: string | null;
+  returnedAt: string;
+  settlement: "SETTLED" | "PENDING";
+  settlementPendingReason: string | null;
+  summaryVersion: string;
+  expectedCashCents: number;
+  receivedCashCents: number;
+  differenceCents: number;
+  note: string | null;
+  cashSalesCents: number;
+  changeFundCents: number;
+  prepaidCents: number;
+  alreadySettledCents: number;
+  electronic: Array<{
+    deliveryId: string;
+    method: string;
+    cents: number;
+    declared: boolean;
+  }>;
+  /** Paradas que o operador declarou NAO RECEBIDAS: devem, sem acerto. */
+  notReceived: Array<{ deliveryId: string; remainingCents: number }>;
+  stops: Array<{
+    deliveryId: string;
+    code: string;
+    kind:
+      | "SETTLED"
+      | "CANCELLED"
+      | "PREPAID"
+      | "CASH"
+      | "ELECTRONIC"
+      | "UNKNOWN"
+      | "NOT_RECEIVED";
+    remainingCents: number;
+    parts: DeliveryRunReceiptPart[];
+    declared: boolean;
+    declaredTenderedCents: number | null;
+    settled: boolean;
+    paymentStatus: string;
+    receivedCents: number | null;
+    changeCents: number;
+    paymentId: string | null;
+  }>;
+  closed: boolean;
+  legacyMaterialized: boolean;
+};
+
+/** `GET /delivery/runs/:runId/receipt` (v1). */
 export type DeliveryRunReceipt = {
   receiptId: string;
   runId: string;
   collectedAt: string;
-  collectedBy: string;
-  summary: DeliveryRunCollectSummary;
+  /** O `sub` do operador — um id, nunca um nome: a tela nao o pinta. */
+  collectedBy: string | null;
+  closedAt: string | null;
+  settlementPendingReason: string | null;
+  summary: DeliveryRunCollectionSummary;
 };
 
 /*
