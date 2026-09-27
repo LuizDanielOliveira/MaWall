@@ -20,10 +20,29 @@ import { haversineMeters, type LatLng } from './route-optimizer';
  * seria "impossivel" — os dois inventam um fato. A ausencia fica ausente,
  * contada em `quality.missingArcs`, e quem consome decide (o planejador trata
  * como arco proibido e reporta MISSING_ARC; `mergeWithEstimates` preenche com
- * estimativa MARCADA como tal).
+ * estimativa MARCADA como tal; `mergeProviderBlocks` so preenche o que o
+ * provedor NAO cobriu — o `null` que ele respondeu fica `null`, rotulado
+ * `unreachable`).
  */
 
 export type MatrixSource = 'provider' | 'estimate' | 'mixed';
+
+/*
+ * PROVENIENCIA POR CELULA (V3-AI01, 27/09/2026).
+ *
+ * "Ausente" tinha um sentido so, e dois fatos cabiam nele: o provedor MEDIU e
+ * disse que nao ha rota (evidencia: rua fechada, mao unica, ponto fora da
+ * malha) ou ninguem perguntou (lacuna). `mergeWithEstimates` preenchia os
+ * dois com a linha reta — a evidencia de "nao ha rota" virava um numero
+ * inventado. O rotulo separa:
+ *  - `provider`: o provedor respondeu com um tempo;
+ *  - `unreachable`: o provedor cobriu a celula e respondeu `null`. Fica
+ *    `null` (o planejador a trata como arco proibido, MISSING_ARC) e NUNCA e
+ *    preenchida por estimativa;
+ *  - `estimate`: ninguem mediu; entrou a estimativa geodesica, marcada;
+ *  - `null` no rotulo: a diagonal (nao e arco) ou celula sem fonte nenhuma.
+ */
+export type CellSource = 'provider' | 'estimate' | 'unreachable';
 
 export interface DirectionalMatrix {
   /** Numero de pontos (origem + paradas). As duas matrizes sao size x size. */
@@ -33,12 +52,40 @@ export interface DirectionalMatrix {
   source: MatrixSource;
   /** ISO de quando a matriz foi calculada; entra na versao das entradas do plano. */
   computedAt: string;
+  /**
+   * Rotulo de cada celula (`CellSource`), size x size. OPCIONAL: so
+   * `mergeProviderBlocks` o preenche; as fabricas anteriores
+   * (`fromProviderMatrix`, `fromHaversineEstimate`, `mergeWithEstimates`)
+   * continuam sem ele, e quem le trata a ausencia como "sem proveniencia por
+   * celula" — nunca como "tudo do provedor".
+   */
+  cellSource?: (CellSource | null)[][];
   quality: {
     /** Arcos (fora da diagonal) sem tempo de viagem. */
     missingArcs: number;
     /** Arcos cujo tempo veio de estimativa geodesica, nao do provedor. */
     estimatedArcs: number;
+    /**
+     * Arcos que o provedor COBRIU e declarou sem rota. Subconjunto de
+     * `missingArcs`; opcional como `cellSource` (so existe com rotulo).
+     */
+    unreachableArcs?: number;
   };
+}
+
+/**
+ * Um bloco de resposta do provedor (a Matrix API aceita `sources` e
+ * `destinations` para pedir so um recorte). Os indices sao os da matriz
+ * COMPLETA (0 = origem). `durations[a][b]` e o tempo de `sources[a]` ate
+ * `destinations[b]`; `null` ali e o provedor dizendo "sem rota" — a celula
+ * esta COBERTA.
+ */
+export interface ProviderMatrixBlock {
+  sources: number[];
+  destinations: number[];
+  durations: (number | null)[][];
+  distances?: (number | null)[][] | null;
+  computedAt?: string;
 }
 
 /** Forma devolvida pela Matrix API: `durations` em segundos, `distances` em metros. */
@@ -228,6 +275,167 @@ export function mergeWithEstimates(
   };
 }
 
+function assertBlockIndex(index: unknown, size: number, label: string): void {
+  if (
+    typeof index !== 'number' ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= size
+  ) {
+    throw new Error(
+      `directional-matrix: bloco do provedor com ${label} ${String(index)} fora da matriz (${size} pontos)`,
+    );
+  }
+}
+
+function assertBlockShape(
+  rows: unknown,
+  sources: number,
+  destinations: number,
+  label: string,
+): (number | null)[][] {
+  if (
+    !Array.isArray(rows) ||
+    rows.length !== sources ||
+    rows.some((row) => !Array.isArray(row) || row.length !== destinations)
+  ) {
+    throw new Error(
+      `directional-matrix: ${label} do bloco precisa ser ${sources} x ${destinations} (sources x destinations)`,
+    );
+  }
+  return rows as (number | null)[][];
+}
+
+/**
+ * Junta blocos de resposta do provedor sobre a estimativa geodesica, SEM
+ * transformar evidencia em estimativa (V3-AI01):
+ *  - celula COBERTA por um bloco com numero -> `provider` (tempo e metros do
+ *    bloco; sem `distances`, metros `null` — nunca os da estimativa);
+ *  - celula COBERTA com `null` (ou valor invalido) -> continua `null` e vira
+ *    `unreachable`. A estimativa NAO a preenche: o provedor disse que nao ha
+ *    rota, e a linha reta nao sabe disso;
+ *  - celula NAO coberta -> a estimativa, rotulada `estimate` (ou `null` sem
+ *    rotulo, se nem a estimativa tem numero);
+ *  - diagonal: 0, rotulo `null` (nao e arco).
+ * Duas coberturas da mesma celula: vale o bloco POSTERIOR na lista (o
+ * chamador passa do mais antigo para o mais novo). As contagens saem das
+ * celulas finais, cada uma contada uma vez.
+ *
+ * `computedAt`: o mais recente entre os blocos (a matriz mudou quando o
+ * ultimo bloco chegou — e isso que precisa mudar a versao das entradas do
+ * plano); sem bloco datado, o da estimativa. A base PRECISA ser estimativa
+ * (`source: 'estimate'`): uma matriz do provedor passada aqui sairia com as
+ * celulas dela rotuladas como estimativa, que e o rotulo falso que esta
+ * funcao existe para impedir. `mergeWithEstimates` continua existindo para
+ * quem ja o usa.
+ */
+export function mergeProviderBlocks(
+  estimate: DirectionalMatrix,
+  blocks: readonly ProviderMatrixBlock[],
+): DirectionalMatrix {
+  if (estimate.source !== 'estimate') {
+    throw new Error(
+      `directional-matrix: mergeProviderBlocks precisa de uma base estimada (source 'estimate'), recebeu '${estimate.source}'`,
+    );
+  }
+  const size = estimate.size;
+  const durationsSec: (number | null)[][] = [];
+  const metersByArc: (number | null)[][] = [];
+  const cellSource: (CellSource | null)[][] = [];
+  for (let i = 0; i < size; i++) {
+    const durationRow: (number | null)[] = [];
+    const meterRow: (number | null)[] = [];
+    const sourceRow: (CellSource | null)[] = [];
+    for (let j = 0; j < size; j++) {
+      if (i === j) {
+        durationRow.push(0);
+        meterRow.push(0);
+        sourceRow.push(null);
+        continue;
+      }
+      const filled = normalizeCell(estimate.durationsSec[i]?.[j]);
+      durationRow.push(filled);
+      meterRow.push(
+        filled === null ? null : normalizeCell(estimate.metersByArc[i]?.[j]),
+      );
+      sourceRow.push(filled === null ? null : 'estimate');
+    }
+    durationsSec.push(durationRow);
+    metersByArc.push(meterRow);
+    cellSource.push(sourceRow);
+  }
+
+  let computedAt: string | null = null;
+  let computedAtMs = Number.NEGATIVE_INFINITY;
+  for (const block of blocks) {
+    for (const index of block.sources) assertBlockIndex(index, size, 'source');
+    for (const index of block.destinations) {
+      assertBlockIndex(index, size, 'destination');
+    }
+    const durations = assertBlockShape(
+      block.durations,
+      block.sources.length,
+      block.destinations.length,
+      'durations',
+    );
+    const distances = block.distances
+      ? assertBlockShape(
+          block.distances,
+          block.sources.length,
+          block.destinations.length,
+          'distances',
+        )
+      : null;
+    block.sources.forEach((i, a) => {
+      block.destinations.forEach((j, b) => {
+        if (i === j) return;
+        const seconds = normalizeCell(durations[a][b]);
+        durationsSec[i][j] = seconds;
+        metersByArc[i][j] =
+          seconds === null || !distances
+            ? null
+            : normalizeCell(distances[a][b]);
+        cellSource[i][j] = seconds === null ? 'unreachable' : 'provider';
+      });
+    });
+    const blockMs =
+      typeof block.computedAt === 'string'
+        ? Date.parse(block.computedAt)
+        : Number.NaN;
+    if (Number.isFinite(blockMs) && blockMs > computedAtMs) {
+      computedAtMs = blockMs;
+      computedAt = block.computedAt ?? null;
+    }
+  }
+
+  let providerArcs = 0;
+  let estimatedArcs = 0;
+  let unreachableArcs = 0;
+  for (const row of cellSource) {
+    for (const label of row) {
+      if (label === 'provider') providerArcs += 1;
+      else if (label === 'estimate') estimatedArcs += 1;
+      else if (label === 'unreachable') unreachableArcs += 1;
+    }
+  }
+  const answered = providerArcs + unreachableArcs;
+  const source: MatrixSource =
+    answered === 0 ? 'estimate' : estimatedArcs === 0 ? 'provider' : 'mixed';
+  return {
+    size,
+    durationsSec,
+    metersByArc,
+    source,
+    computedAt: computedAt ?? estimate.computedAt,
+    cellSource,
+    quality: {
+      missingArcs: countMissing(durationsSec),
+      estimatedArcs,
+      unreachableArcs,
+    },
+  };
+}
+
 /**
  * Leitura segura de um arco: `null` quando ausente ou fora da matriz. O
  * planejador so le por aqui — nunca indexa `durationsSec` direto — para que
@@ -256,4 +464,24 @@ export function arcMeters(
   if (!row) return null;
   const cell = row[to];
   return typeof cell === 'number' ? cell : null;
+}
+
+/**
+ * O rotulo de um arco, ou `null` quando a matriz nao tem rotulo por celula,
+ * quando e a diagonal, quando o indice esta fora, ou quando a celula nao tem
+ * fonte. Quem conta proveniencia so conta o que esta rotulado: matriz sem
+ * `cellSource` nao vira "tudo estimado" nem "tudo do provedor".
+ */
+export function arcSource(
+  matrix: DirectionalMatrix,
+  from: number,
+  to: number,
+): CellSource | null {
+  if (from === to || !matrix.cellSource) return null;
+  const row = matrix.cellSource[from];
+  if (!row) return null;
+  const label = row[to];
+  return label === 'provider' || label === 'estimate' || label === 'unreachable'
+    ? label
+    : null;
 }
