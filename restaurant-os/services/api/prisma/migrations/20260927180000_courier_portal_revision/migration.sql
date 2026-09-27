@@ -48,7 +48,7 @@
 -- restricao) criados so quando ausentes.
 --
 -- VOLTA MANUAL (sem perder fato): DROP TRIGGER dos dez gatilhos abaixo, DROP
--- FUNCTION das sete funcoes e DROP TABLE "CourierPortalRevision". A coluna
+-- FUNCTION das seis funcoes e DROP TABLE "CourierPortalRevision". A coluna
 -- `attemptNo` pode ficar: tem default e o codigo anterior simplesmente nao a
 -- le.
 BEGIN;
