@@ -193,6 +193,8 @@ class MapEngineBoundary extends Component<
   {
     children: ReactNode;
     renderFailure: (retry: () => void, failures: number) => ReactNode;
+    /** Sem motor nenhum na tela (V3-PER08): o selo "simplificado" cala. */
+    onDown: (down: boolean) => void;
   },
   { failed: boolean; attempt: number; failures: number }
 > {
@@ -203,6 +205,7 @@ class MapEngineBoundary extends Component<
   componentDidCatch(error: unknown, _info: ErrorInfo) {
     reportClientError(error, "delivery-map");
     this.setState((state) => ({ failures: state.failures + 1 }));
+    this.props.onDown(true);
   }
   /*
    * A nova tentativa recria o `lazy`, e isso basta onde o navegador nao guarda
@@ -213,6 +216,7 @@ class MapEngineBoundary extends Component<
    */
   private retry = () => {
     reloadMapEngines();
+    this.props.onDown(false);
     this.setState((state) => ({ failed: false, attempt: state.attempt + 1 }));
   };
   render() {
@@ -663,6 +667,12 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * selo degradado — nunca por refetch.
    */
   const [mapboxFailed, setMapboxFailed] = useState(false);
+  /*
+   * NENHUM MOTOR NA TELA (Entregas V3, incremento 7 — V3-PER08): o Mapbox
+   * desistiu E o Leaflet nao carregou. O lugar do mapa ja diz "indisponivel";
+   * o selo "Mapa simplificado" afirmaria um mapa que nao existe.
+   */
+  const [mapDown, setMapDown] = useState(false);
   // Tipo de mapa funcional (operacional/foco/satelite), lembrado por operador.
   const [mapKind, setMapKind] = useState<MapKind>(() => {
     try {
@@ -2225,6 +2235,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           <div className="rd-map-empty">{t("delivery.routes.noOrigin")}</div>
         )}
         <MapEngineBoundary
+          onDown={setMapDown}
           renderFailure={(retry, failures) => (
             <div className="rd-map" data-map-unavailable="true">
               <div className="rd-map-empty" role="alert">
@@ -2313,7 +2324,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           {/* F13(a): degradado com SELO, nunca em silencio. O operador precisa
               saber que esta vendo o mapa simples antes de decidir por ele — e a
               volta ao motor completo e este botao, nunca um refetch por baixo. */}
-          {mapboxFailed && (
+          {mapboxFailed && !mapDown && (
             <p className="rd-map-degraded" role="status">
               <TriangleAlert size={13} aria-hidden="true" />{" "}
               {t("delivery.routes.mapDegraded")}{" "}

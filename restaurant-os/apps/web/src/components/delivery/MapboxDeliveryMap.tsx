@@ -1397,21 +1397,38 @@ export const MapboxDeliveryMap = memo(
         // anterior estava: a camera e do operador, nao da recriacao.
         const resumed = recoveryCamera.current;
         recoveryCamera.current = null;
-        const created = new gl.Map({
-          container: canvas,
-          style: activeStyleRef.current,
-          center: resumed?.center ?? [originLng, originLat],
-          zoom: resumed?.zoom ?? 13,
-          pitch:
-            resumed?.pitch ?? (perspectiveRef.current === "tilted" ? 48 : 0),
-          bearing: resumed?.bearing ?? 0,
-          projection: "globe",
-          attributionControl: { compact: true },
-          antialias: true,
-          logoPosition: "bottom-right",
-          // Cross-fade curto dos tiles: percebido como carregamento mais rapido.
-          fadeDuration: 150,
-        });
+        /*
+         * SEM WEBGL, O MAPA SIMPLES (Entregas V3, incremento 7 — V3-PER08).
+         * O GL JS lanca no construtor quando nao ha contexto ("Failed to
+         * initialize WebGL": GPU bloqueada, driver na lista negra, aceleracao
+         * desligada). A excecao subia do efeito ate a fronteira do motor, e a
+         * Central mostrava "Mapa indisponivel" — o Leaflet, que nao precisa de
+         * WebGL, nunca era tentado. Agora e a mesma desistencia de um SDK que
+         * nao carrega: UMA vez, e a volta e do operador.
+         */
+        let created: MapboxMap;
+        try {
+          created = new gl.Map({
+            container: canvas,
+            style: activeStyleRef.current,
+            center: resumed?.center ?? [originLng, originLat],
+            zoom: resumed?.zoom ?? 13,
+            pitch:
+              resumed?.pitch ?? (perspectiveRef.current === "tilted" ? 48 : 0),
+            bearing: resumed?.bearing ?? 0,
+            projection: "globe",
+            attributionControl: { compact: true },
+            antialias: true,
+            logoPosition: "bottom-right",
+            // Cross-fade curto dos tiles: percebido como carregamento mais rapido.
+            fadeDuration: 150,
+          });
+        } catch {
+          canvas.remove();
+          diag.note("map:construct-failed");
+          giveUp();
+          return;
+        }
         diag.count("mapCreated");
         diag.note(resumed ? "map:recreated-after-context-loss" : "map:created");
         // O enquadramento inicial ja aconteceu na vida anterior deste mapa.

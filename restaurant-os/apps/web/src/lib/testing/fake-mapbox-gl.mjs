@@ -19,10 +19,11 @@ import assert from "node:assert/strict";
 export function createFakeMapboxGl({ stage = null, failOn = null } = {}) {
   const created = [];
   const markers = [];
-  const state = { failOn };
+  const state = { failOn, constructs: 0 };
 
   class FakeMap {
     constructor(options) {
+      state.constructs += 1;
       if (state.failOn === "construct") {
         throw new Error("Failed to initialize WebGL");
       }
