@@ -119,6 +119,9 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
     "RunReplanPanel-",
     "RunCard-",
     "pt-BR.deliveryRun-",
+    // As decisoes do cartao de recolher, separadas do modulo da rota
+    // (Entregas V3 4.8a): so o cartao e o inspetor as importam.
+    "run-collect-view-",
   ],
 });
 const partsOf = (section) => {

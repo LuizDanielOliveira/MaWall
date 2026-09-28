@@ -32,6 +32,7 @@ import {
 import type { DockRun } from "./delivery-dock-views";
 import { RunLine } from "./RunLine";
 import { RunPlanLine } from "./RunPlanLine";
+import type { RunCollectUiState } from "./run-collect";
 import {
   buildCollectBody,
   collectCta,
@@ -40,9 +41,8 @@ import {
   resolutionsReady,
   runCodeOf,
   runPhaseLabel,
-  type RunCollectUiState,
   type StopResolution,
-} from "./run-collect";
+} from "./run-collect-view";
 
 /**
  * O CARTAO DE CORRIDA (26/09/2026) — a unidade da doca em "Na rua" e em
@@ -69,9 +69,10 @@ import {
  */
 
 /*
- * `RunCollectUiState`, `IDLE_COLLECT_STATE` e `paymentMethodText` moram em
- * `run-collect.ts`: este arquivo e carregado sob demanda, e quem o hospeda
- * precisa deles antes de pedir o chunk.
+ * `RunCollectUiState` e `IDLE_COLLECT_STATE` moram em `run-collect.ts`: este
+ * arquivo e carregado sob demanda, e quem o hospeda precisa deles antes de
+ * pedir o chunk. As decisoes do cartao moram em `run-collect-view.ts` (4.8a),
+ * que so este arquivo e o inspetor importam.
  */
 
 const VEHICLE_KEY: Record<string, string> = {

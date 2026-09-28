@@ -4,17 +4,17 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 
 registerTsxHooks();
 
+const { collectBaseChanged, collectFailure, createRunCollectAttempts } =
+  await import("../components/delivery/run-collect.ts");
+// As decisoes do cartao sairam do modulo da rota (Entregas V3 4.8a).
 const {
   buildCollectBody,
-  collectBaseChanged,
   collectCta,
-  collectFailure,
-  createRunCollectAttempts,
   projectedExpectedCashCents,
   resolutionsReady,
   runCodeOf,
   runPhaseLabel,
-} = await import("../components/delivery/run-collect.ts");
+} = await import("../components/delivery/run-collect-view.ts");
 const { ApiError } = await import("./api-error.ts");
 
 /*

@@ -13,7 +13,7 @@ import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { emberPointerDown } from "../../ui/press-ember";
 import { formatCurrency } from "../../ui/formatters";
 import type { DockRun } from "./delivery-dock-views";
-import { paymentMethodText, runCodeOf, runPhaseLabel } from "./run-collect";
+import { paymentMethodText, runCodeOf, runPhaseLabel } from "./run-collect-view";
 import { RunPlanLine } from "./RunPlanLine";
 import type { ReplanApplied } from "./run-replan-api";
 
