@@ -128,6 +128,8 @@ export async function loadCentral({ stubs = {} } = {}) {
           body: init.body === undefined ? undefined : JSON.parse(init.body),
           rawBody: init.body,
           key: init.headers?.["Idempotency-Key"] ?? null,
+          // O replanejamento (5.6) publica com a revisao da base.
+          ifMatch: init.headers?.["If-Match"] ?? null,
         };
         requests.push(request);
         if (request.method === "GET" && request.path === "/delivery/map-snapshot")

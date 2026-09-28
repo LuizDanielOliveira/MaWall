@@ -1820,3 +1820,120 @@ seguinte.
 
 Não rodou aqui: web e portal (o 5.5 não os toca; o gate roda os testes dos
 dois). Mapbox com GPU real e aparelho físico seguem bloqueados neste ambiente.
+
+## Incremento 5, subpasso 5.6: o replanejamento na central
+
+Mesma branch, sobre o 5.5 (`55318af5`). Nenhuma migração. A confirmação de
+presença no despacho (V2-C07) é da sessão coordenadora e não entrou aqui.
+
+### O que mudou
+
+- **"Rota a revisar" e "Revisar a corrida"** (`RunPlanLine`, no cartão e no
+  inspetor). O chip só aparece quando o servidor acusou divergência
+  (`progress.needsReview`), com o motivo dele: parada tirada, ordem da rua,
+  endereço, origem da perna ou da volta. O botão só nasce para quem tem
+  `delivery.dispatch` (D12), em corrida persistida na rua com o que fazer.
+  No cartão, só com divergência; no inspetor, sempre que a corrida pode ser
+  revisada.
+- **"Rota publicada 20:10 · recebida no celular 20:10 · ciência pendente"**
+  depois de uma revisão. Sem o carimbo do portal (5.7), a frase diz "ainda
+  não recebida no celular". A ciência só aparece quando o servidor a pede, e
+  o título diz que o Maps/Waze do motoboy não é atualizado sozinho.
+- **O painel da prévia** (`RunReplanPanel`, modo `replan` do inspetor, por
+  `import()`). Ao abrir, pede a prévia com a revisão em vigor e o motivo que
+  o servidor acusou. Mostra:
+  - de onde a rota parte (parada, GPS ou loja, com a hora);
+  - se a posição é incerta;
+  - as próximas paradas com a chegada e o atraso;
+  - as que saem ("foi cancelada — não vá até lá. Traga o pedido de volta.");
+  - a volta e as limitações (sem roteador, linha reta, sem GPS, loja sem
+    localização);
+  - "Preço e repasse não mudam." e a validade.
+
+  "Publicar a rota" manda `If-Match` com a base e a chave da prévia
+  (`replan.apply.<previewId>`).
+- **O conflito nunca publica sozinho.** Com a corrida mudada (409 STALE), o
+  painel lista as frases do servidor, pede outra prévia e espera outro
+  toque. Com outro plano publicado, pede a prévia a partir da revisão atual;
+  com a prévia vencida, pede outra. Nos três casos a Central relê o
+  instantâneo.
+  - Corrida fora da rua ou legada: a frase e a releitura; se a corrida saiu
+    de `runs[]`, o inspetor fecha com ela.
+  - Resposta perdida: "Confirmar publicação" repete com a mesma chave.
+- **O planejador mostra a composição e a despacha** (V2-U05). O servidor
+  passou a devolver, nas opções de rota, a mesma conta do despacho:
+  - `planDispatchComposition`, extraído do `dispatch` sem mudar
+    comportamento;
+  - "Sai nesta corrida (N)" e "Ficam na bancada", com o motivo (pedido não
+    pronto, entrega do parceiro, agendado fora da janela).
+
+  O despacho manda `expectedStopIds` com a lista mostrada. Se ela mudou (409
+  `DELIVERY_DISPATCH_COMPOSITION_CHANGED`), a frase do servidor fica no
+  planejador (sem toast) e as opções são relidas. "Despachar" espera a lista
+  nova, e o envio seguinte é outro gesto, com outra chave. A confirmação de
+  presença leva a mesma composição.
+- **Texto e peso.**
+  - Parte de catálogo nova, `deliveryRun` (pt-BR e en-US). Chega com o
+    cartão de corrida e com o inspetor; o recibo continua chegando com o
+    inspetor.
+  - `run-replan-api.ts` fica fora do objeto `api` (o padrão do recibo).
+  - `run-replan-model.ts` é puro: motivo, oferta, leitura das recusas e
+    chave.
+  - `check-web-bundle-budget.mjs` reprova se `RunReplanPanel-`, `RunCard-`
+    ou `pt-BR.deliveryRun-` entrarem no fecho estático da rota.
+  - Números em `performance.md`: central 397,91 → 398,45 KiB.
+
+### Vermelho antes da correção
+
+- `replanejar-a-corrida.behavior.test.mjs` (Central real, `api.ts` real,
+  `fetch` dublado) com a implementação do 5.6 guardada no stash (só o teste
+  e o harness na árvore): `# pass 0`, `# fail 8`.
+- `replanejar-a-corrida-strict.behavior.test.mjs`: sem o ajuste da
+  remontagem, o painel ficava em "Montando a prévia…" sob `StrictMode` (o
+  app usa `StrictMode`), e o teste falha em "a previa chegou".
+- O contrato novo (`replanejar-a-corrida.contract.test.mjs`) achou uma
+  divergência do servidor sem frase (`RETURN_ORIGIN_CHANGED`); ganhou frase
+  nos dois idiomas.
+- A composição nas opções de rota não existia no servidor; o caso novo de
+  `delivery-run-plan.integration.spec.ts` foi escrito junto com ela.
+
+### Testes que mudaram de expectativa, e por quê
+
+- `recibo-da-corrida.test.mjs`: o inspetor chega com `["runReceipt",
+  "deliveryRun"]`; a asserção continua exigindo a parte do recibo junto com
+  o chunk.
+- `central-dispatch-harness.mjs` grava também o `If-Match` de cada envio.
+- `delivery-run-plan.integration.spec.ts`: o `afterEach` apaga os pedidos
+  do tenant (o caso novo cria um).
+
+### Desvios
+
+- **Sem sobreposição da prévia no mapa.** O desenho (§7) previa reaproveitar
+  o `simRoute` dos motores para desenhar a prévia. O painel mostra a
+  sequência, os horários e as limitações em texto. A sobreposição fica para
+  o 5.8, com as capturas.
+- **Parte `deliveryRun` própria**, como o roteiro pede, e não junto da
+  `deliveryOnDemand`: custa um carregador por idioma na entrada (+0,02 KiB,
+  com o `expectedStopIds`).
+- **Capturas** (`corrida-revisar`, `replan-previa`, `replan-conflito`,
+  `replan-sem-roteador`) ficam para o 5.8, junto com as do portal.
+
+### Validação
+
+| Comando | Resultado |
+| --- | --- |
+| `cd apps/web && node --test ./src/lib/*.test.mjs` | 3.559/3.559 (+18: comportamento 8, modelo 6, contrato 3, `StrictMode` 1) |
+| `npx tsc --noEmit` (web) | sem erro |
+| `node ./scripts/lint-budget.mjs` (web) | PASS, `exhaustive-deps` 37/39 |
+| `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs` | central 398,45 KiB / 111 respostas; entrada 162,32 KiB; configurações 391,02 KiB |
+| `npx jest --config ./test/jest-unit.json` (API) | 658 suítes, 9.135 testes |
+| `pnpm test:integration` (Postgres real) | 128 suítes, 983 testes (U05 da composição novo em `delivery-run-plan`) |
+| `pnpm test:e2e` | 6 suítes, 19 testes |
+| `npx tsc --noEmit -p tsconfig.build.json` (API) | sem erro |
+| `node --max-old-space-size=4096 ./scripts/lint-budget.mjs` (API) | PASS, 897 |
+| `node scripts/check-tenant-query-scoping.mjs` | OK |
+| `pnpm --filter @restaurant-os/menu test` | 936/936 (o 5.6 não toca o portal) |
+| `pnpm gate:local -- --required --fail-fast` (Node 22.23.2) | GATE_PENDENTE |
+
+Mapbox com GPU real e aparelho físico seguem bloqueados neste ambiente. Os
+motores do mapa não mudaram no 5.6.

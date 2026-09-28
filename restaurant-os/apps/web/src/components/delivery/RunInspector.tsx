@@ -14,6 +14,8 @@ import { emberPointerDown } from "../../ui/press-ember";
 import { formatCurrency } from "../../ui/formatters";
 import type { DockRun } from "./delivery-dock-views";
 import { paymentMethodText, runCodeOf, runPhaseLabel } from "./run-collect";
+import { RunPlanLine } from "./RunPlanLine";
+import type { ReplanApplied } from "./run-replan-api";
 
 /*
  * O RECIBO E O HISTORICO (Entregas V3 6.3) sao chunks proprios, pedidos so no
@@ -30,6 +32,16 @@ const RunReceiptView = retryableLazyComponent(() =>
 const RunHistoryList = retryableLazyComponent(() =>
   import("./run-receipt/RunHistoryList").then((module) => ({
     default: module.RunHistoryList,
+  })),
+);
+/*
+ * O REPLANEJAMENTO (Entregas V3 5.6) e outro chunk, pedido so no modo que o
+ * desenha: abrir o inspetor nao baixa o painel da previa. O texto dele
+ * (`deliveryRun`) ja chegou com este chunk.
+ */
+const RunReplanPanel = retryableLazyComponent(() =>
+  import("./RunReplanPanel").then((module) => ({
+    default: module.RunReplanPanel,
   })),
 );
 
@@ -49,7 +61,9 @@ export type InspectorView =
       /** O entregador da linha do historico (a corrida pode nao estar na doca). */
       courierName?: string;
     }
-  | { mode: "history"; runId?: undefined };
+  | { mode: "history"; runId?: undefined }
+  /** A previa e a publicacao de um plano novo (Entregas V3 5.6). */
+  | { mode: "replan"; runId: string };
 
 /**
  * O INSPETOR DA CORRIDA (26/09/2026): UM painel, aberto no contexto do cartao,
@@ -84,6 +98,9 @@ export function RunInspector({
   selectedStopId,
   reportTextFor,
   renderStop,
+  canReplan,
+  onReplanned,
+  onRunChanged,
   onClose,
   onNavigate,
   returnFocusRef,
@@ -103,6 +120,12 @@ export function RunInspector({
   /** A frase do relato do motoboy, ou `null` — a mesma do cartao de parada. */
   reportTextFor: (delivery: DeliveryDto) => string | null;
   renderStop: (delivery: DeliveryDto) => ReactNode;
+  /** `delivery.dispatch`: quem pode revisar e publicar o plano (D12). */
+  canReplan: boolean;
+  /** O plano novo foi publicado: a Central rele o instantaneo. */
+  onReplanned: (result: ReplanApplied) => void;
+  /** A previa esbarrou numa corrida mudada: a Central rele o instantaneo. */
+  onRunChanged: () => void;
   onClose: () => void;
   /** Troca o que o painel mostra (historico -> recibo -> historico). */
   onNavigate: (next: InspectorView) => void;
@@ -239,7 +262,32 @@ export function RunInspector({
             <RunReceiptView token={token} source="delivery" runId={runId} />
           </Suspense>
         )}
-        {mode !== "history" &&
+        {mode === "run" && dock && (
+          <RunPlanLine
+            dock={dock}
+            canReplan={canReplan}
+            offerAlways
+            onReplan={(id) => onNavigate({ mode: "replan", runId: id })}
+          />
+        )}
+        {mode === "replan" && dock && (
+          <Suspense
+            fallback={<InspectorLoading text={t("deliveryRun.panel.loading")} />}
+          >
+            <RunReplanPanel
+              key={dock.id}
+              token={token}
+              dock={dock}
+              onApplied={(result) => {
+                onReplanned(result);
+                onNavigate({ mode: "run", runId: dock.id });
+              }}
+              onRunChanged={onRunChanged}
+              onCancel={() => onNavigate({ mode: "run", runId: dock.id })}
+            />
+          </Suspense>
+        )}
+        {(mode === "run" || mode === "receipt") &&
           dock?.stops.map((stop) => (
             <section
               key={stop.id}

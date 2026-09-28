@@ -665,6 +665,15 @@ const enUSDelivery = {
       cancel: "Cancel",
       dispatching: "Dispatching…",
       confirm: "Confirm departure on this route",
+      // A composicao da saida (Entregas V3 5.6, V2-U05).
+      leaves_one: "Leaving on this run ({{count}} delivery)",
+      leaves_other: "Leaving on this run ({{count}} deliveries)",
+      stays: "Staying at the counter",
+      stayReason: {
+        ORDER_NOT_READY: "order not ready yet",
+        PARTNER_LOGISTICS: "the partner delivers this one",
+        SCHEDULED_NOT_DUE: "scheduled, window not open yet",
+      },
     },
     simulation: {
       measuring: "Measuring the route along the streets…",

@@ -6302,7 +6302,22 @@ export type DeliveryRouteOption = {
 export type DeliveryRouteOptions = {
   deliveryId: string;
   computedAt: string;
+  /**
+   * A COMPOSICAO DA SAIDA (Entregas V3 5.6, V2-U05), pela mesma conta do
+   * despacho: as sacolas que saem junto e as que ficam, com o motivo. `null`
+   * sem entregador. Os ids voltam em `expectedStopIds` no despacho.
+   */
+  composition?: DeliveryDispatchComposition | null;
   options: DeliveryRouteOption[];
+};
+export type DeliveryDispatchComposition = {
+  stops: Array<{ id: string; code: string; customerName: string }>;
+  skipped: Array<{
+    id: string;
+    code: string;
+    customerName: string;
+    reason: "ORDER_NOT_READY" | "PARTNER_LOGISTICS" | "SCHEDULED_NOT_DUE";
+  }>;
 };
 export type DeliveryLate = { id: string; overdueMin: number; code: string };
 export type DeliveryLocation = {
@@ -10266,6 +10281,10 @@ export const api = {
    * corrida anterior so que a pessoa esta na loja — nenhum dinheiro, o acerto
    * continua no Recolher. Ausente, o corpo e o de sempre (`{ routeIndex }`).
    *
+   * `expectedStopIds` E A COMPOSICAO QUE O PLANEJADOR MOSTROU (Entregas V3
+   * 5.6, V2-U05): se ela mudou ate o clique, 409
+   * `DELIVERY_DISPATCH_COMPOSITION_CHANGED` sem escrita nenhuma.
+   *
    * A CHAVE CONTINUA SORTEADA POR ENVIO (`apiFetch`). O kernel fecha a
    * impressao digital sobre o CORPO: repetir a chave do envio recusado com
    * `courierPresent` seria `CONFLICT_FINGERPRINT`. Por isso a confirmacao e um
@@ -10275,12 +10294,16 @@ export const api = {
     token: string,
     id: string,
     routeIndex = 0,
-    options: { courierPresent?: boolean } = {},
+    options: { courierPresent?: boolean; expectedStopIds?: string[] } = {},
   ) {
     return apiFetch<DeliveryDispatchResult>(`/delivery/${id}/dispatch`, {
       token,
       method: "POST",
-      body: { routeIndex, courierPresent: options.courierPresent },
+      body: {
+        routeIndex,
+        courierPresent: options.courierPresent,
+        expectedStopIds: options.expectedStopIds,
+      },
     });
   },
   deliveryDeliver(

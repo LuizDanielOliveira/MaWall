@@ -284,9 +284,11 @@ test("a parte runReceipt e registrada e chega com o chunk que a le", () => {
     );
   }
   const routes = read("../components/delivery/RoutesDeliveries.tsx");
+  // Desde o 5.6 o inspetor traz tambem a parte do replanejamento
+  // (`deliveryRun`): as duas chegam com o chunk.
   assert.match(
     routes,
-    /const RunInspector = retryableLazyComponent\(\s*withLocalePart\("runReceipt", \(\) =>\s*import\("\.\/RunInspector"\)/,
+    /const RunInspector = retryableLazyComponent\(\s*withLocalePart\(\["runReceipt", "deliveryRun"\], \(\) =>\s*import\("\.\/RunInspector"\)/,
   );
   const inspector = read("../components/delivery/RunInspector.tsx");
   assert.match(inspector, /import\("\.\/run-receipt\/RunReceiptView"\)/);

@@ -106,6 +106,14 @@ export const LOCALE_PARTS = [
    * `delivery`, entao estados, motivos e formas de pagamento moram aqui.
    */
   "runReceipt",
+  /*
+   * "deliveryRun" (Entregas V3 5.6): o replanejamento da corrida — o chip e o
+   * "Revisar a corrida" do cartao, a linha "Rota publicada · recebida no
+   * celular" e o painel da previa. Chega com o cartao de corrida e com o
+   * inspetor, que ja sao chunks sob demanda; nada disso viaja na abertura de
+   * `/app/delivery`.
+   */
+  "deliveryRun",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -132,6 +140,7 @@ const partLoaders: Record<
     ifoodDriver: () => import("./locales/parts/pt-BR.ifoodDriver"),
     deliveryOnDemand: () => import("./locales/parts/pt-BR.deliveryOnDemand"),
     runReceipt: () => import("./locales/parts/pt-BR.runReceipt"),
+    deliveryRun: () => import("./locales/parts/pt-BR.deliveryRun"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -152,6 +161,7 @@ const partLoaders: Record<
     ifoodDriver: () => import("./locales/parts/en-US.ifoodDriver"),
     deliveryOnDemand: () => import("./locales/parts/en-US.deliveryOnDemand"),
     runReceipt: () => import("./locales/parts/en-US.runReceipt"),
+    deliveryRun: () => import("./locales/parts/en-US.deliveryRun"),
   },
 };
 

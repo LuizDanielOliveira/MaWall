@@ -3654,229 +3654,19 @@ export class DeliveryService {
     }
 
     /*
-     * A ORDEM FRESCA VEM PRIMEIRO. O otimizador e quem sabe encaixar uma
-     * entrega atribuida ha dez segundos na fila deste entregador; despachar
-     * sobre uma `routeSeq` velha encadearia as pernas na ordem de ontem.
-     *
-     * PLANEJADA, E NAO GRAVADA (Entregas V3 5.2). Ate aqui o despacho chamava
-     * `optimizeCourierRoute`, que ESCREVIA a fila dentro da transacao ambiente
-     * da idempotencia e deixava as linhas ASSIGNED travadas enquanto o
-     * roteirizador respondia (segundos). Agora a fila e so planejada aqui
-     * (`planQueueOrder`, puro), a roteirizacao corre sem trava nenhuma, e a
-     * escrita da fila entra na transacao da saida, junto com o resto.
+     * QUEM EMBARCA (a fila planejada, as paradas prontas e as que ficam, com
+     * o motivo): `planDispatchComposition`, a MESMA conta que o planejador
+     * mostra antes do clique (`routeOptions`, V2-U05).
      */
-    const planoDaFila = delivery.courierId
-      ? planQueueOrder(
-          origin,
-          await this.prisma.deliveryOrder.findMany({
-            where: {
-              tenantId,
-              branchId,
-              courierId: delivery.courierId,
-              status: { in: ['ASSIGNED', 'DISPATCHED'] },
-            },
-            select: {
-              id: true,
-              latitude: true,
-              longitude: true,
-              status: true,
-              routeSeq: true,
-            },
-          }),
-        )
-      : null;
-    const seqPlanejada = new Map(
-      (planoDaFila?.writes ?? []).map((w) => [w.id, w.routeSeq] as const),
-    );
-
-    /*
-     * A CORRIDA E O CONJUNTO ASSIGNED DESTE ENTREGADOR, na ordem da fila.
-     *
-     * ASSIGNED quer dizer "a comida esta na loja e e dele": e exatamente o que
-     * cabe na bolsa desta ida. Quem ja esta DISPATCHED e a ida ANTERIOR — foi
-     * despachado com a propria cadeia e nao se mexe mais nele (a regra de
-     * `a-rota-de-quem-ja-saiu-nao-muda.spec.ts`).
-     *
-     * `routeSeq` manda e o id desempata: a MESMA regra de `buildCourierRunView`
-     * (`courier-run.ts`). Duas verdades sobre "qual e a proxima parada" seriam
-     * o mesmo defeito por outro caminho.
-     */
-    const lidas = delivery.courierId
-      ? await this.prisma.deliveryOrder.findMany({
-          where: {
-            tenantId,
-            branchId,
-            courierId: delivery.courierId,
-            status: 'ASSIGNED',
-          },
-          orderBy: [{ routeSeq: 'asc' }, { id: 'asc' }],
-          select: {
-            id: true,
-            code: true,
-            customerName: true,
-            orderId: true,
-            latitude: true,
-            longitude: true,
-            distanceMeters: true,
-            totalCents: true,
-            paymentStatus: true,
-            paymentMethod: true,
-            routeSeq: true,
-            attemptNo: true,
-          },
-        })
-      : [];
-    /*
-     * NA ORDEM DO PLANO DA FILA, e nao na do banco: a fila planejada ainda nao
-     * foi gravada. A parada que o plano nao conhece (atribuida entre as duas
-     * leituras) vai para o fim, na ordem de antes — e o CAS da fila, na
-     * transacao, nao a toca.
-     */
-    const corrida = lidas
-      .map((parada) => ({
-        ...parada,
-        routeSeq: seqPlanejada.get(parada.id) ?? parada.routeSeq,
-      }))
-      .sort(
-        (a, b) =>
-          (seqPlanejada.has(a.id) ? 0 : 1) - (seqPlanejada.has(b.id) ? 0 : 1) ||
-          (a.routeSeq ?? Number.MAX_SAFE_INTEGER) -
-            (b.routeSeq ?? Number.MAX_SAFE_INTEGER) ||
-          a.id.localeCompare(b.id),
+    const { planoDaFila, embarcam, skipped } =
+      await this.planDispatchComposition(
+        tenantId,
+        branchId,
+        delivery,
+        deliveryId,
+        origin,
+        agoraDoDespacho,
       );
-    /*
-     * ENTREGA SEM ENTREGADOR NA COLUNA nao deveria existir em ASSIGNED, mas se
-     * existir ela ainda pode sair: vira uma corrida de uma parada so, com a
-     * mesma cadeia trivial de antes. Inventar um entregador aqui seria pior.
-     */
-    const paradas =
-      corrida.length > 0
-        ? corrida
-        : [
-            {
-              id: delivery.id,
-              code: delivery.code,
-              customerName: delivery.customerName,
-              orderId: delivery.orderId,
-              latitude: delivery.latitude,
-              longitude: delivery.longitude,
-              distanceMeters: delivery.distanceMeters,
-              totalCents: delivery.totalCents,
-              paymentStatus: delivery.paymentStatus,
-              paymentMethod: delivery.paymentMethod,
-              routeSeq: delivery.routeSeq,
-              attemptNo: delivery.attemptNo,
-            },
-          ];
-    if (!paradas.some((parada) => parada.id === deliveryId)) {
-      // A entrega do clique saiu da fila entre a leitura e agora (outro tablet
-      // tirou o entregador, cancelou ou despachou). Recarregar e a saida.
-      throw new ConflictException(
-        'Esta entrega mudou de estado durante o despacho. Recarregue a Central de Rotas.',
-      );
-    }
-
-    /*
-     * O FORNO DECIDE QUEM EMBARCA, E NAO QUEM CANCELA A IDA.
-     *
-     * A pergunta e a mesma do guard la em cima; a consequencia e outra. A
-     * entrega do clique ja respondeu — nao se pergunta duas vezes. Parada sem
-     * pedido vinculado (balcao, telefone) nao tem forno para esperar. Pedido
-     * que nao aparece na consulta segue a MESMA leniencia do guard (`order &&`):
-     * quem nao existe nao segura ninguem.
-     */
-    const pedidosDaCorrida = paradas
-      .map((parada) => parada.orderId)
-      .filter(
-        (orderId): orderId is string =>
-          typeof orderId === 'string' && orderId !== delivery.orderId,
-      );
-    const pedidos =
-      pedidosDaCorrida.length > 0
-        ? await this.prisma.order.findMany({
-            where: { id: { in: pedidosDaCorrida }, tenantId, branchId },
-            select: {
-              id: true,
-              status: true,
-              origin: true,
-              channelLink: { select: DISPATCH_CHANNEL_LINK_SELECT },
-            },
-          })
-        : [];
-    const statusDoPedido = new Map<string, string>(
-      pedidos.map((pedido) => [pedido.id, pedido.status as string]),
-    );
-    /*
-     * A MESMA PERGUNTA DO CLIQUE, com a consequencia das outras paradas
-     * (27/09/2026, C02/C08): a parada cuja logistica e do parceiro, ou cujo
-     * pedido agendado ainda nao chegou a janela, FICA — nomeada em `skipped`
-     * com o motivo — e a corrida sai com o resto. Recusar a ida inteira por
-     * causa de um agendado de amanha seria segurar na bancada o que esta
-     * pronto para agora.
-     */
-    const logisticaDoParceiro = new Set(
-      pedidos
-        .filter((pedido) => isPartnerLogistics(pedido.channelLink))
-        .map((pedido) => pedido.id),
-    );
-    const agendaDoPedido = new Map(
-      (
-        await this.scheduleFactsByOrder(
-          tenantId,
-          branchId,
-          pedidos.map((pedido) => ({ orderId: pedido.id, ...pedido })),
-          agoraDoDespacho,
-        )
-      ).map((agenda) => [agenda.orderId, agenda]),
-    );
-    type MotivoParaFicar =
-      'ORDER_NOT_READY' | 'PARTNER_LOGISTICS' | 'SCHEDULED_NOT_DUE';
-    const motivoParaFicar = (
-      parada: (typeof paradas)[number],
-    ): MotivoParaFicar | null => {
-      if (parada.id === deliveryId) return null;
-      if (!parada.orderId) return null;
-      if (logisticaDoParceiro.has(parada.orderId)) return 'PARTNER_LOGISTICS';
-      const agenda = agendaDoPedido.get(parada.orderId);
-      if (agenda?.notBefore && agenda.notBefore > agoraDoDespacho) {
-        return 'SCHEDULED_NOT_DUE';
-      }
-      const status = statusDoPedido.get(parada.orderId);
-      if (status === undefined) return null;
-      return status === 'READY' || status === 'DELIVERED'
-        ? null
-        : 'ORDER_NOT_READY';
-    };
-    const prontaParaSair = (parada: (typeof paradas)[number]) =>
-      motivoParaFicar(parada) === null;
-    const embarcam = paradas.filter(prontaParaSair);
-    const skipped = paradas.flatMap((parada) => {
-      const reason = motivoParaFicar(parada);
-      if (reason === null) return [];
-      const agenda = parada.orderId
-        ? agendaDoPedido.get(parada.orderId)
-        : undefined;
-      return [
-        {
-          id: parada.id,
-          // NOMEADO de proposito: "uma entrega ficou" nao e informacao. O
-          // operador precisa saber QUAL sacola continua na bancada.
-          code: parada.code,
-          customerName: parada.customerName,
-          orderStatus: parada.orderId
-            ? (statusDoPedido.get(parada.orderId) ?? null)
-            : null,
-          reason,
-          // So no agendado: a hora combinada e a partir de quando sai.
-          ...(reason === 'SCHEDULED_NOT_DUE' && agenda?.notBefore
-            ? {
-                scheduledFor: agenda.scheduledFor?.toISOString() ?? null,
-                notBefore: agenda.notBefore.toISOString(),
-              }
-            : {}),
-        },
-      ];
-    });
 
     /*
      * A COMPOSICAO QUE O OPERADOR VIU (Entregas V3 5.2, V2-U05). O planejador
@@ -4540,6 +4330,248 @@ export class DeliveryService {
     });
   }
 
+  /**
+   * A COMPOSICAO DA SAIDA, sem escrever nada (Entregas V3 5.6, V2-U05): a fila
+   * planejada deste entregador, as paradas que embarcam e as que ficam, com o
+   * motivo. O despacho decide por ela, e o planejador a mostra antes do
+   * clique (`routeOptions`), para o `expectedStopIds` que volta no despacho
+   * ser exatamente o que o operador viu.
+   */
+  private async planDispatchComposition(
+    tenantId: string,
+    branchId: string,
+    delivery: Awaited<ReturnType<DeliveryService['find']>>,
+    deliveryId: string,
+    origin: { lat: number; lng: number },
+    agoraDoDespacho: Date,
+  ) {
+    /*
+     * A ORDEM FRESCA VEM PRIMEIRO. O otimizador e quem sabe encaixar uma
+     * entrega atribuida ha dez segundos na fila deste entregador; despachar
+     * sobre uma `routeSeq` velha encadearia as pernas na ordem de ontem.
+     *
+     * PLANEJADA, E NAO GRAVADA (Entregas V3 5.2). Ate aqui o despacho chamava
+     * `optimizeCourierRoute`, que ESCREVIA a fila dentro da transacao ambiente
+     * da idempotencia e deixava as linhas ASSIGNED travadas enquanto o
+     * roteirizador respondia (segundos). Agora a fila e so planejada aqui
+     * (`planQueueOrder`, puro), a roteirizacao corre sem trava nenhuma, e a
+     * escrita da fila entra na transacao da saida, junto com o resto.
+     */
+    const planoDaFila = delivery.courierId
+      ? planQueueOrder(
+          origin,
+          await this.prisma.deliveryOrder.findMany({
+            where: {
+              tenantId,
+              branchId,
+              courierId: delivery.courierId,
+              status: { in: ['ASSIGNED', 'DISPATCHED'] },
+            },
+            select: {
+              id: true,
+              latitude: true,
+              longitude: true,
+              status: true,
+              routeSeq: true,
+            },
+          }),
+        )
+      : null;
+    const seqPlanejada = new Map(
+      (planoDaFila?.writes ?? []).map((w) => [w.id, w.routeSeq] as const),
+    );
+
+    /*
+     * A CORRIDA E O CONJUNTO ASSIGNED DESTE ENTREGADOR, na ordem da fila.
+     *
+     * ASSIGNED quer dizer "a comida esta na loja e e dele": e exatamente o que
+     * cabe na bolsa desta ida. Quem ja esta DISPATCHED e a ida ANTERIOR — foi
+     * despachado com a propria cadeia e nao se mexe mais nele (a regra de
+     * `a-rota-de-quem-ja-saiu-nao-muda.spec.ts`).
+     *
+     * `routeSeq` manda e o id desempata: a MESMA regra de `buildCourierRunView`
+     * (`courier-run.ts`). Duas verdades sobre "qual e a proxima parada" seriam
+     * o mesmo defeito por outro caminho.
+     */
+    const lidas = delivery.courierId
+      ? await this.prisma.deliveryOrder.findMany({
+          where: {
+            tenantId,
+            branchId,
+            courierId: delivery.courierId,
+            status: 'ASSIGNED',
+          },
+          orderBy: [{ routeSeq: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            code: true,
+            customerName: true,
+            orderId: true,
+            latitude: true,
+            longitude: true,
+            distanceMeters: true,
+            totalCents: true,
+            paymentStatus: true,
+            paymentMethod: true,
+            routeSeq: true,
+            attemptNo: true,
+          },
+        })
+      : [];
+    /*
+     * NA ORDEM DO PLANO DA FILA, e nao na do banco: a fila planejada ainda nao
+     * foi gravada. A parada que o plano nao conhece (atribuida entre as duas
+     * leituras) vai para o fim, na ordem de antes — e o CAS da fila, na
+     * transacao, nao a toca.
+     */
+    const corrida = lidas
+      .map((parada) => ({
+        ...parada,
+        routeSeq: seqPlanejada.get(parada.id) ?? parada.routeSeq,
+      }))
+      .sort(
+        (a, b) =>
+          (seqPlanejada.has(a.id) ? 0 : 1) - (seqPlanejada.has(b.id) ? 0 : 1) ||
+          (a.routeSeq ?? Number.MAX_SAFE_INTEGER) -
+            (b.routeSeq ?? Number.MAX_SAFE_INTEGER) ||
+          a.id.localeCompare(b.id),
+      );
+    /*
+     * ENTREGA SEM ENTREGADOR NA COLUNA nao deveria existir em ASSIGNED, mas se
+     * existir ela ainda pode sair: vira uma corrida de uma parada so, com a
+     * mesma cadeia trivial de antes. Inventar um entregador aqui seria pior.
+     */
+    const paradas =
+      corrida.length > 0
+        ? corrida
+        : [
+            {
+              id: delivery.id,
+              code: delivery.code,
+              customerName: delivery.customerName,
+              orderId: delivery.orderId,
+              latitude: delivery.latitude,
+              longitude: delivery.longitude,
+              distanceMeters: delivery.distanceMeters,
+              totalCents: delivery.totalCents,
+              paymentStatus: delivery.paymentStatus,
+              paymentMethod: delivery.paymentMethod,
+              routeSeq: delivery.routeSeq,
+              attemptNo: delivery.attemptNo,
+            },
+          ];
+    if (!paradas.some((parada) => parada.id === deliveryId)) {
+      // A entrega do clique saiu da fila entre a leitura e agora (outro tablet
+      // tirou o entregador, cancelou ou despachou). Recarregar e a saida.
+      throw new ConflictException(
+        'Esta entrega mudou de estado durante o despacho. Recarregue a Central de Rotas.',
+      );
+    }
+
+    /*
+     * O FORNO DECIDE QUEM EMBARCA, E NAO QUEM CANCELA A IDA.
+     *
+     * A pergunta e a mesma do guard la em cima; a consequencia e outra. A
+     * entrega do clique ja respondeu — nao se pergunta duas vezes. Parada sem
+     * pedido vinculado (balcao, telefone) nao tem forno para esperar. Pedido
+     * que nao aparece na consulta segue a MESMA leniencia do guard (`order &&`):
+     * quem nao existe nao segura ninguem.
+     */
+    const pedidosDaCorrida = paradas
+      .map((parada) => parada.orderId)
+      .filter(
+        (orderId): orderId is string =>
+          typeof orderId === 'string' && orderId !== delivery.orderId,
+      );
+    const pedidos =
+      pedidosDaCorrida.length > 0
+        ? await this.prisma.order.findMany({
+            where: { id: { in: pedidosDaCorrida }, tenantId, branchId },
+            select: {
+              id: true,
+              status: true,
+              origin: true,
+              channelLink: { select: DISPATCH_CHANNEL_LINK_SELECT },
+            },
+          })
+        : [];
+    const statusDoPedido = new Map<string, string>(
+      pedidos.map((pedido) => [pedido.id, pedido.status as string]),
+    );
+    /*
+     * A MESMA PERGUNTA DO CLIQUE, com a consequencia das outras paradas
+     * (27/09/2026, C02/C08): a parada cuja logistica e do parceiro, ou cujo
+     * pedido agendado ainda nao chegou a janela, FICA — nomeada em `skipped`
+     * com o motivo — e a corrida sai com o resto. Recusar a ida inteira por
+     * causa de um agendado de amanha seria segurar na bancada o que esta
+     * pronto para agora.
+     */
+    const logisticaDoParceiro = new Set(
+      pedidos
+        .filter((pedido) => isPartnerLogistics(pedido.channelLink))
+        .map((pedido) => pedido.id),
+    );
+    const agendaDoPedido = new Map(
+      (
+        await this.scheduleFactsByOrder(
+          tenantId,
+          branchId,
+          pedidos.map((pedido) => ({ orderId: pedido.id, ...pedido })),
+          agoraDoDespacho,
+        )
+      ).map((agenda) => [agenda.orderId, agenda]),
+    );
+    type MotivoParaFicar =
+      'ORDER_NOT_READY' | 'PARTNER_LOGISTICS' | 'SCHEDULED_NOT_DUE';
+    const motivoParaFicar = (
+      parada: (typeof paradas)[number],
+    ): MotivoParaFicar | null => {
+      if (parada.id === deliveryId) return null;
+      if (!parada.orderId) return null;
+      if (logisticaDoParceiro.has(parada.orderId)) return 'PARTNER_LOGISTICS';
+      const agenda = agendaDoPedido.get(parada.orderId);
+      if (agenda?.notBefore && agenda.notBefore > agoraDoDespacho) {
+        return 'SCHEDULED_NOT_DUE';
+      }
+      const status = statusDoPedido.get(parada.orderId);
+      if (status === undefined) return null;
+      return status === 'READY' || status === 'DELIVERED'
+        ? null
+        : 'ORDER_NOT_READY';
+    };
+    const prontaParaSair = (parada: (typeof paradas)[number]) =>
+      motivoParaFicar(parada) === null;
+    const embarcam = paradas.filter(prontaParaSair);
+    const skipped = paradas.flatMap((parada) => {
+      const reason = motivoParaFicar(parada);
+      if (reason === null) return [];
+      const agenda = parada.orderId
+        ? agendaDoPedido.get(parada.orderId)
+        : undefined;
+      return [
+        {
+          id: parada.id,
+          // NOMEADO de proposito: "uma entrega ficou" nao e informacao. O
+          // operador precisa saber QUAL sacola continua na bancada.
+          code: parada.code,
+          customerName: parada.customerName,
+          orderStatus: parada.orderId
+            ? (statusDoPedido.get(parada.orderId) ?? null)
+            : null,
+          reason,
+          // So no agendado: a hora combinada e a partir de quando sai.
+          ...(reason === 'SCHEDULED_NOT_DUE' && agenda?.notBefore
+            ? {
+                scheduledFor: agenda.scheduledFor?.toISOString() ?? null,
+                notBefore: agenda.notBefore.toISOString(),
+              }
+            : {}),
+        },
+      ];
+    });
+    return { planoDaFila, embarcam, skipped };
+  }
+
   async routeOptions(tenantId: string, branchId: string, deliveryId: string) {
     const [delivery, branch] = await Promise.all([
       this.find(tenantId, branchId, deliveryId),
@@ -4556,14 +4588,49 @@ export class DeliveryService {
     if (branch?.latitude == null || branch.longitude == null) {
       throw new BadRequestException('Filial sem coordenadas de origem');
     }
-    const routes = await this.routing.routes(
-      { lat: branch.latitude, lng: branch.longitude },
-      { lat: delivery.latitude, lng: delivery.longitude },
-    );
+    const origin = { lat: branch.latitude, lng: branch.longitude };
+    /*
+     * A COMPOSICAO DA SAIDA (Entregas V3 5.6, V2-U05): as sacolas que saem
+     * junto e as que ficam, pela MESMA conta do despacho. O planejador mostra
+     * a lista e devolve os ids em `expectedStopIds`; se ela mudar ate o
+     * clique, o despacho recusa sem escrever nada. Sem entregador (PENDING)
+     * nao ha corrida para compor.
+     */
+    const [routes, composition] = await Promise.all([
+      this.routing.routes(origin, {
+        lat: delivery.latitude,
+        lng: delivery.longitude,
+      }),
+      delivery.status === 'ASSIGNED' && delivery.courierId
+        ? this.planDispatchComposition(
+            tenantId,
+            branchId,
+            delivery,
+            deliveryId,
+            origin,
+            new Date(),
+          )
+        : null,
+    ]);
     const fastest = routes[0]?.durationSec ?? 0;
     return {
       deliveryId,
       computedAt: new Date().toISOString(),
+      composition: composition
+        ? {
+            stops: composition.embarcam.map((stop) => ({
+              id: stop.id,
+              code: stop.code,
+              customerName: stop.customerName,
+            })),
+            skipped: composition.skipped.map((stop) => ({
+              id: stop.id,
+              code: stop.code,
+              customerName: stop.customerName,
+              reason: stop.reason,
+            })),
+          }
+        : null,
       options: routes.map((route) => ({
         ...route,
         geometry: thinGeometry(route.geometry, 600),

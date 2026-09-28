@@ -193,3 +193,30 @@ cima, medido pelo `check:web:bundle-budget` do gate:
 Saldo do 5.4 sobre a base: **−1,17 KiB** na central (o modal de acerto sob
 demanda paga o mapa por corrida). Configurações +0,96 KiB pelo mesmo motivo
 anotado acima (`AddressMiniMap` → `geo-sim`).
+
+## 5.6 — A UI do replanejamento na central
+
+Medido por `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs`
+(brotli q9 + 300 B por resposta), antes (`55318af5`, o 5.5) e depois:
+
+| Superfície | Antes (`55318af5`) | Depois (5.6) | Limite |
+| --- | --- | --- | --- |
+| Rota `/app/delivery` | 397,91 KiB, 111 respostas | **398,45 KiB, 111 respostas** | 400,00 KiB (meta do 5.x: ≤ 399,25) |
+| JS de entrada | 162,30 KiB | 162,32 KiB | 165,00 KiB |
+| Rota de configurações | 391,01 KiB | 391,02 KiB | 400,00 KiB |
+
+- **O que entrou na rota (+0,54 KiB):** a lista "Sai nesta corrida / Ficam
+  na bancada" do planejador e a recusa da composição dentro dele (V2-U05),
+  seis chaves novas na parte `delivery` (a lista é estática, o planejador
+  também), o `plan`/`progress` na corrida da doca e o `onReplan` até o
+  cartão.
+- **O que ficou fora (sob demanda, brotli q9):** o painel da prévia
+  (`RunReplanPanel`, 2,28 KiB), a linha do plano (`RunPlanLine`, 0,75 KiB),
+  o modelo e o cliente do replanejamento (`run-replan`, 0,80 KiB) e o texto
+  (`pt-BR.deliveryRun`, 1,40 KiB). O painel chega pelo inspetor; o texto,
+  com o cartão de corrida e com o inspetor. O gate reprova se o fecho
+  estático da rota alcançar `RunReplanPanel-`, `RunCard-` ou
+  `pt-BR.deliveryRun-` (`LAZY_ONLY_BY_SECTION`).
+- **Entrada +0,02 KiB:** o carregador da parte nova nos dois idiomas e o
+  `expectedStopIds` no `deliveryDispatch` de `lib/api.ts`.
+- Configurações +0,01 KiB: é a entrada (acima); nenhum módulo da rota mudou.

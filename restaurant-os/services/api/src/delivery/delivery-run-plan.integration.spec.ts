@@ -81,6 +81,7 @@ describe('plano da corrida no despacho (integracao, Entregas V3 5.2)', () => {
     await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
     await tenantFixture.runInTenant(async () => {
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+      await prisma.order.deleteMany({ where: { tenantId } });
       await prisma.deliveryRun.deleteMany({ where: { tenantId } });
       await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
       await prisma.courier.deleteMany({ where: { tenantId } });
@@ -282,6 +283,106 @@ describe('plano da corrida no despacho (integracao, Entregas V3 5.2)', () => {
         'operador',
         null,
         { expectedStopIds: [b, a] },
+      );
+      expect(despacho.stops.map((stop) => stop.id)).toEqual([a, b]);
+    },
+  );
+
+  ti(
+    'U05 (5.6): as opcoes de rota trazem a composicao do despacho — quem sai e quem fica, com o motivo; ela despacha, e a que mudou depois recusa',
+    async () => {
+      const f = await seedBranch(prisma, tenantId);
+      const a = await seedStop(prisma, f, {
+        status: 'PENDING',
+        latitude: -23.53,
+      });
+      const b = await seedStop(prisma, f, {
+        status: 'PENDING',
+        latitude: -23.5,
+      });
+      // B tem pedido ainda no forno: fica na bancada, nomeada.
+      const pedidoDeB = randomUUID();
+      await prisma.order.create({
+        data: {
+          id: pedidoDeB,
+          tenantId,
+          branchId: f.branchId,
+          createdBy: 'integration',
+          channel: 'DELIVERY',
+          status: 'IN_PREPARATION',
+        },
+      });
+      await prisma.deliveryOrder.update({
+        where: { id: b },
+        data: { orderId: pedidoDeB },
+      });
+      const routing = legRouter('osrm');
+      const delivery = buildDelivery(prisma, routing);
+      // Sem entregador ainda nao ha corrida para compor.
+      expect(
+        (await delivery.routeOptions(tenantId, f.branchId, a)).composition,
+      ).toBeNull();
+      await delivery.assign(tenantId, f.branchId, a, f.courierId);
+      await delivery.assign(tenantId, f.branchId, b, f.courierId);
+      const antes = await retrato(prisma, f);
+
+      const opcoes = await delivery.routeOptions(tenantId, f.branchId, a);
+      const codigoDe = async (id: string) =>
+        (
+          await prisma.deliveryOrder.findFirstOrThrow({
+            where: { id, tenantId },
+            select: { code: true },
+          })
+        ).code;
+      expect(opcoes.composition).toEqual({
+        stops: [
+          { id: a, code: await codigoDe(a), customerName: 'Cliente da parada' },
+        ],
+        skipped: [
+          {
+            id: b,
+            code: await codigoDe(b),
+            customerName: 'Cliente da parada',
+            reason: 'ORDER_NOT_READY',
+          },
+        ],
+      });
+      // Ler a composicao nao escreve nada (a fila planejada nao e gravada).
+      expect(await retrato(prisma, f)).toEqual(antes);
+
+      // B ficou pronta entre a tela e o clique: a conferida nao sai mais.
+      await prisma.order.update({
+        where: { id: pedidoDeB },
+        data: { status: 'READY' },
+      });
+      const expected = opcoes.composition?.stops.map((stop) => stop.id) ?? [];
+      const recusa = await refused(
+        delivery.dispatch(tenantId, f.branchId, a, 0, 'operador', null, {
+          expectedStopIds: expected,
+        }),
+      );
+      expect(recusa.body).toMatchObject({
+        code: 'DELIVERY_DISPATCH_COMPOSITION_CHANGED',
+        current: [a, b],
+        skipped: [],
+      });
+      expect(await retrato(prisma, f)).toEqual(antes);
+
+      // A tela pede as opcoes de novo e despacha a composicao nova.
+      const denovo = await delivery.routeOptions(tenantId, f.branchId, a);
+      expect(denovo.composition?.stops.map((stop) => stop.id)).toEqual([a, b]);
+      expect(denovo.composition?.skipped).toEqual([]);
+      const despacho = await delivery.dispatch(
+        tenantId,
+        f.branchId,
+        a,
+        0,
+        'operador',
+        null,
+        {
+          expectedStopIds:
+            denovo.composition?.stops.map((stop) => stop.id) ?? [],
+        },
       );
       expect(despacho.stops.map((stop) => stop.id)).toEqual([a, b]);
     },

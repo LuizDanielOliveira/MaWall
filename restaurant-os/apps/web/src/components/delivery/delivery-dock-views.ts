@@ -4,6 +4,8 @@ import type {
   DeliveryRunCollectSummary,
   DeliveryRunDto,
   DeliveryRunPhase,
+  DeliveryRunPlanDto,
+  DeliveryRunProgressDto,
 } from "../../lib/api";
 import { foldText, matchesDeliverySearch } from "./delivery-triage.js";
 import { leadStopId } from "./geo-sim";
@@ -65,6 +67,13 @@ export interface DockRun {
   /** O servidor disse que o retorno passou do previsto em alguma parada. */
   returnLate: boolean;
   collect: DeliveryRunCollectSummary | null;
+  /**
+   * O plano em vigor e a referencia do servidor (Entregas V3 5.6), como
+   * vieram: o chip "Rota a revisar", o "Revisar a corrida" e a linha "Rota
+   * publicada" leem daqui. Nulos na corrida sintetizada e na legada.
+   */
+  plan: DeliveryRunPlanDto | null;
+  progress: DeliveryRunProgressDto | null;
   view: DockRunView;
 }
 
@@ -113,6 +122,8 @@ export function projectDockRuns(
           collectionReceiptId: run.collectionReceiptId,
           settlementPendingReason: run.settlementPendingReason,
           collect: run.collect ?? null,
+          plan: run.plan ?? null,
+          progress: run.progress ?? null,
         },
         leadStopId(run, (id) => byId.get(id)?.status),
       ),
@@ -144,6 +155,8 @@ export function projectDockRuns(
           collectionReceiptId: null,
           settlementPendingReason: null,
           collect: null,
+          plan: null,
+          progress: null,
         },
         delivery.id,
       ),

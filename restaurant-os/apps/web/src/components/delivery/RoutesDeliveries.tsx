@@ -75,6 +75,7 @@ import {
   type DeliveryCourier,
   type DeliveryDto,
   type DeliveryOverview,
+  type DeliveryDispatchComposition,
   type DeliveryRouteOption,
   type DeliveryRunCollectBody,
   type DeliveryRunDto,
@@ -82,6 +83,7 @@ import {
 } from "../../lib/api";
 import { RealtimeConnectionContext } from "../../realtime/use-realtime";
 import type { InspectorView } from "./RunInspector";
+import type { ReplanApplied } from "./run-replan-api";
 import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { emberPointerDown } from "../../ui/press-ember";
@@ -242,13 +244,18 @@ const IfoodDriverModal = retryableLazyComponent(
  * primeira troca para "Na rua"/"Recolher" — com o esqueleto da lista no lugar,
  * nunca uma lista vazia fingindo "nenhuma corrida".
  */
-const RunCard = retryableLazyComponent(() =>
-  import("./RunCard").then((module) => ({ default: module.RunCard })),
+// O texto do replanejamento (`deliveryRun`, Entregas V3 5.6) chega com o
+// cartao e com o inspetor: o chip, o "Revisar a corrida" e a linha "Rota
+// publicada" moram neles.
+const RunCard = retryableLazyComponent(
+  withLocalePart("deliveryRun", () =>
+    import("./RunCard").then((module) => ({ default: module.RunCard })),
+  ),
 );
 // O recibo e o historico de corridas (Entregas V3 6.3) chegam com o
 // inspetor, junto com o texto deles (`runReceipt`).
 const RunInspector = retryableLazyComponent(
-  withLocalePart("runReceipt", () =>
+  withLocalePart(["runReceipt", "deliveryRun"], () =>
     import("./RunInspector").then((module) => ({
       default: module.RunInspector,
     })),
@@ -422,6 +429,14 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   /** A recusa do ultimo despacho: o MESMO pedido (entrega e rota) e a tela. */
   const [dispatchRefusal, setDispatchRefusal] =
     useState<DispatchRefusal | null>(null);
+  /**
+   * A composicao mudou entre a tela e o clique (5.6, V2-U05): a frase do
+   * servidor fica no planejador ate o proximo gesto, com a lista ja relida.
+   */
+  const [compositionNotice, setCompositionNotice] = useState<{
+    id: string;
+    text: string;
+  } | null>(null);
   const [settlementId, setSettlementId] = useState<string | null>(null);
   const [ifoodDriverId, setIfoodDriverId] = useState<string | null>(null);
   /**
@@ -1169,10 +1184,13 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     mutationFn: (value: DispatchIntent) => {
       requireCurrentPermission("delivery.dispatch");
       // Presenca so no gesto de confirmar: o despacho de sempre manda o corpo
-      // de sempre, e cada chamada sorteia a propria chave (`apiFetch`).
-      return value.courierPresent
+      // de sempre, e cada chamada sorteia a propria chave (`apiFetch`). A
+      // composicao conferida (V2-U05) viaja nos dois.
+      setCompositionNotice(null);
+      return value.courierPresent || value.expectedStopIds
         ? api.deliveryDispatch(token as string, value.id, value.routeIndex, {
-            courierPresent: true,
+            courierPresent: value.courierPresent,
+            expectedStopIds: value.expectedStopIds,
           })
         : api.deliveryDispatch(token as string, value.id, value.routeIndex);
     },
@@ -1194,6 +1212,19 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     },
     onError: (error, value) => {
       const fail = () => failed("delivery.routes.dispatchError")(error);
+      /*
+       * A SAIDA MUDOU DESDE A CONFERENCIA (5.6, V2-U05): nada foi escrito. O
+       * planejador rele a composicao e mostra a frase do servidor; despachar
+       * de novo e outro gesto, sobre a lista nova.
+       */
+      if (serverErrorCode(error) === "DELIVERY_DISPATCH_COMPOSITION_CHANGED") {
+        setCompositionNotice({
+          id: value.id,
+          text: operatorErrorMessage(error, t, t("delivery.routes.dispatchError")),
+        });
+        void routeOptionsQuery.refetch();
+        return;
+      }
       if (!DISPATCH_REFUSAL.test(serverErrorCode(error) ?? "")) return fail();
       loadDispatchPresence().then(
         ({ DispatchPresenceConfirm: View }) =>
@@ -1913,6 +1944,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     setSelectedRouteIndex(0);
     setDockOpen(true);
     setDispatchRefusal(null);
+    setCompositionNotice(null);
     setRoutePlanningId(id);
   }, []);
   const confirmReturn = useCallback(
@@ -1949,6 +1981,11 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     [openInspector],
   );
   const closeInspector = useCallback(() => setInspector(null), []);
+  // O "Revisar a corrida" do cartao abre a previa no inspetor (5.6).
+  const openReplan = useCallback(
+    (runId: string) => openInspector(() => ({ mode: "replan", runId })),
+    [openInspector],
+  );
   // Estavel: uma seta por ficha no render renderizava TODAS as fichas
   // (memo) a cada render da Central (60 no perfil pico).
   const toggleCourierFilter = useCallback((courierId: string) => {
@@ -2022,8 +2059,20 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * vazio sem saber por que.
    */
   useEffect(() => {
-    if (inspector?.mode === "run" && !inspectorDock) setInspector(null);
+    if ((inspector?.mode === "run" || inspector?.mode === "replan") && !inspectorDock)
+      setInspector(null);
   }, [inspector, inspectorDock]);
+  // Plano novo publicado (5.6): o instantaneo e relido; o aviso do servidor
+  // (`delivery.run.updated`) chega tambem, e a releitura e idempotente.
+  const replanned = useCallback(
+    (result: ReplanApplied) => {
+      toast.success(
+        t("deliveryRun.panel.applied", { time: formatTime(result.appliedAt) }),
+      );
+      void invalidate();
+    },
+    [invalidate, t, toast],
+  );
   /*
    * A LINHA DE CADA PARADA DENTRO DO INSPETOR e a `ActiveRow` de sempre, com
    * os mesmos handlers: "Acertar so esta parada" e "Registrar retorno desta
@@ -2332,11 +2381,21 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             error={routeOptionsQuery.isError}
             selectedIndex={selectedRouteIndex}
             busy={dispatchMut.isPending}
+            composition={routeOptionsQuery.data?.composition ?? null}
+            refreshing={routeOptionsQuery.isFetching}
+            notice={
+              compositionNotice?.id === routePlanningId
+                ? compositionNotice.text
+                : null
+            }
             onSelect={setSelectedRouteIndex}
             onConfirm={() =>
               dispatchMut.mutate({
                 id: routePlanningId,
                 routeIndex: selectedRouteIndex,
+                expectedStopIds: routeOptionsQuery.data?.composition?.stops.map(
+                  (stop) => stop.id,
+                ),
               })
             }
             onClose={() => {
@@ -2369,6 +2428,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               selectedStopId={selectedId}
               reportTextFor={reportTextFor}
               renderStop={renderInspectorStop}
+              canReplan={canDispatch}
+              onReplanned={replanned}
+              onRunChanged={invalidate}
               onClose={closeInspector}
               onNavigate={setInspector}
               returnFocusRef={inspectorTriggerRef}
@@ -2849,6 +2911,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               onConfirmAgain={confirmAgain}
               onOpenReceipt={openReceipt}
               onOpenHistory={openHistory}
+              onReplan={openReplan}
               onAssign={assign}
               onCancel={giveUp}
               onWaiveCode={waiveCode}
@@ -4194,6 +4257,7 @@ interface DeliveryListsProps {
   onOpenReceipt: (runId: string, receiptId: string) => void;
   /** Abre (ou fecha) o historico de corridas no inspetor. */
   onOpenHistory: () => void;
+  onReplan: (runId: string) => void;
   onAssign: (id: string, courierId: string) => void;
   onCancel: (id: string, reason: string) => void;
   onWaiveCode: (id: string, reason: string) => void;
@@ -4247,6 +4311,7 @@ const DeliveryLists = memo(function DeliveryLists({
   onConfirmAgain,
   onOpenReceipt,
   onOpenHistory,
+  onReplan,
   onAssign,
   onCancel,
   onWaiveCode,
@@ -4484,6 +4549,7 @@ const DeliveryLists = memo(function DeliveryLists({
       }
       inspectorOpen={inspectorRunId === dock.id}
       canCollect={canCollect}
+      canReplan={canDispatch}
       apiUnavailable={apiUnavailable}
       collectState={collectStates[dock.id] ?? IDLE_COLLECT_STATE}
       clock={clock}
@@ -4493,6 +4559,7 @@ const DeliveryLists = memo(function DeliveryLists({
       onCollect={onCollect}
       onConfirmAgain={onConfirmAgain}
       onOpenReceipt={onOpenReceipt}
+      onReplan={onReplan}
     />
   );
   /* As faixas levam `key` por filtro: trocar de aba REMONTA a faixa e os
@@ -4666,6 +4733,9 @@ function RoutePlannerPanel({
   error,
   selectedIndex,
   busy,
+  composition,
+  refreshing,
+  notice,
   onSelect,
   onConfirm,
   onClose,
@@ -4678,6 +4748,12 @@ function RoutePlannerPanel({
   error: boolean;
   selectedIndex: number;
   busy: boolean;
+  /** Quem sai junto e quem fica (5.6, V2-U05), pela conta do despacho. */
+  composition: DeliveryDispatchComposition | null;
+  /** A composicao esta sendo relida: o "Despachar" espera a lista nova. */
+  refreshing: boolean;
+  /** A frase do servidor quando a composicao mudou ate o clique. */
+  notice: string | null;
   onSelect: (index: number) => void;
   onConfirm: () => void;
   onClose: () => void;
@@ -4785,6 +4861,40 @@ function RoutePlannerPanel({
           </div>
         )}
 
+        {notice && (
+          <p className="rd-route-error" role="alert">
+            <TriangleAlert size={16} /> {notice}
+          </p>
+        )}
+        {composition && (
+          <div className="rd-route-composition">
+            <strong>
+              {t("delivery.planner.leaves", {
+                count: composition.stops.length,
+              })}
+            </strong>
+            <ol>
+              {composition.stops.map((stop) => (
+                <li key={stop.id}>
+                  <b>{stop.code}</b> {stop.customerName}
+                </li>
+              ))}
+            </ol>
+            {composition.skipped.length > 0 && (
+              <>
+                <strong>{t("delivery.planner.stays")}</strong>
+                <ul>
+                  {composition.skipped.map((stop) => (
+                    <li key={stop.id}>
+                      <b>{stop.code}</b>{" "}
+                      {t(`delivery.planner.stayReason.${stop.reason}`)}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
         {selected && (
           <div className="rd-route-decision">
             <div>
@@ -4816,7 +4926,7 @@ function RoutePlannerPanel({
           </button>
           <button
             className="is-primary"
-            disabled={!selected || busy}
+            disabled={!selected || busy || refreshing}
             onClick={onConfirm}
           >
             <Truck size={15} />{" "}
