@@ -838,6 +838,70 @@ async function tapDelivered(page) {
   await delay(2_500);
 }
 
+/**
+ * A ARVORE DE ACESSIBILIDADE (incremento 7, V3-UX07): o que o Chromium entrega
+ * ao leitor de tela, e nao o DOM. Ela diz tres coisas:
+ * - as raizes de regiao viva, com papel e nome (o que e dito sem foco);
+ * - os controles sem nome;
+ * - a ordem de leitura da parada da vez, do cabecalho ate "Tive um problema".
+ * Nao substitui o leitor de tela real, que continua bloqueado neste ambiente.
+ */
+async function readAccessibilityTree(page) {
+  await page.send("Accessibility.enable");
+  const { nodes } = await page.send("Accessibility.getFullAXTree");
+  const byId = new Map(nodes.map((node) => [node.nodeId, node]));
+  const property = (node, name) =>
+    node?.properties?.find((entry) => entry.name === name)?.value?.value;
+  const live = (node) =>
+    ["polite", "assertive"].includes(property(node, "live"));
+  const name = (node) =>
+    String(node.name?.value ?? "").replace(/\s+/g, " ").trim();
+  const roleOf = (node) => node.role?.value ?? "";
+  const liveRoots = nodes
+    .filter((node) => !node.ignored && live(node))
+    .filter((node) => !live(byId.get(node.parentId)))
+    .map(
+      (node) =>
+        `${roleOf(node)}/${property(node, "live")}${name(node) ? ` '${name(node).slice(0, 48)}'` : ""}`,
+    );
+  const unnamed = nodes
+    .filter((node) => !node.ignored)
+    .filter((node) =>
+      ["button", "link", "textbox", "checkbox", "radio", "tab"].includes(
+        roleOf(node),
+      ),
+    )
+    .filter((node) => !name(node)).length;
+  // A parada da vez: o no do DOM vira o no da arvore pelo backendNodeId.
+  const { root } = await page.send("DOM.getDocument", { depth: 0 });
+  const { nodeId } = await page.send("DOM.querySelector", {
+    nodeId: root.nodeId,
+    selector: '.crun-stop[data-state="active"], .crun-stop[data-state="arrived"]',
+  });
+  let order = [];
+  if (nodeId) {
+    const { node } = await page.send("DOM.describeNode", { nodeId });
+    const stop = nodes.find(
+      (entry) => entry.backendDOMNodeId === node.backendNodeId,
+    );
+    const visit = (entry) => {
+      if (!entry) return;
+      const role = roleOf(entry);
+      if (!entry.ignored && name(entry) && role !== "InlineTextBox") {
+        const text = name(entry).slice(0, 32);
+        const label = role === "StaticText" ? text : `${role} '${text}'`;
+        if (order.at(-1) !== label) order.push(label);
+        // O nome de um controle ja inclui o texto dos filhos.
+        if (["button", "link", "heading"].includes(role)) return;
+      }
+      for (const id of entry.childIds ?? []) visit(byId.get(id));
+    };
+    visit(stop);
+    order = order.slice(0, 18);
+  }
+  return { liveRoots, unnamed, order };
+}
+
 function serve(port, responders) {
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -1033,6 +1097,7 @@ async function capture(
         })`,
       ),
     );
+    facts.ax = await readAccessibilityTree(page);
     const { data } = await page.send("Page.captureScreenshot", {
       format: "jpeg",
       quality: 78,
@@ -1217,7 +1282,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- |",
     ...results.map((item, position) => {
       const facts = item.facts
-        ? `paradas ${item.facts.stops}, acoes habilitadas [${item.facts.actions.join(", ")}]${item.facts.notice ? `, aviso: "${item.facts.notice}"` : ""}${item.facts.plan ? `, banner: "${item.facts.plan}"` : ""}${item.facts.announce ? `, anunciador: "${item.facts.announce}"` : ""}${item.facts.detail ? `, bloco: "${item.facts.detail.replace(/\|/g, "/")}"` : ""}${item.facts.fold ? `, dobra (fundo em px / janela ${item.facts.fold.viewport}): endereco ${item.facts.fold.address ?? "—"}, navegar ${item.facts.fold.navigate ?? "—"}, acao ${item.facts.fold.action ?? "—"}, concluir ${item.facts.fold.deliver ?? "—"}; fonte do nome ${item.facts.fold.nameFontPx} px, do endereco ${item.facts.fold.addressFontPx} px` : ""}, fonte raiz ${item.facts.rootFontPx} px, menor fonte ${item.facts.minFontPx} px, cortados ${item.facts.clipped.length}${item.facts.clipped.length ? ` (${item.facts.clipped.join("; ").replace(/\|/g, "/")})` : ""}, regioes vivas ${item.facts.liveRegions}, lista dentro de regiao viva ${item.facts.listInLiveRegion ? "sim" : "nao"}${item.facts.forcedColors ? `, alto contraste (cartoes sem borda ${item.facts.unboundedCards})` : ""}, escolhas iguais ao vizinho ${item.facts.sameAsNeighbour.length}${item.facts.sameAsNeighbour.length ? ` (${item.facts.sameAsNeighbour.join("; ")})` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, altura ${item.facts.documentHeightPx} px, erros de runtime ${item.facts.errors}`
+        ? `paradas ${item.facts.stops}, acoes habilitadas [${item.facts.actions.join(", ")}]${item.facts.notice ? `, aviso: "${item.facts.notice}"` : ""}${item.facts.plan ? `, banner: "${item.facts.plan}"` : ""}${item.facts.announce ? `, anunciador: "${item.facts.announce}"` : ""}${item.facts.detail ? `, bloco: "${item.facts.detail.replace(/\|/g, "/")}"` : ""}${item.facts.fold ? `, dobra (fundo em px / janela ${item.facts.fold.viewport}): endereco ${item.facts.fold.address ?? "—"}, navegar ${item.facts.fold.navigate ?? "—"}, acao ${item.facts.fold.action ?? "—"}, concluir ${item.facts.fold.deliver ?? "—"}; fonte do nome ${item.facts.fold.nameFontPx} px, do endereco ${item.facts.fold.addressFontPx} px` : ""}, fonte raiz ${item.facts.rootFontPx} px, menor fonte ${item.facts.minFontPx} px, cortados ${item.facts.clipped.length}${item.facts.clipped.length ? ` (${item.facts.clipped.join("; ").replace(/\|/g, "/")})` : ""}, regioes vivas ${item.facts.liveRegions}, lista dentro de regiao viva ${item.facts.listInLiveRegion ? "sim" : "nao"}${item.facts.forcedColors ? `, alto contraste (cartoes sem borda ${item.facts.unboundedCards})` : ""}, escolhas iguais ao vizinho ${item.facts.sameAsNeighbour.length}${item.facts.sameAsNeighbour.length ? ` (${item.facts.sameAsNeighbour.join("; ")})` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, altura ${item.facts.documentHeightPx} px, erros de runtime ${item.facts.errors}${item.facts.ax ? `; arvore de acessibilidade: raizes de regiao viva ${item.facts.ax.liveRoots.length} (${item.facts.ax.liveRoots.join("; ").replace(/\|/g, "/")}), controles sem nome ${item.facts.ax.unnamed}${item.facts.ax.order.length ? `, ordem de leitura da parada da vez: ${item.facts.ax.order.join(" > ").replace(/\|/g, "/")}` : ""}` : ""}`
         : `FALHOU: ${item.error}`;
       return `| ${position + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.theme === "dark" ? "escuro" : "claro"}${item.textScale && item.textScale !== 1 ? `, texto ${Math.round(item.textScale * 100)}%` : ""} | ${item.viewport.width}x${item.viewport.height} @${item.viewport.scale}x | ${facts} |`;
     }),

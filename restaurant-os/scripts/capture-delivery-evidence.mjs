@@ -1602,6 +1602,20 @@ const CASES = [
       await delay(300);
     },
   },
+  /*
+   * O EFEITO COLATERAL DO PISO DE 600 PX: o celular deitado estreito (740x360,
+   * Android comum) passou a abrir a Central, que antes caia no aviso. A mesma
+   * folha da janela do zoom, com a pagina mais baixa.
+   */
+  {
+    id: "celular-deitado-estreito",
+    title: "Celular deitado estreito 740x360 (toque): a folha aberta",
+    profile: "operacao",
+    viewport: { width: 740, height: 360, mobile: true },
+    reducedMotion: true,
+    note: "Entre 600 e 767 px so a Central abre (piso da janela do zoom). A folha aberta cobre a pagina, a fila tem piso de 12rem e a folha rola; nenhum controle textual encoberto (medido).",
+    run: openSheet,
+  },
 ];
 
 /**
