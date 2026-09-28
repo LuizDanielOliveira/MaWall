@@ -3562,3 +3562,188 @@ Decisões que a junção deixou para os próximos subpassos:
 - a revisão de rota pela tentativa encerrada fica com o 4.8;
 - uma melhoria disponível na catraca de escopo por tenant;
 - a numeração das capturas da central, que muda na próxima rodada.
+
+## Reavaliação dos 130 cenários da V2
+
+Base `f2db1e95`, a `main` com os incrementos 2 a 6, o 5 até o 5.8 e o 8 até o
+8.6. Worktree próprio, sem push e sem merge. Node 22.23.2, Postgres e Redis
+locais. A máquina estava ocupada por outras frentes (carga entre 2,5 e 4,4 em
+4 vCPUs), então rodei testes direcionados, cada suíte uma vez.
+
+Nenhum código de produção mudou. Só entraram as entradas `V2-*` de
+[`criterios.json`](criterios.json), a [`rastreabilidade.md`](rastreabilidade.md)
+regenerada e esta seção. As entradas `V3-*` ficaram idênticas: conferi campo a
+campo contra o `HEAD`.
+
+### Método
+
+O roteiro manda julgar pelo resultado exigido, e não pelo nome do teste
+(§24 e Anexo B). Para cada `V2-*`:
+
+1. li o cenário e o resultado exigido na matriz e no Anexo B;
+2. achei o teste pelo conteúdo e li as asserções. Os registros da V2 e as notas
+   do 5.8 só ajudaram a localizar;
+3. rodei neste SHA tudo o que cito. Cada evidência tem o comando exato, o SHA
+   `f2db1e95` e o resultado;
+4. classifiquei:
+   - **aprovado:** a asserção prova o resultado inteiro;
+   - **parcial:** o teste passa, mas cobre só parte. A nota diz o que falta;
+   - **bloqueado:** a prova depende de medição que não dá para fazer aqui
+     (máquina ocupada, sem GPU, sem Mapbox real, sem aparelho ou sem
+     sandbox). O motivo fica em `blockingReason`, e a nota traz o comando que
+     mediria.
+
+Os 11 que já estavam aprovados rodaram de novo. A evidência antiga ficou, e a
+deste SHA entrou ao lado.
+
+Nos P, só aprovei quando o resultado é funcional: contadores, ciclos, fontes e
+chamadas. Quando o resultado exige um orçamento medido, o cenário ficou
+bloqueado. Um arquivo de medição de outro SHA não aprova.
+
+### O que rodou
+
+| Suíte | Comando (a partir de `restaurant-os/`) | Resultado |
+| --- | --- | --- |
+| Painel (central) | `cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>`, um arquivo por vez | 67 arquivos, 627/627 |
+| Portal do entregador | `cd apps/menu && node --test --test-concurrency=1 ./src/courier/<arquivo>`, um arquivo por vez | 18 arquivos, 320/320 |
+| API, unitários | `cd services/api && npx jest --config ./test/jest-unit.json -w 2 <padrões>`, em 7 grupos (corrida, despacho, parceiro, portal, sinapse, recolher, distância) | 53 suítes, 940/940 |
+| API, integração | `cd services/api && pnpm test:integration --verbose src/delivery/ core-ai/arrival/ channel-logistics-reporter integration-provider-command-replay journey/delivery-journey` | 36 suítes, 272/272, em banco descartável |
+| API, e2e | `cd services/api && pnpm test:e2e delivery-run-receipt delivery-door-payment delivery-physical-completion delivery-incidents` | 4 suítes, 9/9 |
+| Build e peso | `pnpm --filter @restaurant-os/web build && node ./scripts/check-web-bundle-budget.mjs` | PASS; `/app/delivery` com 397,54 de 400 KiB e os nove chunks da central fora do fecho estático |
+| Capturas da central | `node scripts/capture-delivery-evidence.mjs --only=saidas-desktop-claro,saidas-desktop-escuro,notebook-1366,tablet-820,zoom-200,celular-390,mapa-indisponivel,mapa-recuperado,fila-vazia-escuro,recolher-sucesso,modo-leve-pico --out=<scratchpad>` | 11 imagens, zero erro de runtime. Fora do repositório: só os fatos entraram na matriz |
+| Contratos estáticos | `node scripts/check-web-design-contract.mjs` e `node scripts/check-web-accessibility-contract.mjs` | 19 e 68 PASS. O de acessibilidade não cobre a central |
+| Matriz | `node scripts/check-delivery-v3-criteria.mjs`, `--write-trace` e `node --test scripts/tests/delivery-v3-criteria.test.mjs` | consistente; rastreabilidade gerada; 7/7 |
+
+Os padrões de cada grupo de unitários estão no comando gravado na evidência
+de cada entrada.
+
+### Contagem por estado
+
+| Estado | Antes (`f2db1e95`) | Depois |
+| --- | --- | --- |
+| Aprovado | 11 | **93** |
+| Parcial | 2 (B06, B11) | **22** |
+| Bloqueado | 0 | **15** |
+| Não iniciado | 0 | 0 |
+| Sem avaliação (`unknown`, `not_run`) | 117 | 0 |
+
+A matriz inteira passou de 66 para 148 aprovados em 230. Nenhum `unknown`
+sobrou.
+
+### O que o roteiro pediu em especial
+
+- **C06, aprovado.** O efeito tem de acontecer no momento certo. Em
+  `physical-completion.integration` (V3-PHY01), logo depois do "Entreguei" e
+  antes do Recolher, o pedido e os itens já estão `DELIVERED` e há um
+  `SALE_CONSUMPTION` por item. Depois do Recolher continua um só. O V3-PHY02
+  cobre `ON_BILL_CLOSED` e o consumo já feito no envio ou no pronto.
+- **C05, parcial.** Restante e retorno estão provados no servidor
+  (`delivery-run-replan` RUN06 e RUN07), no mapa e na central. O estorno no
+  domínio certo não tem prova em Postgres. Falta cancelar uma parada com conta
+  paga e ver UM estorno pelo `cancelDelivery` e nenhum pelo replanejamento.
+  Hoje só `delivery-cancel.spec`, com Prisma dublado, cobre o estorno.
+- **U05, aprovado.** A composição real da prévia é conferida no servidor e na
+  tela. O despacho leva `expectedStopIds` e recusa com 409, sem escrita, a
+  composição que mudou (`delivery-run-plan` U05). O planejador despacha
+  exatamente o que mostrou, sem modal (`replanejar-a-corrida.behavior`
+  V2-U05).
+- **U22, aprovado.** A tela financeira mostra o mesmo recibo. O caixa e a doca
+  desenham o mesmo texto (`delivery-run-dock` V3-FIN02, 6.4, e
+  `caixa-corridas-da-entrega`). Pelo HTTP, a rota do caixa e a da operação
+  devolvem o mesmo recibo (`delivery-run-receipt.e2e` V3-FIN02/P3).
+- **P02, P04, P11 e P28, bloqueados.** Nenhum orçamento foi medido neste SHA.
+  As últimas medições são de outros SHAs e estavam fora do orçamento:
+  - P02: o 5.8 mediu rAF p95 de 50 ms nos gestos do pico;
+  - P04 e P11: a V2 mediu acima do orçamento;
+  - P28: a V2 não demonstrou melhora.
+
+  A parte funcional de cada um passa: versão e `If-Match` no P04, limite de 12
+  pinos ricos e lista textual no P11, corte do modo leve no P28.
+
+### Aprovados (93)
+
+- **A** (12): A01 a A12.
+- **B** (12): B01 a B12. B06 saiu de parcial: a tela que faltava existe desde o
+  6.3 (a mesma prova do V3-FIN04). B11 também: a prova é a do V3-FIN05.
+- **C** (9): C01, C02, C03, C04, C06, C07, C08, C09 e C10.
+- **D** (5): D01 a D05.
+- **E** (7): E01 a E07. O Mapbox Matrix real continua sem conferência (ver
+  V3-AI01). A ordem dirigida está provada contra o transporte roteirizado e o
+  oráculo.
+- **U** (19): U01 a U07, U10 a U13, U15, U16, U18 a U22 e U24. U15 e U16 têm
+  validação visual neste SHA, pelas capturas de claro e escuro, 1366×768 e
+  820×1180. U15 tem ainda o contraste WCAG calculado pelos tokens nos dois
+  temas.
+- **M** (6): M04, M05, M08, M10, M11 e M13.
+- **P** (23): P06, P07, P09, P10, P12 a P20, P22, P24 a P26, P30 a P33, P38 e
+  P40. P06 e P26 usam motor falso, sem GPU. P38 tem o peso medido no build
+  deste SHA.
+
+### Parciais (22)
+
+| ID | O que falta |
+| --- | --- |
+| C05 | estorno em Postgres (acima) |
+| C11 | a corrida do segundo pedido de entregador contra a linha `REQUESTED` em Postgres (hoje só com Prisma dublado) e a reconciliação com o parceiro real (sandbox do iFood Sob Demanda) |
+| F01 | ensaio de rollout com os dois clientes e uma corrida atravessando a atualização (V3-MIG01/MIG02) |
+| F02 | o achado do zoom de 200% (abaixo), leitor de tela real e comparação automática de pixels |
+| U08 | teste de comportamento do congelamento pelo ponteiro apertado (`pointerActive`): reordenar durante um pointerdown sem seleção e conferir o pointerup na mesma corrida |
+| U09 | afirmar seleção, foco, expansão e rolagem depois de uma atualização do cartão selecionado |
+| U14 | leitor de tela real e um teste de que "saiu há N min" não está em região viva |
+| U17 | o achado do zoom de 200%. O teclado virtual não foi testado na central |
+| M01, M02, M03, M06, M07, M09, M12, M14, M15, M16 | as faltas anotadas no 5.8 continuam. Nenhum teste novo desde então: os testes citados rodaram verdes neste SHA, e cada nota diz o que falta |
+| P08 | contar renders por tick. Hoje o escopo do relógio só tem contrato de fonte |
+| P23 | a geometria estável volta em todo `map-snapshot` (sem ETag e sem fonte separada), e os bytes não foram medidos |
+| P27 | afirmar neste SHA que comandos, dados e dinheiro são os mesmos nos três modos |
+| P34 | a CPU do servidor sob carga concorrente (não há roteiro de carga). As consultas estão medidas: 34 statements com 10 e com 60 entregas |
+
+### Bloqueados (15)
+
+Motivo comum: medir desempenho exige a máquina ociosa, e as 4 vCPUs estavam
+ocupadas por outras frentes. O laboratório também não tem GPU nem Mapbox real.
+Os comandos, a partir de `restaurant-os/` e depois de
+`pnpm --filter @restaurant-os/web build`:
+
+| ID | Comando que mediria |
+| --- | --- |
+| P01 | `node scripts/bench-delivery-dock.mjs --profiles=vazio,operacao,pico,estresse --runs=5 --warmup=1 --out=<dir>`, num worktree do `93616ec` e noutro do `f2db1e95`, em sequência |
+| P02, P03, P35, U23 | `node scripts/bench-delivery-dock.mjs --profiles=operacao,pico --runs=5 --warmup=1 --out=<dir>` |
+| P04, P36 | `node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0,800,3000 --runs=5 --out=<dir>` |
+| P05 | `node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=30 --out=<dir>` |
+| P11 | `node scripts/bench-delivery-dock.mjs --profiles=estresse --runs=5 --warmup=1 --out=<dir>` |
+| P21 | `node scripts/bench-delivery-scenarios.mjs --scenarios=inspetor --runs=3 --out=<dir>` |
+| P28 | `node scripts/bench-delivery-scenarios.mjs --scenarios=qualidade --runs=3 --out=<dir>` |
+| P29 | `node scripts/bench-delivery-scenarios.mjs --scenarios=aba-oculta --hidden-min=5 --out=<dir>` |
+| P39 | o bench da doca com `data-map-diag` ligado e desligado |
+| F03 | o bench da doca com o perfil `estresse` e a permanência de 30 min |
+| P37 | nenhum comando: falta uma máquina de referência física com GPU |
+
+Em P03, P21, P29, P39 e U23 a parte funcional já passa. P03 e U23 não fazem
+geocodificação por tecla. P21 não tem tempestade de resize. P29 pausa sem
+replay. P39 tem buffer limitado.
+
+### Achados
+
+1. **Zoom de 200% na central (U17, F02).** O achado já existia na V2 e está
+   confirmado neste SHA. Fica fora do código de Entregas, na trava de largura
+   mínima do painel. O caso:
+   - um monitor de 1440×900 com zoom de 200% dá 720×450 px CSS, e o painel
+     cai no aviso "A operação abre no tablet ou no computador";
+   - o título do aviso fica por cima do cabeçalho da marca;
+   - a linha "Largura atual 720px · a operação precisa de 768px" fica por cima
+     do cartão "Relatórios".
+
+   Reproduz com `node scripts/capture-delivery-evidence.mjs --only=zoom-200
+   --out=<dir>` (captura `16-zoom-200`). Não consertei: os dois cenários ficam
+   parciais.
+2. **Nenhum defeito novo em Entregas.** As 36 suítes de integração, os 4 e2e e
+   os testes de tela e portal citados passaram. As lacunas acima são de prova,
+   não de comportamento errado. Única exceção: P23, em que a geometria estável
+   é reenviada em todo instantâneo por desenho.
+3. **Ruído nos logs da integração, não defeito.** Aparecem 34 avisos
+   `[RunReturnLeg] Volta da corrida nao derivada (...)`. Nas specs, o
+   roteirizador passado ao `DeliveryService` é `{} as never`. Então
+   `routes()` não existe e a derivação pós-commit (`scheduleRunReturnLeg`)
+   falha duas vezes e só registra, como foi desenhada para fazer. Alguns
+   avisos trazem `Error` em vez de `TypeError`; não investiguei a origem
+   desses. Nenhuma asserção depende da derivação.
