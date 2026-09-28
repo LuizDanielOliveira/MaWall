@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 // @ts-expect-error -- modulo .mjs sem tipos: as regras do <head> vivem fora
@@ -11,6 +12,7 @@ import {
   publicConfigInputs,
 } from './public-config-fingerprint.mjs';
 import { minifyPublicScript } from './public-scripts.mjs';
+import { planDictionaryKeys } from './dictionary-keys.mjs';
 
 const HERMETIC_VITE_PROFILE_ENV = 'MAWALL_HERMETIC_VITE_PROFILE_JSON';
 const HERMETIC_VITE_DISABLED_ENV_PREFIX = 'MAWALL_VITE_AUTOMATIC_ENV_DISABLED_';
@@ -278,6 +280,31 @@ function publicScriptsPlugin(): Plugin {
           ),
         });
       }
+    },
+  };
+}
+
+/**
+ * AS CHAVES DOS DICIONARIOS DE TEXTO, CURTAS NO BUNDLE (28/09/2026).
+ *
+ * Os fontes de `t` e `ct` sao entregues ao bundler com cada chave trocada por
+ * um nome curto — pelos locais que o verificador de tipos liga ao SIMBOLO da
+ * chave, nunca por texto, e so em objeto cujas chaves nao sao dado (ver
+ * `dictionary-keys.mjs`, que recusa o build se o programa renomeado tiver
+ * qualquer diagnostico). So no build: o dev, os testes e o `tsc -b` leem os
+ * fontes como estao.
+ */
+function dictionaryKeysPlugin(): Plugin {
+  let texts: Map<string, string> | null = null;
+  return {
+    name: 'menu-dictionary-keys',
+    apply: 'build',
+    enforce: 'pre',
+    buildStart() {
+      texts = planDictionaryKeys().texts;
+    },
+    load(id) {
+      return texts?.get(resolve(id.split('?')[0] ?? id)) ?? null;
     },
   };
 }
@@ -630,6 +657,7 @@ export function menuViteConfig(document: MenuDocument) {
       }),
       headHintsPlugin(env.VITE_API_URL ?? ''),
       publicScriptsPlugin(),
+      dictionaryKeysPlugin(),
       // No `vite dev`, `/pedir/e/<token>` cai no fallback de SPA e abre a
       // loja; em producao quem serve `courier.html` nessa rota e `serve.mjs`.
       // Este middleware faz o dev se comportar como a producao.
