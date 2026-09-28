@@ -674,6 +674,32 @@ describe('juncao 4.5 x 5.3 — a tentativa encerrada nao e destino', () => {
     expect(p.next).toEqual({ kind: 'STOP', deliveryId: 'b' });
   });
 
+  /*
+   * DECISAO DO 4.8 (o projeto do 4.8 e o do replanejamento nao decidem): a
+   * tentativa encerrada NO MEIO da corrida nao acusa "Rota a revisar". O
+   * portal ja a mostra voltando com a comida (`returningGoods`, pela
+   * ocorrencia) e a Central mostra o chip da mercadoria voltando; acusar a
+   * revisao levaria a um plano novo cujo aviso ("B foi cancelada — nao va
+   * ate la") repetiria o mesmo fato no celular. O replanejamento continua
+   * possivel pelo inspetor, com o motivo `GOODS_RETURN`. So a ULTIMA parada
+   * encerrada acusa, e pelo que mudou de verdade na rota: a origem da volta
+   * (`RETURN_ORIGIN_CHANGED`, teste acima).
+   */
+  it('decisao 4.8: a tentativa encerrada no meio nao acusa revisao — nenhuma divergencia nova, nenhum motivo de tentativa', () => {
+    const { a, b } = planoAB();
+    const p = computeRunProgress({
+      run: run(),
+      stops: [{ ...a, attemptEndedAt: t('20:05') }, b],
+    });
+    expect(p.divergence).toEqual([]);
+    expect(p.needsReview).toBe(false);
+    const comA = computeRunProgress({
+      run: run(),
+      stops: [entregue(a, t('20:10')), b],
+    });
+    expect(comA.needsReview).toBe(false);
+  });
+
   it('sem a marca (linha anterior ao 4.5) nada muda', () => {
     const { a, b } = planoAB();
     const semCampo = computeRunProgress({ run: run(), stops: [a, b] });

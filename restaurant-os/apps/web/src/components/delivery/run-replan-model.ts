@@ -10,10 +10,14 @@ import type { ReplanReason } from "./run-replan-api";
 /**
  * O MOTIVO DA REVISAO, pelo que a referencia do servidor acusou. Parada
  * cancelada vence (e a que o motoboy precisa saber para nao ir ate la);
- * depois endereco corrigido e ordem da rua; sem divergencia, e o operador.
+ * depois endereco corrigido e ordem da rua. Sem nada disso, a MERCADORIA
+ * VOLTANDO (tentativa encerrada, Entregas V3 4.8), que por decisao do 4.8 nao
+ * acusa "Rota a revisar" mas e motivo quando a loja revisa mesmo assim; e,
+ * por ultimo, o operador.
  */
 export function replanReasonOf(
   progress: Pick<DeliveryRunProgressDto, "divergence" | "removed"> | null | undefined,
+  run: { goodsReturning?: boolean } = {},
 ): ReplanReason {
   const divergence = new Set(progress?.divergence ?? []);
   if (
@@ -23,6 +27,7 @@ export function replanReasonOf(
     return "STOP_CANCELLED";
   if (divergence.has("ADDRESS_CHANGED")) return "ADDRESS_CORRECTED";
   if (divergence.has("ORDER_DIFFERS")) return "ORDER_DIFFERS";
+  if (run.goodsReturning) return "GOODS_RETURN";
   return "OPERATOR";
 }
 

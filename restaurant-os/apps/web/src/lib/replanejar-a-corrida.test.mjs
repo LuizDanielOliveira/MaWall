@@ -43,6 +43,31 @@ test("o motivo vem do que o servidor acusou: cancelada vence, depois endereco e 
   assert.equal(replanReasonOf(null), "OPERATOR");
 });
 
+/*
+ * DECISAO DO 4.8: a tentativa encerrada no meio da corrida nao acusa "Rota a
+ * revisar" (o portal ja mostra a mercadoria voltando). Quem revisa a corrida
+ * pelo inspetor mesmo assim revisa pelo motivo que existe — a mercadoria
+ * voltando —, e nao por "revisao pedida pela loja". O que o servidor acusou
+ * continua vencendo.
+ */
+test("4.8: com mercadoria voltando e nada acusado, o motivo e GOODS_RETURN; o que o servidor acusou vence", () => {
+  const goods = { goodsReturning: true };
+  assert.equal(replanReasonOf({ divergence: [], removed: [] }, goods), "GOODS_RETURN");
+  assert.equal(
+    replanReasonOf({ divergence: ["RETURN_ORIGIN_CHANGED"], removed: [] }, goods),
+    "GOODS_RETURN",
+  );
+  assert.equal(
+    replanReasonOf({ divergence: ["ORDER_DIFFERS"], removed: [] }, goods),
+    "ORDER_DIFFERS",
+  );
+  assert.equal(
+    replanReasonOf({ divergence: ["STOP_REMOVED"], removed: [cancelled] }, goods),
+    "STOP_CANCELLED",
+  );
+  assert.equal(replanReasonOf({ divergence: [], removed: [] }, { goodsReturning: false }), "OPERATOR");
+});
+
 test("o botao so nasce na corrida persistida, com plano, na rua e com o que fazer", () => {
   const base = {
     legacy: false,

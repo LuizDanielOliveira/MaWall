@@ -64,7 +64,7 @@ export function RunReplanPanel({
   onCancel,
 }: {
   token: string;
-  dock: Pick<DockRun, "id" | "stops" | "plan" | "progress">;
+  dock: Pick<DockRun, "id" | "stops" | "plan" | "progress" | "collect">;
   onApplied: (result: ReplanApplied) => void;
   /**
    * O servidor disse que a corrida mudou (outra base, outro plano, fora da
@@ -82,7 +82,9 @@ export function RunReplanPanel({
   const sent = useRef(false);
   const baseRevision =
     dock.plan?.revision ?? dock.progress?.planRevision ?? 1;
-  const reason = replanReasonOf(dock.progress);
+  const reason = replanReasonOf(dock.progress, {
+    goodsReturning: (dock.collect?.goodsToReturn ?? []).length > 0,
+  });
   const runId = dock.id;
 
   const opened = useRef(false);

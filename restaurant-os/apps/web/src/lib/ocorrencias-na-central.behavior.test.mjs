@@ -596,3 +596,61 @@ test("o inspetor mostra, na parada, a tentativa encerrada, a ocorrencia com \"Ab
   await view.click(buttonNamed(incidentLine, "Abrir"));
   await view.until(() => panel(view)?.querySelector(".rd-incident-detail"), "a ocorrencia pelo inspetor");
 });
+
+test("decisao 4.8: a tentativa encerrada no meio da corrida nao acusa \"Rota a revisar\" — o cartao diz \"mercadoria voltando\"; revisar pelo inspetor pede a previa com o motivo GOODS_RETURN", async (t) => {
+  const snapshot = incidentSnapshot({ incidents: [] });
+  const s3 = snapshot.deliveries.find((d) => d.id === "s3");
+  s3.attemptEndedAt = iso(1);
+  const runB = snapshot.runs.find((run) => run.id === RUN_B);
+  runB.collect = {
+    ...runB.collect,
+    blockers: [{ code: "STOP_PENDING", deliveryId: "s7", message: "na rua" }],
+    incidentOpen: [],
+    goodsToReturn: [{ deliveryId: "s3", incidentId: null }],
+  };
+  // O servidor: a proxima e a 1007, sem divergencia nenhuma (run-progress).
+  runB.plan = {
+    revision: 1,
+    appliedAt: iso(8),
+    reason: "DISPATCH",
+    receivedAt: null,
+    acknowledgedAt: null,
+    ackRequired: false,
+    limitations: [],
+  };
+  runB.progress = {
+    planRevision: 1,
+    reference: { kind: "STORE_DEPARTURE", at: iso(8) },
+    next: { kind: "STOP", deliveryId: "s7" },
+    activeLeg: null,
+    removed: [],
+    divergence: [],
+    needsReview: false,
+    returnEstimate: null,
+  };
+  const view = await mount(t, {
+    snapshot,
+    permissions: PERMISSIONS,
+    route: (request) =>
+      request.method === "POST" && request.path === `/delivery/runs/${RUN_B}/replan/preview`
+        ? json({ code: "DELIVERY_RUN_NOT_ACTIVE", message: "fora do roteiro deste teste" }, 409)
+        : null,
+  });
+  await view.click(view.$('.rd-tab[data-tone="dispatched"]'));
+  const card = () => view.$(`.rd-run-card[data-run-id="${RUN_B}"]`);
+  await view.until(() => card()?.querySelector('.rd-incident-chip[data-kind="goods"]'), "o chip da mercadoria voltando");
+  assert.equal(text(card().querySelector('.rd-incident-chip[data-kind="goods"]')), "1003 · mercadoria voltando");
+  assert.ok(!card().querySelector(".rd-run-plan-chip"), "nenhum \"Rota a revisar\"");
+
+  await view.click(card().querySelector(".rd-run-more"));
+  await view.until(() => buttonNamed(view.$("#rd-inspector"), "Revisar a corrida"), "o revisar no inspetor");
+  await view.click(buttonNamed(view.$("#rd-inspector"), "Revisar a corrida"));
+  await view.until(
+    () => requestsTo(view, "POST", `/delivery/runs/${RUN_B}/replan/preview`).length === 1,
+    "a previa pedida",
+  );
+  assert.deepEqual(requestsTo(view, "POST", `/delivery/runs/${RUN_B}/replan/preview`)[0].body, {
+    baseRevision: 1,
+    reason: "GOODS_RETURN",
+  });
+});
