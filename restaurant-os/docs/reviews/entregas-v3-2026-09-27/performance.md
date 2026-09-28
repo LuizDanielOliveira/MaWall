@@ -562,3 +562,64 @@ mudaram.
   CSS é de 72 KiB (73.728 B).
 - **Com o SHA do commit**, a entrada da loja varia ~160 B entre p10 e p90
   (5.8). A folga de 2.675 B fica muito acima dessa faixa.
+
+## 4.8 e 4.6 — As ocorrências na central e a correção do destino
+
+Medido por `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs`
+(brotli q9 + 300 B por resposta) na base (`221ba054`, a junção dos
+incrementos 5 e 8) e depois de cada passo. O teto de `/app/delivery` não
+subiu.
+
+| Superfície | Base (`221ba054`) | 4.8a (`4cbda6e2`) | 4.8 (`d61de369`) | 4.6 (`9b572979`) | Final (`ebb5c2d3`) | Limite |
+| --- | --- | --- | --- | --- | --- | --- |
+| Rota `/app/delivery` | 397,54 KiB, 111 respostas | 396,19 KiB, 110 | 396,58 KiB, 110 | 396,54 KiB, 110 | **396,65 KiB, 110 respostas** | 400,00 KiB |
+| JS de entrada | 162,44 KiB | — | 162,48 KiB | 162,47 KiB | 162,48 KiB | 165,00 KiB |
+| Rota de configurações | 391,75 KiB | — | 391,69 KiB | 391,71 KiB | 391,73 KiB | 400,00 KiB |
+| Rota de pedidos | 367,34 KiB | — | — | 367,27 KiB | 367,38 KiB | 400,00 KiB |
+| Rota do caixa | 354,05 KiB | — | 354,04 KiB | 354,00 KiB | 354,08 KiB | 400,00 KiB |
+
+A junção registrou 397,58 KiB para a mesma base num build dela; a
+diferença de ±0,05 KiB entre builds da mesma árvore é o nome dos chunks
+(hash) dentro do brotli.
+
+- **O que abriu espaço (−1,35 KiB, −1 resposta, 4.8a).** O recolhimento
+  vivia num chunk estático próprio (`run-collect`, 1.711 B) com as decisões
+  do cartão. As decisões foram para `run-collect-view` (1.940 B, sob
+  demanda: só o cartão e o inspetor o importam). O que a rota precisa (o
+  estado, a chave, a leitura das respostas) voltou para dentro do chunk da
+  rota.
+- **O que entrou na rota (+0,46 KiB desde o 4.8a).**
+  - a pílula (número, palavra e nome acessível) e a ordenação da doca pela
+    ocorrência não vista;
+  - `focusedIncident` e `?incident=`;
+  - a tentativa encerrada nos guardas;
+  - as props até o cartão e o inspetor;
+  - os carregadores da parte `deliveryIncident` na entrada;
+  - duas chaves na parte `delivery` (`incidents.pill`, `incidents.word`).
+
+  `RoutesDeliveries`: 21.937 B na base → 22.965 B, com o antigo
+  `run-collect` dentro. `pt-BR.delivery`: 8.219 → 8.253 B.
+- **O que ficou fora (sob demanda, brotli q9):**
+
+  | Chunk | Base | Final |
+  | --- | --- | --- |
+  | `RunCard` | 4.336 B | 5.318 B |
+  | `RunInspector` | 2.769 B | 3.383 B |
+  | `DeliveryIncidentPanel` (novo) | — | 4.158 B |
+  | `DeliveryDestinationForm` (novo, 4.6) | — | 1.930 B |
+  | `incident-api` (novo; o painel e o formulário dividem) | — | 456 B |
+  | `delivery-incident` (novo; as decisões que o cartão, o inspetor e o painel dividem) | — | 875 B |
+  | `pt-BR.deliveryIncident` (parte nova) | — | 2.926 B |
+  | `run-collect-view` (novo, 4.8a) | — | 1.940 B |
+
+  O gate reprova se o fecho estático da rota alcançar qualquer um deles
+  (`LAZY_ONLY_BY_SECTION`: `run-collect-view-`, `RunInspector-`,
+  `DeliveryIncidentPanel-`, `delivery-incident-`, `pt-BR.deliveryIncident-`,
+  `DeliveryDestinationForm-`, `incident-api-`).
+- **Uma resposta a mais evitada.** Um ícone que o AppShell também usa
+  (`PackageOpen`) virava chunk próprio compartilhado e somava uma resposta em
+  toda rota; o inspetor usa `CornerUpLeft`, que ninguém mais usa.
+- **O minimapa do formulário** (`AddressMiniMap`, já um chunk próprio
+  dividido com o pedido novo e a localização da filial) não mudou de fronteira.
+  `/app/orders` ficou igual, dentro do ruído de ±0,05 KiB: o formulário não
+  importa o `AddressPicker`.
