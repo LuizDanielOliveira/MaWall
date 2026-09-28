@@ -66,6 +66,17 @@ const DEFAULT_OUT =
 const PHONE = { width: 390, height: 844, scale: 2 };
 // A primeira dobra que o V3-UX01 cobra: 360x800.
 const SMALL = { width: 360, height: 800, scale: 2 };
+// O celular mais estreito que o V3-UX10 cobra: 320 px (iPhone SE de 1a geracao).
+const NARROW = { width: 320, height: 640, scale: 2 };
+/**
+ * O REFINAMENTO DO INCREMENTO 7 (28/09/2026): `--widths=320,360,390` troca as
+ * larguras de cada caso por estas, `--themes=light,dark` roda os dois temas em
+ * toda largura, e `--text=1,1.3` repete cada captura com o texto do aparelho
+ * ampliado (o tamanho padrao da fonte do navegador, `Page.setFontSizes`: o
+ * portal mede tudo em rem, entao e o mesmo efeito do ajuste de fonte do
+ * celular).
+ */
+const VIEWPORTS = { 320: NARROW, 360: SMALL, 390: PHONE };
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -507,7 +518,94 @@ const CASES = [
     },
     widths: [PHONE, SMALL],
   },
+  /*
+   * O REFINAMENTO DO INCREMENTO 7 (28/09/2026): textos longos (V3-UX02), a
+   * correcao do destino pela loja no cartao (V3-INC02) e a conclusao de A com
+   * movimento LIGADO (V3-UX05), com B na vez logo depois da resposta.
+   */
+  {
+    id: "primeira-dobra-v3",
+    title:
+      "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+    view: v3,
+    widths: [SMALL],
+  },
+  {
+    id: "na-porta-v3",
+    title:
+      "V3-UX01: a primeira dobra com a API de hoje, depois do 'Cheguei' — o bloco de pagamento e o 'Concluir'",
+    view: (base) => atTheDoor(v3(base)),
+    widths: [SMALL],
+  },
+  {
+    id: "textos-longos",
+    title:
+      "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+    view: longTexts,
+    focus: '[data-stop="del-1042"]',
+    widths: [PHONE, SMALL],
+  },
+  {
+    id: "endereco-corrigido",
+    title:
+      "V3-INC02: a loja corrigiu o endereco da parada atual pela ocorrencia — o cartao diz, junto do endereco novo",
+    view: (base) => {
+      v3(base);
+      const current = stop(base, "del-1042");
+      current.address = "Rua Corrigida, 99 · casa 3";
+      current.neighborhood = "Vila Nova";
+      current.incidents = [
+        incident({
+          kind: "WRONG_ADDRESS",
+          status: "RESOLVED",
+          stage: "RESOLVED",
+          notifiedAt: minutesAgo(base, 6),
+          seenAt: minutesAgo(base, 5),
+          resolution: { code: "ADDRESS_CORRECTED", at: minutesAgo(base, 1) },
+        }),
+      ];
+      return base;
+    },
+    focus: '[data-stop="del-1042"]',
+    widths: [PHONE, SMALL],
+  },
+  {
+    id: "concluir-a-com-movimento",
+    title:
+      "V3-UX05: 'Entreguei' em A com movimento LIGADO — a resposta chega e B ja e a parada da vez, com o foco nela",
+    view: atTheDoor,
+    postView: (base) => {
+      const done = stop(base, "del-1042");
+      done.arrivedAt = base.serverNow;
+      done.courierReportedDeliveredAt = base.serverNow;
+      done.canArrive = false;
+      done.canDeliver = false;
+      const next = stop(base, "del-1045");
+      next.canArrive = true;
+      return base;
+    },
+    motion: true,
+    run: tapDelivered,
+    widths: [SMALL],
+  },
 ];
+
+/**
+ * V3-UX02: os textos longos que um cadastro de verdade traz. Nada aqui e
+ * dado real; sao os comprimentos que cortavam ou espremiam o cartao.
+ */
+function longTexts(base) {
+  stop(base, "del-1041").customerName =
+    "Maria Aparecida dos Santos Albuquerque de Oliveira";
+  const current = stop(base, "del-1042");
+  current.customerName = "Rafael Guimarães de Albuquerque Cavalcanti Monteiro";
+  current.address =
+    "Rua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das Palmeiras";
+  current.neighborhood = "Jardim Paulista Alto da Boa Vista";
+  current.note =
+    "Portão azul ao lado da padaria. Interfone quebrado: ligue ao chegar. Cachorro bravo no quintal, não entre sem o cliente.";
+  return base;
+}
 
 /** A corrida das capturas do 4.7/6.6/6.7: so o id, sintetico. */
 const V3_RUN = "run-captura-4-7";
@@ -792,7 +890,15 @@ function serve(port, responders) {
   );
 }
 
-async function capture(context, testCase, theme, viewport, outDir, index) {
+async function capture(
+  context,
+  testCase,
+  theme,
+  viewport,
+  outDir,
+  index,
+  textScale = 1,
+) {
   const { browserCdp, port, origin } = context;
   const { targetId } = await browserCdp.send("Target.createTarget", {
     url: "about:blank",
@@ -816,9 +922,25 @@ async function capture(context, testCase, theme, viewport, outDir, index) {
     await page.send("Emulation.setEmulatedMedia", {
       features: [
         { name: "prefers-color-scheme", value: theme },
-        { name: "prefers-reduced-motion", value: "reduce" },
+        // `motion: true` (V3-UX05): o caso roda com movimento LIGADO.
+        {
+          name: "prefers-reduced-motion",
+          value: testCase.motion ? "no-preference" : "reduce",
+        },
+        // `--forced-colors` (V3-UX09): o alto contraste do sistema, em que o
+        // navegador troca as cores de fundo e so borda e texto distinguem.
+        { name: "forced-colors", value: context.forcedColors ? "active" : "none" },
       ],
     });
+    if (textScale !== 1) {
+      // O texto do aparelho ampliado: o padrao de 16 px do navegador cresce.
+      await page.send("Page.setFontSizes", {
+        fontSizes: {
+          standard: Math.round(16 * textScale),
+          fixed: Math.round(13 * textScale),
+        },
+      });
+    }
     await page.send("Storage.clearDataForOrigin", {
       origin,
       storageTypes: "all",
@@ -849,6 +971,65 @@ async function capture(context, testCase, theme, viewport, outDir, index) {
           horizontalOverflowPx: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
           documentHeightPx: document.documentElement.scrollHeight,
           errors: globalThis.__capturaErros.length,
+          // O INCREMENTO 7 (28/09/2026). A primeira dobra (V3-UX01): onde, a
+          // partir do topo da pagina, termina o endereco, o primeiro botao de
+          // navegacao e a acao util da parada ativa, contra a altura da janela.
+          fold: (() => {
+            const active = document.querySelector('.crun-stop[data-state="active"], .crun-stop[data-state="arrived"]');
+            if (!active) return null;
+            const bottom = (selector) => {
+              const node = active.querySelector(selector);
+              if (!node) return null;
+              return Math.round(node.getBoundingClientRect().bottom + scrollY);
+            };
+            const size = (selector) => {
+              const node = active.querySelector(selector);
+              return node ? parseFloat(getComputedStyle(node).fontSize) : null;
+            };
+            return {
+              viewport: innerHeight,
+              address: bottom(".crun-stop__addr"),
+              navigate: bottom(".crun-navigate a"),
+              action: bottom('[data-action="arrive"], [data-action="deliver"], [data-action="code-go"], .crun-code__field'),
+              // O "Entreguei"/"Concluir" (ou o "Conferir" do codigo) em si.
+              deliver: bottom('[data-action="deliver"], [data-action="code-go"]'),
+              // A hierarquia (V3-UX01/UX02): o endereco nao fica menor que o nome.
+              nameFontPx: size(".crun-stop__name"),
+              addressFontPx: size(".crun-stop__addr"),
+            };
+          })(),
+          // Texto microscopico (V3-UX02/UX09): a menor fonte com texto visivel.
+          rootFontPx: parseFloat(getComputedStyle(document.documentElement).fontSize),
+          minFontPx: Math.min(...[...document.querySelectorAll("#root *")].filter((node) => !node.closest(".crun-sr") && node.getClientRects().length && [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent.trim())).map((node) => parseFloat(getComputedStyle(node).fontSize))),
+          // Valor cortado (V3-UX02): texto que nao cabe na propria caixa com a
+          // sobra escondida (reticencias ou overflow cortado).
+          clipped: [...document.querySelectorAll("#root *")].filter((node) => {
+            if (node.closest(".crun-sr") || !node.getClientRects().length) return false;
+            const style = getComputedStyle(node);
+            const hides = style.textOverflow === "ellipsis" || style.overflowX === "hidden" || style.overflowX === "clip";
+            return hides && node.scrollWidth > node.clientWidth + 1 && (node.textContent ?? "").trim() !== "";
+          }).map((node) => (node.className || node.tagName) + ": " + (node.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 40)).slice(0, 6),
+          // A regiao viva (V3-UX07): quantas ha e se a lista de paradas mora
+          // dentro de uma.
+          liveRegions: document.querySelectorAll('[aria-live], [role="status"], [role="alert"]').length,
+          // Componente indistinguivel (V3-UX09): em cada grupo de escolha, o
+          // pressionado (ou a aba atual) tem de diferir do vizinho em algo que
+          // o alto contraste preserva (borda, contorno, peso, sublinhado) ou,
+          // fora dele, tambem no fundo.
+          sameAsNeighbour: [...document.querySelectorAll('[aria-pressed="true"], [aria-current="page"]')].filter((chosen) => {
+            const other = [...(chosen.parentElement?.children ?? [])].find((node) => node !== chosen && (node.getAttribute("aria-pressed") === "false" || (node.tagName === chosen.tagName && !node.hasAttribute("aria-current"))));
+            if (!other) return false;
+            // O peso da letra sozinho (600 x 700) nao conta: de longe, no
+            // sol ou no alto contraste, ele nao separa a escolha do vizinho.
+            const forced = matchMedia("(forced-colors: active)").matches;
+            const look = (node) => { const s = getComputedStyle(node); return [s.borderTopColor, s.borderTopWidth, s.borderTopStyle, s.outlineStyle, s.outlineColor, s.textDecorationLine, forced ? "" : s.backgroundColor, forced || s.boxShadow === "none" ? "" : "sombra"].join("|"); };
+            return look(chosen) === look(other);
+          }).map((node) => (node.textContent ?? "").trim().slice(0, 20)),
+          forcedColors: matchMedia("(forced-colors: active)").matches,
+          // No alto contraste a sombra e o fundo somem: cartao sem borda nem
+          // contorno vira texto solto, e o estado (a borda esquerda) some.
+          unboundedCards: matchMedia("(forced-colors: active)").matches ? [...document.querySelectorAll(".crun-stop, .crun-card, .crun-ret")].filter((node) => { const s = getComputedStyle(node); return parseFloat(s.borderTopWidth) === 0 && s.outlineStyle === "none"; }).length : 0,
+          listInLiveRegion: Boolean(document.querySelector(".crun-stops")?.closest('[aria-live], [role="status"], [role="alert"], [role="log"]')),
         })`,
       ),
     );
@@ -856,13 +1037,14 @@ async function capture(context, testCase, theme, viewport, outDir, index) {
       format: "jpeg",
       quality: 78,
     });
-    const file = `${String(index + 1).padStart(2, "0")}-${testCase.id}-${theme === "dark" ? "escuro" : "claro"}-${viewport.width}.jpg`;
+    const file = `${String(index + 1).padStart(2, "0")}-${testCase.id}-${theme === "dark" ? "escuro" : "claro"}-${viewport.width}${textScale === 1 ? "" : `-texto${Math.round(textScale * 100)}`}${context.forcedColors ? "-alto-contraste" : ""}.jpg`;
     await writeFile(join(outDir, file), Buffer.from(data, "base64"));
     return {
       id: testCase.id,
       title: testCase.title,
       theme,
       viewport,
+      textScale,
       file,
       facts,
     };
@@ -877,8 +1059,22 @@ async function capture(context, testCase, theme, viewport, outDir, index) {
 }
 
 async function main() {
-  const flags = parseFlags(process.argv.slice(2), ["only", "out"]);
+  const flags = parseFlags(process.argv.slice(2), [
+    "only",
+    "out",
+    "widths",
+    "themes",
+    "text",
+    "forced-colors",
+  ]);
   const only = parseList(flags.only);
+  const widths = parseList(flags.widths)?.map((width) => {
+    const viewport = VIEWPORTS[width];
+    if (!viewport) throw new Error(`CAPTURE_UNKNOWN_WIDTH: ${width}`);
+    return viewport;
+  });
+  const themes = parseList(flags.themes);
+  const textScales = (parseList(flags.text) ?? ["1"]).map(Number);
   const outDir = resolve(
     root,
     typeof flags.out === "string" ? flags.out : DEFAULT_OUT,
@@ -902,8 +1098,15 @@ async function main() {
           const view = item.view(structuredClone(base));
           return view ? { status: 200, body: view } : null;
         },
+        // `postView` (incremento 7): o comando responde a vista DEPOIS dele.
         post: () =>
-          item.post ?? { status: 200, body: item.view(structuredClone(base)) },
+          item.post ??
+          (item.postView
+            ? {
+                status: 200,
+                body: item.postView(item.view(structuredClone(base))),
+              }
+            : { status: 200, body: item.view(structuredClone(base)) }),
         get: (suffix) => {
           const body = item.get?.(suffix) ?? null;
           return body ? { status: 200, body } : null;
@@ -941,40 +1144,48 @@ async function main() {
       browserOutput,
     });
     browserCdp = await CdpClient.connect(browserVersion.webSocketDebuggerUrl);
-    const context = { browserCdp, port, origin: `http://127.0.0.1:${appPort}` };
+    const context = {
+      browserCdp,
+      port,
+      origin: `http://127.0.0.1:${appPort}`,
+      forcedColors: flags["forced-colors"] === true,
+    };
     let index = 0;
     for (const testCase of selected) {
-      for (const viewport of testCase.widths ?? [PHONE]) {
-        for (const theme of viewport === PHONE
-          ? ["light", "dark"]
-          : ["light"]) {
-          try {
-            const result = await capture(
-              context,
-              testCase,
-              theme,
-              viewport,
-              outDir,
-              index,
-            );
-            results.push(result);
-            process.stdout.write(
-              `[portal] ${result.file}: ${JSON.stringify(result.facts)}\n`,
-            );
-          } catch (error) {
-            results.push({
-              id: testCase.id,
-              title: testCase.title,
-              theme,
-              viewport,
-              file: null,
-              error: String(error?.message ?? error).slice(0, 300),
-            });
-            process.stdout.write(
-              `[portal] ${testCase.id}/${theme}: FALHOU ${String(error?.message ?? error).slice(0, 200)}\n`,
-            );
+      for (const viewport of widths ?? testCase.widths ?? [PHONE]) {
+        for (const theme of themes ??
+          (viewport === PHONE ? ["light", "dark"] : ["light"])) {
+          for (const textScale of textScales) {
+            try {
+              const result = await capture(
+                context,
+                testCase,
+                theme,
+                viewport,
+                outDir,
+                index,
+                textScale,
+              );
+              results.push(result);
+              process.stdout.write(
+                `[portal] ${result.file}: ${JSON.stringify(result.facts)}\n`,
+              );
+            } catch (error) {
+              results.push({
+                id: testCase.id,
+                title: testCase.title,
+                theme,
+                viewport,
+                textScale,
+                file: null,
+                error: String(error?.message ?? error).slice(0, 300),
+              });
+              process.stdout.write(
+                `[portal] ${testCase.id}/${theme}: FALHOU ${String(error?.message ?? error).slice(0, 200)}\n`,
+              );
+            }
+            index += 1;
           }
-          index += 1;
         }
       }
     }
@@ -1006,9 +1217,9 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- |",
     ...results.map((item, position) => {
       const facts = item.facts
-        ? `paradas ${item.facts.stops}, acoes habilitadas [${item.facts.actions.join(", ")}]${item.facts.notice ? `, aviso: "${item.facts.notice}"` : ""}${item.facts.plan ? `, banner: "${item.facts.plan}"` : ""}${item.facts.announce ? `, anunciador: "${item.facts.announce}"` : ""}${item.facts.detail ? `, bloco: "${item.facts.detail.replace(/\|/g, "/")}"` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, altura ${item.facts.documentHeightPx} px, erros de runtime ${item.facts.errors}`
+        ? `paradas ${item.facts.stops}, acoes habilitadas [${item.facts.actions.join(", ")}]${item.facts.notice ? `, aviso: "${item.facts.notice}"` : ""}${item.facts.plan ? `, banner: "${item.facts.plan}"` : ""}${item.facts.announce ? `, anunciador: "${item.facts.announce}"` : ""}${item.facts.detail ? `, bloco: "${item.facts.detail.replace(/\|/g, "/")}"` : ""}${item.facts.fold ? `, dobra (fundo em px / janela ${item.facts.fold.viewport}): endereco ${item.facts.fold.address ?? "—"}, navegar ${item.facts.fold.navigate ?? "—"}, acao ${item.facts.fold.action ?? "—"}, concluir ${item.facts.fold.deliver ?? "—"}; fonte do nome ${item.facts.fold.nameFontPx} px, do endereco ${item.facts.fold.addressFontPx} px` : ""}, fonte raiz ${item.facts.rootFontPx} px, menor fonte ${item.facts.minFontPx} px, cortados ${item.facts.clipped.length}${item.facts.clipped.length ? ` (${item.facts.clipped.join("; ").replace(/\|/g, "/")})` : ""}, regioes vivas ${item.facts.liveRegions}, lista dentro de regiao viva ${item.facts.listInLiveRegion ? "sim" : "nao"}${item.facts.forcedColors ? `, alto contraste (cartoes sem borda ${item.facts.unboundedCards})` : ""}, escolhas iguais ao vizinho ${item.facts.sameAsNeighbour.length}${item.facts.sameAsNeighbour.length ? ` (${item.facts.sameAsNeighbour.join("; ")})` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, altura ${item.facts.documentHeightPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
-      return `| ${position + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.theme === "dark" ? "escuro" : "claro"} | ${item.viewport.width}x${item.viewport.height} @${item.viewport.scale}x | ${facts} |`;
+      return `| ${position + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.theme === "dark" ? "escuro" : "claro"}${item.textScale && item.textScale !== 1 ? `, texto ${Math.round(item.textScale * 100)}%` : ""} | ${item.viewport.width}x${item.viewport.height} @${item.viewport.scale}x | ${facts} |`;
     }),
     "",
     "## Fora destas capturas",

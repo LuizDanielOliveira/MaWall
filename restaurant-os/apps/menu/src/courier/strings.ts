@@ -155,6 +155,8 @@ export const ct = {
       PAYMENT_SETTLED: "Conta quitada na loja",
     } as Record<string, string>,
     store: (text: string) => `Loja: “${text}”`,
+    /** O endereco corrigido com ele na rua (4.6): dito uma vez (V3-UX07). */
+    fixed: (code: string) => `Endereço de ${code} corrigido pela loja.`,
     acked: (time: string) => `Você confirmou às ${time}`,
     sent: "Ocorrência enviada à loja.",
     ackOk: "Instrução confirmada.",

@@ -1172,6 +1172,7 @@ function applyView(
      * `command-response`).
      */
     notice: view.sync ? state.notice : null,
+    announce: correctedAddress(state.view, view) ?? state.announce,
     goneBranch: { name: view.branch.name, phone: view.branch.phone },
     /*
      * A PARADA QUE NAO PEDE MAIS CODIGO NAO GUARDA RASCUNHO NEM RECUSA.
@@ -1242,6 +1243,28 @@ function keepForStop<T extends Readonly<{ stopId: string }> | null>(
   const sameAttempt =
     !was || !now || (was.no === now.no && was.runId === now.runId);
   return (stop && stillAsks(stop) && sameAttempt ? held : null) as T;
+}
+
+/**
+ * O ENDERECO QUE A LOJA CORRIGIU COM ELE NA RUA (4.6, V3-INC02; dito no
+ * incremento 7, V3-UX07): a parada que ganhou AGORA a ocorrencia resolvida com
+ * `ADDRESS_CORRECTED` vai ao anunciador uma vez — e para onde ele vai que
+ * mudou. Na primeira leitura nao ha "agora": o cartao ja diz.
+ */
+function correctedAddress(
+  before: CourierRunView | null,
+  after: CourierRunView,
+): string | null {
+  if (!before) return null;
+  const fixedIn = (view: CourierRunView) =>
+    view.run.stops.flatMap((stop) =>
+      (stop.incidents ?? [])
+        .filter((entry) => entry.resolution === "ADDRESS_CORRECTED")
+        .map((entry) => [entry.id, stop.code] as const),
+    );
+  const seen = new Set(fixedIn(before).map(([id]) => id));
+  const fresh = fixedIn(after).find(([id]) => !seen.has(id));
+  return fresh ? ct.inc.fixed(fresh[1]) : null;
 }
 
 const requiresCode = (stop: CourierStop) => stop.requiresCode;

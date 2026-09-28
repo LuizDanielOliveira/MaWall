@@ -375,6 +375,21 @@
     font-weight: 600;
     color: var(--store-text-muted);
   }
+  /* O ENDERECO CORRIGIDO PELA LOJA (4.6, V3-INC02; tela no incremento 7): o
+     selo mora com o endereco novo, no tom de sucesso que a pilula ja usa
+     (6,16:1 sobre o suave no claro; o par escuro e o da pilula). */
+  .crun-stop__fixed {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin-top: 0.375rem;
+    padding: 0.125rem 0.625rem 0.125rem 0.5rem;
+    border-radius: var(--store-radius-pill);
+    background: var(--store-success-soft);
+    color: var(--store-success);
+    font-weight: 700;
+    line-height: 1.35;
+  }
   .crun-call {
     flex: none;
     display: inline-flex;
@@ -801,6 +816,16 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
+    /* A -> B (V3-UX05, 28/09/2026): o cartao que vira a parada da vez acende
+       em 180 ms — so cor e sombra, a enfase local do roteiro (15.2). Nada
+       espera o fim dela: o botao de B responde desde o primeiro quadro, e
+       com movimento reduzido o cartao so muda. */
+    .crun-stop,
+    .crun-stop::before {
+      transition:
+        background-color 180ms ease-out,
+        box-shadow 180ms ease-out;
+    }
     .crun-ret[data-state='late']::before {
       animation: crun-respira 2.4s ease-in-out infinite;
     }
