@@ -4323,3 +4323,513 @@ O fecho "só sob demanda" cobre agora 16 chunks, e passou.
 foi atualizada, porque o painel da Central existe agora. O texto dedicado
 "Endereço corrigido pela loja" no portal fica para o incremento 7; a rota nova
 já chega pelo replanejamento.
+
+## Incremento 8, subpasso 8.7: "Despachar esta corrida" (AI07 e AI08)
+
+Base `221ba054` (inc. 5 e 8 juntos, com o 5.1 e o 5.6 dentro). Commit
+`b012e0af` (código, testes, drill e capturas); a prova PG18 e este texto no
+commit seguinte.
+
+### O que mudou
+
+**Os núcleos canônicos (projeto §3.1).**
+- `assignWithin(tx, …)`: guardas, CAS da versão e trilha da atribuição, na
+  transação de quem chama. `assign` delega a ele.
+- `dispatchRunWithin(tx, …)`: a corrida, a revisão 1 do plano (5.2), a fila
+  replanejada, o CAS por parada (com versão quando a aplicação confere), o
+  entregador ON_ROUTE e a checagem da corrida ativa. `dispatch` delega a ele,
+  e as escritas por parada saem de `buildDispatchWrites` (puro).
+- A ordem das travas é a do Recolher: entregas por id
+  (`lockDeliveriesInIdOrder`), a corrida anterior quando a presença é
+  declarada, e o entregador por último (`lockCourierForNoKeyUpdate`). Depois
+  do entregador, nenhuma entrega é travada.
+- `assign` e `reassign` travam a entrega e as filas envolvidas por id, antes
+  do entregador (`FOR SHARE`). Sob o recibo HTTP, o otimizador roda na mesma
+  transação e reescreve a fila; sem essa ordem, ele se cruzaria com a
+  aplicação.
+- A linha nova da corrida é inserida **antes** das travas, como antes do
+  8.7. Um INSERT com id novo não trava linha existente: só pega `KEY SHARE`
+  nas chaves estrangeiras. Por isso a trava do entregador é
+  `FOR NO KEY UPDATE`, e não `FOR UPDATE` (ver "Vermelho → verde").
+
+**Migração aditiva** `20260928160000_sinapse_chegada_plano_aplicado`, sem
+função, gatilho ou bloco DO:
+- `DeliveryRun.planSource` (MANUAL | SINAPSE), `planDecisionId`, `planId`,
+  `planStopIds` (a ordem aprovada, lista vazia por padrão) e `planDigest`;
+- CHECK `DeliveryRun_plan_source_check` (NOT VALID + VALIDATE) em que nenhum
+  ramo dá NULL: cada comparação vem guardada por `IS NOT NULL AND`, e
+  `array_position(…, NULL)` recusa parada nula;
+- índice único parcial `DeliveryRun_plan_decision_key`: uma corrida por
+  decisão, por filial;
+- corridas anteriores ficam com origem nula e lista vazia (sem backfill). O
+  despacho manual grava `MANUAL`.
+
+**A rota** `POST /delivery/sinapse/decisions/:decisionId/dispatch`
+(`delivery.assign` + `delivery.dispatch`, PD12), com recibo de idempotência
+de domínio (`delivery.sinapse-plan-dispatch`):
+1. **Fase A**, sem trava. Confere o modo (ASSIST), a decisão (DEPART_NOW
+   gravada como `applicable`, mostrada em ASSIST, na validade de 120 s) e o
+   pedido **igual** ao aprovado (plano, entregador, paradas e ordem). Mede as
+   pernas para exatamente essa ordem pelo roteirizador de sempre (Directions,
+   ou linha reta rotulada) e calcula o digest. Uma repetição da mesma chave
+   com recibo pronto pula esta fase (`hasCompletedReceipt`).
+2. **Fase B**, na transação do kernel, sob a trava consultiva da filial (a
+   mesma da resposta à sugestão). Revalida o modo e a decisão. Sob as travas
+   das entregas e do entregador, confere tudo ou nada (`applyConflicts`):
+   - versão, dono e estado de cada parada;
+   - prontidão pelo predicado único da saída (8.2), agenda e parceiro;
+   - itens aproximados contra a capacidade efetiva e o máximo de paradas;
+   - entregador ativo e presente (a regra do 5.1, `readActiveRun`, sem contar
+     a corrida recém-inserida);
+   - composição (PD2): nenhuma parada atribuída a ele fora da aprovada.
+
+   Se passa, atribui as PENDING por `assignWithin` e despacha por
+   `dispatchRunWithin`, com a ordem aprovada (nunca o otimizador). Grava
+   `application {runId, appliedAt, appliedBy, planDigest}` no registro da
+   decisão e a trilha (`delivery.dispatched` com `source: SINAPSE` por parada,
+   e `sinapse.arrival.plan.applied`).
+3. **Fase C**, depois do commit: os avisos de sempre.
+
+As recusas têm nome. `SINAPSE_PLAN_EXPIRED`, `SINAPSE_MODE_NOT_ASSIST`,
+`SINAPSE_PLAN_MISMATCH`, `SINAPSE_NOT_APPLICABLE`, `SINAPSE_ALREADY_APPLIED` e
+`SINAPSE_DECISION_NOT_SHOWN` vêm sozinhas. `SINAPSE_APPLY_CONFLICT` vem com uma
+linha por parada, e o `current` diz o que mudou.
+
+**O registro da decisão (v5).** `recommendation.stops` passa a levar id,
+estado, versão, pino (o entregador da parada ASSIGNED), prontidão e itens. O
+digest das entradas inclui versão e pino. `QUEUE_OUTSIDE_RUN` torna a saída
+não aplicável quando o entregador tem parada atribuída fora da corrida
+sugerida (PD5, o planejador respeita o pino).
+
+**Web.**
+- O cartão só oferece "Despachar esta corrida" quando o servidor diz
+  `applicable`. Sem isso, "Ver na fila": leva o foco à doca e **não grava
+  nada**. O cartão novo nunca chama o ACCEPTED; a rota antiga continua para
+  clientes antigos.
+- A confirmação (`SinapseDispatchDialog`) chega por `import()` no toque, com
+  a parte `sinapseDispatch` do catálogo. Ela mora dentro do cartão, sem modal
+  sobre o mapa, e mostra o entregador, as paradas na ordem aprovada, a carga
+  e o fundo de troco opcional (validado, em centavos).
+- Um envio por gesto, com a chave do gesto; o duplo clique no mesmo quadro
+  manda um só.
+- Depois da resposta, a fonte de cada perna (rua, ou linha reta como
+  estimativa). Na recusa, "Nada foi despachado" e cada conflito nomeado; a
+  sugestão é relida. Nunca há queda para atribuir parada a parada.
+- Se o chunk falha, o cartão diz "Não deu para abrir a confirmação" e o botão
+  continua.
+
+### Decisões do projeto adotadas (§8)
+
+- **PD1**: um gesto só, "Despachar esta corrida", quando `applicable`.
+  "Preparar saída" (atribuição antecipada com reserva) fica adiado.
+- **PD2**: parada atribuída a mais depois da decisão dá 409
+  `COMPOSITION_CHANGED` com as paradas extras, e a sugestão é refeita.
+- **PD3**: tudo ou nada. O despacho manual mantém o pular-e-nomear.
+- **PD4**: já adotado no 5.1 e reaproveitado, não duplicado. O despacho
+  manual continua com `DELIVERY_COURIER_RUN_ACTIVE` e
+  `DELIVERY_COURIER_PRESENCE_REQUIRED`. A aplicação lê a mesma regra
+  (`readActiveRun`) e recusa com `COURIER_NOT_PRESENT`. Ela **nunca** declara
+  presença: quem volta pelo caminho da confirmação é o despacho manual.
+- **PD5**: pinos no planejador; a atribuição manual vale.
+- **PD12**: `delivery.assign` + `delivery.dispatch`.
+- **PD13**: aprovados são o entregador, a composição e a ordem. As pernas são
+  medidas na aplicação, para essa ordem, com a fonte dita. Nenhuma geometria
+  de prévia é gravada.
+
+### Vermelho → verde
+
+Mutações no código, com a saída em `scratchpad/sinapse-87/`:
+
+| Mutação | Teste que ficou vermelho |
+| --- | --- |
+| planejador sem pino (`pd5-sem-pino`) | PD5: a parada atribuída a Y nunca vai para a corrida de X |
+| composição não conferida (`pd2-sem-composicao`) | PD2: 409 `COMPOSITION_CHANGED`, nada escrito |
+| repetição sem olhar o recibo (`replay-sem-recibo`) | AI08: a mesma chave devolve a mesma resposta, mesmo com o plano vencido |
+| travas em ordem de rota (`travas-em-ordem-de-rota`) | AI07 (e): 40P01 na 4ª rodada |
+| sem conferência sob a trava (`sem-conferencia-sob-trava`) | AI07 (a), AI08/PD3, PD2 e PD4 |
+| entregador `FOR UPDATE` com a corrida inserida antes (`red-courier-for-update.log`) | AI07 (e): 13 deadlocks em 50 rodadas |
+| duplo clique sem a trava do gesto (web) | 8.7: dois envios no mesmo quadro |
+| recusa nomeada tratada como genérica (web) | E05/8.7: 409 `SINAPSE_PLAN_EXPIRED` |
+
+**Achado da suíte inteira.** A primeira rodada de `pnpm test:integration`
+(`int-full-1.log`) reprovou o "C07 sob concorrência" do 5.1
+(`delivery-run-identity`). O teste para a saída D1 antes de criar a corrida e
+atribui outra parada ao mesmo entregador. Com as travas antes do INSERT, a
+atribuição esperava D1, que só andaria depois dela. A correção foi inserir a
+corrida antes das travas, como a base fazia, e trocar a trava do entregador
+por `FOR NO KEY UPDATE`. A mutação da linha acima prova que as duas mudanças
+são necessárias. O teste do 5.1 não mudou.
+
+### Estoque e dinheiro
+
+A aplicação não baixa estoque nem cria consumo. O teste AI08 fotografa, antes
+e depois, a contagem de `StockMovement`, o saldo do insumo da receita e o
+`stockConsumedAt` de cada item do pedido: nada muda. O mesmo teste prova que
+o otimizador não é chamado. Conta, pagamento, caixa e fundo continuam só nos caminhos de
+sempre; o fundo de troco é o mesmo campo de custódia do despacho manual.
+
+### Testes que mudaram de expectativa, e por quê
+
+- **Cartão da Sinapse** (`sinapse-departure-card.behavior.test.mjs`).
+  "Preparar despacho" saiu. As asserções dele viraram "Ver na fila", que
+  não grava nada, e "Despachar esta corrida" com `applicable`. Os dois
+  testes E05 do ACCEPTED foram trocados pelos da confirmação: 409
+  `SINAPSE_PLAN_EXPIRED` e o conflito por parada.
+- **Entradas v4 → v5** em `arrival.service.spec.ts` e
+  `arrival.integration.spec.ts`: o registro ganhou versão e pino.
+- **Dublês** (`delivery-assign-cas`, `a-volta-que-nao-aconteceu`,
+  `delivery-charged-distance`, `o-despacho-respeita-agenda-e-parceiro`,
+  `delivery-realtime`): ganharam `tx.$queryRaw` (as travas) e
+  `deliveryOrder.findMany` (a fila). Nenhuma asserção mudou.
+- **Inventários**: a rota nova em `http-idempotency-route-inventory` (315
+  rotas, 265 com recibo) e em `route-authority-inventory`.
+  `charged-distance-lives-on-the-ticket` lê a construção das escritas em
+  `buildDispatchWrites`, para onde ela foi.
+- **`entregas-nao-falham-em-silencio`** lê o texto entre `async assign(` e
+  `async reassign(`. `assignWithin` foi posto entre os dois, e o teste não
+  mudou.
+
+### Validação
+
+| Verificação | Resultado |
+| --- | --- |
+| `tsc -p tsconfig.build.json` | OK |
+| Unitários da API | 669 suítes, 9.291 testes |
+| `pnpm test:integration` | 135 suítes, 1.049 testes: 1.048 passando. A falha é o `tenant-provision-idempotency` ("replay que perde a corrida para um rollback concorrente"), sensível à carga da máquina; sozinho passa 13/13, e na 1ª rodada inteira passou |
+| `pnpm test:e2e` | 9 suítes, 30 testes |
+| Orçamento de lint | 897, PASS (igual) |
+| `check-tenant-query-scoping` | OK, nenhuma consulta nova sem `tenantId` |
+| `node --test "scripts/tests/*.test.mjs"` | 756, 0 falhas |
+| Painel: testes, typecheck e lint | 3.615/3.615; OK; PASS (37/39) |
+| Build e orçamento | `/app/delivery` 407.084 → 407.085 B; configurações 401.150 → 401.147 B; entrada 166.335 → 166.388 B (ver `performance.md`) |
+| `check-web-browser-quality.mjs --route=/app/delivery`, claro e escuro | saída 0 nos dois, 6 viewports sem falha em cada; 356.388 B de script no navegador (OBSERVE) |
+| `check-web-design-contract`, `check-scientific-language` | PASS (folha nova na lista; 6 partes da Sinapse) |
+| Política de release das migrações | nenhum finding |
+| Drill PG 18.4 no `b012e0af` ([evidência](../../releases/evidence/migration-sinapse-chegada-local-2026-09-28-plano-aplicado.json)) | 42 grupos PASS. O grupo novo: as 4 corridas N-1 ficam nulas e vazias, o INSERT N-1 continua valendo, 11 formas recusadas pela CHECK nomeada, decisão repetida na filial dá 23505, a mesma decisão em outra filial passa e a reexecução dá 42701. Janela da Sinapse com 6 arquivos e 0 findings |
+
+**Capturas** em [`evidencias/sinapse-aplicar/`](evidencias/sinapse-aplicar/indice.md),
+pelo `capture-delivery-evidence.mjs`:
+- o cartão aplicável;
+- a confirmação, nos temas claro e escuro;
+- a corrida despachada, com a fonte das pernas;
+- a recusa por parada.
+
+O duble passou a dizer `sinapse.mode = ASSIST` no instantâneo. Sem isso o
+cartão não monta desde o 8.2, e a captura antiga `sinapse-sair-agora` também
+volta a mostrá-lo.
+
+### Desvios
+
+- **A confirmação tem parte de locale própria** (`sinapseDispatch`), e não
+  reusa a `sinapse` do cartão (projeto §2.7, regra 4). Foi pedido desta
+  execução: a UI nova chega com texto próprio.
+- **A trava do entregador é `FOR NO KEY UPDATE`.** O projeto dizia "courier
+  lock"; a força foi escolhida pelo achado acima.
+- **Critérios e rastreabilidade** não foram tocados: `criterios.json` fica
+  como está, por instrução desta execução.
+
+## Incremento 8, subpasso 8.8: o resultado da sugestão (AI10)
+
+Sobre o 8.7 (`e0346149`). Commit `45c75d61` (código, testes, drill e
+capturas); a prova PG18 e este texto no commit seguinte.
+
+### O que mudou
+
+**Migração aditiva** `20260928170000_sinapse_chegada_resultado`, sem função,
+gatilho ou bloco DO, e sem coluna em tabela existente:
+- tipos `SinapseOutcomeStatus` (OPEN, FINAL) e `SinapseOutcomeFollowed`
+  (APPLIED, MANUAL_SAME, MANUAL_DIFFERENT, NOT_DISPATCHED, UNKNOWN);
+- tabela `SinapseArrivalOutcome`, uma linha por decisão (único em
+  `decisionId`): o que foi seguido, a corrida real (`runId`, sem FK, como no
+  projeto), estado, motivo de fechamento, revisão, digest dos fatos e três
+  JSON (paradas, corrida e métricas);
+- FKs compostas com a filial e com a decisão, as duas em CASCADE, com
+  `NOT VALID` + `VALIDATE`. O resultado some com a decisão, e herda o prazo
+  dela;
+- quatro CHECKs em que nenhum ramo dá NULL. `revision`, `status`,
+  `factsDigest` e os JSON são NOT NULL. O único ramo com coluna anulável
+  compara `finalReason` depois de `IS NOT NULL AND`. ABERTA não tem motivo nem
+  hora de fechamento; FINAL tem os dois, e o motivo é um dos quatro. O digest
+  tem 64 hexadecimais, e as paradas são lista;
+- índices por filial e hora da decisão (o resumo) e por filial e fechamento.
+
+**O avaliador** (`arrival-outcome.ts`, puro; `arrival-outcome.service.ts`,
+a fiação) roda como **quarto subciclo** de `OutcomeEvaluationRunner.run`, no
+job `SinapseOutcomeEvaluate` que já existia (lease e cadência de 5 min). Não
+depende de ninguém abrir uma tela. Uma falha dele conta como falha do
+subciclo (`failedStage`), como a dos outros três.
+- **Candidatas** (PD11): decisões `sinapse.arrival.run_plan` de 2 min a 48 h
+  atrás, em lote de 200, que:
+  - foram respondidas (`operatorAction`); ou
+  - têm corrida aplicada (`planDecisionId`); ou
+  - estavam **em vigor** num despacho: a última da filial antes da saída e
+    dentro da validade do plano (120 s). É a contrafactual do OBSERVE.
+
+  Decisão que ninguém respondeu, que não foi aplicada e que não estava em
+  vigor em saída nenhuma não ganha linha. Linha FINAL só é revista até 7 dias.
+- **Fatos, cada um com a base** (a regra física do incremento 2, já na base):
+  - pronto: a maior `readyAt` das comandas, e só quando toda comanda não
+    cancelada tem hora;
+  - saída: `dispatchedAt` da corrida da parada;
+  - chegada: só com relato do entregador (o "Cheguei", ou o "Entreguei" que
+    carimba a porta). A baixa do operador grava `arrivedAt` na hora da baixa,
+    e isso é hora de processamento;
+  - **entrega: `deliveredAt` só com `courierReportedDeliveredAt`** (base
+    `courier_report`). Entregue sem relato é `PHYSICAL_TIME_UNKNOWN`: nunca
+    `settledAt`, nunca o Recolher;
+  - cancelada: ausência `CANCELLED`, não visita. Parada que sumiu:
+    `STOP_GONE`;
+  - volta: o relato (`reported`) e o Recolher (`collect_upper_bound`, um
+    teto).
+- **Seguida?** Pela corrida de verdade. APPLIED quando a corrida carrega a
+  decisão; MANUAL_SAME com o mesmo entregador, a mesma composição e a mesma
+  ordem; MANUAL_DIFFERENT; NOT_DISPATCHED quando nenhuma parada saiu; UNKNOWN
+  quando saiu sem identidade de corrida (legado).
+- **Métricas**: erro de pronto por base, erro de chegada por fonte da matriz,
+  erro de saída (novo), espera depois de pronto e a faixa P80. Os helpers de
+  `decision-log.ts` que estavam sem uso foram reaproveitados.
+- **FINAL** quando toda parada é terminal e a corrida voltou
+  (`RUN_COMPLETED`), quando tudo foi cancelado antes de sair
+  (`RUN_CANCELLED`), ou depois de 6 h (`NOT_DISPATCHED` ou `WINDOW_ELAPSED`).
+- **Idempotente.** O digest é só dos fatos, nunca da hora da avaliação:
+  fatos iguais não escrevem. A escrita é numa transação com a posse do job
+  conferida (`assertOwnedWithin`) e a trava consultiva da filial (a mesma da
+  resposta à sugestão). Linha nova por `create`; a existente por CAS em
+  `revision` + `factsDigest`. Dois avaliadores ao mesmo tempo dão uma linha e
+  uma escrita; o 23505 do perdedor vira "sem mudança". `finalizedAt` fica o
+  da primeira vez que fechou.
+- **Espelho**: ao escrever, `decisionData.outcome` recebe só números, a
+  revisão e o motivo (sem paradas nem horas de cliente).
+
+**O retrato** passa a levar a faixa alta da previsão de preparo
+(`readyAtP80`), sem o piso do minuto, e o registro da decisão a guarda por
+parada. Pronto observado e desconhecido não têm faixa.
+
+**A rota** `GET /delivery/sinapse/outcomes/summary?from&to`
+(`delivery.view`, PD12). Janela padrão de 7 dias, no máximo 31; janela
+inválida é 400 `SINAPSE_OUTCOME_RANGE_INVALID`, larga demais é 400
+`SINAPSE_OUTCOME_RANGE_TOO_WIDE`. Só agregados: quantas decisões (fechadas e
+em aberto), o que foi seguido, erro (mediana e p90, em segundos) por base da
+prontidão e por fonte da matriz, erro da saída, a faixa P80
+`{covered, total, rate}` e as ausências. Até 5.000 linhas por resposta, com
+`truncated`. O instantâneo do mapa não lê resultados.
+
+**Web.** No painel da Sinapse das Configurações, um cabeçalho "Resultados" e
+o botão "Ver os resultados". A seção (`SinapseOutcomeSection`) chega por
+`import()` no toque, com a parte de locale própria `sinapseOutcome`:
+- período de 1, 7 ou 30 dias;
+- o que foi feito com a sugestão;
+- erro em minutos com sinal ("positivo é atraso"), por base e por fonte, com
+  o número de casos de cada linha;
+- a faixa P80 como "N de M", nunca percentual;
+- as paradas: entregues pela hora do "Entreguei", sem hora da porta,
+  canceladas e as que não saíram;
+- "Não mede economia nem diz o que causou o quê".
+
+As regras de estilo da seção moram em `settings.css` (ver Desvios).
+
+**Retenção e inventários.** Recurso `sinapse-arrival-outcome` (`AI_DECISION`,
+180 dias, `ARCHIVE_ONLY`, sem dado pessoal), política `2026-09-28.v14`, e a
+linha da versão no inventário LGPD. Contrato de isolamento de tenant: modelo
+com filial obrigatória, relação crítica composta e constraint validada.
+
+### Decisões do projeto adotadas (§8)
+
+- **PD11**: escopo "aplicada, respondida ou em vigor no despacho"; 6 h para
+  fechar; 7 dias para fato atrasado.
+- **PD12**: resumo com `delivery.view`.
+- **A regra física do incremento 2**, já mergeada na base: a entrega é o
+  "Entreguei"; a baixa legada sem relato é `PHYSICAL_TIME_UNKNOWN`. O projeto
+  previa essa regra como o plano B se o incremento 2 não tivesse chegado; ela
+  é a mesma com ele.
+
+### Vermelho → verde
+
+Mutações no código, com a saída em `scratchpad/sinapse-87/red88-summary.log`
+e `red88-runner.log`:
+
+| Mutação | Teste que ficou vermelho |
+| --- | --- |
+| entrega pela baixa, sem relato (`entrega-sem-relato`) | unitário: a baixa legada e o "Cheguei" antes da baixa; integração: `PHYSICAL_TIME_UNKNOWN`, o Recolher nunca é entrega |
+| hora da avaliação no digest (`digest-com-hora`) | unitário: o digest é dos fatos; integração: rodar de novo não escreve |
+| escrever sempre, sem comparar o digest (`sempre-escreve`) | integração: rodar de novo não escreve; o despacho manual atrasado revisa uma vez |
+| ordem ignorada no "seguida?" (`ordem-ignorada`) | unitário: outra ordem é MANUAL_DIFFERENT |
+| sem o escopo (`sem-escopo`) | integração: em OBSERVE, a decisão que ninguém seguiu não ganha linha |
+| o 23505 contado como falha (`unica-como-falha`) | integração: dois avaliadores, uma linha, uma escrita |
+| P80 fora do retrato (`p80-fora`) | unitário do retrato: a faixa viaja sem o piso do minuto |
+| o runner sem o subciclo, e a falha dele não contando | `outcome-evaluation.runner.spec`: 3 testes |
+
+Na web, o teste de comportamento da seção pegou a faixa de erro sem a
+unidade ("0 · +1 (31 casos)"): o texto dos dois catálogos passou a dizer
+"min".
+
+### Estoque e dinheiro
+
+O avaliador só lê. Ele escreve só `SinapseArrivalOutcome` e o espelho em
+`AiDecisionLog.decisionData.outcome`. Não toca entrega, corrida, conta,
+pagamento, caixa ou estoque, e não importa o módulo de entregas: os fatos
+vêm de leituras com `tenantId` e `branchId` literais.
+
+### Testes que mudaram de expectativa, e por quê
+
+- **`arrival.service.spec.ts`**: as paradas gravadas no registro ganharam
+  `readyAtP80: null` (pronto observado não tem faixa).
+- **`route-authority-inventory.spec.ts`**: a rota nova do resumo.
+- **Contrato de isolamento de tenant e política de retenção (v14)**: o modelo
+  novo. O inventário LGPD cita a versão da política.
+- O resultado do runner ganhou `arrivalOutcomes` **só** quando o serviço está
+  presente; os testes antigos do runner não mudaram.
+
+### Validação
+
+| Verificação | Resultado |
+| --- | --- |
+| `tsc -p tsconfig.build.json` | OK |
+| Unitários da API | 670 suítes, 9.316 testes |
+| `pnpm test:integration` | 136 suítes, 1.055 testes, todos passando |
+| `pnpm test:e2e` | 9 suítes, 31 testes |
+| Orçamento de lint | 897, PASS (igual). A primeira rodada achou dois diagnósticos novos, e os dois foram corrigidos no código, sem subir o orçamento: uma asserção de tipo desnecessária no serviço, e um `expect.stringMatching` sem tipo no teste de escopo, reescrito com as mesmas três conferências (uma linha; a decisão em vigor; `MANUAL_SAME` ou `MANUAL_DIFFERENT`; ABERTA) |
+| `check-tenant-query-scoping` | OK, nenhuma consulta nova sem `tenantId` |
+| `check-tenant-isolation` | OK: 175 modelos, 73 relações críticas compostas, 143 constraints validadas |
+| `node --test "scripts/tests/*.test.mjs"` | 757: 756 passando, 0 falhas, 1 pulado que já vinha pulado (o do launcher do studio) |
+| Painel: testes, typecheck e lint | 3.630/3.630; OK; PASS (37/39). Depois do prettier, os 3 arquivos do 8.8 de novo: 15/15 |
+| Build e orçamento | `/app/delivery` 407.085 → 407.106 B; configurações 401.147 → 401.110 B; entrada 166.388 → 166.441 B (ver `performance.md`) |
+| `check-web-browser-quality.mjs`, claro e escuro | `/app/settings`: saída 0, 7 viewports sem falha em cada tema, 350.413 B de script. `/app/delivery`: saída 0, 6 viewports sem falha em cada tema, 356.409 B |
+| `check-web-design-contract`, `check-scientific-language` | PASS (19 contratos, 24 folhas; 8 partes da Sinapse, com a `sinapseOutcome`) |
+| Política de release das migrações | nenhum finding nas duas da Sinapse do 8.7 e do 8.8 |
+| Drill PG 18.4 no `45c75d61` ([evidência](../../releases/evidence/migration-sinapse-chegada-local-2026-09-28-resultado.json)) | 43 grupos PASS. O grupo novo: tabela vazia depois da migração; ABERTA e FINAL aceitas; 10 formas recusadas pela CHECK que as nomeia (ABERTA com hora ou motivo, FINAL sem hora, sem motivo ou com motivo desconhecido, revisão 0, digest fora de hexadecimal, paradas fora de lista, corrida fora de objeto, métricas `null`); decisão repetida dá 23505; filial de outro tenant dá 23503; `followed` desconhecido dá 22P02; o resultado some com a decisão; a reexecução dá 42710; 6 constraints validadas. Janela da Sinapse com 7 arquivos e 0 findings; a janela V3 continua PASS. A janela larga do manifesto continua com os mesmos 21 achados de antes da V3 |
+
+**Capturas** em [`evidencias/sinapse-aplicar/`](evidencias/sinapse-aplicar/indice.md),
+pelo `capture-delivery-evidence.mjs`, rota `/app/settings`: a seção
+Resultados aberta no toque, nos temas claro e escuro (49 e 50). O dublê
+responde o resumo na forma do servidor; os números são do dublê, e a conta é
+das suítes da API. As capturas do 8.7 foram refeitas no mesmo build.
+
+### Desvios
+
+- **Parte de locale própria** (`sinapseOutcome`), e não a `sinapseConfig` do
+  painel: quem abre o painel não baixa os resultados. O cabeçalho e o botão
+  ficam na `sinapseConfig`.
+- **O estilo da seção mora em `settings.css`.** Uma folha no chunk da seção
+  foi medida: um arquivo de estilo a mais no build pesou em todas as rotas
+  (`/app/delivery` 407.119 → 407.200 B), porque a lista de dependências dos
+  chunks sob demanda viaja no código estático. Em `settings.css`, o bloco da
+  seção tem 46 linhas com o comentário, e a rota voltou a 407.106 B. A folha
+  é carregada com as Configurações, que já a carregavam: +102 B de CSS
+  (brotli), que o teto de script não conta.
+- **Teto de 5.000 linhas no resumo**, com `truncated`, em vez de agregar no
+  banco: as métricas moram no JSON da linha. Com a janela de no máximo 31
+  dias, o teto só é alcançado com mais de 160 decisões avaliadas por dia.
+- **A faixa P80 só existe na previsão.** Pronto observado não tem faixa, e a
+  cobertura conta só as paradas com as duas horas.
+- **`runId` sem FK**, como no projeto (§2.5): uma FK composta com
+  `SET NULL` apagaria o `tenantId`.
+- **Critérios e rastreabilidade** não foram tocados: `criterios.json` fica
+  como está, por instrução desta execução.
+
+## Incremento 8, subpasso 8.9: fechamento da Sinapse
+
+Só documentos: nenhum código, nenhuma migração. Commit logo depois do
+8.8 (`9d9abc07`).
+
+### O que mudou
+
+- **Documento V3 da Sinapse**
+  ([`sinapse-chegada-v3.md`](sinapse-chegada-v3.md)). Ele substitui os
+  limites do documento da V2 (R10) e diz, limite a limite, onde cada um está
+  agora: resolvido (matriz, qualidade, capacidade, modo por filial), mantido
+  com rótulo (amostras por ticket, cache por processo, entrega sem pedido),
+  ou deixado de importar (a reserva do `ACCEPTED`, que a aplicação não usa).
+  O documento da V2 ganhou uma linha no topo que aponta para o da V3, e o
+  resto dele fica como registro de 26/09.
+- **Verificação do provedor real: bloqueada.** Não há credencial do Mapbox
+  nesta execução, e nenhum teste finge o provedor como se fosse ele. O
+  documento V3 (§10) lista o que fica sem conferência (perfil, limite de
+  coordenadas, taxa, cobrança por elemento, termos de cache) e o roteiro para
+  desbloquear, com o vocabulário do roteiro (executada, aprovada, reprovada
+  ou bloqueada).
+- **20.6 adiado, com o motivo (PD15)** (documento V3, §11). O núcleo puro
+  `capacity-evaluator.ts` existe e não foi ligado à cotação nem ao aceite:
+  - a ligação toca preço, raio e promessa de pedido pago ou aceito, e a
+    cotação e o aceite moram na loja pública e no canal, que a fronteira da
+    Sinapse proíbe importar;
+  - duas aceitações simultâneas pedem reserva coerente, e o contrato de
+    "próxima reserva" ainda não existe (o mesmo que adiou o "Preparar saída"
+    do PD1);
+  - pedido do parceiro segue a janela externa.
+
+  O primeiro passo, quando vier, é só registro em OBSERVE ao lado da
+  cotação, sem mudar preço, raio ou promessa.
+
+### O que não foi feito no 8.9, e por quê
+
+- **`gate:local` completo**: não rodou, por instrução desta execução. As
+  partes que o 8.7 e o 8.8 tocam rodaram uma a uma (ver as validações deles).
+- **Cenário ASSIST no gate de navegador (PD14)**: o gate não mudou. A
+  medição foi feita com uma cópia avulsa do gate, com a doca em ASSIST:
+
+  - `/app/delivery` com a doca em ASSIST abriu com **364.958 B** de script
+    (356,40 KiB), contra 356.409 B em OBSERVE. A diferença, +8.549 B, é
+    exatamente o cartão (6.208 B) e a parte `pt-BR.sinapse` (2.341 B); a
+    confirmação só chega no toque. Ficam 44.642 B de folga no teto de
+    400 KiB;
+  - 6 viewports sem falha em cada tema, claro e escuro, com a sugestão vazia
+    do fixture. O único `import()` do cartão é o da confirmação, no toque;
+    com sugestão, a abertura baixa os mesmos arquivos;
+  - a cópia (`make_assist_probe.py`, em `scratchpad/sinapse-87/`) troca só
+    duas linhas do fixture: o instantâneo diz `sinapse.mode = ASSIST`, e a
+    resposta de saídas também. Ela foi apagada depois da medição.
+
+  Pôr o cenário no gate pede fixture e linha de base próprias nos dois
+  temas, e fica para uma tarefa do gate.
+
+### Validação
+
+- Os documentos novos não mudam código. A verificação é a do 8.8, no mesmo
+  worktree.
+- Os links relativos entre os dois documentos, `execucao.md` e o projeto
+  foram conferidos no disco.
+
+### Integração da Sinapse (8.7, 8.8 e 8.9) na branch
+
+Os cinco commits da frente entraram por cherry-pick sobre o `172dd0d8`, que
+já tinha a Central (4.8 e 4.6).
+
+**Conflitos com a Central:**
+- **`scripts/capture-delivery-evidence.mjs`:** os dois lados acrescentaram
+  parâmetros no `overrideScript`, cenas na lista, um bloco de fatos lidos na
+  página e um trecho na linha de fatos do índice. Ficaram todos. O trecho da
+  Sinapse (`sinapseDispatch` e depois `sinapseResults`) foi inserido antes de
+  `collectDone`, como no ramo dela. `node --check` passa.
+- **`scripts/check-web-bundle-budget.mjs`:** os chunks sob demanda das duas
+  frentes.
+- **`http-idempotency-route-inventory.spec.ts`:** cada frente somou uma rota a
+  314, com a correção do destino no 4.6 e "Despachar esta corrida" no 8.7.
+  Juntas dão 316 rotas e 266 obrigatórias; o hash foi o que o próprio teste
+  pediu.
+- **Documentos:** as duas seções ficaram.
+
+**Gate:** `pnpm gate:local -- --required --fail-fast` no `b17226d6`, OK, 53
+etapas verdes em 24,5 min.
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários | 671 suítes, 9.331 testes |
+| Integração | 136 suítes, 1.059 testes |
+| Menu | 981/981 |
+| Web | 3.662/3.662 |
+| `pnpm test:e2e` | 11 suítes, 34/34 |
+| `/app/delivery` | 396,80 KiB de 400 |
+| Configurações | 391,91 KiB de 400 |
+
+O fecho "só sob demanda" passou com 21 chunks.
+
+**Matriz: 164 aprovados.**
+- **Aprovados pela primeira vez:** V3-AI07, AI08 e AI10.
+- **V3-AI04:** a nota dizia que faltavam a aplicação do plano (8.7) e a trava
+  de presença no despacho (5.1); as duas estão na main.
+- **V3-AI01, AI02, AI03, AI05, AI06 e AI09:** estavam verificados desde as
+  sessões do inc. 8 e foram aprovados com o gate integrado.
+- **AI01 e AI02:** a conferência com o Mapbox Matrix real segue bloqueada sem
+  credencial; o que foi provado é contra o transporte roteirizado na fronteira
+  HTTP do adaptador.

@@ -43,6 +43,9 @@ const visualCssFiles = [
   // Folha da recusa do despacho no planejador (chunk sob demanda, Entregas V3
   // 5.6): entra na lista no mesmo PR em que nasce.
   "apps/web/src/components/delivery/dispatch-presence.css",
+  // Folha da confirmacao "Despachar esta corrida" da Sinapse (chunk sob
+  // demanda, Entregas V3 8.7): entra na lista no mesmo PR em que nasce.
+  "apps/web/src/components/delivery/sinapse-dispatch.css",
   // Folha do dialogo "Nova entrega" (viaja com Pedidos, nao com a Central):
   // entra na lista no mesmo PR em que nasce, pelo mesmo motivo das de cima.
   "apps/web/src/components/delivery/new-delivery-v2.css",

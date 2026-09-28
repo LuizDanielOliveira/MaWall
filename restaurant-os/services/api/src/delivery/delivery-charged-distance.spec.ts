@@ -260,6 +260,9 @@ describe('o despacho mede sem sobrescrever o que foi cobrado', () => {
           throw new Error('IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK');
         }
         return (operacao as (tx: AnyRecord) => Promise<unknown>)({
+          // As travas do nucleo da saida (8.7): entregas por id, depois o
+          // entregador. Todas concedidas aqui.
+          $queryRaw: jest.fn().mockResolvedValue([{ id: 'travada' }]),
           deliveryOrder: { update: jest.fn(), updateMany },
           courier: { updateMany: courierUpdate },
           // O DESPACHO CRIA A CORRIDA (26/09/2026) na mesma transacao que

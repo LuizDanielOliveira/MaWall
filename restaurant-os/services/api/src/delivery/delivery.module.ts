@@ -16,6 +16,8 @@ import { DeliveryRunReceiptService } from './delivery-run-receipt.service';
 import { DeliveryRunReplanService } from './delivery-run-replan.service';
 import { DeliveryRunService } from './delivery-run.service';
 import { DeliveryService } from './delivery.service';
+import { SinapsePlanDispatchController } from './sinapse-plan-dispatch.controller';
+import { SinapsePlanDispatchService } from './sinapse-plan-dispatch.service';
 import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
 import { AddressSearchService } from './address-search.service';
@@ -89,7 +91,16 @@ import { OperationalAlertsModule } from '../operational-alerts/operational-alert
    * O que ele partilha com o storefront e o PADRAO (token no caminho, hash,
    * 404 uniforme, cabecalhos), nao o codigo.
    */
-  controllers: [DeliveryController, CourierLinkPublicController],
+  /*
+   * "DESPACHAR ESTA CORRIDA" (Entregas V3 8.7): a aplicacao da sugestao da
+   * Sinapse mora aqui porque passa pelos nucleos do despacho; o que ela le da
+   * Sinapse e puro (`core-ai/arrival/arrival-plan-application.ts`).
+   */
+  controllers: [
+    DeliveryController,
+    CourierLinkPublicController,
+    SinapsePlanDispatchController,
+  ],
   providers: [
     ReleaseCapabilityGuard,
     DeliveryService,
@@ -106,6 +117,11 @@ import { OperationalAlertsModule } from '../operational-alerts/operational-alert
      * a referencia operacional (`run-progress`) e o roteirizador.
      */
     DeliveryRunReplanService,
+    /*
+     * A APLICACAO DO PLANO DA SINAPSE (Entregas V3 8.7): atribuicao e saida
+     * pelos nucleos canonicos (`assignWithin`, `dispatchRunWithin`).
+     */
+    SinapsePlanDispatchService,
     /*
      * O RECIBO CANONICO E O HISTORICO (Entregas V3 6.2): a unica leitura do
      * recibo da corrida, para a doca e para o caixa. O cursor assinado do

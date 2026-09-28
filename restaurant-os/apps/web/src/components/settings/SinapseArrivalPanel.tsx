@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/use-auth";
+import { withLocalePart } from "../../i18n";
 import { apiFetch } from "../../lib/api";
 import { serverErrorCode } from "../../lib/operator-error";
 import { SinapseQualitySection } from "./SinapseQualitySection";
@@ -43,7 +44,10 @@ import {
  *    as regras, e o cadastro de embalagens e regras por categoria/produto;
  *  - ROTEIRIZADOR (8.6): pedir a matriz dirigida (perfil carro) com
  *    orcamento diario, e ver qual trava segura (filial, ambiente, token) e
- *    o uso do dia.
+ *    o uso do dia;
+ *  - RESULTADOS (8.8): o que a Sinapse previu contra o que aconteceu. A
+ *    secao chega por `import()` so no toque em "Ver os resultados", com a
+ *    parte `sinapseOutcome` do catalogo; quem so configura nao a baixa.
  *
  * SALVAR e um PUT com `If-Match` da revisao lida e uma chave de idempotencia
  * por GESTO (a mesma num reenvio da rede, outra no proximo salvar). Revisao
@@ -392,6 +396,60 @@ export function SinapseArrivalPanel({ token }: Props) {
       <SinapseQualitySection token={token} />
 
       <CourierCapacitySection token={token} defaults={dto.rules} />
+
+      <OutcomeResults token={token} />
+    </section>
+  );
+}
+
+type OutcomeView =
+  typeof import("./SinapseOutcomeSection").SinapseOutcomeSection;
+const loadOutcomeSection = withLocalePart("sinapseOutcome", () =>
+  import("./SinapseOutcomeSection").then(
+    (module) => module.SinapseOutcomeSection,
+  ),
+);
+
+/**
+ * RESULTADOS (8.8): o cabecalho e o botao ficam no painel; a secao (e o texto
+ * dela) chega no toque. Se o chunk falha, a frase aparece e o botao continua.
+ */
+function OutcomeResults({ token }: { token: string }) {
+  const { t } = useTranslation();
+  const [View, setView] = useState<OutcomeView | null>(null);
+  const [load, setLoad] = useState<"idle" | "loading" | "failed">("idle");
+  const open = () => {
+    if (load === "loading") return;
+    setLoad("loading");
+    loadOutcomeSection().then(
+      (section) => {
+        setView(() => section);
+        setLoad("idle");
+      },
+      () => setLoad("failed"),
+    );
+  };
+  return (
+    <section aria-labelledby="sinapse-outcomes-title">
+      <h3 id="sinapse-outcomes-title">
+        {t("settings.sinapseArrival.outcomes.title")}
+      </h3>
+      <p>{t("settings.sinapseArrival.outcomes.intro")}</p>
+      {View ? (
+        <View token={token} />
+      ) : (
+        <button
+          type="button"
+          disabled={load === "loading"}
+          aria-busy={load === "loading" || undefined}
+          onClick={open}
+        >
+          {t("settings.sinapseArrival.outcomes.show")}
+        </button>
+      )}
+      {load === "failed" && (
+        <p role="alert">{t("settings.sinapseArrival.outcomes.loadError")}</p>
+      )}
     </section>
   );
 }

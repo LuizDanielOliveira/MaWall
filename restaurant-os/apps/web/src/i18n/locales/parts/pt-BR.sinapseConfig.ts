@@ -101,6 +101,15 @@ const ptBRSinapseConfig = {
         SEPARATE: "separar em corridas diferentes",
       },
       // 8.6: o roteirizador. Tempos de carro; para a moto e estimativa.
+      // 8.8: o cabecalho da secao Resultados; o resto chega com o chunk dela
+      // (parte `sinapseOutcome`), so no toque.
+      outcomes: {
+        title: "Resultados",
+        intro:
+          "O que a Sinapse previu contra o que aconteceu na rua: prontidão, saída, chegada e se a sugestão foi seguida.",
+        show: "Ver os resultados",
+        loadError: "Não deu para abrir os resultados. Tente de novo.",
+      },
       router: {
         title: "Roteirizador",
         intro:

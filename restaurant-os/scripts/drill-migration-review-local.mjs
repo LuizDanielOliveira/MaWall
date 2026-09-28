@@ -89,6 +89,10 @@ const MIGRATIONS = {
   sinapseCapacity: "20260928130000_sinapse_chegada_capacidade",
   sinapseQuality: "20260928140000_sinapse_chegada_qualidade",
   sinapseMatrix: "20260928150000_sinapse_chegada_roteirizador",
+  // Entregas V3 8.7 (28/09/2026): the run knows which decision it came from.
+  sinapsePlan: "20260928160000_sinapse_chegada_plano_aplicado",
+  // Entregas V3 8.8 (28/09/2026): the outcome of each departure decision.
+  sinapseOutcome: "20260928170000_sinapse_chegada_resultado",
 };
 const SINAPSE_KEYS = [
   "sinapseConfig",
@@ -96,6 +100,8 @@ const SINAPSE_KEYS = [
   "sinapseCapacity",
   "sinapseQuality",
   "sinapseMatrix",
+  "sinapsePlan",
+  "sinapseOutcome",
 ];
 const ENTREGAS_V3_KEYS = [
   "courierPortal",
@@ -374,7 +380,7 @@ async function main() {
     proof.sinapsePolicyEvaluation.verifierSha256 =
       proof.policyEvaluation.verifierSha256;
     proof.sinapsePolicyEvaluation.boundary =
-      "Branch base before the Sinapse Chegada migrations (8.3 config and flag, 8.4 capacity, 8.5 quality, 8.6 router), selected by name; committed SQL with current working verifier; not full release preflight or promotion";
+      "Branch base before the Sinapse Chegada migrations (8.3 config and flag, 8.4 capacity, 8.5 quality, 8.6 router, 8.7 run plan link, 8.8 outcome), selected by name; committed SQL with current working verifier; not full release preflight or promotion";
     directory = await mkdtemp(join(tmpdir(), PREFIX));
     if (process.platform === "win32") {
       const sid = (
@@ -4858,6 +4864,340 @@ async function main() {
             unknownProviderSqlstate: "22P02",
             rerunSqlstate: "42710",
             checksValidated: 2,
+          };
+        } finally {
+          await release([client]);
+        }
+      },
+    );
+    // ===== SINAPSE CHEGADA 8.7 (28/09/2026) =====
+    // `20260928160000_sinapse_chegada_plano_aplicado` links a run to the
+    // Sinapse decision it applied: five columns on DeliveryRun, one CHECK
+    // written so that NO branch can evaluate to NULL (NOT VALID + VALIDATE)
+    // and the partial unique index "one run per decision, per branch". Every
+    // Entregas V3 migration and every earlier Sinapse one runs first, with the
+    // original bytes. N-1 runs stay NULL/empty, and the N-1 insert (column
+    // list without the new columns) keeps working after the migration.
+    await check(
+      "sinapse-chegada-run-plan-link-null-safe-check-one-run-per-decision",
+      async () => {
+        const [client] = await freshN1("sinapse_plan", 1);
+        try {
+          for (const key of ENTREGAS_V3_KEYS) await client.query(sql[key]);
+          for (const key of SINAPSE_KEYS.slice(
+            0,
+            SINAPSE_KEYS.indexOf("sinapsePlan"),
+          ))
+            await client.query(sql[key]);
+          const n1Runs = await scalar(
+            client,
+            `SELECT count(*)::int AS n FROM "DeliveryRun"`,
+          );
+          assert.ok(n1Runs > 0, "the N-1 fixture has runs");
+          await client.query(sql.sinapsePlan);
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "DeliveryRun" WHERE "planSource" IS NULL AND "planDecisionId" IS NULL AND "planId" IS NULL AND "planDigest" IS NULL AND cardinality("planStopIds") = 0`,
+            ),
+            n1Runs,
+          );
+          // The N-1 writer: the column list it knows, nothing else.
+          await client.query(
+            `INSERT INTO "DeliveryRun" (id, "tenantId", "branchId", "courierId", "dispatchedAt", "updatedAt") VALUES ('run-plan-n1', 'tenant-a', 'branch-a', 'courier-a', now(), now())`,
+          );
+          await client.query(
+            `UPDATE "DeliveryRun" SET "planSource"='MANUAL' WHERE id='run-plan-n1'`,
+          );
+          const digest = "a".repeat(64);
+          const insertSinapse = (id, values) =>
+            client.query(
+              `INSERT INTO "DeliveryRun" (id, "tenantId", "branchId", "courierId", "dispatchedAt", "updatedAt", "planSource", "planDecisionId", "planId", "planStopIds", "planDigest") VALUES ($1, $2, $3, $4, now(), now(), $5, $6, $7, $8, $9)`,
+              [
+                id,
+                values.tenantId ?? "tenant-a",
+                values.branchId ?? "branch-a",
+                values.courierId ?? "courier-b",
+                values.source === undefined ? "SINAPSE" : values.source,
+                values.decisionId === undefined ? "dec-1" : values.decisionId,
+                values.planId === undefined ? "plan-1" : values.planId,
+                values.stops ?? ["s1", "s2"],
+                values.digest === undefined ? digest : values.digest,
+              ],
+            );
+          await insertSinapse("run-plan-s1", {});
+          const refused = {};
+          const constraint = "DeliveryRun_plan_source_check";
+          for (const [label, values] of [
+            ["unknownSource", { source: "AUTO" }],
+            ["sinapseWithoutDecision", { decisionId: null }],
+            ["sinapseEmptyDecision", { decisionId: "" }],
+            ["sinapseWithoutPlan", { planId: null }],
+            ["sinapseWithoutDigest", { digest: null }],
+            ["sinapseDigestNotHex", { digest: "Z".repeat(64) }],
+            ["sinapseNoStops", { stops: [] }],
+            ["sinapseNullStop", { stops: ["s1", null] }],
+            [
+              "sinapseElevenStops",
+              { stops: Array.from({ length: 11 }, (_, i) => `s${i}`) },
+            ],
+            ["nullSourceWithDecision", { source: null }],
+            ["manualWithDecision", { source: "MANUAL" }],
+          ]) {
+            await assert.rejects(
+              // Each case carries its own decision: only the CHECK can refuse.
+              insertSinapse(`run-plan-${label}`, {
+                decisionId: `dec-${label}`,
+                ...values,
+              }),
+              (error) =>
+                error.code === "23514" && error.constraint === constraint,
+              label,
+            );
+            refused[label] = constraint;
+          }
+          // One run per decision, per branch: the same decision again in the
+          // same branch is refused by the partial unique index...
+          await assert.rejects(
+            insertSinapse("run-plan-dup", {}),
+            (error) =>
+              error.code === "23505" &&
+              error.constraint === "DeliveryRun_plan_decision_key",
+          );
+          // ...while runs without a decision never collide.
+          await client.query(
+            `INSERT INTO "DeliveryRun" (id, "tenantId", "branchId", "courierId", "dispatchedAt", "updatedAt", "planSource") VALUES ('run-plan-m2', 'tenant-a', 'branch-a', 'courier-c', now(), now(), 'MANUAL')`,
+          );
+          await insertSinapse("run-plan-other-branch", {
+            tenantId: "tenant-b",
+            branchId: "branch-b",
+            courierId: "courier-x",
+          });
+          await rejectsSql(client, sql.sinapsePlan, "42701");
+          await client.query("ROLLBACK");
+          assert.deepEqual(
+            (
+              await client.query(
+                `SELECT conname AS name, convalidated AS valid FROM pg_constraint WHERE conname = 'DeliveryRun_plan_source_check'`,
+              )
+            ).rows,
+            [{ name: "DeliveryRun_plan_source_check", valid: true }],
+          );
+          assert.deepEqual(
+            (
+              await client.query(
+                `SELECT i.indisunique AS "unique", pg_get_expr(i.indpred, i.indrelid) AS predicate FROM pg_index i WHERE i.indexrelid = to_regclass('"DeliveryRun_plan_decision_key"')`,
+              )
+            ).rows,
+            [{ unique: true, predicate: '("planDecisionId" IS NOT NULL)' }],
+          );
+          sinapse.planLink = {
+            n1RunsKeptNullAndEmpty: n1Runs,
+            n1InsertStillWorks: true,
+            manualAndSinapseAccepted: true,
+            refusedByNamedCheck: refused,
+            duplicateDecisionSqlstate: "23505",
+            otherBranchSameDecisionAccepted: true,
+            rerunSqlstate: "42701",
+            checkValidated: true,
+            partialUniquePredicate: '("planDecisionId" IS NOT NULL)',
+          };
+        } finally {
+          await release([client]);
+        }
+      },
+    );
+    // ===== SINAPSE CHEGADA 8.8 (28/09/2026) =====
+    // `20260928170000_sinapse_chegada_resultado` creates the outcome table:
+    // two enums, one row per decision (unique), a composite branch FK and a
+    // decision FK, both cascading, and CHECKs where no branch evaluates to
+    // NULL. Every Entregas V3 and earlier Sinapse migration runs first.
+    await check(
+      "sinapse-chegada-outcome-table-null-safe-checks-cascade-one-per-decision",
+      async () => {
+        const [client] = await freshN1("sinapse_outcome", 1);
+        try {
+          for (const key of ENTREGAS_V3_KEYS) await client.query(sql[key]);
+          for (const key of SINAPSE_KEYS.slice(
+            0,
+            SINAPSE_KEYS.indexOf("sinapseOutcome"),
+          ))
+            await client.query(sql[key]);
+          await client.query(sql.sinapseOutcome);
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "SinapseArrivalOutcome"`,
+            ),
+            0,
+          );
+          const decision = async (
+            id,
+            tenant = "tenant-a",
+            branch = "branch-a",
+          ) =>
+            client.query(
+              `INSERT INTO "AiDecisionLog" (id, "tenantId", "branchId", "decisionType", "decisionData") VALUES ($1, $2, $3, 'sinapse.arrival.run_plan', '{}'::jsonb)`,
+              [id, tenant, branch],
+            );
+          await decision("dec-a");
+          await decision("dec-b");
+          const digest = "b".repeat(64);
+          const insert = (id, values) =>
+            client.query(
+              `INSERT INTO "SinapseArrivalOutcome" (id, "tenantId", "branchId", "decisionId", "followed", "status", "finalReason", "revision", "factsDigest", "stops", "run", "metrics", "decidedAt", "evaluatedAt", "finalizedAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12::jsonb, now(), now(), $13, now())`,
+              [
+                id,
+                values.tenantId ?? "tenant-a",
+                values.branchId ?? "branch-a",
+                values.decisionId ?? "dec-a",
+                values.followed ?? "APPLIED",
+                values.status ?? "OPEN",
+                values.finalReason ?? null,
+                values.revision ?? 1,
+                values.digest === undefined ? digest : values.digest,
+                values.stops ?? "[]",
+                values.run ?? "{}",
+                values.metrics ?? "{}",
+                values.finalizedAt ?? null,
+              ],
+            );
+          await insert("out-open", {});
+          const refused = {};
+          for (const [label, values, constraint] of [
+            [
+              "openWithFinalizedAt",
+              { finalizedAt: new Date() },
+              "SinapseArrivalOutcome_final_check",
+            ],
+            [
+              "openWithReason",
+              { finalReason: "RUN_COMPLETED" },
+              "SinapseArrivalOutcome_final_check",
+            ],
+            [
+              "finalWithoutFinalizedAt",
+              { status: "FINAL", finalReason: "RUN_COMPLETED" },
+              "SinapseArrivalOutcome_final_check",
+            ],
+            [
+              "finalWithoutReason",
+              { status: "FINAL", finalizedAt: new Date() },
+              "SinapseArrivalOutcome_final_check",
+            ],
+            [
+              "finalUnknownReason",
+              {
+                status: "FINAL",
+                finalizedAt: new Date(),
+                finalReason: "SAVED_MONEY",
+              },
+              "SinapseArrivalOutcome_final_check",
+            ],
+            [
+              "revisionZero",
+              { revision: 0 },
+              "SinapseArrivalOutcome_revision_check",
+            ],
+            [
+              "digestNotHex",
+              { digest: "Z".repeat(64) },
+              "SinapseArrivalOutcome_digest_check",
+            ],
+            [
+              "stopsNotArray",
+              { stops: "{}" },
+              "SinapseArrivalOutcome_shape_check",
+            ],
+            [
+              "runNotObject",
+              { run: "[]" },
+              "SinapseArrivalOutcome_shape_check",
+            ],
+            [
+              "metricsNull",
+              { metrics: "null" },
+              "SinapseArrivalOutcome_shape_check",
+            ],
+          ]) {
+            await assert.rejects(
+              insert(`out-${label}`, { decisionId: "dec-b", ...values }),
+              (error) =>
+                error.code === "23514" && error.constraint === constraint,
+              label,
+            );
+            refused[label] = constraint;
+          }
+          await insert("out-final", {
+            decisionId: "dec-b",
+            status: "FINAL",
+            finalReason: "WINDOW_ELAPSED",
+            finalizedAt: new Date(),
+            followed: "NOT_DISPATCHED",
+          });
+          // One row per decision.
+          await assert.rejects(
+            insert("out-dup", {}),
+            (error) =>
+              error.code === "23505" &&
+              error.constraint === "SinapseArrivalOutcome_decisionId_key",
+          );
+          // The branch belongs to the tenant (composite FK).
+          await decision("dec-cross");
+          await assert.rejects(
+            insert("out-cross", {
+              decisionId: "dec-cross",
+              branchId: "branch-b",
+            }),
+            (error) =>
+              error.code === "23503" &&
+              error.constraint ===
+                "SinapseArrivalOutcome_tenantId_branchId_fkey",
+          );
+          await rejectsSql(
+            client,
+            `INSERT INTO "SinapseArrivalOutcome" (id, "tenantId", "branchId", "decisionId", "followed", "factsDigest", "stops", "run", "metrics", "decidedAt", "evaluatedAt", "updatedAt") VALUES ('out-bad-enum', 'tenant-a', 'branch-a', 'dec-cross', 'SAVED', '${digest}', '[]', '{}', '{}', now(), now(), now())`,
+            "22P02",
+          );
+          // The outcome dies with its decision.
+          await client.query(`DELETE FROM "AiDecisionLog" WHERE id = 'dec-a'`);
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "SinapseArrivalOutcome" WHERE "decisionId" = 'dec-a'`,
+            ),
+            0,
+          );
+          await rejectsSql(client, sql.sinapseOutcome, "42710");
+          await client.query("ROLLBACK");
+          assert.deepEqual(
+            (
+              await client.query(
+                `SELECT conname AS name, convalidated AS valid FROM pg_constraint WHERE conrelid = to_regclass('"SinapseArrivalOutcome"') AND contype IN ('c', 'f') ORDER BY conname`,
+              )
+            ).rows,
+            [
+              { name: "SinapseArrivalOutcome_decisionId_fkey", valid: true },
+              { name: "SinapseArrivalOutcome_digest_check", valid: true },
+              { name: "SinapseArrivalOutcome_final_check", valid: true },
+              { name: "SinapseArrivalOutcome_revision_check", valid: true },
+              { name: "SinapseArrivalOutcome_shape_check", valid: true },
+              {
+                name: "SinapseArrivalOutcome_tenantId_branchId_fkey",
+                valid: true,
+              },
+            ],
+          );
+          sinapse.outcome = {
+            emptyAfterMigration: true,
+            openAndFinalAccepted: true,
+            refusedByNamedCheck: refused,
+            duplicateDecisionSqlstate: "23505",
+            crossBranchSqlstate: "23503",
+            unknownFollowedSqlstate: "22P02",
+            cascadesWithDecision: true,
+            rerunSqlstate: "42710",
+            constraintsValidated: 6,
           };
         } finally {
           await release([client]);

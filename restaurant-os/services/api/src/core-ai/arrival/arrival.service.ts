@@ -44,6 +44,7 @@ import {
   arrivalRulesOf,
   type ArrivalRules,
 } from './arrival-config';
+import { SINAPSE_ARRIVAL_DECISION_TYPE } from './arrival-plan-application';
 import {
   buildDecisionRecord,
   digestInputs,
@@ -175,7 +176,9 @@ export const PLAN_TIME_BUDGET_MS = 150;
 /** Espera maxima na loja por prontidao antes de a parada ficar de fora (NOT_READY). */
 export const WAIT_AT_STORE_MAX_SEC =
   DEFAULT_ARRIVAL_RULES.waitAtStoreForReadyMaxSec;
-export const SINAPSE_ARRIVAL_DECISION_TYPE = 'sinapse.arrival.run_plan';
+// O tipo da decisao mora no modulo puro da aplicacao (8.7): a aplicacao, em
+// `delivery/`, le a decisao sem importar este servico.
+export { SINAPSE_ARRIVAL_DECISION_TYPE };
 export { SINAPSE_ARRIVAL_MODE_ENV };
 export const SINAPSE_ARRIVAL_ACTOR = 'sinapse.arrival';
 /** 409: `ACCEPTED` sobre decisao cujo plano ja expirou. */
@@ -200,8 +203,12 @@ export const SINAPSE_DECISION_NOT_SHOWN = 'SINAPSE_DECISION_NOT_SHOWN';
  * do roteirizador (`matrixProvider`): quando as celulas chegam, ou o
  * provedor cai, a pergunta muda e uma decisao nova e gravada; o roteirizador
  * da filial entra com as regras.
+ * v5 (8.7): cada parada leva a `version` da linha e o entregador a que esta
+ * atribuida (`pinnedCourierId`, PD5). Uma atribuicao manual ou qualquer
+ * escrita na parada muda a pergunta — e o registro guarda, em
+ * `recommendation.stops`, exatamente as versoes que a aplicacao vai conferir.
  */
-const INPUTS_VERSION = 'sinapse.arrival.run-plan.v4';
+const INPUTS_VERSION = 'sinapse.arrival.run-plan.v5';
 
 /** O plano como fica no registro: sem `alternatives` (elas vao a parte). */
 type StoredPlan = Omit<RunPlan, 'alternatives'>;
@@ -363,7 +370,48 @@ export function deriveSuggestion(
 
     // Registro gravado antes dos codigos nao tem `reasonCodes` na corrida.
     const runCodes: ReasonCode[] = run.reasonCodes ?? [];
+    /*
+     * A FILA DELE FORA DA CORRIDA (8.7, PD2/PD5). A parada ATRIBUIDA a este
+     * entregador que o plano deixou de fora (nao cabe, nao fica pronta a
+     * tempo) faria a saida aplicada partir sem ela — e a aplicacao recusa
+     * essa composicao. A sugestao continua dizendo "sair agora com estas",
+     * mas nao e aplicavel, e diz por que.
+     */
+    const inRun = new Set(stopIds);
+    const outsideRun = stops
+      .filter((s) => s.pinnedCourierId === run.courierId && !inRun.has(s.id))
+      .map((s) => s.id);
     if (waiting.length === 0 && courierNow) {
+      if (outsideRun.length > 0) {
+        return {
+          kind: 'DEPART_NOW',
+          courierId: run.courierId,
+          stopIds,
+          departAt: run.departAt,
+          waitingForStopIds: [],
+          reasons: [
+            `${stopIds.length} parada(s) pronta(s), mas ${run.courierId} tem ${outsideRun.join(', ')} atribuida(s) fora desta corrida`,
+            ...run.reasons,
+          ],
+          reasonCodes: uniqueReasonCodes([
+            {
+              code: 'DEPART_NOW',
+              params: { courierId: run.courierId, count: stopIds.length },
+            },
+            ...outsideRun.map((stopId): ReasonCode => ({
+              code: 'QUEUE_OUTSIDE_RUN',
+              params: { courierId: run.courierId, stopId },
+            })),
+            ...runCodes,
+          ]),
+          applicable: false,
+          blockers: outsideRun.map((stopId) => ({
+            kind: 'QUEUE_OUTSIDE_RUN' as const,
+            stopId,
+            courierId: run.courierId,
+          })),
+        };
+      }
       return {
         kind: 'DEPART_NOW',
         courierId: run.courierId,
@@ -907,6 +955,42 @@ function storedRecommendation(
   };
 }
 
+/**
+ * AS PARADAS COMO A DECISAO AS VIU (8.7/8.8; desenho §2.6): so ids, versoes,
+ * horas e numeros — o que a aplicacao confere (`version`, `pinnedCourierId`)
+ * e o que o resultado compara (`readyAt` e a base dela, `units`). A P80 da
+ * prontidao nao entra: o retrato so usa a mediana, e o registro nao inventa
+ * uma faixa que ninguem calculou.
+ */
+export interface RecordedStop {
+  id: string;
+  status: 'PENDING' | 'ASSIGNED' | null;
+  version: number | null;
+  pinnedCourierId: string | null;
+  readyAt: string | null;
+  readyBasis: ArrivalStopSnapshot['readyBasis'];
+  forecastExpired: boolean;
+  /** A faixa P80 da previsao (8.8); `null` fora de `forecast`. */
+  readyAtP80: string | null;
+  units: number;
+}
+
+export function recordedStops(
+  stops: readonly ArrivalStopSnapshot[],
+): RecordedStop[] {
+  return stops.map((s) => ({
+    id: s.id,
+    status: s.status ?? null,
+    version: s.version ?? null,
+    pinnedCourierId: s.pinnedCourierId ?? null,
+    readyAt: s.readyAt,
+    readyBasis: s.readyBasis,
+    forecastExpired: s.forecastExpired,
+    readyAtP80: s.readyAtP80 ?? null,
+    units: s.units,
+  }));
+}
+
 /** O retrato vazio do modo OFF: nada foi lido. */
 const EMPTY_SNAPSHOT: ArrivalBranchSnapshot = {
   origin: null,
@@ -1307,6 +1391,9 @@ export class ArrivalService {
       qualityLimitSec: s.quality.qualityLimitSec,
       loadTags: s.quality.loadTags,
       incompatibleLoadTags: s.quality.incompatibleLoadTags,
+      // A ATRIBUICAO MANUAL VALE (8.7, PD5): a parada ASSIGNED so sai com quem
+      // a tem. Entregador fixado fora do plano (sem hora): NO_COURIER, dito.
+      ...(s.pinnedCourierId ? { pinnedCourierId: s.pinnedCourierId } : {}),
     }));
     const planCouriers = snapshot.couriers.filter(
       (k): k is ArrivalCourierSnapshot & { availableAt: string } =>
@@ -1342,6 +1429,10 @@ export class ArrivalService {
         // Os ids de CONTEUDO dos perfis (limite, marcas, incompatibilidades):
         // a regra que muda, muda a pergunta (8.5).
         quality: s.quality.packagingIds,
+        // A linha e quem a tem (8.7): a versao que a aplicacao confere e o
+        // pino da atribuicao manual.
+        version: s.version ?? null,
+        pinnedCourierId: s.pinnedCourierId ?? null,
       })),
       // Entregador disponivel AGORA entra como 'now', nao como a hora do
       // relogio: a pergunta ("esta livre?") e a mesma a cada refetch, e a hora
@@ -1459,7 +1550,11 @@ export class ArrivalService {
       branchId,
       inputs,
       inputsVersion: INPUTS_VERSION,
-      recommendation: { plan: planWithoutAlternatives, suggestion },
+      recommendation: {
+        plan: planWithoutAlternatives,
+        suggestion,
+        stops: recordedStops(snapshot.stops),
+      },
       alternatives,
       reasons: suggestion?.reasons ?? [],
       dataQuality: {

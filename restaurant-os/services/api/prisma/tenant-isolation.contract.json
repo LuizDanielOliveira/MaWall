@@ -134,6 +134,7 @@
       "RestaurantTable",
       "Shift",
       "SinapseArrivalBranchConfig",
+      "SinapseArrivalOutcome",
       "SinapsePackagingProfile",
       "SinapseQualityRule",
       "StockMovement",
@@ -454,6 +455,14 @@
       "fields": ["tenantId", "branchId"],
       "references": ["tenantId", "id"],
       "constraint": "SinapseArrivalBranchConfig_tenantId_branchId_fkey"
+    },
+    {
+      "model": "SinapseArrivalOutcome",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "SinapseArrivalOutcome_tenantId_branchId_fkey"
     },
     {
       "model": "SinapsePackagingProfile",
@@ -1326,6 +1335,7 @@
   ],
   "requiredValidatedConstraints": [
     "SinapseArrivalBranchConfig_tenantId_branchId_fkey",
+    "SinapseArrivalOutcome_tenantId_branchId_fkey",
     "SinapsePackagingProfile_tenantId_branchId_fkey",
     "SinapseQualityRule_tenantId_branchId_fkey",
     "SinapseQualityRule_packaging_fkey",

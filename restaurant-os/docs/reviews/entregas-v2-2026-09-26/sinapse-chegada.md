@@ -1,5 +1,9 @@
 # Sinapse Chegada — ligação com a API (observar / assistir)
 
+**Substituído na V3.** O estado atual, e onde está cada limite da §8, estão em
+[`entregas-v3-2026-09-27/sinapse-chegada-v3.md`](../entregas-v3-2026-09-27/sinapse-chegada-v3.md)
+(28/09/2026). Este texto fica como o registro do que existia em 26/09.
+
 Este documento descreve o que **está** no repositório em 26/09/2026: como o dado entra no
 núcleo puro da Sinapse Chegada, o que é fato e o que é previsão, onde o modo se liga, o que
 fica registrado, como desligar e os limites conhecidos. O núcleo (`core-ai/routing/*` e os

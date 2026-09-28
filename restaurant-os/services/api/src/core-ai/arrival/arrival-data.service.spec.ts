@@ -334,6 +334,46 @@ describe('ArrivalDataService — prontidao da parada', () => {
     expect(snapshot.missing).toEqual([]);
   });
 
+  it('8.8: a faixa P80 da previsao viaja no retrato (sem o piso do minuto); pronto observado nao tem faixa', async () => {
+    const { snapshot } = await load({
+      stations: [{ id: 'st-forno' }],
+      stops: [
+        deliveryRow(
+          'a',
+          {},
+          {
+            items: [item('a-i1', { stationId: 'st-forno', prepMinutes: 10 })],
+            kitchenTickets: [
+              ticket('IN_PREPARATION', {
+                stationId: 'st-forno',
+                startedAt: at(-4),
+              }),
+            ],
+          },
+        ),
+        deliveryRow(
+          'b',
+          {},
+          {
+            items: [item('b-i1')],
+            kitchenTickets: [ticket('READY', { readyAt: at(-8) })],
+          },
+        ),
+      ],
+    });
+    // Base `rule`: sem amostra, o P80 repete a mediana — a hora da regra, e
+    // nao o minuto arredondado que o planejador usa.
+    expect(snapshot.stops[0]).toMatchObject({
+      readyBasis: 'forecast',
+      readyAt: '2026-09-26T12:07:00.000Z',
+      readyAtP80: '2026-09-26T12:06:30.000Z',
+    });
+    expect(snapshot.stops[1]).toMatchObject({
+      readyBasis: 'observed',
+      readyAtP80: null,
+    });
+  });
+
   it('PREVISAO vencida com comanda ainda em preparo nao vira passado: prontidao >= agora, com nota', async () => {
     const { snapshot } = await load({
       stations: [{ id: 'st-forno' }],
@@ -1333,5 +1373,27 @@ describe('ArrivalDataService — 8.5 qualidade: perfis da filial chegam a parada
     expect(fake.snapshot.notes).toContain(
       'qualidade: nenhuma regra ativa com alvo existente; nivel na chegada desconhecido (UNKNOWN)',
     );
+  });
+});
+
+describe('ArrivalDataService — 8.7 a linha como a aplicacao vai conferir', () => {
+  it('PD5: a parada ASSIGNED sai fixada em quem a tem, com a versao da linha; a PENDING nao tem pino', async () => {
+    const { snapshot } = await load({
+      stops: [
+        deliveryRow('a', { status: 'PENDING', courierId: null, version: 3 }),
+        deliveryRow('b', { status: 'ASSIGNED', courierId: 'k7', version: 8 }),
+      ],
+    });
+    expect(
+      snapshot.stops.map((s) => ({
+        id: s.id,
+        status: s.status,
+        version: s.version,
+        pinnedCourierId: s.pinnedCourierId,
+      })),
+    ).toEqual([
+      { id: 'a', status: 'PENDING', version: 3, pinnedCourierId: null },
+      { id: 'b', status: 'ASSIGNED', version: 8, pinnedCourierId: 'k7' },
+    ]);
   });
 });

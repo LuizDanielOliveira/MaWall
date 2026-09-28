@@ -445,11 +445,19 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // versao da entrega. O recibo guarda so ids e versoes — nunca o endereco.
   // Nao e skip: um duplo clique nao pode gravar duas entradas no fio nem
   // subir a versao duas vezes.
-  total: 315,
-  required: 265,
+  // E +1 (28/09/2026, Entregas V3 8.7):
+  // `POST /delivery/sinapse/decisions/:decisionId/dispatch`, "Despachar esta
+  // corrida" — a sugestao da Sinapse aplicada pelo nucleo canonico do
+  // despacho. REQUIRED com `execution: 'domain'`
+  // (`delivery.sinapse-plan-dispatch`): as pernas sao medidas FORA da
+  // transacao; o kernel trava, confere tudo ou nada, atribui e despacha. Nao
+  // e skip: um duplo clique nao pode criar duas corridas (e o indice unico
+  // por decisao e a ultima linha de defesa). Com a do 4.6: 316 e 266.
+  total: 316,
+  required: 266,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '254d32c857beaf5e23cfd37b4dfe55833c1af2e4d1dcc8142c70f65bb4b09d56',
+  sha256: '0a16c6b9a9371c10f3facf8e5b8c5dbecc964b08273afc77033c163bad07293f',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -600,6 +608,12 @@ const CRITICAL_COMMAND_ROUTES = {
   // servico (travas por id, CAS da revisao), sem rede.
   'POST /delivery/runs/:runId/replan/apply': 'delivery.run.replan.apply',
   'POST /delivery/runs/:runId/replan/preview': 'delivery.run.replan.preview',
+  // Entregas V3 8.7: "Despachar esta corrida". As pernas da ordem APROVADA
+  // sao medidas fora da transacao; o kernel do servico trava entregas por id
+  // e o entregador, confere tudo ou nada e grava atribuicao, corrida e o
+  // registro da decisao. Uma repeticao da mesma chave nao mede de novo.
+  'POST /delivery/sinapse/decisions/:decisionId/dispatch':
+    'delivery.sinapse-plan-dispatch',
   'POST /orders': 'order.create',
   'POST /orders/:id/items': 'order.item.add',
   'POST /orders/direct': 'order.direct.create',

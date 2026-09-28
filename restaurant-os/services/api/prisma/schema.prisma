@@ -887,6 +887,7 @@ model Branch {
   sinapseArrivalConfig    SinapseArrivalBranchConfig?
   sinapsePackaging        SinapsePackagingProfile[]
   sinapseQualityRules     SinapseQualityRule[]
+  sinapseArrivalOutcomes  SinapseArrivalOutcome[]
   retentionHolds          DataRetentionHold[]
   retentionRuns           DataRetentionRun[]
   usageEvents             UsageEvent[]
@@ -3255,6 +3256,65 @@ model SinapseQualityRule {
   @@index([tenantId, branchId, packagingProfileId])
 }
 
+/// O RESULTADO DE UMA DECISAO DE SAIDA DA SINAPSE (Entregas V3 8.8, V3-AI10).
+///
+/// O que a sugestao previu contra o que FISICAMENTE aconteceu, parada a
+/// parada, com a base de cada fato (`ticket`, `run`, `courier_report`,
+/// `reported`, `collect_upper_bound`) e as ausencias ditas
+/// (`PHYSICAL_TIME_UNKNOWN`, `CANCELLED`, `NOT_DISPATCHED`). A entrega vale
+/// pela conclusao fisica do incremento 2 — nunca `settledAt`, nunca o
+/// Recolher.
+///
+/// Uma linha por decisao (`decisionId` unico), escrita pelo avaliador do job
+/// `SinapseOutcomeEvaluate`: `revision` sobe so quando o digest dos fatos
+/// muda (CAS por `revision` + `factsDigest`). So ids, horas e numeros: nenhum
+/// dado pessoal. Some com a decisao (cascata) e com a filial.
+model SinapseArrivalOutcome {
+  id          String                 @id @default(uuid())
+  tenantId    String
+  branchId    String
+  decisionId  String                 @unique
+  /// A corrida de verdade (a aplicada, ou a das paradas); sem chave: ela
+  /// tem o proprio ciclo de vida.
+  runId       String?
+  followed    SinapseOutcomeFollowed
+  status      SinapseOutcomeStatus   @default(OPEN)
+  /// RUN_COMPLETED | RUN_CANCELLED | NOT_DISPATCHED | WINDOW_ELAPSED; so FINAL.
+  finalReason String?
+  revision    Int                    @default(1)
+  /// sha256 do JSON canonico dos fatos (sem `evaluatedAt`).
+  factsDigest String
+  stops       Json
+  run         Json
+  metrics     Json
+  /// A hora da decisao (a janela do resumo).
+  decidedAt   DateTime
+  evaluatedAt DateTime
+  /// A primeira vez que a linha ficou FINAL; revisao tardia nao a move.
+  finalizedAt DateTime?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  branch   Branch        @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  decision AiDecisionLog @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, branchId, decidedAt])
+  @@index([tenantId, branchId, finalizedAt])
+}
+
+enum SinapseOutcomeStatus {
+  OPEN
+  FINAL
+}
+
+enum SinapseOutcomeFollowed {
+  APPLIED
+  MANUAL_SAME
+  MANUAL_DIFFERENT
+  NOT_DISPATCHED
+  UNKNOWN
+}
+
 model DeliveryRun {
   id        String @id @default(uuid())
   tenantId  String
@@ -3329,6 +3389,21 @@ model DeliveryRun {
   /// `ON_PLAN` | `UNCERTAIN`: se a perna ativa comecou num fato que o plano
   /// antigo ja mandava para o mesmo destino, ou nao.
   planStartState String?
+
+  /// ===== DE ONDE VEIO A COMPOSICAO (Entregas V3 8.7, 28/09/2026) =====
+  ///
+  /// `MANUAL` (o operador montou a saida) ou `SINAPSE` (a decisao aprovada da
+  /// Sinapse Chegada virou esta corrida pelo nucleo canonico do despacho).
+  /// Nulo nas corridas anteriores a coluna. Com `SINAPSE`: a decisao
+  /// (`AiDecisionLog.id`), o plano, as paradas na ORDEM aprovada e o digest
+  /// (entregador, ordem, versoes conferidas e geometria medida na aplicacao).
+  /// CHECK `DeliveryRun_plan_source_check`; uma decisao, no maximo uma
+  /// corrida (indice unico parcial `DeliveryRun_plan_decision_key`, so SQL).
+  planSource     String?
+  planDecisionId String?
+  planId         String?
+  planStopIds    String[] @default([])
+  planDigest     String?
 
   // RESTRICT nas duas: uma corrida e historico de dinheiro e de presenca.
   branch  Branch  @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "DeliveryRun_tenantId_branchId_fkey")
@@ -5081,6 +5156,8 @@ model AiDecisionLog {
 
   branch   Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
   feedback AiFeedback[]
+  /// O resultado de uma decisao de saida da Sinapse (8.8), quando ha.
+  sinapseArrivalOutcome SinapseArrivalOutcome?
 
   @@index([tenantId, branchId])
   @@index([tenantId, branchId, createdAt, id])

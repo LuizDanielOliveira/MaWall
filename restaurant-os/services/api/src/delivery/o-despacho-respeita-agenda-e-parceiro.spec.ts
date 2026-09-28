@@ -235,6 +235,9 @@ function bancada(
     branch: { findFirst: jest.fn().mockResolvedValue(ORIGEM) },
     $transaction: jest.fn((operacao: (tx: object) => Promise<unknown>) =>
       operacao({
+        // As travas do nucleo da saida (8.7): entregas por id, depois o
+        // entregador. Todas concedidas aqui.
+        $queryRaw: jest.fn().mockResolvedValue([{ id: 'travada' }]),
         deliveryOrder: { update: jest.fn(), updateMany },
         courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
         deliveryRun: {

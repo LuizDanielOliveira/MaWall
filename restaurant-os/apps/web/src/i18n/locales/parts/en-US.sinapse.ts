@@ -62,7 +62,9 @@ const enUSSinapse = {
         "store limit: {{limit}} min after ready · would arrive ~{{minutes}} min after",
       qualityLimitNoTime:
         "store limit: {{limit}} min after ready · arrival not forecast",
-      prepare: "Prepare dispatch",
+      dispatchRun: "Dispatch this run",
+      viewInQueue: "See in the queue",
+      dispatchLoadError: "Could not open the confirmation. Try again.",
       notNow: "Not now",
       reasonTitle: "Why not now?",
       reason: {
@@ -73,8 +75,6 @@ const enUSSinapse = {
       },
       closeReasons: "Close without a reason",
       expired: "plan expired, refreshing",
-      alreadyAccepted:
-        "These stops were already accepted in another suggestion",
       loadError: "Could not load the departure suggestion.",
       retry: "try again",
       actionError: "Could not record the decision.",
@@ -117,6 +117,7 @@ const enUSSinapse = {
           "{{code}} would arrive ~{{minutes}} min after ready; the store set up to {{limitMinutes}} min",
         LOAD_INCOMPATIBLE_WARN:
           "{{code}} and {{other}} in the same run: incompatible load ({{tags}})",
+        QUEUE_OUTSIDE_RUN: "{{courier}} has {{code}} assigned outside this run",
       },
       matrixProfile: "car profile; for motorcycles it is an estimate",
       matrixPending: "router fetching travel times",

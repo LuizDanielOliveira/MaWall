@@ -105,6 +105,20 @@ export const LOCALE_PARTS = [
    */
   "sinapseConfig",
   /*
+   * "sinapseDispatch" e o painel "Despachar esta corrida" do cartao da
+   * Sinapse (Entregas V3 8.7), buscado por `import()` so no toque. Parte
+   * propria, e nao a `sinapse` do cartao: quem so ve a sugestao nao baixa o
+   * texto da confirmacao.
+   */
+  "sinapseDispatch",
+  /*
+   * "sinapseOutcome" e a secao Resultados do painel da Sinapse nas
+   * Configuracoes (Entregas V3 8.8), buscada por `import()` so no toque em
+   * "Ver os resultados". Parte propria: quem abre o painel nao baixa o texto
+   * dos resultados.
+   */
+  "sinapseOutcome",
+  /*
    * "deliveryOnDemand" e o texto dos dois paineis da Central que so existem
    * sob demanda (Entregas V3, 5.6): o ensaio de rota, que abre com um
    * endereco escolhido na busca, e a recusa do despacho pela corrida anterior,
@@ -162,6 +176,8 @@ const partLoaders: Record<
     ifoodDriver: () => import("./locales/parts/pt-BR.ifoodDriver"),
     sinapse: () => import("./locales/parts/pt-BR.sinapse"),
     sinapseConfig: () => import("./locales/parts/pt-BR.sinapseConfig"),
+    sinapseDispatch: () => import("./locales/parts/pt-BR.sinapseDispatch"),
+    sinapseOutcome: () => import("./locales/parts/pt-BR.sinapseOutcome"),
     deliveryOnDemand: () => import("./locales/parts/pt-BR.deliveryOnDemand"),
     runReceipt: () => import("./locales/parts/pt-BR.runReceipt"),
     deliveryRun: () => import("./locales/parts/pt-BR.deliveryRun"),
@@ -186,6 +202,8 @@ const partLoaders: Record<
     ifoodDriver: () => import("./locales/parts/en-US.ifoodDriver"),
     sinapse: () => import("./locales/parts/en-US.sinapse"),
     sinapseConfig: () => import("./locales/parts/en-US.sinapseConfig"),
+    sinapseDispatch: () => import("./locales/parts/en-US.sinapseDispatch"),
+    sinapseOutcome: () => import("./locales/parts/en-US.sinapseOutcome"),
     deliveryOnDemand: () => import("./locales/parts/en-US.deliveryOnDemand"),
     runReceipt: () => import("./locales/parts/en-US.runReceipt"),
     deliveryRun: () => import("./locales/parts/en-US.deliveryRun"),

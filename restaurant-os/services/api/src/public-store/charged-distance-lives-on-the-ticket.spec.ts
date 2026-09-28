@@ -84,10 +84,21 @@ describe('a distancia cobrada e a de planejamento sao campos diferentes', () => 
   });
 
   it('o despacho so preenche a cobrada quando ela ainda nao existe', () => {
-    const despacho = delivery.slice(
+    /*
+     * O NUCLEO CANONICO DA SAIDA (Entregas V3 8.7): o despacho manual e a
+     * aplicacao do plano da Sinapse montam as escritas das paradas pela MESMA
+     * funcao pura, `buildDispatchWrites`, no fim do arquivo. A pergunta e a
+     * mesma sobre o conjunto: o metodo (que mede e delega) mais a funcao.
+     */
+    const metodo = delivery.slice(
       delivery.indexOf('async dispatch('),
       delivery.indexOf('async routeOptions('),
     );
+    expect(metodo).toContain('buildDispatchWrites(');
+    const construtor = delivery.slice(
+      delivery.indexOf('export function buildDispatchWrites('),
+    );
+    const despacho = metodo + construtor;
     expect(despacho).toContain('this.routing.routes(');
     /*
      * ESTAS DUAS ASSERCOES ERAM FOTOGRAFIA DE NOME (19/09/2026).
@@ -112,9 +123,10 @@ describe('a distancia cobrada e a de planejamento sao campos diferentes', () => 
      * assercao que a versao antiga NAO fazia: ela conferia que existia uma
      * guarda em algum lugar, nao que a escrita direta tinha sumido.
      */
-    const payload = despacho.slice(
-      despacho.indexOf('data: {'),
-      despacho.indexOf('} satisfies Prisma.DeliveryOrderUpdateInput'),
+    // O payload e o das escritas por parada, montado pela funcao pura.
+    const payload = construtor.slice(
+      construtor.indexOf('data: {'),
+      construtor.indexOf('} satisfies Prisma.DeliveryOrderUpdateInput'),
     );
     expect(payload).toContain('routeGeometry:');
     expect(payload).not.toMatch(/(?<![A-Za-z])distanceMeters:/);

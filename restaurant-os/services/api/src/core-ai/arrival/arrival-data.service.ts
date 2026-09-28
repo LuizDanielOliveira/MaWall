@@ -15,6 +15,11 @@ import {
 import type { LatLng } from '../routing/route-optimizer';
 import { resolveTimeZone } from '../routing/run-planner';
 import {
+  effectiveCourierCapacity,
+  stopUnits,
+  type CapacitySource,
+} from './arrival-capacity';
+import {
   ArrivalMatrixProvider,
   type MatrixProviderName,
   type MatrixProviderState,
@@ -168,7 +173,7 @@ function matrixDisabled(
 }
 
 /** De onde veio a capacidade de um entregador (8.4). */
-export type CapacitySource = 'COURIER' | 'BRANCH' | 'SYSTEM';
+export type { CapacitySource };
 /**
  * Validade do cache em memoria das amostras de preparo e das medias por
  * estacao, por filial (regra configurada; sem coluna no schema). Invalidado
@@ -197,6 +202,19 @@ export type ReadyBasis = 'observed' | 'forecast' | 'unknown';
 export interface ArrivalStopSnapshot {
   /** `DeliveryOrder.id`. */
   id: string;
+  /**
+   * A LINHA COMO A APLICACAO VAI CONFERIR (8.7): o estado (so PENDING ou
+   * ASSIGNED sao candidatas) e a `version` da linha no retrato. O registro
+   * guarda a versao; a aplicacao do plano recusa quem mudou depois.
+   */
+  /** Opcional so para os retratos montados a mao nos specs anteriores. */
+  status?: 'PENDING' | 'ASSIGNED';
+  version?: number;
+  /**
+   * A ATRIBUICAO MANUAL VALE (8.7, PD5): a parada ASSIGNED fica fixada em
+   * quem a tem (`pinnedCourierId` do planejador). `null` na PENDING.
+   */
+  pinnedCourierId?: string | null;
   /** `Order.id` do pedido de cozinha; `null` para entrega criada sem pedido. */
   orderId: string | null;
   position: LatLng;
@@ -209,6 +227,12 @@ export interface ArrivalStopSnapshot {
    * planejador); este sinal diz o que a hora esconde fora da virada do minuto.
    */
   forecastExpired: boolean;
+  /**
+   * A FAIXA ALTA DA PREVISAO (8.8): o P80 do preparo, so quando a prontidao e
+   * `forecast` (senao `null`). O planejador nao le; e o registro da decisao
+   * que a guarda, para o resultado dizer se o observado ficou dentro dela.
+   */
+  readyAtP80?: string | null;
   /** `promisedDeadlineAt` (promessa congelada) ou `promisedAt`; `null` sem promessa. */
   promisedAt: string | null;
   /** Ocupacao no bau: soma das quantidades dos itens; 1 quando nao ha itens. */
@@ -292,6 +316,11 @@ const RETURNED_RUN_SELECT = {
 
 const STOP_SELECT = {
   id: true,
+  // A atribuicao manual (8.7, PD5): a parada ASSIGNED fica com quem a tem, e a
+  // versao da linha vai ao registro — a aplicacao do plano confere as duas.
+  status: true,
+  courierId: true,
+  version: true,
   orderId: true,
   placedAt: true,
   latitude: true,
@@ -463,21 +492,6 @@ function floorToMinute(ms: number): number {
 
 function ceilToMinute(ms: number): number {
   return Math.ceil(ms / 60_000) * 60_000;
-}
-
-function unitsFromItemsJson(items: Prisma.JsonValue | null): number | null {
-  if (!Array.isArray(items)) return null;
-  let total = 0;
-  let counted = 0;
-  for (const entry of items) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const qty = (entry as { qty?: unknown }).qty;
-    if (typeof qty === 'number' && Number.isFinite(qty) && qty > 0) {
-      total += qty;
-      counted += 1;
-    }
-  }
-  return counted > 0 ? total : null;
 }
 
 @Injectable()
@@ -824,19 +838,11 @@ export class ArrivalDataService {
     }
 
     return couriers.map((courier): ArrivalCourierSnapshot => {
-      // O cadastro da pessoa vence o padrao da filial, que vence o do sistema.
-      const own = (value: number | null | undefined) =>
-        typeof value === 'number' && Number.isInteger(value) && value > 0
-          ? value
-          : null;
-      const units = own(courier.capacityUnits);
-      const stops = own(courier.maxStops);
+      // O cadastro da pessoa vence o padrao da filial, que vence o do sistema
+      // (a mesma conta que a aplicacao do plano confere, 8.7).
       const base = {
         id: courier.id,
-        capacityUnits: units ?? rules.defaultCapacityUnits,
-        maxStops: stops ?? rules.defaultMaxStops,
-        capacitySource: units !== null ? 'COURIER' : rules.defaultsSource,
-        maxStopsSource: stops !== null ? 'COURIER' : rules.defaultsSource,
+        ...effectiveCourierCapacity(courier, rules),
       } satisfies Partial<ArrivalCourierSnapshot>;
       if (courier.status === 'AVAILABLE') {
         return {
@@ -1179,14 +1185,10 @@ export class ArrivalDataService {
           .filter((id): id is string => typeof id === 'string'),
       ),
     ];
-    const unitsFromOrder = orderItems.reduce(
-      (sum, item) => sum + Math.max(0, item.quantity),
-      0,
+    const units = stopUnits(
+      orderItems.map((item) => item.quantity),
+      row.items,
     );
-    const units =
-      unitsFromOrder > 0
-        ? unitsFromOrder
-        : (unitsFromItemsJson(row.items) ?? 1);
 
     // Perna loja->parada medida pelo provedor. `routeSeq` > 1 significa que a
     // perna guardada vem da parada ANTERIOR da rota otimizada, nao da loja;
@@ -1219,11 +1221,16 @@ export class ArrivalDataService {
 
     return {
       id: row.id,
+      status: row.status === 'ASSIGNED' ? 'ASSIGNED' : 'PENDING',
+      version: row.version,
+      pinnedCourierId:
+        row.status === 'ASSIGNED' && row.courierId ? row.courierId : null,
       orderId: row.orderId,
       position: { lat: row.latitude, lng: row.longitude },
       readyAt: ready.readyAt,
       readyBasis: ready.basis,
       forecastExpired: ready.forecastExpired,
+      readyAtP80: ready.readyAtP80,
       promisedAt: promise ? promise.toISOString() : null,
       units,
       categoryIds,
@@ -1244,7 +1251,12 @@ export class ArrivalDataService {
     now: Date,
     notes: string[],
     rules: SnapshotRules,
-  ): { readyAt: string | null; basis: ReadyBasis; forecastExpired: boolean } {
+  ): {
+    readyAt: string | null;
+    basis: ReadyBasis;
+    forecastExpired: boolean;
+    readyAtP80: string | null;
+  } {
     const tickets = row.order?.kitchenTickets ?? [];
     const orderItems = row.order?.items ?? [];
 
@@ -1281,7 +1293,12 @@ export class ArrivalDataService {
       notes.push(
         'pedido PRONTO para o despacho sem hora de comanda: prontidao sem hora',
       );
-      return { readyAt: null, basis: 'unknown', forecastExpired: false };
+      return {
+        readyAt: null,
+        basis: 'unknown',
+        forecastExpired: false,
+        readyAtP80: null,
+      };
     }
     if (!cleared && ticketsDone) {
       notes.push(
@@ -1308,12 +1325,18 @@ export class ArrivalDataService {
           readyAt: new Date(Math.max(...stamps)).toISOString(),
           basis: 'observed',
           forecastExpired: false,
+          readyAtP80: null,
         };
       }
       notes.push(
         'comandas prontas sem hora registrada: prontidao desconhecida',
       );
-      return { readyAt: null, basis: 'unknown', forecastExpired: false };
+      return {
+        readyAt: null,
+        basis: 'unknown',
+        forecastExpired: false,
+        readyAtP80: null,
+      };
     }
 
     // PREVISAO: precisa de itens com estacao ou categoria.
@@ -1335,7 +1358,12 @@ export class ArrivalDataService {
       items.length === 0 ||
       items.every((i) => i.categoryId === null && i.stationId === null)
     ) {
-      return { readyAt: null, basis: 'unknown', forecastExpired: false };
+      return {
+        readyAt: null,
+        basis: 'unknown',
+        forecastExpired: false,
+        readyAtP80: null,
+      };
     }
 
     // Ancora: a comanda ja em preparo comeca do `startedAt` (fato); sem isso,
@@ -1396,6 +1424,9 @@ export class ArrivalDataService {
       readyAt: new Date(readyMs).toISOString(),
       basis: 'forecast',
       forecastExpired,
+      // A faixa como a previsao a deu (sem o piso do "agora"): e contra ela
+      // que o resultado (8.8) confere a cobertura do P80.
+      readyAtP80: forecast.readyAtP80,
     };
   }
 

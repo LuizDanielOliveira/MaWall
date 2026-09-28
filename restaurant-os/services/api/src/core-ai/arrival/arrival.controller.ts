@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../../auth/auth.types';
@@ -19,6 +20,7 @@ import {
   RequireReleaseCapability,
 } from '../../config/release-capability.guard';
 import { RequireIdempotency } from '../../domain-events/require-idempotency.decorator';
+import { ArrivalOutcomeService } from './arrival-outcome.service';
 import { ArrivalService } from './arrival.service';
 import { SinapseDecisionActionDto } from './arrival.dto';
 import {
@@ -64,6 +66,11 @@ import {
  * `delivery.view`; criar (POST) e mudar/desativar (PUT com `If-Match` da
  * revisao da linha) e `delivery.config.manage`, idempotencia REQUIRED e
  * trilha na mesma transacao. Sem DELETE: desativar e o caminho.
+ *
+ * RESULTADOS (8.8): o resumo das sugestoes de saida da filial e
+ * `delivery.view` e so agregados (quantas, o que foi seguido, erros por base,
+ * cobertura do P80) — nenhuma linha, nenhuma economia afirmada. O instantaneo
+ * da doca nunca le resultados.
  */
 @RequireReleaseCapability('DELIVERY_ENABLED')
 @UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
@@ -73,6 +80,7 @@ export class ArrivalController {
     private readonly arrival: ArrivalService,
     private readonly arrivalConfig: ArrivalConfigService,
     private readonly qualityConfig: ArrivalQualityConfigService,
+    private readonly outcomes: ArrivalOutcomeService,
   ) {}
 
   @RequirePermissions('delivery.view')
@@ -218,6 +226,19 @@ export class ArrivalController {
       dto.overrideReason,
       user.sub,
     );
+  }
+
+  @RequirePermissions('delivery.view')
+  @Get('delivery/sinapse/outcomes/summary')
+  outcomesSummary(
+    @CurrentUser() user: JwtPayload,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.outcomes.summary(user.tenantId, this.branch(user), {
+      from,
+      to,
+    });
   }
 
   @RequirePermissions('kitchen.queue.view')

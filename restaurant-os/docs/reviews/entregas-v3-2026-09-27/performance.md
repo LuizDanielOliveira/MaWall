@@ -623,3 +623,85 @@ diferença de ±0,05 KiB entre builds da mesma árvore é o nome dos chunks
   dividido com o pedido novo e a localização da filial) não mudou de fronteira.
   `/app/orders` ficou igual, dentro do ruído de ±0,05 KiB: o formulário não
   importa o `AddressPicker`.
+
+## 8.7 — "Despachar esta corrida" (confirmação sob demanda)
+
+Medido pela conta do gate (`check-web-bundle-budget.mjs`: brotli q9 + 300 B
+por resposta; entrada em gzip), com os bytes exatos lidos por uma cópia de
+medição do mesmo script. "Antes" é a base `221ba054` construída no mesmo
+worktree (fontes do painel de volta à base, o resto igual). "Depois" é o
+`b012e0af`.
+
+| Superfície | Antes (`221ba054`) | Depois (8.7) | Teto |
+| --- | --- | --- | --- |
+| Rota `/app/delivery` | 397,54 KiB (407.084 B), 111 respostas | **397,54 KiB (407.085 B)**, 111 respostas | 400,00 KiB |
+| Rota de configurações | 391,75 KiB (401.150 B) | 391,75 KiB (401.147 B) | 400,00 KiB |
+| JS de entrada (gzip) | 162,44 KiB (166.335 B) | 162,49 KiB (166.388 B) | 165,00 KiB |
+| Fora do fecho de `delivery` | — | `SinapseDispatchDialog-*` e `pt-BR.sinapseDispatch-*`: PASS | guarda nova |
+
+- **A rota não cresceu:** +1 B, da lista de dependências dos chunks sob
+  demanda que o Vite embute no código estático. Nada novo entra no fecho
+  estático.
+- **Entrada +53 B:** o carregador da parte `sinapseDispatch` nos dois idiomas
+  (cada parte custa um carregador no chunk de entrada).
+- **O cartão** (`SinapseDepartureCard`, sob demanda, só em ASSIST): 5.308 →
+  6.208 B. É o botão, o estado da confirmação e o carregador dela; "Preparar
+  despacho" e o ACCEPTED saíram. O texto do cartão (`pt-BR.sinapse`) foi de
+  2.298 para 2.341 B.
+- **Só no toque:** a confirmação (`SinapseDispatchDialog`, 2.944 B, mais a
+  folha, 913 B) e o texto dela (`pt-BR.sinapseDispatch`, 1.462 B;
+  `en-US.sinapseDispatch`, 1.388 B).
+
+No navegador (`check-web-browser-quality.mjs --route=/app/delivery`, claro e
+escuro), 356.388 B de script na abertura, com a fixture em OBSERVE (sem
+cartão). Nos dois temas, 6 viewports sem falha.
+
+## 8.8 — Resultados da Sinapse nas Configurações (seção sob demanda)
+
+Mesma conta e mesma cópia de medição do 8.7. "Antes" é o 8.7 (`e0346149`),
+"depois" é o `45c75d61`, os dois construídos neste worktree.
+
+| Superfície | Antes (8.7) | Depois (8.8) | Teto |
+| --- | --- | --- | --- |
+| Rota `/app/delivery` | 397,54 KiB (407.085 B), 111 respostas | **397,56 KiB (407.106 B)**, 111 respostas | 400,00 KiB |
+| Rota de configurações | 391,75 KiB (401.147 B), 126 respostas | **391,71 KiB (401.110 B)**, 126 respostas | 400,00 KiB |
+| JS de entrada (gzip) | 162,49 KiB (166.388 B) | 162,54 KiB (166.441 B) | 165,00 KiB |
+| Fora do fecho de `settings` | — | `SinapseOutcomeSection-*` e `pt-BR.sinapseOutcome-*`: PASS | guarda nova |
+
+- **`/app/delivery` +21 B e entrada +53 B (gzip):** o carregador da parte
+  `sinapseOutcome` nos dois idiomas, no chunk de entrada que toda rota baixa.
+  Nada novo entra no fecho estático da doca.
+- **Configurações −37 B:** o `SettingsCenter` não mudou no código-fonte; a
+  diferença é a compressão dos nomes com hash que ele cita. O painel da
+  Sinapse (sob demanda) foi de 6.339 para 7.106 B: o cabeçalho, o botão e o
+  carregador da seção. A parte `pt-BR.sinapseConfig` foi de 3.508 para
+  3.612 B.
+- **Só no toque:** a seção (`SinapseOutcomeSection`, 1.784 B) e o texto dela
+  (`pt-BR.sinapseOutcome`, 1.349 B).
+- **CSS:** as regras da seção entraram em `settings.css` (a folha das
+  Configurações, 7.381 → 7.483 B). Uma folha própria no chunk da seção foi
+  medida antes e descartada: o arquivo de estilo a mais levou
+  `/app/delivery` a 407.200 B (+81 B em todas as rotas).
+
+No navegador (`check-web-browser-quality.mjs`, claro e escuro), na abertura:
+- `/app/settings`: 350.413 B de script, 7 viewports sem falha em cada tema;
+- `/app/delivery`: 356.409 B (8.7: 356.388 B, +21 B), 6 viewports sem falha
+  em cada tema, com a fixture em OBSERVE.
+
+## 8.9 — A doca em ASSIST no navegador (medição avulsa, PD14)
+
+O gate de navegador mede `/app/delivery` com a fixture em OBSERVE, em que o
+cartão da Sinapse não monta. Uma cópia avulsa do gate, com o instantâneo e a
+resposta de saídas em ASSIST (só essas duas linhas mudam), mediu a abertura
+com o cartão, sobre o build do 8.8:
+
+| Modo | Script na abertura | Viewports sem falha |
+| --- | --- | --- |
+| OBSERVE (o gate) | 356.409 B | 6 de 6, claro e escuro |
+| ASSIST (cópia) | **364.958 B** (356,40 KiB) | 6 de 6, claro e escuro |
+
+A diferença, +8.549 B, é exatamente o cartão (`SinapseDepartureCard`,
+6.208 B) e a parte `pt-BR.sinapse` (2.341 B). A confirmação do 8.7 fica
+fora da abertura: só chega no toque. Com a doca em ASSIST, a rota fica
+44.642 B abaixo do teto de 400 KiB. O cenário ASSIST dentro do gate continua
+pendente (ver `execucao.md`, 8.9).

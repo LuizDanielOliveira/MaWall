@@ -241,6 +241,9 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
           throw new Error('IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK');
         }
         return (operacao as (tx: AnyRecord) => Promise<unknown>)({
+          // As travas do nucleo da saida (8.7): entregas por id, depois o
+          // entregador. Todas concedidas aqui.
+          $queryRaw: jest.fn().mockResolvedValue([{ id: 'travada' }]),
           deliveryOrder: {
             update: jest.fn().mockResolvedValue({}),
             updateMany: jest.fn().mockResolvedValue({ count: 1 }),

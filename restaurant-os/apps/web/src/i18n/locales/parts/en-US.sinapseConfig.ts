@@ -92,6 +92,13 @@ const enUSSinapseConfig = {
         ENFORCE: "leave the stop out of the plan",
         SEPARATE: "split them into different runs",
       },
+      outcomes: {
+        title: "Results",
+        intro:
+          "What Sinapse predicted against what happened on the street: readiness, departure, arrival and whether the suggestion was followed.",
+        show: "See the results",
+        loadError: "Could not open the results. Try again.",
+      },
       router: {
         title: "Router",
         intro:

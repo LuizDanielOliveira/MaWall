@@ -6763,6 +6763,20 @@ export type SinapseSuggestionDto = {
   reasons: string[];
   /** Sem repeticao e NAO paralelo a `reasons`; ausente em servidor antigo. */
   reasonCodes?: SinapseReasonCodeDto[];
+  /**
+   * A sugestao PODE ser aplicada como esta (8.1/8.7): ASSIST, DEPART_NOW com
+   * prontidao OBSERVADA, entregador presente, plano na validade e nenhuma
+   * parada dele fora da corrida. So com `true` o cartao oferece "Despachar
+   * esta corrida". Ausente em servidor anterior: vale `false`.
+   */
+  applicable?: boolean;
+  /** O que segura a corrida sugerida, por fonte (8.1); ausente em servidor antigo. */
+  blockers?: Array<{
+    kind: string;
+    stopId?: string;
+    courierId?: string;
+    at?: string;
+  }>;
 };
 
 export type SinapseDepartureStopDto = {

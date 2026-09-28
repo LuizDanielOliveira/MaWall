@@ -1,0 +1,138 @@
+/* "DESPACHAR ESTA CORRIDA" NO CARTAO DA SINAPSE (Entregas V3 8.7).
+   Folha do chunk `SinapseDispatchDialog`: so e buscada no toque. O painel
+   mora DENTRO do cartao (`.rd-sinapse`), no lugar das acoes, sem cobrir o
+   mapa; herda de la a fonte, os botoes (`.rd-btn`, piso de 44px) e a fileira
+   `.rd-sinapse-actions`. Cores so por token, nos dois temas. */
+[data-ui-version="2"] .rd-sinapse-dispatch {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.625rem;
+  background: var(--ros-surface);
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch:focus {
+  outline: none;
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch-title svg {
+  flex: none;
+  color: var(--ros-brand);
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch-stops {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0 0 0 1rem;
+  font-size: 0.75rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch-stops li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+/* A fonte da perna depois da resposta: rua medida ou linha reta (estimativa).
+   Linha reta e informacao, nao erro: tom de atencao. */
+[data-ui-version="2"] .rd-sinapse-dispatch-stops em {
+  padding: 0.0625rem 0.4375rem;
+  border-radius: var(--ros-radius-pill);
+  background: color-mix(in srgb, var(--ros-text) 8%, transparent);
+  color: var(--ros-text-soft);
+  font-size: 0.625rem;
+  font-style: normal;
+  font-weight: 700;
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch-stops em[data-leg="straight"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch-load,
+[data-ui-version="2"] .rd-sinapse-dispatch-note {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch-fund {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch-fund input {
+  min-block-size: 44px;
+  inline-size: 100%;
+  max-inline-size: 12rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.5rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch-fund input[aria-invalid="true"] {
+  border-color: var(--ros-danger);
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch-error {
+  margin: 0;
+  color: var(--ros-danger-strong);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+/* A recusa nomeada e informacao: tom de atencao, com cada parada dita. */
+[data-ui-version="2"] .rd-sinapse-dispatch-refusal {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.5rem;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch-refusal p,
+[data-ui-version="2"] .rd-sinapse-dispatch-refusal ul {
+  margin: 0;
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch-refusal ul {
+  padding: 0 0 0 1rem;
+}
+
+[data-ui-version="2"] .rd-sinapse-dispatch[data-phase="done"] {
+  border-color: color-mix(in srgb, var(--ros-success) 45%, var(--ros-border));
+}

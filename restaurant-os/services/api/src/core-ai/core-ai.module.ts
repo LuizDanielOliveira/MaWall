@@ -71,6 +71,7 @@ import {
   SINAPSE_MATRIX_QUOTA_STORE,
 } from './arrival/arrival-matrix-provider';
 import { createQuoteQuotaStore } from '../common/quota-window.store';
+import { ArrivalOutcomeService } from './arrival/arrival-outcome.service';
 import { ArrivalService } from './arrival/arrival.service';
 
 /**
@@ -114,6 +115,9 @@ import { ArrivalService } from './arrival/arrival.service';
     ArrivalService,
     ArrivalConfigService,
     ArrivalQualityConfigService,
+    // 8.8: o resultado das sugestoes de saida (quarto subciclo do runner de
+    // resultados e o resumo da filial).
+    ArrivalOutcomeService,
     // 8.6: a matriz do roteirizador, com o MESMO contador atomico da cota de
     // cotacao (Redis do parque; memoria sem REDIS_URL). Desligada por padrao.
     ArrivalMatrixProvider,
