@@ -687,3 +687,21 @@ No navegador (`check-web-browser-quality.mjs`, claro e escuro), na abertura:
 - `/app/settings`: 350.413 B de script, 7 viewports sem falha em cada tema;
 - `/app/delivery`: 356.409 B (8.7: 356.388 B, +21 B), 6 viewports sem falha
   em cada tema, com a fixture em OBSERVE.
+
+## 8.9 — A doca em ASSIST no navegador (medição avulsa, PD14)
+
+O gate de navegador mede `/app/delivery` com a fixture em OBSERVE, em que o
+cartão da Sinapse não monta. Uma cópia avulsa do gate, com o instantâneo e a
+resposta de saídas em ASSIST (só essas duas linhas mudam), mediu a abertura
+com o cartão, sobre o build do 8.8:
+
+| Modo | Script na abertura | Viewports sem falha |
+| --- | --- | --- |
+| OBSERVE (o gate) | 356.409 B | 6 de 6, claro e escuro |
+| ASSIST (cópia) | **364.958 B** (356,40 KiB) | 6 de 6, claro e escuro |
+
+A diferença, +8.549 B, é exatamente o cartão (`SinapseDepartureCard`,
+6.208 B) e a parte `pt-BR.sinapse` (2.341 B). A confirmação do 8.7 fica
+fora da abertura: só chega no toque. Com a doca em ASSIST, a rota fica
+44.642 B abaixo do teto de 400 KiB. O cenário ASSIST dentro do gate continua
+pendente (ver `execucao.md`, 8.9).

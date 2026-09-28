@@ -4726,3 +4726,66 @@ das suítes da API. As capturas do 8.7 foram refeitas no mesmo build.
   `SET NULL` apagaria o `tenantId`.
 - **Critérios e rastreabilidade** não foram tocados: `criterios.json` fica
   como está, por instrução desta execução.
+
+## Incremento 8, subpasso 8.9: fechamento da Sinapse
+
+Só documentos: nenhum código, nenhuma migração. Commit logo depois do
+8.8 (`9d9abc07`).
+
+### O que mudou
+
+- **Documento V3 da Sinapse**
+  ([`sinapse-chegada-v3.md`](sinapse-chegada-v3.md)). Ele substitui os
+  limites do documento da V2 (R10) e diz, limite a limite, onde cada um está
+  agora: resolvido (matriz, qualidade, capacidade, modo por filial), mantido
+  com rótulo (amostras por ticket, cache por processo, entrega sem pedido),
+  ou deixado de importar (a reserva do `ACCEPTED`, que a aplicação não usa).
+  O documento da V2 ganhou uma linha no topo que aponta para o da V3, e o
+  resto dele fica como registro de 26/09.
+- **Verificação do provedor real: bloqueada.** Não há credencial do Mapbox
+  nesta execução, e nenhum teste finge o provedor como se fosse ele. O
+  documento V3 (§10) lista o que fica sem conferência (perfil, limite de
+  coordenadas, taxa, cobrança por elemento, termos de cache) e o roteiro para
+  desbloquear, com o vocabulário do roteiro (executada, aprovada, reprovada
+  ou bloqueada).
+- **20.6 adiado, com o motivo (PD15)** (documento V3, §11). O núcleo puro
+  `capacity-evaluator.ts` existe e não foi ligado à cotação nem ao aceite:
+  - a ligação toca preço, raio e promessa de pedido pago ou aceito, e a
+    cotação e o aceite moram na loja pública e no canal, que a fronteira da
+    Sinapse proíbe importar;
+  - duas aceitações simultâneas pedem reserva coerente, e o contrato de
+    "próxima reserva" ainda não existe (o mesmo que adiou o "Preparar saída"
+    do PD1);
+  - pedido do parceiro segue a janela externa.
+
+  O primeiro passo, quando vier, é só registro em OBSERVE ao lado da
+  cotação, sem mudar preço, raio ou promessa.
+
+### O que não foi feito no 8.9, e por quê
+
+- **`gate:local` completo**: não rodou, por instrução desta execução. As
+  partes que o 8.7 e o 8.8 tocam rodaram uma a uma (ver as validações deles).
+- **Cenário ASSIST no gate de navegador (PD14)**: o gate não mudou. A
+  medição foi feita com uma cópia avulsa do gate, com a doca em ASSIST:
+
+  - `/app/delivery` com a doca em ASSIST abriu com **364.958 B** de script
+    (356,40 KiB), contra 356.409 B em OBSERVE. A diferença, +8.549 B, é
+    exatamente o cartão (6.208 B) e a parte `pt-BR.sinapse` (2.341 B); a
+    confirmação só chega no toque. Ficam 44.642 B de folga no teto de
+    400 KiB;
+  - 6 viewports sem falha em cada tema, claro e escuro, com a sugestão vazia
+    do fixture. O único `import()` do cartão é o da confirmação, no toque;
+    com sugestão, a abertura baixa os mesmos arquivos;
+  - a cópia (`make_assist_probe.py`, em `scratchpad/sinapse-87/`) troca só
+    duas linhas do fixture: o instantâneo diz `sinapse.mode = ASSIST`, e a
+    resposta de saídas também. Ela foi apagada depois da medição.
+
+  Pôr o cenário no gate pede fixture e linha de base próprias nos dois
+  temas, e fica para uma tarefa do gate.
+
+### Validação
+
+- Os documentos novos não mudam código. A verificação é a do 8.8, no mesmo
+  worktree.
+- Os links relativos entre os dois documentos, `execucao.md` e o projeto
+  foram conferidos no disco.
