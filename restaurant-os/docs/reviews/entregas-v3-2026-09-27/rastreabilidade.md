@@ -10,10 +10,10 @@ Dimensões separadas: implementação · integração · verificação · aceite
 ## Resumo
 
 - Requisitos: 230
-- implementation: not_started 70 · partial 16 · implemented 15 · unknown 129
-- integration: not_integrated 70 · partial 16 · integrated 15 · unknown 129
-- verification: not_run 215 · passed 14 · failed 0 · blocked 1
-- acceptance: not_evaluated 216 · approved 14 · rejected 0
+- implementation: not_started 59 · partial 19 · implemented 26 · unknown 126
+- integration: not_integrated 59 · partial 19 · integrated 26 · unknown 126
+- verification: not_run 204 · passed 25 · failed 0 · blocked 1
+- acceptance: not_evaluated 205 · approved 25 · rejected 0
 
 ## V3-PHY — Conclusão física
 
@@ -34,7 +34,7 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | --- | --- | --- | --- | --- | --- |
 | V3-RUN01 | Corridas distintas com entregador e horários coincidentes | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-RUN02 | Token duradouro com nova corrida | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | logica de corrida no cliente pronta e testada (state: V3-RUN02), dormente ate o servidor enviar run.id (subpassos 3.1/3.4) |
-| V3-RUN03 | Nova tentativa do mesmo deliveryId | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN03 | Nova tentativa do mesmo deliveryId | implemented · integrated · passed · approved | `services/api/src/delivery/courier-link.service.ts`; `apps/menu/src/courier/app.ts`; decisão: attemptNo por despacho; assertCurrentAttempt antes e sob a trava; COURIER_STOP_ATTEMPT_STALE e COURIER_CLIENT_OUTDATED | teste: courier-portal-commands.integration: RUN03 tentativa velha recebe 409 mesmo com token valido; teste: journey-app: recusa por tentativa velha atualiza a tela sem reenviar; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923; `3c19b574` pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal) → 904/904; `3c19b574` pnpm --filter api test:e2e → 5 suites, 17/17 | — |
 | V3-RUN04 | A entregue antes/depois do plano | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-RUN05 | B entregue antes de A | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-RUN06 | Cancelar B em loja→A→B→C | not_started · not_integrated · not_run · not_evaluated | — | — | — |
@@ -48,13 +48,13 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | --- | --- | --- | --- | --- | --- |
 | V3-SYN01 | GET antigo termina após POST de conclusão | implemented · integrated · passed · approved | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts`; decisão: ordem de leitura pela revisao da visao quando o servidor a envia; sem revisao, pela epoca de comando (leitura iniciada antes do ultimo comando e descartada) | teste: journey-app: V3-SYN01: GET antigo que termina depois do POST de conclusao nao regride a parada; teste: state: V3-SYN01 (reducer); teste: state: regua legada (API sem revisao); `2362cc7` pnpm --filter @restaurant-os/menu test → 890 pass, 0 fail, 0 skipped; `2362cc7` pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark) → exit 0 | — |
 | V3-SYN02 | GET retorna durante POST pendente | implemented · integrated · passed · approved | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts`; decisão: leitura nunca toca a lista de comandos; busy virou seletor derivado (canStart/commandFor) | teste: journey-app: V3-SYN02: GET que responde com o POST em voo nao libera o comando nem um segundo envio; teste: state: V3-SYN02 (reducer); `2362cc7` pnpm --filter @restaurant-os/menu test → 890 pass, 0 fail, 0 skipped; `2362cc7` pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark) → exit 0 | — |
-| V3-SYN03 | GET iniciado depois lê réplica atrasada | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | regra do cliente pronta e testada (state: V3-SYN03); falta a revisao operacional do servidor (subpasso 3.1) |
+| V3-SYN03 | GET iniciado depois lê réplica atrasada | implemented · integrated · passed · approved | `apps/menu/src/courier/state.ts`; `services/api/src/delivery/courier-link.service.ts`; `services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql`; decisão: revisao por entregador mantida pelo banco (gatilhos adiados) e lida no mesmo snapshot do conteudo; o cliente admite por revisao | teste: state: V3-SYN03 (leitura que saiu depois com revisao menor e descartada); teste: courier-portal-revision.integration: RepeatableRead — revisao e conteudo casam com escritor segurando a transacao; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923; `3c19b574` pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal) → 904/904 | — |
 | V3-SYN04 | Evento ocorre entre snapshot e assinatura | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | releitura unica com outra em voo pronta (journey-app: V3-SYN04); falta o canal com cursor (subpasso 3.6) |
 | V3-SYN05 | Loja libera código enquanto o campo está focado | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | suspensao de 60 s removida e campo preservado (journey-app: V3-SYN05); a mudanca ainda espera a proxima leitura — canal no subpasso 3.6 |
 | V3-SYN06 | Pagamento/cancelamento chega durante digitação | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | mudanca aparece sem perder o campo (journey-app: V3-UX03 / V3-SYN06); descarte do rascunho de pagamento por base alterada no subpasso 3.7 |
 | V3-SYN07 | Revogação com stream aberto e sem novo clique | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-SYN08 | Resposta de credencial/filial anterior chega depois da troca | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | geracao e abort de leitura/comando apos gone testados (journey-app e state: V3-SYN08); mapa/worker da jornada ainda sem prova |
-| V3-SYN09 | Somente GPS muda | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | cliente so toca a regiao do GPS (journey-app: V3-UX04 / V3-SYN09); exclusao do GPS da revisao do servidor no subpasso 3.1 |
+| V3-SYN09 | Somente GPS muda | implemented · integrated · passed · approved | `services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql`; `apps/menu/src/courier/patch.ts`; decisão: GPS fora da revisao operacional no servidor e regiao propria no cliente | teste: courier-portal-revision.integration: tabela de colunas — GPS, rastro e lastSeenAt nao sobem a revisao; teste: journey-app: V3-UX04 / V3-SYN09: so a pilula do GPS e tocada; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923; `3c19b574` pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal) → 904/904 | — |
 | V3-SYN10 | Central, KDS, cliente e portal abertos com permissões distintas | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-SYN11 | Worker/socket cai e volta após eventos perdidos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-SYN12 | Volta de Maps/Waze e bfcache repetidos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
@@ -63,14 +63,14 @@ Dimensões separadas: implementação · integração · verificação · aceite
 
 | id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
 | --- | --- | --- | --- | --- | --- |
-| V3-CMD01 | Timeout após commit de Concluir entrega | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-CMD02 | Mesma intenção reenviada | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | toque duplo e Enter repetido fazem uma chamada (journey-app: V3-CMD02); reenvio da mesma intencao com chave/corpo identicos apos incerteza no subpasso 3.3 |
-| V3-CMD03 | Pagamento/rascunho alterado com intenção ainda incerta | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | envelope congelado testado (state: V3-CMD03); reconciliacao do desfecho anterior no subpasso 3.3 |
-| V3-CMD04 | Código correto seguido de falha no envio da conclusão | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-CMD05 | Código errado, replay do envio e nova tentativa legítima | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-CMD06 | Digitar sexto dígito sem gesto de concluir | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-CMD01 | Timeout após commit de Concluir entrega | implemented · integrated · passed · approved | `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/state.ts`; `services/api/src/delivery/courier-link-public.controller.ts`; decisão: resultado incerto nunca vira 'nao foi registrado'; reconciliacao por observacao antes de reenviar | teste: journey-app: V3-CMD01 servidor grava, cliente perde a resposta -> Sem confirmacao, Conferir envio reenvia chave e corpo identicos, confirmado; teste: courier-portal-commands.integration: CMD01 replay devolve o recibo; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923; `3c19b574` pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal) → 904/904; `3c19b574` pnpm --filter api test:e2e → 5 suites, 17/17 | — |
+| V3-CMD02 | Mesma intenção reenviada | implemented · integrated · passed · approved | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/api.ts`; decisão: envelope congelado com intentId por gesto | teste: journey-app: V3-CMD02 toque duplo e Enter fazem uma chamada; reenvio da mesma intencao com bytes identicos; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923; `3c19b574` pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal) → 904/904 | — |
+| V3-CMD03 | Pagamento/rascunho alterado com intenção ainda incerta | implemented · integrated · passed · approved | `apps/menu/src/courier/state.ts`; decisão: canStart falso enquanto ha comando incerto no mesmo alvo | teste: state: V3-CMD03 rascunho mexido com comando em voo nao muda o envelope; teste: journey-app: alvo travado mostra o que foi enviado ate reconciliar; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923; `3c19b574` pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal) → 904/904 | — |
+| V3-CMD04 | Código correto seguido de falha no envio da conclusão | partial · partial · not_run · not_evaluated | — | — | codigo e entrega como uma intencao so e o estado intermediario explicito entram no subpasso 3.7 |
+| V3-CMD05 | Código errado, replay do envio e nova tentativa legítima | implemented · integrated · passed · approved | `apps/menu/src/courier/app.ts`; `services/api/src/delivery/courier-link.service.ts`; decisão: codigo fora de log, storage, URL e fingerprint; recusa por tentativa velha antes de cobrar tentativa | teste: journey-app: V3-CMD05 replay do codigo errado da a mesma recusa; nova submissao usa chave nova; teste: courier-portal-commands.integration: CMD05; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923; `3c19b574` pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal) → 904/904 | — |
+| V3-CMD06 | Digitar sexto dígito sem gesto de concluir | implemented · integrated · passed · approved | `apps/menu/src/courier/app.ts`; decisão: conclusao so por gesto explicito | teste: journey-app: V3-CMD06 digitar seis digitos nao faz chamada; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923; `3c19b574` pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal) → 904/904 | — |
 | V3-CMD07 | Trocar de parada enquanto o comando anterior responde | implemented · integrated · passed · approved | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts`; decisão: o aviso nomeia a parada do comando; a proxima parada vem da visao que ficou na tela, nunca de resposta descartada | teste: state: V3-CMD07: a resposta fala do alvo ORIGINAL; `2362cc7` pnpm --filter @restaurant-os/menu test → 890 pass, 0 fail, 0 skipped; `2362cc7` pnpm check:menu:browser (Chromium 141, courier-portal e courier-portal-dark) → exit 0 | — |
-| V3-CMD08 | Dois dispositivos concluem a mesma tentativa com chaves diferentes | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-CMD08 | Dois dispositivos concluem a mesma tentativa com chaves diferentes | implemented · integrated · passed · approved | `services/api/src/delivery/courier-link.service.ts`; decisão: attemptNo no WHERE do CAS do Entreguei; o segundo recebe already-applied com a visao | teste: courier-portal-commands.integration: CMD08 duas chaves concorrentes, um fato; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923 | — |
 
 ## V3-PAY — Pagamento na porta
 
@@ -119,12 +119,12 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
 | --- | --- | --- | --- | --- | --- |
 | V3-FIN01 | Recolher normal depois da conclusão física | partial · partial · not_run · not_evaluated | `services/api/src/delivery/delivery-run.service.ts`; `services/api/test/delivery-run-receipt.e2e-spec.ts` | — | resolver a forma desconhecida na doca deixou de dar 409 sempre (D-A): e2e com AppModule e guards reais, corpo de buildCollectBody (test/delivery-run-receipt.e2e-spec.ts, 45a8e13/e03d85a); falta provar que o recolher nao refaz pedido/estoque (depende do incremento 2) e os casos 400/428/403 |
-| V3-FIN02 | Abrir recibo depois de corrida sair do snapshot | partial · partial · not_run · not_evaluated | `apps/web/src/components/delivery/RunInspector.tsx` | — | o recibo nao pinta mais o id do operador (web: 6.0: o recibo nunca pinta o id do operador, a058b55); nome do operador, historico paginado e leitura fora do snapshot no subpasso 6.2 |
-| V3-FIN03 | Acerto posterior à contagem inicial | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-FIN04 | Tudo pré-pago e caixa fechado | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-FIN05 | Caixa fechado com valores a acertar | partial · partial · not_run · not_evaluated | `apps/web/src/components/delivery/RunCard.tsx` | — | depois de recarregar, o cartao mostra 'Acertar agora' e o recibo pelos campos do servidor (web: V3-FIN05 (6.0), a058b55); estados financeiros explicitos e painel do caixa nos subpassos 6.2/6.4 |
-| V3-FIN06 | Resumo visto no portal versus resumo da central | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-FIN07 | Ganhos do motoboy e dinheiro da loja | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-FIN02 | Abrir recibo depois de corrida sair do snapshot | partial · partial · not_run · not_evaluated | `apps/web/src/components/delivery/RunInspector.tsx` | — | leitura pelo id persistente pronta e provada (6.2: recibos da doca e do caixa iguais, corrida fora do snapshot); falta a tela (6.3) |
+| V3-FIN03 | Acerto posterior à contagem inicial | partial · partial · not_run · not_evaluated | — | — | historico so de acrescimo com R1 intacto provado (6.1: FIN03a/c); falta o fluxo de correcao e a tela (6.5) |
+| V3-FIN04 | Tudo pré-pago e caixa fechado | partial · partial · not_run · not_evaluated | — | — | estado SETTLED_NOTHING_TO_RECEIVE e countKind NOT_APPLICABLE provados na projecao (6.2); falta a tela |
+| V3-FIN05 | Caixa fechado com valores a acertar | partial · partial · not_run · not_evaluated | `apps/web/src/components/delivery/RunCard.tsx` | — | PENDING_REGISTER_CLOSED e varredura sem falso SETTLED provados na projecao (6.2); falta painel do caixa (6.4) |
+| V3-FIN06 | Resumo visto no portal versus resumo da central | partial · partial · not_run · not_evaluated | — | — | lado da equipe provado (snapshot = GET runs/:id = recibo); falta o resumo do portal (6.6) |
+| V3-FIN07 | Ganhos do motoboy e dinheiro da loja | partial · partial · not_run · not_evaluated | — | — | custodia e remuneracao blocos irmaos, paid NOT_TRACKED (6.2); falta o portal com ganhos pelo fato fisico (6.7) |
 
 ## V3-PER — Desempenho
 
@@ -164,7 +164,7 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | --- | --- | --- | --- | --- | --- |
 | V3-MIG01 | Frontend antigo durante corrida V3 | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-MIG02 | Uma corrida em andamento atravessa rollout | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-MIG03 | Migrations e backfill repetidos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-MIG03 | Migrations e backfill repetidos | partial · partial · not_run · not_evaluated | — | — | migracoes da V3 reaplicaveis sem efeito (drill PG18) e reparo do legado idempotente (PHY08); falta a materializacao do legado de corridas (5.8) |
 | V3-MIG04 | Rollback com novos fatos já gravados | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-MIG05 | Atualização em tenant/filial distintos | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-MIG06 | Fonte externa indisponível para validação | not_started · not_integrated · not_run · not_evaluated | — | — | — |
@@ -193,10 +193,10 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | --- | --- | --- | --- | --- | --- |
 | V2-B01 | Corrida com valores conhecidos | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-B02 | Recolhimento normal | unknown · unknown · not_run · not_evaluated | — | — | — |
-| V2-B03 | Duplo clique/timeout após commit | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B03 | Duplo clique/timeout após commit | implemented · integrated · passed · approved | `services/api/src/delivery/delivery-run.service.ts`; decisão: recoverCollect le a revisao pelo commandId | teste: delivery-run-receipt.integration: B03 retomar K1 depois de R2 devolve R1; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923 | — |
 | V2-B04 | Dois operadores, chaves diferentes | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-B05 | Recolhimento concorre com caixa/pagamento | unknown · unknown · not_run · not_evaluated | — | — | — |
-| V2-B06 | Todos os pedidos pré-pagos | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-B06 | Todos os pedidos pré-pagos | partial · partial · not_run · not_evaluated | — | — | mesmo estado do V3-FIN04 na projecao; falta a tela |
 | V2-B07 | Fundo de troco do exemplo | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-B08 | Pagamento parcial/online durante a viagem | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-B09 | Cartão/Pix externo não comprovado | unknown · unknown · not_run · not_evaluated | — | — | — |
@@ -333,7 +333,7 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | V2-P27 | Automático detecta carga sustentada | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-P28 | Modo leve | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-P29 | Aba oculta por 5 min | unknown · unknown · not_run · not_evaluated | — | — | — |
-| V2-P30 | Histórico de 10 mil registros | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-P30 | Histórico de 10 mil registros | implemented · integrated · passed · approved | `services/api/src/delivery/delivery-run-receipt.service.ts`; decisão: historico por cursor keyset; a central nao carrega historico no mapa | teste: delivery-run-receipt.service integration: P30 list() com 10 e 10.000 corridas faz as mesmas 5 consultas; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923 | — |
 | V2-P31 | Sessão/filial muda | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-P32 | Vários componentes observam operação | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-P33 | Cálculo pesado de distância | unknown · unknown · not_run · not_evaluated | — | — | — |
