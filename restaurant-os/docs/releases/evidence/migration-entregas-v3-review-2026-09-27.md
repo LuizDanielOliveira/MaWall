@@ -20,6 +20,9 @@ Das 9 instruções, só `courier_portal_bump` mudou de bytes (sem `pg_notify`,
 hash `2f364f68…`). As outras cinco funções e o bloco `DO` são byte a byte as da
 v1; mudaram o caminho e o hash do arquivo que as prende.
 
+O 3.6 (28/09) acrescentou uma quinta migration, revisada no
+[adendo do canal](#36-o-aviso-do-canal-do-portal-2809) no fim desta nota.
+
 ## O que mudou desde a v1
 
 - **CHECKs do recibo sem passagem por NULL.** A v1 provou que o PostgreSQL
@@ -181,3 +184,68 @@ A prova usa o verificador da working tree sobre SQL commitado. Não executa a
 API N-1 nem a N como processo, não mede carga e não substitui as specs de
 integração. Nenhuma regra, parser ou política foi alterada; o SQL mudou só
 onde descrito acima, antes de qualquer merge ou deploy.
+
+## 3.6: o aviso do canal do portal (28/09)
+
+`20260928090000_courier_portal_notify`
+(`9529573e6edb68e19d80e1dab4272e312cbb2fddaeafca14bc9dab3c57461080`) entra
+depois das quatro acima e também não foi para a main nem para ambiente algum. É
+um `BEGIN ... COMMIT` com o `lock_timeout` de 5 s e três instruções, as três
+bloqueadas pela política e agora com exceção exata:
+
+| Instrução                                                                      | Regra                   | SHA-256 da instrução |
+| ------------------------------------------------------------------------------ | ----------------------- | -------------------- |
+| `CREATE OR REPLACE FUNCTION courier_portal_bump`                               | `function-or-procedure` | `e44461a6…`          |
+| `CREATE OR REPLACE FUNCTION courier_link_revoked_notify`                       | `function-or-procedure` | `f305ba5b…`          |
+| `DO` que cria os dois gatilhos AFTER por linha em `CourierRunToken` (ausentes) | `do-block`              | `e402a878…`          |
+
+- `courier_portal_bump` é a do 3.1 (mesmo upsert, mesmo filtro por `xmin`) com
+  um `pg_notify('courier_portal', tenant:filial:entregador:revisão)` só quando
+  a revisão subiu. O aviso é transacional: sai no COMMIT e some no ROLLBACK.
+- `courier_link_revoked_notify` só avisa `revoked:<id do link>` quando o link é
+  revogado, tem o prazo mexido ou é apagado; não sobe revisão. A desativação do
+  entregador já sobe a revisão pelos gatilhos do 3.1 e acorda por esse caminho.
+- Só ids e a revisão viajam; nenhum dado de pedido, cliente ou endereço.
+
+[Recibo](migration-entregas-v3-canal-local-2026-09-28.json): **32 grupos PASS**
+em PostgreSQL 18.4, mesmo ambiente da prova de 27/09, cluster parado e
+removido. A [tentativa 1](migration-entregas-v3-canal-local-2026-09-28-attempt-1.json)
+é a mesma prova antes das exceções: 32 PASS e a janela das cinco migrations
+bloqueada exatamente pelos três findings acima. As duas usam o commit
+`435f7e40` (SQL final) e o mesmo runner (`f0b3feb7…`); só o verificador muda.
+Os 30 grupos anteriores continuam passando sobre os mesmos bytes das quatro
+migrations de 27/09.
+
+Os dois grupos novos, com um cliente escutando `courier_portal`:
+
+- **Só depois do COMMIT, só ids, nunca no ROLLBACK.** Antes da migration a
+  subida é silenciosa; instalar não avisa nem sobe nada. Com o escritor aberto,
+  zero avisos; seis escritas numa transação dão um aviso, com a revisão igual à
+  commitada. ROLLBACK e savepoint desfeito: zero; savepoint liberado: um.
+  Reatribuição avisa os dois entregadores; outra loja leva os próprios ids; o
+  escritor N-1 avisa. GPS, presença, rastreio, escrita de mesmo valor, conta de
+  mesa e conta de balcão sem entrega ficam em silêncio. Revogação, prazo e
+  DELETE do link avisam `revoked:<id>`; ROLLBACK e mesmo valor não; nenhuma
+  revisão se move por eles. Os 10 avisos observados têm a forma
+  `tenant:filial:entregador:revisão` ou `revoked:<id>`.
+- **Reexecução e falha por trava.** Arquivo inteiro e instrução a instrução:
+  mesmos OIDs e definições, nenhuma revisão nem aviso. Com um escritor segurando
+  `CourierRunToken`, a migration espera só ali (SHARE ROW EXCLUSIVE, nenhuma
+  outra tabela do portal travada); leituras passam com `lock_timeout` de
+  150 ms, uma escrita nova no link é recusada (`55P03`) e as escritas do portal
+  continuam commitando com a subida silenciosa. Em 5 s a migration falha com
+  `55P03`, a `courier_portal_bump` volta byte a byte à do 3.1, e a repetição
+  aplica.
+
+Na API, `courier-portal-changes.integration.spec.ts` prova o mesmo pelo caminho
+real (acorda no COMMIT, não acorda no ROLLBACK, 404 durante a espera quando o
+link é revogado ou o entregador desativado).
+
+**Uma execução descartada.** A primeira execução final (32 PASS, janela V3 com
+zero findings) terminou `FAILED` só na limpeza: o checkpoint de desligamento
+passou do `pg_ctl -t 30` com a máquina carregada. O diretório foi removido à
+mão e a prova rodou de novo, sem mudança de código; o recibo acima é a segunda.
+
+Janela: a das migrations novas (`b88e662d..`, agora cinco arquivos) passa com
+zero findings; a do manifesto (`1dcb53ba..`) continua com os mesmos 21 de
+antes, nenhum deste trabalho. Nenhuma regra, parser ou política foi alterada.

@@ -393,6 +393,9 @@ function painel() {
     publicOrderTicket: { findMany: tickets },
     // A revisao em vigor de cada corrida (Entregas V3 5.3): nenhuma gravada.
     deliveryRunPlanRevision: { findMany: jest.fn().mockResolvedValue([]) },
+    // A PORTA (Entregas V3 4.2): o Pix online sem conta pergunta pela
+    // cobranca do ticket (PAY05); nenhuma aqui.
+    paymentCharge: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const transactional = {
     ...prisma,

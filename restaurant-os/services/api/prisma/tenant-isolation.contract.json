@@ -77,6 +77,7 @@
       "CourierRunToken",
       "Customer",
       "CustomerNote",
+      "DeliveryDoorDeclaration",
       "DeliveryOrder",
       "DeliveryProofPhoto",
       "DeliveryRun",
@@ -376,6 +377,22 @@
         "id"
       ],
       "constraint": "CourierDeliveryTrace_tenantId_branchId_deliveryId_fkey"
+    },
+    {
+      "model": "DeliveryDoorDeclaration",
+      "field": "delivery",
+      "target": "DeliveryOrder",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "deliveryId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryDoorDeclaration_tenantId_branchId_deliveryId_fkey"
     },
     {
       "model": "IntegrationProductionGrant",
@@ -1248,6 +1265,14 @@
     "OperationalMetricCaptureCheckpoint_time_check",
     "OperationalMetricCaptureCheckpoint_counts_check",
     "CourierDeliveryTrace_tenantId_branchId_deliveryId_fkey",
+    "DeliveryDoorDeclaration_tenantId_branchId_deliveryId_fkey",
+    "DeliveryDoorDeclaration_outcome_check",
+    "DeliveryDoorDeclaration_source_check",
+    "DeliveryDoorDeclaration_reason_check",
+    "DeliveryDoorDeclaration_parts_check",
+    "DeliveryDoorDeclaration_cash_check",
+    "DeliveryDoorDeclaration_revision_check",
+    "DeliveryDoorDeclaration_basis_check",
     "OperationalMetricSnapshot_tenantId_branchId_fkey",
     "RestaurantTable_tenantId_branchId_fkey",
     "TableSession_tenantId_branchId_tableId_fkey",

@@ -931,6 +931,383 @@ e `check-delivery-v3-criteria`.
 - `courier-link` (3.3/3.4): o portal por corrida ativa e o "Voltei" para a
   corrida só com paradas canceladas.
 
+## Incremento 5, subpasso 5.6 (parte adiantada): confirmação de presença no despacho
+
+Branch `entregas-v3-presenca-despacho`, a partir de `ff35f43`
+(`permis/gracious-albattani-ej9gob`). Só web, nenhuma mudança no servidor.
+
+### Por que agora
+
+Desde o 5.1 o servidor recusa com 409 `DELIVERY_COURIER_PRESENCE_REQUIRED` o
+despacho de quem ainda está VOLTANDO da corrida anterior. O painel não mandava
+`courierPresent`, então o operador só conseguia despachar a pessoa depois de
+alguém fazer o Recolher. Era uma regressão do fluxo.
+
+### O que mudou
+
+- **Cliente.** `api.deliveryDispatch(token, id, routeIndex, { courierPresent })`.
+  Sem a opção, o corpo continua `{ routeIndex }`. A chave de idempotência
+  continua sorteada por envio (`apiFetch`).
+- **Recusa no controle de despachar.** Os dois 409 do despacho viram o rodapé
+  do planejador. Nenhum modal sobre o mapa.
+  - `PRESENCE_REQUIRED`: "<Nome> já voltou para a loja?". A nota diz que
+    confirmar registra só a presença, que nenhum dinheiro é recebido e que o
+    acerto da corrida anterior continua no Recolher. Os botões são "Agora não"
+    e "Confirmar presença e despachar".
+  - `RUN_ACTIVE`: "<Nome> ainda está na rua com N paradas abertas", com N
+    vindo de `openStops`, em tom de atenção. O único botão é "Entendi".
+- **Idempotência.** Confirmar reenvia o MESMO pedido (a entrega e a rota
+  recusadas) com `courierPresent: true`, num gesto novo e com chave nova. O
+  kernel fecha a impressão digital sobre o corpo; a mesma chave com o corpo
+  mudado seria `CONFLICT_FINGERPRINT`. Nada é reenviado sozinho. Uma trava por
+  gesto faz o duplo clique mandar um envio só.
+- **Foco e a11y.** A recusa é um `role="group"` com nome (a pergunta) e
+  descrição (a nota), e o foco vai para ela. "Agora não", "Entendi" e Escape
+  devolvem o foco ao "Despachar". Escape fecha a pergunta, não o planejador.
+  "Ainda na rua" é `role="status"`, o padrão da Sinapse para recusa nomeada.
+- **Só no caminho do erro.** `DispatchPresenceConfirm.tsx` e
+  `dispatch-presence.css` chegam por `import()` dentro do `onError` do
+  despacho, junto com a parte nova `deliveryOnDemand` do catálogo. Se o chunk
+  não chegar, o toast diz a frase de `operatorErrors.codes`, que continua na
+  parte `delivery` onde o 5.1 a pôs e aponta o Recolher. A Central não cai.
+- **Gate.** `check-web-bundle-budget.mjs` ganhou `LAZY_ONLY_BY_SECTION`: o
+  fecho estático de `delivery` que alcançar `DispatchPresenceConfirm-*`,
+  `RouteSimulationPanel-*` ou `pt-BR.deliveryOnDemand-*` reprova. O teto não
+  mudou.
+
+### O corte que pagou a tela (o previsto no §7 do projeto)
+
+A ligação estática (estado, `onError`, encaixe no rodapé) custava cerca de
+0,28 KiB, e a parte nova mais 0,05 KiB na entrada. A rota não cabia na base
+(399,25 KiB) sem outro corte.
+
+- **`RouteSimulationPanel` saiu do fecho.** O painel do ensaio de rota
+  ("daqui até onde?") só abre com um endereço escolhido na busca. Virou
+  `retryableLazyComponent` + `Suspense`, o corte que o §7 já listava.
+- **A linha do repasse ficou estática** (`RouteSimulationPay.tsx`).
+  `courier-pay-view.js` divide chunk com `courier-link` e a equipe. Importado
+  pelo chunk do ensaio, ele faria o empacotador partir esse chunk em dois: uma
+  resposta a mais na abertura, +0,40 KiB medidos. O painel recebe a linha
+  pronta (`payLine`). As provas de dinheiro de `a-lupa-simula-e-nao-cria` leem
+  os dois arquivos.
+- **Textos do ensaio.** As 17 chaves que só o painel lê foram para
+  `deliveryOnDemand`. Ficam em `delivery` as quatro que a rota lê: `measuring`
+  e `error` (a Ilha) e `courierPay`/`courierPick` (a linha do repasse).
+
+### Desvios e decisões tomadas aqui
+
+- **Confirmação lazy, e não estática.** O §7 punha a confirmação no
+  `RoutePlannerPanel` estático (+0,4 a +0,6 KiB). A tarefa pediu código só no
+  caminho do erro.
+- **Uma parte para os dois painéis.** Cada parte custa um carregador no chunk
+  de entrada, que toda rota baixa. O preço é cada painel trazer ~0,3 KiB de
+  texto do outro, e só quando abre.
+- **Sem `lazy` na recusa.** O `onError` espera o `import()` e guarda o
+  componente no estado. Uma falha de chunk vira o toast de sempre e não sobe
+  até a fronteira da aplicação.
+- **Configurações cresceu.** A entrada ganhou a opção do despacho e o
+  carregador da parte, e a rota de configurações foi de 389,92 para 390,08
+  KiB. A regra "configurações não cresce" do projeto não ficou atendida. A
+  entrada (162,22 ≤ 162,24) e delivery ficam dentro dos alvos.
+- **Checagem de densidade.** `check-web-delivery-density.mjs` falha igual no
+  dist da base (`ff35f43`) e no daqui: espera marcadores `AUD-` que não
+  aparecem. Não é deste passo.
+
+### Testes
+
+- **`despacho-confirma-presenca.behavior.test.mjs`** (7 casos). Monta o
+  `RoutesDeliveries.tsx` real com o `api.ts` REAL. O dublê fica no `fetch`
+  (`testing/central-dispatch-harness.mjs`) e grava o corpo e a
+  `Idempotency-Key` de cada envio. Os casos:
+  - a pergunta aparece no rodapé, sem modal;
+  - confirmar faz um envio novo com `courierPresent: true` e chave nova;
+  - "Agora não" e Escape não enviam nada e devolvem o foco;
+  - duplo clique faz um envio só;
+  - `RUN_ACTIVE` aparece sem confirmar;
+  - a confirmação que volta `RUN_ACTIVE` troca a pergunta pela recusa;
+  - outra recusa continua no toast.
+- **`despacho-confirma-presenca-sem-chunk.behavior.test.mjs`.** Sem o chunk,
+  o toast diz a frase do Recolher e nada é reenviado.
+- **`despacho-confirma-presenca.contract.test.mjs`** (6 casos):
+  - o fecho estático de `RoutesDeliveries.tsx`, pelo grafo de imports da
+    fonte, não alcança a recusa, o ensaio nem a parte;
+  - a recusa só é buscada no `onError`;
+  - a parte tem as mesmas chaves nos dois idiomas e não repete a da rota;
+  - só os módulos sob demanda leem o texto sob demanda;
+  - a cópia é honesta;
+  - o gate declara a guarda.
+- **Mutação conferida.** Cada prova reprovou com a regressão que ela cobre:
+  - sem a trava do gesto, o duplo clique reprova;
+  - sem a volta do foco, os dois casos de foco reprovam;
+  - com `import` estático da recusa, o contrato do fecho reprova;
+  - com um prefixo que está no fecho, a guarda do gate reprova.
+- **Testes existentes ajustados, sem perder asserção.**
+  - `a-lupa-simula-e-nao-cria` passou a ler o painel e a linha do repasse, e o
+    catálogo com `deliveryOnDemand`.
+  - Em `entregas-nao-falham-em-silencio`, a varredura da brasa inclui
+    `RouteSimulationPanel.tsx`, onde o `.rd-sim-close` mora agora.
+
+### Validação
+
+No worktree do agente, Node 22.23.2:
+
+| Comando | Resultado |
+| --- | --- |
+| `cd apps/web && node --test ./src/lib/*.test.mjs` | 3.508 testes, todos passando (base: 3.494) |
+| `cd apps/web && npx tsc --noEmit` | sem erro |
+| `pnpm --filter web lint` | PASS (react-hooks/exhaustive-deps 37/39) |
+| `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs` | `/app/delivery` 399,25 → 399,11 KiB (408.836 → 408.688 B); entrada 162,15 → 162,22 KiB; fecho sob demanda PASS (ver `performance.md`) |
+| `check-web-browser-quality.mjs --route=/app/delivery`, claro e `--theme=dark` | saída 0 nos dois, 6 viewports sem falha em cada; script medido no navegador 362.565 B |
+| `node --test "scripts/tests/*.test.mjs"` | 749 testes: 748 passando, 1 pulado (o launcher do estúdio, que já pulava) |
+
+Também passaram:
+- `check-web-design-contract`, com a folha nova na lista;
+- `check-web-accessibility-contract`;
+- `check-i18n-adoption`;
+- `check-token-adoption`;
+- `check-web-security-baseline`;
+- `check-scientific-language`.
+
+### Evidências
+
+As capturas estão em `evidencias/central-presenca/`, geradas por
+`capture-delivery-evidence.mjs` com os casos novos no fim da lista. O dublê
+recusa o despacho do entregador da primeira linha.
+
+| Captura | Caso |
+| --- | --- |
+| 22 | pergunta, tema claro |
+| 23 | pergunta, tema escuro |
+| 24 | pergunta, notebook 1366×768 |
+| 25 | "ainda na rua" |
+
+Nas quatro, os fatos lidos na página dão foco na recusa, nenhum elemento
+cortado e rolagem horizontal zero. Olhei as quatro imagens: nenhuma tem
+sobreposição nem texto cortado. No notebook, o corpo do planejador cede altura
+e a pergunta fica inteira.
+
+### Fica para o resto do 5.6
+
+- A lista de composição do planejador (U05).
+- `expectedStopIds` e `sinapseDecisionId` no despacho.
+
+### Gate do 5.0/5.1 com a confirmação de presença
+
+`pnpm gate:local -- --required --fail-fast` no `e671eb04`: **OK, 53 etapas
+verdes**.
+- Unitários: 649 suítes, 9.022 testes.
+- Integração: 121 suítes, 936 testes.
+- `pnpm test:e2e`: 17/17.
+- Peso: `/app/delivery` 399,09 KiB. As três checagens de "só sob demanda" da
+  Central passaram (confirmação de presença, ensaio de rota e o texto dos
+  dois).
+- **V2-C07 aprovado.** O servidor recusa a segunda saída simultânea, e a
+  central confirma a presença sem mexer em dinheiro.
+
+## Integração depois do #384: portal 3.4 e 3.6, recibo 6.3 e 6.4, pagamento na porta 4.1 a 4.3
+
+A branch recomeçou da `main` no `0b93162d` (squash do #384). Os subpassos
+abaixo foram feitos em worktrees separados e entraram por cherry-pick. O
+portal e o recibo já vinham com os conflitos resolvidos entre si. O
+pagamento na porta partiu do `ddb3dba5` (antes do #384) e só conflitou na
+lista de specs de integração: as duas linhas ficaram.
+
+| Commit | Subpasso |
+| --- | --- |
+| `042aa2fa` | 3.4: uma saída física por vez no portal e a próxima saída como reserva |
+| `984da4d2` | 3.6, servidor: canal de mudanças com LISTEN/NOTIFY e revogação sem clique |
+| `053ffb34` | 3.6, revisão: exceções exatas da migration do aviso, com prova em PostgreSQL 18 |
+| `ee96cd58` | 3.6, portal: a mudança chega sem toque, com faixa de conexão própria |
+| `b81f0a83` | 6.3: recibo canônico e histórico de corridas na doca |
+| `5d1710bd` | 6.4: corridas no caixa e o aviso `cash_register.delivery_run.updated` |
+| `9388bf8d` | 3.4 sobre o 5.1: a saída na tela é a corrida que `activeRunOf` dá |
+| `e6c15baf` | Fixture do 3.3: a corrida da tentativa 1 sai antes da atual |
+| `2cece91f` | 4.1: tabela da declaração da porta, revisão a revisão |
+| `5fcd293b` | 4.2: a porta lida pela vista única (PAY05) para portal e Central |
+| `0db8f457` | 4.3: o pagamento da porta vira declaração conferida sob trava (3.7 incorporado) |
+| `260b47d6` | Fixture do canal: URL de banco sem senha |
+
+### Portal, 3.4: uma saída física por vez (V3-RUN01)
+
+- A vista agrupa as paradas abertas pela saída física
+  (`DeliveryOrder.runId`), no módulo puro `courier-portal-departure.ts`.
+  Paradas de outra saída não entram nem na lista nem na volta.
+- As paradas atribuídas a quem já tem uma saída na tela viram
+  `view.reservation`, "Próxima saída — retirar na loja". Levam código,
+  bairro e itens; nome, telefone e endereço ficam de fora.
+- **Troca pelo `activeRunOf` (`9388bf8d`).** O 3.4 tinha uma regra própria
+  com um TODO para o 5.1. Agora o retrato do portal lê o estado físico com
+  `readCourierRunStates`, no mesmo `RepeatableRead`, e a vista usa a
+  corrida e a fase que `activeRunOf` devolve: a mesma resposta do despacho,
+  da liberação e da Sinapse.
+  - Diferença que isso corrige: uma corrida superada por outra saída (a
+    pessoa esteve na loja depois dela) deixava de estar ativa no despacho,
+    mas o portal ainda a mostrava como "voltando".
+  - O grupo legado sem `DeliveryRun` continua pela fase das próprias
+    paradas, porque `activeRunOf` só conhece linhas de corrida.
+  - Testes novos em `courier-portal-departure.spec.ts`:
+    - a corrida superada não aparece;
+    - a vista usa a corrida e a fase dadas, nunca decide outra;
+    - o legado continua funcionando;
+    - para as mesmas linhas, o portal e o despacho respondem a mesma
+      corrida.
+- **Fixture do 3.3 corrigido (`e6c15baf`).** O teste V3-RUN03 criava a
+  corrida da tentativa 1 depois da R2, com a hora de saída mais nova. Pela
+  regra 1 do 5.1, isso diz que o entregador esteve na loja depois da R2, e
+  a parada entregue saía da vista. A integração do portal pegou isso: 1 de
+  53 falhando. A corrida antiga agora sai 3 h antes, como na vida real. A
+  assertion não mudou.
+
+### Portal, 3.6: canal de mudanças
+
+- **Migration `20260928090000_courier_portal_notify`:**
+  - `pg_notify` só no COMMIT e só quando a revisão sobe;
+  - o aviso leva só ids e a revisão;
+  - revogar, mudar o prazo ou apagar o link avisa `revoked:<linkId>` sem
+    mexer na revisão.
+- **Política de release.** As três instruções bloqueadas (duas funções e o
+  bloco DO) ganharam exceção exata, com o hash da instrução e do arquivo,
+  depois do drill em PostgreSQL 18.4: 32 grupos PASS e zero findings na
+  janela das migrations da V3.
+- **Rota `GET /public/v1/run/:token/changes?after=`:**
+  - usa os mesmos guards e o mesmo 404 do portal;
+  - segura até 25 s;
+  - revogação ou desativação durante a espera vira o 404 do guard
+    (V3-SYN07);
+  - com a instância cheia, responde 503 com `Retry-After`.
+- **Portal:**
+  - um long-poll por vez, com o cursor da revisão na tela (V3-SYN04);
+  - `pagehide` aborta e o `pageshow` do bfcache religa com um laço só
+    (V3-SYN12);
+  - resposta de laço parado não mexe em nada (V3-SYN08);
+  - faixa de conexão separada do aviso da página.
+- **Achado da integração (`260b47d6`).** O spec novo do canal usava uma URL
+  de banco com senha, e o gate parou na etapa 6 (credenciais de fixture). A
+  senha saiu; o teste só precisa de host, porta e banco.
+
+### Recibo, 6.3 e 6.4: doca e caixa
+
+- **Doca (6.3).** O inspetor ganha o recibo (`RunReceiptView`) e o
+  histórico de corridas (`RunHistoryList`), carregados sob demanda e com a
+  parte de texto `runReceipt`. O recibo mostra:
+  - estado financeiro e "Revisão N de M";
+  - o operador pelo nome;
+  - espécie, com o fundo como custódia fora do caixa;
+  - pendências e a linha do tempo das revisões;
+  - a remuneração num bloco separado.
+
+  Não imprime "Contado R$ 0,00" quando não há nada a receber (V3-FIN04) nem
+  "acertada" numa corrida pendente (V3-FIN05).
+- **Caixa (6.4).**
+  - "O que precisa de você" ganha as corridas que esperam o caixa, com o
+    mesmo recibo numa gaveta.
+  - O detalhe do caixa ganha "Recolhimentos neste caixa".
+  - A API avisa `cash_register.delivery_run.updated`, só com ids, depois do
+    commit.
+- **Peso.** `/app/delivery` foi de 408.755 B para 408.588 B. `/app/cash`
+  foi de 361.344 B para 362.260 B, com teto de 409.600 B. A checagem de
+  fecho estático reprova se `RunReceiptView`, `RunHistoryList` ou
+  `CashDeliveryRuns` entrar na carga inicial.
+
+### Pagamento na porta, 4.1 a 4.3
+
+- **4.1: tabela `DeliveryDoorDeclaration`.** Migration aditiva
+  `20260928120000_declaracao_da_porta`, sem função, gatilho nem DO; a
+  política de release não acusa nada.
+  - Sete CHECKs nomeadas, escritas para não deixar NULL passar.
+  - Registrada em isolamento de tenant, impressão financeira, retenção
+    (AUDIT, 1.825 dias) e no inventário LGPD.
+- **4.2: uma vista só da porta (`doorPaymentView`), para portal e Central.**
+  "Já pago" só com prova:
+  - o carimbo da baixa;
+  - a conta sem saldo;
+  - ou, sem conta, uma cobrança PAID/SETTLED do ticket.
+
+  A intenção online sozinha vira `ONLINE_PENDING` (V3-PAY05). Pagamento na
+  conta com entrega emite `delivery.updated`.
+- **4.3: o "Concluir" leva o envelope v2.** O corpo traz a intenção, a
+  base que o entregador viu e o pagamento, e o servidor confere dentro da
+  transação do incremento 2, depois das travas conta → entrega.
+  - Base diferente: 409 `COURIER_PAYMENT_BASIS_CHANGED`, sem escrita
+    (V3-PAY06/PAY10).
+  - Forma que a loja desligou: 400, também no corpo antigo (V3-PAY09).
+  - `recordDoorDeclarationWithin` é o único escritor da declaração.
+  - A correção `POST …/stops/:deliveryId/payment` permite no máximo 3
+    revisões, antes do recolhimento.
+  - O Recolher usa a declaração da tentativa atual: a divisão em formas
+    vira as partes da baixa, e o "não recebido" planeja NOT_RECEIVED sem
+    resolução.
+  - Nenhum dinheiro se move pelo portal: nada de `settledAt`,
+    `ExternalPaymentRecord` ou conta alterada.
+- **Portal (3.7 incorporado).**
+  - O botão diz o que declara, por exemplo "Concluir · recebi R$ 70,00 em
+    dinheiro".
+  - A base fica congelada no toque: mudou antes de soltar, nada sai
+    (V3-PAY10).
+  - "Código conferido · conclusão pendente", com o "Conferir envio"
+    levando o mesmo envelope (V3-CMD04).
+- **Decisões do projeto adotadas:** D1 (formas da porta por canal), D2
+  (até 3 correções auditadas) e D4 (Pix online não confirmado nunca vira
+  cobrança padrão).
+- **Mudança de comportamento para o portal antigo:** a política de formas
+  da loja passou a valer também para o corpo antigo `{paymentMethod}`.
+- **Ficou para o 4.4 e o 4.5:**
+  - ocorrência no "não recebido" e no parcial;
+  - o parcial ainda é planejado como desconhecido (`UNDERPAID_DECLARED`);
+  - a soma acima do saldo (`DECLARED_ABOVE_DUE`) vira custódia;
+  - pré-pago provado com dinheiro declarado vira `DOUBLE_PAID`;
+  - `attemptEndedAt` e as ocorrências entram no hash do resumo.
+- **Peso do portal: 180 B de folga.** O JS total do menu (loja e portal,
+  brotli q11) mediu 155.468 B de 155.648 B depois do 4.3. O limite não
+  sobe. Abrir espaço com código é a próxima tarefa, antes de qualquer tela
+  nova no portal (4.7, 6.6, 6.7).
+
+### Segundo achado da integração: o contrato das tabelas sem revisão (`31eeb67b`)
+
+A primeira rodada do gate no `260b47d6` reprovou na integração: 1 de 961
+testes. O 4.2 passou a ler `BranchSettings` e `Order` sem revisão, e o
+contrato do 3.6 exigia que o único gatilho nessas tabelas fosse o aviso do
+link. As duas já tinham regras de negócio anteriores ao portal:
+- `money01_sync_branch_regionalization_from_settings`;
+- `invalidate_reconciliation_for_changed_target`.
+
+O contrato agora lista cada gatilho com a função que ele executa. A lista
+continua exata: nenhum gatilho chama a revisão do portal, e um gatilho novo
+nessas tabelas reprova.
+
+No mesmo commit entrou um **teste novo do V3-SYN05** no canal. A mesma
+escrita de `waiveDeliveryCode` (o CAS e as colunas da liberação) acorda o
+pedido segurado pelo aviso, sem a releitura de 60 s. Numa variante sem a
+coluna `deliveryCodeWaivedAt`, o teste falha; a saída ficou guardada no
+rascunho da sessão.
+
+Os agentes do 4.4–4.5 e do 6.5, que partiram do `0db8f457`, foram avisados
+para trazer os dois consertos por cherry-pick.
+
+### Gate deste lote
+
+`pnpm gate:local -- --required --fail-fast` no `31eeb67b`: **OK, 53 etapas
+verdes em 25,6 min.**
+- Unitários: 653 suítes, 9.077 testes.
+- Integração: 125 suítes, 962 testes.
+- Menu: 936/936. Web: 3.533/3.533.
+- `pnpm test:e2e`: 6 suítes, 19/19.
+- Peso de `/app/delivery`: 398,97 KiB de 400. A checagem "nada do recibo no
+  fecho estático de /app/delivery nem de /app/cash" passou.
+- JS total do menu: 155.468 B de 155.648 B.
+
+**Matriz: de 26 para 45 aprovados.** Entraram:
+- V3-RUN01;
+- V3-SYN04, SYN05, SYN06, SYN07, SYN08 e SYN12;
+- V3-CMD04;
+- V3-PAY01, PAY02, PAY05, PAY06, PAY08, PAY09 e PAY10;
+- V3-FIN02, FIN04 e FIN05;
+- V2-U22.
+
+Continuam parciais, com o motivo na matriz:
+- V3-PAY03 e PAY04: a ocorrência e a baixa parcial são do 4.4/4.5;
+- V3-FIN03: a correção da contagem é do 6.5.
+
 ## Incremento 5, subpasso 5.2: o plano da corrida e a revisão 1 no despacho
 
 Branch `entregas-v3-inc5-mapa`, a partir de `ff35f43`
@@ -1291,3 +1668,27 @@ Não rodou aqui: portal (`apps/menu`) — o 5.4 não toca o portal; o gate roda
 os testes dele. Mapbox com GPU real e aparelho físico seguem bloqueados neste
 ambiente (sem GPU nem aparelho); os motores foram exercidos com os dublês de
 `map-engine-lifecycle` e `o-mapa-mostra-agora`.
+
+### Junção com a base (portal 3.4/3.6, porta 4.1–4.3, recibo 6.3/6.4, presença)
+
+A base (`9d9a9a9e`) andou 20 commits enquanto o 5.2–5.4 corria. A junção foi
+por merge (sem reescrever histórico), com estas decisões:
+
+- **Painel da simulação:** ficou o da base (`RouteSimulationPanel` com
+  `payLine`, parte `deliveryOnDemand`), que já saía do fecho estático; a
+  extração do 5.4 foi descartada. A do modal de acerto continua (o código do
+  modal é o mesmo nos dois lados).
+- **Portal:** a vista do 3.4 escolhe a saída na tela (`splitPortalStops` +
+  `activeRunOf`). A referência do 5.3 (`next`, `returnInfo`,
+  `removedStops`) passou a usar a corrida dessa saída — ou, sem saída na
+  tela, a corrida que `activeRunOf` devolve (tudo cancelado na rua,
+  V3-RUN07b). As paradas tiradas na rua são lidas por `runId` dessa corrida
+  (antes: as mais recentes do entregador, filtradas depois). O select da
+  corrida junta as colunas de fase do 3.4 e a previsão de volta do 5.3.
+- **Inventário da revisão do portal:** só `deliveryCodeAttempts`,
+  `deliveryCodeReason`, `changeFundCents` e `settlementPendingReason` seguem
+  "só no gatilho".
+- **Política de retenção:** os dois lados tinham subido para
+  `2026-09-28.v11` com conteúdos diferentes; a política junta é
+  `2026-09-28.v12` (inventário LGPD atualizado).
+- `attemptNo` do select do mapa: a base já o lia (4.2); o do 5.4 saiu.

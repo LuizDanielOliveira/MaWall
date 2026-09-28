@@ -535,16 +535,13 @@ const enUSDelivery = {
         code: "Door code",
         address: "Address",
       },
+      /* The receipt and the history live in the `runReceipt` part (Entregas
+         V3 6.3), which arrives with the inspector chunk. Only what the dock
+         draws before a tap stays here. */
       receipt: {
-        title: "Collection receipt",
-        short: "Receipt {{code}}",
-        collected: "Received",
-        collectedAt: "at {{time}}",
-        loading: "Loading receipt…",
-        error: "Could not load the receipt.",
         view: "View receipt",
-        recentTitle: "Collected this session",
       },
+      history: "Run history",
     },
     /* Collect in one action (26/09/2026). The button states the commitment
        and the final amount; zero is "no cash"; an unknown method is a
@@ -670,29 +667,10 @@ const enUSDelivery = {
       confirm: "Confirm departure on this route",
     },
     simulation: {
-      badge: "Dry run",
-      title: "From here to where?",
-      closeAria: "Close the dry run",
-      from: "From the store",
-      to: "To",
       measuring: "Measuring the route along the streets…",
-      measuredByStreet: "Measured along streets",
-      measuredStraight: "Measured as the crow flies",
-      notMeasured: "Not measured",
-      eta: "Travel time",
-      minutes: "{{count}} min",
-      fee: "Customer fee",
-      radius: "{{max}} km radius",
       courierPay: "The courier would get",
       courierPick: "Pick a courier to see the payout.",
-      noEta:
-        "No honest time to promise: the route was not measured along streets.",
-      noTrace: "Without the street trace, the map shows only the destination.",
-      noFee: "No measurement, no fee to quote.",
       error: "Could not run this route simulation right now.",
-      again: "Try again",
-      createsNothing:
-        "This is only a dry run: nothing was created, nothing was charged, nobody was dispatched.",
     },
     settlement: {
       error: "The delivery could not be settled.",

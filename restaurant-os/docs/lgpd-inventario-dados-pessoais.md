@@ -33,7 +33,9 @@ do relógio de retenção. A execução em produção continua condicionada às 
 de retenção e aos bloqueios legais existentes.
 
 > **Versão 2 — 30/08/2026.** Política de retenção executável correspondente:
-> `2026-09-28.v11` (`services/api/src/data-retention/retention-policy.ts`),
+> `2026-09-28.v12` (`services/api/src/data-retention/retention-policy.ts`:
+> a v11 do plano da corrida e a v11 da declaração da porta, feitas em
+> paralelo, juntas),
 > com o incremento de trajetos descrito acima.
 >
 > A versão 1 (29/08) deixou **catorze** modelos sem prazo nenhum. A versão 2
@@ -211,6 +213,16 @@ da linha e não redação de coluna — só o `DELETE` alcança o eco no JSON.
 | `Courier.name`, `.phone`, `.document`, `.plate` | Art. 7, V (contrato) | **sem prazo por relógio, decidido** — ver **D-7** | `delivery.courier.manage` |
 | `CourierRunToken.lastLatitude`, `.lastLongitude`, `.tokenHash` | Art. 7, V | **30 dias** (DELETE automático) | o próprio entregador, pelo portal do link (`GET /public/v1/run/:token`); o painel vê só `linkActive`, `lastSeenAt`, `lastPositionAt` e a posição quando fresca (`delivery.view`) — ver decisões **D-3** e **D-12** |
 | `DeliveryRunReceiptRevision.countReason` — o motivo, em texto livre, da diferença na contagem do Recolher; pode nomear o entregador | Art. 7, II e IX | 1.825 dias, `ARCHIVE_ONLY`, a mesma classe `AUDIT` da nota de `delivery.run.difference` | `delivery.view` (o entregador vê só que há motivo, não o texto) |
+| `DeliveryDoorDeclaration.courierId`, `.actor` — quem declarou o pagamento na porta (Entregas V3 4.1); sem texto livre | Art. 7, II e V | 1.825 dias, `ARCHIVE_ONLY`, classe `AUDIT` (a mesma do recibo que a consome) | o próprio entregador, pelo portal (só a declaração da parada dele); `delivery.view` |
+
+**A declaração da porta (Entregas V3, 28/09/2026).** O que o entregador disse
+sobre o pagamento de cada porta — recebeu, recebeu em parte, não recebeu, não
+sabe a forma — fica em `DeliveryDoorDeclaration`, revisão a revisão (a correção
+é uma linha nova). Só identificadores, centavos e códigos: nenhum nome,
+telefone, endereço ou texto livre (a nota da ocorrência chega com a ocorrência,
+no incremento 4.5, com prazo próprio). A entrega com declaração sai da purga
+de 730 dias da `DeliveryOrder` pelo mesmo predicado da entrega com estorno: a
+chave estrangeira é `RESTRICT`, e a declaração é evidência do acerto.
 
 **O recibo da corrida é só de acréscimo (Entregas V3, 27/09/2026).** Cada
 recolhimento, acerto e fechamento acrescenta uma revisão; nenhuma é reescrita

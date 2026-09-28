@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -9,11 +10,15 @@ import {
   Optional,
   Param,
   Post,
+  Query,
+  Res,
+  ServiceUnavailableException,
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import {
   ReleaseCapabilityGuard,
@@ -27,12 +32,16 @@ import {
   CourierArrivedDto,
   CourierDeliveredDeclarationDto,
   CourierDeliveryCodeDto,
+  CourierDoorPaymentCorrectionDto,
   CourierReturnDto,
   type CourierCommandIdentityDto,
+  type CourierDoorPaymentDto,
+  type CourierPaymentBasisDto,
 } from './courier-link.dto';
 import { CourierLinkGuard, type CourierRunContext } from './courier-link.guard';
 import {
   CourierLinkService,
+  declarationAmbiguous,
   type CourierCommandIdentity,
   type CourierCommandOutcome,
   type CourierCommandReport,
@@ -42,9 +51,16 @@ import {
   type CourierPortalView,
   type CourierPositionReceipt,
 } from './courier-link.service';
+import {
+  CourierPortalChanges,
+  CourierPortalChangesBusy,
+  type CourierPortalChange,
+} from './courier-portal-changes';
 import { CourierPortalNotFoundFilter } from './courier-portal-not-found.filter';
 import { CurrentCourierRun } from './decorators/current-courier-run.decorator';
 import { CourierPositionDto, CourierTrackingDto } from './delivery.dto';
+import type { DoorCommand } from './door-declaration-write';
+import type { DoorPaymentInput } from './door-payment';
 import type {
   CourierJourneyView,
   CourierTrackingView,
@@ -68,6 +84,8 @@ import type {
 const COURIER_RUN_IDEMPOTENCY = {
   arrived: { scope: 'courier-run.arrived' },
   delivered: { scope: 'courier-run.delivered' },
+  // A correcao da declaracao da porta (Entregas V3 4.3, D2).
+  payment: { scope: 'courier-run.payment' },
   code: { scope: 'courier-run.code' },
   return: { scope: 'courier-run.return' },
   tracking: { scope: 'courier-run.tracking' },
@@ -191,6 +209,113 @@ function identityOf(
   return identity;
 }
 
+/**
+ * O PAGAMENTO DA PORTA COMO ENTRA NO FINGERPRINT (Entregas V3 4.3): objetos
+ * planos, so as chaves que vieram — a mesma disciplina de `declarationOf`. A
+ * mesma intencao com OUTRO pagamento ou OUTRA base e conflito do kernel,
+ * nunca o recibo de um pagamento que nao foi o dito.
+ */
+function basisOf(basis: CourierPaymentBasisDto): DoorCommand['basis'] {
+  return {
+    dueCents: basis.dueCents ?? null,
+    state: basis.state,
+    declarationRevision: basis.declarationRevision ?? null,
+  };
+}
+
+function paymentOf(payment: CourierDoorPaymentDto): DoorPaymentInput {
+  const plain: {
+    outcome: string;
+    parts?: { method: string; amountCents: number; tenderedCents?: number }[];
+    reasonCode?: string;
+  } = { outcome: payment.outcome };
+  if (payment.parts != null) {
+    plain.parts = payment.parts.map((part) => {
+      const entry: {
+        method: string;
+        amountCents: number;
+        tenderedCents?: number;
+      } = { method: part.method, amountCents: part.amountCents };
+      if (part.tenderedCents != null) entry.tenderedCents = part.tenderedCents;
+      return entry;
+    });
+  }
+  if (payment.reasonCode != null) plain.reasonCode = payment.reasonCode;
+  return plain;
+}
+
+/**
+ * A INTENCAO DO CORPO E A DA CHAVE (§1.4): o ultimo pedaco da
+ * `Idempotency-Key` do envelope v2. Uma intencao que viaja com a chave de
+ * outra e 400 antes do kernel — o recibo de um gesto nunca responde por outro.
+ */
+function assertIntentMatchesKey(intentId: string, key: string | undefined) {
+  const segment = key?.split('.').at(-1);
+  if (segment !== intentId) {
+    throw new BadRequestException({
+      code: 'IDEMPOTENCY_KEY_INTENT_MISMATCH',
+      message:
+        'A intenção do envio não corresponde à chave. Atualize a página e conclua de novo.',
+    });
+  }
+}
+
+/**
+ * O ENVELOPE V2 DO PAGAMENTO do "Entreguei", conferido na borda (Entregas V3
+ * 4.3). Nulo = corpo sem base (portal antigo, ou o 3.3 sem pagamento), e o
+ * toque segue o caminho de sempre.
+ *
+ *   - os campos legados junto do pagamento novo: 400
+ *     `COURIER_DECLARATION_AMBIGUOUS`;
+ *   - pagamento sem a base que o motoboy viu: 400
+ *     `COURIER_PAYMENT_BASIS_REQUIRED` — sem ela nao ha CAS contra a porta;
+ *   - base sem intencao, ou intencao diferente da chave: 400.
+ */
+function doorCommandOf(
+  body: CourierDeliveredDeclarationDto | undefined,
+  key: string | undefined,
+): DoorCommand | null {
+  const legacy = body?.paymentMethod != null || body?.tenderedCents != null;
+  const basis = body?.paymentBasis ?? null;
+  const payment = body?.payment ?? null;
+  if (legacy && (basis !== null || payment !== null)) {
+    throw declarationAmbiguous();
+  }
+  if (payment !== null && basis === null) {
+    throw new BadRequestException({
+      code: 'COURIER_PAYMENT_BASIS_REQUIRED',
+      message:
+        'O pagamento veio sem o valor que a tela mostrava. Atualize a página e conclua de novo.',
+    });
+  }
+  const intentId = body?.intentId ?? null;
+  if (intentId !== null) assertIntentMatchesKey(intentId, key);
+  if (basis === null) return null;
+  if (intentId === null) {
+    throw new BadRequestException({
+      code: 'COURIER_INTENT_REQUIRED',
+      message:
+        'O envio veio sem a intenção do toque. Atualize a página e conclua de novo.',
+    });
+  }
+  return {
+    intentId,
+    basis: basisOf(basis),
+    payment: payment === null ? null : paymentOf(payment),
+  };
+}
+
+/** O que o envelope v2 do pagamento acrescenta ao fingerprint do kernel. */
+function doorRequestOf(door: DoorCommand | null): Record<string, unknown> {
+  if (door === null) return {};
+  const request: Record<string, unknown> = {
+    intentId: door.intentId,
+    paymentBasis: door.basis,
+  };
+  if (door.payment !== null) request.payment = door.payment;
+  return request;
+}
+
 /** O alvo do bloco `command`: o que o toque disse, nulo quando nao disse. */
 function commandTarget(
   deliveryId: string | null,
@@ -206,7 +331,7 @@ function commandTarget(
 /**
  * O PORTAL DO ENTREGADOR — a fronteira anonima do motoboy.
  *
- * Seis rotas, todas declaradas em `EXPECTED_PUBLIC_ROUTES` do contrato de
+ * Nove rotas, todas declaradas em `EXPECTED_PUBLIC_ROUTES` do contrato de
  * inventario. O `@PublicRoute` libera do `JwtAuthGuard` global; quem toma o
  * lugar dele e a dupla de guards, NESSA ordem:
  *
@@ -272,7 +397,74 @@ export class CourierLinkPublicController {
   constructor(
     private readonly links: CourierLinkService,
     @Optional() private readonly idempotency?: IdempotencyService,
+    @Optional() private readonly changesChannel?: CourierPortalChanges,
   ) {}
+
+  /**
+   * O CANAL DE MUDANCAS (Entregas V3 3.6): long-poll, e nao socket nem SSE — o
+   * socket do painel exige JWT e ~15 KB de cliente; SSE prende slot HTTP/1.1 e
+   * precisaria reconferir a revogacao dentro do fluxo.
+   *
+   * `after` e a revisao da vista que a tela MOSTRA. Maior agora: responde na
+   * hora. Senao o pedido fica segurado ate 25 s e volta quando a revisao do
+   * entregador sobe (NOTIFY no COMMIT de quem escreveu) ou quando o prazo
+   * passa. O corpo e so `{ revision, serverNow }`: a tela rele a vista.
+   *
+   * Os mesmos guards e o mesmo 404 das irmas — e o link revogado DURANTE a
+   * espera tambem vira esse 404, sem clique (V3-SYN07). Teto proprio de 20 por
+   * minuto: um pedido a cada 25 s mais as releituras de mudanca seguidas.
+   * Instancia cheia: 503 com `Retry-After`. GET: nenhuma politica de
+   * idempotencia. A tela so liga o canal que a vista anuncia
+   * (`sync.channel = 'changes-v1'`): contra uma API sem esta rota, o 404 de
+   * rota inexistente nunca e confundido com revogacao.
+   */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @Get(':token/changes')
+  async changes(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Query('after') after: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<CourierPortalChange> {
+    if (!this.changesChannel) {
+      throw new ServiceUnavailableException({
+        code: 'COURIER_PORTAL_CHANGES_UNAVAILABLE',
+        message: 'Canal de atualização indisponível.',
+      });
+    }
+    // Um inteiro de 0 a 2^31-1, em texto decimal — o `Int` da revisao.
+    const cursor = typeof after === 'string' ? Number(after) : Number.NaN;
+    if (
+      typeof after !== 'string' ||
+      !/^\d{1,10}$/.test(after) ||
+      cursor > 2_147_483_647
+    ) {
+      throw new BadRequestException({
+        code: 'COURIER_PORTAL_CHANGES_CURSOR_INVALID',
+        message: 'Revisão inválida.',
+      });
+    }
+    // O aparelho que foi embora (aba fechada, rede caiu) solta o esperante
+    // na hora. `close` da RESPOSTA, e nao do pedido: um GET sem corpo termina
+    // de ser lido de imediato, e o `close` do pedido nao diz nada do socket.
+    const closed = new AbortController();
+    const onClose = () => {
+      if (!response.writableFinished) closed.abort();
+    };
+    response.on('close', onClose);
+    try {
+      return await this.changesChannel.hold(run, cursor, closed.signal);
+    } catch (error) {
+      if (error instanceof CourierPortalChangesBusy) {
+        response.setHeader('Retry-After', String(error.retryAfterSeconds));
+      }
+      throw error;
+    } finally {
+      response.off('close', onClose);
+    }
+  }
 
   /** A vista inteira: rota atual, hoje, periodo e historico sem PII. */
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
@@ -426,11 +618,12 @@ export class CourierLinkPublicController {
   ): Promise<CourierPortalCommandView> {
     const declaration = declarationOf(body);
     const identity = identityOf(body);
+    const door = doorCommandOf(body, key);
     return this.command(
       run,
       COURIER_RUN_IDEMPOTENCY.delivered,
       key,
-      { deliveryId, ...declaration, ...identity },
+      { deliveryId, ...declaration, ...identity, ...doorRequestOf(door) },
       commandTarget(deliveryId, identity),
       () =>
         this.links.reportDelivered(
@@ -438,6 +631,54 @@ export class CourierLinkPublicController {
           deliveryId,
           new Date(),
           declaration,
+          identity,
+          door,
+        ),
+    );
+  }
+
+  /**
+   * A CORRECAO DO PAGAMENTO DA PORTA (Entregas V3 4.3, D2): o motoboy corrige
+   * o que declarou enquanto a loja ainda nao acertou. Declaracao, nunca
+   * recebimento — nenhum dinheiro se move por aqui.
+   *
+   * O corpo e o envelope v2 inteiro e obrigatorio: corrida, tentativa,
+   * intencao (o ultimo pedaco da chave), a base que a tela mostrava — com a
+   * revisao da declaracao, que entra no CAS — e o pagamento. Teto mais
+   * apertado que o do "Entreguei": corrigir e excecao.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.payment)
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/stops/:deliveryId/payment')
+  payment(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Param('deliveryId') deliveryId: string,
+    @Body() body: CourierDoorPaymentCorrectionDto,
+    @Headers('idempotency-key') key?: string,
+  ): Promise<CourierPortalCommandView> {
+    const identity = identityOf(body);
+    assertIntentMatchesKey(body.intentId, key);
+    const door = {
+      intentId: body.intentId,
+      basis: basisOf(body.paymentBasis),
+      payment: paymentOf(body.payment),
+    };
+    return this.command(
+      run,
+      COURIER_RUN_IDEMPOTENCY.payment,
+      key,
+      { deliveryId, ...identity, ...doorRequestOf(door) },
+      commandTarget(deliveryId, identity),
+      () =>
+        this.links.correctDoorPayment(
+          run,
+          deliveryId,
+          door,
+          new Date(),
           identity,
         ),
     );

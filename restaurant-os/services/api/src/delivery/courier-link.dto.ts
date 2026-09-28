@@ -1,18 +1,36 @@
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsDefined,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
   COURIER_DECLARED_PAYMENT_METHODS,
   type CourierDeclaredPaymentMethod,
 } from './courier-run';
+import {
+  DOOR_DECLARATION_MAX_REVISIONS,
+  DOOR_PAYMENT_MAX_PARTS,
+  DOOR_PAYMENT_OUTCOMES,
+  DOOR_PAYMENT_REASON_CODES,
+  DOOR_PAYMENT_STATES,
+  type DoorPaymentOutcome,
+  type DoorPaymentReasonCode,
+  type DoorPaymentState,
+} from './door-payment';
 
 /**
  * O teto da tentativa que um comando pode dizer. `DeliveryOrder.attemptNo` e
@@ -45,6 +63,110 @@ export class CourierCommandIdentityDto {
   @Min(0)
   @Max(COURIER_COMMAND_MAX_ATTEMPT)
   attempt?: number;
+}
+
+/**
+ * A INTENCAO DO GESTO no envelope v2 (Entregas V3 4.3): os 128 bits que o
+ * portal sorteia por toque. E o ULTIMO pedaco da chave de idempotencia
+ * (`courier.v2.<tipo>.<corrida>.<entrega>.<tentativa>.<intencao>`), e o
+ * controller recusa a divergencia — uma intencao nunca viaja com a chave de
+ * outra.
+ */
+export const COURIER_INTENT_ID_PATTERN = /^[A-Za-z0-9_:-]{8,64}$/;
+
+/**
+ * UMA PARTE DO PAGAMENTO DA PORTA (PAY09, camada 1). A forma vem da MESMA
+ * lista de `COURIER_DECLARED_PAYMENT_METHODS`: `PIX_ONLINE`, `CARD_ONLINE`,
+ * cortesia, pendente e maquininha da casa nao entram — 400 de validacao, e
+ * nao existe enum permissivo. A politica da loja (camada 2) e do servico.
+ */
+export class CourierDoorPaymentPartDto {
+  @IsIn(COURIER_DECLARED_PAYMENT_METHODS)
+  method!: CourierDeclaredPaymentMethod;
+
+  @IsInt()
+  @Min(1)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  amountCents!: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  tenderedCents?: number;
+}
+
+/**
+ * O QUE ACONTECEU COM O PAGAMENTO NA PORTA (§1.4): recebeu (1 a 4 partes),
+ * recebeu uma parte, nao recebeu, ou nao sabe a forma. O motivo e um chip, e
+ * opcional. A regra cruzada (soma, dinheiro uma vez, nota so em dinheiro,
+ * politica) e de `validateDoorPayment`, no servico, sob a trava. Sem nota
+ * livre aqui: ela chega com a ocorrencia (4.5), com prazo proprio.
+ */
+export class CourierDoorPaymentDto {
+  @IsIn(DOOR_PAYMENT_OUTCOMES)
+  outcome!: DoorPaymentOutcome;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(DOOR_PAYMENT_MAX_PARTS)
+  @ValidateNested({ each: true })
+  @Type(() => CourierDoorPaymentPartDto)
+  parts?: CourierDoorPaymentPartDto[];
+
+  @IsOptional()
+  @IsIn(DOOR_PAYMENT_REASON_CODES)
+  reasonCode?: DoorPaymentReasonCode;
+}
+
+/**
+ * A BASE QUE O MOTOBOY VIU no gesto (PAY06/PAY10): o que faltava receber, o
+ * estado da porta e a revisao da declaracao. O servidor recusa com 409 quando
+ * ela nao e mais a verdade sob a trava. Os tres campos sao OBRIGATORIOS e
+ * anulaveis: nulo e um valor visto ("nada a receber", "sem declaracao").
+ */
+export class CourierPaymentBasisDto {
+  @ValidateIf((basis: CourierPaymentBasisDto) => basis.dueCents !== null)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  dueCents!: number | null;
+
+  @IsIn(DOOR_PAYMENT_STATES)
+  state!: DoorPaymentState;
+
+  @ValidateIf(
+    (basis: CourierPaymentBasisDto) => basis.declarationRevision !== null,
+  )
+  @IsInt()
+  @Min(1)
+  @Max(DOOR_DECLARATION_MAX_REVISIONS)
+  declarationRevision!: number | null;
+}
+
+/**
+ * A CORRECAO DA DECLARACAO (`POST .../stops/:deliveryId/payment`, D2): o
+ * mesmo envelope, com a intencao, a base (a revisao entra no CAS) e o
+ * pagamento OBRIGATORIOS.
+ */
+export class CourierDoorPaymentCorrectionDto extends CourierCommandIdentityDto {
+  @IsString()
+  @Matches(COURIER_INTENT_ID_PATTERN)
+  intentId!: string;
+
+  // `@ValidateNested` sozinho deixa a chave AUSENTE passar: `@IsDefined`
+  // e o que faz o envelope inteiro ser obrigatorio.
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CourierPaymentBasisDto)
+  paymentBasis!: CourierPaymentBasisDto;
+
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CourierDoorPaymentDto)
+  payment!: CourierDoorPaymentDto;
 }
 
 /** O corpo opcional do "Cheguei": so a tentativa, quando o portal a sabe. */
@@ -107,6 +229,29 @@ export class CourierDeliveredDeclarationDto extends CourierCommandIdentityDto {
   @IsOptional()
   @IsIn(COURIER_DECLARED_PAYMENT_METHODS)
   paymentMethod?: CourierDeclaredPaymentMethod;
+
+  /*
+   * O ENVELOPE V2 DO PAGAMENTO (Entregas V3 4.3): a intencao, a base que o
+   * motoboy viu e o pagamento da porta. Opcionais — o portal antigo manda os
+   * dois campos legados acima. Os dois formatos juntos sao recusados pelo
+   * controller (`COURIER_DECLARATION_AMBIGUOUS`).
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(COURIER_INTENT_ID_PATTERN)
+  intentId?: string;
+
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CourierPaymentBasisDto)
+  paymentBasis?: CourierPaymentBasisDto;
+
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CourierDoorPaymentDto)
+  payment?: CourierDoorPaymentDto;
 
   @IsOptional()
   @IsInt()

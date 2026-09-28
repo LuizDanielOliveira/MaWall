@@ -260,6 +260,33 @@ export const FINANCIAL_TABLES = Object.freeze(
       ],
       group: "kind",
     },
+    /*
+     * A DECLARACAO DA PORTA, REVISAO A REVISAO (Entregas V3 4.1), logo abaixo
+     * do recibo que a consome. Nao e dinheiro recebido — e o que o motoboy
+     * DISSE que recebeu, e e isso que o Recolher confronta e acerta. Um
+     * restore que devolvesse a corrida e o recibo sem as declaracoes perderia
+     * a unica prova de "recebi so R$ 30" ou "nao recebi", e o acerto
+     * pendente ficaria sem a origem.
+     *
+     * As seis colunas de centavos entram inteiras: recebido, especie, nota,
+     * troco, o saldo que o motoboy viu e o que o servidor leu sob a trava.
+     * `group: "outcome"` quebra o total pelo que aconteceu na porta: "o total
+     * bate mas todo NOT_RECEIVED virou RECEIVED" e um restore quebrado.
+     */
+    {
+      table: "DeliveryDoorDeclaration",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: [
+        "receivedCents",
+        "cashAmountCents",
+        "cashTenderedCents",
+        "changeCents",
+        "basisDueCents",
+        "dueAtAcceptCents",
+      ],
+      group: "outcome",
+    },
     {
       table: "ChannelOrderLink",
       scope: ["tenantId", "branchId"],

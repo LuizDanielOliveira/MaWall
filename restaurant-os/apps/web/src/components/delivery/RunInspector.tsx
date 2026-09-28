@@ -1,18 +1,55 @@
 import {
+  Suspense,
   useLayoutEffect,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
 } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { KeyRound, LockKeyhole, Receipt, X } from "lucide-react";
-import { api, type DeliveryCourier, type DeliveryDto } from "../../lib/api";
+import { ArrowLeft, KeyRound, LockKeyhole, X } from "lucide-react";
+import type { DeliveryCourier, DeliveryDto } from "../../lib/api";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { emberPointerDown } from "../../ui/press-ember";
-import { formatCurrency, formatTime } from "../../ui/formatters";
+import { formatCurrency } from "../../ui/formatters";
 import type { DockRun } from "./delivery-dock-views";
 import { paymentMethodText, runCodeOf, runPhaseLabel } from "./run-collect";
+
+/*
+ * O RECIBO E O HISTORICO (Entregas V3 6.3) sao chunks proprios, pedidos so no
+ * modo que os desenha: abrir o inspetor de uma corrida em rota nao baixa o
+ * recibo, e nada disso entra no fecho estatico de `/app/delivery`
+ * (`lib/recibo-da-corrida.test.mjs`). O texto deles (`runReceipt`) ja chegou
+ * com este chunk (`withLocalePart` em RoutesDeliveries.tsx).
+ */
+const RunReceiptView = retryableLazyComponent(() =>
+  import("./run-receipt/RunReceiptView").then((module) => ({
+    default: module.RunReceiptView,
+  })),
+);
+const RunHistoryList = retryableLazyComponent(() =>
+  import("./run-receipt/RunHistoryList").then((module) => ({
+    default: module.RunHistoryList,
+  })),
+);
+
+/**
+ * O QUE O INSPETOR MOSTRA (Entregas V3 6.3): a corrida, o recibo de uma
+ * corrida (pelo cartao ou pelo historico) ou o historico de corridas. O tipo
+ * mora aqui e a Central o importa so como TIPO: a troca historico -> recibo ->
+ * historico e montada neste chunk sob demanda, nao na rota.
+ */
+export type InspectorView =
+  | { mode: "run"; runId: string }
+  | {
+      mode: "receipt";
+      runId: string;
+      receiptId: string | null;
+      fromHistory?: boolean;
+      /** O entregador da linha do historico (a corrida pode nao estar na doca). */
+      courierName?: string;
+    }
+  | { mode: "history"; runId?: undefined };
 
 /**
  * O INSPETOR DA CORRIDA (26/09/2026): UM painel, aberto no contexto do cartao,
@@ -32,40 +69,49 @@ import { paymentMethodText, runCodeOf, runPhaseLabel } from "./run-collect";
  * de "Mais", que vivem as excecoes — acertar so esta parada, registrar o
  * retorno desta parada, trocar, tirar, liberar codigo, avisar.
  *
- * O RECIBO do recolhimento entra pelo mesmo painel (`receiptId`): quem
- * recebeu, quando e o resumo conferido — lido do servidor, nunca montado da
- * memoria da tela.
+ * O RECIBO CANONICO (modo `receipt`, Entregas V3 6.3) e o HISTORICO DE
+ * CORRIDAS (modo `history`) entram pelo mesmo painel: o recibo e o da
+ * projecao do servidor (`RunReceiptView`), com o nome de quem recebeu; o
+ * historico substitui "Recolhidas nesta sessao" e sobrevive ao reload. Tocar
+ * numa corrida do historico abre o recibo dela aqui mesmo.
  */
 export function RunInspector({
-  runId,
+  view,
   dock,
   courier,
-  receiptId,
+  couriers,
   token,
   selectedStopId,
   reportTextFor,
   renderStop,
   onClose,
+  onNavigate,
   returnFocusRef,
 }: {
   /**
-   * O id da corrida vem SEPARADO de `dock` porque a corrida recolhida sai de
-   * `runs[]` no refetch seguinte (esta fechada) — e o recibo dela precisa
-   * continuar acessivel pela lista "Recolhidas nesta sessao" mesmo sem
-   * cartao para ancorar.
+   * O modo e a corrida. O id vem SEPARADO de `dock` porque a corrida
+   * recolhida sai de `runs[]` no refetch seguinte (esta fechada) — e o recibo
+   * dela continua acessivel sem cartao para ancorar.
    */
-  runId: string;
+  view: InspectorView;
   dock: DockRun | null;
   courier: DeliveryCourier | null;
-  receiptId: string | null;
+  /** As opcoes do filtro por entregador do historico (as da doca). */
+  couriers: ReadonlyArray<{ id: string; name: string }>;
   token: string;
   selectedStopId: string | null;
   /** A frase do relato do motoboy, ou `null` — a mesma do cartao de parada. */
   reportTextFor: (delivery: DeliveryDto) => string | null;
   renderStop: (delivery: DeliveryDto) => ReactNode;
   onClose: () => void;
+  /** Troca o que o painel mostra (historico -> recibo -> historico). */
+  onNavigate: (next: InspectorView) => void;
   returnFocusRef: RefObject<HTMLElement | null>;
 }) {
+  const { mode } = view;
+  const runId = view.runId ?? null;
+  const receiptId = view.mode === "receipt" ? view.receiptId : null;
+  const fromHistory = view.mode === "receipt" && Boolean(view.fromHistory);
   const { t } = useTranslation();
   const panelRef = useRef<HTMLElement>(null);
   /*
@@ -87,43 +133,64 @@ export function RunInspector({
           trigger.focus({ preventScroll: true });
       });
     };
-  }, [returnFocusRef, runId, receiptId]);
+  }, [returnFocusRef, mode, runId, receiptId]);
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
     onClose();
   };
-  const courierName =
-    courier?.name ?? dock?.courierName ?? t("delivery.routes.noCourier");
+  const knownCourier =
+    courier?.name ??
+    dock?.courierName ??
+    (view.mode === "receipt" ? view.courierName : undefined) ??
+    null;
+  const courierName = knownCourier ?? t("delivery.routes.noCourier");
   const code = dock ? runCodeOf(dock) : null;
   const phase = dock ? runPhaseLabel(dock) : null;
+  // Sem entregador conhecido, o titulo ja diz "Recibo da corrida": a linha de
+  // cima nao repete.
+  const eyebrow =
+    mode === "history" || (mode === "receipt" && !knownCourier)
+      ? null
+      : mode === "receipt"
+        ? t("runReceipt.title")
+        : t("delivery.run.openInspector");
+  const title =
+    mode === "history"
+      ? t("runReceipt.history.title")
+      : mode === "receipt"
+        ? (knownCourier ?? t("runReceipt.title"))
+        : courierName;
 
   return (
     <aside
       id="rd-inspector"
       ref={panelRef}
       className="rd-inspector rd-glass"
-      aria-label={t("delivery.run.inspectorAria", { courier: courierName })}
+      data-mode={mode}
+      aria-label={
+        mode === "run"
+          ? t("delivery.run.inspectorAria", { courier: courierName })
+          : title
+      }
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
       <header className="rd-inspector-head">
         <div>
-          <span className="rd-eyebrow">
-            {receiptId
-              ? t("delivery.run.receipt.title")
-              : t("delivery.run.openInspector")}
-          </span>
-          <strong title={courierName}>{courierName}</strong>
-          <small>
-            {code !== null
-              ? t("delivery.run.code", { code })
-              : dock?.legacy
-                ? t("delivery.run.legacyCode")
-                : null}
-            {phase ? ` · ${t(`delivery.run.phase.${phase}`)}` : null}
-          </small>
+          {eyebrow && <span className="rd-eyebrow">{eyebrow}</span>}
+          <strong title={title}>{title}</strong>
+          {mode !== "history" && (
+            <small>
+              {code !== null
+                ? t("delivery.run.code", { code })
+                : dock?.legacy
+                  ? t("delivery.run.legacyCode")
+                  : null}
+              {phase ? ` · ${t(`delivery.run.phase.${phase}`)}` : null}
+            </small>
+          )}
         </div>
         <button
           type="button"
@@ -136,22 +203,64 @@ export function RunInspector({
         </button>
       </header>
       <div className="rd-inspector-body">
-        {receiptId && (
-          <ReceiptBlock token={token} runId={runId} receiptId={receiptId} />
-        )}
-        {dock?.stops.map((stop) => (
-          <section
-            key={stop.id}
-            className="rd-inspector-stop"
-            data-stop-id={stop.id}
-            data-selected={stop.id === selectedStopId ? "" : undefined}
+        {mode === "receipt" && fromHistory && (
+          <button
+            type="button"
+            className="rd-btn rd-inspector-back"
+            onPointerDown={emberPointerDown}
+            onClick={() => onNavigate({ mode: "history" })}
           >
-            <StopFacts delivery={stop} reportText={reportTextFor(stop)} />
-            {renderStop(stop)}
-          </section>
-        ))}
+            <ArrowLeft size={14} aria-hidden="true" />
+            {t("runReceipt.history.back")}
+          </button>
+        )}
+        {mode === "history" && (
+          <Suspense
+            fallback={<InspectorLoading text={t("runReceipt.history.loading")} />}
+          >
+            <RunHistoryList
+              token={token}
+              couriers={couriers}
+              selectedRunId={runId}
+              onPick={(picked) =>
+                onNavigate({
+                  mode: "receipt",
+                  runId: picked.runId,
+                  receiptId: picked.receiptId,
+                  fromHistory: true,
+                  courierName: picked.courierName,
+                })
+              }
+            />
+          </Suspense>
+        )}
+        {mode === "receipt" && runId && (
+          <Suspense fallback={<InspectorLoading text={t("runReceipt.loading")} />}>
+            <RunReceiptView token={token} source="delivery" runId={runId} />
+          </Suspense>
+        )}
+        {mode !== "history" &&
+          dock?.stops.map((stop) => (
+            <section
+              key={stop.id}
+              className="rd-inspector-stop"
+              data-stop-id={stop.id}
+              data-selected={stop.id === selectedStopId ? "" : undefined}
+            >
+              <StopFacts delivery={stop} reportText={reportTextFor(stop)} />
+              {renderStop(stop)}
+            </section>
+          ))}
       </div>
     </aside>
+  );
+}
+
+function InspectorLoading({ text }: { text: string }) {
+  return (
+    <p className="rd-inspector-loading" role="status">
+      {text}
+    </p>
   );
 }
 
@@ -246,87 +355,5 @@ function StopFacts({
         </div>
       )}
     </dl>
-  );
-}
-
-/**
- * O RECIBO, lido do servidor. A chave fica FORA da familia `["delivery", ...]`
- * de proposito: o recibo e imutavel e todo evento de entrega invalida aquela
- * familia inteira — refazer esta leitura a cada despacho seria trabalho sem
- * pergunta.
- */
-function ReceiptBlock({
-  token,
-  runId,
-  receiptId,
-}: {
-  token: string;
-  runId: string;
-  receiptId: string;
-}) {
-  const { t } = useTranslation();
-  const query = useQuery({
-    queryKey: ["delivery-run-receipt", runId, receiptId],
-    queryFn: ({ signal }) => api.deliveryRunReceipt(token, runId, { signal }),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-  return (
-    <section className="rd-inspector-receipt" aria-live="polite">
-      <h4>
-        <Receipt size={14} aria-hidden="true" />
-        {t("delivery.run.receipt.short", { code: receiptId.slice(-6).toUpperCase() })}
-      </h4>
-      {query.isLoading && <p role="status">{t("delivery.run.receipt.loading")}</p>}
-      {query.isError && <p role="alert">{t("delivery.run.receipt.error")}</p>}
-      {query.data && (
-        <dl className="rd-inspector-facts">
-          {/*
-           * SO A HORA (Entregas V3 6.0). `collectedBy` e o `sub` do operador —
-           * um UUID, nao um nome — e pinta-lo como "Recebido por 5b7d…" seria
-           * a tela chamando um id de pessoa. O nome chega com o recibo v2
-           * (6.2); ate la, o fato mostrado e QUANDO.
-           */}
-          <div>
-            <dt>{t("delivery.run.receipt.collected")}</dt>
-            <dd>{t("delivery.run.receipt.collectedAt", { time: formatTime(query.data.collectedAt) })}</dd>
-          </div>
-          <div>
-            <dt>{t("delivery.collect.expectedCash")}</dt>
-            <dd>
-              <b>{formatCurrency(query.data.summary.expectedCashCents)}</b>
-              <small>
-                {t("delivery.collect.composition", {
-                  sales: formatCurrency(query.data.summary.cashSalesCents),
-                  fund: formatCurrency(query.data.summary.changeFundCents),
-                })}
-              </small>
-            </dd>
-          </div>
-          {query.data.summary.electronic.length > 0 && (
-            <div>
-              <dt>{t("delivery.collect.electronic")}</dt>
-              <dd>
-                <ul className="rd-collect-list">
-                  {query.data.summary.electronic.map((entry) => (
-                    <li key={`${entry.deliveryId}:${entry.method}`}>
-                      <span>{paymentMethodText(t, entry.method)}</span>
-                      <b>{formatCurrency(entry.cents)}</b>
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </div>
-          )}
-          {query.data.summary.prepaidCents > 0 && (
-            <div>
-              <dt>{t("delivery.collect.prepaid")}</dt>
-              <dd>
-                <b>{formatCurrency(query.data.summary.prepaidCents)}</b>
-              </dd>
-            </div>
-          )}
-        </dl>
-      )}
-    </section>
   );
 }

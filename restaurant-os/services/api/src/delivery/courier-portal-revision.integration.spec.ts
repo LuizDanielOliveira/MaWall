@@ -40,9 +40,10 @@ jest.setTimeout(60_000);
  *   - GPS, presenca, tracking, conta de mesa e colunas fora da vista NAO sobem
  *     (V3-SYN09);
  *   - a revisao sobe UMA vez por transacao e so no COMMIT: rollback nao deixa
- *     revisao; e nenhum aviso sai no canal `courier_portal` (escuta num
- *     cliente separado, com sentinela) — o NOTIFY chega no 3.6, com quem o
- *     escuta;
+ *     revisao; e o canal `courier_portal` (3.6, escuta num cliente separado,
+ *     com sentinela) recebe UM aviso so com ids no COMMIT e nenhum no
+ *     ROLLBACK; a revogacao do link avisa `revoked:<linkId>` sem subir
+ *     revisao;
  *   - reatribuir sobe os DOIS entregadores, travando as duas linhas sempre na
  *     mesma ordem — provado com duas reatribuicoes cruzadas e uma trava de
  *     porteiro, sem espera por tempo;
@@ -426,34 +427,50 @@ describe('a revisao do portal do entregador (integracao)', () => {
   );
 
   // =======================================================================
-  // O COMMIT: uma vez por transacao, e nenhum aviso no canal ainda
+  // O COMMIT: uma vez por transacao, e UM aviso, so com ids, so no COMMIT
   // =======================================================================
 
   ti(
-    'rollback nao deixa revisao; o commit sobe UMA vez; nenhum aviso sai em courier_portal',
+    'rollback nao deixa revisao nem aviso; o commit sobe UMA vez e avisa UMA vez em courier_portal, so com ids',
     async () => {
       const f = await seedScope(prisma, tenantId);
       const listener = await extraClient();
       /*
-       * O 3.1 so SOBE a revisao: nenhum NOTIFY. O canal de mudancas chega no
-       * 3.6, junto com quem o escuta. Qualquer aviso em `courier_portal` —
-       * de qualquer tenant, de qualquer transacao — e um erro aqui.
+       * O 3.1 so subia a revisao, e este caso provava que NENHUM aviso saia.
+       * Desde o 3.6 (`20260928090000_courier_portal_notify`) a subida avisa o
+       * canal de mudancas: este caso passa a provar o aviso CERTO — nenhum no
+       * ROLLBACK (inteiro ou de savepoint), exatamente um no COMMIT, com a
+       * revisao que ficou e so ids.
        */
       const heard: string[] = [];
-      const sentinel = `fim-${randomUUID()}`;
-      let wake: (() => void) | null = null;
+      const sentinels = new Map<string, () => void>();
       listener.on('notification', (message: Notification) => {
         if (message.channel === 'courier_portal') {
           heard.push(message.payload ?? '');
-        } else if (
-          message.channel === 'courier_portal_sentinel' &&
-          message.payload === sentinel
-        ) {
-          wake?.();
+        } else if (message.channel === 'courier_portal_sentinel') {
+          sentinels.get(message.payload ?? '')?.();
         }
       });
       await listener.query('LISTEN courier_portal');
       await listener.query('LISTEN courier_portal_sentinel');
+      /*
+       * O SENTINELA. Os avisos chegam na ordem dos commits: um aviso commitado
+       * DEPOIS de uma transacao so chega depois de qualquer aviso que ela
+       * tivesse mandado. Quando ele chega, o canal ja disse tudo o que diria
+       * sobre ela.
+       */
+      const drain = async () => {
+        const token = `fim-${randomUUID()}`;
+        const arrived = new Promise<void>((resolve) =>
+          sentinels.set(token, resolve),
+        );
+        await db.query(`SELECT pg_notify('courier_portal_sentinel', $1)`, [
+          token,
+        ]);
+        await arrived;
+        return heard.splice(0);
+      };
+      await drain();
       const before = await revisions(f);
 
       // A TRANSACAO QUE VOLTA ATRAS: conta paga e chegada, e ROLLBACK.
@@ -468,6 +485,17 @@ describe('a revisao do portal do entregador (integracao)', () => {
       );
       await db.query('ROLLBACK');
       expect(await revisions(f)).toEqual(before);
+      // E a que volta so ate um SAVEPOINT, commitando o resto (nada).
+      await db.query('BEGIN');
+      await db.query('SAVEPOINT s1');
+      await db.query(
+        `UPDATE "DeliveryOrder" SET "routeSeq" = 9 WHERE "id" = $1`,
+        [f.deliveryId],
+      );
+      await db.query('ROLLBACK TO SAVEPOINT s1');
+      await db.query('COMMIT');
+      expect(await revisions(f)).toEqual(before);
+      expect(await drain()).toEqual([]);
 
       // A MESMA transacao, agora commitada: quatro escritas que a vista le, em
       // tres tabelas — a revisao do entregador sobe UMA vez.
@@ -494,20 +522,28 @@ describe('a revisao do portal do entregador (integracao)', () => {
       const revisionA = before.get(f.courierA) ?? 0;
       expect(after.get(f.courierA)).toBe(revisionA + 1);
       expect(after.get(f.courierB)).toBe(before.get(f.courierB));
-      /*
-       * O SENTINELA. Os avisos chegam na ordem dos commits: um aviso commitado
-       * DEPOIS do ROLLBACK e do COMMIT acima so chega depois de qualquer aviso
-       * que eles tivessem mandado. Quando ele chega, o canal ja disse tudo o
-       * que diria sobre essas duas transacoes — e nao disse nada.
-       */
-      const sentinelArrived = new Promise<void>((resolve) => {
-        wake = resolve;
-      });
-      await db.query(`SELECT pg_notify('courier_portal_sentinel', $1)`, [
-        sentinel,
+      // UM aviso, do entregador certo, com a revisao que ficou — e so ids.
+      const avisos = await drain();
+      expect(avisos).toEqual([
+        `${f.tenantId}:${f.branchId}:${f.courierA}:${revisionA + 1}`,
       ]);
-      await sentinelArrived;
-      expect(heard).toEqual([]);
+      expect(avisos[0]).toMatch(
+        /^[0-9a-f-]{36}:[0-9a-f-]{36}:[0-9a-f-]{36}:\d+$/,
+      );
+
+      // A REVOGACAO do link avisa `revoked:<linkId>` — e a posicao nao avisa.
+      await db.query(
+        `UPDATE "CourierRunToken" SET "lastLatitude" = -23.5, "lastSeenAt" = CURRENT_TIMESTAMP WHERE "id" = $1`,
+        [f.linkId],
+      );
+      expect(await drain()).toEqual([]);
+      await db.query(
+        `UPDATE "CourierRunToken" SET "revokedAt" = CURRENT_TIMESTAMP WHERE "id" = $1`,
+        [f.linkId],
+      );
+      expect(await drain()).toEqual([`revoked:${f.linkId}`]);
+      // E nao sobe revisao nenhuma: o link nao e projecao.
+      expect(await revisions(f)).toEqual(after);
     },
   );
 
@@ -671,14 +707,10 @@ describe('a revisao do portal do entregador (integracao)', () => {
         // (`cancelledAt` saiu daqui no 5.3: a vista passou a le-lo nas
         // paradas tiradas da corrida na rua.)
         DeliveryOrder: ['deliveryCodeAttempts', 'deliveryCodeReason'],
-        // O recolhimento da corrida: a vista agrupada pela corrida ativa (3.4)
-        // le daqui, e a revisao ja precisa subir com eles. (A presenca e a
-        // previsao de volta sairam daqui no 5.3: a vista as le.)
-        DeliveryRun: [
-          'changeFundCents',
-          'collectedAt',
-          'settlementPendingReason',
-        ],
+        // O dinheiro da corrida: o recolhimento e o painel leem. A fase
+        // (fechada, volta, recolhida) a vista le desde o 3.4, e a previsao de
+        // volta desde o 5.3.
+        DeliveryRun: ['changeFundCents', 'settlementPendingReason'],
         // A conta fechada/cancelada muda o que a porta cobra junto com o total.
         Bill: ['status'],
         PublicOrderTicket: [],
@@ -709,15 +741,50 @@ describe('a revisao do portal do entregador (integracao)', () => {
         });
       }
 
-      // As tabelas que a vista le SEM revisao nao tem gatilho nenhum — e isso
-      // e declarado, com motivo, no servico.
-      const semRevisao = await db.query<{ table: string }>(
-        `SELECT c.relname AS "table" FROM pg_trigger t
+      // As tabelas que a vista le SEM revisao nao tem gatilho de revisao — e
+      // isso e declarado, com motivo, no servico. A lista e EXATA, com a
+      // funcao de cada gatilho: nenhum chama a revisao do portal. Os que
+      // existem sao o AVISO de revogacao do link (3.6), que nao toca a
+      // revisao (provado no caso do COMMIT acima), e duas regras de negocio
+      // anteriores ao portal nas tabelas que o 4.2 passou a ler (a
+      // regionalizacao da filial e a reconciliacao de integracao do pedido).
+      const semRevisao = await db.query<{
+        table: string;
+        name: string;
+        fn: string;
+      }>(
+        `SELECT c.relname AS "table", t.tgname AS name,
+                p.proname AS fn
+           FROM pg_trigger t
            JOIN pg_class c ON c.oid = t.tgrelid
-          WHERE t.tgname LIKE '%courier\\_portal%' AND c.relname = ANY($1)`,
+           JOIN pg_proc p ON p.oid = t.tgfoid
+          WHERE NOT t.tgisinternal AND c.relname = ANY($1)
+            AND c.relnamespace = to_regnamespace(current_schema())::oid
+          ORDER BY 1, 2`,
         [Object.keys(COURIER_PORTAL_UNREVISIONED)],
       );
-      expect(semRevisao.rows).toEqual([]);
+      expect(semRevisao.rows).toEqual([
+        {
+          table: 'BranchSettings',
+          name: 'BranchSettings_money01_regionalization_compat',
+          fn: 'money01_sync_branch_regionalization_from_settings',
+        },
+        {
+          table: 'CourierRunToken',
+          name: 'CourierRunToken_link_revoked_delete',
+          fn: 'courier_link_revoked_notify',
+        },
+        {
+          table: 'CourierRunToken',
+          name: 'CourierRunToken_link_revoked_update',
+          fn: 'courier_link_revoked_notify',
+        },
+        {
+          table: 'Order',
+          name: 'Order_change_invalidate_integration_reconciliation_trigger',
+          fn: 'invalidate_reconciliation_for_changed_target',
+        },
+      ]);
       for (const reason of Object.values(COURIER_PORTAL_UNREVISIONED)) {
         expect(reason.length).toBeGreaterThan(40);
       }
@@ -951,7 +1018,7 @@ describe('a revisao do portal do entregador (integracao)', () => {
   // =======================================================================
 
   ti(
-    'a vista diz a corrida quando ela e uma so, e diz legado quando nao e',
+    'a vista diz a corrida da saida na tela (uma so, nunca duas misturadas), e diz legado quando a saida nao tem corrida',
     async () => {
       const f = await seedScope(prisma, tenantId);
       const { links } = buildPortal(prisma);
@@ -974,7 +1041,12 @@ describe('a revisao do portal do entregador (integracao)', () => {
         no: 0,
       });
 
-      // Uma segunda parada NA RUA, de outra corrida: duas saidas misturadas.
+      /*
+       * Uma segunda parada NA RUA, de OUTRA corrida com a MESMA hora de saida:
+       * duas saidas. Ate o 3.1 a vista as misturava e so confessava `legacy`
+       * sem id; desde o 3.4 ela mostra UMA saida (no empate de hora decide o
+       * id, sempre o mesmo) e a parada da outra nao entra (V3-RUN01).
+       */
       const segunda = randomUUID();
       await prisma.deliveryOrder.create({
         data: {
@@ -993,19 +1065,26 @@ describe('a revisao do portal do entregador (integracao)', () => {
           attemptNo: 3,
         },
       });
-      const misturada = await links.readRun(run);
-      expect(pick(misturada.run)).toEqual({
-        id: null,
-        dispatchedAt: null,
-        legacy: true,
+      const mostrada = [f.runId, f.otherRunId].sort().reverse()[0];
+      const paradaMostrada = mostrada === f.runId ? f.deliveryId : segunda;
+      const duas = await links.readRun(run);
+      expect(pick(duas.run)).toEqual({
+        id: mostrada,
+        dispatchedAt: saida.toISOString(),
+        legacy: false,
       });
-      expect(stopOf(misturada, segunda).attempt).toEqual({
-        runId: f.otherRunId,
-        no: 3,
+      expect(duas.run.stops.map((stop) => stop.deliveryId)).toEqual([
+        paradaMostrada,
+      ]);
+      expect(stopOf(duas, paradaMostrada).attempt).toEqual({
+        runId: mostrada,
+        no: mostrada === f.runId ? 0 : 3,
       });
+      // A mesma escolha na leitura seguinte: nada de alternar entre as duas.
+      expect(pick((await links.readRun(run)).run).id).toBe(mostrada);
 
       // So paradas legadas (sem corrida), com a mesma saida: o par do
-      // adaptador legado, sem id.
+      // adaptador legado, sem id — e a mesma hora e a mesma saida.
       await db.query(
         `UPDATE "DeliveryOrder" SET "runId" = NULL WHERE "id" = ANY($1)`,
         [[f.deliveryId, segunda]],
@@ -1016,8 +1095,12 @@ describe('a revisao do portal do entregador (integracao)', () => {
         dispatchedAt: saida.toISOString(),
         legacy: true,
       });
+      expect(legado.run.stops.map((stop) => stop.deliveryId).sort()).toEqual(
+        [f.deliveryId, segunda].sort(),
+      );
 
-      // Nada fora da loja: nada a identificar, nada legado.
+      // Nada fora da loja: nada a identificar, nada legado — as atribuidas
+      // sao a rota de agora, e nao ha reserva.
       await db.query(
         `UPDATE "DeliveryOrder" SET "status" = 'ASSIGNED' WHERE "id" = ANY($1)`,
         [[f.deliveryId, segunda]],
@@ -1028,6 +1111,151 @@ describe('a revisao do portal do entregador (integracao)', () => {
         dispatchedAt: null,
         legacy: false,
       });
+      expect(naLoja.run.stops).toHaveLength(2);
+      expect(naLoja.reservation).toBeNull();
+    },
+  );
+
+  ti(
+    'V3-RUN01 no portal: duas saidas do mesmo entregador com a mesma hora nunca viram uma viagem; a proxima saida e reserva; o "Voltei" da tela fica na corrida dela e a vista passa para a outra',
+    async () => {
+      const f = await seedScope(prisma, tenantId);
+      const { links, portal } = buildPortal(prisma);
+      const run = runOf(f);
+      const saida = (
+        await db.query<{ dispatchedAt: Date }>(
+          `SELECT "dispatchedAt" FROM "DeliveryRun" WHERE "id" = $1`,
+          [f.runId],
+        )
+      ).rows[0].dispatchedAt;
+      // D1 (corrida `runId`) nao pede mais o codigo: o assunto e a corrida.
+      await db.query(
+        `UPDATE "DeliveryOrder" SET "deliveryCodeVerifiedAt" = CURRENT_TIMESTAMP WHERE "id" = $1`,
+        [f.deliveryId],
+      );
+      // D2 na rua pela OUTRA corrida, com a MESMA hora de saida.
+      const d2 = randomUUID();
+      await prisma.deliveryOrder.create({
+        data: {
+          id: d2,
+          tenantId: f.tenantId,
+          branchId: f.branchId,
+          code: `#D-${randomUUID().slice(0, 4)}`,
+          customerName: 'Cliente Dois',
+          addressLine: 'Rua Dois, 200',
+          latitude: -23.53,
+          longitude: -46.64,
+          courierId: f.courierA,
+          status: 'DISPATCHED',
+          runId: f.otherRunId,
+          dispatchedAt: saida,
+          routeSeq: 1,
+        },
+      });
+      // D3 ATRIBUIDA a A para a proxima saida, com a MENOR sequencia de todas:
+      // ate o 3.4 ela virava a "proxima entrega" no meio da corrida.
+      const d3 = randomUUID();
+      const codigoD3 = `#D-${randomUUID().slice(0, 4)}`;
+      await prisma.deliveryOrder.create({
+        data: {
+          id: d3,
+          tenantId: f.tenantId,
+          branchId: f.branchId,
+          code: codigoD3,
+          customerName: 'Cliente Reserva',
+          phone: '11999990077',
+          addressLine: 'Rua Reserva, 7',
+          neighborhood: 'Vila Nova',
+          latitude: -23.54,
+          longitude: -46.65,
+          items: [{ name: 'Pizza', qty: 2 }],
+          courierId: f.courierA,
+          status: 'ASSIGNED',
+          routeSeq: 0,
+        },
+      });
+      const paradaDe: Record<string, string> = {
+        [f.runId]: f.deliveryId,
+        [f.otherRunId]: d2,
+      };
+      const [primeira, segunda] = [f.runId, f.otherRunId].sort().reverse();
+
+      const vista = await portal.read(run);
+      expect(pick(vista.run)).toEqual({
+        id: primeira,
+        dispatchedAt: saida.toISOString(),
+        legacy: false,
+      });
+      expect(vista.run.stops.map((stop) => stop.deliveryId)).toEqual([
+        paradaDe[primeira],
+      ]);
+      expect(vista.run.remaining).toBe(1);
+      // A reserva: so codigo, bairro e itens — nada do cliente.
+      expect(vista.reservation).toEqual({
+        stops: [
+          {
+            deliveryId: d3,
+            code: codigoD3,
+            neighborhood: 'Vila Nova',
+            items: [{ name: 'Pizza', quantity: 2 }],
+          },
+        ],
+      });
+      const reserva = JSON.stringify(vista.reservation);
+      for (const pii of ['Cliente Reserva', 'Rua Reserva', '11999990077']) {
+        expect(reserva).not.toContain(pii);
+      }
+
+      // "Entreguei" e "Voltei" da saida NA TELA, com a corrida que ela diz.
+      await links.reportDelivered(
+        run,
+        paradaDe[primeira],
+        new Date(),
+        {},
+        { runId: primeira, attempt: 0 },
+      );
+      const volta = await portal.returned(
+        run,
+        `courier.v2.return.${primeira}.run.0.${randomUUID().replaceAll('-', '')}`,
+        { runId: vista.run.id },
+      );
+      expect(volta.command).toEqual({
+        outcome: 'applied',
+        target: { deliveryId: null, runId: primeira, attempt: null },
+      });
+      // So a corrida da tela foi carimbada — a outra continua na rua.
+      const carimbos = await db.query<{
+        id: string;
+        courierReportedReturnAt: Date | null;
+      }>(
+        `SELECT "id", "courierReportedReturnAt" FROM "DeliveryRun" WHERE "id" = ANY($1)`,
+        [[primeira, segunda]],
+      );
+      expect(
+        Object.fromEntries(
+          carimbos.rows.map((row) => [
+            row.id,
+            row.courierReportedReturnAt !== null,
+          ]),
+        ),
+      ).toEqual({ [primeira]: true, [segunda]: false });
+      // A de cima voltou (AT_STORE); a ativa agora e a outra: a vista troca
+      // de corrida inteira, sem levar nada da anterior.
+      expect(pick(volta.run)).toEqual({
+        id: segunda,
+        dispatchedAt: saida.toISOString(),
+        legacy: false,
+      });
+      expect(volta.run.stops.map((stop) => stop.deliveryId)).toEqual([
+        paradaDe[segunda],
+      ]);
+      expect(volta.run).toMatchObject({
+        canReturn: false,
+        courierReportedReturnAt: null,
+      });
+      expect(volta.reservation?.stops.map((stop) => stop.deliveryId)).toEqual([
+        d3,
+      ]);
     },
   );
 

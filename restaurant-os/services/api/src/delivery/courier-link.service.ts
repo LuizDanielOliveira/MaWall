@@ -42,6 +42,7 @@ import {
   returnDueFrom,
   type CourierDeclaredPaymentMethod,
   type CourierReturnState,
+  type DeliveryRow,
   usableCourierPosition,
 } from './courier-run';
 import {
@@ -49,6 +50,32 @@ import {
   type CourierStopPayment,
   type CourierStopPaymentMethod,
 } from './courier-stop-payment';
+import {
+  doorMethodRefusal,
+  doorPaymentView,
+  DOOR_DECLARATION_MAX_REVISIONS,
+  type DoorPaymentInput,
+  type DoorPaymentSettings,
+  type DoorPaymentView,
+} from './door-payment';
+import {
+  assertDoorCommandWithin,
+  declarationNotCorrectable,
+  doorRefusalException,
+  LOCKED_DOOR_STOP_SELECT,
+  lockedDoorContextWithin,
+  recordDoorDeclarationWithin,
+  type DoorCommand,
+  type LockedDoorContext,
+} from './door-declaration-write';
+import {
+  declarationOfAttempt,
+  DOOR_POLICY_BRANCH_SELECT,
+  doorPaymentRelease,
+  needsTicketCharges,
+  policyForStop,
+  readDoorPaymentFacts,
+} from './door-payment-read';
 import {
   codigoConfere,
   codigoPendente,
@@ -62,6 +89,12 @@ import type { DeliveryConfig } from './delivery-zones';
 import type { PhysicalEffectsOutcome } from './physical-completion';
 import { CourierJourneyService } from './courier-journey.service';
 import { lockCourierJourney } from './courier-journey-lock';
+import {
+  splitPortalStops,
+  type PortalDeparture,
+} from './courier-portal-departure';
+import { activeRunOf } from './delivery-run-state';
+import { readCourierRunStates } from './delivery-run-state-reader';
 import {
   journeyCoordinate,
   type CourierTrackingView,
@@ -166,8 +199,13 @@ export type CourierPortalStop = {
    * DECLAROU sobre isso (`declared`) e se a tela deve perguntar junto do
    * "Entreguei" (`needsDeclaration`). Nenhum total de faturamento a mais do
    * que a linha "quanto receber" que sempre desceu.
+   *
+   * Desde Entregas V3 4.2 e a vista inteira da porta (`doorPaymentView`): os
+   * cinco campos de sempre mais o estado (`PAID` so com prova — PAY05), a
+   * base que o toque devolve, as formas que a porta aceita e a declaracao da
+   * tentativa atual. O portal antigo le so os cinco.
    */
-  payment: CourierStopPayment;
+  payment: DoorPaymentView;
   arrivedAt: string | null;
   courierReportedDeliveredAt: string | null;
   deliveredAt: string | null;
@@ -213,25 +251,29 @@ export type CourierPortalStopAttempt = { runId: string | null; no: number };
  * A REVISAO QUE ORDENA A VISTA (Entregas V3). `revision` vem da linha de
  * `CourierPortalRevision`, lida no MESMO retrato (RepeatableRead) que o resto
  * da vista: o numero e exatamente o do conteudo. Zero = nenhuma mudanca desde
- * a migracao. `channel` fica nulo ate o canal de mudancas existir (3.6): a
- * tela nova nunca liga um canal que a API nao anunciou.
+ * a migracao. `channel` anuncia o canal de mudancas (`GET :token/changes`,
+ * 3.6): `changes-v1` desde que a rota existe. A tela so liga o canal que a
+ * API anunciou — contra uma API sem a rota, nunca confunde o 404 de rota
+ * inexistente com link revogado.
  */
 export type CourierPortalSync = {
   revision: number;
   channel: 'changes-v1' | null;
 };
 
+/** O canal que esta API serve (`GET /public/v1/run/:token/changes`). */
+export const COURIER_PORTAL_CHANNEL_VERSION = 'changes-v1' as const;
+
 /**
  * A IDENTIDADE DA CORRIDA na vista — identidade, nao ordem (quem ordena e
  * `sync.revision`).
  *
- * `id` so existe quando TODAS as paradas que ja sairam da loja pertencem a UMA
- * `DeliveryRun`; `dispatchedAt` e o da corrida. `legacy: true` diz que a vista
- * nao tem essa identidade unica: paradas despachadas antes da `DeliveryRun`
- * (sem `runId`, agrupadas pelo adaptador legado `courierId + dispatchedAt`) ou
- * paradas de mais de uma corrida misturadas — o agrupamento pela corrida ativa
- * e o passo 3.4. Nenhuma parada fora da loja: nada a identificar, nada de
- * legado.
+ * Desde o 3.4 a vista mostra UMA saida fisica (`splitPortalStops`): a corrida
+ * ativa, ou a que relatou a volta e a loja ainda nao conferiu. `id` e a
+ * `DeliveryRun` dela e `dispatchedAt` a hora de saida. `legacy: true` e a
+ * saida sem `DeliveryRun` (paradas anteriores a ela, agrupadas pelo adaptador
+ * legado `courierId + dispatchedAt`), com a hora do grupo e sem id. Nenhuma
+ * saida na tela: nada a identificar, nada de legado.
  */
 export type CourierPortalRunIdentity = {
   id: string | null;
@@ -270,6 +312,25 @@ export type CourierPortalRunProgress = {
     visited: boolean;
     goodsOnBoard: boolean;
   }>;
+};
+
+/**
+ * A RESERVA DA PROXIMA SAIDA (Entregas V3 3.4): as paradas que a loja ja
+ * atribuiu a quem esta com outra saida na tela. NUNCA fazem parte da corrida
+ * ativa — o portal as mostra a parte, "Próxima saída — retirar na loja".
+ *
+ * So o que ele precisa para separar a sacola: codigo, bairro e itens. Sem
+ * nome, telefone nem endereco do cliente: isso desce quando a parada sair.
+ */
+export type CourierPortalReservationStop = {
+  deliveryId: string;
+  code: string;
+  neighborhood: string | null;
+  items: Array<{ name: string; quantity: number }>;
+};
+
+export type CourierPortalReservation = {
+  stops: CourierPortalReservationStop[];
 };
 
 /**
@@ -388,6 +449,12 @@ export type CourierPortalHistoryItem = {
 export type CourierPortalView = {
   serverNow: string;
   positionFreshMinutes: number;
+  /**
+   * O QUE ESTA API SABE FAZER (Entregas V3 4.3). O portal novo so monta o
+   * bloco de pagamento v2 (partes, base congelada, correcao) quando a API o
+   * anuncia; contra uma API antiga ele cai no "Entreguei" legado.
+   */
+  capabilities: CourierPortalCapabilities;
   courier: { name: string; status: string };
   /**
    * `timezone` e o fuso IANA da FILIAL, e nao uma decoracao: o total de "Hoje"
@@ -411,11 +478,15 @@ export type CourierPortalView = {
   } & CourierReturnState &
     CourierPortalRunIdentity &
     CourierPortalRunProgress;
+  /** A proxima saida ja atribuida, quando ha saida na tela (3.4). */
+  reservation: CourierPortalReservation | null;
   today: CourierPortalPeriod;
   period: { days7: CourierPortalPeriod; days30: CourierPortalPeriod };
   history: CourierPortalHistoryItem[];
   sync: CourierPortalSync;
 };
+
+export type CourierPortalCapabilities = { doorPaymentV2: boolean };
 
 /** A vista das respostas de POST: a mesma, lida DEPOIS do commit, e o desfecho. */
 export type CourierPortalCommandView = CourierPortalView & {
@@ -471,6 +542,8 @@ export const COURIER_PORTAL_BRANCH_SELECT = {
   timezone: true,
   currency: true,
   locale: true,
+  // As chaves das formas de porta do link publico (Entregas V3 4.2, PAY09).
+  ...DOOR_POLICY_BRANCH_SELECT,
 } satisfies Prisma.BranchSelect;
 
 /** As paradas em aberto: o minimo do cliente, a porta, o codigo e a tentativa. */
@@ -523,17 +596,21 @@ export const COURIER_PORTAL_STOP_SELECT = {
   attemptNo: true,
 } satisfies Prisma.DeliveryOrderSelect;
 
-/** A corrida unica da vista, quando ha uma: identidade e hora de saida. */
+/**
+ * As corridas das paradas abertas: identidade, hora de saida e o que decide a
+ * FASE (3.4) — fechada, volta observada ou relatada, recolhida. E por elas que
+ * a vista escolhe a saida fisica que mostra (`splitPortalStops`).
+ */
 export const COURIER_PORTAL_RUN_SELECT = {
   id: true,
   dispatchedAt: true,
-  // A PRESENCA e a PREVISAO DA VOLTA (Entregas V3 5.3): a referencia da
-  // corrida (`run-progress`) sabe que a volta acabou, e a vista diz a hora
-  // prevista.
-  returnDueAt: true,
+  closedAt: true,
   returnedAt: true,
   courierReportedReturnAt: true,
-  closedAt: true,
+  collectedAt: true,
+  // A PREVISAO DA VOLTA (Entregas V3 5.3): a referencia da corrida
+  // (`run-progress`) le a presenca acima, e a vista diz a hora prevista.
+  returnDueAt: true,
 } satisfies Prisma.DeliveryRunSelect;
 
 /**
@@ -652,6 +729,20 @@ export const COURIER_PORTAL_PROJECTION = {
 export const COURIER_PORTAL_UNREVISIONED = {
   Branch:
     'Cadastro da loja (nome, telefone, fuso, endereco, taxas). Nao e estado da corrida e nao decide comando nenhum; muda raramente e a proxima leitura o traz.',
+  /*
+   * A PORTA (Entregas V3 4.2): o que `doorPaymentView` le alem da entrega, do
+   * ticket e da conta. Nenhuma delas pode FAZER o motoboy cobrar errado: o
+   * comando relê tudo sob a trava e confere a base que a tela mostrou
+   * (409 COURIER_PAYMENT_BASIS_CHANGED), e a politica de novo (400).
+   */
+  BranchSettings:
+    'Chaves da filial para as formas de pagamento na porta do link publico (politica, PAY09). Configuracao da loja e nao estado da corrida; o comando confere a politica de novo e uma tela velha recebe a recusa, nunca um aceite errado.',
+  Order:
+    'Origem do pedido e o prepaid do vinculo do parceiro (politica da porta). Nascem com o pedido e nao mudam durante a corrida.',
+  PaymentCharge:
+    'Cobranca do ticket SEM conta local (PAY05). Caso raro: todo pedido do link publico nasce com conta, e ai quem prova e a conta, que o gatilho da Bill observa. A mudanca chega na proxima leitura (foco, aba visivel, 60 s), e o comando confere a base sob a trava: um "cobrar" velho vira 409, nunca cobranca dupla.',
+  DeliveryDoorDeclaration:
+    'Sem gatilho de proposito: toda escrita da declaracao acontece na MESMA transacao de uma escrita de coluna observada da DeliveryOrder — o CAS do Entreguei muda status, e a correcao move courierDeclaredAt, que so cresce. recordDoorDeclarationWithin e o unico escritor (provado em door-payment-commands.integration.spec.ts).',
   CourierRunToken:
     'Posicao, presenca (lastSeenAt) e tracking evoluem separados da operacao (V3-SYN09): cada batida de GPS subindo a revisao invalidaria dinheiro, pedido e permissao a cada 30 s. O portal ordena o tracking pelo proprio trackingRevision.',
 } as const;
@@ -1010,11 +1101,13 @@ export class CourierLinkService {
       branch,
       active,
       closed,
-      identity,
-      deliveryRun,
+      runs,
+      activeRun,
+      progressRun,
       removed,
       tickets,
       bills,
+      door,
     } = snapshot;
     // Entregador apagado ou desativado depois do envio: o link morre com o
     // mesmo 404 do token inexistente.
@@ -1027,15 +1120,22 @@ export class CourierLinkService {
     const ticketByOrder = new Map(tickets.map((row) => [row.orderId, row]));
     const billByOrder = new Map(bills.map((row) => [row.orderId, row]));
 
+    /*
+     * UMA SAIDA FISICA NA TELA (3.4, V3-RUN01): as paradas da corrida ativa —
+     * ou as atribuidas, quando nada saiu — e, a parte, a reserva da proxima
+     * saida. Parada de outra saida nao entra, nem na lista nem na volta.
+     */
+    const split = splitPortalStops(active, runs, activeRun);
+    const origin =
+      branch.latitude != null && branch.longitude != null
+        ? { latitude: branch.latitude, longitude: branch.longitude }
+        : null;
     const view = buildCourierRunView({
       courierName: courier.name,
-      origin:
-        branch.latitude != null && branch.longitude != null
-          ? { latitude: branch.latitude, longitude: branch.longitude }
-          : null,
-      deliveries: active,
+      origin,
+      deliveries: split.stops,
     });
-    const byId = new Map(active.map((row) => [row.id, row]));
+    const byId = new Map(split.stops.map((row) => [row.id, row]));
     const stops: CourierPortalStop[] = view.stops.map((stop) => {
       const row = byId.get(stop.deliveryId);
       return {
@@ -1059,10 +1159,12 @@ export class CourierLinkService {
           : null,
         dispatchedAt: row?.dispatchedAt?.toISOString() ?? null,
         items: readItemLines(row?.items),
-        payment: stopPayment(
+        payment: this.stopDoorPayment(
           row,
           row?.orderId ? ticketByOrder.get(row.orderId) : undefined,
           row?.orderId ? billByOrder.get(row.orderId) : undefined,
+          door,
+          branch.settings,
         ),
         arrivedAt: stop.arrivedAt,
         courierReportedDeliveredAt: stop.courierReportedDeliveredAt,
@@ -1157,6 +1259,7 @@ export class CourierLinkService {
     return {
       serverNow: now.toISOString(),
       positionFreshMinutes: Math.round(COURIER_POSITION_FRESH_MS / 60_000),
+      capabilities: { doorPaymentV2: true },
       courier: { name: courier.name, status: courier.status },
       tracking,
       branch: {
@@ -1170,25 +1273,18 @@ export class CourierLinkService {
       run: {
         stops,
         remaining: view.remaining,
-        ...readReturnState([...active, ...justReturned], now),
-        ...runIdentityView(
-          identity,
-          identity.runId !== null ? deliveryRun : null,
+        // A volta e a DESTA saida: com uma na tela, as paradas dela (sempre
+        // ha uma aberta); sem nenhuma, a confirmacao recente da loja.
+        ...readReturnState(
+          split.departure ? split.stops : [...split.stops, ...justReturned],
+          now,
         ),
-        ...portalRunProgress(
-          active,
-          removed,
-          // Sem parada viva, a corrida so das canceladas vale enquanto
-          // ninguem registrou a presenca (V3-RUN07b); depois, e historico.
-          identity.runId !== null ||
-            (deliveryRun &&
-              !deliveryRun.returnedAt &&
-              !deliveryRun.courierReportedReturnAt &&
-              !deliveryRun.closedAt)
-            ? deliveryRun
-            : null,
-        ),
+        ...runIdentityView(split.departure),
+        // Para onde a corrida vai agora (5.3): a referencia da corrida da
+        // saida na tela — ou, sem nenhuma, da corrida ativa (V3-RUN07b).
+        ...portalRunProgress(active, removed, progressRun),
       },
+      reservation: reservationView(split.reservation, courier.name, origin),
       today: period(localDay.startAt),
       period: {
         days7: period(new Date(now.getTime() - 7 * DAY_MS)),
@@ -1209,8 +1305,8 @@ export class CourierLinkService {
           payReason: pay.calculado ? null : pay.motivo,
         };
       }),
-      // O canal de mudancas (3.6) ainda nao existe: `null` e a unica verdade.
-      sync: { revision, channel: null },
+      // O canal de mudancas existe nesta API (3.6): a tela pode liga-lo.
+      sync: { revision, channel: COURIER_PORTAL_CHANNEL_VERSION },
     };
   }
 
@@ -1280,44 +1376,79 @@ export class CourierLinkService {
           }),
         ]);
 
-        const identity = portalRunIdentity(active);
-        /*
-         * AS PARADAS TIRADAS NA RUA (Entregas V3 5.3): canceladas depois da
-         * saida, as mais recentes deste entregador. Com a corrida da vista,
-         * as dela; sem nenhuma parada viva (tudo cancelado na rua, V3-RUN07b),
-         * a corrida mais recente dessas — e ela so vale se ninguem registrou
-         * a presenca (conferido abaixo, na linha da corrida).
-         */
-        const removedCandidates = await tx.deliveryOrder.findMany({
-          where: {
-            tenantId: run.tenantId,
-            branchId: run.branchId,
-            courierId: run.courierId,
-            status: 'CANCELLED',
-            dispatchedAt: { not: null },
-            runId: { not: null },
-          },
-          select: COURIER_PORTAL_REMOVED_SELECT,
-          orderBy: [{ dispatchedAt: 'desc' }, { id: 'asc' }],
-          take: REMOVED_STOP_ROWS,
-        });
-        const progressRunId =
-          identity.runId ??
-          (identity.legacy ? null : (removedCandidates[0]?.runId ?? null));
-        const deliveryRun = progressRunId
-          ? await tx.deliveryRun.findFirst({
-              where: {
-                id: progressRunId,
-                tenantId: run.tenantId,
-                branchId: run.branchId,
-                courierId: run.courierId,
-              },
-              select: COURIER_PORTAL_RUN_SELECT,
-            })
-          : null;
-        const removed = removedCandidates.filter(
-          (row) => row.runId === progressRunId,
+        // As CORRIDAS das paradas abertas, no mesmo retrato: e a fase delas
+        // que escolhe a saida na tela (3.4).
+        const runIds = [
+          ...new Set(
+            active
+              .map((row) => row.runId)
+              .filter((value): value is string => value !== null),
+          ),
+        ];
+        const runs =
+          runIds.length === 0
+            ? []
+            : await tx.deliveryRun.findMany({
+                where: {
+                  id: { in: runIds },
+                  tenantId: run.tenantId,
+                  branchId: run.branchId,
+                  courierId: run.courierId,
+                },
+                select: COURIER_PORTAL_RUN_SELECT,
+              });
+        // QUAL corrida esta na rua e a pergunta do 5.1: a mesma leitura do
+        // despacho e da liberacao, no mesmo retrato (`activeRunOf`).
+        const runStates = await readCourierRunStates(
+          tx,
+          run.tenantId,
+          run.branchId,
+          [run.courierId],
         );
+        const activeRun = activeRunOf(
+          run.courierId,
+          runStates.runs,
+          runStates.latestDispatchedAt,
+        );
+        /*
+         * A CORRIDA DA REFERENCIA (Entregas V3 5.3 sobre o 3.4): a da saida na
+         * tela; sem saida nenhuma na tela, a corrida ativa — tudo cancelado na
+         * rua (V3-RUN07b) nao deixa parada aberta, mas a corrida continua
+         * RETURNING ate a presenca. Saida legada: nenhuma.
+         */
+        const shown = splitPortalStops(active, runs, activeRun).departure;
+        const progressRunId = shown ? shown.runId : (activeRun?.runId ?? null);
+        const progressRun =
+          progressRunId === null
+            ? null
+            : (runs.find((row) => row.id === progressRunId) ??
+              (await tx.deliveryRun.findFirst({
+                where: {
+                  id: progressRunId,
+                  tenantId: run.tenantId,
+                  branchId: run.branchId,
+                  courierId: run.courierId,
+                },
+                select: COURIER_PORTAL_RUN_SELECT,
+              })));
+        // As paradas que a loja tirou DESTA corrida na rua (canceladas
+        // depois da saida): so codigo e bairro descem.
+        const removed =
+          progressRunId === null
+            ? []
+            : await tx.deliveryOrder.findMany({
+                where: {
+                  tenantId: run.tenantId,
+                  branchId: run.branchId,
+                  courierId: run.courierId,
+                  runId: progressRunId,
+                  status: 'CANCELLED',
+                  dispatchedAt: { not: null },
+                },
+                select: COURIER_PORTAL_REMOVED_SELECT,
+                orderBy: [{ dispatchedAt: 'desc' }, { id: 'asc' }],
+                take: REMOVED_STOP_ROWS,
+              });
 
         /*
          * COMO CADA PARADA PAGA (decisao do dono, 18/09/2026). O troco
@@ -1350,17 +1481,37 @@ export class CourierLinkService {
                   select: COURIER_PORTAL_BILL_SELECT,
                 }),
               ]);
+        /*
+         * A PORTA (Entregas V3 4.2), no MESMO retrato: a origem dos pedidos,
+         * a cobranca dos tickets sem conta com intencao online (a unica
+         * consulta de cobranca da vista, PAY05) e as declaracoes das paradas.
+         * As chaves da filial vieram na leitura da filial.
+         */
+        const billOrders = new Set(bills.map((bill) => bill.orderId));
+        const door = await readDoorPaymentFacts(tx, run, {
+          orderIds,
+          chargeOrderIds: tickets
+            .filter(
+              (ticket) =>
+                ticket.orderId !== null &&
+                needsTicketCharges(ticket, billOrders.has(ticket.orderId)),
+            )
+            .map((ticket) => ticket.orderId as string),
+          deliveryIds: active.map((row) => row.id),
+        });
         return {
           revision: revisionRow?.revision ?? 0,
           courier,
           branch,
           active,
           closed,
-          identity,
-          deliveryRun,
+          runs,
+          activeRun,
+          progressRun,
           removed,
           tickets,
           bills,
+          door,
         };
       },
       {
@@ -1393,6 +1544,45 @@ export class CourierLinkService {
         ],
       },
       data: { lastSeenAt: now },
+    });
+  }
+
+  /**
+   * A PORTA DE UMA PARADA NA VISTA (Entregas V3 4.2): `doorPaymentView` sobre
+   * as linhas do retrato. `runCollectedAt` e nulo de proposito: a parada so
+   * esta na vista enquanto `returnedAt` e nulo, e o recolhimento carimba o
+   * retorno de toda parada entregue — o comando de correcao le a corrida sob a
+   * trava de qualquer jeito.
+   */
+  private stopDoorPayment(
+    row:
+      | (Parameters<typeof doorPaymentView>[0]['row'] & {
+          id: string;
+          orderId: string | null;
+          attemptNo: number;
+        })
+      | undefined,
+    ticket: Parameters<typeof doorPaymentView>[0]['ticket'],
+    bill: Parameters<typeof doorPaymentView>[0]['bill'],
+    door: Awaited<ReturnType<typeof readDoorPaymentFacts>>,
+    settings: DoorPaymentSettings | null,
+  ): DoorPaymentView {
+    const orderId = row?.orderId ?? null;
+    return doorPaymentView({
+      row,
+      ticket,
+      bill,
+      ticketCharges: orderId ? door.charges.get(orderId) : undefined,
+      declaration: row
+        ? declarationOfAttempt(door.declarations.get(row.id), row.attemptNo)
+        : null,
+      policy: policyForStop({
+        order: orderId ? door.orders.get(orderId) : null,
+        hasBill: bill !== undefined,
+        settings,
+        release: doorPaymentRelease((key) => this.config.get(key)),
+      }),
+      runCollectedAt: null,
     });
   }
 
@@ -1797,6 +1987,7 @@ export class CourierLinkService {
     now: Date = new Date(),
     declaration?: CourierDeliveredDeclaration,
     identity: CourierCommandIdentity = {},
+    door: DoorCommand | null = null,
   ): Promise<CourierCommandReport> {
     const delivery = await this.findOwnDelivery(run, deliveryId);
     assertCurrentAttempt(delivery, identity);
@@ -1829,6 +2020,9 @@ export class CourierLinkService {
      * kernel desfaz a transacao e o motoboy corrige e toca de novo.
      */
     const declared = normalizeDeclaration(declaration);
+    // Os dois formatos juntos nao tem leitura honesta (qual vale?): 400 antes
+    // de qualquer leitura. O controller ja recusa; esta linha e a defesa.
+    if (declared && door) throw declarationAmbiguous();
     if (declared) {
       const payment = await this.stopPaymentOf(run, delivery);
       if (payment.method === 'PREPAID' || payment.method === 'COURTESY') {
@@ -1897,6 +2091,9 @@ export class CourierLinkService {
           courierId: run.courierId,
         },
         select: {
+          // A PORTA SOB A TRAVA (Entregas V3 4.3): o que `doorPaymentView`
+          // le da entrega, relido depois das travas.
+          ...LOCKED_DOOR_STOP_SELECT,
           deliveryCode: true,
           deliveryCodeVerifiedAt: true,
           deliveryCodeWaivedAt: true,
@@ -1925,6 +2122,35 @@ export class CourierLinkService {
           code: 'DELIVERY_CODE_REQUIRED',
           message: 'Confirme o código de entrega com o cliente antes.',
         });
+      }
+      /*
+       * O PAGAMENTO DA PORTA (Entregas V3 4.3), conferido SOB AS TRAVAS e ANTES
+       * do CAS: a porta de agora e lida das linhas travadas; a base que o
+       * motoboy viu tem de ser ela (409 `COURIER_PAYMENT_BASIS_CHANGED`) e o
+       * pagamento tem de caber no saldo e na politica (400). Qualquer recusa
+       * aqui sobe com a entrega intocada: nem fato fisico, nem declaracao.
+       */
+      const doorAccepted = door
+        ? await this.acceptDoorCommandWithin(tx, run, locked, billId, door)
+        : null;
+      /*
+       * O CORPO LEGADO passa pela MESMA politica (PAY09): a forma que a loja
+       * nao aceita na porta, ou uma porta de parceiro, e 400 tambem para o
+       * portal antigo — senao `{ paymentMethod }` contornaria a recusa do v2.
+       */
+      if (declared) {
+        const context = await lockedDoorContextWithin(
+          tx,
+          { tenantId: run.tenantId, branchId: run.branchId },
+          locked,
+          billId,
+          doorPaymentRelease((key) => this.config.get(key)),
+        );
+        const refusal = doorMethodRefusal(
+          declared.paymentMethod,
+          context.policy,
+        );
+        if (refusal) throw doorRefusalException(refusal);
       }
 
       const updated = await tx.deliveryOrder.updateMany({
@@ -2009,6 +2235,30 @@ export class CourierLinkService {
         ).count === 1;
       if (!registrado)
         return { registrado, effects: null, pendingReturnRunId: null };
+
+      /*
+       * A DECLARACAO DA PORTA, revisao 1, na MESMA transacao do fato — tambem
+       * no empate com a baixa, como a declaracao legada: o que o motoboy disse
+       * na porta e auditoria mesmo com o dinheiro ja decidido. Nenhum
+       * dinheiro se move aqui (PAY04): nada de `settledAt`, pagamento ou conta.
+       *
+       * TODO(Entregas V3 4.5): `NOT_RECEIVED`/`PARTIAL` abrem aqui a ocorrencia
+       * de sistema `PAYMENT_NOT_RECEIVED`/`PAYMENT_PARTIAL` da tentativa.
+       */
+      if (door && doorAccepted?.payment) {
+        await recordDoorDeclarationWithin(tx, {
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          stop: locked,
+          actor: actor.sub,
+          intentId: door.intentId,
+          accepted: doorAccepted.payment,
+          basis: door.basis,
+          dueAtAcceptCents: doorAccepted.context.view.dueCents,
+          previous: null,
+          now,
+        });
+      }
 
       /*
        * O FATO CONCLUI A OPERACAO, NA MESMA TRANSACAO (V3). Pedido, itens,
@@ -2153,6 +2403,159 @@ export class CourierLinkService {
       }
     }
     return { outcome: outcome.registrado ? 'applied' : 'already-applied' };
+  }
+
+  /**
+   * A CORRECAO DA DECLARACAO DA PORTA (Entregas V3 4.3, D2) —
+   * `POST .../stops/:deliveryId/payment`.
+   *
+   * O motoboy disse errado na porta ("era debito, nao credito") e corrige
+   * antes de a loja acertar: a parada ENTREGUE, sem baixa, com a corrida nao
+   * recolhida e abaixo de tres revisoes (a original conta). Fora disso, 409
+   * `COURIER_DECLARATION_NOT_CORRECTABLE` — a correcao passa a ser da loja,
+   * no recolhimento, onde a resolucao do operador continua vencendo.
+   *
+   * As travas sao as do "Entreguei": conta -> entrega. A base leva a revisao
+   * da declaracao e ela entra no CAS: quem corrigiu a partir da revisao 1
+   * enquanto outro aparelho ja gravou a 2 recebe 409
+   * `COURIER_PAYMENT_BASIS_CHANGED`, nunca uma revisao que desfaz a outra sem
+   * ve-la. A revisao nova aponta para a anterior (`supersedesId`); nada e
+   * apagado nem reescrito, e nenhum dinheiro se move.
+   *
+   * Sem declaracao gravada (o "Entreguei" do portal antigo, ou uma porta que
+   * nao pedia pagamento e passou a pedir), a base com revisao nula grava a
+   * revisao 1 — e o "declarar depois" que o recolhimento ja aceitava.
+   */
+  async correctDoorPayment(
+    run: CourierRunContext,
+    deliveryId: string,
+    door: DoorCommand & { payment: DoorPaymentInput },
+    now: Date = new Date(),
+    identity: CourierCommandIdentity = {},
+  ): Promise<CourierCommandReport> {
+    const delivery = await this.findOwnDelivery(run, deliveryId);
+    assertCurrentAttempt(delivery, identity);
+    await this.prisma.$transaction(async (tx) => {
+      const billRef = delivery.orderId
+        ? await tx.bill.findFirst({
+            where: {
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              orderId: delivery.orderId,
+            },
+            select: { id: true },
+          })
+        : null;
+      const billId = billRef?.id ?? null;
+      if (
+        billId &&
+        !(await lockBillForUpdate(tx, run.tenantId, run.branchId, billId))
+      ) {
+        throw new NotFoundException('Entrega não encontrada');
+      }
+      if (
+        !(await lockDeliveryForUpdate(
+          tx,
+          run.tenantId,
+          run.branchId,
+          delivery.id,
+        ))
+      ) {
+        throw new NotFoundException('Entrega não encontrada');
+      }
+      const locked = await tx.deliveryOrder.findFirst({
+        where: {
+          id: delivery.id,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+        },
+        select: {
+          ...LOCKED_DOOR_STOP_SELECT,
+          order: { select: { bill: { select: { id: true } } } },
+        },
+      });
+      if (!locked) throw new NotFoundException('Entrega não encontrada');
+      assertCurrentAttempt(locked, identity);
+      if ((locked.order?.bill?.id ?? null) !== billId) {
+        throw new ConflictException({
+          code: 'DELIVERY_BILL_CHANGED',
+          message: 'A conta da entrega mudou. Confira e envie de novo.',
+        });
+      }
+      const context = await lockedDoorContextWithin(
+        tx,
+        { tenantId: run.tenantId, branchId: run.branchId },
+        locked,
+        billId,
+        doorPaymentRelease((key) => this.config.get(key)),
+        { withRun: true },
+      );
+      const blocked = correctionBlocker(locked, context);
+      if (blocked) throw declarationNotCorrectable(blocked);
+      const accepted = assertDoorCommandWithin(context, door, {
+        requireRevision: true,
+      });
+      if (!accepted) {
+        // Inalcancavel: `payment` e obrigatorio na correcao (DTO e tipo).
+        throw internalError(
+          'DOOR_CORRECTION_WITHOUT_PAYMENT',
+          'A correcao chegou sem pagamento.',
+        );
+      }
+      await recordDoorDeclarationWithin(tx, {
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        stop: locked,
+        actor: courierDomainActor(run).sub,
+        intentId: door.intentId,
+        accepted,
+        basis: door.basis,
+        dueAtAcceptCents: context.view.dueCents,
+        previous: context.latest,
+        now,
+      });
+      await tx.courierRunToken.updateMany({
+        where: {
+          id: run.linkId,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+        },
+        data: { lastSeenAt: now },
+      });
+    });
+    // A Central le a declaracao pela entrega: o mesmo aviso do relato,
+    // pendurado para depois do commit do kernel.
+    this.delivery.announceCourierReport(
+      run.tenantId,
+      run.branchId,
+      delivery.id,
+    );
+    return { outcome: 'applied' };
+  }
+
+  /**
+   * A PORTA DO "ENTREGUEI" v2 sob as travas: a vista das linhas travadas, a
+   * base conferida e o pagamento validado — ou a recusa, antes do CAS.
+   */
+  private async acceptDoorCommandWithin(
+    tx: Prisma.TransactionClient,
+    run: CourierRunContext,
+    locked: Parameters<typeof lockedDoorContextWithin>[2],
+    billId: string | null,
+    door: DoorCommand,
+  ): Promise<{
+    context: LockedDoorContext;
+    payment: ReturnType<typeof assertDoorCommandWithin>;
+  }> {
+    const context = await lockedDoorContextWithin(
+      tx,
+      { tenantId: run.tenantId, branchId: run.branchId },
+      locked,
+      billId,
+      doorPaymentRelease((key) => this.config.get(key)),
+    );
+    return { context, payment: assertDoorCommandWithin(context, door) };
   }
 
   /**
@@ -2361,6 +2764,7 @@ export class CourierLinkService {
               orderId: delivery.orderId,
             },
             select: {
+              id: true,
               paymentIntent: true,
               cashTenderedCents: true,
               cashChangeCents: true,
@@ -2376,7 +2780,22 @@ export class CourierLinkService {
           }),
         ])
       : [null, null];
-    return stopPayment(delivery, ticket ?? undefined, bill ?? undefined);
+    // PAY05 tambem no corpo legado: sem conta, a intencao online so e "pago"
+    // com a cobranca do ticket comprovada.
+    const ticketCharges =
+      ticket && needsTicketCharges(ticket, bill !== null)
+        ? await this.prisma.paymentCharge.findMany({
+            where: {
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              publicOrderTicketId: ticket.id,
+            },
+            select: { status: true },
+          })
+        : [];
+    return stopPayment(delivery, ticket ?? undefined, bill ?? undefined, {
+      ticketCharges,
+    });
   }
 
   private async touch(run: CourierRunContext, now: Date) {
@@ -2468,57 +2887,42 @@ function normalizeDeclaration(
   return { paymentMethod, tenderedCents };
 }
 
-/**
- * A CORRIDA DA VISTA, decidida pelas paradas que JA SAIRAM da loja
- * (despachadas ou entregues sem volta confirmada). A parada so atribuida ainda
- * nao e de corrida nenhuma — e a proxima reserva.
- *
- *   - uma `DeliveryRun` so, sem parada legada: essa e a corrida (`runId`);
- *   - tudo legado (sem `runId`): `legacy`, e a hora de saida comum quando ha
- *     uma so (o par `courierId + dispatchedAt` do adaptador legado);
- *   - corridas misturadas, ou legado com corrida: `legacy` sem identidade. O
- *     agrupamento pela corrida ativa e o passo 3.4; ate la a vista diz que nao
- *     tem uma identidade unica em vez de escolher uma.
- */
-type PortalRunIdentity = {
-  runId: string | null;
-  legacy: boolean;
-  legacyDispatchedAt: Date | null;
-};
+/** Os dois formatos de declaracao no mesmo corpo (Entregas V3 4.3). */
+export function declarationAmbiguous(): BadRequestException {
+  return new BadRequestException({
+    code: 'COURIER_DECLARATION_AMBIGUOUS',
+    message:
+      'O pagamento veio em dois formatos ao mesmo tempo. Atualize a página e conclua de novo.',
+  });
+}
 
-function portalRunIdentity(
-  active: ReadonlyArray<{
-    status: string;
-    runId: string | null;
-    dispatchedAt: Date | null;
-  }>,
-): PortalRunIdentity {
-  const out = active.filter(
-    (row) => row.status === 'DISPATCHED' || row.status === 'DELIVERED',
-  );
-  if (out.length === 0) {
-    return { runId: null, legacy: false, legacyDispatchedAt: null };
+/** Por que a correcao ja nao e do motoboy (D2), ou nulo quando ainda e. */
+function correctionBlocker(
+  stop: { status: string; settledAt: Date | null },
+  context: LockedDoorContext,
+): string | null {
+  if (stop.status !== 'DELIVERED') return 'NOT_DELIVERED';
+  if (stop.settledAt !== null) return 'SETTLED';
+  if (context.runCollectedAt !== null) return 'COLLECTED';
+  if ((context.latest?.revision ?? 0) >= DOOR_DECLARATION_MAX_REVISIONS) {
+    return 'REVISION_LIMIT';
   }
-  const runIds = new Set(
-    out
-      .map((row) => row.runId)
-      .filter((value): value is string => value !== null),
-  );
-  const legacyRows = out.filter((row) => row.runId === null);
-  if (legacyRows.length === 0 && runIds.size === 1) {
-    return { runId: [...runIds][0], legacy: false, legacyDispatchedAt: null };
-  }
-  const departures = new Set(
-    legacyRows.map((row) => row.dispatchedAt?.getTime() ?? null),
-  );
-  const [departure] = [...departures];
+  return null;
+}
+
+/**
+ * A identidade que desce: a da saida na tela (`splitPortalStops`). A corrida
+ * que as paradas apontam mas que o retrato nao achou vira legado sem id — a
+ * vista nao afirma uma corrida que o banco nao confirma.
+ */
+function runIdentityView(
+  departure: PortalDeparture | null,
+): CourierPortalRunIdentity {
+  if (!departure) return { id: null, dispatchedAt: null, legacy: false };
   return {
-    runId: null,
-    legacy: true,
-    legacyDispatchedAt:
-      runIds.size === 0 && departures.size === 1 && departure != null
-        ? new Date(departure)
-        : null,
+    id: departure.runId,
+    dispatchedAt: departure.dispatchedAt?.toISOString() ?? null,
+    legacy: departure.legacy,
   };
 }
 
@@ -2669,27 +3073,27 @@ function portalRunProgress(
 }
 
 /**
- * A identidade que desce. A corrida que as paradas apontam mas que o retrato
- * nao achou (nao deveria acontecer: a chave estrangeira e RESTRICT) vira
- * legado sem identidade, e nao um id que o banco nao confirma.
+ * A reserva que desce: na ordem de rota (a mesma regra das paradas), so
+ * codigo, bairro e itens. Nula quando nao ha nada reservado.
  */
-function runIdentityView(
-  identity: PortalRunIdentity,
-  deliveryRun: { id: string; dispatchedAt: Date } | null,
-): CourierPortalRunIdentity {
-  if (identity.runId !== null) {
-    return deliveryRun
-      ? {
-          id: deliveryRun.id,
-          dispatchedAt: deliveryRun.dispatchedAt.toISOString(),
-          legacy: false,
-        }
-      : { id: null, dispatchedAt: null, legacy: true };
-  }
+function reservationView(
+  rows: readonly DeliveryRow[],
+  courierName: string,
+  origin: { latitude: number; longitude: number } | null,
+): CourierPortalReservation | null {
+  if (rows.length === 0) return null;
+  const byId = new Map(rows.map((row) => [row.id, row]));
   return {
-    id: null,
-    dispatchedAt: identity.legacyDispatchedAt?.toISOString() ?? null,
-    legacy: identity.legacy,
+    stops: buildCourierRunView({
+      courierName,
+      origin,
+      deliveries: rows,
+    }).stops.map((stop) => ({
+      deliveryId: stop.deliveryId,
+      code: stop.code,
+      neighborhood: stop.neighborhood,
+      items: readItemLines(byId.get(stop.deliveryId)?.items),
+    })),
   };
 }
 

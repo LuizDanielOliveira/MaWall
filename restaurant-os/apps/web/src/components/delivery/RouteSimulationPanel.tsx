@@ -1,22 +1,21 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Route as RouteIcon, X } from "lucide-react";
-import type {
-  AddressCandidate,
-  CourierPayTotal,
-  DeliveryCourier,
-  DeliveryQuote,
-} from "../../lib/api";
+import type { AddressCandidate, DeliveryQuote } from "../../lib/api";
 import { emberPointerDown } from "../../ui/press-ember";
-import { courierPayReasonKey, courierPayView } from "./courier-pay-view.js";
 import { brl, km } from "./geo-sim";
 
 /*
- * O ENSAIO DE ROTA EM CHUNK PROPRIO (Entregas V3 5.4). O painel so existe
- * depois de o operador escolher um endereco para simular; ele saiu do fecho
- * estatico da rota `/app/delivery` e chega por `import()` quando a escolha
- * acontece, para o mapa por corrida caber no teto sem subir o limite.
+ * O PAINEL DO ENSAIO SAIU DO FECHO ESTATICO DA ROTA (Entregas V3, 5.6,
+ * 28/09/2026). Ele so existe depois que o operador escolhe um endereco na
+ * busca da Ilha (`simPick`), e a rota `/app/delivery` esta a centesimos do
+ * teto de 400 KiB de script (check-web-bundle-budget.mjs). A confirmacao de
+ * presenca do despacho precisava de lugar; este era o corte que o projeto do
+ * incremento 5 ja previa (`inc5-replanejamento-mapa.md` §7). O codigo e o
+ * mesmo: mudou de arquivo, passou a chegar por import() com a parte
+ * `deliveryOnDemand` do catalogo, e a linha do repasse do entregador
+ * (`RouteSimulationPay`) chega pronta da rota — o cabecalho dela conta por que.
  */
-
 /**
  * O ENSAIO DE ROTA: "daqui ate onde?" — e nada mais.
  *
@@ -46,7 +45,7 @@ export function RouteSimulationPanel({
   quoting,
   quoteFailed,
   onRetry,
-  courier,
+  payLine,
   onClose,
 }: {
   query: string;
@@ -56,7 +55,8 @@ export function RouteSimulationPanel({
   quoting: boolean;
   quoteFailed: boolean;
   onRetry: () => void;
-  courier: DeliveryCourier | null;
+  /** O repasse do entregador (`RouteSimulationPay`, na rota). */
+  payLine: ReactNode;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -74,8 +74,6 @@ export function RouteSimulationPanel({
       : quote.estimated
         ? t("delivery.simulation.measuredStraight")
         : t("delivery.simulation.measuredByStreet");
-  const pay = quote?.courierPay ?? null;
-  const view = courierPayView(pay as CourierPayTotal | null);
 
   return (
     <aside
@@ -186,45 +184,7 @@ export function RouteSimulationPanel({
                 </div>
               </div>
 
-              {/*
-                O REPASSE DO ENTREGADOR, quando ha um escolhido no filtro da
-                doca. Sem escolha a tela CONVIDA a escolher em vez de mostrar
-                um traco mudo — e nunca mostra R$ 0,00, que seria lido como
-                "este entregador trabalha de graca".
-              */}
-              <div className="rd-sim-pay">
-                <span>{t("delivery.simulation.courierPay")}</span>
-                {!courier ? (
-                  <small>{t("delivery.simulation.courierPick")}</small>
-                ) : view == null ? (
-                  <small>
-                    {t("delivery.couriers.pay.reasons.DISTANCE_NOT_MEASURED")}
-                  </small>
-                ) : view.cents == null ? (
-                  <small className="rd-pay-unknown">
-                    {view.motivos
-                      .map((motivo) => {
-                        /*
-                          A frase sai do CATALOGO pelo codigo, e traduz junto
-                          com o resto da tela. `motivo.motivo` e o ultimo
-                          recurso: um codigo que o servidor ganhou e o catalogo
-                          ainda nao — melhor a frase em portugues do que a
-                          chave crua no lugar do valor a pagar.
-                        */
-                        const chave = courierPayReasonKey(motivo.codigo);
-                        return chave
-                          ? t(chave, { faixa: motivo.faixa })
-                          : motivo.motivo;
-                      })
-                      .join(" \u00b7 ")}
-                  </small>
-                ) : (
-                  <strong className="rd-pay-amount">
-                    {brl(view.cents)}
-                    <b className="rd-sim-who">{courier.name}</b>
-                  </strong>
-                )}
-              </div>
+              {payLine}
 
               {quote.geometry == null && (
                 <p className="rd-sim-hint">

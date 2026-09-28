@@ -46,14 +46,7 @@ const tela = semComentarios(
 const modalAcerto = semComentarios(
   ler(lib, "..", "components", "delivery", "DeliverySettlementModal.tsx"),
 );
-// O painel da simulacao tambem saiu para um chunk proprio (5.4).
-const painelSimulacao = semComentarios(
-  ler(lib, "..", "components", "delivery", "RouteSimulationPanel.tsx"),
-);
-// A tela e os chunks do clique juntos: a brasa e o dialogo sao perguntas
-// sobre o que o operador toca, esteja o componente no chunk da rota ou no do
-// clique.
-const telaComChunks = `${tela}\n${modalAcerto}\n${painelSimulacao}`;
+const telaDaCentral = tela;
 const clienteApi = semComentarios(ler(lib, "api.ts"));
 const folha = ler(lib, "..", "components", "delivery", "delivery-v2.css");
 const controlador = ler(
@@ -1464,9 +1457,20 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
    * `is-pressed`. Sem um `.classe.is-pressed::after` na folha o handler roda
    * para nada; uma regra sem handler e brasa que nunca acende. Mesma tecnica
    * do contrato de Conta (conta-o-que-falta-entrar.contract.test.mjs).
+   *
+   * A TELA INCLUI O PAINEL DO ENSAIO, que virou modulo proprio sob demanda em
+   * 28/09/2026 (`RouteSimulationPanel.tsx`, Entregas V3 5.6): o `.rd-sim-close`
+   * dele continua desenhado por esta folha. E o modal de acerto, que saiu
+   * para um chunk proprio no 5.4 (`DeliverySettlementModal.tsx`).
    */
+  const tela = [
+    telaDaCentral,
+    modalAcerto,
+    semComentarios(
+      ler(lib, "..", "components", "delivery", "RouteSimulationPanel.tsx"),
+    ),
+  ].join("\n");
   const GATILHO = "onPointerDown={emberPointerDown}";
-  const tela = telaComChunks;
   const classesDaTag = (tag) => {
     const i = tag.indexOf("className=");
     assert.notEqual(i, -1, `tag com brasa sem className: ${tag.slice(0, 60)}`);

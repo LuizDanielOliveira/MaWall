@@ -104,6 +104,44 @@ A primeira versão das frases deu 399,28 KiB; encurtadas (as mesmas no
 servidor), 399,25. As variações de centésimos em outras rotas vêm do hash dos
 chunks, não de código.
 
+## Incremento 5, subpasso 5.6 (parte adiantada) — confirmação de presença
+
+`node scripts/check-web-bundle-budget.mjs` depois de `pnpm --filter web build`,
+no worktree do agente. "Antes" é a base `ff35f43` construída no mesmo
+worktree (os três arquivos alterados voltaram à base, o resto sem
+referência). Bytes exatos pela mesma conta do gate (brotli q9 + 300 B por
+resposta).
+
+| Superfície | Antes | Depois | Limite |
+| --- | --- | --- | --- |
+| Rota `/app/delivery` | 399,25 KiB (408.836 B), 113 respostas | 399,11 KiB (408.688 B), 113 respostas | 400,00 KiB (alvo do inc. 5: 399,25) |
+| JS de entrada (gzip) | 162,15 KiB | 162,22 KiB | 165,00 KiB (alvo do inc. 5: 162,24) |
+| Rota de configurações | 389,92 KiB | 390,08 KiB | 400,00 KiB |
+| Fora do fecho de `delivery` | — | `DispatchPresenceConfirm-*`, `RouteSimulationPanel-*` e `pt-BR.deliveryOnDemand-*`: PASS | guarda nova |
+
+Onde os bytes foram, no fecho de `delivery`:
+
+| Chunk | Variação |
+| --- | --- |
+| `RoutesDeliveries` | −74 B |
+| `pt-BR.delivery` | −240 B |
+| `i18n` (carregador da parte nova) | +49 B |
+| `api` (opção do despacho) | +14 B |
+| Hash dos chunks (`web`, `OperationalDashboard`, `section-access`) | +108 B |
+
+A variação de `RoutesDeliveries` é a soma de duas coisas. A recusa custa
+~+0,28 KiB de ligação estática; o painel do ensaio fora do fecho devolve
+~−0,35 KiB, porque a linha do repasse ficou na rota.
+
+A variante com o painel inteiro no chunk dele deu 399,58 KiB. Nela, o
+`courier-pay-view` foi partido do `courier-link`: +1 resposta, +0,40 KiB.
+
+Com duas partes (uma por painel), a entrada foi a 162,27 KiB. Com uma parte
+só, ficou em 162,22 KiB.
+
+O navegador (`check-web-browser-quality.mjs --route=/app/delivery`) mediu
+362.565 B de script na abertura. O gate passou nos dois temas.
+
 ## Incremento 5, subpasso 5.4 — peso da central
 
 `node scripts/check-web-bundle-budget.mjs` depois de `pnpm --filter web build`,

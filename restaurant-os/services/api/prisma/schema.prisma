@@ -2665,8 +2665,10 @@ model CourierRunToken {
 /// adiados em `DeliveryOrder`, `DeliveryRun`, `Bill`, `PublicOrderTicket` e
 /// `Courier` (ver as migrations `20260927180000_courier_portal_revision` e
 /// `20260927180100_courier_portal_revision_triggers`) somam 1 no COMMIT de toda
-/// transacao que muda uma coluna que a vista do portal le. Nenhum aviso sai
-/// por NOTIFY ainda: o canal de mudancas chega no 3.6, junto com quem o escuta.
+/// transacao que muda uma coluna que a vista do portal le. Desde o 3.6
+/// (`20260928090000_courier_portal_notify`) a subida tambem avisa
+/// `courier_portal` com `<tenant>:<branch>:<courier>:<revisao>` (so ids, so no
+/// COMMIT), e quem escuta e o canal de mudancas do portal.
 /// A aplicacao NUNCA escreve aqui: um escritor esquecido nao pode deixar uma
 /// leitura atrasada parecer nova.
 ///
@@ -3053,6 +3055,8 @@ model DeliveryOrder {
   refundIntents        RefundIntent[]
   proofPhoto           DeliveryProofPhoto?
   courierTraces        CourierDeliveryTrace[]
+  /// O que o motoboy declarou na porta, revisao a revisao (Entregas V3 4.1).
+  doorDeclarations     DeliveryDoorDeclaration[]
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
@@ -3183,6 +3187,71 @@ model DeliveryRun {
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId, courierId, closedAt])
   @@index([tenantId, branchId, dispatchedAt])
+}
+
+/// A DECLARACAO DA PORTA, REVISAO A REVISAO (Entregas V3, incremento 4).
+///
+/// O QUE O MOTOBOY DISSE que aconteceu com o pagamento numa porta: recebeu
+/// tudo (em uma a quatro formas), recebeu uma parte, nao recebeu, ou recebeu
+/// sem saber dizer a forma. E DECLARACAO, NAO RECEBIMENTO: nenhuma linha daqui
+/// move dinheiro, fecha conta ou grava `ExternalPaymentRecord` — quem faz isso
+/// e o recolhimento, que le a revisao mais recente da tentativa atual.
+///
+/// SO DE ACRESCIMO POR CONTRATO DE CODIGO: a correcao do motoboy (D2, ate 3
+/// revisoes, so antes da baixa e do recolhimento) e uma linha NOVA que aponta
+/// para a anterior (`supersedesId`); nada aqui e reescrito. Sem gatilho de
+/// banco de proposito (a migracao fica sem funcao nem gatilho): o unico
+/// escritor e `recordDoorDeclarationWithin`.
+///
+/// `basis*` e o que o motoboy VIU quando tocou (PAY06/PAY10), e
+/// `dueAtAcceptCents` o saldo que o servidor leu SOB A TRAVA ao aceitar. As
+/// colunas `courierDeclared*` de `DeliveryOrder` continuam como projecao de
+/// compatibilidade durante o rollout.
+///
+/// Sem dado pessoal alem da identidade do entregador (`courierId`/`actor`):
+/// nenhum texto livre. A nota da ocorrencia chega com a ocorrencia (4.5).
+model DeliveryDoorDeclaration {
+  id                String   @id @default(uuid())
+  tenantId          String
+  branchId          String
+  deliveryId        String
+  /// A corrida e a tentativa em que a porta aconteceu, congeladas.
+  runId             String?
+  attemptNo         Int
+  courierId         String?
+  /// 1..n por (entrega, tentativa). So a primeira nao substitui ninguem.
+  revision          Int
+  supersedesId      String?
+  /// COURIER | OPERATOR (so COURIER e escrito no incremento 4).
+  source            String
+  /// `courier:<id>` ou o `sub` do usuario (DomainActor).
+  actor             String
+  /// A intencao do envelope v2 que escreveu a revisao.
+  intentId          String
+  /// RECEIVED | PARTIAL | NOT_RECEIVED | METHOD_UNKNOWN.
+  outcome           String
+  reasonCode        String?
+  /// `[{ method, amountCents, tenderedCents }]`, conferido por `door-payment.ts`.
+  parts             Json
+  receivedCents     Int
+  cashAmountCents   Int
+  cashTenderedCents Int?
+  changeCents       Int
+  basisDueCents     Int?
+  basisState        String
+  basisRevision     Int?
+  dueAtAcceptCents  Int?
+  /// A ocorrencia de pagamento ligada (incremento 4.5). Sem chave estrangeira
+  /// ate a tabela existir.
+  incidentId        String?
+  createdAt         DateTime @default(now())
+
+  /// Composta por tenant+filial e RESTRICT: a declaracao e evidencia do que
+  /// aconteceu com dinheiro numa porta, e a entrega nao some com ela dentro.
+  delivery DeliveryOrder @relation(fields: [tenantId, branchId, deliveryId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryDoorDeclaration_tenantId_branchId_deliveryId_fkey")
+
+  @@unique([tenantId, branchId, deliveryId, attemptNo, revision], map: "DeliveryDoorDeclaration_revision_key")
+  @@unique([tenantId, branchId, intentId], map: "DeliveryDoorDeclaration_intent_key")
 }
 
 /// O RECIBO DA CORRIDA, REVISAO A REVISAO (Entregas V3 6.1).

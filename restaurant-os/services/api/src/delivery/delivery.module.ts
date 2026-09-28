@@ -5,6 +5,8 @@ import { CommercialModule } from '../commercial/commercial.module';
 import { CourierLinkGuard } from './courier-link.guard';
 import { CourierLinkPublicController } from './courier-link-public.controller';
 import { CourierLinkService } from './courier-link.service';
+import { CourierPortalChanges } from './courier-portal-changes';
+import { CourierPortalSignals } from './courier-portal-signals';
 import { DeliveryAccountGate } from './delivery-account-gate';
 import { DeliveryController } from './delivery.controller';
 import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
@@ -106,6 +108,13 @@ import { OperationalAlertsModule } from '../operational-alerts/operational-alert
     OpaqueCursorCodec,
     CourierLinkService,
     CourierLinkGuard,
+    /*
+     * O CANAL DE MUDANCAS DO PORTAL (Entregas V3 3.6): o ouvido do banco
+     * (`LISTEN courier_portal`, um `pg.Client` proprio, aberto so no primeiro
+     * pedido) e o long-poll que ele acorda.
+     */
+    CourierPortalSignals,
+    CourierPortalChanges,
     // O portao que recusa ABRIR entrega quando a plataforma cortou a conta ou a
     // assinatura esta bloqueada. Terminar entrega nao passa por ele.
     DeliveryAccountGate,

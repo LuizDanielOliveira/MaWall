@@ -71,6 +71,14 @@ export const ct = {
     /** `changeFor` e o valor que o cliente vai entregar, nao o troco em si. */
     changeFor: (value: string) => `troco para ${value}`,
     paid: "Já pago",
+    /** A porta pelo estado do servidor (4.2): "Já pago" so com prova. */
+    door: {
+      PAID: "Já pago",
+      ONLINE_PENDING: "Pagamento online não confirmado",
+      COURTESY: "Cortesia",
+      PARTNER: "Pagamento com o app parceiro",
+      UNKNOWN: "Forma não informada",
+    },
     paymentMethod: (method: string) =>
       PAYMENT_METHOD[method] ?? method.toLowerCase().replace(/_/g, " "),
     arrive: "Cheguei",
@@ -88,6 +96,8 @@ export const ct = {
       `Parada ${position}, ${state}`,
     none: "Nenhuma parada na sua rota agora.",
     noneHint: "Quando o restaurante despachar, ela aparece aqui.",
+    /** A reserva da proxima saida (3.4): nao e parada desta corrida. */
+    reservation: "Próxima saída — retirar na loja",
   },
 
   /*
@@ -178,6 +188,50 @@ export const ct = {
       "Em reais. Já vem com o valor da conta; mude se o cliente deu outra nota.",
     /** Texto que nao e um valor em reais: a tela nao manda um numero que nao entende. */
     invalid: "Confira a nota recebida: só números, em reais.",
+  },
+
+  /*
+   * O PAGAMENTO DA PORTA v2 (Entregas V3 4.3). O botao diz exatamente o que
+   * declara; "Pagou de outra forma" abre as excecoes, e cada escolha reescreve
+   * o botao. Um envio so.
+   */
+  pay: {
+    done: "Concluir entrega",
+    got: (value: string, method: string) =>
+      `Concluir · recebi ${value} em ${method}`,
+    card: (method: string) => `Concluir · ${method}`,
+    split: (a: string, m: string, b: string, n: string) =>
+      `Concluir · ${a} ${m} + ${b} ${n}`,
+    part: (value: string, due: string) => `Concluir · recebi ${value} de ${due}`,
+    none: "Concluir sem receber",
+    noneHint: "A entrega fica registrada; a loja trata o pagamento.",
+    unknown: "Concluir · forma não informada",
+    choose: "Escolha como o cliente pagou",
+    amount: "Informe o valor recebido",
+    other: "Pagou de outra forma",
+    value: "Valor recebido",
+    left: (value: string) => `faltam ${value}`,
+    agreed: (value: string) => ` · combinada no pedido: ${value}`,
+    short: "A nota é menor que o valor recebido.",
+    /** PAY10: a base mudou entre o toque e o envio, ou o servidor a recusou. */
+    changed: "O valor mudou — confira.",
+    refused: "A loja não aceita este pagamento. Confira a forma e o valor.",
+    /** V3-CMD04: o codigo passou e a conclusao ainda nao. */
+    code: "Código conferido · conclusão pendente",
+    modes: {
+      split: "Dividir em duas formas",
+      partial: "Recebi só uma parte",
+      none: "Não recebi o pagamento",
+      unknown: "Não sei a forma",
+    } as Record<string, string>,
+    reasons: {
+      CUSTOMER_REFUSED: "Cliente recusou",
+      CARD_DECLINED: "Cartão recusado",
+      CUSTOMER_CLAIMS_PAID_ONLINE: "Diz que já pagou",
+      PAY_LATER: "Vai pagar depois",
+      NO_CHANGE: "Sem troco",
+      OTHER: "Outro motivo",
+    } as Record<string, string>,
   },
 
   ret: {
@@ -315,12 +369,24 @@ export const ct = {
     noPhone: "Peça outro link pelo WhatsApp que mandou este.",
   },
 
+  /*
+   * A FAIXA DE CONEXAO (Entregas V3 3.6), separada do aviso da pagina: o
+   * aviso e o desfecho do ultimo toque; a faixa diz de onde vem o que esta na
+   * tela. "Conectado" so com o canal de pe E uma revisao ja observada.
+   */
+  conn: {
+    live: "Conectado",
+    updated: (minutes: number) =>
+      minutes < 1 ? "Atualizado agora" : `Atualizado há ${minutes} min`,
+    reconnecting: "Reconectando…",
+    offline: "Sem conexão — mostrando a última leitura",
+  },
+
   status: {
     loading: "Carregando sua rota…",
     retry: "Tentar de novo",
     network:
       "Sem conexão com o restaurante. Confira a internet e tente de novo.",
-    networkStale: "Sem conexão agora — mostrando a última leitura.",
     rate: "Muitas tentativas. Espere um minuto e tente de novo.",
     unavailable:
       "O sistema do restaurante está fora do ar. Tente em instantes.",

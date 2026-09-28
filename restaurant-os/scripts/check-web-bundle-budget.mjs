@@ -97,10 +97,46 @@ const SECTION_LOCALE_PART = Object.freeze({
   onboarding: "onboarding",
   settings: "settings",
 });
+/**
+ * O QUE SO EXISTE SOB DEMANDA NUNCA ENTRA NO FECHO DA SECAO (28/09/2026).
+ *
+ * Tirar um painel do fecho estatico e o jeito de caber no teto de script sem
+ * mexer no teto — e basta um `import` estatico esquecido para ele voltar,
+ * mudo, cobrado de toda abertura da rota. Aqui a pergunta e feita aos chunks
+ * CONSTRUIDOS: se o fecho da secao (com qualquer um dos motores do mapa)
+ * alcancar um destes prefixos, o gate reprova. O chunk tem de existir no
+ * build, senao a prova seria vazia. Na Central: a recusa do despacho pela
+ * corrida anterior (so depois de um 409), o ensaio de rota (so depois de um
+ * endereco escolhido) e o texto dos dois (Entregas V3, 5.6).
+ */
+const LAZY_ONLY_BY_SECTION = Object.freeze({
+  delivery: [
+    "DispatchPresenceConfirm-",
+    "RouteSimulationPanel-",
+    "pt-BR.deliveryOnDemand-",
+  ],
+});
 const partsOf = (section) => {
   const part = SECTION_LOCALE_PART[section];
   return part ? (Array.isArray(part) ? part : [part]) : [];
 };
+/**
+ * O RECIBO DA CORRIDA E SOB DEMANDA (Entregas V3 6.3/6.4). O recibo canonico e
+ * o historico de corridas chegam com o inspetor da Central e com o painel do
+ * Caixa, depois de um toque ou so quando ha o que mostrar — nunca na abertura
+ * da rota: `/app/delivery` encosta no teto de 400 KiB, e a regra do projeto e
+ * "a rota nao cresce". Estes chunks precisam EXISTIR no build (senao a prova
+ * olharia para o nada: `byPrefix` reprova) e ficar FORA do fecho estatico das
+ * duas rotas. A mesma fronteira e cobrada na fonte por
+ * `apps/web/src/lib/recibo-da-corrida.test.mjs`.
+ */
+const LAZY_RUN_RECEIPT_CHUNKS = [
+  "RunReceiptView-",
+  "RunHistoryList-",
+  "CashDeliveryRuns-",
+];
+const LAZY_RUN_RECEIPT_ROUTES = new Set(["delivery", "cash"]);
+
 const budgets = [
   { label: "entry JS", value: entryGzip, max: 165 * KIB, file: entryLabel },
   /*
@@ -159,12 +195,24 @@ console.log("");
 console.log(
   `Script transferido por rota do painel (teto ${kib(SCRIPT_TRANSFER_MAX)}, brotli q9 + ${RESPONSE_HEADER_BYTES} B de cabecalho por resposta):`,
 );
-for (const route of await routeScriptTransfers()) {
+const routeRows = await routeScriptTransfers();
+for (const route of routeRows) {
   const ok = route.transferBytes <= SCRIPT_TRANSFER_MAX;
   failed ||= !ok;
   console.log(
     `${ok ? "PASS" : "FAIL"} ${route.section.padEnd(24)} ${kib(route.transferBytes).padStart(7)} / ${kib(SCRIPT_TRANSFER_MAX).padStart(7)}  ${route.chunkCount} respostas  ${route.chunk}`,
   );
+}
+
+console.log("");
+console.log("Fora do fecho estatico da secao (so sob demanda):");
+for (const route of routeRows) {
+  for (const { prefix, leaked } of route.lazyOnly) {
+    failed ||= leaked;
+    console.log(
+      `${leaked ? "FAIL" : "PASS"} ${route.section.padEnd(24)} ${prefix}*`,
+    );
+  }
 }
 
 if (failed) {
@@ -266,8 +314,20 @@ async function routeScriptTransfers() {
         : [null];
 
     let worst = null;
+    const lazyOnly = [
+      ...(LAZY_ONLY_BY_SECTION[id] ?? []),
+      ...(LAZY_RUN_RECEIPT_ROUTES.has(id) ? LAZY_RUN_RECEIPT_CHUNKS : []),
+    ].map((prefix) => {
+      graph.byPrefix(prefix);
+      return { prefix, leaked: false };
+    });
     for (const engine of engineRoots) {
       const reached = graph.staticClosure(engine ? [...roots, engine] : roots);
+      for (const entry of lazyOnly) {
+        entry.leaked ||= [...reached].some((name) =>
+          name.startsWith(entry.prefix),
+        );
+      }
       let transferBytes = 0;
       for (const name of reached) {
         transferBytes += graph.transferSize(name);
@@ -281,6 +341,7 @@ async function routeScriptTransfers() {
       chunk: worst.engine ? `${chunk} + ${worst.engine}` : chunk,
       chunkCount: worst.reached.size,
       transferBytes: worst.transferBytes,
+      lazyOnly,
     });
   }
   return rows.sort((a, b) => b.transferBytes - a.transferBytes);
