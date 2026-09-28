@@ -324,13 +324,37 @@
       "source": "V3 Anexo A",
       "scenario": "Corridas distintas com entregador e horários coincidentes",
       "requirement": "runId mantém separação; adaptador legado não mistura registros ambíguos.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        }
+      ],
       "blockingReason": null,
-      "notes": "lado do servidor provado (delivery-run-identity.integration: duas corridas do mesmo entregador no mesmo horario ficam separadas; grupo legado misto nao e unido); o portal agrupado pela corrida ativa (3.4) entra no proximo PR"
+      "notes": "",
+      "tests": [
+        "courier-portal-departure.spec: V3-RUN01 duas corridas com o mesmo entregador e a mesma hora ficam separadas pela id",
+        "courier-portal-departure.spec: o portal e o despacho respondem a mesma corrida para as mesmas linhas",
+        "courier-portal-departure.spec: LEGADO cada hora de saida e uma saida",
+        "delivery-run-state.spec: V3-RUN01 duas corridas com a mesma saida, o id desempata sem fundir",
+        "delivery-run-identity.integration: duas corridas do mesmo entregador no mesmo horario ficam separadas; grupo legado misto nao e unido"
+      ],
+      "paths": [
+        "services/api/src/delivery/courier-portal-departure.ts",
+        "services/api/src/delivery/delivery-run-state.ts",
+        "services/api/src/delivery/courier-link.service.ts"
+      ],
+      "decision": "o portal mostra a corrida que activeRunOf da (mesma resposta do despacho); legado agrupado por courierId + dispatchedAt"
     },
     {
       "id": "V3-RUN02",
@@ -592,20 +616,34 @@
       "source": "V3 Anexo A",
       "scenario": "Evento ocorre entre snapshot e assinatura",
       "requirement": "Cursor/buffer/releitura recupera sem perder a mudança.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        }
+      ],
       "blockingReason": null,
-      "notes": "releitura unica com outra em voo pronta (journey-app: V3-SYN04); falta o canal com cursor (subpasso 3.6)",
+      "notes": "",
       "paths": [
-        "apps/menu/src/courier/state.ts",
-        "apps/menu/src/courier/app.ts",
-        "apps/menu/src/courier/patch.ts",
-        "apps/menu/src/courier/api.ts",
-        "apps/menu/src/courier/render.ts"
-      ]
+        "services/api/src/delivery/courier-portal-changes.ts",
+        "apps/menu/src/courier/sync.ts"
+      ],
+      "tests": [
+        "courier-portal-changes.integration: resposta imediata quando a revisao ja passou de after; COMMIT acorda; sem ouvido a releitura entrega",
+        "sync.test: V3-SYN04 o cursor e a revisao da tela",
+        "journey-app: V3-SYN04 a mudanca entre a leitura e a escuta volta pelo cursor"
+      ],
+      "decision": "long-poll com cursor da revisao na tela; toda reconexao do LISTEN acorda quem espera para reler"
     },
     {
       "id": "V3-SYN05",
@@ -613,19 +651,36 @@
       "source": "V3 Anexo A",
       "scenario": "Loja libera código enquanto o campo está focado",
       "requirement": "Capacidade atualiza sem perder nó, rascunho, seleção ou teclado; nenhuma espera de 60 s obrigatória.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        }
+      ],
       "blockingReason": null,
-      "notes": "suspensao de 60 s removida e campo preservado (journey-app: V3-SYN05); a mudanca ainda espera a proxima leitura — canal no subpasso 3.6",
+      "notes": "",
       "paths": [
-        "apps/menu/src/courier/state.ts",
-        "apps/menu/src/courier/app.ts",
-        "apps/menu/src/courier/patch.ts",
-        "apps/menu/src/courier/api.ts",
-        "apps/menu/src/courier/render.ts"
+        "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
+        "services/api/src/delivery/courier-portal-changes.ts",
+        "apps/menu/src/courier/sync.ts",
+        "apps/menu/src/courier/patch.ts"
+      ],
+      "tests": [
+        "courier-portal-changes.integration: V3-SYN05 a mesma escrita de waiveDeliveryCode acorda o pedido segurado pelo aviso, sem a releitura de 60 s (sem a coluna deliveryCodeWaivedAt o teste falha)",
+        "delivery-code-waive.spec: o servico grava deliveryCodeWaivedAt com o CAS",
+        "journey-app: V3-SYN04 o canal pergunta com a revisao da tela e a tela le a nova",
+        "journey-app: V3-UX03 / V3-SYN06 a view nova com o campo do codigo focado mantem no, digitos e cursor",
+        "journey-app: V3-SYN05 a leitura de 60 s passa com o dedo no campo (o caminho sem canal)"
       ]
     },
     {
@@ -634,19 +689,35 @@
       "source": "V3 Anexo A",
       "scenario": "Pagamento/cancelamento chega durante digitação",
       "requirement": "Mudança crítica aparece; intenção velha não confirma valor/alvo novo.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        }
+      ],
       "blockingReason": null,
-      "notes": "mudanca aparece sem perder o campo (journey-app: V3-UX03 / V3-SYN06); descarte do rascunho de pagamento por base alterada no subpasso 3.7",
+      "notes": "",
       "paths": [
-        "apps/menu/src/courier/state.ts",
-        "apps/menu/src/courier/app.ts",
         "apps/menu/src/courier/patch.ts",
-        "apps/menu/src/courier/api.ts",
-        "apps/menu/src/courier/render.ts"
+        "apps/menu/src/courier/app.ts",
+        "services/api/src/delivery/courier-link.service.ts"
+      ],
+      "tests": [
+        "journey-app: V3-UX03 / V3-SYN06 a view nova com o campo do codigo focado mantem no, digitos e cursor, e a mudanca aparece",
+        "door-payment.test: V3-PAY10 a base mudou entre encostar e soltar, nenhum POST",
+        "door-payment.test: V3-PAY10 (409) a base recusada e definitiva",
+        "door-payment-commands.integration: V3-PAY06 base diferente = 409 COURIER_PAYMENT_BASIS_CHANGED sem escrita",
+        "courier-portal-commands.integration: V3-RUN03 intencao da tentativa anterior recebe 409"
       ]
     },
     {
@@ -655,13 +726,34 @@
       "source": "V3 Anexo A",
       "scenario": "Revogação com stream aberto e sem novo clique",
       "requirement": "Canal perde acesso, dados privados são limpos e não chega novo payload protegido.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "courier-portal-changes.integration: revogacao e desativacao com o pedido segurado viram o 404 do guard",
+        "sync.test: V3-SYN07 404 do canal, quem decide e a leitura",
+        "journey-app: V3-SYN07 a pagina vira Vencido, os dados pessoais somem e nenhuma chamada sai depois"
+      ],
+      "paths": [
+        "services/api/prisma/migrations/20260928090000_courier_portal_notify/migration.sql",
+        "services/api/src/delivery/courier-portal-changes.ts",
+        "apps/menu/src/courier/sync.ts"
+      ]
     },
     {
       "id": "V3-SYN08",
@@ -669,19 +761,34 @@
       "source": "V3 Anexo A",
       "scenario": "Resposta de credencial/filial anterior chega depois da troca",
       "requirement": "Nada da sessão anterior reaparece em DOM, store, mapa ou worker.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        }
+      ],
       "blockingReason": null,
-      "notes": "geracao e abort de leitura/comando apos gone testados (journey-app e state: V3-SYN08); mapa/worker da jornada ainda sem prova",
+      "notes": "o portal nao tem worker; o mapa do portal e uma imagem estatica gerada da vista, e no Vencido a vista e nula (os testes afirmam view null e a ausencia dos dados pessoais no DOM, nao a ausencia da imagem em si)",
       "paths": [
         "apps/menu/src/courier/state.ts",
-        "apps/menu/src/courier/app.ts",
-        "apps/menu/src/courier/patch.ts",
-        "apps/menu/src/courier/api.ts",
-        "apps/menu/src/courier/render.ts"
+        "apps/menu/src/courier/sync.ts",
+        "apps/menu/src/courier/app.ts"
+      ],
+      "tests": [
+        "state.test: V3-SYN08 (reducer) depois do Vencido nenhuma resposta atrasada reaparece",
+        "sync.test: V3-SYN12 e V3-SYN08 parado, o pedido e abortado e a resposta atrasada nao mexe em nada",
+        "journey-app: V3-SYN08 a leitura e o comando em voo quando o link morreu nao reaparecem",
+        "journey-app: V3-SYN08 depois do Vencido a leitura que o canal acordou chega atrasada e nada dela reaparece"
       ]
     },
     {
@@ -752,13 +859,32 @@
       "source": "V3 Anexo A",
       "scenario": "Volta de Maps/Waze e bfcache repetidos",
       "requirement": "Operação atual reidratada, um canal ativo, timers limitados e nenhum callback antigo alterando estado.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "journey-app: V3-SYN12 volta do Maps/Waze e bfcache repetidos, exatamente um long-poll em voo; pagehide aborta e para os relogios",
+        "sync.test: V3-SYN12 start repetido nao abre outro"
+      ],
+      "paths": [
+        "apps/menu/src/courier/sync.ts",
+        "apps/menu/src/courier/app.ts"
+      ]
     },
     {
       "id": "V3-CMD01",
@@ -872,13 +998,31 @@
       "source": "V3 Anexo A",
       "scenario": "Código correto seguido de falha no envio da conclusão",
       "requirement": "Estado intermediário explícito e retry seguro; não contar outra tentativa nem concluir outro alvo.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        }
+      ],
       "blockingReason": null,
-      "notes": "codigo e entrega como uma intencao so e o estado intermediario explicito entram no subpasso 3.7"
+      "notes": "",
+      "tests": [
+        "door-payment.test: V3-CMD04 codigo certo e a conclusao sem resposta, 'Codigo conferido · conclusao pendente', o Conferir envio leva o MESMO envelope e o codigo nao e gasto de novo"
+      ],
+      "paths": [
+        "apps/menu/src/courier/state.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-CMD05",
@@ -1015,13 +1159,34 @@
       "source": "V3 Anexo A",
       "scenario": "Cliente escolheu cartão e pagou Pix na porta",
       "requirement": "Alteração permitida pela política é declarada e chega ao resumo sem reclassificação duplicada no retorno.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-run-collect-door.spec: V3-PAY01 cartao na porta sem bandeira era desconhecido; declarado Pix, eletronico declarado sem resolucao",
+        "door-payment.test: V3-PAY01 so as formas aceitas aparecem e cada escolha reescreve o botao"
+      ],
+      "paths": [
+        "services/api/src/delivery/door-declaration-write.ts",
+        "services/api/src/delivery/courier-link.service.ts",
+        "services/api/src/delivery/delivery-run-collect.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-PAY02",
@@ -1029,13 +1194,35 @@
       "source": "V3 Anexo A",
       "scenario": "Pagamento dividido em dinheiro + eletrônico",
       "requirement": "Parcelas exatas, espécie separada e recebimento/declaração identificados por origem.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-run-collect-door.spec: V3-PAY02 o split declarado vira as partes da baixa",
+        "door-payment-commands.integration: V3-PAY02",
+        "door-payment.test: V3-PAY02 dividir em duas formas"
+      ],
+      "paths": [
+        "services/api/src/delivery/door-declaration-write.ts",
+        "services/api/src/delivery/courier-link.service.ts",
+        "services/api/src/delivery/delivery-run-collect.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-PAY03",
@@ -1043,13 +1230,19 @@
       "source": "V3 Anexo A",
       "scenario": "Pagamento parcial",
       "requirement": "Entrega física aceita e saldo/pendência corretos; não completar a diferença como receita ou desconto.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "4.3 aceita a entrega com pagamento parcial e declara a parte recebida sem completar a diferenca; o Recolher ainda planeja como desconhecido (UNDERPAID_DECLARED). Baixa parcial e ocorrencia entram no 4.4/4.5",
+      "paths": [
+        "services/api/src/delivery/door-declaration-write.ts",
+        "services/api/src/delivery/courier-link.service.ts",
+        "services/api/src/delivery/delivery-run-collect.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-PAY04",
@@ -1057,13 +1250,19 @@
       "source": "V3 Anexo A",
       "scenario": "Entregue e não recebeu pagamento",
       "requirement": "Ocorrência explícita; zero quitação fictícia; funcionário recebe a pendência contextual.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "4.3 declara NOT_RECEIVED e o Recolher planeja NOT_RECEIVED sem resolucao (zero quitacao ficticia, testado); a ocorrencia explicita para o funcionario entra no 4.5",
+      "paths": [
+        "services/api/src/delivery/door-declaration-write.ts",
+        "services/api/src/delivery/courier-link.service.ts",
+        "services/api/src/delivery/delivery-run-collect.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-PAY05",
@@ -1071,16 +1270,35 @@
       "source": "V3 Anexo A",
       "scenario": "PIX_ONLINE escolhido, mas não liquidado",
       "requirement": "Não exibir Já pago apenas pela intenção.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        }
+      ],
       "blockingReason": null,
-      "notes": "funcao pura doorPaymentView pronta e testada (door-payment.spec.ts, 17f003b): intencao online sozinha nunca vira pago; ainda nao ligada ao portal/central (subpasso 4.2)",
+      "notes": "",
       "paths": [
-        "services/api/src/delivery/door-payment.ts"
-      ]
+        "services/api/src/delivery/door-payment.ts",
+        "services/api/src/delivery/courier-stop-payment.ts",
+        "apps/menu/src/courier/model.ts"
+      ],
+      "tests": [
+        "courier-link.service.spec: V3-PAY05 intencao online SEM conta nao e 'ja pago' sozinha",
+        "door-payment-view.integration: V3-PAY05",
+        "door-payment.test: V3-PAY05 o DOM nunca diz 'Ja pago' fora do estado PAID do servidor"
+      ],
+      "decision": "'Ja pago' so com prova: carimbo da baixa, conta sem saldo ou cobranca PAID/SETTLED do ticket"
     },
     {
       "id": "V3-PAY06",
@@ -1088,13 +1306,28 @@
       "source": "V3 Anexo A",
       "scenario": "Pagamento online comprovado durante preparação do comando",
       "requirement": "Saldo e resumo atualizam; intenção antiga não vira cobrança duplicada nem declaração alterada em silêncio.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "door-payment-commands.integration: V3-PAY06 base diferente = 409 COURIER_PAYMENT_BASIS_CHANGED antes do CAS, zero escritas"
+      ],
+      "paths": [
+        "services/api/src/delivery/door-declaration-write.ts",
+        "services/api/src/delivery/courier-link.service.ts",
+        "services/api/src/delivery/delivery-run-collect.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-PAY07",
@@ -1116,13 +1349,40 @@
       "source": "V3 Anexo A",
       "scenario": "Fundo 30; A=70; nota100; troco30; B=50 pré-pago",
       "requirement": "Custódia100, receita em espécie70 e fundo30 separados; pré-pago não entra de novo na gaveta.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "31eeb67b",
+          "result": "6 suites, 19/19"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-door-payment.e2e: V3-PAY08 o Recolher espera 100, vendas 70, fundo 30, pre-pago 50, e o razao ganha so CASH 70",
+        "delivery-run-collect-door.spec: V3-PAY08 a especie esperada e 70 + o fundo de 30",
+        "door-payment.test: V3-PAY08 no portal"
+      ],
+      "paths": [
+        "services/api/src/delivery/door-declaration-write.ts",
+        "services/api/src/delivery/courier-link.service.ts",
+        "services/api/src/delivery/delivery-run-collect.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-PAY09",
@@ -1130,13 +1390,36 @@
       "source": "V3 Anexo A",
       "scenario": "Meio proibido para a loja/canal ou payload inválido",
       "requirement": "Recusa autorizada e legível; nenhum enum permissivo para contornar a política.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "31eeb67b",
+          "result": "6 suites, 19/19"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "courier-link.dto.spec: V3-PAY09 PIX_ONLINE, CARD_ONLINE, cortesia e pendente nao sao formas da porta",
+        "delivery-door-payment.e2e: V3-PAY09 a forma que a loja desligou e 400 em pt-BR; nada e escrito",
+        "door-payment-commands.integration: V3-PAY09"
+      ],
+      "paths": [
+        "services/api/src/delivery/door-declaration-write.ts",
+        "services/api/src/delivery/courier-link.service.ts",
+        "services/api/src/delivery/delivery-run-collect.ts",
+        "apps/menu/src/courier/render.ts"
+      ],
+      "decision": "a politica de formas da loja vale tambem para o corpo antigo {paymentMethod} (mudanca para portais antigos)"
     },
     {
       "id": "V3-PAY10",
@@ -1144,13 +1427,35 @@
       "source": "V3 Anexo A",
       "scenario": "Valor monetário muda durante pointerdown/submit",
       "requirement": "Ação fica vinculada à intenção/versão vista; não confirma novo valor por acidente.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test",
+          "sha": "31eeb67b",
+          "result": "936/936"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "door-payment-commands.integration: V3-PAY10",
+        "door-payment.test: V3-PAY10 a base mudou entre encostar e soltar, nenhum POST",
+        "door-payment.test: V3-PAY10 (409) a base recusada e definitiva"
+      ],
+      "paths": [
+        "services/api/src/delivery/door-declaration-write.ts",
+        "services/api/src/delivery/courier-link.service.ts",
+        "services/api/src/delivery/delivery-run-collect.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-INC01",
@@ -1479,15 +1784,37 @@
       "source": "V3 Anexo A",
       "scenario": "Abrir recibo depois de corrida sair do snapshot",
       "requirement": "Consulta funciona pelo identificador persistente; histórico financeiro e central mostram mesmo registro.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "31eeb67b",
+          "result": "6 suites, 19/19"
+        },
+        {
+          "command": "cd apps/web && node --test ./src/lib/*.test.mjs (dentro do gate)",
+          "sha": "31eeb67b",
+          "result": "3533/3533"
+        }
+      ],
       "blockingReason": null,
-      "notes": "leitura pelo id persistente pronta e provada (6.2: recibos da doca e do caixa iguais, corrida fora do snapshot); falta a tela (6.3)",
+      "notes": "",
       "paths": [
-        "apps/web/src/components/delivery/RunInspector.tsx"
+        "apps/web/src/components/delivery/run-receipt",
+        "services/api/src/delivery/delivery-run-receipt.service.ts"
+      ],
+      "tests": [
+        "delivery-run-receipt.e2e: V3-FIN02 o recibo e o MESMO pelas rotas da operacao e do caixa",
+        "delivery-run-dock.behavior: V3-FIN02 (6.3) doca recem-montada, corrida fora do instantaneo, historico e recibo",
+        "delivery-run-dock.behavior: V3-FIN02 (6.4) o caixa e a doca desenham o MESMO texto do recibo"
       ]
     },
     {
@@ -1510,13 +1837,32 @@
       "source": "V3 Anexo A",
       "scenario": "Tudo pré-pago e caixa fechado",
       "requirement": "Fechamento operacional sem recebimento fictício ou exigência indevida de espécie.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "cd apps/web && node --test ./src/lib/*.test.mjs (dentro do gate)",
+          "sha": "31eeb67b",
+          "result": "3533/3533"
+        }
+      ],
       "blockingReason": null,
-      "notes": "estado SETTLED_NOTHING_TO_RECEIVE e countKind NOT_APPLICABLE provados na projecao (6.2); falta a tela"
+      "notes": "",
+      "tests": [
+        "delivery-run-receipt.integration: FIN04 tudo pre-pago e nenhum caixa aberto, SETTLED_NOTHING_TO_RECEIVE, nenhum pagamento novo, NOT_APPLICABLE",
+        "delivery-run-dock.behavior: V3-FIN04 (6.3) o recibo nunca imprime 'Contado R$ 0,00'"
+      ],
+      "paths": [
+        "services/api/src/delivery/delivery-run-receipt.ts",
+        "apps/web/src/components/delivery/run-receipt"
+      ]
     },
     {
       "id": "V3-FIN05",
@@ -1524,15 +1870,32 @@
       "source": "V3 Anexo A",
       "scenario": "Caixa fechado com valores a acertar",
       "requirement": "Retorno registrado e pendência financeira acessível; nenhum falso SETTLED.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "cd apps/web && node --test ./src/lib/*.test.mjs (dentro do gate)",
+          "sha": "31eeb67b",
+          "result": "3533/3533"
+        }
+      ],
       "blockingReason": null,
-      "notes": "PENDING_REGISTER_CLOSED e varredura sem falso SETTLED provados na projecao (6.2); falta painel do caixa (6.4)",
+      "notes": "",
       "paths": [
-        "apps/web/src/components/delivery/RunCard.tsx"
+        "services/api/src/delivery/delivery-run.service.ts",
+        "apps/web/src/components/delivery/run-receipt"
+      ],
+      "tests": [
+        "delivery-run-collect.integration: caixa fechado, 200 PENDENTE com retorno registrado e zero pagamento; com o caixa aberto acerta e fecha",
+        "delivery-run-dock.behavior: V3-FIN05 (6.0) a corrida com acerto pendente diz 'Acertar agora' e oferece 'Ver recibo'",
+        "caixa (6.4): corridas pendentes em 'O que precisa de voce' com o recibo na gaveta"
       ]
     },
     {
@@ -3031,13 +3394,37 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Histórico/caixa após recolhimento",
       "requirement": "Mesmo recibo, dinheiro e significado de estados das outras telas.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "31eeb67b",
+          "result": "OK - 53 etapas; unitarios 653/9077; integracao 125/962"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "31eeb67b",
+          "result": "6 suites, 19/19"
+        },
+        {
+          "command": "cd apps/web && node --test ./src/lib/*.test.mjs (dentro do gate)",
+          "sha": "31eeb67b",
+          "result": "3533/3533"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "capturas 22-30 em evidencias/central-recibo (historico, recibo, caixa)",
+      "tests": [
+        "delivery-run-dock.behavior: V3-FIN02 (6.4) o caixa e a doca desenham o MESMO texto do recibo para a mesma resposta",
+        "delivery-run-receipt.e2e: V3-FIN02 o recibo e o MESMO pelas rotas da operacao e do caixa"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/run-receipt",
+        "apps/web/src/components/cash"
+      ]
     },
     {
       "id": "V2-U23",

@@ -13,10 +13,12 @@
  *     velha que a tela e descartada — `admissible`, em `state.ts`);
  *   - uma leitura por vez (`readSnapshot`): o pedido que chega com uma em voo
  *     vira UMA releitura logo depois dela, e nao se perde (V3-SYN04);
- *   - refaz o GET ao voltar ao foco, ao ficar visivel e a cada 60 s enquanto
- *     visivel — sem WebSocket. A recarga passa mesmo com o dedo num campo do
- *     cartao: o redesenho e localizado (`patch.ts`) e o campo focado, o
- *     cursor e o teclado nao sao tocados;
+ *   - refaz o GET ao voltar ao foco, ao ficar visivel e, quando a API anuncia
+ *     o canal de mudancas (`sync.channel`, Entregas V3 3.6), a cada aviso dele
+ *     (`sync.ts`); sem canal, a cada 60 s enquanto visivel — sem WebSocket. A
+ *     recarga passa mesmo com o dedo num campo do cartao: o redesenho e
+ *     localizado (`patch.ts`) e o campo focado, o cursor e o teclado nao sao
+ *     tocados;
  *   - a posicao so sai com o interruptor ligado E a pagina visivel; para ao
  *     esconder a aba, ao desligar, ao fechar e quando o link vence;
  *   - 404 vira a tela "Vencido" com a filial do cache local; 429 vira a frase
@@ -29,6 +31,7 @@ import {
   COMMAND_PENDING_CODE,
   COURIER_DECLARED_METHODS,
   CourierRunError,
+  fetchChanges,
   fetchRun,
   fetchJourney,
   newIntentId,
@@ -49,6 +52,7 @@ import {
   type PositionOutcome,
 } from "./position.ts";
 import { patch } from "./patch.ts";
+import { createSync } from "./sync.ts";
 import { focusSelectors, renderApp, renderAppFragment } from "./render.ts";
 import {
   buildEnvelope,
@@ -73,7 +77,12 @@ import {
   writeConsent,
   type MemoryStore,
 } from "./storage.ts";
-import { declarationRequest, PERIODS, type Period } from "./model.ts";
+import {
+  declarationRequest,
+  payChoice,
+  PERIODS,
+  type Period,
+} from "./model.ts";
 import { ct } from "./strings.ts";
 import { TRACKING_CONSENT_VERSION } from "./journey-types.ts";
 
@@ -97,12 +106,20 @@ export type CourierAppDeps = Readonly<{
     verifyDeliveryCode: typeof verifyDeliveryCode;
     fetchJourney?: typeof fetchJourney;
     setTracking?: typeof setTracking;
+    fetchChanges?: typeof fetchChanges;
   }>;
   store?: MemoryStore | null;
   geolocation?: GeolocationLike | null;
   now?: () => number;
   /** A espera entre reenvios da conferencia (os testes a controlam). */
   wait?: (ms: number) => Promise<void>;
+  /** Os relogios e o sorteio do canal de mudancas (os testes os controlam). */
+  syncTimers?: Readonly<{
+    setTimeout(handler: () => void, ms: number): unknown;
+    clearTimeout(handle: unknown): void;
+    random(): number;
+    now(): number;
+  }>;
   timeZone?: string;
   mapToken?: string | null;
 }>;
@@ -132,6 +149,7 @@ export function mountCourierApp(
     verifyDeliveryCode,
     fetchJourney,
     setTracking,
+    fetchChanges,
   };
   const store = deps.store === undefined ? defaultStore() : deps.store;
   const geolocation =
@@ -165,6 +183,17 @@ export function mountCourierApp(
   let trackingRevision = 0;
   let positionChoice = 0;
   const expandedDetails = new Set<string>();
+  /**
+   * PAY10 (Entregas V3 4.3): a base da porta no instante em que o dedo
+   * ENCOSTOU no "Concluir". Se a tela mudou antes de ele soltar, o toque nao
+   * sai — ele confere o valor novo primeiro.
+   */
+  let armed: Readonly<{ id: string; basis: string }> | null = null;
+  const basisOf = (id: string) =>
+    JSON.stringify(
+      state.view?.run.stops.find((entry) => entry.deliveryId === id)?.payment
+        ?.basis ?? null,
+    );
   const darkQuery = window.matchMedia?.("(prefers-color-scheme: dark)");
 
   const render = () => {
@@ -394,6 +423,7 @@ export function mountCourierApp(
       phone: view.branch.phone,
     });
     syncPosition();
+    listen();
     for (const command of [...state.commands]) {
       if (command.phase !== "uncertain") continue;
       const verdict = observeCommand(state.view, command.envelope);
@@ -431,6 +461,7 @@ export function mountCourierApp(
   function gone(): void {
     if (destroyed) return;
     sharer.stop();
+    channel.stop();
     journeyRequest++;
     rerun = false;
     // A geracao sobe no reducer; o que ainda esta em voo e cancelado aqui, e
@@ -811,6 +842,46 @@ export function mountCourierApp(
       dispatch({ type: "code-busy", stopId });
   }
 
+  /* ── canal de mudanças (Entregas V3 3.6) ─────────────────────────────── */
+
+  const timers = deps.syncTimers ?? {
+    setTimeout: (handler: () => void, ms: number) => setTimeout(handler, ms),
+    clearTimeout: (handle: unknown) =>
+      clearTimeout(handle as ReturnType<typeof setTimeout>),
+    random: Math.random,
+    now: Date.now,
+  };
+  /*
+   * Um aviso do canal e uma LEITURA (com a conferencia dos incertos), pela
+   * mesma porta de todas: `readSnapshot`, uma por vez, com a regua da revisao.
+   */
+  const channel = createSync({
+    changes: (after, signal) =>
+      (api.fetchChanges ?? fetchChanges)(token, after, { signal }),
+    read: () =>
+      readSnapshot()
+        .then(reconcileAll)
+        .catch(() => undefined),
+    revision: () => state.sync.revision,
+    status: (connection) => dispatch({ type: "connection", connection }),
+    ...timers,
+  });
+
+  /**
+   * O CANAL SO LIGA QUANDO A VISTA O ANUNCIA (`sync.channel`): contra uma API
+   * sem a rota nada sai, e o 404 de rota inexistente nunca vira "Vencido". Com
+   * a aba escondida tambem nada sai. `start` com o laco rodando nao abre outro.
+   */
+  function listen(): void {
+    if (
+      !destroyed &&
+      state.phase === "ready" &&
+      visible() &&
+      state.view?.sync?.channel === "changes-v1"
+    )
+      channel.start();
+  }
+
   /* ── eventos ────────────────────────────────────────────────────────── */
 
   const onClick = (event: Event) => {
@@ -925,6 +996,34 @@ export function mountCourierApp(
         const stop = state.view?.run.stops.find(
           (entry) => entry.deliveryId === id,
         );
+        if (stop && state.view?.doorV2) {
+          /*
+           * A PORTA v2 (4.3): o corpo leva a base vista no toque e o
+           * pagamento que o botao DIZ. A base mudou entre encostar e soltar,
+           * ou falta escolher: nada sai, e o cartao diz o que fazer.
+           */
+          const seen = armed?.id === id ? armed.basis : null;
+          armed = null;
+          const basis = basisOf(id);
+          const choice = payChoice(
+            stop,
+            state.declarationDraft,
+            control.getAttribute("data-method"),
+          );
+          const refusal =
+            seen !== null && seen !== basis
+              ? ct.pay.changed
+              : (choice.error ?? (choice.wait ? ct.pay.choose : null));
+          if (refusal) {
+            dispatch({ type: "declare-invalid", stopId: id, text: refusal });
+            return;
+          }
+          startCommand("deliver", id, {
+            paymentBasis: JSON.parse(basis) as unknown,
+            ...(choice.payment ? { payment: choice.payment } : {}),
+          });
+          return;
+        }
         const request = stop
           ? declarationRequest(stop, state.declarationDraft)
           : { ok: true as const, declaration: null };
@@ -933,6 +1032,16 @@ export function mountCourierApp(
           return;
         }
         startCommand("deliver", id, request.declaration);
+        return;
+      }
+      case "pay": {
+        // A porta v2: o campo e o valor vem do proprio botao, e so os campos
+        // de escolha — o DOM nao e fonte de chave livre.
+        const [field, value] = (control.getAttribute("data-method") ?? "").split(
+          ":",
+        );
+        if (value && /^(method2?|mode|reason)$/.test(field ?? ""))
+          dispatch({ type: "pay", stopId: id, field: field!, value });
         return;
       }
       case "declare": {
@@ -987,6 +1096,17 @@ export function mountCourierApp(
   const onInput = (event: Event) => {
     const target = event.target;
     if (!(target instanceof HTMLInputElement)) return;
+    if (target.getAttribute("data-action") === "pay-amount") {
+      // O valor da parte (4.3) reescreve o botao e o medidor na hora: o
+      // redesenho localizado nao toca no campo focado (`patch.ts`).
+      dispatch({
+        type: "pay",
+        stopId: target.getAttribute("data-id") ?? "",
+        field: "amount",
+        value: target.value,
+      });
+      return;
+    }
     if (target.getAttribute("data-action") === "declare-tendered") {
       // A nota recebida segue a mesma disciplina do codigo: cada tecla so
       // atualiza o rascunho, e quem valida e `parseTendered` na hora do toque
@@ -1065,14 +1185,33 @@ export function mountCourierApp(
    */
   const onVisibility = () => {
     syncPosition();
-    if (visible()) void readSnapshot().then(reconcileAll);
+    if (!visible()) {
+      channel.stop();
+      return;
+    }
+    void readSnapshot().then(reconcileAll);
+    listen();
   };
 
   const onFocus = () => {
     if (visible()) void readSnapshot().then(reconcileAll);
   };
 
-  const onPageHide = () => sharer.stop();
+  /*
+   * `pagehide` (outro app por cima, bfcache): nada fica pendurado — o pedido
+   * segurado e abortado e os relogios param. O `pageshow` da volta do cache
+   * rele e religa, e o `start` guardado garante UM laco so (V3-SYN12).
+   */
+  const onPageHide = () => {
+    sharer.stop();
+    channel.stop();
+  };
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (!event.persisted || !visible()) return;
+    syncPosition();
+    void readSnapshot().then(reconcileAll);
+    listen();
+  };
   const onImageError = (event: Event) => {
     if (
       event.target instanceof HTMLImageElement &&
@@ -1091,7 +1230,17 @@ export function mountCourierApp(
     if (node.textContent !== text) node.textContent = text;
   };
 
+  const onPointerDown = (event: Event) => {
+    const control =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>('[data-action="deliver"]')
+        : null;
+    const id = control?.getAttribute("data-id") ?? "";
+    armed = control ? { id, basis: basisOf(id) } : null;
+  };
+
   root.addEventListener("click", onClick);
+  root.addEventListener("pointerdown", onPointerDown);
   root.addEventListener("input", onInput);
   root.addEventListener("submit", onSubmit);
   root.addEventListener("error", onImageError, true);
@@ -1100,6 +1249,7 @@ export function mountCourierApp(
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("focus", onFocus);
   window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pageshow", onPageShow);
   /*
    * A LEITURA DE 60 S NAO ESPERA ELE SAIR DO CAMPO (Entregas V3.5, V3-SYN05).
    * Ate o redesenho localizado ela era suspensa com o dedo no codigo ou na
@@ -1108,7 +1258,8 @@ export function mountCourierApp(
    */
   refreshTimer = setInterval(() => {
     if (visible()) {
-      void readSnapshot();
+      // Com o canal ligado, quem le e ele (aviso ou leitura periodica dele).
+      if (!channel.running()) void readSnapshot();
       if (state.journey?.data) void openJourney(state.journey.id, true);
     }
   }, REFRESH_INTERVAL_MS);
@@ -1124,8 +1275,10 @@ export function mountCourierApp(
       destroyed = true;
       journeyRequest++;
       sharer.stop();
+      channel.stop();
       requests.abort();
       root.removeEventListener("click", onClick);
+      root.removeEventListener("pointerdown", onPointerDown);
       root.removeEventListener("input", onInput);
       root.removeEventListener("submit", onSubmit);
       root.removeEventListener("error", onImageError, true);
@@ -1134,6 +1287,7 @@ export function mountCourierApp(
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
       if (refreshTimer !== null) clearInterval(refreshTimer);
       if (liveTimer !== null) clearInterval(liveTimer);
     },

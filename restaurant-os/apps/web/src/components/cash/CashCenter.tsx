@@ -26,7 +26,16 @@ import {
   Smartphone,
   X,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -50,6 +59,10 @@ import { CashReceiptsSummary as PaymentSummary } from "./CashReceiptsSummary";
 import { cardReceiptsCents, cashSummaryText } from "./cash-receipts";
 import { PendingBillsPanel } from "./PendingBillsPanel";
 import { useAuth } from "../../auth/use-auth";
+import { EffectiveFeatureFlagsContext } from "../../app/use-effective-feature-flags";
+import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
+import { withLocalePart } from "../../i18n";
 import type { BillPaymentTarget } from "../billing/payment-balances";
 import { StuckChargesSection } from "../reports/GatewayPanel";
 import {
@@ -80,6 +93,34 @@ import {
   oldestRemoteUpdate,
   type RemoteDataState,
 } from "../../lib/remote-data-state";
+
+/*
+ * AS CORRIDAS NO CAIXA (Entregas V3 6.4): as recolhidas que esperam o caixa,
+ * em "O que precisa de voce", e os recolhimentos de cada caixa no detalhe
+ * dele. O painel, o recibo e o texto deles (`runReceipt`) chegam por import()
+ * so quando a Central de Entregas esta ligada nesta release — nada disso
+ * entra na abertura da rota (`lib/recibo-da-corrida.test.mjs`).
+ */
+const loadDeliveryRuns = () =>
+  withLocalePart(
+    "runReceipt",
+    () => import("../delivery/run-receipt/CashDeliveryRuns"),
+  )();
+const DeliveryRunsPendingPanel = retryableLazyComponent(() =>
+  loadDeliveryRuns().then((module) => ({
+    default: module.DeliveryRunsPendingPanel,
+  })),
+);
+const CashRegisterRunsSection = retryableLazyComponent(() =>
+  loadDeliveryRuns().then((module) => ({
+    default: module.CashRegisterRunsSection,
+  })),
+);
+const DELIVERY_SETTLE_PERMISSIONS = [
+  "delivery.view",
+  "delivery.deliver",
+  "delivery.return",
+];
 
 type CashTab = "current" | "history" | "shifts";
 type DialogState =
@@ -128,6 +169,19 @@ export function CashCenter({
   const canReceiveBill = Boolean(user?.permissions?.includes("bill.payment.register") &&
     user?.permissions?.includes("bill.view"));
   const canCloseBill = Boolean(user?.permissions?.includes("bill.close"));
+  // Sem o provedor de flags (ha testes do caixa montados sem ele) as corridas
+  // nao montam; com ele, so se a capacidade de entregas nao estiver desligada.
+  const featureFlags = useContext(EffectiveFeatureFlagsContext);
+  const deliveryRunsEnabled =
+    featureFlags !== null &&
+    releaseCapabilityQueryPolicy(featureFlags, "DELIVERY_ENABLED") === "mount";
+  // O acerto e o "Acertar agora" da aba Recolher: o caminho ate la so para
+  // quem pode acertar na Central (as mesmas permissoes do botao de la).
+  const deliverySettleHref = DELIVERY_SETTLE_PERMISSIONS.every((permission) =>
+    user?.permissions?.includes(permission),
+  )
+    ? dashboardSectionPath("delivery")
+    : null;
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
   const [tab, setTab] = useState<CashTab>("current");
@@ -814,17 +868,28 @@ export function CashCenter({
                 description={t("cash.center.loadingBody")}
               />
             ) : current ? (
-              <CurrentCashView
-                summary={current}
-                currentShift={currentShift}
-                canManage={canManage && cashAuthorityKnown}
-                canWithdraw={canWithdraw && cashAuthorityKnown}
-                canAdjust={canAdjust && cashAuthorityKnown}
-                onMovement={(movementType) =>
-                  setDialog({ type: "movement", movementType })
-                }
-                onClose={() => setDialog({ type: "close" })}
-              />
+              <>
+                <CurrentCashView
+                  summary={current}
+                  currentShift={currentShift}
+                  canManage={canManage && cashAuthorityKnown}
+                  canWithdraw={canWithdraw && cashAuthorityKnown}
+                  canAdjust={canAdjust && cashAuthorityKnown}
+                  onMovement={(movementType) =>
+                    setDialog({ type: "movement", movementType })
+                  }
+                  onClose={() => setDialog({ type: "close" })}
+                />
+                {deliveryRunsEnabled && token && (
+                  <Suspense fallback={null}>
+                    <CashRegisterRunsSection
+                      token={token}
+                      cashRegisterId={current.cashRegister.id}
+                      realtimeActive={realtimeActive}
+                    />
+                  </Suspense>
+                )}
+              </>
             ) : (
               <NoOpenCash
                 currentShift={currentShift}
@@ -850,6 +915,21 @@ export function CashCenter({
               onSelect={setSelectedCashId}
             />
           )}
+          {/* Os recolhimentos do caixa aberto no detalhe do historico. */}
+          {tab === "history" &&
+            deliveryRunsEnabled &&
+            token &&
+            (selectedCashId ?? history[0]?.cashRegister.id) && (
+              <Suspense fallback={null}>
+                <CashRegisterRunsSection
+                  token={token}
+                  cashRegisterId={
+                    (selectedCashId ?? history[0]?.cashRegister.id) as string
+                  }
+                  realtimeActive={realtimeActive}
+                />
+              </Suspense>
+            )}
 
           {dialog?.type === "open" && (
             <OpenCashDialog
@@ -972,6 +1052,18 @@ export function CashCenter({
               />
             )}
           </CashPanelBoundary>
+
+          {/* As corridas recolhidas cujo dinheiro espera o caixa (6.4): some
+            quando nao ha nenhuma. */}
+          {deliveryRunsEnabled && token && (
+            <Suspense fallback={null}>
+              <DeliveryRunsPendingPanel
+                token={token}
+                realtimeActive={realtimeActive}
+                settleHref={deliverySettleHref}
+              />
+            </Suspense>
+          )}
 
           {/*
             DINHEIRO PRESO NO GATEWAY, na tela de quem o destrava.

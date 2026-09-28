@@ -1,6 +1,9 @@
 import type { Prisma } from '@prisma/client';
 import type { SettledStopInput } from './delivery-run-receipt';
-import { appendClosureRevisionWithin } from './delivery-run-receipt-revisions';
+import {
+  appendClosureRevisionWithin,
+  type RunReceiptRevised,
+} from './delivery-run-receipt-revisions';
 
 /**
  * O RETORNO DO ENTREGADOR — as escritas que confirmam a PRESENCA dele na
@@ -186,6 +189,9 @@ export async function markRunReturnedWithin(
  * (`STOP_SETTLEMENT` na corrida recolhida, `STOP_CLOSURE` na que nunca foi).
  * `settledStop` e a baixa que aconteceu NESTA transacao (a unitaria ou a do
  * parceiro), com as referencias exatas; o retorno unitario nao passa nada.
+ * `receipt` e essa revisao (ids e `seq`), para o chamador avisar o caixa
+ * (`cash_register.delivery_run.updated`) depois do commit; nulo quando a
+ * corrida nao fechou aqui.
  */
 export async function refreshRunClosureWithin(
   tx: Prisma.TransactionClient,
@@ -201,6 +207,7 @@ export async function refreshRunClosureWithin(
   closed: boolean;
   returnedPromoted: boolean;
   version: number | null;
+  receipt: RunReceiptRevised | null;
 }> {
   const run = await tx.deliveryRun.findFirst({
     where: {
@@ -215,7 +222,14 @@ export async function refreshRunClosureWithin(
       settlementPendingReason: true,
     },
   });
-  if (!run) return { closed: false, returnedPromoted: false, version: null };
+  if (!run) {
+    return {
+      closed: false,
+      returnedPromoted: false,
+      version: null,
+      receipt: null,
+    };
+  }
   const stops = await tx.deliveryOrder.findMany({
     where: {
       tenantId: params.tenantId,
@@ -249,6 +263,7 @@ export async function refreshRunClosureWithin(
   const returned = Boolean(run.returnedAt) || returnedPromoted;
 
   let closed = false;
+  let receipt: RunReceiptRevised | null = null;
   if (!run.closedAt && allResolved && returned && allSettled) {
     const closedNow = await tx.deliveryRun.updateMany({
       where: {
@@ -268,7 +283,7 @@ export async function refreshRunClosureWithin(
     if (closed) {
       // A linha da corrida ja esta travada pela escrita acima: a revisao le o
       // `receiptSeq` que ela mesma acabou de subir.
-      await appendClosureRevisionWithin(tx, {
+      receipt = await appendClosureRevisionWithin(tx, {
         tenantId: params.tenantId,
         branchId: params.branchId,
         runId: params.runId,
@@ -292,5 +307,6 @@ export async function refreshRunClosureWithin(
     closed,
     returnedPromoted,
     version: closed || returnedPromoted ? run.version + 1 : run.version,
+    receipt,
   };
 }

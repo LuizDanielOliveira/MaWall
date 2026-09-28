@@ -99,6 +99,13 @@ export const LOCALE_PARTS = [
    * entrada que toda rota baixa.
    */
   "deliveryOnDemand",
+  /*
+   * "runReceipt" (Entregas V3 6.3/6.4): o recibo canonico da corrida e o
+   * historico de corridas. Chega com o chunk do inspetor da Central e com o
+   * painel do Caixa — as DUAS rotas o desenham, e o Caixa nao carrega a parte
+   * `delivery`, entao estados, motivos e formas de pagamento moram aqui.
+   */
+  "runReceipt",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -124,6 +131,7 @@ const partLoaders: Record<
     delivery: () => import("./locales/parts/pt-BR.delivery"),
     ifoodDriver: () => import("./locales/parts/pt-BR.ifoodDriver"),
     deliveryOnDemand: () => import("./locales/parts/pt-BR.deliveryOnDemand"),
+    runReceipt: () => import("./locales/parts/pt-BR.runReceipt"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -143,6 +151,7 @@ const partLoaders: Record<
     delivery: () => import("./locales/parts/en-US.delivery"),
     ifoodDriver: () => import("./locales/parts/en-US.ifoodDriver"),
     deliveryOnDemand: () => import("./locales/parts/en-US.deliveryOnDemand"),
+    runReceipt: () => import("./locales/parts/en-US.runReceipt"),
   },
 };
 

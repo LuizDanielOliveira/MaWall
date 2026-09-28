@@ -1608,6 +1608,9 @@ export class BillsService {
       throw new BadRequestException('Informe o motivo da cortesia.');
     }
 
+    // A entrega do pedido, quando ha uma: e ela que a Central avisa depois do
+    // commit (Entregas V3 4.2), porque o que a porta cobra mudou.
+    const paidDelivery: { id: string | null } = { id: null };
     await this.prisma.$transaction(async (tx) => {
       const lockedCommand = await tx.$queryRaw<Array<{ id: string }>>(
         Prisma.sql`SELECT "id"
@@ -1662,6 +1665,7 @@ export class BillsService {
           select: { id: true },
         });
         if (deliveryRef) {
+          paidDelivery.id = deliveryRef.id;
           await lockDeliveryForUpdate(
             tx,
             user.tenantId,
@@ -2104,6 +2108,24 @@ export class BillsService {
         amountCents: dto.amountCents,
       },
     );
+
+    /*
+     * A CENTRAL SABE QUE A PORTA MUDOU (Entregas V3 4.2). O saldo da conta e
+     * o que a porta cobra: sem este aviso o "quanto receber" da Central ficava
+     * velho ate a proxima leitura. O prefixo `delivery.` cai na sala de
+     * `delivery.view` e o roteador do painel ja invalida por ele — zero bytes a
+     * mais na web. Depois do commit: dentro de uma transacao ambiente o
+     * `emitToBranch` adia sozinho, e aqui a transacao do pagamento ja fechou.
+     * Payload so com identificadores, como todo `delivery.updated`.
+     */
+    if (paidDelivery.id) {
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'delivery.updated',
+        { deliveryOrderId: paidDelivery.id, transition: 'payment' },
+      );
+    }
 
     this.realtimeService.emitToSession(
       user.tenantId,

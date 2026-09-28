@@ -1103,3 +1103,207 @@ verdes**.
   dois).
 - **V2-C07 aprovado.** O servidor recusa a segunda saída simultânea, e a
   central confirma a presença sem mexer em dinheiro.
+
+## Integração depois do #384: portal 3.4 e 3.6, recibo 6.3 e 6.4, pagamento na porta 4.1 a 4.3
+
+A branch recomeçou da `main` no `0b93162d` (squash do #384). Os subpassos
+abaixo foram feitos em worktrees separados e entraram por cherry-pick. O
+portal e o recibo já vinham com os conflitos resolvidos entre si. O
+pagamento na porta partiu do `ddb3dba5` (antes do #384) e só conflitou na
+lista de specs de integração: as duas linhas ficaram.
+
+| Commit | Subpasso |
+| --- | --- |
+| `042aa2fa` | 3.4: uma saída física por vez no portal e a próxima saída como reserva |
+| `984da4d2` | 3.6, servidor: canal de mudanças com LISTEN/NOTIFY e revogação sem clique |
+| `053ffb34` | 3.6, revisão: exceções exatas da migration do aviso, com prova em PostgreSQL 18 |
+| `ee96cd58` | 3.6, portal: a mudança chega sem toque, com faixa de conexão própria |
+| `b81f0a83` | 6.3: recibo canônico e histórico de corridas na doca |
+| `5d1710bd` | 6.4: corridas no caixa e o aviso `cash_register.delivery_run.updated` |
+| `9388bf8d` | 3.4 sobre o 5.1: a saída na tela é a corrida que `activeRunOf` dá |
+| `e6c15baf` | Fixture do 3.3: a corrida da tentativa 1 sai antes da atual |
+| `2cece91f` | 4.1: tabela da declaração da porta, revisão a revisão |
+| `5fcd293b` | 4.2: a porta lida pela vista única (PAY05) para portal e Central |
+| `0db8f457` | 4.3: o pagamento da porta vira declaração conferida sob trava (3.7 incorporado) |
+| `260b47d6` | Fixture do canal: URL de banco sem senha |
+
+### Portal, 3.4: uma saída física por vez (V3-RUN01)
+
+- A vista agrupa as paradas abertas pela saída física
+  (`DeliveryOrder.runId`), no módulo puro `courier-portal-departure.ts`.
+  Paradas de outra saída não entram nem na lista nem na volta.
+- As paradas atribuídas a quem já tem uma saída na tela viram
+  `view.reservation`, "Próxima saída — retirar na loja". Levam código,
+  bairro e itens; nome, telefone e endereço ficam de fora.
+- **Troca pelo `activeRunOf` (`9388bf8d`).** O 3.4 tinha uma regra própria
+  com um TODO para o 5.1. Agora o retrato do portal lê o estado físico com
+  `readCourierRunStates`, no mesmo `RepeatableRead`, e a vista usa a
+  corrida e a fase que `activeRunOf` devolve: a mesma resposta do despacho,
+  da liberação e da Sinapse.
+  - Diferença que isso corrige: uma corrida superada por outra saída (a
+    pessoa esteve na loja depois dela) deixava de estar ativa no despacho,
+    mas o portal ainda a mostrava como "voltando".
+  - O grupo legado sem `DeliveryRun` continua pela fase das próprias
+    paradas, porque `activeRunOf` só conhece linhas de corrida.
+  - Testes novos em `courier-portal-departure.spec.ts`:
+    - a corrida superada não aparece;
+    - a vista usa a corrida e a fase dadas, nunca decide outra;
+    - o legado continua funcionando;
+    - para as mesmas linhas, o portal e o despacho respondem a mesma
+      corrida.
+- **Fixture do 3.3 corrigido (`e6c15baf`).** O teste V3-RUN03 criava a
+  corrida da tentativa 1 depois da R2, com a hora de saída mais nova. Pela
+  regra 1 do 5.1, isso diz que o entregador esteve na loja depois da R2, e
+  a parada entregue saía da vista. A integração do portal pegou isso: 1 de
+  53 falhando. A corrida antiga agora sai 3 h antes, como na vida real. A
+  assertion não mudou.
+
+### Portal, 3.6: canal de mudanças
+
+- **Migration `20260928090000_courier_portal_notify`:**
+  - `pg_notify` só no COMMIT e só quando a revisão sobe;
+  - o aviso leva só ids e a revisão;
+  - revogar, mudar o prazo ou apagar o link avisa `revoked:<linkId>` sem
+    mexer na revisão.
+- **Política de release.** As três instruções bloqueadas (duas funções e o
+  bloco DO) ganharam exceção exata, com o hash da instrução e do arquivo,
+  depois do drill em PostgreSQL 18.4: 32 grupos PASS e zero findings na
+  janela das migrations da V3.
+- **Rota `GET /public/v1/run/:token/changes?after=`:**
+  - usa os mesmos guards e o mesmo 404 do portal;
+  - segura até 25 s;
+  - revogação ou desativação durante a espera vira o 404 do guard
+    (V3-SYN07);
+  - com a instância cheia, responde 503 com `Retry-After`.
+- **Portal:**
+  - um long-poll por vez, com o cursor da revisão na tela (V3-SYN04);
+  - `pagehide` aborta e o `pageshow` do bfcache religa com um laço só
+    (V3-SYN12);
+  - resposta de laço parado não mexe em nada (V3-SYN08);
+  - faixa de conexão separada do aviso da página.
+- **Achado da integração (`260b47d6`).** O spec novo do canal usava uma URL
+  de banco com senha, e o gate parou na etapa 6 (credenciais de fixture). A
+  senha saiu; o teste só precisa de host, porta e banco.
+
+### Recibo, 6.3 e 6.4: doca e caixa
+
+- **Doca (6.3).** O inspetor ganha o recibo (`RunReceiptView`) e o
+  histórico de corridas (`RunHistoryList`), carregados sob demanda e com a
+  parte de texto `runReceipt`. O recibo mostra:
+  - estado financeiro e "Revisão N de M";
+  - o operador pelo nome;
+  - espécie, com o fundo como custódia fora do caixa;
+  - pendências e a linha do tempo das revisões;
+  - a remuneração num bloco separado.
+
+  Não imprime "Contado R$ 0,00" quando não há nada a receber (V3-FIN04) nem
+  "acertada" numa corrida pendente (V3-FIN05).
+- **Caixa (6.4).**
+  - "O que precisa de você" ganha as corridas que esperam o caixa, com o
+    mesmo recibo numa gaveta.
+  - O detalhe do caixa ganha "Recolhimentos neste caixa".
+  - A API avisa `cash_register.delivery_run.updated`, só com ids, depois do
+    commit.
+- **Peso.** `/app/delivery` foi de 408.755 B para 408.588 B. `/app/cash`
+  foi de 361.344 B para 362.260 B, com teto de 409.600 B. A checagem de
+  fecho estático reprova se `RunReceiptView`, `RunHistoryList` ou
+  `CashDeliveryRuns` entrar na carga inicial.
+
+### Pagamento na porta, 4.1 a 4.3
+
+- **4.1: tabela `DeliveryDoorDeclaration`.** Migration aditiva
+  `20260928120000_declaracao_da_porta`, sem função, gatilho nem DO; a
+  política de release não acusa nada.
+  - Sete CHECKs nomeadas, escritas para não deixar NULL passar.
+  - Registrada em isolamento de tenant, impressão financeira, retenção
+    (AUDIT, 1.825 dias) e no inventário LGPD.
+- **4.2: uma vista só da porta (`doorPaymentView`), para portal e Central.**
+  "Já pago" só com prova:
+  - o carimbo da baixa;
+  - a conta sem saldo;
+  - ou, sem conta, uma cobrança PAID/SETTLED do ticket.
+
+  A intenção online sozinha vira `ONLINE_PENDING` (V3-PAY05). Pagamento na
+  conta com entrega emite `delivery.updated`.
+- **4.3: o "Concluir" leva o envelope v2.** O corpo traz a intenção, a
+  base que o entregador viu e o pagamento, e o servidor confere dentro da
+  transação do incremento 2, depois das travas conta → entrega.
+  - Base diferente: 409 `COURIER_PAYMENT_BASIS_CHANGED`, sem escrita
+    (V3-PAY06/PAY10).
+  - Forma que a loja desligou: 400, também no corpo antigo (V3-PAY09).
+  - `recordDoorDeclarationWithin` é o único escritor da declaração.
+  - A correção `POST …/stops/:deliveryId/payment` permite no máximo 3
+    revisões, antes do recolhimento.
+  - O Recolher usa a declaração da tentativa atual: a divisão em formas
+    vira as partes da baixa, e o "não recebido" planeja NOT_RECEIVED sem
+    resolução.
+  - Nenhum dinheiro se move pelo portal: nada de `settledAt`,
+    `ExternalPaymentRecord` ou conta alterada.
+- **Portal (3.7 incorporado).**
+  - O botão diz o que declara, por exemplo "Concluir · recebi R$ 70,00 em
+    dinheiro".
+  - A base fica congelada no toque: mudou antes de soltar, nada sai
+    (V3-PAY10).
+  - "Código conferido · conclusão pendente", com o "Conferir envio"
+    levando o mesmo envelope (V3-CMD04).
+- **Decisões do projeto adotadas:** D1 (formas da porta por canal), D2
+  (até 3 correções auditadas) e D4 (Pix online não confirmado nunca vira
+  cobrança padrão).
+- **Mudança de comportamento para o portal antigo:** a política de formas
+  da loja passou a valer também para o corpo antigo `{paymentMethod}`.
+- **Ficou para o 4.4 e o 4.5:**
+  - ocorrência no "não recebido" e no parcial;
+  - o parcial ainda é planejado como desconhecido (`UNDERPAID_DECLARED`);
+  - a soma acima do saldo (`DECLARED_ABOVE_DUE`) vira custódia;
+  - pré-pago provado com dinheiro declarado vira `DOUBLE_PAID`;
+  - `attemptEndedAt` e as ocorrências entram no hash do resumo.
+- **Peso do portal: 180 B de folga.** O JS total do menu (loja e portal,
+  brotli q11) mediu 155.468 B de 155.648 B depois do 4.3. O limite não
+  sobe. Abrir espaço com código é a próxima tarefa, antes de qualquer tela
+  nova no portal (4.7, 6.6, 6.7).
+
+### Segundo achado da integração: o contrato das tabelas sem revisão (`31eeb67b`)
+
+A primeira rodada do gate no `260b47d6` reprovou na integração: 1 de 961
+testes. O 4.2 passou a ler `BranchSettings` e `Order` sem revisão, e o
+contrato do 3.6 exigia que o único gatilho nessas tabelas fosse o aviso do
+link. As duas já tinham regras de negócio anteriores ao portal:
+- `money01_sync_branch_regionalization_from_settings`;
+- `invalidate_reconciliation_for_changed_target`.
+
+O contrato agora lista cada gatilho com a função que ele executa. A lista
+continua exata: nenhum gatilho chama a revisão do portal, e um gatilho novo
+nessas tabelas reprova.
+
+No mesmo commit entrou um **teste novo do V3-SYN05** no canal. A mesma
+escrita de `waiveDeliveryCode` (o CAS e as colunas da liberação) acorda o
+pedido segurado pelo aviso, sem a releitura de 60 s. Numa variante sem a
+coluna `deliveryCodeWaivedAt`, o teste falha; a saída ficou guardada no
+rascunho da sessão.
+
+Os agentes do 4.4–4.5 e do 6.5, que partiram do `0db8f457`, foram avisados
+para trazer os dois consertos por cherry-pick.
+
+### Gate deste lote
+
+`pnpm gate:local -- --required --fail-fast` no `31eeb67b`: **OK, 53 etapas
+verdes em 25,6 min.**
+- Unitários: 653 suítes, 9.077 testes.
+- Integração: 125 suítes, 962 testes.
+- Menu: 936/936. Web: 3.533/3.533.
+- `pnpm test:e2e`: 6 suítes, 19/19.
+- Peso de `/app/delivery`: 398,97 KiB de 400. A checagem "nada do recibo no
+  fecho estático de /app/delivery nem de /app/cash" passou.
+- JS total do menu: 155.468 B de 155.648 B.
+
+**Matriz: de 26 para 45 aprovados.** Entraram:
+- V3-RUN01;
+- V3-SYN04, SYN05, SYN06, SYN07, SYN08 e SYN12;
+- V3-CMD04;
+- V3-PAY01, PAY02, PAY05, PAY06, PAY08, PAY09 e PAY10;
+- V3-FIN02, FIN04 e FIN05;
+- V2-U22.
+
+Continuam parciais, com o motivo na matriz:
+- V3-PAY03 e PAY04: a ocorrência e a baixa parcial são do 4.4/4.5;
+- V3-FIN03: a correção da contagem é do 6.5.

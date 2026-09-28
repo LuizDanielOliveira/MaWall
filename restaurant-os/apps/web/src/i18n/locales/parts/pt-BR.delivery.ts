@@ -616,16 +616,15 @@ const ptBRDelivery = {
         code: "Código da porta",
         address: "Endereço",
       },
+      /*
+       * O RECIBO E O HISTORICO moram na parte `runReceipt` (Entregas V3 6.3),
+       * que chega com o chunk do inspetor. Aqui fica so o que a doca desenha
+       * antes do toque: o botao do cartao e o do cabecalho da faixa.
+       */
       receipt: {
-        title: "Recibo do recolhimento",
-        short: "Recibo {{code}}",
-        collected: "Recebido",
-        collectedAt: "em {{time}}",
-        loading: "Carregando recibo…",
-        error: "Não foi possível carregar o recibo.",
         view: "Ver recibo",
-        recentTitle: "Recolhidas nesta sessão",
       },
+      history: "Histórico de corridas",
     },
     /*
      * RECOLHER EM UMA AÇÃO (26/09/2026). O botão diz o compromisso e o valor

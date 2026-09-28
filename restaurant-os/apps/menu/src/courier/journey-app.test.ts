@@ -134,6 +134,10 @@ type HarnessOptions = {
   stored?: Map<string, string>;
   /** A espera entre reenvios da conferencia (V3 3.3). */
   wait?: (ms: number) => Promise<void>;
+  /** Relogios e sorteio do canal de mudancas (V3 3.6). */
+  syncTimers?: CourierAppDeps["syncTimers"];
+  /** O relogio da pagina (`performance.now()`); padrao: 1000 fixo. */
+  now?: () => number;
 };
 
 async function mount(options: HarnessOptions = {}) {
@@ -205,8 +209,9 @@ async function mount(options: HarnessOptions = {}) {
       },
     },
     geolocation: options.geolocation ?? null,
-    now: () => 1000,
+    now: options.now ?? (() => 1000),
     ...(options.wait ? { wait: options.wait } : {}),
+    ...(options.syncTimers ? { syncTimers: options.syncTimers } : {}),
     timeZone: "America/Sao_Paulo",
     mapToken: "pk.test-public-mapbox-token",
   });
@@ -2402,6 +2407,502 @@ test("conferencia com o kernel ainda segurando o envio: 1, 2, 4 e 8 s entre cinc
     assert.equal(unsettledText(h.root), UNCERTAIN);
     assert.ok(
       h.root.querySelector('[data-action="reconcile"]:not([disabled])'),
+    );
+  } finally {
+    h.close();
+  }
+});
+
+/* ── Entregas V3 3.6: o canal de mudanças ───────────────────────────────── */
+
+/** O relogio dos laços do canal: o tempo anda so quando o teste manda. */
+function syncClock() {
+  let now = 0;
+  let id = 0;
+  const timers = new Map<number, { at: number; handler: () => void }>();
+  return {
+    now: () => now,
+    random: () => 0.5,
+    setTimeout(handler: () => void, ms: number) {
+      const key = ++id;
+      timers.set(key, { at: now + ms, handler });
+      return key;
+    },
+    clearTimeout(handle: unknown) {
+      timers.delete(handle as number);
+    },
+    pending: () => [...timers.values()].map((timer) => timer.at - now),
+    async advance(ms: number) {
+      const target = now + ms;
+      for (;;) {
+        const due = [...timers.entries()]
+          .filter(([, timer]) => timer.at <= target)
+          .sort(([, a], [, b]) => a.at - b.at)[0];
+        if (!due) break;
+        timers.delete(due[0]);
+        now = due[1].at;
+        due[1].handler();
+        await tick();
+      }
+      now = target;
+      await tick();
+    },
+  };
+}
+
+/** O servidor do canal: cada pergunta fica pendurada ate o teste responder. */
+function changesServer() {
+  type Call = {
+    after: number;
+    settled: boolean;
+    resolve(revision: number): void;
+    reject(error: Error): void;
+  };
+  const calls: Call[] = [];
+  const fetchChanges: NonNullable<
+    NonNullable<CourierAppDeps["api"]>["fetchChanges"]
+  > = (_token, after, deps = {}) =>
+    new Promise((resolve, reject) => {
+      const call: Call = {
+        after,
+        settled: false,
+        resolve(revision) {
+          if (call.settled) return;
+          call.settled = true;
+          resolve({ revision, serverNow: "2026-09-18T22:58:00.000Z" });
+        },
+        reject(error) {
+          if (call.settled) return;
+          call.settled = true;
+          reject(error);
+        },
+      };
+      calls.push(call);
+      // Abortado pelo aparelho: o fetch de verdade falha como rede.
+      deps.signal?.addEventListener("abort", () =>
+        call.reject(new CourierRunError("network", 0)),
+      );
+    });
+  return {
+    calls,
+    fetchChanges,
+    open: () => calls.filter((call) => !call.settled),
+  };
+}
+
+function channelView(
+  revision: number,
+  change: (view: CourierRunView) => CourierRunView = (view) => view,
+): CourierRunView {
+  return change({ ...makeView(), sync: { revision, channel: "changes-v1" } });
+}
+
+const arrived1042 = (view: CourierRunView): CourierRunView => ({
+  ...view,
+  run: {
+    ...view.run,
+    stops: view.run.stops.map((stop) =>
+      stop.deliveryId === "del-1042"
+        ? { ...stop, arrivedAt: view.serverNow, canArrive: false }
+        : stop,
+    ),
+  },
+});
+
+function pageshow(window: Window, persisted: boolean): Event {
+  const event = new window.Event("pageshow");
+  Object.defineProperty(event, "persisted", { value: persisted });
+  return event;
+}
+
+const conn = (root: HTMLElement) =>
+  root.querySelector('[data-key="conn"]')?.textContent ?? null;
+
+test("V3-SYN04: a mudanca entre a leitura e a escuta volta pelo cursor — o canal pergunta com a revisao da tela e a tela le a nova", async () => {
+  const clock = syncClock();
+  const server = changesServer();
+  let serverRevision = 10;
+  let reads = 0;
+  const h = await mount({
+    view: channelView(10),
+    api: {
+      fetchRun: async () => {
+        reads += 1;
+        return structuredClone(
+          serverRevision === 10 ? channelView(10) : channelView(11, arrived1042),
+        );
+      },
+      fetchChanges: server.fetchChanges,
+    },
+    syncTimers: clock,
+  });
+  try {
+    // A leitura da montagem mostrou a 10; a loja mexeu (11) antes de o canal
+    // abrir. O cursor e a revisao DA TELA: o servidor responde na hora.
+    serverRevision = 11;
+    assert.deepEqual(
+      server.calls.map((call) => call.after),
+      [10],
+    );
+    assert.equal(
+      h.root
+        .querySelector('.crun-stop[data-stop="del-1042"]')
+        ?.getAttribute("data-state"),
+      "active",
+    );
+    server.calls[0]!.resolve(11);
+    await tick();
+    await tick();
+    assert.equal(reads, 2, "o aviso virou UMA leitura");
+    assert.equal(h.app.state().sync.revision, 11);
+    assert.equal(
+      h.root
+        .querySelector('.crun-stop[data-stop="del-1042"]')
+        ?.getAttribute("data-state"),
+      "arrived",
+    );
+    // A pergunta seguinte ja vai com a revisao nova.
+    assert.deepEqual(
+      server.calls.map((call) => call.after),
+      [10, 11],
+    );
+    assert.equal(conn(h.root), "Conectado");
+    // Com o canal de pe, a recarga de 60 s nao le por conta propria.
+    h.interval(REFRESH_INTERVAL_MS);
+    await tick();
+    assert.equal(reads, 2);
+  } finally {
+    h.close();
+  }
+});
+
+test("V3-SYN07: 404 do canal — a pagina vira Vencido, a rota some, e nenhuma chamada sai depois", async () => {
+  const clock = syncClock();
+  const server = changesServer();
+  let revoked = false;
+  let reads = 0;
+  const h = await mount({
+    view: channelView(10),
+    api: {
+      fetchRun: async () => {
+        reads += 1;
+        if (revoked) throw new CourierRunError("gone", 404);
+        return structuredClone(channelView(10));
+      },
+      fetchChanges: server.fetchChanges,
+    },
+    syncTimers: clock,
+  });
+  try {
+    assert.ok(h.root.textContent?.includes("Rafael Guimarães"));
+    // Revogado com o pedido segurado: o servidor responde o 404 do guard.
+    revoked = true;
+    server.calls[0]!.reject(new CourierRunError("gone", 404));
+    await tick();
+    await tick();
+    assert.equal(h.app.state().phase, "gone");
+    assert.equal(h.app.state().view, null);
+    for (const pii of ["Rafael Guimarães", "Rua Harmonia", "Marina Lopes"])
+      assert.ok(!h.root.textContent?.includes(pii), pii);
+    const before = { reads, changes: server.calls.length };
+    await clock.advance(180_000);
+    h.interval(REFRESH_INTERVAL_MS);
+    h.window.dispatchEvent(new h.window.Event("focus"));
+    h.window.document.dispatchEvent(new h.window.Event("visibilitychange"));
+    h.window.dispatchEvent(pageshow(h.window, true));
+    await tick();
+    assert.deepEqual({ reads, changes: server.calls.length }, before);
+    assert.deepEqual(clock.pending(), []);
+  } finally {
+    h.close();
+  }
+});
+
+test("V3-SYN08: depois do Vencido, a leitura que o canal acordou chega atrasada e nada dela reaparece", async () => {
+  const clock = syncClock();
+  const server = changesServer();
+  const late = deferred<CourierRunView>();
+  let reads = 0;
+  const h = await mount({
+    view: channelView(10),
+    api: {
+      fetchRun: async () => {
+        reads += 1;
+        return reads === 1 ? structuredClone(channelView(10)) : late.promise;
+      },
+      fetchChanges: server.fetchChanges,
+      reportArrived: async () => {
+        throw new CourierRunError("gone", 404);
+      },
+    },
+    syncTimers: clock,
+  });
+  try {
+    server.calls[0]!.resolve(11);
+    await tick();
+    assert.equal(reads, 2, "a leitura acordada pelo canal esta em voo");
+    // O link morre por outro caminho (o toque recebe o 404).
+    h.click('[data-action="arrive"][data-id="del-1042"]');
+    await tick();
+    await tick();
+    assert.equal(h.app.state().phase, "gone");
+    // A resposta atrasada chega: nada volta.
+    late.resolve(structuredClone(channelView(12, arrived1042)));
+    await tick();
+    await tick();
+    assert.equal(h.app.state().phase, "gone");
+    assert.equal(h.app.state().view, null);
+    assert.ok(!h.root.textContent?.includes("Rafael Guimarães"));
+    assert.equal(server.open().length, 0, "e o canal esta parado");
+    const calls = server.calls.length;
+    await clock.advance(120_000);
+    assert.equal(server.calls.length, calls);
+  } finally {
+    h.close();
+  }
+  // Desmontada com o canal segurado, a resposta tambem nao mexe em nada.
+  const other = changesServer();
+  const g = await mount({
+    view: channelView(10),
+    api: { fetchChanges: other.fetchChanges },
+    syncTimers: syncClock(),
+  });
+  const pendurado = other.calls[0]!;
+  g.close();
+  assert.equal(pendurado.settled, true, "desmontar aborta o pedido");
+  assert.equal(other.calls.length, 1);
+});
+
+test("V3-SYN12: volta do Maps/Waze e bfcache repetidos — exatamente UM long-poll em voo; pagehide aborta e para os relogios", async () => {
+  const clock = syncClock();
+  const server = changesServer();
+  const h = await mount({
+    view: channelView(10),
+    api: { fetchChanges: server.fetchChanges },
+    syncTimers: clock,
+  });
+  try {
+    assert.equal(server.open().length, 1);
+    // Sem pagehide no meio: pageshow, foco e aba visivel repetidos.
+    for (let index = 0; index < 3; index += 1)
+      h.window.dispatchEvent(pageshow(h.window, true));
+    h.window.document.dispatchEvent(new h.window.Event("visibilitychange"));
+    h.window.dispatchEvent(new h.window.Event("focus"));
+    await tick();
+    await tick();
+    assert.equal(server.open().length, 1);
+    // Foi para o Waze: o pedido segurado e abortado e nada fica marcado.
+    h.window.dispatchEvent(new h.window.Event("pagehide"));
+    await tick();
+    assert.equal(server.open().length, 0);
+    assert.deepEqual(clock.pending(), []);
+    // Voltou do bfcache — varias vezes: um laco so.
+    for (let index = 0; index < 4; index += 1)
+      h.window.dispatchEvent(pageshow(h.window, true));
+    await tick();
+    await tick();
+    assert.equal(server.open().length, 1);
+    // O pageshow de uma carga normal nao religa nada.
+    h.window.dispatchEvent(new h.window.Event("pagehide"));
+    await tick();
+    h.window.dispatchEvent(pageshow(h.window, false));
+    await tick();
+    assert.equal(server.open().length, 0);
+  } finally {
+    h.close();
+  }
+});
+
+test("canal caido: 'Reconectando…' no recuo, depois leitura periodica com 'Atualizado há N min', e de volta 'Conectado'", async () => {
+  const clock = syncClock();
+  const server = changesServer();
+  let perf = 1000;
+  let reads = 0;
+  const h = await mount({
+    view: channelView(10),
+    api: {
+      fetchRun: async () => {
+        reads += 1;
+        return structuredClone(channelView(10));
+      },
+      fetchChanges: server.fetchChanges,
+    },
+    syncTimers: clock,
+    now: () => perf,
+  });
+  const network = () => new CourierRunError("network", 0);
+  try {
+    // A vista acabou de chegar; o canal ainda nao respondeu.
+    assert.equal(conn(h.root), "Atualizado agora");
+    server.calls[0]!.reject(network());
+    await tick();
+    assert.equal(conn(h.root), "Reconectando…");
+    assert.deepEqual(clock.pending(), [1_000]);
+    await clock.advance(1_000);
+    server.calls[1]!.reject(network());
+    await tick();
+    assert.deepEqual(clock.pending(), [1_500]);
+    await clock.advance(1_500);
+    // A terceira falha: leitura periodica. A ultima leitura foi ha 3 min.
+    perf += 3 * 60_000;
+    server.calls[2]!.reject(network());
+    await tick();
+    assert.equal(h.app.state().sync.connection, "polling");
+    assert.equal(conn(h.root), "Atualizado há 3 min");
+    const before = reads;
+    await clock.advance(15_000);
+    assert.equal(reads, before + 1);
+    assert.equal(conn(h.root), "Atualizado agora");
+    await clock.advance(22_500);
+    assert.equal(reads, before + 2);
+    assert.equal(server.calls.length, 3, "o canal espera o minuto");
+    await clock.advance(33_750);
+    assert.equal(reads, before + 3);
+    // Um minuto depois da ultima tentativa, o canal de novo — e ele voltou.
+    assert.equal(server.calls.length, 4);
+    server.calls[3]!.resolve(10);
+    await tick();
+    assert.equal(conn(h.root), "Conectado");
+    assert.equal(server.open().length, 1);
+  } finally {
+    h.close();
+  }
+});
+
+test("aba escondida pausa o canal: o pedido segurado e abortado, nada sai escondido, e a volta rele e religa", async () => {
+  const clock = syncClock();
+  const server = changesServer();
+  let reads = 0;
+  let hidden = false;
+  const h = await mount({
+    view: channelView(10),
+    api: {
+      fetchRun: async () => {
+        reads += 1;
+        return structuredClone(channelView(10));
+      },
+      fetchChanges: server.fetchChanges,
+    },
+    syncTimers: clock,
+  });
+  Object.defineProperty(h.window.document, "visibilityState", {
+    configurable: true,
+    get: () => (hidden ? "hidden" : "visible"),
+  });
+  try {
+    assert.equal(server.open().length, 1);
+    hidden = true;
+    h.window.document.dispatchEvent(new h.window.Event("visibilitychange"));
+    await tick();
+    assert.equal(server.open().length, 0);
+    const calls = server.calls.length;
+    const readsHidden = reads;
+    await clock.advance(180_000);
+    h.interval(REFRESH_INTERVAL_MS);
+    h.window.dispatchEvent(new h.window.Event("focus"));
+    h.window.dispatchEvent(pageshow(h.window, true));
+    await tick();
+    assert.equal(server.calls.length, calls, "nenhum pedido escondido");
+    assert.equal(reads, readsHidden, "nenhuma leitura escondida");
+    hidden = false;
+    h.window.document.dispatchEvent(new h.window.Event("visibilitychange"));
+    await tick();
+    await tick();
+    assert.equal(reads, readsHidden + 1);
+    assert.equal(server.open().length, 1);
+  } finally {
+    h.close();
+  }
+});
+
+test("API sem canal (sem sync.channel): o canal nunca liga, e a recarga de 60 s continua", async () => {
+  for (const view of [
+    // A API de hoje: revisao sem canal anunciado.
+    { ...makeView(), sync: { revision: 10, channel: null } },
+    // A API anterior a revisao.
+    makeView(),
+  ] as CourierRunView[]) {
+    const server = changesServer();
+    let reads = 0;
+    const h = await mount({
+      view,
+      api: {
+        fetchRun: async () => {
+          reads += 1;
+          return structuredClone(view);
+        },
+        fetchChanges: server.fetchChanges,
+      },
+      syncTimers: syncClock(),
+    });
+    try {
+      h.window.dispatchEvent(pageshow(h.window, true));
+      h.window.document.dispatchEvent(new h.window.Event("visibilitychange"));
+      h.window.dispatchEvent(new h.window.Event("focus"));
+      await tick();
+      assert.equal(server.calls.length, 0);
+      const before = reads;
+      h.interval(REFRESH_INTERVAL_MS);
+      await tick();
+      assert.equal(reads, before + 1);
+      assert.equal(conn(h.root), "Atualizado agora");
+    } finally {
+      h.close();
+    }
+  }
+});
+
+test("um aviso do canal rele a vista E confere o comando incerto — com a mesma chave, sem gesto novo", async () => {
+  const clock = syncClock();
+  const server = changesServer();
+  const keys: Array<string | undefined> = [];
+  const h = await mount({
+    view: channelView(10),
+    api: {
+      fetchRun: async () => structuredClone(channelView(10)),
+      fetchChanges: server.fetchChanges,
+      reportDelivered: async (_token, _id, _declaration, deps) => {
+        keys.push(deps?.idempotencyKey);
+        if (keys.length === 1) throw new CourierRunError("network", 0);
+        return structuredClone(
+          channelView(11, (view) => ({
+            ...view,
+            run: {
+              ...view.run,
+              stops: view.run.stops.map((stop) =>
+                stop.deliveryId === "del-1042"
+                  ? {
+                      ...stop,
+                      status: "DELIVERED",
+                      courierReportedDeliveredAt: view.serverNow,
+                      canArrive: false,
+                      canDeliver: false,
+                    }
+                  : stop,
+              ),
+            },
+          })),
+        );
+      },
+    },
+    syncTimers: clock,
+  });
+  try {
+    h.click('[data-action="deliver"][data-id="del-1042"]');
+    await tick();
+    assert.equal(h.app.state().commands[0]?.phase, "uncertain");
+    // O canal acorda (o servidor ja gravou): leitura + conferencia.
+    server.calls[0]!.resolve(11);
+    await tick();
+    await tick();
+    await tick();
+    assert.equal(keys.length, 2, "o MESMO envelope saiu de novo");
+    assert.equal(keys[0], keys[1]);
+    assert.deepEqual(h.app.state().commands, []);
+    assert.equal(h.app.state().sync.revision, 11);
+    assert.equal(
+      h.root.querySelector('[role="status"][data-key="announce"]')?.textContent,
+      "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros",
     );
   } finally {
     h.close();

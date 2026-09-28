@@ -535,16 +535,13 @@ const enUSDelivery = {
         code: "Door code",
         address: "Address",
       },
+      /* The receipt and the history live in the `runReceipt` part (Entregas
+         V3 6.3), which arrives with the inspector chunk. Only what the dock
+         draws before a tap stays here. */
       receipt: {
-        title: "Collection receipt",
-        short: "Receipt {{code}}",
-        collected: "Received",
-        collectedAt: "at {{time}}",
-        loading: "Loading receipt…",
-        error: "Could not load the receipt.",
         view: "View receipt",
-        recentTitle: "Collected this session",
       },
+      history: "Run history",
     },
     /* Collect in one action (26/09/2026). The button states the commitment
        and the final amount; zero is "no cash"; an unknown method is a

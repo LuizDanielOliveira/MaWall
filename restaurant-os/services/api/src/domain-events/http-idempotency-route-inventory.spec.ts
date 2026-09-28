@@ -363,11 +363,20 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // transacao ambiente e os avisos saem depois do commit. O recibo guarda so
   // contagens e ids. Nao e skip: e escrita de estoque, e um duplo clique nao
   // pode baixar duas vezes (o nucleo e idempotente, e o recibo e a prova).
-  total: 297,
-  required: 247,
+  //
+  // +1 em `total` e `required` (28/09/2026, Entregas V3 4.3):
+  // `POST /public/v1/run/:token/stops/:deliveryId/payment`, a CORRECAO da
+  // declaracao da porta pelo motoboy (D2). REQUIRED com `execution: 'domain'`
+  // (`courier-run.payment`), como as irmas do portal: o controller abre o
+  // kernel publico, o servico trava conta -> entrega DENTRO da transacao
+  // ambiente e grava a revisao nova; o recibo guarda so o desfecho. A chave e
+  // da intencao (o ultimo pedaco e o `intentId` do corpo). Nao e skip: uma
+  // retentativa nao pode gravar duas revisoes da mesma correcao.
+  total: 298,
+  required: 248,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '14037613b5866a62eb984e71483069211dd6df50f52575e10a410446ea8f1b60',
+  sha256: 'ef3226e0389193d74dc1a578092ee8662cf50f99dbb9fb6a8bd8b7d6eab2d824',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -541,6 +550,7 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /public/v1/run/:token/stops/:deliveryId/code': 'courier-run.code',
   'POST /public/v1/run/:token/stops/:deliveryId/delivered':
     'courier-run.delivered',
+  'POST /public/v1/run/:token/stops/:deliveryId/payment': 'courier-run.payment',
   'POST /public/v1/s/:storeSlug/orders': 'public-order.create',
   'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel': 'public-order.cancel',
   'POST /stock-movements/adjustment': 'stock.adjustment',

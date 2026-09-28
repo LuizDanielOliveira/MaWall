@@ -7,6 +7,19 @@ import type {
   PublicOrderPaymentIntent,
 } from '@prisma/client';
 import { codigoPendente } from './delivery-door-code';
+import {
+  COLLECT_SUMMARY_VERSION_V2,
+  type RunStopDeclarationInput,
+} from './delivery-run-collect-plan';
+import {
+  isDoorPaymentOutcome,
+  isDoorPaymentReasonCode,
+  readDoorPaymentParts,
+} from './door-payment';
+import {
+  declarationOfAttempt,
+  LATEST_DOOR_DECLARATION,
+} from './door-payment-read';
 
 /**
  * O RESUMO DO RECOLHIMENTO — modulo PURO (26/09/2026).
@@ -150,6 +163,13 @@ export type RunStopInput = {
    * que "nao ha o que receber" e verdade sem uma conta dizendo isso.
    */
   partnerPrepaid: boolean;
+  /**
+   * A DECLARACAO DA PORTA (Entregas V3 4.3): a revisao mais recente da
+   * tentativa ATUAL, ou nula. Quando existe, e ela que o plano le primeiro —
+   * as colunas legadas `courierDeclared*` so valem sem ela. Ausente = nula
+   * (entradas montadas antes do 4.3).
+   */
+  declaration?: RunStopDeclarationInput | null;
 };
 
 /** A LINHA DA CORRIDA. `id` nulo = grupo legado (sem `DeliveryRun`). */
@@ -230,6 +250,12 @@ export type StopUnknownReason =
   | 'ONLINE_NOT_CONFIRMED'
   | 'NO_ACCOUNT'
   | 'UNDERPAID_DECLARED'
+  /**
+   * Entregas V3 4.3: a declaracao da porta RECEBIDA soma MAIS que o saldo de
+   * agora — a conta mudou depois da porta (um pagamento online chegou no
+   * meio). A custodia do excedente e do 4.4; ate la o operador decide.
+   */
+  | 'DECLARED_ABOVE_DUE'
   | null;
 
 export type StopPlan = {
@@ -479,6 +505,23 @@ function planStop(
       unknownReason: stop.bill ? resolved.unknownReason : 'NO_ACCOUNT',
     };
   }
+  const declaration = stop.declaration ?? null;
+  if (declaration?.outcome === 'NOT_RECEIVED' && !resolution) {
+    /*
+     * O MOTOBOY DECLAROU que nada foi recebido na porta (Entregas V3 4.3,
+     * PAY04): o mesmo `NOT_RECEIVED` da decisao do operador, AUTOMATICO — sem
+     * resolucao nenhuma. Nada e registrado, a parada continua devendo e a
+     * corrida fica pendente por ela. A resolucao do operador, quando vem,
+     * continua vencendo (D2).
+     */
+    return {
+      ...base,
+      kind: 'NOT_RECEIVED',
+      remainingCents: remaining,
+      declared: true,
+      unknownReason: stop.bill ? null : 'NO_ACCOUNT',
+    };
+  }
   if (!stop.bill) {
     // Saldo na porta e nenhuma conta para receber. A baixa unitaria recusa
     // este caso (`DELIVERY_BILL_REQUIRED`) e o recolhimento nao inventa uma
@@ -515,6 +558,7 @@ function planStop(
       };
     }
   }
+  if (declaration) return planFromDeclaration(base, declaration, remaining);
   if (resolved.method === null) {
     return {
       ...base,
@@ -563,6 +607,63 @@ function planStop(
 }
 
 /**
+ * O PLANO DA DECLARACAO DA PORTA (Entregas V3 4.3), quando o operador nao
+ * resolveu a parada e ha saldo com conta:
+ *
+ *   - `RECEIVED` que soma o saldo: `CASH`/`ELECTRONIC` com AS PARTES DITAS —
+ *     split incluso (a especie soma as partes em dinheiro, o eletronico o
+ *     resto) e o troco da nota dita, sem nota = sem troco;
+ *   - `RECEIVED` abaixo do saldo: `UNKNOWN`/`UNDERPAID_DECLARED` (a conta
+ *     cresceu depois da porta); acima: `UNKNOWN`/`DECLARED_ABOVE_DUE` (um
+ *     pagamento chegou no meio — a custodia e do 4.4);
+ *   - `PARTIAL`: `UNKNOWN`/`UNDERPAID_DECLARED` — o recebimento parcial na
+ *     conta ainda nao existe, e o operador decide (nada e inventado);
+ *   - `METHOD_UNKNOWN`: `UNKNOWN`/`NO_METHOD`, o caminho de sempre.
+ *
+ * (`NOT_RECEIVED` e decidido antes, em `planStop`, tambem sem conta.)
+ */
+function planFromDeclaration(
+  base: Omit<StopPlan, 'kind' | 'remainingCents'>,
+  declaration: RunStopDeclarationInput,
+  remaining: number,
+): StopPlan {
+  const unknown = (unknownReason: StopUnknownReason): StopPlan => ({
+    ...base,
+    kind: 'UNKNOWN',
+    remainingCents: remaining,
+    unknownReason,
+    declaredTenderedCents: declaration.cashTenderedCents,
+  });
+  if (declaration.outcome === 'METHOD_UNKNOWN') return unknown('NO_METHOD');
+  if (declaration.outcome !== 'RECEIVED') return unknown('UNDERPAID_DECLARED');
+  const sum = declaration.parts.reduce((total, p) => total + p.amountCents, 0);
+  if (declaration.parts.length === 0 || sum < remaining) {
+    return unknown('UNDERPAID_DECLARED');
+  }
+  if (sum > remaining) return unknown('DECLARED_ABOVE_DUE');
+  const parts: PlannedPart[] = declaration.parts.map((part) => {
+    const tenderedCents =
+      part.method === 'CASH'
+        ? (part.tenderedCents ?? part.amountCents)
+        : part.amountCents;
+    return {
+      method: part.method,
+      amountCents: part.amountCents,
+      tenderedCents,
+      changeCents: tenderedCents - part.amountCents,
+    };
+  });
+  return {
+    ...base,
+    kind: parts.every((part) => part.method === 'CASH') ? 'CASH' : 'ELECTRONIC',
+    remainingCents: remaining,
+    parts,
+    declared: true,
+    declaredTenderedCents: declaration.cashTenderedCents,
+  };
+}
+
+/**
  * O HASH DAS ENTRADAS. Por parada, ordenado por id para a ordem da consulta
  * nao mudar o hash; datas em ISO. `resolutions` NAO entram: a versao e do que
  * o operador VIU, e a resolucao e o que ele decidiu sobre isso.
@@ -575,7 +676,9 @@ export function summaryVersionOf(
   >,
 ): string {
   const canonical = {
-    v: 1,
+    // v2 (Entregas V3 4.3): a declaracao da porta entra por id e revisao — a
+    // correcao do motoboy muda o esperado, e a tela velha recebe o 409.
+    v: COLLECT_SUMMARY_VERSION_V2,
     changeFundCents: run.changeFundCents,
     collectedAt: run.collectedAt?.toISOString() ?? null,
     settlementPendingReason: run.settlementPendingReason,
@@ -598,6 +701,9 @@ export function summaryVersionOf(
         stop.partnerPrepaid,
         stop.amountReceivedCents,
         stop.changeCents,
+        stop.declaration
+          ? [stop.declaration.id, stop.declaration.revision]
+          : null,
       ]),
   };
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
@@ -690,8 +796,12 @@ export function buildCollectSummary(
                 : item.unknownReason === 'ONLINE_NOT_CONFIRMED'
                   ? 'Pagamento online não confirmado e saldo em aberto: informe como o cliente pagou.'
                   : item.unknownReason === 'UNDERPAID_DECLARED'
-                    ? 'A nota declarada em dinheiro é menor que o saldo da conta: confira o que foi recebido nesta parada.'
-                    : 'Forma de pagamento desconhecida: informe como o cliente pagou.',
+                    ? stop.declaration
+                      ? 'O motoboy declarou ter recebido menos que o saldo da conta: confira o que foi recebido nesta parada.'
+                      : 'A nota declarada em dinheiro é menor que o saldo da conta: confira o que foi recebido nesta parada.'
+                    : item.unknownReason === 'DECLARED_ABOVE_DUE'
+                      ? 'O motoboy declarou ter recebido mais que o saldo atual da conta (ela mudou depois da entrega): confira o que foi recebido nesta parada.'
+                      : 'Forma de pagamento desconhecida: informe como o cliente pagou.',
         });
         break;
       case 'NOT_RECEIVED':
@@ -925,6 +1035,10 @@ export const RUN_STOP_SELECT = {
   courierDeclaredPaymentMethod: true,
   courierDeclaredTenderedCents: true,
   courierDeclaredAt: true,
+  // A DECLARACAO DA PORTA (Entregas V3 4.3): a revisao mais recente, por
+  // relacao — nenhuma consulta por parada. Vale so a da tentativa atual.
+  attemptNo: true,
+  doorDeclarations: LATEST_DOOR_DECLARATION,
   // O ESTADO do codigo da porta, nunca exibido: vira `requiresCode`.
   deliveryCode: true,
   deliveryCodeVerifiedAt: true,
@@ -982,6 +1096,19 @@ export type RunStopRow = {
   changeCents: number;
   courierDeclaredPaymentMethod?: PaymentMethod | null;
   courierDeclaredTenderedCents?: number | null;
+  attemptNo?: number;
+  doorDeclarations?: ReadonlyArray<{
+    id: string;
+    attemptNo: number;
+    revision: number;
+    outcome: string;
+    reasonCode: string | null;
+    parts: unknown;
+    receivedCents: number;
+    cashAmountCents: number;
+    cashTenderedCents: number | null;
+    changeCents: number;
+  }>;
   deliveryCode?: string | null;
   deliveryCodeVerifiedAt?: Date | null;
   deliveryCodeWaivedAt?: Date | null;
@@ -1032,11 +1159,37 @@ export function toRunStopInput(
         }
       : null,
     requiresCode: codigoPendente(row),
+    declaration: runStopDeclarationOf(row),
     // O MESMO predicado de `settlePartnerPaidDelivery`: pedido do iFood, pago
     // no aplicativo, sem conta aqui. Com conta, quem prova e a conta.
     partnerPrepaid:
       bill === null &&
       row.order?.origin === 'IFOOD' &&
       row.order?.channelLink?.prepaid === true,
+  };
+}
+
+/**
+ * A declaracao da porta da TENTATIVA ATUAL, como o plano a le — ou nula (sem
+ * declaracao, de outra tentativa, ou uma linha que esta casa nao escreveu: a
+ * CHECK do banco garante as tres coisas que se conferem aqui).
+ */
+function runStopDeclarationOf(row: RunStopRow): RunStopDeclarationInput | null {
+  const latest = declarationOfAttempt(row.doorDeclarations, row.attemptNo ?? 0);
+  if (!latest || !isDoorPaymentOutcome(latest.outcome)) return null;
+  const parts = readDoorPaymentParts(latest.parts);
+  if (parts === null) return null;
+  return {
+    id: latest.id,
+    revision: latest.revision,
+    outcome: latest.outcome,
+    reasonCode: isDoorPaymentReasonCode(latest.reasonCode)
+      ? latest.reasonCode
+      : null,
+    parts,
+    receivedCents: latest.receivedCents,
+    cashAmountCents: latest.cashAmountCents,
+    cashTenderedCents: latest.cashTenderedCents,
+    changeCents: latest.changeCents,
   };
 }

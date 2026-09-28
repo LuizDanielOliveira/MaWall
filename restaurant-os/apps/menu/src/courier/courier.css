@@ -476,6 +476,12 @@
     letter-spacing: -0.01em;
     box-shadow: 0 14px 32px var(--store-brand-ring);
   }
+  /* "Concluir sem receber" (4.3): a mesma faixa de perigo da recusa. */
+  .crun-btn--danger {
+    background: var(--crun-danger-soft);
+    color: var(--store-danger);
+    box-shadow: none;
+  }
   .crun-btn--xl {
     min-height: 4.25rem;
     font-size: var(--store-text-title);

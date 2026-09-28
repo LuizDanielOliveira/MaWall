@@ -46,6 +46,9 @@ const visualCssFiles = [
   // Folha do dialogo "Nova entrega" (viaja com Pedidos, nao com a Central):
   // entra na lista no mesmo PR em que nasce, pelo mesmo motivo das de cima.
   "apps/web/src/components/delivery/new-delivery-v2.css",
+  // Folha do recibo e do historico de corridas (Entregas V3 6.3/6.4): viaja
+  // com o inspetor da Central e com o painel do Caixa. Entra no mesmo PR.
+  "apps/web/src/components/delivery/run-receipt/run-receipt.css",
   "apps/web/src/customers.css",
   "apps/web/src/ui/components.css",
 ];

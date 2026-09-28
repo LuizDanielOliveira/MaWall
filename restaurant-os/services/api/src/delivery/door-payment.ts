@@ -283,9 +283,8 @@ export type DoorPaymentOrigin = OrderOrigin | null;
  * repassa a `resolvePaymentIntent` (`public-order.service.ts`), com a MESMA
  * leitura do silencio de `payment-intent.ts`: dinheiro, cartao e Pix na
  * entrega ausentes valem LIGADO (formas que ja existiam); vale ausente vale
- * DESLIGADO (forma nova nasce desligada). A capability global
- * `PUBLIC_VOUCHER_ON_DELIVERY` e do CHECKOUT (o que a vitrine oferece); a
- * porta le so a chave da filial, como a tabela do §1.3.
+ * DESLIGADO (forma nova nasce desligada). O vale ainda depende da capability
+ * global `PUBLIC_VOUCHER_ON_DELIVERY` — ver `DoorPaymentRelease`.
  */
 export type DoorPaymentSettings = {
   publicOrderAcceptsCashOnDelivery?: boolean | null;
@@ -303,6 +302,18 @@ export type DoorPaymentChannel = {
   prepaid: boolean | null;
 };
 
+/**
+ * AS CAPABILITIES GLOBAIS QUE O CHECKOUT CONFERE junto das chaves da filial
+ * (Entregas V3 4.2, alinhamento pedido na revisao do 4.0). O checkout aceita
+ * vale so com `release.PUBLIC_VOUCHER_ON_DELIVERY && publicOrderAcceptsVoucher`
+ * (`public-order.service.ts`); a porta do link publico espelha as DUAS chaves,
+ * senao o motoboy declararia em vale uma forma que a vitrine nem ofereceu.
+ * Ausente = desligada: e o `safeDefault` da capability.
+ */
+export type DoorPaymentRelease = {
+  voucherOnDelivery: boolean;
+};
+
 export type DoorPaymentPolicy = {
   origin: DoorPaymentOrigin;
   /** As formas que a porta aceita, na ordem de `COURIER_DECLARED_PAYMENT_METHODS`. */
@@ -318,7 +329,7 @@ export type DoorPaymentPolicy = {
  *
  * | Origem | Formas |
  * |---|---|
- * | `PUBLIC_LINK` | as chaves da filial, lidas como no checkout |
+ * | `PUBLIC_LINK` | as chaves da filial e a capability do vale, como no checkout |
  * | `INTERNAL` (e sem pedido) | as cinco formas de porta (D1) |
  * | `IFOOD` com conta local e nao pre-pago | as cinco formas de porta (D1) |
  * | `IFOOD` pre-pago, ou sem conta local | nenhuma: `COURIER_PAYMENT_PARTNER_AUTHORITY` |
@@ -331,6 +342,7 @@ export function doorPaymentPolicy(
   origin: DoorPaymentOrigin,
   settings: DoorPaymentSettings | null | undefined,
   channel: DoorPaymentChannel | null | undefined,
+  release: DoorPaymentRelease | null = null,
 ): DoorPaymentPolicy {
   if (origin === 'IFOOD') {
     const channelPrepaid = channel?.prepaid === true;
@@ -350,7 +362,9 @@ export function doorPaymentPolicy(
       CREDIT_MACHINE: settings?.publicOrderAcceptsCardOnDelivery !== false,
       DEBIT_MACHINE: settings?.publicOrderAcceptsCardOnDelivery !== false,
       PIX_EXTERNAL: settings?.publicOrderAcceptsPixOnDelivery !== false,
-      VOUCHER: settings?.publicOrderAcceptsVoucher === true,
+      VOUCHER:
+        release?.voucherOnDelivery === true &&
+        settings?.publicOrderAcceptsVoucher === true,
     };
     return {
       origin,
@@ -625,6 +639,33 @@ export function validateDoorPayment(
         cashTenderedCents === null ? 0 : cashTenderedCents - cashAmountCents,
       openCents: dueCents - sumCents,
     },
+  };
+}
+
+/**
+ * A FORMA SOZINHA, como o corpo LEGADO do "Entreguei" a diz (26/09/2026): a
+ * porta de parceiro e a politica da loja valem tambem para ela (PAY09, 4.3).
+ * Sem isto o portal antigo contornaria, com `{ paymentMethod }`, a recusa que
+ * o corpo v2 recebe. Nulo = a forma cabe nesta porta.
+ */
+export function doorMethodRefusal(
+  method: CourierDeclaredPaymentMethod,
+  policy: DoorPaymentPolicy,
+): DoorPaymentRefusal | null {
+  if (policy.refusal === 'COURIER_PAYMENT_PARTNER_AUTHORITY') {
+    return {
+      status: 400,
+      code: 'COURIER_PAYMENT_PARTNER_AUTHORITY',
+      message: PARTNER_AUTHORITY_MESSAGE,
+    };
+  }
+  if (policy.allowedMethods.includes(method)) return null;
+  return {
+    status: 400,
+    code: 'COURIER_PAYMENT_METHOD_NOT_ALLOWED',
+    method,
+    allowed: [...policy.allowedMethods],
+    message: METHOD_NOT_ALLOWED_MESSAGES[method],
   };
 }
 

@@ -789,14 +789,28 @@ test("falha na primeira leitura: frase por tipo e botao de tentar de novo", () =
 });
 
 test("aviso de rede sobre a tela viva, com botao para fechar", () => {
+  /*
+   * Entregas V3 3.6: a rede caida e ESTADO DA CONEXAO e tem faixa propria
+   * (`data-key="conn"`), separada do aviso da pagina. A rota continua na
+   * tela; o aviso fechavel continua existindo para as outras falhas.
+   */
   const stale = reduce(ready(), { type: "load-failed", kind: "network" });
   const html = renderApp(stale, env());
   assert.ok(
-    html.includes('class="crun-notice" data-tone="error" role="alert"'),
+    html.includes(
+      '<p class="crun-conn" data-key="conn" data-state="offline" aria-live="polite">Sem conexão — mostrando a última leitura</p>',
+    ),
   );
-  assert.ok(html.includes("Sem conexão agora — mostrando a última leitura."));
-  assert.ok(html.includes('data-action="dismiss" aria-label="Fechar aviso"'));
+  assert.equal(count(html, 'class="crun-notice"'), 0);
   assert.ok(html.includes("Rafael Guimarães"), "a rota continua na tela");
+  const fora = renderApp(
+    reduce(ready(), { type: "load-failed", kind: "unavailable" }),
+    env(),
+  );
+  assert.ok(
+    fora.includes('class="crun-notice" data-tone="error" role="alert"'),
+  );
+  assert.ok(fora.includes('data-action="dismiss" aria-label="Fechar aviso"'));
 });
 
 test("texto do servidor nunca vira markup", () => {
@@ -1706,4 +1720,60 @@ test("a pilula do GPS e uma regiao so dela, em todos os estados", () => {
   ] as const)
     assert.equal(count(at(status), 'data-key="gps"'), 1, status);
   assert.equal(count(at("off", false), 'data-key="gps"'), 1);
+});
+
+test("Entregas V3 3.4: a reserva da proxima saida e uma regiao so dela, FORA da lista de paradas e sem botao", () => {
+  const semReserva = renderApp(ready(view), env());
+  assert.equal(count(semReserva, 'data-key="rsv"'), 0);
+  const comReserva = renderApp(
+    ready({
+      ...view,
+      reservation: {
+        stops: [
+          {
+            deliveryId: "del-2001",
+            code: "#D-2001",
+            neighborhood: "Vila <b>Nova</b>",
+            items: [
+              { name: "Pizza", quantity: 2 },
+              { name: "Suco", quantity: 1 },
+            ],
+          },
+          {
+            deliveryId: "id com espaco",
+            code: "#D-2002",
+            neighborhood: null,
+            items: [],
+          },
+        ],
+      },
+    }),
+    env(),
+  );
+  assert.equal(count(comReserva, 'data-key="rsv"'), 1);
+  const regiao = comReserva.slice(comReserva.indexOf('data-key="rsv"'));
+  const reserva = regiao.slice(0, regiao.indexOf("</section>"));
+  assert.ok(reserva.includes("Próxima saída — retirar na loja"));
+  assert.ok(reserva.includes("#D-2001"));
+  assert.ok(reserva.includes("2x Pizza, Suco"));
+  // Texto do servidor nunca vira markup, e id fora do alfabeto fica sem chave.
+  assert.ok(reserva.includes("Vila &lt;b&gt;Nova&lt;/b&gt;"));
+  assert.equal(count(reserva, 'data-key="r:del-2001"'), 1);
+  assert.equal(count(reserva, "id com espaco"), 0);
+  // Nenhum controle: reserva nao e parada desta corrida.
+  assert.equal(count(reserva, "<button"), 0);
+  assert.equal(count(reserva, "data-action"), 0);
+  // Fora da lista viva de paradas: depois dela, nunca dentro.
+  const lista = comReserva.indexOf('class="crun-stops"');
+  assert.ok(lista >= 0 && comReserva.indexOf('data-key="rsv"') > lista);
+  assert.ok(
+    comReserva.includes('</div><section class="crun-card crun-rsv"'),
+    "a reserva nasce DEPOIS de a lista de paradas fechar",
+  );
+  assert.equal(count(comReserva, 'data-stop="del-2001"'), 0);
+  // So na aba Agora.
+  assert.equal(
+    count(renderApp(ready(view, { tab: "hoje" }), env()), 'data-key="rsv"'),
+    0,
+  );
 });

@@ -1581,7 +1581,11 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // 20260927180100; a da coluna e da tabela, 20260927180000, nao gera
   // finding), mais a funcao e o gatilho append-only do recibo da corrida,
   // cada um preso ao arquivo inteiro e a prova PG18 dos bytes finais.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 44);
+  // 44 -> 47 (28/09/2026): Entregas V3 3.6 — a courier_portal_bump que passa
+  // a avisar o canal, a funcao do aviso de revogacao do link e o bloco dos
+  // dois gatilhos de CourierRunToken (20260928090000), presos ao arquivo
+  // inteiro e a prova PG18 do aviso so depois do COMMIT.
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 47);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

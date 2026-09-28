@@ -1,0 +1,583 @@
+/*
+ * O RECIBO DA CORRIDA E O HISTORICO (Entregas V3 6.3/6.4).
+ *
+ * Folha propria do chunk sob demanda: viaja com o inspetor da Central e com o
+ * painel do Caixa, nunca na abertura de uma rota. Tudo por token V2 — o tema
+ * escuro vem dos tokens (`[data-theme="dark"] [data-ui-version="2"]`), sem
+ * cor escrita aqui. Sem gradiente (check-web-design-contract.mjs).
+ */
+
+.rr-receipt,
+.rr-history {
+  display: grid;
+  align-content: start;
+  gap: 0.625rem;
+  min-inline-size: 0;
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+}
+
+/* A medida de leitura dos tokens V2 (`:where(p, li, dd)` com
+   `max-inline-size: var(--ros-reading-max)`) e para prosa; aqui ela cortava a
+   linha da corrida no caixa pela metade (capturas de 28/09/2026). */
+.rr-list > li,
+.rr-rows dd,
+.rr-receipt p,
+.rr-history p {
+  max-inline-size: none;
+}
+
+.rr-status {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  margin: 0;
+  color: var(--ros-text-muted);
+}
+
+.rr-status p {
+  margin: 0;
+}
+
+.rr-btn,
+.rr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 2.25rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rr-btn:hover,
+.rr-chip:hover {
+  border-color: var(--ros-brand);
+}
+
+.rr-btn:focus-visible,
+.rr-chip:focus-visible,
+.rr-line-button:focus-visible,
+.rr-field :is(select, input):focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.rr-btn:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+/* -------------------------------------------------------------------------- */
+/* O recibo                                                                    */
+/* -------------------------------------------------------------------------- */
+.rr-head {
+  display: grid;
+  gap: 0.25rem;
+  padding-block-end: 0.5rem;
+  border-block-end: 1px solid var(--ros-border);
+}
+
+.rr-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.rr-run,
+.rr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.5rem;
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+
+.rr-run span + span::before,
+.rr-meta span + span::before {
+  content: "·";
+  margin-inline-end: 0.5rem;
+}
+
+.rr-state {
+  justify-self: start;
+  margin: 0.125rem 0 0;
+  padding: 0.1875rem 0.625rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.rr-state[data-tone="pending"],
+.rr-line-state[data-tone="pending"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.rr-state[data-tone="settled"],
+.rr-line-state[data-tone="settled"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.rr-section {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface);
+}
+
+.rr-section h4 {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.rr-rows {
+  display: grid;
+  gap: 0.3125rem;
+  margin: 0;
+}
+
+.rr-rows > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.125rem 0.75rem;
+}
+
+.rr-rows dt {
+  min-inline-size: 0;
+  color: var(--ros-text-soft);
+  overflow-wrap: anywhere;
+}
+
+.rr-rows dd {
+  display: grid;
+  justify-items: end;
+  margin: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.rr-rows dd b {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.rr-rows dd small {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+}
+
+.rr-rows > div[data-tone="danger"] dd b {
+  color: var(--ros-danger-strong);
+}
+
+.rr-rows > div[data-tone="warning"] dd :is(b, span) {
+  color: var(--ros-warning-strong);
+}
+
+.rr-rows > div[data-tone="muted"] dd :is(b, span) {
+  color: var(--ros-text-muted);
+}
+
+.rr-timeline {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rr-timeline > li {
+  display: grid;
+  gap: 0.25rem;
+  padding-inline-start: 0.625rem;
+  border-inline-start: 2px solid var(--ros-border-strong);
+}
+
+.rr-timeline > li[data-pending] {
+  border-inline-start-color: var(--ros-warning);
+}
+
+.rr-timeline > li[data-current] {
+  border-inline-start-color: var(--ros-brand);
+}
+
+.rr-timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 0.5rem;
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.rr-timeline-head b {
+  font-family: var(--ros-font-mono);
+}
+
+.rr-timeline-head :is(time, span) {
+  color: var(--ros-text-soft);
+}
+
+.rr-timeline-head em {
+  padding: 0 0.375rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.rr-timeline-state {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+
+.rr-timeline > li[data-pending] .rr-timeline-state {
+  color: var(--ros-warning-strong);
+}
+
+/* A remuneracao e um bloco IRMAO da especie: borda tracejada, nunca a mesma
+   caixa do dinheiro da loja. */
+.rr-earnings {
+  border-style: dashed;
+  background: var(--ros-surface-soft);
+}
+
+.rr-tag {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-style: italic;
+}
+
+/* -------------------------------------------------------------------------- */
+/* O historico e as linhas de corrida                                          */
+/* -------------------------------------------------------------------------- */
+.rr-filters {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.rr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.rr-chip {
+  min-block-size: 2rem;
+  padding-block: 0.25rem;
+  font-size: 0.75rem;
+}
+
+.rr-chip[aria-pressed="true"] {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.rr-chip b {
+  min-inline-size: 1.25rem;
+  padding: 0 0.3125rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-family: var(--ros-font-mono);
+  text-align: center;
+}
+
+.rr-field {
+  display: grid;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+
+.rr-field > span {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.rr-field :is(select, input) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 2.25rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 0.625rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+}
+
+.rr-list {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rr-line {
+  display: grid;
+  gap: 0.25rem;
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: start;
+}
+
+.rr-line-button {
+  cursor: pointer;
+}
+
+.rr-line-button:hover,
+.rr-line-button[aria-current="true"] {
+  border-color: var(--ros-brand);
+}
+
+.rr-line-top,
+.rr-line-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 0.5rem;
+  min-inline-size: 0;
+}
+
+.rr-line-top time,
+.rr-line-top span {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+
+.rr-line-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-self: start;
+  gap: 0.125rem 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.rr-line-state small {
+  font-weight: 600;
+}
+
+.rr-line-facts {
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+}
+
+.rr-line-facts b {
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.rr-line-facts [data-tone="danger"] b {
+  color: var(--ros-danger-strong);
+}
+
+.rr-line-facts em {
+  padding: 0 0.375rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
+  font-style: normal;
+}
+
+.rr-more {
+  justify-self: center;
+}
+
+/* -------------------------------------------------------------------------- */
+/* O caixa: o painel das pendentes, a secao do caixa e a gaveta do recibo      */
+/* -------------------------------------------------------------------------- */
+.rr-cash-panel {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--ros-warning);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-warning-soft);
+  color: var(--ros-text);
+}
+
+.rr-cash-panel[data-variant="register"] {
+  border-color: var(--ros-border);
+  background: var(--ros-surface);
+}
+
+.rr-cash-panel > header {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.rr-cash-panel h3,
+.rr-cash-panel h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.rr-cash-panel h3 b {
+  min-inline-size: 1.5rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--ros-warning);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-warning-strong);
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.rr-cash-panel > header p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+
+.rr-cash-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rr-cash-row > .rr-line {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.rr-cash-list > li {
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface);
+}
+
+.rr-cash-link {
+  justify-self: start;
+  color: var(--ros-brand-strong);
+  font-weight: 600;
+}
+
+.rr-drawer-backdrop {
+  position: fixed;
+  z-index: var(--ros-z-modal);
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--ros-overlay);
+}
+
+.rr-drawer {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: min(30rem, 100%);
+  block-size: 100%;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-lg);
+}
+
+.rr-drawer:focus {
+  outline: none;
+}
+
+.rr-drawer > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.875rem 1rem;
+  border-block-end: 1px solid var(--ros-border);
+}
+
+.rr-drawer > header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.rr-drawer-body {
+  flex: 1;
+  min-block-size: 0;
+  padding: 0.875rem 1rem 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rr-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  padding: 0;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 50%;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+.rr-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+@media (max-width: 760px) {
+  .rr-rows > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rr-rows dd {
+    justify-items: start;
+    text-align: start;
+  }
+
+  .rr-cash-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

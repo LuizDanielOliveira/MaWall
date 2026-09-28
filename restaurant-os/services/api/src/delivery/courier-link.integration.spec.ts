@@ -289,10 +289,16 @@ describe('o link do entregador (integracao)', () => {
       expect(Object.keys(view)).toEqual([
         'serverNow',
         'positionFreshMinutes',
+        // O que a API sabe fazer (Entregas V3 4.3): o portal novo so monta o
+        // pagamento v2 quando ela o anuncia.
+        'capabilities',
         'courier',
         'tracking',
         'branch',
         'run',
+        // A RESERVA da proxima saida (Entregas V3 3.4): nula quando nada foi
+        // atribuido a quem esta na rua.
+        'reservation',
         'today',
         'period',
         'history',
@@ -351,6 +357,10 @@ describe('o link do entregador (integracao)', () => {
           totalCents: TOTAL_CENTS,
           declared: null,
           needsDeclaration: false,
+          // A PORTA INTEIRA (Entregas V3 4.2): o estado, a base que o toque
+          // devolve, as formas aceitas e o que foi provado — a mesma vista da
+          // Central.
+          ...portaAberta(TOTAL_CENTS, 'CASH_ON_DELIVERY'),
         },
         arrivedAt: null,
         courierReportedDeliveredAt: null,
@@ -375,6 +385,7 @@ describe('o link do entregador (integracao)', () => {
         totalCents: null,
         declared: null,
         needsDeclaration: false,
+        ...portaPaga(),
       });
       expect(view.run).toMatchObject({
         remaining: 2,
@@ -389,11 +400,14 @@ describe('o link do entregador (integracao)', () => {
         dispatchedAt: fixture.dispatchedAt.toISOString(),
         legacy: false,
       });
+      expect(view.reservation).toBeNull();
       // A revisao e um inteiro, lido no mesmo retrato da vista: o fixture ja
       // escreveu entregador, corrida e paradas, entao ela ja subiu.
       expect(Number.isSafeInteger(view.sync.revision)).toBe(true);
       expect(view.sync.revision).toBeGreaterThan(0);
-      expect(view.sync.channel).toBeNull();
+      // O canal de mudancas existe desde o 3.6 e a vista o anuncia (ate la,
+      // `null`: a tela nunca liga um canal que a API nao serve).
+      expect(view.sync.channel).toBe('changes-v1');
       // O historico traz a entrega encerrada de ontem SEM nome, telefone,
       // endereco ou pagamento — so o trabalho dele.
       expect(view.history).toHaveLength(1);
@@ -808,6 +822,9 @@ describe('o link do entregador (integracao)', () => {
           at: t.toISOString(),
         },
         needsDeclaration: false,
+        // O corpo LEGADO so projeta as colunas antigas: a tabela da
+        // declaracao (Entregas V3 4.3) e do envelope v2.
+        ...portaAberta(TOTAL_CENTS, 'CASH_ON_DELIVERY'),
       });
       const row = await prisma.deliveryOrder.findFirstOrThrow({
         where: { id: first, tenantId },
@@ -876,6 +893,7 @@ describe('o link do entregador (integracao)', () => {
         totalCents: null,
         declared: null,
         needsDeclaration: false,
+        ...portaPaga(),
       });
     },
   );
@@ -971,8 +989,10 @@ describe('o link do entregador (integracao)', () => {
         returnedAt: null,
       });
       // A parada de agora e Z, e so ela tem botao. X sumiu da lista (a loja
-      // fechou a volta dela); Y continua visivel enquanto a volta nao for
-      // confirmada, mas ja baixada e sem nada a tocar.
+      // fechou a volta dela). Y ate o 3.1 ficava visivel, baixada e sem nada
+      // a tocar, NA MESMA LISTA de Z; desde o 3.4 (V3-RUN01) a vista mostra so
+      // a saida de agora, e Y — da corrida anterior, ainda sem a volta
+      // conferida — nao entra nela. Continua no banco para a loja fechar.
       const paradas = new Map(
         naRua.run.stops.map((stop) => [stop.deliveryId, stop] as const),
       );
@@ -982,11 +1002,8 @@ describe('o link do entregador (integracao)', () => {
         canDeliver: true,
       });
       expect(paradas.has(x)).toBe(false);
-      expect(paradas.get(y)).toMatchObject({
-        status: 'DELIVERED',
-        canArrive: false,
-        canDeliver: false,
-      });
+      expect(paradas.has(y)).toBe(false);
+      expect([...paradas.keys()]).toEqual([z]);
       expect(naRua.run.remaining).toBe(1);
 
       // Relatou Z: o botao "Voltei" REAPARECE, com a previsao de Z.
@@ -1570,4 +1587,37 @@ function configService(
       throw new Error(`Missing test configuration ${key}`);
     }),
   } as unknown as ConfigService;
+}
+
+/**
+ * Os campos da PORTA (Entregas V3 4.2) numa parada com dinheiro a receber e
+ * sem declaracao na tabela: pedido sem politica de link publico (as cinco
+ * formas, D1) e nada provado.
+ */
+function portaAberta(dueCents: number, expected: string) {
+  return {
+    state: 'DUE',
+    dueCents,
+    expected,
+    allowedMethods: [
+      'CASH',
+      'CREDIT_MACHINE',
+      'DEBIT_MACHINE',
+      'PIX_EXTERNAL',
+      'VOUCHER',
+    ],
+    basis: { dueCents, state: 'DUE', declarationRevision: null },
+    declaration: null,
+    proven: { paidCents: 0, online: 'NONE' },
+  };
+}
+
+/** A porta paga (`PREPAID` gravado na entrega): nada a receber nem declarar. */
+function portaPaga() {
+  return {
+    ...portaAberta(0, 'PREPAID'),
+    state: 'PAID',
+    dueCents: null,
+    basis: { dueCents: null, state: 'PAID', declarationRevision: null },
+  };
 }
