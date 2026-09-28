@@ -992,3 +992,88 @@ tenant (`SINAPSE_ARRIVAL_ASSIST_ENABLED`, padrão desligada) e o modo da filial
 - O instantâneo do mapa não lê a filial quando o ambiente está abaixo de
   ASSIST. Nesse caso uma filial em OFF com o ambiente em OBSERVE aparece como
   OBSERVE no instantâneo; o modo exato está em `GET /delivery/sinapse/config`.
+
+## Incremento 8, subpasso 8.4: capacidade por entregador (AI03)
+
+Commit `37f1d7a`.
+
+**O que mudou**
+- **Migração aditiva** `20260928130000_sinapse_chegada_capacidade`, sem
+  finding:
+  - `Courier.capacityUnits` e `Courier.maxStops`, anuláveis; NULL herda;
+  - `SinapseArrivalBranchConfig.defaultCapacityUnits` (6) e
+    `defaultMaxStops` (4);
+  - CHECKs 1–50 e 1–10, com `NOT VALID` + `VALIDATE` nas tabelas existentes.
+  - Nenhuma coluna de remuneração é tocada.
+- **A unidade tem nome**: "itens (aprox.)", a soma das quantidades dos itens,
+  não volume nem peso. Vale para o retrato, o DTO, o cartão e as
+  Configurações.
+- **Retrato**: o cadastro do entregador vence o padrão da filial, que vence o
+  do sistema. Cada número diz de onde veio (`capacitySource`,
+  `maxStopsSource`: COURIER, BRANCH ou SYSTEM).
+- **Plano**:
+  - cada corrida traz
+    `capacity {unit: 'ITEMS_APPROX', load, limit, limitSource, stops, maxStops, maxStopsSource}`;
+  - `STOP_UNPLACED` de CAPACITY traz `units` (a parada) e `limit` (o maior
+    limite da frota); o de MAX_STOPS traz `maxStops`.
+- **Cadastro**:
+  - `POST` e `PATCH /delivery/couriers/:id` aceitam `capacityUnits` e
+    `maxStops`; `null` limpa (volta a herdar);
+  - a permissão continua `delivery.courier.manage`;
+  - a trilha `courier.updated` ganha `metadata.changed`, com só os campos que
+    mudaram;
+  - a remuneração fica igual (provado no e2e).
+- **Web**:
+  - o cartão mostra "5 de 8 itens (aprox.) · 1 de 4 paradas", e o motivo
+    CAPACITY diz "10 itens (aprox.), e o maior entregador leva 6";
+  - no painel das Configurações, o padrão da filial entra nas regras e há uma
+    tabela de capacidade por entregador (vazio = herda, com o padrão no
+    placeholder; veículo só leitura). Edita com `delivery.courier.manage`;
+    sem ela, só mostra.
+- **Spec de fronteira** (a pendência do AI09): nenhum arquivo de
+  `core-ai/arrival` ou `core-ai/routing` importa pagamento, cobrança, caixa,
+  canal, integração ou loja pública. A única exceção é a leitura pura da
+  política de agendamento do canal, que já existia.
+- **Drill PG18**: as janelas da V3 e da Sinapse foram separadas pelo prefixo
+  de data (a da V3 continua com exatamente os seus quatro arquivos). A prova
+  foi refeita no `37f1d7a` com a migração nova na janela da Sinapse:
+  - 32 grupos PASS;
+  - política PASS nos três arquivos;
+  - a janela V3 continua PASS.
+  - A evidência do 8.3 continua sendo a do `fd4c574`; a nova está em `docs/releases/evidence/migration-sinapse-chegada-local-2026-09-28-capacidade.json`.
+
+**Vermelho → verde**
+- Antes, todo entregador levava 6 e 4 (constantes), e o plano não tinha como
+  preferir o maior.
+- O teste de integração com capacidades 2 e 8 e uma parada de 5 itens não
+  tinha como passar: não havia coluna nem leitura.
+- O `STOP_UNPLACED` de CAPACITY ganhou números; o teste que prendia o
+  contrato antigo foi atualizado para o contrato novo (asserção mais forte).
+
+**O que rodou**
+- API:
+  - unitários: 651 suítes, 9.050 testes;
+  - integração: 119 suítes, 931 testes (novo: capacidade 2 e 8, e a parada
+    de 5 vai para o de 8 com carga, limite e fonte no DTO; sem o grande, o
+    motivo diz 5 e 2);
+  - e2e: 6 suítes, 21 testes (novo: PATCH 403 sem
+    `delivery.courier.manage`, 400 fora da faixa, remuneração igual, trilha
+    só com a capacidade, o plano lendo 8 do COURIER e, depois do `null`, 6 da
+    BRANCH);
+  - tipos OK; lint 897.
+- Web: 3.505 testes; typecheck OK.
+- Isolamento de tenant OK; escopo de tenant OK.
+- `gate:local --required --fail-fast`: 53 etapas verdes em 25,7 min no `37f1d7a`.
+
+**Peso**
+| Rota | 8.3 | 8.4 |
+| --- | --- | --- |
+| `/app/delivery` | 398,24 KiB | 398,23 KiB |
+| Configurações | 390,62 KiB | 390,60 KiB |
+
+**Desvios do projeto**
+- A seção de capacidade mora no mesmo painel lazy (seções Modo, Regras e
+  Capacidade). Para não passar mais uma prop pela casca das Configurações, o
+  painel lê `delivery.courier.manage` do usuário; a API é quem barra.
+- O motivo CAPACITY diz o MAIOR limite da frota que entrou no plano, não o de
+  cada entregador: a pergunta do operador é "alguém leva isso?".

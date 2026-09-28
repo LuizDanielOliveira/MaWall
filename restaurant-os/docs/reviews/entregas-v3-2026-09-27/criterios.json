@@ -1769,13 +1769,39 @@
       "source": "V3 Anexo A",
       "scenario": "Configurar capacidades distintas por entregador",
       "requirement": "Cadastro realmente altera o plano e aparece com unidade/limite compreensíveis.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration arrival.integration",
+          "sha": "37f1d7a",
+          "result": "passed — 20/20; entregadores com 2 e 8 itens (aprox.): a parada de 5 vai para o de 8 e a corrida traz capacity {ITEMS_APPROX, load 5, limit 8, COURIER, stops 1, maxStops 3}; sem o grande, STOP_UNPLACED diz 5 itens e limite 2"
+        },
+        {
+          "command": "cd services/api && pnpm test:e2e sinapse-arrival-config",
+          "sha": "37f1d7a",
+          "result": "passed — 4/4; PATCH /delivery/couriers/:id 403 sem delivery.courier.manage e 400 fora da faixa; remuneracao igual; trilha metadata.changed = [capacityUnits, maxStops]; o plano le 8 (COURIER) e, depois do null, 6 (BRANCH)"
+        },
+        {
+          "command": "cd apps/web && node --test ./src/lib/sinapse-departures.test.mjs ./src/lib/sinapse-arrival-config.test.mjs",
+          "sha": "37f1d7a",
+          "result": "passed — o cartao diz '5 de 8 itens (aprox.) · 1 de 4 paradas'; o painel manda so o que mudou (null herda)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "37f1d7a",
+          "result": "passed — 53 etapas verdes em 25,7 min (required)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "8.4 (37f1d7a): capacidade por entregador (NULL herda) e padrao da filial, fonte de cada numero, carga no DTO e no cartao, unidade 'itens (aprox.)' dita; nada toca remuneracao",
+      "paths": [
+        "services/api/src/core-ai/arrival/arrival-data.service.ts",
+        "services/api/src/delivery/delivery.service.ts",
+        "services/api/prisma/migrations/20260928130000_sinapse_chegada_capacidade/migration.sql"
+      ]
     },
     {
       "id": "V3-AI04",
