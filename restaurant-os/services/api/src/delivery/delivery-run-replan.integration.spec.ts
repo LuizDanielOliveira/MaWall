@@ -824,6 +824,170 @@ describe('replanejamento da corrida (integracao, Entregas V3 5.5)', () => {
     },
   );
 
+  // =======================================================================
+  // Entregas V3 5.7: a rota atualizada no portal — aviso, recebido, ciencia
+  // =======================================================================
+
+  ti(
+    '5.7: o portal ve a rota atualizada (revisao, hora, motivo, sacola a bordo); recebido e ciencia carimbam uma vez, sem subir a revisao do portal nem a versao da corrida',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { a, b, runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      // Na saida (revisao 1), nenhum aviso.
+      expect((await s.links.readRun(run)).planUpdate).toBeNull();
+      relogio('20:07');
+      await s.portal.delivered(run, a, {}, `courier.delivered.${a}`);
+      relogio('20:09');
+      await s.controller.cancel(actor(w), b, { reason: 'Cliente desistiu' });
+      relogio('20:10');
+      const previa = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'STOP_CANCELLED' },
+        `replan.preview.${runId}.portal`,
+      );
+      await s.controller.replanApply(
+        actor(w),
+        runId,
+        { previewId: previa.previewId, basisHash: previa.basisHash },
+        `replan.apply.${previa.previewId}`,
+        '"1"',
+      );
+
+      const vista = await s.links.readRun(run);
+      expect(vista.planUpdate).toEqual({
+        runId,
+        revision: 2,
+        appliedAt: t('20:10').toISOString(),
+        reason: 'STOP_CANCELLED',
+        ackRequired: true,
+        receivedAt: null,
+        acknowledgedAt: null,
+      });
+      expect(vista.run.removedStops?.map((stop) => stop.deliveryId)).toEqual([
+        b,
+      ]);
+      // O aviso nao carrega cliente: so ids, revisao, horas e o motivo.
+      expect(JSON.stringify(vista.planUpdate)).not.toMatch(
+        /Cliente|Rua das Paradas/,
+      );
+
+      const portalAntes = await revisaoDoPortal(prisma, w);
+      const versaoAntes = (await cabeca(prisma, w, runId)).version;
+      const avisosAntes = s.eventos('delivery.run.updated').length;
+      relogio('20:11');
+      const recebido = await s.portal.planReceived(
+        run,
+        { runId, revision: 2 },
+        `courier.v2.plan-received.${runId}.2`,
+      );
+      expect(recebido.command.outcome).toBe('applied');
+      expect(recebido.planUpdate?.receivedAt).toBe(t('20:11').toISOString());
+      // A mesma chave repete o recibo; outra chave nao muda a hora gravada.
+      relogio('20:12');
+      const replay = await s.portal.planReceived(
+        run,
+        { runId, revision: 2 },
+        `courier.v2.plan-received.${runId}.2`,
+      );
+      expect(replay.command.outcome).toBe('replayed');
+      const outra = await s.portal.planReceived(
+        run,
+        { runId, revision: 2 },
+        `courier.v2.plan-received.${runId}.2.f5`,
+      );
+      expect(outra.command.outcome).toBe('already-applied');
+      expect(outra.planUpdate?.receivedAt).toBe(t('20:11').toISOString());
+
+      relogio('20:13');
+      const ciente = await s.portal.planAck(
+        run,
+        { runId, revision: 2 },
+        `courier.v2.plan-ack.${runId}.2`,
+      );
+      expect(ciente.command.outcome).toBe('applied');
+      expect(ciente.planUpdate).toMatchObject({
+        receivedAt: t('20:11').toISOString(),
+        acknowledgedAt: t('20:13').toISOString(),
+      });
+      const linha = await prisma.deliveryRunPlanRevision.findFirstOrThrow({
+        where: { tenantId, runId, revision: 2 },
+      });
+      expect(linha.acknowledgedVia).toBe('PORTAL');
+
+      // Nenhum dos dois sobe a revisao do portal nem a versao da corrida; a
+      // central fica sabendo pelo aviso e le os carimbos no instantaneo.
+      expect(await revisaoDoPortal(prisma, w)).toBe(portalAntes);
+      expect((await cabeca(prisma, w, runId)).version).toBe(versaoAntes);
+      expect(s.eventos('delivery.run.updated').length).toBe(avisosAntes + 2);
+      expect((await corrida(s.delivery, w, runId)).plan).toMatchObject({
+        revision: 2,
+        receivedAt: t('20:11').toISOString(),
+        acknowledgedAt: t('20:13').toISOString(),
+        ackRequired: true,
+      });
+    },
+  );
+
+  ti(
+    '5.7: recebido e ciencia de revisao velha ou de corrida que nao e a ativa da credencial: 409 COURIER_PLAN_STALE, nada carimbado',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      relogio('20:02');
+      const previa = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'OPERATOR' },
+        `replan.preview.${runId}.stale`,
+      );
+      await s.controller.replanApply(
+        actor(w),
+        runId,
+        { previewId: previa.previewId, basisHash: previa.basisHash },
+        `replan.apply.${previa.previewId}`,
+        '"1"',
+      );
+      const recusa = (promise: Promise<unknown>) =>
+        promise.then(
+          () => null,
+          (error: unknown) => error,
+        );
+      // A revisao 1 ja nao esta em vigor.
+      expect(
+        await recusa(
+          s.portal.planAck(
+            run,
+            { runId, revision: 1 },
+            'courier.v2.plan-ack.velha',
+          ),
+        ),
+      ).toMatchObject({ response: { code: 'COURIER_PLAN_STALE' } });
+      // Outra corrida (inexistente para esta credencial).
+      const alheia = randomUUID();
+      expect(
+        await recusa(
+          s.portal.planReceived(
+            run,
+            { runId: alheia, revision: 2 },
+            'courier.v2.plan-received.alheia',
+          ),
+        ),
+      ).toMatchObject({ response: { code: 'COURIER_PLAN_STALE' } });
+      const linha = await prisma.deliveryRunPlanRevision.findFirstOrThrow({
+        where: { tenantId, runId, revision: 2 },
+      });
+      expect(linha.portalReceivedAt).toBeNull();
+      expect(linha.portalAcknowledgedAt).toBeNull();
+    },
+  );
+
   ti(
     'a previa recusa corrida que nao esta na rua, revisao velha, corrida legada e ordem que nao e das abertas',
     async () => {

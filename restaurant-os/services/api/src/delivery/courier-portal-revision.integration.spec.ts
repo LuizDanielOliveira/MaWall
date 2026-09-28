@@ -716,14 +716,10 @@ describe('a revisao do portal do entregador (integracao)', () => {
           'legPlanRevision',
         ],
         // O dinheiro da corrida: o recolhimento e o painel leem. A fase
-        // (fechada, volta, recolhida) a vista le desde o 3.4, e a previsao de
-        // volta desde o 5.3. A revisao do plano (5.5) acorda o portal quando
-        // o replanejamento tira todas as paradas; a vista a le no 5.7.
-        DeliveryRun: [
-          'changeFundCents',
-          'planRevision',
-          'settlementPendingReason',
-        ],
+        // (fechada, volta, recolhida) a vista le desde o 3.4, a previsao de
+        // volta desde o 5.3 e a revisao do plano (o aviso de rota atualizada)
+        // desde o 5.7.
+        DeliveryRun: ['changeFundCents', 'settlementPendingReason'],
         // A conta fechada/cancelada muda o que a porta cobra junto com o total.
         Bill: ['status'],
         PublicOrderTicket: [],

@@ -334,6 +334,26 @@ export type CourierPortalReservation = {
 };
 
 /**
+ * A ROTA ATUALIZADA PELA LOJA (Entregas V3 5.7): a revisao do plano publicada
+ * DEPOIS da saida (2 em diante) na corrida da tela. A tela mostra o aviso, o
+ * recebido sobe sozinho quando a vista com esta revisao e aplicada, e a
+ * ciencia e um toque ("Entendi") que nunca bloqueia nada.
+ *
+ * `ackRequired` quando ha sacola de parada tirada a bordo: e ai que "nao va
+ * ate la, traga de volta" precisa de confirmacao (D3). Nada de cliente viaja
+ * aqui: a proxima parada e as tiradas ja estao em `run`.
+ */
+export type CourierPortalPlanUpdate = {
+  runId: string;
+  revision: number;
+  appliedAt: string;
+  reason: string;
+  ackRequired: boolean;
+  receivedAt: string | null;
+  acknowledgedAt: string | null;
+};
+
+/**
  * O DESFECHO DE UM COMANDO DO PORTAL, como o servico o decide.
  *
  *   applied ........... o efeito nasceu agora.
@@ -480,6 +500,8 @@ export type CourierPortalView = {
     CourierPortalRunProgress;
   /** A proxima saida ja atribuida, quando ha saida na tela (3.4). */
   reservation: CourierPortalReservation | null;
+  /** O plano que a loja publicou depois da saida (5.7), ou nada. */
+  planUpdate: CourierPortalPlanUpdate | null;
   today: CourierPortalPeriod;
   period: { days7: CourierPortalPeriod; days30: CourierPortalPeriod };
   history: CourierPortalHistoryItem[];
@@ -611,7 +633,23 @@ export const COURIER_PORTAL_RUN_SELECT = {
   // A PREVISAO DA VOLTA (Entregas V3 5.3): a referencia da corrida
   // (`run-progress`) le a presenca acima, e a vista diz a hora prevista.
   returnDueAt: true,
+  // A REVISAO DO PLANO (Entregas V3 5.7): acima de 1, a loja publicou uma
+  // rota nova depois da saida — o aviso da tela. Observada pelo gatilho
+  // `DeliveryRun_courier_portal_plan_update` (5.5).
+  planRevision: true,
 } satisfies Prisma.DeliveryRunSelect;
+
+/**
+ * A REVISAO APLICADA que o aviso mostra (5.7): hora, motivo e os carimbos do
+ * portal. So campos de estado — nenhuma geometria nem ponto de partida.
+ */
+export const COURIER_PORTAL_PLAN_SELECT = {
+  revision: true,
+  appliedAt: true,
+  reason: true,
+  portalReceivedAt: true,
+  portalAcknowledgedAt: true,
+} satisfies Prisma.DeliveryRunPlanRevisionSelect;
 
 /**
  * AS PARADAS QUE A LOJA TIROU DA CORRIDA NA RUA (Entregas V3 5.3): canceladas
@@ -743,6 +781,11 @@ export const COURIER_PORTAL_UNREVISIONED = {
     'Cobranca do ticket SEM conta local (PAY05). Caso raro: todo pedido do link publico nasce com conta, e ai quem prova e a conta, que o gatilho da Bill observa. A mudanca chega na proxima leitura (foco, aba visivel, 60 s), e o comando confere a base sob a trava: um "cobrar" velho vira 409, nunca cobranca dupla.',
   DeliveryDoorDeclaration:
     'Sem gatilho de proposito: toda escrita da declaracao acontece na MESMA transacao de uma escrita de coluna observada da DeliveryOrder — o CAS do Entreguei muda status, e a correcao move courierDeclaredAt, que so cresce. recordDoorDeclarationWithin e o unico escritor (provado em door-payment-commands.integration.spec.ts).',
+  /*
+   * O PLANO APLICADO (Entregas V3 5.7): a linha APPLIED da revisao em vigor.
+   */
+  DeliveryRunPlanRevision:
+    'Sem gatilho de proposito: a linha APPLIED nasce na MESMA transacao que sobe DeliveryRun.planRevision (observada), entao o aviso de rota nova chega pela revisao da corrida. Os carimbos de recebido e ciencia do portal tambem moram aqui e de proposito NAO sobem a revisao: sao a resposta da propria tela, e a central os le no instantaneo.',
   CourierRunToken:
     'Posicao, presenca (lastSeenAt) e tracking evoluem separados da operacao (V3-SYN09): cada batida de GPS subindo a revisao invalidaria dinheiro, pedido e permissao a cada 30 s. O portal ordena o tracking pelo proprio trackingRevision.',
 } as const;
@@ -1105,6 +1148,7 @@ export class CourierLinkService {
       activeRun,
       progressRun,
       removed,
+      planRow,
       tickets,
       bills,
       door,
@@ -1255,6 +1299,9 @@ export class CourierLinkService {
         row.returnedAt !== null &&
         row.returnedAt.getTime() >= now.getTime() - RETURN_CONFIRMED_WINDOW_MS,
     );
+    // Para onde a corrida vai agora (5.3) e o que a loja tirou dela: a mesma
+    // conta alimenta a corrida e o aviso de rota atualizada (5.7).
+    const progress = portalRunProgress(active, removed, progressRun);
 
     return {
       serverNow: now.toISOString(),
@@ -1282,9 +1329,10 @@ export class CourierLinkService {
         ...runIdentityView(split.departure),
         // Para onde a corrida vai agora (5.3): a referencia da corrida da
         // saida na tela — ou, sem nenhuma, da corrida ativa (V3-RUN07b).
-        ...portalRunProgress(active, removed, progressRun),
+        ...progress,
       },
       reservation: reservationView(split.reservation, courier.name, origin),
+      planUpdate: planUpdateView(progressRun, planRow, progress.removedStops),
       today: period(localDay.startAt),
       period: {
         days7: period(new Date(now.getTime() - 7 * DAY_MS)),
@@ -1449,6 +1497,21 @@ export class CourierLinkService {
                 orderBy: [{ dispatchedAt: 'desc' }, { id: 'asc' }],
                 take: REMOVED_STOP_ROWS,
               });
+        // A ROTA ATUALIZADA (5.7): a revisao aplicada em vigor, quando a loja
+        // publicou uma depois da saida.
+        const planRow =
+          progressRun && progressRun.planRevision > 1
+            ? await tx.deliveryRunPlanRevision.findFirst({
+                where: {
+                  tenantId: run.tenantId,
+                  branchId: run.branchId,
+                  runId: progressRun.id,
+                  state: 'APPLIED',
+                  revision: progressRun.planRevision,
+                },
+                select: COURIER_PORTAL_PLAN_SELECT,
+              })
+            : null;
 
         /*
          * COMO CADA PARADA PAGA (decisao do dono, 18/09/2026). O troco
@@ -1509,6 +1572,7 @@ export class CourierLinkService {
           activeRun,
           progressRun,
           removed,
+          planRow,
           tickets,
           bills,
           door,
@@ -2559,6 +2623,100 @@ export class CourierLinkService {
   }
 
   /**
+   * O RECEBIDO E A CIENCIA DO PLANO (Entregas V3 5.7).
+   *
+   *  - `received`: a tela aplicou a vista com esta revisao (sobe sozinho).
+   *  - `ack`: o motoboy tocou "Entendi". Carimba o recebido junto, se ainda
+   *    nao havia (a ciencia implica o recebido: CHECK da tabela).
+   *
+   * So a corrida ATIVA da credencial (`activeRunOf`) e so a revisao EM VIGOR:
+   * outra corrida ou outra revisao e 409 `COURIER_PLAN_STALE` — a tela rele a
+   * vista. O primeiro carimbo vence (`updateMany` so onde ainda e nulo), e
+   * nenhum dos dois sobe a revisao do portal nem a versao da corrida: a linha
+   * da revisao nao tem gatilho, e a central le os carimbos no instantaneo. O
+   * aviso `delivery.run.updated` depois do commit so pede a releitura.
+   */
+  async stampPlan(
+    run: CourierRunContext,
+    input: { runId: string; revision: number },
+    kind: 'received' | 'ack',
+    now: Date = new Date(),
+  ): Promise<CourierCommandReport> {
+    const stale = () =>
+      new ConflictException({
+        code: 'COURIER_PLAN_STALE',
+        message: 'A rota mudou de novo. A tela vai mostrar a mais nova.',
+      });
+    const states = await readCourierRunStates(
+      this.prisma,
+      run.tenantId,
+      run.branchId,
+      [run.courierId],
+    );
+    const active = activeRunOf(
+      run.courierId,
+      states.runs,
+      states.latestDispatchedAt,
+    );
+    if (active?.runId !== input.runId) throw stale();
+    const head = await this.prisma.deliveryRun.findFirst({
+      where: {
+        id: input.runId,
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        courierId: run.courierId,
+      },
+      select: { planRevision: true, version: true },
+    });
+    if (!head || head.planRevision !== input.revision) throw stale();
+    const row = await this.prisma.deliveryRunPlanRevision.findFirst({
+      where: {
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        runId: input.runId,
+        state: 'APPLIED',
+        revision: input.revision,
+      },
+      select: { id: true },
+    });
+    if (!row) throw stale();
+    const received = await this.prisma.deliveryRunPlanRevision.updateMany({
+      where: {
+        id: row.id,
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        portalReceivedAt: null,
+      },
+      data: { portalReceivedAt: now },
+    });
+    const acknowledged =
+      kind === 'ack'
+        ? await this.prisma.deliveryRunPlanRevision.updateMany({
+            where: {
+              id: row.id,
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              portalAcknowledgedAt: null,
+            },
+            data: { portalAcknowledgedAt: now, acknowledgedVia: 'PORTAL' },
+          })
+        : null;
+    const wrote = (kind === 'ack' ? acknowledged?.count : received.count) ?? 0;
+    if (wrote > 0) {
+      const { tenantId, branchId } = run;
+      this.prisma.deferAfterCommit(() =>
+        this.delivery.announceRunUpdated(
+          tenantId,
+          branchId,
+          input.runId,
+          head.version,
+        ),
+      );
+    }
+    return { outcome: wrote > 0 ? 'applied' : 'already-applied' };
+  }
+
+  /**
    * "Voltei": carimba `courierReportedReturnAt` em toda entrega do entregador
    * ainda sem `returnedAt` — e, desde 26/09/2026, na `DeliveryRun` de cada
    * corrida dessas paradas que ainda nao o tinha. NAO libera o entregador e
@@ -2933,6 +3091,40 @@ function runIdentityView(
  * "com hora" e a hora gravada pelo servidor (que so a grava quando vem de
  * roteirizador). Corrida legada ou sem corrida: nada.
  */
+/**
+ * O AVISO DE ROTA ATUALIZADA (Entregas V3 5.7), ou nada: so com uma revisao
+ * aplicada depois da saida (2 em diante) na corrida da tela, e so a linha
+ * DESSA revisao (uma revisao velha nunca vira aviso novo).
+ */
+function planUpdateView(
+  progressRun: { id: string; planRevision: number } | null,
+  planRow: {
+    revision: number | null;
+    appliedAt: Date | null;
+    reason: string;
+    portalReceivedAt: Date | null;
+    portalAcknowledgedAt: Date | null;
+  } | null,
+  removedStops: CourierPortalRunProgress['removedStops'],
+): CourierPortalPlanUpdate | null {
+  if (
+    !progressRun ||
+    !planRow?.appliedAt ||
+    planRow.revision !== progressRun.planRevision ||
+    progressRun.planRevision < 2
+  )
+    return null;
+  return {
+    runId: progressRun.id,
+    revision: progressRun.planRevision,
+    appliedAt: planRow.appliedAt.toISOString(),
+    reason: planRow.reason,
+    ackRequired: (removedStops ?? []).some((stop) => stop.goodsOnBoard),
+    receivedAt: planRow.portalReceivedAt?.toISOString() ?? null,
+    acknowledgedAt: planRow.portalAcknowledgedAt?.toISOString() ?? null,
+  };
+}
+
 function portalRunProgress(
   active: ReadonlyArray<{
     id: string;

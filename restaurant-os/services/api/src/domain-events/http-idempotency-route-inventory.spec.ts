@@ -382,11 +382,21 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // na linha, com a retencao dela); a aplicacao trava, confere a base e
   // grava a revisao nova numa transacao so, e um 409 desfaz tudo. Nao e
   // skip: um duplo clique nao pode aplicar duas revisoes.
-  total: 300,
-  required: 250,
+  //
+  // +2 em `total` e `required` (28/09/2026, Entregas V3 5.7):
+  // `POST /public/v1/run/:token/plan/received` e `.../plan/ack`, o recebido
+  // e a ciencia da rota atualizada pela loja, no portal ANONIMO. REQUIRED com
+  // `execution: 'domain'` (`courier-run.plan-received` /
+  // `courier-run.plan-ack`), como as irmas do portal: o controller abre o
+  // kernel publico com o tenant da corrida e o recibo guarda so o desfecho.
+  // A chave e deterministica por corrida e revisao (reenvio e F5 repetem o
+  // recibo); o primeiro carimbo vence. Nao e skip: a ciencia e um fato com
+  // hora, e a retentativa nao pode mudar a hora gravada.
+  total: 302,
+  required: 252,
   explicitSkip: 50,
   legacy: 0,
-  sha256: 'd96ed80ff1d90df29318803d5804fc3e379c5786e7c0741b34ab562c1b9bba42',
+  sha256: '913fca9d45b87221f6857efeff42a8711b105f3287360b6d34ba1b2f97460bed',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -558,6 +568,10 @@ const CRITICAL_COMMAND_ROUTES = {
   // EXPECTED_UNSAFE_INVENTORY.
   'POST /public/v1/run/:token/return': 'courier-run.return',
   'POST /public/v1/run/:token/tracking': 'courier-run.tracking',
+  // O recebido e a ciencia da rota atualizada (Entregas V3 5.7): a mesma
+  // abertura do kernel publico das irmas acima.
+  'POST /public/v1/run/:token/plan/ack': 'courier-run.plan-ack',
+  'POST /public/v1/run/:token/plan/received': 'courier-run.plan-received',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived': 'courier-run.arrived',
   // O codigo da porta (19/09/2026) entra pela MESMA razao das irmas acima —
   // sem `user`, o controller abre o kernel com o tenant da corrida. O que ele

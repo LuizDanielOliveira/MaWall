@@ -217,6 +217,16 @@ const EXPECTED_PUBLIC_ROUTES = [
   'POST /public/v1/run/:token/stops/:deliveryId/payment',
   'POST /public/v1/run/:token/return',
   /*
+   * 28/09/2026 (Entregas V3 5.7) — o RECEBIDO e a CIENCIA da rota atualizada
+   * pela loja. Duas rotas anonimas novas, com a justificativa ao lado: a tela
+   * do motoboy diz "chegou ao celular" sozinha e "Entendi" num toque. Mesmos
+   * guards e mesmo 404 das irmas; so carimbam a revisao em vigor da corrida
+   * ATIVA do proprio entregador (outra corrida ou revisao: 409), sem
+   * dinheiro, status ou dado de cliente, e sem subir a revisao do portal.
+   */
+  'POST /public/v1/run/:token/plan/received',
+  'POST /public/v1/run/:token/plan/ack',
+  /*
    * 28/09/2026 — o CANAL DE MUDANCAS do portal (Entregas V3 3.6). Long-poll
    * atras dos MESMOS guards e do MESMO 404: quem tem o token ja le a vista
    * inteira, e esta rota diz MENOS que ela — so `{ revision, serverNow }`

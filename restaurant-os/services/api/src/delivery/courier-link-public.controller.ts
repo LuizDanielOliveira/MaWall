@@ -33,6 +33,7 @@ import {
   CourierDeliveredDeclarationDto,
   CourierDeliveryCodeDto,
   CourierDoorPaymentCorrectionDto,
+  CourierPlanStampDto,
   CourierReturnDto,
   type CourierCommandIdentityDto,
   type CourierDoorPaymentDto,
@@ -89,6 +90,9 @@ const COURIER_RUN_IDEMPOTENCY = {
   code: { scope: 'courier-run.code' },
   return: { scope: 'courier-run.return' },
   tracking: { scope: 'courier-run.tracking' },
+  // O recebido e a ciencia da rota atualizada pela loja (Entregas V3 5.7).
+  planReceived: { scope: 'courier-run.plan-received' },
+  planAck: { scope: 'courier-run.plan-ack' },
 } as const;
 
 /**
@@ -331,8 +335,8 @@ function commandTarget(
 /**
  * O PORTAL DO ENTREGADOR — a fronteira anonima do motoboy.
  *
- * Nove rotas, todas declaradas em `EXPECTED_PUBLIC_ROUTES` do contrato de
- * inventario. O `@PublicRoute` libera do `JwtAuthGuard` global; quem toma o
+ * As rotas, todas declaradas no contrato de inventario (as duas do plano
+ * atualizado, recebido e ciencia, desde o 5.7). O `@PublicRoute` libera do `JwtAuthGuard` global; quem toma o
  * lugar dele e a dupla de guards, NESSA ordem:
  *
  *   1. `ReleaseCapabilityGuard` com `COURIER_LINK`: desligada, a rota some
@@ -800,6 +804,71 @@ export class CourierLinkPublicController {
       { ...scope },
       commandTarget(null, scope),
       () => this.links.reportReturn(run, new Date(), scope),
+    );
+  }
+
+  /**
+   * A ROTA ATUALIZADA PELA LOJA CHEGOU AO CELULAR (Entregas V3 5.7). A tela
+   * manda sozinha quando aplica a vista com a revisao nova; a chave e
+   * deterministica por corrida e revisao, entao reenvio e F5 repetem o recibo.
+   * Nao sobe a revisao do portal nem a versao da corrida.
+   */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.planReceived)
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/plan/received')
+  planReceived(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Body() body: CourierPlanStampDto,
+    @Headers('idempotency-key') key?: string,
+  ): Promise<CourierPortalCommandView> {
+    return this.command(
+      run,
+      COURIER_RUN_IDEMPOTENCY.planReceived,
+      key,
+      { runId: body.runId, revision: body.revision },
+      commandTarget(null, { runId: body.runId }),
+      () =>
+        this.links.stampPlan(
+          run,
+          { runId: body.runId, revision: body.revision },
+          'received',
+        ),
+    );
+  }
+
+  /**
+   * "Entendi" (Entregas V3 5.7): a ciencia da rota atualizada. Nunca e
+   * pre-requisito de nada — "Cheguei" e "Entreguei" continuam valendo sem
+   * ela. O primeiro toque vence.
+   */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.planAck)
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/plan/ack')
+  planAck(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Body() body: CourierPlanStampDto,
+    @Headers('idempotency-key') key?: string,
+  ): Promise<CourierPortalCommandView> {
+    return this.command(
+      run,
+      COURIER_RUN_IDEMPOTENCY.planAck,
+      key,
+      { runId: body.runId, revision: body.revision },
+      commandTarget(null, { runId: body.runId }),
+      () =>
+        this.links.stampPlan(
+          run,
+          { runId: body.runId, revision: body.revision },
+          'ack',
+        ),
     );
   }
 

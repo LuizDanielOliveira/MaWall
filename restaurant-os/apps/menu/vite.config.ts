@@ -624,6 +624,16 @@ export function menuViteConfig(document: MenuDocument) {
                 ),
               },
             },
+            /*
+             * SEM O POLYFILL DE `modulepreload` NO PORTAL (Entregas V3 5.7).
+             * O portal e UM chunk, sem `import()`: o `courier.html` nao liga
+             * `<link rel="modulepreload">` nenhum e nenhum chunk pede outro,
+             * entao o polyfill (que so trata esses links) era codigo morto
+             * viajando para todo motoboy — ~1,2 KB crus. A loja continua com
+             * ele: la ha telas lazy e links de pre-carga. Se o portal um dia
+             * ganhar `import()`, `courier-bundle.test.mjs` falha e isto volta.
+             */
+            modulePreload: { polyfill: false },
           }
         : {}),
       /*

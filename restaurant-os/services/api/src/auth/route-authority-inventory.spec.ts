@@ -842,6 +842,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // neste link anonimo faz o restaurante avisar o CANAL EXTERNO (iFood) que o
   // entregador chegou ao cliente. E o que o canal quer saber — e por isso
   // fica, declarado, em vez de acontecer calado.
+  // Entregas V3 5.7: o recebido e a ciencia da rota atualizada pela loja —
+  // mesma dupla de guards; carimbos na revisao do plano da corrida ATIVA do
+  // proprio entregador, nunca dinheiro nem status.
+  'POST /public/v1/run/:token/plan/ack | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/plan/received | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/position | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/return | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',

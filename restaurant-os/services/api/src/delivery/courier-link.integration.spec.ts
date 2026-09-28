@@ -299,6 +299,9 @@ describe('o link do entregador (integracao)', () => {
         // A RESERVA da proxima saida (Entregas V3 3.4): nula quando nada foi
         // atribuido a quem esta na rua.
         'reservation',
+        // A ROTA ATUALIZADA PELA LOJA (Entregas V3 5.7): nula ate a loja
+        // publicar uma revisao depois da saida.
+        'planUpdate',
         'today',
         'period',
         'history',
@@ -306,6 +309,7 @@ describe('o link do entregador (integracao)', () => {
         'sync',
       ]);
       expect(view.serverNow).toBe(now.toISOString());
+      expect(view.planUpdate).toBeNull();
       expect(view.positionFreshMinutes).toBe(3);
       expect(view.courier).toEqual({
         name: 'Joao da moto',
