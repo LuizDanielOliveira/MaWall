@@ -1785,13 +1785,36 @@
       "requirement": "Não oferecer despacho como se prontidão/presença tivessem sido observadas.",
       "implementation": "partial",
       "integration": "partial",
-      "verification": "not_run",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json arrival-data.service (spec de e2d8de7 sobre o arrival-data.service.ts de 21cddfa)",
+          "sha": "21cddfa",
+          "result": "failed (vermelho esperado) — 7 falhas: presenca returned, pronto pelo predicado do despacho, forecastExpired do retrato, rotulo ticket-duration-approx e a contagem de consultas escopadas"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration arrival.integration (spec de e2d8de7 sobre o codigo de 21cddfa)",
+          "sha": "21cddfa",
+          "result": "failed (vermelho esperado) — 4 falhas: comanda pronta com pedido IN_PREPARATION virava observado; previsao vencida fora da virada do minuto sem KITCHEN_FORECAST_EXPIRED e sem blockedBy COURIER; entregador recolhido com parada ATRIBUIDA fora do plano; versao das entradas"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration arrival.integration && npx jest --config ./test/jest-unit.json src/core-ai/arrival src/delivery/departure-eligibility",
+          "sha": "e2d8de7",
+          "result": "passed — integracao 15/15 (WAIT com [KITCHEN_FORECAST_EXPIRED, COURIER_RETURN_OVERDUE] e dica blockedBy COURIER; recolhido com parada atribuida vira DEPART_NOW aplicavel); unitarios 171/171 (tabela de blockedBy, presenca returned, predicado unico)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "c1da120",
+          "result": "passed — 53 etapas verdes em 25,0 min (required), inclusive integracao 926/926 e orcamento de peso (delivery 398,25 KiB)"
+        }
+      ],
       "blockingReason": null,
-      "notes": "DEPART_NOW exige pronto observado (arrival.service.spec: previsao presa exatamente em agora NUNCA e DEPART_NOW, 77a9f83); falta presenca returned, forecastExpired dos dados e blockedBy na cozinha (8.2)",
+      "notes": "8.1: DEPART_NOW exige pronto observado (77a9f83). 8.2 (e2d8de7): predicado unico departureEligibility no despacho e na Sinapse, presenca returned, forecastExpired do retrato no DTO, blockedBy na dica da cozinha e 'previsao vencida, ainda em preparo' no cartao. Falta a aplicacao do plano com 409 SINAPSE_NOT_APPLICABLE (8.7) e a trava de presenca no despacho (5.1)",
       "paths": [
-        "services/api/src/core-ai/arrival/arrival.service.ts"
+        "services/api/src/core-ai/arrival/arrival.service.ts",
+        "services/api/src/core-ai/arrival/arrival-data.service.ts",
+        "services/api/src/delivery/delivery-kitchen-schedule.ts"
       ]
     },
     {

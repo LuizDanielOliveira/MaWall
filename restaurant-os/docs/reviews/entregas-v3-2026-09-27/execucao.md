@@ -788,3 +788,87 @@ Isso ficou numa tarefa separada.
 - Integração: 119 suítes, 923 testes.
 - `pnpm test:e2e`: 17/17.
 - Peso: `/app/delivery` 399,20 KiB; Configurações 389,98 KiB.
+
+## Incremento 8, subpasso 8.2: fiação de dados do AI04
+
+Commit `e2d8de7` (código e testes), sobre `21cddfa`; depois o merge da base
+`4700860` (revisão PG18 das migrações V3 e PR #381) em `c1da120`. Nenhuma
+migração, nenhuma rota nova.
+
+**O que mudou**
+- **Predicado único `departureEligibility`** (`delivery-kitchen-schedule.ts`):
+  parceiro, agenda e pedido PRONTO (`Order.status` READY/DELIVERED), nessa
+  ordem. O despacho manual usa no clique (recusa) e nas outras paradas
+  (`skipped` com o motivo). A Sinapse usa para tirar do plano as de parceiro
+  e as agendadas antes da janela, e para chamar de "observado": pronto
+  observado agora exige o pedido PRONTO para o despacho **e** a hora das
+  comandas.
+  - Comandas prontas com o pedido ainda não PRONTO: previsão, com nota.
+  - Pedido PRONTO sem hora de comanda: desconhecido, com nota. Pronto sem
+    hora não vira "agora".
+  - Entrega sem pedido continua desconhecida na Sinapse. O despacho a
+    libera, mas a Sinapse não afirma "pronto" sem ter visto.
+- **Presença pela corrida devolvida** (`availableBasis: 'returned'`): quem
+  está ON_ROUTE, tem a última corrida com `returnedAt` (o Recolher) e nenhuma
+  parada DISPATCHED está na loja. Uma leitura por entregador em rota, pelo
+  índice; `distinct` do Prisma leria o histórico inteiro.
+- **`forecastExpired` vindo dos dados**: o retrato marca a previsão vencida.
+  Fora da virada do minuto ela aparecia como o minuto seguinte e passava por
+  previsão futura. O sinal vai no DTO da parada.
+- **`blockedBy` na dica da cozinha** (`KITCHEN` | `COURIER` | `UNKNOWN`). O
+  KDS diz "a corrida espera o entregador" quando é ele quem segura. O entregador
+  ausente com volta vencida ou sem hora segura a saída, mesmo com previsão
+  vencida na cozinha (caso do desenho).
+- **Textos do cartão na parte `sinapse`** (`pt-BR.sinapse.ts`,
+  `en-US.sinapse.ts`), carregada com o chunk do cartão. As chaves continuam
+  `delivery.sinapse.*`. Frase nova: "previsão vencida, ainda em preparo".
+- **O cartão só monta em ASSIST**: o instantaneo do mapa leva
+  `sinapse: { mode }` (a mesma regra do serviço, `arrival-mode.ts`, pura) e a
+  doca só monta o cartão quando é ASSIST. Em OBSERVE nem o chunk nem a
+  consulta saem.
+- Amostras de preparo rotuladas `ticket-duration-approx` (20.3).
+- `INPUTS_VERSION` v2: a entrada digerida leva `forecastExpired`, e a volta
+  registrada entra como `now`.
+
+**Vermelho → verde**
+- `arrival-data.service.spec.ts` contra o serviço antigo: 7 falhas (presença
+  `returned`, as quatro de prontidão pelo predicado, `forecastExpired` e o
+  rótulo 20.3, mais a contagem de consultas escopadas). Verde depois.
+- `arrival.integration.spec.ts` contra o código antigo: 4 falhas (predicado,
+  previsão vencida com volta vencida fora da virada do minuto, entregador
+  recolhido com parada atribuída, versão v2). Verde depois.
+- Web: `catalog-core-parts-contract` (parte `sinapse` e gate por modo),
+  `sinapse-departures` (previsão vencida) e `kds-departure-hints`
+  (`blockedBy`).
+
+**O que rodou** (Node 22.23.2, Postgres 16 e Redis locais)
+- API: unitários 648 suítes, 9.020 testes; integração 119 suítes, 926
+  testes; e2e 5 suítes, 17 testes; tipos OK; orçamento de lint 897 (igual).
+- Web: `node --test ./src/lib/*.test.mjs` 3.496 testes; typecheck OK; build
+  e orçamento de peso.
+- `check-tenant-query-scoping` OK. `gate:local --required --fail-fast`:
+  53 etapas verdes em 25,0 min no `c1da120` (o merge da base sobre `e2d8de7`).
+
+**Peso**
+| Rota | Antes | Depois |
+| --- | --- | --- |
+| `/app/delivery` | 399,17 KiB | 398,25 KiB (−0,92) |
+| Configurações | 389,95 KiB | 390,11 KiB (+0,16) |
+| Cozinha | 359,10 KiB | 359,30 KiB (+0,20) |
+| Entrada | 162,15 KiB | 162,20 KiB (+0,05) |
+
+As subidas vêm do núcleo do catálogo (uma frase do KDS em cada idioma) e dos
+dois loaders da parte nova no `i18n/index.ts`; nenhuma UI nova em rota.
+
+**Desvios do projeto**
+- Entrega sem pedido continua `unknown` na Sinapse (o desenho não fala dela).
+- `blockedBy: 'UNKNOWN'` quando o entregador volta numa hora prevista e a
+  cozinha não tem hora comparável.
+- A base `reported` (relato "Voltei" sozinho) não entrou: o relato continua
+  fora da presença, como era.
+- O `SINAPSE_ARRIVAL_MODE` continua lido do ambiente como antes (ASSIST ou
+  OBSERVE). As três camadas são o 8.3.
+
+**Ambiente**: o `gate:local` exige `shellcheck` (instalado pelo apt) e
+histórico completo do git (o clone raso não tem os commits que os contratos de
+convergência leem; `git fetch --unshallow`).
