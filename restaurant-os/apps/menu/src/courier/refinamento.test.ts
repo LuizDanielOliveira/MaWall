@@ -668,3 +668,141 @@ test("V3-INC02 no portal: a correcao do destino pela loja e dita no cartao, junt
     card.querySelector('[aria-label="Google Maps até Rua Corrigida, 99"]'),
   );
 });
+
+/* ── V3-UX02 ──────────────────────────────────────────────────────────── */
+
+/**
+ * Os comprimentos do caso "textos-longos" de `scripts/capture-courier-portal.mjs`
+ * (dados sinteticos): os que um cadastro de verdade traz e que cortavam ou
+ * espremiam o cartao.
+ */
+const LONG = {
+  reportedName: "Maria Aparecida dos Santos Albuquerque de Oliveira",
+  name: "Rafael Guimarães de Albuquerque Cavalcanti Monteiro",
+  address:
+    "Rua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das Palmeiras",
+  hood: "Jardim Paulista Alto da Boa Vista",
+  note: "Portão azul ao lado da padaria. Interfone quebrado: ligue ao chegar. Cachorro bravo no quintal, não entre sem o cliente.",
+};
+
+function longTexts(): CourierRunView {
+  const raw = structuredClone(fixture) as Record<string, unknown> & {
+    run: { stops: Array<Record<string, unknown>> };
+  };
+  const byId = (id: string) =>
+    raw.run.stops.find((stop) => stop.deliveryId === id)!;
+  byId("del-1041").customerName = LONG.reportedName;
+  const current = byId("del-1042");
+  current.customerName = LONG.name;
+  current.address = LONG.address;
+  current.neighborhood = LONG.hood;
+  current.note = LONG.note;
+  return parseRunView(raw);
+}
+
+test("V3-UX02: nome, endereco, bairro e recado longos chegam inteiros ao cartao, no corpo visivel", () => {
+  const doc = documentOf(renderApp(ready(longTexts()), env()));
+  const card = doc.querySelector('.crun-stop[data-stop="del-1042"]');
+  assert.ok(card);
+  assert.equal(text(card.querySelector(".crun-stop__name")), LONG.name);
+  assert.equal(text(card.querySelector(".crun-stop__addr")), LONG.address);
+  assert.equal(text(card.querySelector(".crun-stop__hood")), LONG.hood);
+  assert.equal(
+    text(card.querySelector(".crun-stop-instructions p")),
+    LONG.note,
+  );
+  // Na parada ja relatada o nome continua inteiro (a folha e que decide se
+  // quebra; o teste de baixo cuida dela).
+  const reported = doc.querySelector('.crun-stop[data-stop="del-1041"]');
+  assert.ok(reported);
+  assert.equal(
+    text(reported.querySelector(".crun-stop__meta > span:not(.crun-stop__state)")),
+    LONG.reportedName,
+  );
+});
+
+/** As regras mais internas (`seletor { corpo }`), sem comentarios. */
+function innerRules(css: string): Array<{ selector: string; body: string }> {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const out: Array<{ selector: string; body: string }> = [];
+  for (const match of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+    out.push({ selector: match[1]!.trim(), body: match[2]! });
+  return out;
+}
+
+/** O valor em px de um `font-size` (rem, px ou token `--store-text-*`); clamp vale o piso. */
+function fontPx(value: string, tokens: Map<string, string>): number | null {
+  const token = /^var\((--store-text-[a-z]+)\)$/.exec(value.trim());
+  if (token) {
+    const resolved = tokens.get(token[1]!);
+    return resolved === undefined ? null : fontPx(resolved, tokens);
+  }
+  const clamp = /^clamp\(\s*([^,]+),/.exec(value.trim());
+  if (clamp) return fontPx(clamp[1]!, tokens);
+  const rem = /^([\d.]+)rem$/.exec(value.trim());
+  if (rem) return Number(rem[1]) * 16;
+  const px = /^([\d.]+)px$/.exec(value.trim());
+  return px ? Number(px[1]) : null;
+}
+
+test("V3-UX02: as folhas do portal nao cortam nem encolhem o essencial da parada (sem reticencias, sem linha unica, 14 px no minimo)", () => {
+  const tokens = new Map<string, string>();
+  for (const match of readFileSync(
+    new URL("../shop-tokens.css", import.meta.url),
+    "utf8",
+  ).matchAll(/(--store-text-[a-z]+):\s*([^;]+);/g))
+    if (!tokens.has(match[1]!)) tokens.set(match[1]!, match[2]!.trim());
+  const rules = innerRules(sheet("courier.css") + sheet("journey.css"));
+  const ESSENTIAL = [
+    "crun-stop__name",
+    "crun-stop__addr",
+    "crun-stop__hood",
+    "crun-stop__note",
+    "crun-stop-instructions",
+  ];
+  // A regra estiliza o PROPRIO no essencial quando a classe esta no ultimo
+  // composto do seletor (".crun-stop-instructions b" estiliza o rotulo).
+  const targets = (selector: string) =>
+    selector.split(",").some((part) => {
+      const last = part.trim().split(/[\s>+~]+/).pop() ?? "";
+      return ESSENTIAL.some((name) =>
+        new RegExp(`\\.${name}(?![\\w-])`).test(last),
+      );
+    });
+  const styled = rules.filter((rule) => targets(rule.selector));
+  assert.ok(styled.length >= 10, `regras achadas: ${styled.length}`);
+  for (const rule of styled) {
+    assert.doesNotMatch(rule.body, /text-overflow\s*:\s*ellipsis/, rule.selector);
+    assert.doesNotMatch(rule.body, /line-clamp/, rule.selector);
+    assert.doesNotMatch(rule.body, /white-space\s*:\s*nowrap/, rule.selector);
+    assert.doesNotMatch(rule.body, /overflow(-x)?\s*:\s*(hidden|clip)/, rule.selector);
+    const size = /font-size\s*:\s*([^;]+)/.exec(rule.body)?.[1];
+    if (size === undefined) continue;
+    const px = fontPx(size, tokens);
+    assert.ok(px !== null, `${rule.selector}: font-size ${size} sem valor conhecido`);
+    assert.ok(px >= 14, `${rule.selector}: ${size} = ${px} px`);
+  }
+  // Nome, endereco e recado quebram a palavra que sozinha nao cabe.
+  for (const name of ["crun-stop__name", "crun-stop__addr", "crun-stop-instructions"])
+    assert.ok(
+      rules.some(
+        (rule) =>
+          new RegExp(`^\\.${name}$`).test(rule.selector) &&
+          /overflow-wrap\s*:\s*break-word/.test(rule.body),
+      ),
+      `${name} sem overflow-wrap`,
+    );
+  // O nome na parada relatada: `courier.css` o poe numa linha com
+  // reticencias; `journey.css` (mesma camada, seletor mais especifico) devolve
+  // a quebra. Sem esta regra o nome longo sairia cortado.
+  const reportedName = rules.find(
+    (rule) =>
+      rule.selector ===
+      ".crun-stop--done .crun-stop__meta > span:not(.crun-stop__state)",
+  );
+  assert.ok(reportedName, "a regra que devolve a quebra ao nome relatado");
+  assert.match(reportedName.body, /white-space\s*:\s*normal/);
+  assert.match(reportedName.body, /overflow-wrap\s*:\s*break-word/);
+  const size = /font-size\s*:\s*([^;]+)/.exec(reportedName.body)?.[1];
+  assert.ok(size && (fontPx(size, tokens) ?? 0) >= 14);
+});

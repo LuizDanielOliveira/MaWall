@@ -75,6 +75,8 @@ import {
   scrollDock,
   selectCards,
   stopBrowser,
+  mainThreadDelta,
+  mainThreadMetrics,
   storagePinScript,
   summarizeWindow,
   typeSearch,
@@ -550,6 +552,7 @@ async function scenarioInspector(context) {
       await delay(800);
       const before = await domCounters(page);
       const cycles = [];
+      const threadBefore = await mainThreadMetrics(page);
       for (let cycle = 0; cycle < 20; cycle += 1) {
         const triggers = await bench(page, `document.querySelectorAll(".rd-panel .rd-dock-scroll .rd-run-card .rd-run-more").length`);
         if (triggers === 0) {
@@ -557,6 +560,12 @@ async function scenarioInspector(context) {
           break;
         }
         const index = cycle % triggers;
+        // Marca o gatilho: depois de fechar da para saber se o MESMO no
+        // continua no documento (o cartao nao foi remontado).
+        const runId = await bench(
+          page,
+          `(() => { const button = document.querySelectorAll(".rd-panel .rd-dock-scroll .rd-run-card .rd-run-more")[${index}]; if (!button) return null; button.dataset.benchTrigger = "${cycle}"; return button.closest("[data-run-id]")?.getAttribute("data-run-id") ?? null; })()`,
+        );
         await bench(page, `bench.armCondition("inspectorOpen${cycle}", () => document.querySelector("#rd-inspector"))`);
         const tap = await tapNth(page, ".rd-panel .rd-dock-scroll .rd-run-card .rd-run-more", index);
         const open = await waitCondition(page, `inspectorOpen${cycle}`, 5_000);
@@ -565,23 +574,52 @@ async function scenarioInspector(context) {
         const closeAt = await bench(page, "performance.now()");
         await key(page, { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
         const closed = await waitCondition(page, `inspectorClosed${cycle}`, 5_000);
+        // O inspetor devolve o foco no quadro SEGUINTE ao fechamento
+        // (RunInspector: requestAnimationFrame); dois quadros de folga.
+        await bench(page, `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
+        const triggerKept = await bench(
+          page,
+          `Boolean(document.querySelector('[data-bench-trigger="${cycle}"]')?.isConnected)`,
+        );
+        const runStillInDock = runId
+          ? await bench(page, `Boolean(document.querySelector('.rd-panel .rd-dock-scroll .rd-run-card[data-run-id=${JSON.stringify(JSON.stringify(runId)).slice(1, -1)}]'))`)
+          : null;
         const focusBack = await bench(
           page,
           `document.activeElement instanceof HTMLElement && document.activeElement.classList.contains("rd-run-more")`,
+        );
+        // Onde o foco foi quando nao voltou ao gatilho, e se a tela ficou
+        // branca (sem pagina ou sem cartoes) depois de fechar.
+        const focusAt = focusBack
+          ? null
+          : await bench(
+              page,
+              `(() => { const el = document.activeElement; if (!el) return "nenhum"; const cls = typeof el.className === "string" ? el.className.trim().split(/\\s+/).slice(0, 3).join(".") : ""; return el.tagName.toLowerCase() + (cls ? "." + cls : ""); })()`,
+            );
+        const blank = await bench(
+          page,
+          `!document.querySelector(".rd-page") || document.querySelectorAll(".rd-panel .rd-dock-scroll .rd-run-card").length === 0`,
         );
         cycles.push({
           ok: Boolean(open?.metAt && closed?.metAt),
           openMs: open && open.metAt !== null && tap ? open.metAt - tap.at : null,
           closeMs: closed && closed.metAt !== null ? closed.metAt - closeAt : null,
           focusBack,
+          focusAt,
+          blank,
+          runId,
+          triggerKept,
+          runStillInDock,
         });
         await delay(200);
       }
+      const threadAfter = await mainThreadMetrics(page);
+      const mainThread = mainThreadDelta(threadBefore, threadAfter, 0);
       const afterInspector = await domCounters(page);
       const tabs = await heapCycles(page, 20);
       const afterTabs = await domCounters(page);
       const errors = await runtimeErrors(page);
-      runs.push({ before, afterInspector, afterTabs, cycles, tabs, errors });
+      runs.push({ before, afterInspector, afterTabs, cycles, tabs, errors, mainThread });
       process.stdout.write(
         `[inspetor] execucao ${run + 1}: ${cycles.filter((item) => item.ok).length}/20 ciclos · heap ${formatBytes(before.heapBytes)} -> ${formatBytes(afterInspector.heapBytes)} -> ${formatBytes(afterTabs.heapBytes)} · nos ${before.nodes} -> ${afterInspector.nodes} -> ${afterTabs.nodes} · ouvintes ${before.jsEventListeners} -> ${afterInspector.jsEventListeners} -> ${afterTabs.jsEventListeners}\n`,
       );
@@ -971,6 +1009,29 @@ function inspectorMarkdown(result) {
         "erros",
       ],
       rows,
+    ),
+    "",
+    "Thread principal nos 20 ciclos do inspetor (`Performance.getMetrics`, do primeiro toque ao ultimo Escape; inclui as sondas do benchmark, entao e um teto). Layout thrashing apareceria como dezenas de layouts por ciclo; \"tela branca\" e a pagina ou os cartoes sumirem depois de fechar.",
+    "",
+    markdownTable(
+      ["execucao", "layouts (por ciclo)", "recalculos de estilo (por ciclo)", "layout (ms)", "estilo (ms)", "script (ms)", "tela branca", "foco fora do gatilho", "gatilho trocado (o mesmo cartao) / cartao saiu"],
+      result.runs.map((run, index) => {
+        const t = run.mainThread;
+        const n = run.cycles.length || 1;
+        const per = (value) => (value === null || value === undefined ? "—" : `${value} (${(value / n).toFixed(1)})`);
+        const lost = [...new Set(run.cycles.filter((c) => !c.focusBack).map((c) => c.focusAt ?? "?"))];
+        return [
+          String(index + 1),
+          per(t?.layouts),
+          per(t?.styleRecalcs),
+          formatMs(t?.layoutMs),
+          formatMs(t?.styleMs),
+          formatMs(t?.scriptMs),
+          `${run.cycles.filter((c) => c.blank).length}/${run.cycles.length}`,
+          lost.length ? lost.map((item) => `\`${item}\``).join(", ") : "—",
+          `${run.cycles.filter((c) => c.triggerKept === false && c.runStillInDock).length} / ${run.cycles.filter((c) => c.runStillInDock === false).length}`,
+        ];
+      }),
     ),
   ].join("\n");
 }

@@ -40,7 +40,10 @@
  *
  * Saida: docs/reviews/entregas-v2-2026-09-26/bench/dock-<perfil>.json e dock.md.
  * Flags: --profiles=a,b --runs=N --warmup=N --seed=N --stress --headful=false
- *        --idle-ms=10000 --viewport=1440x900 --out=<dir>
+ *        --idle-ms=10000 --viewport=1440x900 --out=<dir> --map-diag=on|off
+ * Tambem mede (28/09/2026, Entregas V3): o custo do thread principal por
+ * janela (`Performance.getMetrics`: layouts, estilo, script) e a tecla ->
+ * quadro pintado na busca.
  * Robustez: todo passo de espera tem timeout NOMEADO; preview e navegador sao
  * encerrados no `finally`, com SIGKILL se o Chromium ignorar o SIGTERM.
  */
@@ -116,15 +119,92 @@ export function withTimeout(promise, ms, name) {
 // Scripts injetados antes da app
 // ---------------------------------------------------------------------------
 
-/** Tema fixo, tempo real desligado (ver quality-audit-mode.ts) e diagnostico do mapa ligado. */
-export function storagePinScript({ quality = null } = {}) {
+/**
+ * Tema fixo, tempo real desligado (ver quality-audit-mode.ts) e diagnostico do
+ * mapa ligado. `mapDiag: false` (flag `--map-diag=off`) mede o painel sem o
+ * diagnostico, para comparar o custo dele (V2-P39).
+ */
+export function storagePinScript({ quality = null, mapDiag = true } = {}) {
   return `try {
     localStorage.setItem("ros-theme", "light");${quality ? `
     localStorage.setItem("rd-map-quality", ${JSON.stringify(quality)});` : ""}
-    sessionStorage.setItem("ros-quality-audit", "realtime-off");
+    sessionStorage.setItem("ros-quality-audit", "realtime-off");${mapDiag ? `
     localStorage.setItem("mawall.mapDiag", "on");
-    if (document.documentElement) document.documentElement.dataset.mapDiag = "on";
+    if (document.documentElement) document.documentElement.dataset.mapDiag = "on";` : `
+    localStorage.removeItem("mawall.mapDiag");`}
   } catch {}`;
+}
+
+export function parseMapDiag(value) {
+  if (value === undefined || value === true || value === "on") return true;
+  if (value === "off") return false;
+  throw new Error(`BENCH_INVALID_MAP_DIAG: ${value} (use on ou off)`);
+}
+
+// ---------------------------------------------------------------------------
+// Thread principal por janela (Performance.getMetrics)
+// ---------------------------------------------------------------------------
+
+const MAIN_THREAD_METRICS = [
+  "LayoutCount",
+  "RecalcStyleCount",
+  "LayoutDuration",
+  "RecalcStyleDuration",
+  "ScriptDuration",
+  "TaskDuration",
+  "DevToolsCommandDuration",
+];
+
+/** Contadores cumulativos do renderer; as duracoes vem em segundos. */
+export async function mainThreadMetrics(cdp) {
+  const { metrics } = await cdp.send("Performance.getMetrics");
+  return Object.fromEntries(
+    MAIN_THREAD_METRICS.map((name) => [
+      name,
+      metrics.find((item) => item.name === name)?.value ?? null,
+    ]),
+  );
+}
+
+/**
+ * O que a janela custou ao thread principal: layouts e recalculos de estilo
+ * (contagem e ms), script e tarefas (menos os comandos do DevTools). Inclui as
+ * sondas do proprio benchmark (`Runtime.evaluate`), entao e um teto. O
+ * "trabalho proprio por quadro" e a MEDIA (script + layout + estilo) / quadros;
+ * o p95 por quadro exigiria um trace e nao e medido aqui.
+ */
+export function mainThreadDelta(before, after, frames) {
+  if (!before || !after) return null;
+  const delta = (name) =>
+    before[name] === null || after[name] === null
+      ? null
+      : after[name] - before[name];
+  const ms = (name) => {
+    const value = delta(name);
+    return value === null ? null : value * 1000;
+  };
+  const scriptMs = ms("ScriptDuration");
+  const layoutMs = ms("LayoutDuration");
+  const styleMs = ms("RecalcStyleDuration");
+  const taskMs = ms("TaskDuration");
+  const devtoolsMs = ms("DevToolsCommandDuration");
+  const ownMs =
+    scriptMs !== null && layoutMs !== null && styleMs !== null
+      ? scriptMs + layoutMs + styleMs
+      : null;
+  return {
+    layouts: delta("LayoutCount"),
+    styleRecalcs: delta("RecalcStyleCount"),
+    layoutMs,
+    styleMs,
+    scriptMs,
+    busyMs:
+      taskMs === null ? null : devtoolsMs === null ? taskMs : taskMs - devtoolsMs,
+    ownPerFrameMs:
+      ownMs !== null && typeof frames === "number" && frames > 0
+        ? ownMs / frames
+        : null,
+  };
 }
 
 /**
@@ -184,6 +264,20 @@ export function benchFixtureScript(snapshot, { mutations = false } = {}) {
     bench.arm("page", ".rd-page");
     bench.arm("dockCards", ".rd-panel .rd-dock-scroll .rd-row");
     bench.arm("leaflet", ".rd-map.leaflet-container .leaflet-control-zoom-in");
+
+    // ---- tecla -> quadro pintado (V2-P03, V2-U23) ---------------------------
+    // Ouvinte em captura: do instante do keydown ao primeiro callback depois
+    // da pintura seguinte (rAF + MessageChannel). Mede o tempo ate a tecla
+    // aparecer, nao o fim de uma filtragem adiada.
+    bench.keyPaint = [];
+    addEventListener("keydown", (event) => {
+      const start = event.timeStamp;
+      requestAnimationFrame(() => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => { bench.keyPaint.push(performance.now() - start); };
+        channel.port2.postMessage(null);
+      });
+    }, true);
 
     // ---- janelas: long tasks + intervalos entre quadros --------------------
     bench.startWindow = (name) => {
@@ -807,7 +901,28 @@ export function summarizeWindow(window) {
       p95: frames.p95,
       max: frames.max,
     },
+    mainThread: window.mainThread ?? null,
   };
+}
+
+/** Uma janela do gravador da pagina com o custo do thread principal junto. */
+export async function measuredWindow(cdp, name, body) {
+  const before = await mainThreadMetrics(cdp);
+  await evaluate(cdp, `globalThis.__mawallBench.startWindow(${JSON.stringify(name)})`);
+  const extra = await body();
+  const window = await evaluate(
+    cdp,
+    `globalThis.__mawallBench.stopWindow(${JSON.stringify(name)})`,
+  );
+  const after = await mainThreadMetrics(cdp);
+  if (window) {
+    window.mainThread = mainThreadDelta(
+      before,
+      after,
+      window.frameIntervals?.length ?? 0,
+    );
+  }
+  return { window, extra };
 }
 
 async function measureRun({
@@ -839,7 +954,7 @@ async function measureRun({
       mobile: false,
     });
     await page.send("Page.addScriptToEvaluateOnNewDocument", {
-      source: storagePinScript(),
+      source: storagePinScript({ mapDiag: options.mapDiag }),
     });
     await page.send("Page.addScriptToEvaluateOnNewDocument", {
       source: fixtureScript,
@@ -879,22 +994,30 @@ async function measureRun({
       : null;
     await delay(1000);
 
-    await evaluate(page, `globalThis.__mawallBench.startWindow("idle")`);
-    await delay(options.idleMs);
-    const idle = await evaluate(
-      page,
-      `globalThis.__mawallBench.stopWindow("idle")`,
+    const { window: idle } = await measuredWindow(page, "idle", () =>
+      delay(options.idleMs),
     );
 
-    await evaluate(page, `globalThis.__mawallBench.startWindow("gestures")`);
     const gestureLog = {};
-    gestureLog.scroll = await scrollDock(page);
-    gestureLog.select = await selectCards(page, 5);
-    gestureLog.type = await typeSearch(page, "00000000");
-    gestureLog.map = await panZoomMap(page);
-    const gestures = await evaluate(
+    let keyPaintMs = [];
+    const { window: gestures } = await measuredWindow(
       page,
-      `globalThis.__mawallBench.stopWindow("gestures")`,
+      "gestures",
+      async () => {
+        gestureLog.scroll = await scrollDock(page);
+        gestureLog.select = await selectCards(page, 5);
+        const keysBefore = await evaluate(
+          page,
+          `globalThis.__mawallBench.keyPaint.length`,
+        );
+        gestureLog.type = await typeSearch(page, "00000000");
+        await delay(100);
+        keyPaintMs = await evaluate(
+          page,
+          `globalThis.__mawallBench.keyPaint.slice(${keysBefore})`,
+        );
+        gestureLog.map = await panZoomMap(page);
+      },
     );
     await clearSearch(page);
     await delay(400);
@@ -939,6 +1062,7 @@ async function measureRun({
       },
       idle: summarizeWindow(idle),
       gestures: { ...summarizeWindow(gestures), log: gestureLog },
+      keyPaint: { samples: keyPaintMs, ...percentiles(keyPaintMs) },
       heap,
       counts,
       mapDiag,
@@ -990,6 +1114,17 @@ function aggregate(runs) {
     rafMax: summarize(pick((run) => run[name]?.raf?.max ?? null)),
     frames: summarize(pick((run) => run[name]?.raf?.frames ?? null)),
     durationMs: summarize(pick((run) => run[name]?.durationMs ?? null)),
+    layouts: summarize(pick((run) => run[name]?.mainThread?.layouts ?? null)),
+    styleRecalcs: summarize(
+      pick((run) => run[name]?.mainThread?.styleRecalcs ?? null),
+    ),
+    layoutMs: summarize(pick((run) => run[name]?.mainThread?.layoutMs ?? null)),
+    styleMs: summarize(pick((run) => run[name]?.mainThread?.styleMs ?? null)),
+    scriptMs: summarize(pick((run) => run[name]?.mainThread?.scriptMs ?? null)),
+    busyMs: summarize(pick((run) => run[name]?.mainThread?.busyMs ?? null)),
+    ownPerFrameMs: summarize(
+      pick((run) => run[name]?.mainThread?.ownPerFrameMs ?? null),
+    ),
   });
   return {
     runs: runs.length,
@@ -1005,6 +1140,8 @@ function aggregate(runs) {
     },
     idle: windowStats("idle"),
     gestures: windowStats("gestures"),
+    // Todas as teclas de todas as execucoes numa amostra so (8 por execucao).
+    keyPaint: percentiles(runs.flatMap((run) => run.keyPaint?.samples ?? [])),
     heap: {
       beforeBytes: summarize(pick((run) => run.heap.beforeBytes)),
       afterBytes: summarize(pick((run) => run.heap.afterBytes)),
@@ -1115,6 +1252,7 @@ async function main() {
     "idle-ms",
     "viewport",
     "out",
+    "map-diag",
   ]);
   const requested = parseList(flags.profiles);
   const profiles = requested ?? [
@@ -1135,6 +1273,7 @@ async function main() {
     idleMs: parseInteger(flags["idle-ms"], 10_000, "idle-ms"),
     headful: flags.headful === true || flags.headful === "true",
     viewport: parseViewport(flags.viewport),
+    mapDiag: parseMapDiag(flags["map-diag"]),
   };
   if (options.runs < 1)
     throw new Error("BENCH_INVALID_INTEGER: --runs precisa ser >= 1");
@@ -1236,6 +1375,7 @@ async function main() {
           viewport: options.viewport,
           headless: !options.headful,
           route: ROUTE,
+          mapDiag: options.mapDiag ? "on" : "off",
         },
         environment: {
           ...environment,
@@ -1324,6 +1464,40 @@ function renderMarkdown(
     "rAF max (ms)",
     "quadros",
   ];
+  const mainThreadRows = (name) =>
+    perProfile.map((entry) => {
+      const window = entry.aggregate[name];
+      return [
+        entry.profile,
+        medMax(window.layouts, formatCount),
+        medMax(window.styleRecalcs, formatCount),
+        medMax(window.layoutMs),
+        medMax(window.styleMs),
+        medMax(window.scriptMs),
+        medMax(window.busyMs),
+        medMax(window.ownPerFrameMs),
+      ];
+    });
+  const mainThreadHeaders = [
+    "perfil",
+    "layouts",
+    "recalculos de estilo",
+    "layout (ms)",
+    "estilo (ms)",
+    "script (ms)",
+    "thread ocupado (ms)",
+    "trabalho proprio por quadro, media (ms)",
+  ];
+  const keyRows = perProfile.map((entry) => {
+    const k = entry.aggregate.keyPaint;
+    return [
+      entry.profile,
+      formatCount(k.n),
+      formatMs(k.p50),
+      formatMs(k.p95),
+      formatMs(k.max),
+    ];
+  });
   const heap = perProfile.map((entry) => [
     entry.profile,
     medMax(entry.aggregate.heap.beforeBytes, formatBytes),
@@ -1407,6 +1581,9 @@ function renderMarkdown(
       "Modo do mapa": perProfile[0]?.mapMode ?? "—",
       "Build (dist/index.html)": distMtime,
       "Janela parada": `${options.idleMs} ms`,
+      "Diagnostico do mapa": options.mapDiag
+        ? "ligado (`mawall.mapDiag`)"
+        : "DESLIGADO (`--map-diag=off`)",
     }),
     "",
     "## Prontidao (ms desde o inicio da navegacao; mediana / max)",
@@ -1433,6 +1610,24 @@ function renderMarkdown(
     "## Roteiro de gestos (rolar a doca, 5 selecoes, 8 teclas a 120 ms, pan + zoom no mapa)",
     "",
     markdownTable(windowHeaders, windowRows("gestures")),
+    "",
+    "## Thread principal por janela (`Performance.getMetrics`; mediana / max entre execucoes)",
+    "",
+    "Deltas dos contadores do renderer do inicio ao fim da janela. Incluem as sondas do proprio benchmark (`Runtime.evaluate`), entao sao um teto. \"Trabalho proprio por quadro\" e a MEDIA de (script + layout + estilo) pelos quadros da janela; o p95 por quadro exige trace e nao e medido aqui.",
+    "",
+    "### Parado",
+    "",
+    markdownTable(mainThreadHeaders, mainThreadRows("idle")),
+    "",
+    "### Gestos",
+    "",
+    markdownTable(mainThreadHeaders, mainThreadRows("gestures")),
+    "",
+    "## Tecla -> quadro pintado (busca da doca, 8 teclas por execucao)",
+    "",
+    "Do `keydown` (ouvinte em captura) ao primeiro callback depois da pintura seguinte (rAF + MessageChannel). Amostra: todas as teclas das execucoes medidas.",
+    "",
+    markdownTable(["perfil", "teclas", "p50 (ms)", "p95 (ms)", "max (ms)"], keyRows),
     "",
     "## Heap JS (apos `collectGarbage`; 3 ciclos abrir/fechar)",
     "",
