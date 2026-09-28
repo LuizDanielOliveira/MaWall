@@ -456,6 +456,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // some antes de ler o token. Le a corrida do PROPRIO entregador e o
   // historico dele sem nome, telefone ou endereco de cliente.
   'GET /public/v1/run/:token | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  // 28/09/2026 — o canal de mudancas do mesmo portal (Entregas V3 3.6): os
+  // MESMOS dois guards, e o corpo e so `{ revision, serverNow }`.
+  'GET /public/v1/run/:token/changes | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'GET /public/v1/run/:token/stops/:deliveryId/journey | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'GET /public/v1/s/:storeSlug | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/menu | PUBLIC | PublicStoreGuard',

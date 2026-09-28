@@ -40,9 +40,10 @@ jest.setTimeout(60_000);
  *   - GPS, presenca, tracking, conta de mesa e colunas fora da vista NAO sobem
  *     (V3-SYN09);
  *   - a revisao sobe UMA vez por transacao e so no COMMIT: rollback nao deixa
- *     revisao; e nenhum aviso sai no canal `courier_portal` (escuta num
- *     cliente separado, com sentinela) — o NOTIFY chega no 3.6, com quem o
- *     escuta;
+ *     revisao; e o canal `courier_portal` (3.6, escuta num cliente separado,
+ *     com sentinela) recebe UM aviso so com ids no COMMIT e nenhum no
+ *     ROLLBACK; a revogacao do link avisa `revoked:<linkId>` sem subir
+ *     revisao;
  *   - reatribuir sobe os DOIS entregadores, travando as duas linhas sempre na
  *     mesma ordem — provado com duas reatribuicoes cruzadas e uma trava de
  *     porteiro, sem espera por tempo;
@@ -424,34 +425,50 @@ describe('a revisao do portal do entregador (integracao)', () => {
   );
 
   // =======================================================================
-  // O COMMIT: uma vez por transacao, e nenhum aviso no canal ainda
+  // O COMMIT: uma vez por transacao, e UM aviso, so com ids, so no COMMIT
   // =======================================================================
 
   ti(
-    'rollback nao deixa revisao; o commit sobe UMA vez; nenhum aviso sai em courier_portal',
+    'rollback nao deixa revisao nem aviso; o commit sobe UMA vez e avisa UMA vez em courier_portal, so com ids',
     async () => {
       const f = await seedScope(prisma, tenantId);
       const listener = await extraClient();
       /*
-       * O 3.1 so SOBE a revisao: nenhum NOTIFY. O canal de mudancas chega no
-       * 3.6, junto com quem o escuta. Qualquer aviso em `courier_portal` —
-       * de qualquer tenant, de qualquer transacao — e um erro aqui.
+       * O 3.1 so subia a revisao, e este caso provava que NENHUM aviso saia.
+       * Desde o 3.6 (`20260928090000_courier_portal_notify`) a subida avisa o
+       * canal de mudancas: este caso passa a provar o aviso CERTO — nenhum no
+       * ROLLBACK (inteiro ou de savepoint), exatamente um no COMMIT, com a
+       * revisao que ficou e so ids.
        */
       const heard: string[] = [];
-      const sentinel = `fim-${randomUUID()}`;
-      let wake: (() => void) | null = null;
+      const sentinels = new Map<string, () => void>();
       listener.on('notification', (message: Notification) => {
         if (message.channel === 'courier_portal') {
           heard.push(message.payload ?? '');
-        } else if (
-          message.channel === 'courier_portal_sentinel' &&
-          message.payload === sentinel
-        ) {
-          wake?.();
+        } else if (message.channel === 'courier_portal_sentinel') {
+          sentinels.get(message.payload ?? '')?.();
         }
       });
       await listener.query('LISTEN courier_portal');
       await listener.query('LISTEN courier_portal_sentinel');
+      /*
+       * O SENTINELA. Os avisos chegam na ordem dos commits: um aviso commitado
+       * DEPOIS de uma transacao so chega depois de qualquer aviso que ela
+       * tivesse mandado. Quando ele chega, o canal ja disse tudo o que diria
+       * sobre ela.
+       */
+      const drain = async () => {
+        const token = `fim-${randomUUID()}`;
+        const arrived = new Promise<void>((resolve) =>
+          sentinels.set(token, resolve),
+        );
+        await db.query(`SELECT pg_notify('courier_portal_sentinel', $1)`, [
+          token,
+        ]);
+        await arrived;
+        return heard.splice(0);
+      };
+      await drain();
       const before = await revisions(f);
 
       // A TRANSACAO QUE VOLTA ATRAS: conta paga e chegada, e ROLLBACK.
@@ -466,6 +483,17 @@ describe('a revisao do portal do entregador (integracao)', () => {
       );
       await db.query('ROLLBACK');
       expect(await revisions(f)).toEqual(before);
+      // E a que volta so ate um SAVEPOINT, commitando o resto (nada).
+      await db.query('BEGIN');
+      await db.query('SAVEPOINT s1');
+      await db.query(
+        `UPDATE "DeliveryOrder" SET "routeSeq" = 9 WHERE "id" = $1`,
+        [f.deliveryId],
+      );
+      await db.query('ROLLBACK TO SAVEPOINT s1');
+      await db.query('COMMIT');
+      expect(await revisions(f)).toEqual(before);
+      expect(await drain()).toEqual([]);
 
       // A MESMA transacao, agora commitada: quatro escritas que a vista le, em
       // tres tabelas — a revisao do entregador sobe UMA vez.
@@ -492,20 +520,28 @@ describe('a revisao do portal do entregador (integracao)', () => {
       const revisionA = before.get(f.courierA) ?? 0;
       expect(after.get(f.courierA)).toBe(revisionA + 1);
       expect(after.get(f.courierB)).toBe(before.get(f.courierB));
-      /*
-       * O SENTINELA. Os avisos chegam na ordem dos commits: um aviso commitado
-       * DEPOIS do ROLLBACK e do COMMIT acima so chega depois de qualquer aviso
-       * que eles tivessem mandado. Quando ele chega, o canal ja disse tudo o
-       * que diria sobre essas duas transacoes — e nao disse nada.
-       */
-      const sentinelArrived = new Promise<void>((resolve) => {
-        wake = resolve;
-      });
-      await db.query(`SELECT pg_notify('courier_portal_sentinel', $1)`, [
-        sentinel,
+      // UM aviso, do entregador certo, com a revisao que ficou — e so ids.
+      const avisos = await drain();
+      expect(avisos).toEqual([
+        `${f.tenantId}:${f.branchId}:${f.courierA}:${revisionA + 1}`,
       ]);
-      await sentinelArrived;
-      expect(heard).toEqual([]);
+      expect(avisos[0]).toMatch(
+        /^[0-9a-f-]{36}:[0-9a-f-]{36}:[0-9a-f-]{36}:\d+$/,
+      );
+
+      // A REVOGACAO do link avisa `revoked:<linkId>` — e a posicao nao avisa.
+      await db.query(
+        `UPDATE "CourierRunToken" SET "lastLatitude" = -23.5, "lastSeenAt" = CURRENT_TIMESTAMP WHERE "id" = $1`,
+        [f.linkId],
+      );
+      expect(await drain()).toEqual([]);
+      await db.query(
+        `UPDATE "CourierRunToken" SET "revokedAt" = CURRENT_TIMESTAMP WHERE "id" = $1`,
+        [f.linkId],
+      );
+      expect(await drain()).toEqual([`revoked:${f.linkId}`]);
+      // E nao sobe revisao nenhuma: o link nao e projecao.
+      expect(await revisions(f)).toEqual(after);
     },
   );
 
@@ -708,15 +744,28 @@ describe('a revisao do portal do entregador (integracao)', () => {
         });
       }
 
-      // As tabelas que a vista le SEM revisao nao tem gatilho nenhum — e isso
-      // e declarado, com motivo, no servico.
-      const semRevisao = await db.query<{ table: string }>(
-        `SELECT c.relname AS "table" FROM pg_trigger t
+      // As tabelas que a vista le SEM revisao nao tem gatilho de revisao — e
+      // isso e declarado, com motivo, no servico. O unico gatilho nelas e o
+      // AVISO de revogacao do link (3.6), que nao toca a revisao (provado no
+      // caso do COMMIT acima).
+      const semRevisao = await db.query<{ table: string; name: string }>(
+        `SELECT c.relname AS "table", t.tgname AS name FROM pg_trigger t
            JOIN pg_class c ON c.oid = t.tgrelid
-          WHERE t.tgname LIKE '%courier\\_portal%' AND c.relname = ANY($1)`,
+          WHERE NOT t.tgisinternal AND c.relname = ANY($1)
+            AND c.relnamespace = to_regnamespace(current_schema())::oid
+          ORDER BY 1, 2`,
         [Object.keys(COURIER_PORTAL_UNREVISIONED)],
       );
-      expect(semRevisao.rows).toEqual([]);
+      expect(semRevisao.rows).toEqual([
+        {
+          table: 'CourierRunToken',
+          name: 'CourierRunToken_link_revoked_delete',
+        },
+        {
+          table: 'CourierRunToken',
+          name: 'CourierRunToken_link_revoked_update',
+        },
+      ]);
       for (const reason of Object.values(COURIER_PORTAL_UNREVISIONED)) {
         expect(reason.length).toBeGreaterThan(40);
       }

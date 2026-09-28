@@ -214,13 +214,18 @@ export type CourierPortalStopAttempt = { runId: string | null; no: number };
  * A REVISAO QUE ORDENA A VISTA (Entregas V3). `revision` vem da linha de
  * `CourierPortalRevision`, lida no MESMO retrato (RepeatableRead) que o resto
  * da vista: o numero e exatamente o do conteudo. Zero = nenhuma mudanca desde
- * a migracao. `channel` fica nulo ate o canal de mudancas existir (3.6): a
- * tela nova nunca liga um canal que a API nao anunciou.
+ * a migracao. `channel` anuncia o canal de mudancas (`GET :token/changes`,
+ * 3.6): `changes-v1` desde que a rota existe. A tela so liga o canal que a
+ * API anunciou — contra uma API sem a rota, nunca confunde o 404 de rota
+ * inexistente com link revogado.
  */
 export type CourierPortalSync = {
   revision: number;
   channel: 'changes-v1' | null;
 };
+
+/** O canal que esta API serve (`GET /public/v1/run/:token/changes`). */
+export const COURIER_PORTAL_CHANNEL_VERSION = 'changes-v1' as const;
 
 /**
  * A IDENTIDADE DA CORRIDA na vista — identidade, nao ordem (quem ordena e
@@ -1153,8 +1158,8 @@ export class CourierLinkService {
           payReason: pay.calculado ? null : pay.motivo,
         };
       }),
-      // O canal de mudancas (3.6) ainda nao existe: `null` e a unica verdade.
-      sync: { revision, channel: null },
+      // O canal de mudancas existe nesta API (3.6): a tela pode liga-lo.
+      sync: { revision, channel: COURIER_PORTAL_CHANNEL_VERSION },
     };
   }
 

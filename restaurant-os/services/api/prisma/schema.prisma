@@ -2665,8 +2665,10 @@ model CourierRunToken {
 /// adiados em `DeliveryOrder`, `DeliveryRun`, `Bill`, `PublicOrderTicket` e
 /// `Courier` (ver as migrations `20260927180000_courier_portal_revision` e
 /// `20260927180100_courier_portal_revision_triggers`) somam 1 no COMMIT de toda
-/// transacao que muda uma coluna que a vista do portal le. Nenhum aviso sai
-/// por NOTIFY ainda: o canal de mudancas chega no 3.6, junto com quem o escuta.
+/// transacao que muda uma coluna que a vista do portal le. Desde o 3.6
+/// (`20260928090000_courier_portal_notify`) a subida tambem avisa
+/// `courier_portal` com `<tenant>:<branch>:<courier>:<revisao>` (so ids, so no
+/// COMMIT), e quem escuta e o canal de mudancas do portal.
 /// A aplicacao NUNCA escreve aqui: um escritor esquecido nao pode deixar uma
 /// leitura atrasada parecer nova.
 ///

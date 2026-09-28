@@ -397,7 +397,9 @@ describe('o link do entregador (integracao)', () => {
       // escreveu entregador, corrida e paradas, entao ela ja subiu.
       expect(Number.isSafeInteger(view.sync.revision)).toBe(true);
       expect(view.sync.revision).toBeGreaterThan(0);
-      expect(view.sync.channel).toBeNull();
+      // O canal de mudancas existe desde o 3.6 e a vista o anuncia (ate la,
+      // `null`: a tela nunca liga um canal que a API nao serve).
+      expect(view.sync.channel).toBe('changes-v1');
       // O historico traz a entrega encerrada de ontem SEM nome, telefone,
       // endereco ou pagamento — so o trabalho dele.
       expect(view.history).toHaveLength(1);

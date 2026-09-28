@@ -35,8 +35,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PREFIX = "mawall-migration-review-";
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 // Entregas V3 (27/09/2026): everything before the first new migration is the
-// N-1 schema; the merge base with main is the window of exactly the new four
-// (the portal revision is split: column/table first, triggers after).
+// N-1 schema; the merge base with main is the window of exactly the new five
+// (the portal revision is split: column/table first, triggers after; the 3.6
+// change channel adds the NOTIFY migration last).
 const ENTREGAS_V3_FIRST = "20260927180000";
 const ENTREGAS_V3_BASE = "b88e662d8533f7a503d4a66a8c8f45eddef02f7a";
 const N1_DATABASE = "mawall_review_n1";
@@ -57,6 +58,8 @@ const MIGRATIONS = {
   courierPortalTriggers: "20260927180100_courier_portal_revision_triggers",
   receipt: "20260927200000_recibo_da_corrida",
   receiptCodeIndex: "20260927200100_recibo_da_corrida_codigo_da_parada",
+  // Entregas V3 3.6 (28/09/2026): the change channel's NOTIFY.
+  courierPortalNotify: "20260928090000_courier_portal_notify",
   promiseIndex: "20260714120100_onda3_delivery_promise_index",
 };
 const ENTREGAS_V3_KEYS = [
@@ -64,6 +67,7 @@ const ENTREGAS_V3_KEYS = [
   "courierPortalTriggers",
   "receipt",
   "receiptCodeIndex",
+  "courierPortalNotify",
 ];
 // Synthetic N-1 rows written with N-1 column lists only. Two tenants, three
 // couriers with stops, a delivery bill, a counter bill without delivery, a
@@ -291,7 +295,7 @@ async function main() {
     proof.entregasV3PolicyEvaluation.verifierSha256 =
       proof.policyEvaluation.verifierSha256;
     proof.entregasV3PolicyEvaluation.boundary =
-      "Merge base with main before the four Entregas V3 migrations; committed SQL with current working verifier; not full release preflight or promotion";
+      "Merge base with main before the five Entregas V3 migrations; committed SQL with current working verifier; not full release preflight or promotion";
     directory = await mkdtemp(join(tmpdir(), PREFIX));
     if (process.platform === "win32") {
       const sid = (
@@ -1603,6 +1607,43 @@ async function main() {
         `SELECT count(*)::int AS n FROM pg_proc WHERE proname LIKE 'courier\\_portal\\_%' AND prosrc ~* 'notify'`,
       ),
     });
+    // Entregas V3 3.6: what the notify migration installs. `bumpNotifies`
+    // reads the INSTALLED courier_portal_bump; the link notifier is a plain
+    // AFTER row trigger on CourierRunToken (revokedAt/expiresAt and DELETE).
+    const notifyObjects = async (client) => ({
+      bumpNotifies: await scalar(
+        client,
+        `SELECT coalesce(bool_or(prosrc ~ 'pg_notify'), false) AS found FROM pg_proc WHERE proname='courier_portal_bump'`,
+      ),
+      linkFunction: await scalar(
+        client,
+        `SELECT count(*)::int AS n FROM pg_proc WHERE proname='courier_link_revoked_notify'`,
+      ),
+      linkTriggers: (
+        await client.query(
+          `SELECT t.tgname AS name, t.tgconstraint <> 0 AS "constraint", t.tgdeferrable AS deferrable, (t.tgtype & 1) = 1 AS "rowLevel", t.tgenabled AS enabled FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgrelid = to_regclass('"CourierRunToken"') ORDER BY t.tgname`,
+        )
+      ).rows,
+    });
+    const LINK_TRIGGERS = [
+      {
+        name: "CourierRunToken_link_revoked_delete",
+        constraint: false,
+        deferrable: false,
+        rowLevel: true,
+        enabled: "O",
+      },
+      {
+        name: "CourierRunToken_link_revoked_update",
+        constraint: false,
+        deferrable: false,
+        rowLevel: true,
+        enabled: "O",
+      },
+    ];
+    // A payload is ids and a revision, or `revoked:<linkId>` — nothing else.
+    const IDS_ONLY =
+      /^(?:revoked:[A-Za-z0-9_-]+|[A-Za-z0-9_-]+:[A-Za-z0-9_-]+:[A-Za-z0-9_-]+:\d+)$/u;
     // Receipt revision rows written column by column (synthetic, run-a).
     const receiptBase = {
       tenantId: "tenant-a",
@@ -2908,7 +2949,13 @@ async function main() {
             attemptNo: 1,
             functions: 6,
             triggers: 10,
-            notifyingFunctions: 0,
+            notifyingFunctions: 1,
+          });
+          // 3.6: the retry also applied the notify migration.
+          assert.deepEqual(await notifyObjects(client), {
+            bumpNotifies: true,
+            linkFunction: 1,
+            linkTriggers: LINK_TRIGGERS,
           });
           await prismaDeploy(path, "portal_split_deploy");
           assert.deepEqual(await ledger(client), rows);
@@ -2937,6 +2984,474 @@ async function main() {
           };
         } finally {
           await release([client, holderDeploy]);
+        }
+      },
+    );
+    // ===== ENTREGAS V3 3.6 (28/09/2026): the change channel's NOTIFY =====
+    // `20260928090000_courier_portal_notify` replaces courier_portal_bump
+    // (same upsert, same xmin filter, plus pg_notify only when it bumped) and
+    // adds a plain AFTER row trigger on CourierRunToken that sends
+    // `revoked:<linkId>`. Everything the listener hears is drained through the
+    // committed sentinel of `listen`, so "nothing" is an observation.
+    await check(
+      "courier-portal-notify-only-after-commit-ids-only-never-on-rollback",
+      async () => {
+        const [client, writer, listener] = await freshN1("portal_notify", 3);
+        try {
+          await applyPortal(client);
+          const drain = await listen(listener);
+          // Before the notify migration the 3.1 trigger bumps in silence.
+          await client.query(
+            `UPDATE "DeliveryOrder" SET "routeSeq"=1 WHERE id='delivery-a1'`,
+          );
+          assert.deepEqual(await revisions(client), { "courier-a": 1 });
+          assert.deepEqual(await drain(), []);
+          assert.deepEqual(await notifyObjects(client), {
+            bumpNotifies: false,
+            linkFunction: 0,
+            linkTriggers: [],
+          });
+          await client.query(sql.courierPortalNotify);
+          assert.deepEqual(await notifyObjects(client), {
+            bumpNotifies: true,
+            linkFunction: 1,
+            linkTriggers: LINK_TRIGGERS,
+          });
+          assert.deepEqual(await portalObjects(client), {
+            table: '"CourierPortalRevision"',
+            attemptNo: 1,
+            functions: 6,
+            triggers: 10,
+            notifyingFunctions: 1,
+          });
+          // Installing sends nothing and bumps nothing.
+          assert.deepEqual(await drain(), []);
+          assert.deepEqual(await revisions(client), { "courier-a": 1 });
+          const heard = [];
+          const payload = (
+            courier,
+            revisionsNow,
+            tenant = "tenant-a",
+            branch = "branch-a",
+          ) => `${tenant}:${branch}:${courier}:${revisionsNow[courier]}`;
+          const expectNotified = async (label, action, expected) => {
+            const before = await revisions(client);
+            await action();
+            const after = await revisions(client);
+            const got = await drain();
+            heard.push(...got);
+            const wanted =
+              typeof expected === "function"
+                ? expected(after, before)
+                : expected;
+            assert.deepEqual(got, [...wanted].sort(), label);
+            return { before, after };
+          };
+          // (1) Six writes in five tables, ONE transaction: nothing while it
+          // is open (the listener's own sentinel commits meanwhile), exactly
+          // one notification at COMMIT, carrying the revision it left.
+          await writer.query("BEGIN");
+          for (const statement of [
+            `UPDATE "DeliveryOrder" SET "routeSeq" = 2 WHERE id = 'delivery-a1'`,
+            `UPDATE "DeliveryOrder" SET "routeSeq" = 3 WHERE id = 'delivery-a2'`,
+            `UPDATE "DeliveryRun" SET "changeFundCents" = 700 WHERE id = 'run-a'`,
+            `UPDATE "Courier" SET name = 'Entregador A7' WHERE id = 'courier-a'`,
+            `UPDATE "Bill" SET "paidCents" = 200 WHERE id = 'bill-a'`,
+            `UPDATE "PublicOrderTicket" SET "customerNote" = 'portao verde' WHERE id = 'ticket-a'`,
+          ])
+            await writer.query(statement);
+          assert.deepEqual(await drain(), [], "nothing before COMMIT");
+          const commit = await expectNotified(
+            "six-writes-one-commit",
+            () => writer.query("COMMIT"),
+            (after) => [payload("courier-a", after)],
+          );
+          assert.deepEqual(delta(commit.before, commit.after), {
+            "courier-a": 1,
+          });
+          // (2) ROLLBACK: nothing, and no revision.
+          await expectNotified(
+            "rollback",
+            async () => {
+              await writer.query("BEGIN");
+              await writer.query(
+                `UPDATE "DeliveryOrder" SET status='DELIVERED', "deliveredAt"=now() WHERE id='delivery-a1'`,
+              );
+              await writer.query(
+                `UPDATE "Courier" SET name='Entregador A9' WHERE id='courier-a'`,
+              );
+              await writer.query("ROLLBACK");
+            },
+            [],
+          );
+          // (3) A savepoint rolled back while the rest commits unobserved
+          // columns: nothing.
+          await expectNotified(
+            "savepoint-rolled-back",
+            async () => {
+              await writer.query("BEGIN");
+              await writer.query("SAVEPOINT stop");
+              await writer.query(
+                `UPDATE "DeliveryOrder" SET status='DELIVERED' WHERE id='delivery-b1'`,
+              );
+              await writer.query("ROLLBACK TO SAVEPOINT stop");
+              await writer.query(
+                `UPDATE "DeliveryOrder" SET "etaMinutes"=12 WHERE id='delivery-b1'`,
+              );
+              await writer.query("COMMIT");
+            },
+            [],
+          );
+          // (4) A savepoint RELEASED keeps its event: one notification.
+          await expectNotified(
+            "savepoint-released",
+            async () => {
+              await writer.query("BEGIN");
+              await writer.query("SAVEPOINT keep");
+              await writer.query(
+                `UPDATE "DeliveryOrder" SET "routeSeq"=5 WHERE id='delivery-b1'`,
+              );
+              await writer.query("RELEASE SAVEPOINT keep");
+              await writer.query("COMMIT");
+            },
+            (after) => [payload("courier-b", after)],
+          );
+          // (5) Reassign: both couriers, once each.
+          await expectNotified(
+            "reassign",
+            () =>
+              client.query(
+                `UPDATE "DeliveryOrder" SET "courierId"='courier-c' WHERE id='delivery-a2'`,
+              ),
+            (after) => [
+              payload("courier-a", after),
+              payload("courier-c", after),
+            ],
+          );
+          // (6) Another tenant: its own ids, nothing of tenant-a.
+          await expectNotified(
+            "other-tenant",
+            () =>
+              client.query(
+                `UPDATE "Courier" SET name='Entregador X2' WHERE id='courier-x'`,
+              ),
+            (after) => [payload("courier-x", after, "tenant-b", "branch-b")],
+          );
+          // (7) An N-1 writer (column list without attemptNo) notifies too.
+          await expectNotified(
+            "n1-writer",
+            () =>
+              client.query(N1_DELIVERY_INSERT, [
+                "notify-n1",
+                "#D-70",
+                "courier-b",
+                null,
+              ]),
+            (after) => [payload("courier-b", after)],
+          );
+          // (8) V3-SYN09 silence: GPS, presence, tracking, trace, same-value
+          // write, dine-in bill and a counter bill without delivery.
+          await expectNotified(
+            "silent-writes",
+            async () => {
+              await client.query(
+                `UPDATE "CourierRunToken" SET "lastLatitude"=-23.52, "lastLongitude"=-46.62, "lastPositionAt"=now(), "lastSeenAt"=now(), "trackingEnabled"=true, "trackingConsentVersion"='v2', "trackingConsentAt"=now(), "updatedAt"=now() WHERE id='token-a'`,
+              );
+              await client.query(
+                `UPDATE "CourierDeliveryTrace" SET outbound='[[-46.6,-23.5]]', "updatedAt"=now() WHERE id='trace-a1'`,
+              );
+              await client.query(
+                `UPDATE "DeliveryOrder" SET status=status, "updatedAt"=now() WHERE id='delivery-a1'`,
+              );
+              await client.query(
+                `UPDATE "Bill" SET "paidCents"="paidCents"+1 WHERE id='bill-table'`,
+              );
+              await client.query(
+                `UPDATE "Bill" SET "paidCents"="paidCents"+1 WHERE id='bill-counter'`,
+              );
+            },
+            [],
+          );
+          // (9) V3-SYN07: the link's validity wakes whoever waits on it, with
+          // `revoked:<linkId>`, and never moves a revision. Rolled back or
+          // same-value: nothing.
+          const revoked = await expectNotified(
+            "link-revoked",
+            () =>
+              client.query(
+                `UPDATE "CourierRunToken" SET "revokedAt"=now(), "revokedBy"='fixture' WHERE id='token-a'`,
+              ),
+            ["revoked:token-a"],
+          );
+          assert.deepEqual(revoked.after, revoked.before);
+          await expectNotified(
+            "link-revocation-rolled-back",
+            async () => {
+              await writer.query("BEGIN");
+              await writer.query(
+                `UPDATE "CourierRunToken" SET "revokedAt"=NULL WHERE id='token-a'`,
+              );
+              await writer.query("ROLLBACK");
+            },
+            [],
+          );
+          await expectNotified(
+            "link-same-value",
+            () =>
+              client.query(
+                `UPDATE "CourierRunToken" SET "revokedAt"="revokedAt", "expiresAt"="expiresAt" WHERE id='token-a'`,
+              ),
+            [],
+          );
+          await expectNotified(
+            "link-expiry-moved",
+            () =>
+              client.query(
+                `UPDATE "CourierRunToken" SET "expiresAt"=now() - interval '1 minute' WHERE id='token-a'`,
+              ),
+            ["revoked:token-a"],
+          );
+          const deleted = await expectNotified(
+            "link-deleted",
+            () =>
+              client.query(`DELETE FROM "CourierRunToken" WHERE id='token-a'`),
+            ["revoked:token-a"],
+          );
+          assert.deepEqual(deleted.after, deleted.before);
+          // (10) Deactivation wakes through the revision (3.1 Courier trigger).
+          await expectNotified(
+            "courier-deactivated",
+            () =>
+              client.query(
+                `UPDATE "Courier" SET "isActive"=false WHERE id='courier-b'`,
+              ),
+            (after) => [payload("courier-b", after)],
+          );
+          // Ids and a revision only — never a row's content.
+          assert.ok(heard.length >= 10);
+          for (const message of heard) {
+            assert.match(message, IDS_ONLY);
+            for (const text of [
+              "Cliente sintetico",
+              "Rua sintetica",
+              "token-hash-a",
+              "tracking-hash-a",
+              "portao",
+              "Entregador",
+            ])
+              assert.ok(!message.includes(text), message);
+          }
+          v3.notify = {
+            migration: MIGRATIONS.courierPortalNotify,
+            installSendsNothingAndBumpsNothing: true,
+            bumpBeforeMigrationSilent: true,
+            notificationsWhileWriterOpen: 0,
+            sixWritesOneTransactionNotifications: 1,
+            notificationRevisionEqualsCommittedRevision: true,
+            rolledBackTransactionNotifications: 0,
+            rolledBackSavepointNotifications: 0,
+            releasedSavepointNotifications: 1,
+            reassignNotifiesBothCouriers: true,
+            otherTenantCarriesOwnIds: true,
+            n1WriterNotifies: true,
+            silentWrites: [
+              "gps-presence-tracking",
+              "trace",
+              "same-value-projection-write",
+              "dine-in-bill",
+              "counter-bill-without-delivery",
+            ],
+            linkRevokedNotifies: "revoked:<linkId>",
+            linkExpiryMovedNotifies: true,
+            linkDeletedNotifies: true,
+            linkRevocationRolledBackNotifications: 0,
+            linkSameValueNotifications: 0,
+            linkNotificationsMoveNoRevision: true,
+            courierDeactivationNotifiesThroughRevision: true,
+            payloadsObserved: heard.length,
+            payloadShape: "tenant:branch:courier:revision | revoked:linkId",
+            idsOnly: true,
+          };
+        } finally {
+          await release([client, writer, listener]);
+        }
+      },
+    );
+    await check(
+      "courier-portal-notify-idempotent-rerun-and-lock-timeout-rollback",
+      async () => {
+        const [client, listener] = await freshN1("portal_notify_rerun", 2);
+        try {
+          await applyPortal(client);
+          await client.query(sql.courierPortalNotify);
+          await client.query(
+            `UPDATE "DeliveryOrder" SET "routeSeq"=3 WHERE id='delivery-a1'`,
+          );
+          const catalog = async () => ({
+            triggers: (
+              await client.query(
+                `SELECT t.oid::int AS oid, t.tgname AS name, pg_get_triggerdef(t.oid) AS definition FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgrelid = to_regclass('"CourierRunToken"') ORDER BY t.tgname`,
+              )
+            ).rows,
+            functions: (
+              await client.query(
+                `SELECT p.oid::int AS oid, p.proname AS name, md5(pg_get_functiondef(p.oid)) AS definition FROM pg_proc p WHERE p.proname IN ('courier_portal_bump', 'courier_link_revoked_notify') ORDER BY p.proname`,
+              )
+            ).rows,
+            portalTriggers: (
+              await client.query(
+                `SELECT t.oid::int AS oid FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgname LIKE '%\\_courier\\_portal\\_%' ORDER BY t.oid`,
+              )
+            ).rows,
+            revisions: await revisions(client),
+          });
+          const drain = await listen(listener);
+          const installed = await catalog();
+          assert.equal(installed.triggers.length, 2);
+          assert.equal(installed.functions.length, 2);
+          assert.equal(installed.portalTriggers.length, 10);
+          await client.query(sql.courierPortalNotify);
+          for (const statement of splitSqlStatements(sql.courierPortalNotify))
+            await client.query(statement);
+          assert.deepEqual(await catalog(), installed);
+          assert.deepEqual(await drain(), []);
+          v3.notify.rerun = {
+            wholeFileAndStatementByStatementRerunsAreNoop: true,
+            triggerOidsAndDefinitionsUnchanged: true,
+            functionOidsAndDefinitionsUnchanged: true,
+            revisionsUnchanged: true,
+            notificationsSent: 0,
+          };
+        } finally {
+          await release([client, listener]);
+        }
+        const [migrator, holder, reader, writer, listenerB] = await freshN1(
+          "portal_notify_failure",
+          5,
+        );
+        try {
+          await applyPortal(migrator);
+          const statements = splitSqlStatements(sql.courierPortalNotify);
+          const rules = statements.map(
+            (statement) => classifyStatement(statement).rule,
+          );
+          assert.deepEqual(rules, [
+            "transaction-control",
+            "session-setting",
+            "session-setting",
+            "function-or-procedure",
+            "function-or-procedure",
+            "do-block",
+            "transaction-control",
+          ]);
+          assert.deepEqual(statements.slice(1, 3), [
+            "SET LOCAL lock_timeout = '5s'",
+            "SET LOCAL statement_timeout = '60s'",
+          ]);
+          const bumpDefinition = () =>
+            scalar(
+              reader,
+              `SELECT md5(pg_get_functiondef('courier_portal_bump(text,text,text)'::regprocedure)) AS d`,
+            );
+          const silentBump = await bumpDefinition();
+          const drain = await listen(listenerB);
+          // A link writer holds CourierRunToken: the trigger block cannot take
+          // its SHARE ROW EXCLUSIVE lock.
+          await holder.query("BEGIN");
+          await holder.query(
+            `UPDATE "CourierRunToken" SET "lastSeenAt"=now() WHERE id='token-a'`,
+          );
+          const doIndex = rules.indexOf("do-block");
+          for (const statement of statements.slice(0, doIndex))
+            await migrator.query(statement);
+          const started = Date.now();
+          const pending = migrator.query(statements[doIndex]).then(
+            () => null,
+            (error) => error,
+          );
+          await waitForLockWait(reader, migrator.processID);
+          const locks = (
+            await reader.query(
+              `SELECT c.relname AS relation, l.mode, l.granted FROM pg_locks l JOIN pg_class c ON c.oid=l.relation WHERE l.pid=$1 AND c.relname IN ('CourierRunToken', 'CourierPortalRevision', 'DeliveryOrder', 'DeliveryRun', 'Bill', 'PublicOrderTicket', 'Courier') ORDER BY c.relname, l.mode`,
+              [migrator.processID],
+            )
+          ).rows;
+          assert.deepEqual(locks, [
+            {
+              relation: "CourierRunToken",
+              mode: "ShareRowExclusiveLock",
+              granted: false,
+            },
+          ]);
+          // The portal guard's read passes while the migration waits.
+          await reader.query("SET lock_timeout='150ms'");
+          assert.equal(
+            await scalar(
+              reader,
+              `SELECT count(*)::int AS n FROM "CourierRunToken"`,
+            ),
+            1,
+          );
+          await reader.query("SET lock_timeout=0");
+          // A NEW link write (no row conflict) queues behind the migration
+          // and is refused by its own lock_timeout.
+          await writer.query("SET lock_timeout='150ms'");
+          await rejectsSql(
+            writer,
+            `INSERT INTO "CourierRunToken" (id, "tenantId", "branchId", "courierId", "tokenHash", "expiresAt", "updatedAt") VALUES ('token-b', 'tenant-a', 'branch-a', 'courier-b', 'token-hash-b', now() + interval '1 day', now())`,
+            "55P03",
+          );
+          // Portal writes keep the COMMITTED (silent) bump: the replaced
+          // function is invisible until the migration commits.
+          await writer.query("SET lock_timeout='1s'");
+          await writer.query(
+            `UPDATE "DeliveryOrder" SET "routeSeq"=9 WHERE id='delivery-a1'`,
+          );
+          await writer.query("SET lock_timeout=0");
+          assert.deepEqual(await revisions(writer), { "courier-a": 1 });
+          assert.deepEqual(await drain(), []);
+          const failure = await pending;
+          const waitedMs = Date.now() - started;
+          assert.equal(failure?.code, "55P03");
+          assert.ok(waitedMs >= 4500 && waitedMs < 15000);
+          await migrator.query("ROLLBACK");
+          await holder.query("COMMIT");
+          // All of it rolled back: the 3.1 bump byte for byte, no link
+          // function, no link trigger.
+          assert.deepEqual(await notifyObjects(reader), {
+            bumpNotifies: false,
+            linkFunction: 0,
+            linkTriggers: [],
+          });
+          assert.equal(await bumpDefinition(), silentBump);
+          // The retry after the writer is gone applies everything.
+          await migrator.query(sql.courierPortalNotify);
+          assert.deepEqual(await notifyObjects(reader), {
+            bumpNotifies: true,
+            linkFunction: 1,
+            linkTriggers: LINK_TRIGGERS,
+          });
+          await writer.query(
+            `UPDATE "DeliveryOrder" SET "routeSeq"=10 WHERE id='delivery-a1'`,
+          );
+          assert.deepEqual(await drain(), ["tenant-a:branch-a:courier-a:2"]);
+          v3.notify.failure = {
+            statementRules: rules,
+            singleTransactionEnvelope: true,
+            waitingOn: "CourierRunToken",
+            lockMode: "ShareRowExclusiveLock",
+            otherPortalTablesLockedWhileWaiting: 0,
+            linkReadersPassedWithLockTimeoutMs: 150,
+            newLinkWriterRefusedSqlstate: "55P03",
+            portalWritersKeepCommittedSilentBumpWhileWaiting: true,
+            sqlstate: "55P03",
+            migrationLockTimeoutMs: 5000,
+            observedWaitMs: Math.round(waitedMs / 100) * 100,
+            rollbackRestoresPreviousBumpDefinition: true,
+            retryAfterFailureApplied: true,
+          };
+        } finally {
+          await release([migrator, holder, reader, writer, listenerB]);
         }
       },
     );
@@ -3728,7 +4243,12 @@ async function main() {
             attemptNo: 1,
             functions: 6,
             triggers: 10,
-            notifyingFunctions: 0,
+            notifyingFunctions: 1,
+          });
+          assert.deepEqual(await notifyObjects(client), {
+            bumpNotifies: true,
+            linkFunction: 1,
+            linkTriggers: LINK_TRIGGERS,
           });
           assert.equal(
             await scalar(
@@ -3794,7 +4314,12 @@ async function main() {
             attemptNo: 1,
             functions: 6,
             triggers: 10,
-            notifyingFunctions: 0,
+            notifyingFunctions: 1,
+          });
+          assert.deepEqual(await notifyObjects(fresh), {
+            bumpNotifies: true,
+            linkFunction: 1,
+            linkTriggers: LINK_TRIGGERS,
           });
           await prismaDeploy(
             join(directory, "all-migrations"),

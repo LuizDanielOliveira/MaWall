@@ -116,6 +116,21 @@ describe('o 404 do portal do entregador e um so', () => {
     }
   });
 
+  it('o canal de mudancas (3.6) responde o mesmo 404 que a vista', async () => {
+    const path = `/public/v1/run/${TOKEN}/changes?after=0`;
+    const enabled = await request(ligado.getHttpServer() as Server).get(path);
+    const disabled = await request(desligado.getHttpServer() as Server).get(
+      path,
+    );
+    const vista = await request(ligado.getHttpServer() as Server).get(
+      `/public/v1/run/${TOKEN}`,
+    );
+    expect(enabled.status).toBe(404);
+    expect(disabled.status).toBe(404);
+    expect(enabled.body).toEqual(disabled.body);
+    expect(enabled.body).toEqual(vista.body);
+  });
+
   it('o mapa privado nao distingue token invalido de portal desligado', async () => {
     const path = `/public/v1/run/${TOKEN}/stops/qualquer/journey`;
     const enabled = await request(ligado.getHttpServer() as Server).get(path);

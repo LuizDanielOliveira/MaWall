@@ -206,6 +206,18 @@ const EXPECTED_PUBLIC_ROUTES = [
    */
   'POST /public/v1/run/:token/stops/:deliveryId/code',
   'POST /public/v1/run/:token/return',
+  /*
+   * 28/09/2026 — o CANAL DE MUDANCAS do portal (Entregas V3 3.6). Long-poll
+   * atras dos MESMOS guards e do MESMO 404: quem tem o token ja le a vista
+   * inteira, e esta rota diz MENOS que ela — so `{ revision, serverNow }`
+   * ("a sua vista mudou, releia"), nunca nome, endereco, valor ou parada. O
+   * link revogado durante a espera responde o 404 do guard (a credencial e
+   * relida a cada despertar e a cada 10 s). Teto proprio de 20/min, um pedido
+   * segurado por vez por aparelho, e 503 com Retry-After quando a instancia
+   * ja segura o maximo de esperas. GET sem efeito: nenhuma politica de
+   * idempotencia.
+   */
+  'GET /public/v1/run/:token/changes',
   // Funil público de signup self-service (ONB-SELF-001). DEFAULT-OFF em três
   // camadas: `SELF_SIGNUP_ENABLED` nasce false, o `SelfSignupGuard` responde
   // 404 indistinguível de rota inexistente enquanto a flag não for true, e o

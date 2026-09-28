@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -9,11 +10,15 @@ import {
   Optional,
   Param,
   Post,
+  Query,
+  Res,
+  ServiceUnavailableException,
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import {
   ReleaseCapabilityGuard,
@@ -42,6 +47,11 @@ import {
   type CourierPortalView,
   type CourierPositionReceipt,
 } from './courier-link.service';
+import {
+  CourierPortalChanges,
+  CourierPortalChangesBusy,
+  type CourierPortalChange,
+} from './courier-portal-changes';
 import { CourierPortalNotFoundFilter } from './courier-portal-not-found.filter';
 import { CurrentCourierRun } from './decorators/current-courier-run.decorator';
 import { CourierPositionDto, CourierTrackingDto } from './delivery.dto';
@@ -206,7 +216,7 @@ function commandTarget(
 /**
  * O PORTAL DO ENTREGADOR — a fronteira anonima do motoboy.
  *
- * Seis rotas, todas declaradas em `EXPECTED_PUBLIC_ROUTES` do contrato de
+ * Nove rotas, todas declaradas em `EXPECTED_PUBLIC_ROUTES` do contrato de
  * inventario. O `@PublicRoute` libera do `JwtAuthGuard` global; quem toma o
  * lugar dele e a dupla de guards, NESSA ordem:
  *
@@ -272,7 +282,74 @@ export class CourierLinkPublicController {
   constructor(
     private readonly links: CourierLinkService,
     @Optional() private readonly idempotency?: IdempotencyService,
+    @Optional() private readonly changesChannel?: CourierPortalChanges,
   ) {}
+
+  /**
+   * O CANAL DE MUDANCAS (Entregas V3 3.6): long-poll, e nao socket nem SSE — o
+   * socket do painel exige JWT e ~15 KB de cliente; SSE prende slot HTTP/1.1 e
+   * precisaria reconferir a revogacao dentro do fluxo.
+   *
+   * `after` e a revisao da vista que a tela MOSTRA. Maior agora: responde na
+   * hora. Senao o pedido fica segurado ate 25 s e volta quando a revisao do
+   * entregador sobe (NOTIFY no COMMIT de quem escreveu) ou quando o prazo
+   * passa. O corpo e so `{ revision, serverNow }`: a tela rele a vista.
+   *
+   * Os mesmos guards e o mesmo 404 das irmas — e o link revogado DURANTE a
+   * espera tambem vira esse 404, sem clique (V3-SYN07). Teto proprio de 20 por
+   * minuto: um pedido a cada 25 s mais as releituras de mudanca seguidas.
+   * Instancia cheia: 503 com `Retry-After`. GET: nenhuma politica de
+   * idempotencia. A tela so liga o canal que a vista anuncia
+   * (`sync.channel = 'changes-v1'`): contra uma API sem esta rota, o 404 de
+   * rota inexistente nunca e confundido com revogacao.
+   */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @Get(':token/changes')
+  async changes(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Query('after') after: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<CourierPortalChange> {
+    if (!this.changesChannel) {
+      throw new ServiceUnavailableException({
+        code: 'COURIER_PORTAL_CHANGES_UNAVAILABLE',
+        message: 'Canal de atualização indisponível.',
+      });
+    }
+    // Um inteiro de 0 a 2^31-1, em texto decimal — o `Int` da revisao.
+    const cursor = typeof after === 'string' ? Number(after) : Number.NaN;
+    if (
+      typeof after !== 'string' ||
+      !/^\d{1,10}$/.test(after) ||
+      cursor > 2_147_483_647
+    ) {
+      throw new BadRequestException({
+        code: 'COURIER_PORTAL_CHANGES_CURSOR_INVALID',
+        message: 'Revisão inválida.',
+      });
+    }
+    // O aparelho que foi embora (aba fechada, rede caiu) solta o esperante
+    // na hora. `close` da RESPOSTA, e nao do pedido: um GET sem corpo termina
+    // de ser lido de imediato, e o `close` do pedido nao diz nada do socket.
+    const closed = new AbortController();
+    const onClose = () => {
+      if (!response.writableFinished) closed.abort();
+    };
+    response.on('close', onClose);
+    try {
+      return await this.changesChannel.hold(run, cursor, closed.signal);
+    } catch (error) {
+      if (error instanceof CourierPortalChangesBusy) {
+        response.setHeader('Retry-After', String(error.retryAfterSeconds));
+      }
+      throw error;
+    } finally {
+      response.off('close', onClose);
+    }
+  }
 
   /** A vista inteira: rota atual, hoje, periodo e historico sem PII. */
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
