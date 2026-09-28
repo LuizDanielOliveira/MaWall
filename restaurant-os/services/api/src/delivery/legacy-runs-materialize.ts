@@ -261,14 +261,11 @@ export class DeliveryLegacyRunsMaterializer {
     branchId: string,
     candidate: CandidateRow,
   ): Promise<GroupOutcome> {
-    const pair = {
-      tenantId,
-      branchId,
-      courierId: candidate.courierId,
-      dispatchedAt: candidate.dispatchedAt,
-    };
+    // O par (entregador, saida), com tenant e filial LITERAIS em cada
+    // consulta (`check-tenant-query-scoping.mjs`).
+    const { courierId, dispatchedAt } = candidate;
     const scanned = await tx.deliveryOrder.findMany({
-      where: pair,
+      where: { tenantId, branchId, courierId, dispatchedAt },
       select: { id: true },
       orderBy: { id: 'asc' },
     });
@@ -278,7 +275,7 @@ export class DeliveryLegacyRunsMaterializer {
     // RELIDO SOB A TRAVA: um recolhimento pode ter materializado o grupo, ou
     // uma parada pode ter entrado ou saido do par, entre a varredura e agora.
     const locked = await tx.deliveryOrder.findMany({
-      where: pair,
+      where: { tenantId, branchId, courierId, dispatchedAt },
       select: { id: true, runId: true },
       orderBy: { id: 'asc' },
     });
