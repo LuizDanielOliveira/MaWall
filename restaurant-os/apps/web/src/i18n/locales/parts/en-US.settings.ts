@@ -39,6 +39,7 @@ const enUSSettings = {
       alertDelivery: "Alert delivery",
       storefront: "Online store",
       paymentAccount: "Payouts",
+      sinapseArrival: "Sinapse Arrival",
     },
 
     /*
@@ -1401,6 +1402,10 @@ const enUSSettings = {
         HELP_CENTER_ENABLED: {
           title: "Help Center",
           what: "Shows the help button in the header and the search by screen, surface and action.",
+        },
+        SINAPSE_ARRIVAL_ASSIST_ENABLED: {
+          title: "Sinapse departure suggestions",
+          what: "Lets each branch turn on departure suggestions in the Routes center. The branch still has to turn on assisted mode.",
         },
       },
     },

@@ -21,6 +21,7 @@ test("normalizes only literal true for every known effective flag", () => {
       AI_CONTEXTUAL_DRAWER_ENABLED: 1,
       INTEGRATION_HUB_V2_ENABLED: false,
       HELP_CENTER_ENABLED: null,
+      SINAPSE_ARRIVAL_ASSIST_ENABLED: "yes",
       UNKNOWN_FLAG: true,
     },
     releaseCapabilities: {
@@ -37,6 +38,7 @@ test("normalizes only literal true for every known effective flag", () => {
     AI_CONTEXTUAL_DRAWER_ENABLED: false,
     INTEGRATION_HUB_V2_ENABLED: false,
     HELP_CENTER_ENABLED: false,
+    SINAPSE_ARRIVAL_ASSIST_ENABLED: false,
   });
   assert.deepEqual(Object.keys(normalized.flags), EFFECTIVE_FEATURE_FLAG_KEYS);
   assert.equal(Object.hasOwn(normalized.flags, "UNKNOWN_FLAG"), false);

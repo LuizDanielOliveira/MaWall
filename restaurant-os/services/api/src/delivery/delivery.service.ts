@@ -126,6 +126,7 @@ import {
 import {
   SINAPSE_ARRIVAL_MODE_ENV,
   arrivalModeFromEnv,
+  loadArrivalMode,
 } from '../core-ai/arrival/arrival-mode';
 import {
   departureEligibility,
@@ -933,6 +934,22 @@ export class DeliveryService {
     return this.readOverview(tenantId, branchId, now);
   }
 
+  /**
+   * O modo da Sinapse que o instantaneo leva (8.2/8.3). A doca so pergunta
+   * "e ASSIST?", e ASSIST exige as tres camadas; com o teto do ambiente abaixo
+   * dele o instantaneo diz o teto (OFF ou OBSERVE) sem ler o banco a cada
+   * poll. O modo efetivo exato, com a camada que o limita, e
+   * `GET /delivery/sinapse/config`.
+   */
+  private async sinapseModeForSnapshot(tenantId: string, branchId: string) {
+    const env = arrivalModeFromEnv(
+      this.config.get<string>(SINAPSE_ARRIVAL_MODE_ENV),
+    );
+    if (env !== 'ASSIST') return { mode: env };
+    const loaded = await loadArrivalMode(this.prisma, tenantId, branchId, env);
+    return { mode: loaded.mode };
+  }
+
   /** The map reads current work; completed pins are an explicit opt-in. */
   async mapSnapshot(
     tenantId: string,
@@ -966,7 +983,7 @@ export class DeliveryService {
       now,
     });
 
-    const [couriers, deliveryResult] = await Promise.all([
+    const [couriers, deliveryResult, sinapse] = await Promise.all([
       this.prisma.courier.findMany({
         where: { tenantId, branchId, isActive: true },
         orderBy: { name: 'asc' },
@@ -1011,6 +1028,7 @@ export class DeliveryService {
               history: [] as MapHistorySummary[],
               countedInHistory: new Set<string>(),
             })),
+      this.sinapseModeForSnapshot(tenantId, branchId),
     ]);
     const { deliveries, history, countedInHistory } = deliveryResult;
 
@@ -1400,14 +1418,11 @@ export class DeliveryService {
       /*
        * O MODO DA SINAPSE CHEGADA (8.2): a doca so monta o cartao de saida
        * quando o modo e ASSIST — em OBSERVE o chunk do cartao e a consulta
-       * dele nem saem. A regra e a mesma que decide a sugestao
-       * (`arrivalModeFromEnv`); o instantaneo nao le decisao nenhuma.
+       * dele nem saem. A regra e a mesma que decide a sugestao (as tres
+       * camadas de `loadArrivalMode`, 8.3); o instantaneo nao le decisao
+       * nenhuma.
        */
-      sinapse: {
-        mode: arrivalModeFromEnv(
-          this.config.get<string>(SINAPSE_ARRIVAL_MODE_ENV),
-        ),
-      },
+      sinapse: { mode: sinapse.mode },
     };
   }
 

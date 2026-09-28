@@ -417,6 +417,23 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "Gatilho BEFORE por statement so na tabela nova; PG18 prova UPDATE DELETE TRUNCATE recusados, cascata da chave da corrida recusada, RESTRICT de corrida e tenant, fato e revisao revertendo juntos, escritor N-1 com receiptSeq 0 e as formas com NULL recusadas pela CHECK nomeada",
   },
+  // SINAPSE CHEGADA 8.3 (28/09/2026): a chave do tenant
+  // SINAPSE_ARRIVAL_ASSIST_ENABLED, sozinha no proprio arquivo. SQL original
+  // executado em PostgreSQL 18.4 privado sobre o schema V3 (N-1), com um
+  // cliente Prisma gerado do enum da base 4700860c:
+  // docs/releases/evidence/migration-sinapse-chegada-local-2026-09-28.json.
+  // A excecao prende o arquivo inteiro; a tabela da configuracao
+  // (20260928120000) nao gera finding.
+  {
+    path: "services/api/prisma/migrations/20260928120100_sinapse_chegada_chave_do_tenant/migration.sql",
+    rule: "alter-type-add-value",
+    statementSha256:
+      "db9436ed297df096552ea41eb1a995d182e2d0ad3e4b71a9caa5e408ec058a0f",
+    migrationSha256:
+      "ed369f64eb3fa2464deba60cea3b98d69e4680196676440cc382b733e0b2ebe0",
+    rationale:
+      "Valor de enum novo sem padrao nem backfill, no fim do tipo; PG18 prova linhas antigas e leitura N-1 por chave iguais, escritor N-1 da propria chave, reexecucao idempotente e que nenhuma leitura N-1 do livro deixa de filtrar pela chave; so o tenant decide ligar, e o teto do ambiente continua valendo",
+  },
   // Grant migration reviewed with the actual SQL on private PostgreSQL 18.
   // Legacy rows/writers stay NULL (unproven); supplied revisions are fenced
   // against concurrent source changes. This does not approve provider writes.

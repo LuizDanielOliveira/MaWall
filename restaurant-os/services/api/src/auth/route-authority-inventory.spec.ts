@@ -329,6 +329,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // 26/09/2026 — SINAPSE CHEGADA. Ler o plano de saidas e `delivery.view`,
   // como o mapa: e leitura de estado (ids de parada e horas), sem nome,
   // telefone nem endereco. A capability e a do modulo de entregas.
+  // 28/09/2026 (Entregas V3 8.3) — a configuracao da Sinapse da filial: modo
+  // efetivo, as tres camadas e as regras de espera. Leitura como a doca.
+  'GET /delivery/sinapse/config | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/sinapse/departures | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/summary | delivery.view | ReleaseCapabilityGuard',
   'GET /documents/bar-ticket/:ticketId | document.print_bar',
@@ -882,6 +885,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PUT /bills/:id/splits | bill.payment.register',
   'PUT /channel-prices/connections/:publicId/products/:productId | menu.manage+product.view',
   'PUT /channel-shipping/external-order/:deliveryOrderId | delivery.manage | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.3) — mudar o modo e as regras da Sinapse da
+  // filial e configurar a entrega: `delivery.config.manage`, a mesma das
+  // zonas e da taxa. If-Match da revisao e trilha na mesma transacao.
+  'PUT /delivery/sinapse/config | delivery.config.manage | ReleaseCapabilityGuard',
   'PUT /floor-maps/:id/layout | floor_map.edit',
   'PUT /floor-maps/:id/studio | floor_map.edit',
   'PUT /integrations/connections/:publicId/authority | settings.manage | ReleaseCapabilityGuard',

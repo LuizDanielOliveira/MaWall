@@ -40,6 +40,12 @@ const hash = (value) => createHash("sha256").update(value).digest("hex");
 const ENTREGAS_V3_FIRST = "20260927180000";
 const ENTREGAS_V3_BASE = "b88e662d8533f7a503d4a66a8c8f45eddef02f7a";
 const N1_DATABASE = "mawall_review_n1";
+// Entregas V3 8.3 (28/09/2026): the Sinapse Chegada branch config table and,
+// alone in its own file, the new tenant feature-flag enum value. Their window
+// starts at the branch base (the V3 migrations are N-1 for them); the V3
+// window above keeps exactly its four files.
+const SINAPSE_FIRST = "20260928120000";
+const SINAPSE_BASE = "4700860c66680fb5417f503a4328328696188eee";
 const MIGRATIONS = {
   cash: "20260826135000_money01_caixa_zerado",
   release: "20260826170000_pagar_antes_de_a_loja_ver",
@@ -58,7 +64,10 @@ const MIGRATIONS = {
   receipt: "20260927200000_recibo_da_corrida",
   receiptCodeIndex: "20260927200100_recibo_da_corrida_codigo_da_parada",
   promiseIndex: "20260714120100_onda3_delivery_promise_index",
+  sinapseConfig: "20260928120000_sinapse_chegada_config_da_filial",
+  sinapseFlag: "20260928120100_sinapse_chegada_chave_do_tenant",
 };
+const SINAPSE_KEYS = ["sinapseConfig", "sinapseFlag"];
 const ENTREGAS_V3_KEYS = [
   "courierPortal",
   "courierPortalTriggers",
@@ -210,7 +219,7 @@ async function main() {
         ]),
       };
     }
-    for (const key of [...ENTREGAS_V3_KEYS, "promiseIndex"]) {
+    for (const key of [...ENTREGAS_V3_KEYS, "promiseIndex", ...SINAPSE_KEYS]) {
       const { path } = proof.migrations[key];
       // The same policy function, under a path no reviewed exception names:
       // the exact statements an exception must bind, independent of the list.
@@ -261,11 +270,17 @@ async function main() {
     );
     proof.policyEvaluation.boundary =
       "Committed SQL with current working verifier; not full release preflight or promotion";
-    const v3Files = await candidateMigrationFiles({
+    const v3Window = await candidateMigrationFiles({
       baseSha: ENTREGAS_V3_BASE,
       headSha: proof.sourceHead,
       git: sourceGit,
     });
+    // The V3 window is the V3 files only; the Sinapse files (8.3) have their
+    // own window and evaluation below.
+    const sinapsePaths = new Set(
+      SINAPSE_KEYS.map((key) => proof.migrations[key].path),
+    );
+    const v3Files = v3Window.filter((file) => !sinapsePaths.has(file.path));
     assert.deepEqual(
       v3Files.map((file) => file.path).sort(),
       ENTREGAS_V3_KEYS.map((key) => proof.migrations[key].path),
@@ -292,6 +307,37 @@ async function main() {
       proof.policyEvaluation.verifierSha256;
     proof.entregasV3PolicyEvaluation.boundary =
       "Merge base with main before the four Entregas V3 migrations; committed SQL with current working verifier; not full release preflight or promotion";
+    const sinapseFiles = await candidateMigrationFiles({
+      baseSha: SINAPSE_BASE,
+      headSha: proof.sourceHead,
+      git: sourceGit,
+    });
+    assert.deepEqual(
+      sinapseFiles.map((file) => file.path).sort(),
+      SINAPSE_KEYS.map((key) => proof.migrations[key].path),
+    );
+    try {
+      const passed = verifyCandidateMigrationPolicy(sinapseFiles);
+      proof.sinapsePolicyEvaluation = {
+        baseSha: SINAPSE_BASE,
+        sourceHead: proof.sourceHead,
+        status: "PASS",
+        filesInspected: passed.filesInspected,
+        findings: passed.findings,
+      };
+    } catch (error) {
+      if (!error.summary) throw error;
+      proof.sinapsePolicyEvaluation = {
+        baseSha: SINAPSE_BASE,
+        sourceHead: proof.sourceHead,
+        status: "BLOCKED",
+        ...error.summary,
+      };
+    }
+    proof.sinapsePolicyEvaluation.verifierSha256 =
+      proof.policyEvaluation.verifierSha256;
+    proof.sinapsePolicyEvaluation.boundary =
+      "Branch base before the two Sinapse Chegada 8.3 migrations; committed SQL with current working verifier; not full release preflight or promotion";
     directory = await mkdtemp(join(tmpdir(), PREFIX));
     if (process.platform === "win32") {
       const sid = (
@@ -1680,8 +1726,14 @@ async function main() {
           .map((entry) => entry.name)
           .sort();
         assert.deepEqual(
-          names.filter((name) => name >= ENTREGAS_V3_FIRST),
+          names.filter(
+            (name) => name >= ENTREGAS_V3_FIRST && name < SINAPSE_FIRST,
+          ),
           ENTREGAS_V3_KEYS.map((key) => MIGRATIONS[key]),
+        );
+        assert.deepEqual(
+          names.filter((name) => name >= SINAPSE_FIRST),
+          SINAPSE_KEYS.map((key) => MIGRATIONS[key]),
         );
         const history = names.filter((name) => name < ENTREGAS_V3_FIRST);
         await writeFile(
@@ -3695,6 +3747,325 @@ async function main() {
           };
         } finally {
           await release([client, builder, holder, writer, observer]);
+        }
+      },
+    );
+    // ===== SINAPSE CHEGADA 8.3 (28/09/2026) =====
+    // N-1 for these two files is the V3 schema: clone the V3 template and
+    // execute the ORIGINAL V3 bytes, then the ORIGINAL Sinapse bytes. The
+    // enum value is proven against a Prisma client generated from the enum
+    // at the branch base (the N-1 reader/writer of the flag ledger).
+    const sinapse = {};
+    proof.compatibility.sinapseChegada = sinapse;
+    await check(
+      "sinapse-chegada-branch-config-table-checks-fk-cascade",
+      async () => {
+        const [client] = await freshN1("sinapse_config", 1);
+        try {
+          await applyPortal(client);
+          await client.query(sql.receipt);
+          await client.query(sql.receiptCodeIndex);
+          const before = await scalar(
+            client,
+            `SELECT count(*)::int AS n FROM "Branch"`,
+          );
+          await client.query(sql.sinapseConfig);
+          assert.equal(
+            await scalar(client, `SELECT count(*)::int AS n FROM "Branch"`),
+            before,
+          );
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "SinapseArrivalBranchConfig"`,
+            ),
+            0,
+            "no backfill",
+          );
+          // Defaults are the pre-8.3 constants.
+          await client.query(
+            `INSERT INTO "SinapseArrivalBranchConfig" (id, "tenantId", "branchId", "updatedAt") VALUES ('cfg-a', 'tenant-a', 'branch-a', now())`,
+          );
+          assert.deepEqual(
+            (
+              await client.query(
+                `SELECT revision, mode::text AS mode, "waitAtStoreForReadyMaxSec" AS wait, "serviceSec" AS service, "pickupSlackSec" AS slack, "returnToStore" AS back, "stationParallelism" AS par, "prepFallbackMinutes" AS fallback, "estimateSpeedKmh" AS speed FROM "SinapseArrivalBranchConfig" WHERE id='cfg-a'`,
+              )
+            ).rows[0],
+            {
+              revision: 1,
+              mode: "OBSERVE",
+              wait: 900,
+              service: 180,
+              slack: 120,
+              back: true,
+              par: 2,
+              fallback: 15,
+              speed: 25,
+            },
+          );
+          // One row per branch.
+          await rejectsSql(
+            client,
+            `INSERT INTO "SinapseArrivalBranchConfig" (id, "tenantId", "branchId", "updatedAt") VALUES ('cfg-dup', 'tenant-a', 'branch-a', now())`,
+            "23505",
+          );
+          // Never another tenant's branch: composite FK.
+          await rejectsSql(
+            client,
+            `INSERT INTO "SinapseArrivalBranchConfig" (id, "tenantId", "branchId", "updatedAt") VALUES ('cfg-cross', 'tenant-a', 'branch-b', now())`,
+            "23503",
+          );
+          const refused = {};
+          for (const [column, value, constraint] of [
+            ["revision", 0, "SinapseArrivalBranchConfig_revision_check"],
+            [
+              "waitAtStoreForReadyMaxSec",
+              3601,
+              "SinapseArrivalBranchConfig_wait_check",
+            ],
+            ["serviceSec", 29, "SinapseArrivalBranchConfig_service_check"],
+            ["pickupSlackSec", 901, "SinapseArrivalBranchConfig_slack_check"],
+            [
+              "stationParallelism",
+              0,
+              "SinapseArrivalBranchConfig_parallelism_check",
+            ],
+            [
+              "prepFallbackMinutes",
+              121,
+              "SinapseArrivalBranchConfig_fallback_check",
+            ],
+            ["estimateSpeedKmh", 4, "SinapseArrivalBranchConfig_speed_check"],
+          ]) {
+            await assert.rejects(
+              client.query(
+                `UPDATE "SinapseArrivalBranchConfig" SET "${column}"=$1 WHERE id='cfg-a'`,
+                [value],
+              ),
+              (error) =>
+                error.code === "23514" && error.constraint === constraint,
+            );
+            refused[column] = constraint;
+          }
+          await rejectsSql(
+            client,
+            `UPDATE "SinapseArrivalBranchConfig" SET mode='AUTO' WHERE id='cfg-a'`,
+            "22P02",
+          );
+          // Re-running the file fails closed on the existing type, and
+          // changes nothing (one transaction).
+          await rejectsSql(client, sql.sinapseConfig, "42710");
+          // The file's own BEGIN left the session in an aborted block.
+          await client.query("ROLLBACK");
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "SinapseArrivalBranchConfig"`,
+            ),
+            1,
+          );
+          // The config goes with its branch (preference, not history).
+          await client.query(
+            `INSERT INTO "Branch" (id, "tenantId", name, slug, "updatedAt") VALUES ('branch-gone', 'tenant-a', 'Filial temporaria', 'filial-temporaria', now())`,
+          );
+          await client.query(
+            `INSERT INTO "SinapseArrivalBranchConfig" (id, "tenantId", "branchId", "updatedAt", mode) VALUES ('cfg-gone', 'tenant-a', 'branch-gone', now(), 'OFF')`,
+          );
+          await client.query(`DELETE FROM "Branch" WHERE id='branch-gone'`);
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "SinapseArrivalBranchConfig" WHERE id='cfg-gone'`,
+            ),
+            0,
+          );
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT convalidated FROM pg_constraint WHERE conname='SinapseArrivalBranchConfig_tenantId_branchId_fkey'`,
+            ),
+            true,
+          );
+          sinapse.config = {
+            noBackfill: true,
+            defaultsArePre83Constants: true,
+            uniquePerBranchSqlstate: "23505",
+            crossTenantBranchSqlstate: "23503",
+            fkValidated: true,
+            refusedByNamedCheck: refused,
+            unknownModeSqlstate: "22P02",
+            rerunSqlstate: "42710",
+            cascadesWithBranch: true,
+          };
+        } finally {
+          await release([client]);
+        }
+      },
+    );
+    await check(
+      "sinapse-chegada-tenant-flag-enum-value-n1-reader-writer",
+      async () => {
+        // Only the enum block: the whole schema exceeds the runner's output cap.
+        const source = await git([
+          "grep",
+          "-h",
+          "-A",
+          "12",
+          "-e",
+          "^enum TenantFeatureFlagKey {",
+          SINAPSE_BASE,
+          "--",
+          // Root-relative, like the `git show <rev>:<path>` reads above.
+          ":(top)restaurant-os/services/api/prisma/schema.prisma",
+        ]);
+        const match = source.match(
+          /^enum TenantFeatureFlagKey \{([\s\S]*?)^\}/m,
+        );
+        assert.ok(match);
+        const historicalEnum = match[0];
+        assert.ok(!historicalEnum.includes("SINAPSE_ARRIVAL_ASSIST_ENABLED"));
+        // Every N-1 read of the ledger filters by the reader's own key.
+        const readerSource = await git([
+          "show",
+          `${SINAPSE_BASE}:restaurant-os/services/api/src/feature-flags/feature-flags.service.ts`,
+        ]);
+        const reads = [
+          ...readerSource.matchAll(
+            /tenantFeatureFlagEvent\.(findFirst|findMany|findUnique|count|aggregate|groupBy)\(\{[\s\S]*?where: \{([^}]*)\}/g,
+          ),
+        ];
+        assert.ok(reads.length >= 3);
+        for (const read of reads) assert.match(read[2], /\bkey\b/);
+        const [client] = await freshN1("sinapse_flag", 1);
+        const minimal = `generator client {\n provider = "prisma-client-js"\n output = "./sinapse-flag-client"\n}\ndatasource db {\n provider = "postgresql"\n}\n${historicalEnum}\nmodel TenantFeatureFlagEvent {\n id String @id\n tenantId String\n key TenantFeatureFlagKey\n beforeEnabled Boolean\n afterEnabled Boolean\n revision Int\n actorId String\n reason String\n createdAt DateTime @default(now())\n}\n`;
+        const schemaPath = join(directory, "sinapse-flag-historical.prisma");
+        const configPath = join(directory, "sinapse-flag-prisma.config.mjs");
+        await writeFile(schemaPath, minimal, { flag: "wx", mode: 0o600 });
+        await writeFile(
+          configPath,
+          `export default {schema:${JSON.stringify(schemaPath)}};\n`,
+          { flag: "wx", mode: 0o600 },
+        );
+        const generated = await runProcess(
+          process.execPath,
+          [
+            req.resolve("prisma/build/index.js"),
+            "generate",
+            "--config",
+            configPath,
+          ],
+          {
+            env: {
+              ...environment,
+              PRISMA_GENERATE_SKIP_AUTOINSTALL: "true",
+              CHECKPOINT_DISABLE: "1",
+            },
+            timeoutMs: 40000,
+          },
+        );
+        if (generated.exitCode !== 0)
+          throw new Error("HISTORICAL_CLIENT_GENERATION_FAILED");
+        const { PrismaClient } = req(
+          join(directory, "sinapse-flag-client/index.js"),
+        );
+        const { PrismaPg } = req("@prisma/adapter-pg");
+        const old = new PrismaClient({
+          adapter: new PrismaPg({ ...config, database: "sinapse_flag" }),
+        });
+        try {
+          await applyPortal(client);
+          await client.query(sql.receipt);
+          await client.query(sql.receiptCodeIndex);
+          await client.query(sql.sinapseConfig);
+          await client.query(
+            `INSERT INTO "TenantFeatureFlagEvent" (id, "tenantId", key, "beforeEnabled", "afterEnabled", revision, "actorId", reason) VALUES ('flag-1', 'tenant-a', 'HELP_CENTER_ENABLED', false, true, 1, 'fixture', 'fixture')`,
+          );
+          const readOld = () =>
+            old.tenantFeatureFlagEvent.findFirst({
+              where: { tenantId: "tenant-a", key: "HELP_CENTER_ENABLED" },
+              orderBy: { revision: "desc" },
+              select: { afterEnabled: true, revision: true },
+            });
+          const beforeRead = await readOld();
+          const enumBefore = await scalar(
+            client,
+            `SELECT array_agg(enumlabel ORDER BY enumsortorder)::text AS labels FROM pg_enum WHERE enumtypid='"TenantFeatureFlagKey"'::regtype`,
+          );
+          await client.query(sql.sinapseFlag);
+          const labels = async () =>
+            scalar(
+              client,
+              `SELECT array_agg(enumlabel ORDER BY enumsortorder)::text AS labels FROM pg_enum WHERE enumtypid='"TenantFeatureFlagKey"'::regtype`,
+            );
+          const enumAfter = await labels();
+          assert.equal(
+            enumAfter,
+            enumBefore.replace(/\}$/, ",SINAPSE_ARRIVAL_ASSIST_ENABLED}"),
+          );
+          // Idempotent (IF NOT EXISTS): re-running changes nothing.
+          await client.query(sql.sinapseFlag);
+          assert.equal(await labels(), enumAfter);
+          // Old rows and the N-1 keyed read are unchanged.
+          assert.deepEqual(await readOld(), beforeRead);
+          // N-1 writer on its own key still works.
+          await old.tenantFeatureFlagEvent.create({
+            data: {
+              id: "flag-2",
+              tenantId: "tenant-a",
+              key: "HELP_CENTER_ENABLED",
+              beforeEnabled: true,
+              afterEnabled: false,
+              revision: 2,
+              actorId: "old-writer",
+              reason: "old writer",
+            },
+          });
+          // The N writer of the new key (what FeatureFlagsService writes).
+          await client.query(
+            `INSERT INTO "TenantFeatureFlagEvent" (id, "tenantId", key, "beforeEnabled", "afterEnabled", revision, "actorId", reason) VALUES ('flag-3', 'tenant-a', 'SINAPSE_ARRIVAL_ASSIST_ENABLED', false, true, 1, 'owner', 'piloto')`,
+          );
+          // With a new-key row present, every N-1 keyed read is unaffected.
+          assert.deepEqual(await readOld(), {
+            afterEnabled: false,
+            revision: 2,
+          });
+          // Negative control only: an UNFILTERED read (which no N-1 path
+          // performs, proven above) meets the unknown value.
+          let unknownValueBehavior;
+          try {
+            const all = await old.tenantFeatureFlagEvent.findMany({
+              where: { tenantId: "tenant-a" },
+            });
+            assert.ok(
+              all.some((row) => row.key === "SINAPSE_ARRIVAL_ASSIST_ENABLED"),
+            );
+            unknownValueBehavior = "READS_UNKNOWN_STRING";
+          } catch (error) {
+            if (error.code === "ERR_ASSERTION") throw error;
+            assert.match(
+              String(error.message),
+              /SINAPSE_ARRIVAL_ASSIST_ENABLED[\s\S]*enum|enum[\s\S]*SINAPSE_ARRIVAL_ASSIST_ENABLED/,
+            );
+            unknownValueBehavior = "REJECTS_UNKNOWN_ENUM";
+          }
+          sinapse.flag = {
+            baseSha: SINAPSE_BASE,
+            enumSourceSha256: hash(historicalEnum),
+            generatedProjectionSha256: hash(minimal),
+            prismaVersion: req("@prisma/client/package.json").version,
+            valueAppendedLast: true,
+            idempotentRerun: true,
+            oldRowsAndKeyedReadsUnchanged: true,
+            oldWriterSucceeds: true,
+            newKeyWritable: true,
+            n1ReadsFilterByKey: reads.length,
+            unfilteredOldReaderBehavior: unknownValueBehavior,
+            mode: "Historical enum in a minimal model projection generated with installed Prisma; not the full historical application",
+          };
+        } finally {
+          await old.$disconnect();
+          await release([client]);
         }
       },
     );

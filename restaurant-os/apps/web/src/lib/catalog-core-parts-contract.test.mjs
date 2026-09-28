@@ -623,3 +623,72 @@ test("sinapse: a parte chega com o chunk do cartao, o cartao so monta em ASSIST,
     "src/components/delivery/sinapse-departures.ts",
   ]);
 });
+
+/*
+ * A PARTE `sinapseConfig` (28/09/2026, Entregas V3 8.3): o painel "Sinapse
+ * Chegada" das Configuracoes chega por `import()` quando a aba abre, com o
+ * texto dele. A parte `settings` so ganha o nome da aba.
+ */
+test("sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e so o painel le settings.sinapseArrival", async () => {
+  const { default: pt } = await import(
+    "../i18n/locales/parts/pt-BR.sinapseConfig.ts"
+  );
+  const { default: en } = await import(
+    "../i18n/locales/parts/en-US.sinapseConfig.ts"
+  );
+  for (const [name, part] of [
+    ["pt-BR", pt],
+    ["en-US", en],
+  ]) {
+    assert.deepEqual(Object.keys(part), ["settings"], `${name}: so settings`);
+    assert.deepEqual(Object.keys(part.settings), ["sinapseArrival"]);
+  }
+  assert.deepEqual(keyPaths(en).sort(), keyPaths(pt).sort());
+  for (const [name, part] of [
+    ["pt-BR settings", ptBRSettings],
+    ["en-US settings", enUSSettings],
+  ]) {
+    assert.equal(
+      "sinapseArrival" in part.settings,
+      false,
+      `${name}: o texto do painel voltou para a parte settings`,
+    );
+    assert.ok(part.settings.tabs.sinapseArrival, `${name}: falta o nome da aba`);
+  }
+  const index = read("../i18n/index.ts");
+  assert.match(index, /^  "sinapseConfig",$/m);
+  const center = read("../components/settings/SettingsCenter.tsx");
+  assert.match(
+    center,
+    /const SinapseArrivalPanel = retryableLazyComponent\(\s*withLocalePart\("sinapseConfig", \(\) =>\s*import\("\.\/SinapseArrivalPanel"\)/,
+  );
+  // A aba e o painel pedem a MESMA permissao da rota PUT.
+  assert.match(center, /if \(panel === "sinapse-arrival"\) return canManageDelivery;/);
+  assert.match(center, /\{canManageDelivery &&\s*navButton\(\s*"sinapse-arrival"/);
+  const files = readdirSync(SRC_DIR, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(tsx?|jsx?)$/.test(entry.name))
+    .map((entry) => join(entry.parentPath ?? entry.path, entry.name))
+    .filter((file) => !file.startsWith(join(SRC_DIR, "i18n") + sep));
+  assert.deepEqual(
+    files
+      .filter((file) =>
+        /^import\s+(?!type\b)[^;]*?from\s+["'][^"']*SinapseArrivalPanel["'];/m.test(
+          readFileSync(file, "utf8"),
+        ),
+      )
+      .map(relSrc),
+    [],
+  );
+  assert.deepEqual(
+    files
+      .filter((file) =>
+        /["'`]settings\.sinapseArrival\./.test(readFileSync(file, "utf8")),
+      )
+      .map(relSrc)
+      .sort(),
+    [
+      "src/components/settings/SinapseArrivalPanel.tsx",
+      "src/components/settings/sinapse-arrival-config.ts",
+    ],
+  );
+});

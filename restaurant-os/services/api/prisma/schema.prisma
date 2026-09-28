@@ -470,6 +470,9 @@ enum TenantFeatureFlagKey {
   AI_CONTEXTUAL_DRAWER_ENABLED
   INTEGRATION_HUB_V2_ENABLED
   HELP_CENTER_ENABLED
+  /// Entregas V3 8.3: o tenant libera o ASSIST da Sinapse Chegada (teto do
+  /// tenant entre o do ambiente e o da filial). Padrao: desligado.
+  SINAPSE_ARRIVAL_ASSIST_ENABLED
 }
 
 enum KafkaInboxAttemptStatus {
@@ -881,6 +884,7 @@ model Branch {
   couriers                Courier[]
   deliveryOrders          DeliveryOrder[]
   deliveryRuns            DeliveryRun[]
+  sinapseArrivalConfig    SinapseArrivalBranchConfig?
   retentionHolds          DataRetentionHold[]
   retentionRuns           DataRetentionRun[]
   usageEvents             UsageEvent[]
@@ -3071,6 +3075,50 @@ model DeliveryOrder {
 /// nao zero; `settlementPendingReason` preenchido quer dizer que o retorno foi
 /// registrado mas o acerto NAO — caixa fechado, divergencia — e a corrida so
 /// fecha (`closedAt`) quando o acerto acontece ou fica explicitamente pendente.
+/// SINAPSE CHEGADA: o modo em tres camadas (Entregas V3 8.3). OFF nao le nem
+/// grava nada; OBSERVE mede e registra sem mostrar; ASSIST sugere. Nunca AUTO.
+enum SinapseArrivalMode {
+  OFF
+  OBSERVE
+  ASSIST
+}
+
+/// A configuracao da Sinapse Chegada POR FILIAL (Entregas V3 8.3). Sem linha,
+/// valem os padroes (os mesmos das colunas). O modo efetivo e o menor de tres
+/// camadas: `SINAPSE_ARRIVAL_MODE` do ambiente, a chave do tenant
+/// `SINAPSE_ARRIVAL_ASSIST_ENABLED` e `mode` daqui. As regras de espera entram
+/// no calculo (planejador e previsao de preparo); nada daqui muda preco,
+/// promessa, despacho ou dinheiro.
+model SinapseArrivalBranchConfig {
+  id                        String             @id @default(uuid())
+  tenantId                  String
+  branchId                  String
+  /// Trava otimista das rotas de configuracao (`If-Match`).
+  revision                  Int                @default(1)
+  mode                      SinapseArrivalMode @default(OBSERVE)
+  /// Espera maxima na loja por prontidao antes de a parada ficar de fora.
+  waitAtStoreForReadyMaxSec Int                @default(900)
+  /// Segundos parados na casa do cliente (estacionar, entregar, cobrar).
+  serviceSec                Int                @default(180)
+  /// Folga de coleta: a cozinha precisa ter o pedido pronto antes da saida.
+  pickupSlackSec            Int                @default(120)
+  /// O plano conta a volta a loja.
+  returnToStore             Boolean            @default(true)
+  /// Comandas simultaneas por estacao na previsao de preparo.
+  stationParallelism        Int                @default(2)
+  /// Minutos por unidade quando nao ha regra nem amostra de preparo.
+  prepFallbackMinutes       Int                @default(15)
+  /// Velocidade da estimativa em linha reta (km/h, antes da sinuosidade).
+  estimateSpeedKmh          Int                @default(25)
+  updatedBy                 String?
+  createdAt                 DateTime           @default(now())
+  updatedAt                 DateTime           @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "SinapseArrivalBranchConfig_tenantId_branchId_fkey")
+
+  @@unique([tenantId, branchId])
+}
+
 model DeliveryRun {
   id        String @id @default(uuid())
   tenantId  String

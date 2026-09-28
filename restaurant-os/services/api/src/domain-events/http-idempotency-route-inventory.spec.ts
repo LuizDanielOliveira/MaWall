@@ -363,11 +363,19 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // transacao ambiente e os avisos saem depois do commit. O recibo guarda so
   // contagens e ids. Nao e skip: e escrita de estoque, e um duplo clique nao
   // pode baixar duas vezes (o nucleo e idempotente, e o recibo e a prova).
-  total: 297,
-  required: 247,
+  //
+  // +1 em `total` e `required` (28/09/2026, Entregas V3 8.3):
+  // `PUT /delivery/sinapse/config`, o modo e as regras de espera da Sinapse
+  // Chegada por filial. REQUIRED com `execution: 'http'`
+  // (`sinapse.arrival.config`): escreve so no nosso banco (a linha de
+  // configuracao e a trilha, na mesma transacao), sem rede, com `If-Match` da
+  // revisao. Nao e skip: um duplo clique nao pode gravar duas trilhas nem
+  // subir duas revisoes. Nao liga entrega, preco, promessa ou dinheiro.
+  total: 298,
+  required: 248,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '14037613b5866a62eb984e71483069211dd6df50f52575e10a410446ea8f1b60',
+  sha256: 'f82f1b1396d20080aa507acc19946a1a08d8c0e7587e92377d490e2ddef3bde9',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

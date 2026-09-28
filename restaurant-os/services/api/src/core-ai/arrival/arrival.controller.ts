@@ -3,8 +3,10 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../../auth/auth.types';
@@ -19,6 +21,11 @@ import {
 import { RequireIdempotency } from '../../domain-events/require-idempotency.decorator';
 import { ArrivalService } from './arrival.service';
 import { SinapseDecisionActionDto } from './arrival.dto';
+import {
+  ArrivalConfigService,
+  UpdateSinapseArrivalConfigDto,
+  parseConfigIfMatch,
+} from './arrival-config';
 
 /**
  * SINAPSE CHEGADA — rotas. Duas leituras e uma acao do operador, sob a mesma
@@ -39,12 +46,48 @@ import { SinapseDecisionActionDto } from './arrival.dto';
  * A acao em si e naturalmente idempotente (repetir ACCEPTED nao muda nada),
  * mas o inventario exige que toda mutacao declare sua politica, e o recibo e
  * o que garante que um duplo clique nao grava duas trilhas.
+ *
+ * CONFIGURACAO DA FILIAL (8.3): ler e `delivery.view` (a doca e a cozinha
+ * precisam saber o modo); mudar e `delivery.config.manage`, com `If-Match`
+ * da revisao (428 sem ele, 412 velho), idempotencia REQUIRED e trilha de
+ * auditoria na mesma transacao. Nenhuma rota de configuracao liga entrega,
+ * preco, promessa ou dinheiro.
  */
 @RequireReleaseCapability('DELIVERY_ENABLED')
 @UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller()
 export class ArrivalController {
-  constructor(private readonly arrival: ArrivalService) {}
+  constructor(
+    private readonly arrival: ArrivalService,
+    private readonly arrivalConfig: ArrivalConfigService,
+  ) {}
+
+  @RequirePermissions('delivery.view')
+  @Get('delivery/sinapse/config')
+  config(@CurrentUser() user: JwtPayload) {
+    return this.arrivalConfig.read(user.tenantId, this.branch(user));
+  }
+
+  @RequirePermissions('delivery.config.manage')
+  @RequireIdempotency({
+    scope: 'sinapse.arrival.config',
+    receiptVersion: 1,
+    execution: 'http',
+  })
+  @Put('delivery/sinapse/config')
+  updateConfig(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: UpdateSinapseArrivalConfigDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return this.arrivalConfig.update(
+      user.tenantId,
+      this.branch(user),
+      parseConfigIfMatch(ifMatch),
+      dto,
+      user.sub,
+    );
+  }
 
   @RequirePermissions('delivery.view')
   @Get('delivery/sinapse/departures')

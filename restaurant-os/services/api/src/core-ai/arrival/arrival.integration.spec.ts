@@ -9,6 +9,8 @@ import {
 } from '../../testing/tenant-integration-harness';
 import { ArrivalController } from './arrival.controller';
 import { ArrivalDataService } from './arrival-data.service';
+import { ArrivalConfigService } from './arrival-config';
+import { AuditLogService } from '../../audit/audit.service';
 import {
   ArrivalService,
   SINAPSE_ARRIVAL_ACTOR,
@@ -62,13 +64,29 @@ describe('Sinapse Chegada — integracao', () => {
         slug: `sinapse-arrival-${randomUUID()}`,
       },
     });
+    // 8.3: o modo efetivo e o menor de tres camadas. Este tenant liberou o
+    // ASSIST; cada filial semeada pede ASSIST (`seedBranch`); o ambiente de
+    // cada cenario (`services`) e o teto que decide.
+    await fixture.runInTenant(tenantId, () =>
+      prisma.tenantFeatureFlagEvent.create({
+        data: {
+          tenantId,
+          key: 'SINAPSE_ARRIVAL_ASSIST_ENABLED',
+          beforeEnabled: false,
+          afterEnabled: true,
+          revision: 1,
+          actorId: 'dono-sinapse',
+          reason: 'piloto da Sinapse',
+        },
+      }),
+    );
   });
 
   afterAll(async () => {
     await prisma.onModuleDestroy();
   });
 
-  function services(mode: 'OBSERVE' | 'ASSIST') {
+  function services(mode: 'OFF' | 'OBSERVE' | 'ASSIST') {
     const config = {
       get: jest.fn((key: string) =>
         key === SINAPSE_ARRIVAL_MODE_ENV ? mode : undefined,
@@ -79,7 +97,19 @@ describe('Sinapse Chegada — integracao', () => {
       new ArrivalDataService(prisma),
       config,
     );
-    return { service, controller: new ArrivalController(service) };
+    const realtime = { emitToBranch: jest.fn() };
+    const configService = new ArrivalConfigService(
+      prisma,
+      config,
+      new AuditLogService(prisma),
+      realtime as never,
+    );
+    return {
+      service,
+      configService,
+      realtime,
+      controller: new ArrivalController(service, configService),
+    };
   }
 
   interface BranchSeed {
@@ -88,7 +118,9 @@ describe('Sinapse Chegada — integracao', () => {
     userId: string;
   }
 
-  async function seedBranch(): Promise<BranchSeed> {
+  async function seedBranch(
+    branchMode: 'OFF' | 'OBSERVE' | 'ASSIST' | null = 'ASSIST',
+  ): Promise<BranchSeed> {
     const branchId = randomUUID();
     await prisma.branch.create({
       data: {
@@ -104,6 +136,11 @@ describe('Sinapse Chegada — integracao', () => {
       data: { tenantId, branchId, name: 'Forno' },
       select: { id: true },
     });
+    if (branchMode !== null) {
+      await prisma.sinapseArrivalBranchConfig.create({
+        data: { tenantId, branchId, mode: branchMode },
+      });
+    }
     return {
       branchId,
       stationId: station.id,
@@ -988,6 +1025,292 @@ describe('Sinapse Chegada — integracao', () => {
         stopIds: [proxima.deliveryId],
         applicable: true,
       });
+    },
+  );
+
+  ti(
+    '8.3 duas filiais, modos diferentes: sugestao e dica so na ASSIST; /action na OBSERVE e 409 SINAPSE_DECISION_NOT_SHOWN',
+    async () => {
+      const assist = await seedBranch('ASSIST');
+      const observe = await seedBranch('OBSERVE');
+      for (const seed of [assist, observe]) {
+        await seedCourier(seed.branchId, 'AVAILABLE');
+        await seedDelivery(seed, { kitchen: 'ready' });
+        await seedDelivery(seed, { kitchen: 'started', startedMinutesAgo: 2 });
+      }
+      const { service, controller } = services('ASSIST');
+      const a = await service.departures(tenantId, assist.branchId, NOW);
+      const b = await service.departures(tenantId, observe.branchId, NOW);
+      expect(a.mode).toBe('ASSIST');
+      expect(a.suggestion).not.toBeNull();
+      expect(b.mode).toBe('OBSERVE');
+      expect(b.suggestion).toBeNull();
+      expect(b.decisionId).toEqual(expect.any(String));
+      expect(
+        (await service.departureHints(tenantId, assist.branchId, NOW)).hints
+          .length,
+      ).toBeGreaterThan(0);
+      expect(
+        (await service.departureHints(tenantId, observe.branchId, NOW)).hints,
+      ).toEqual([]);
+      const body = await conflictBody(
+        controller.action(actor(observe), b.decisionId!, {
+          action: 'ACCEPTED',
+        }),
+      );
+      expect(body).toMatchObject({ code: 'SINAPSE_DECISION_NOT_SHOWN' });
+      const row = await prisma.aiDecisionLog.findFirstOrThrow({
+        where: { id: b.decisionId!, tenantId, branchId: observe.branchId },
+      });
+      expect(row.decidedBy).toBe(SINAPSE_ARRIVAL_ACTOR);
+      expect(
+        (row.decisionData as unknown as DecisionRecord).operatorAction,
+      ).toBeNull();
+    },
+  );
+
+  ti(
+    '8.3 interruptor global: ambiente OFF grava ZERO registros e a acao e recusada; filial em OFF tambem',
+    async () => {
+      const seed = await seedBranch('ASSIST');
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      await seedDelivery(seed, { kitchen: 'ready' });
+      const { service, controller } = services('OFF');
+      const before = await prisma.aiDecisionLog.count({
+        where: { tenantId, branchId: seed.branchId },
+      });
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+      expect(out).toMatchObject({
+        mode: 'OFF',
+        plan: null,
+        decisionId: null,
+        missing: ['sinapse:off'],
+      });
+      await service.departureHints(tenantId, seed.branchId, NOW);
+      expect(
+        await prisma.aiDecisionLog.count({
+          where: { tenantId, branchId: seed.branchId },
+        }),
+      ).toBe(before);
+      const body = await conflictBody(
+        controller.action(actor(seed), randomUUID(), { action: 'IGNORED' }),
+      );
+      expect(body).toMatchObject({ code: 'SINAPSE_MODE_OFF' });
+
+      const offBranch = await seedBranch('OFF');
+      await seedCourier(offBranch.branchId, 'AVAILABLE');
+      await seedDelivery(offBranch, { kitchen: 'ready' });
+      const assist = services('ASSIST');
+      const off = await assist.service.departures(
+        tenantId,
+        offBranch.branchId,
+        NOW,
+      );
+      expect(off.mode).toBe('OFF');
+      expect(
+        await prisma.aiDecisionLog.count({
+          where: { tenantId, branchId: offBranch.branchId },
+        }),
+      ).toBe(0);
+    },
+  );
+
+  ti(
+    '8.3 configuracao da filial: padroes sem linha, If-Match cria e sobe revisao, 412 velho, motivo no modo, ASSIST acima do teto e 400, trilha na mesma transacao e aviso so depois do commit',
+    async () => {
+      const seed = await seedBranch(null);
+      const other = await seedBranch(null);
+      const { configService, realtime } = services('ASSIST');
+
+      const initial = await configService.read(tenantId, seed.branchId);
+      expect(initial).toMatchObject({
+        revision: 0,
+        source: 'DEFAULT',
+        mode: {
+          effective: 'OBSERVE',
+          limitedBy: 'BRANCH',
+          env: 'ASSIST',
+          tenantAssist: true,
+          branch: 'OBSERVE',
+          ceiling: 'ASSIST',
+        },
+        rules: { waitAtStoreForReadyMaxSec: 900, serviceSec: 180 },
+      });
+
+      // Modo sem motivo: 400, nada gravado.
+      await expect(
+        configService.update(
+          tenantId,
+          seed.branchId,
+          0,
+          { mode: 'ASSIST' },
+          seed.userId,
+        ),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(
+        await prisma.sinapseArrivalBranchConfig.count({
+          where: { tenantId, branchId: seed.branchId },
+        }),
+      ).toBe(0);
+
+      const created = await configService.update(
+        tenantId,
+        seed.branchId,
+        0,
+        { mode: 'ASSIST', reason: 'piloto da doca', serviceSec: 240 },
+        seed.userId,
+      );
+      expect(created).toMatchObject({
+        changed: true,
+        revision: 1,
+        source: 'BRANCH',
+        mode: { effective: 'ASSIST', limitedBy: null, branch: 'ASSIST' },
+        rules: { serviceSec: 240 },
+      });
+      expect(realtime.emitToBranch).toHaveBeenCalledWith(
+        tenantId,
+        seed.branchId,
+        'delivery.sinapse.config.changed',
+        { revision: 1 },
+      );
+      const audit = await prisma.auditLog.findFirstOrThrow({
+        where: {
+          tenantId,
+          branchId: seed.branchId,
+          action: 'sinapse.arrival.config.changed',
+        },
+      });
+      expect(audit.metadata).toMatchObject({
+        changed: ['mode', 'serviceSec'],
+        reason: 'piloto da doca',
+      });
+      expect(audit.before).toMatchObject({ mode: 'OBSERVE', serviceSec: 180 });
+      expect(audit.after).toMatchObject({ mode: 'ASSIST', serviceSec: 240 });
+
+      // Revisao velha: 412 com a atual, nada muda e nada e anunciado.
+      realtime.emitToBranch.mockClear();
+      await expect(
+        configService.update(
+          tenantId,
+          seed.branchId,
+          0,
+          { serviceSec: 300 },
+          seed.userId,
+        ),
+      ).rejects.toMatchObject({
+        status: 412,
+        response: { code: 'SINAPSE_CONFIG_STALE', currentRevision: 1 },
+      });
+      expect(realtime.emitToBranch).not.toHaveBeenCalled();
+
+      // Regra sem modo nao pede motivo; mesma coisa de novo nao sobe nada.
+      const bumped = await configService.update(
+        tenantId,
+        seed.branchId,
+        1,
+        { pickupSlackSec: 60 },
+        seed.userId,
+      );
+      expect(bumped).toMatchObject({ changed: true, revision: 2 });
+      const same = await configService.update(
+        tenantId,
+        seed.branchId,
+        2,
+        { pickupSlackSec: 60 },
+        seed.userId,
+      );
+      expect(same).toMatchObject({ changed: false, revision: 2 });
+
+      // A outra filial nao viu nada disso.
+      expect(await configService.read(tenantId, other.branchId)).toMatchObject({
+        revision: 0,
+        source: 'DEFAULT',
+      });
+
+      // Teto do ambiente em OBSERVE: pedir ASSIST e 400 nomeando a camada;
+      // pedir OBSERVE com o teto em OFF e preferencia valida.
+      const observeEnv = services('OBSERVE');
+      await expect(
+        observeEnv.configService.update(
+          tenantId,
+          other.branchId,
+          0,
+          { mode: 'ASSIST', reason: 'tentar ligar' },
+          other.userId,
+        ),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'SINAPSE_MODE_ABOVE_CEILING', limitedBy: 'ENV' },
+      });
+      const offEnv = services('OFF');
+      await expect(
+        offEnv.configService.update(
+          tenantId,
+          other.branchId,
+          0,
+          { mode: 'OFF', reason: 'filial fechada para teste' },
+          other.userId,
+        ),
+      ).resolves.toMatchObject({
+        revision: 1,
+        mode: { effective: 'OFF', limitedBy: 'ENV', branch: 'OFF' },
+      });
+    },
+  );
+
+  ti(
+    '8.3 ligar o ASSIST e rodar a doca nao muda nada comercial nem financeiro: filial, configuracao da loja, pedido, entrega, cobrancas e pedidos ao parceiro iguais',
+    async () => {
+      const seed = await seedBranch(null);
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      const pedido = await seedDelivery(seed, { kitchen: 'ready' });
+      const read = async () => ({
+        branch: await prisma.branch.findFirstOrThrow({
+          where: { tenantId, id: seed.branchId },
+          select: { deliveryConfig: true, latitude: true, longitude: true },
+        }),
+        settings: await prisma.branchSettings.findMany({
+          where: { tenantId, branchId: seed.branchId },
+        }),
+        order: await prisma.order.findFirstOrThrow({
+          where: { tenantId, branchId: seed.branchId, id: pedido.orderId },
+          select: {
+            status: true,
+            promisedAt: true,
+            promisedDeadlineAt: true,
+          },
+        }),
+        delivery: await prisma.deliveryOrder.findFirstOrThrow({
+          where: { tenantId, branchId: seed.branchId, id: pedido.deliveryId },
+          select: {
+            status: true,
+            courierId: true,
+            totalCents: true,
+            promisedAt: true,
+            promisedDeadlineAt: true,
+            routeSeq: true,
+          },
+        }),
+        payments: await prisma.externalPaymentRecord.count({
+          where: { tenantId, branchId: seed.branchId },
+        }),
+        driverRequests: await prisma.channelDriverRequest.count({
+          where: { tenantId, branchId: seed.branchId },
+        }),
+      });
+      const before = await read();
+      const { service, configService } = services('ASSIST');
+      await configService.update(
+        tenantId,
+        seed.branchId,
+        0,
+        { mode: 'ASSIST', reason: 'piloto da doca' },
+        seed.userId,
+      );
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+      expect(out.suggestion?.kind).toBe('DEPART_NOW');
+      await service.departureHints(tenantId, seed.branchId, NOW);
+      expect(await read()).toEqual(before);
     },
   );
 

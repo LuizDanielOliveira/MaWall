@@ -32,11 +32,16 @@ import {
   type ArrivalStopSnapshot,
 } from './arrival-data.service';
 import { riskIndicator, type QualityLevel } from './arrival-quality';
-import { SINAPSE_ARRIVAL_MODE_ENV, arrivalModeFromEnv } from './arrival-mode';
 import {
-  DEFAULT_PICKUP_SLACK_SEC,
-  DEFAULT_SERVICE_SEC,
-} from './capacity-evaluator';
+  SINAPSE_ARRIVAL_MODE_ENV,
+  arrivalModeFromEnv,
+  loadArrivalMode,
+} from './arrival-mode';
+import {
+  DEFAULT_ARRIVAL_RULES,
+  arrivalRulesOf,
+  type ArrivalRules,
+} from './arrival-config';
 import {
   buildDecisionRecord,
   digestInputs,
@@ -159,7 +164,8 @@ import type {
 /** Orcamento da busca local; 150 ms cabe numa requisicao de tela sem atrasa-la. */
 export const PLAN_TIME_BUDGET_MS = 150;
 /** Espera maxima na loja por prontidao antes de a parada ficar de fora (NOT_READY). */
-export const WAIT_AT_STORE_MAX_SEC = 900;
+export const WAIT_AT_STORE_MAX_SEC =
+  DEFAULT_ARRIVAL_RULES.waitAtStoreForReadyMaxSec;
 export const SINAPSE_ARRIVAL_DECISION_TYPE = 'sinapse.arrival.run_plan';
 export { SINAPSE_ARRIVAL_MODE_ENV };
 export const SINAPSE_ARRIVAL_ACTOR = 'sinapse.arrival';
@@ -167,6 +173,14 @@ export const SINAPSE_ARRIVAL_ACTOR = 'sinapse.arrival';
 export const SINAPSE_PLAN_EXPIRED = 'SINAPSE_PLAN_EXPIRED';
 /** 409: parada da corrida sugerida ja consta em outra decisao aceita e valida. */
 export const SINAPSE_STOPS_ALREADY_ACCEPTED = 'SINAPSE_STOPS_ALREADY_ACCEPTED';
+/** 409 (8.3): a Sinapse esta desligada (OFF) nesta filial; nada e registrado. */
+export const SINAPSE_MODE_OFF = 'SINAPSE_MODE_OFF';
+/**
+ * 409 (8.3): a decisao nasceu fora do ASSIST — o operador nunca a viu, e uma
+ * resposta a ela seria registro de algo que nao foi mostrado (e, em ACCEPTED,
+ * uma reserva de paradas feita por uma decisao invisivel).
+ */
+export const SINAPSE_DECISION_NOT_SHOWN = 'SINAPSE_DECISION_NOT_SHOWN';
 /** Versao do formato das entradas digeridas; muda quando a forma muda. */
 /**
  * v2 (8.2): as paradas levam `forecastExpired` e o entregador de volta
@@ -181,6 +195,8 @@ type StoredPlan = Omit<RunPlan, 'alternatives'>;
 
 interface Computation {
   mode: SinapseArrivalMode;
+  /** As regras da filial usadas nesta computacao (8.3). */
+  rules: ArrivalRules;
   now: Date;
   snapshot: ArrivalBranchSnapshot;
   plan: StoredPlan | null;
@@ -670,6 +686,17 @@ function storedRecommendation(
   };
 }
 
+/** O retrato vazio do modo OFF: nada foi lido. */
+const EMPTY_SNAPSHOT: ArrivalBranchSnapshot = {
+  origin: null,
+  timeZone: null,
+  stops: [],
+  couriers: [],
+  matrix: null,
+  missing: [],
+  notes: [],
+};
+
 @Injectable()
 export class ArrivalService {
   /** Computacao em voo por filial e modo: chamadas simultaneas a compartilham. */
@@ -681,7 +708,11 @@ export class ArrivalService {
     private readonly config: ConfigService,
   ) {}
 
-  /** OBSERVE salvo quando o ambiente diz exatamente `ASSIST`. Nunca AUTO. */
+  /**
+   * O TETO do ambiente (`SINAPSE_ARRIVAL_MODE`): OFF, OBSERVE ou ASSIST; o
+   * resto vale OBSERVE. Nunca AUTO. O modo efetivo de uma filial e o menor
+   * das tres camadas (`loadArrivalMode`, 8.3).
+   */
   resolveMode(): SinapseArrivalMode {
     return arrivalModeFromEnv(
       this.config.get<string>(SINAPSE_ARRIVAL_MODE_ENV),
@@ -694,6 +725,20 @@ export class ArrivalService {
     now: Date = new Date(),
   ): Promise<SinapseDeparturesResponseDto> {
     const c = await this.compute(tenantId, branchId, now);
+    if (c.mode === 'OFF') {
+      // Desligada: nada lido alem do modo, nada gravado, nada a mostrar.
+      return {
+        mode: 'OFF',
+        basedOnNow: now.toISOString(),
+        computedAt: now.toISOString(),
+        expiresAt: isoPlus(now, PLAN_TTL_SEC),
+        decisionId: null,
+        plan: null,
+        suggestion: null,
+        stops: [],
+        missing: ['sinapse:off'],
+      };
+    }
     // `null` depois de um arco ausente (8.1): a qualidade fica sem chegada.
     const arriveById = new Map<string, string | null>();
     for (const run of c.plan?.runs ?? []) {
@@ -752,7 +797,7 @@ export class ArrivalService {
       const departMs = Date.parse(run.departAt);
       // A saida ja e agora: pedir "pronto ha dois minutos" nao ajuda ninguem.
       const readyBy = new Date(
-        Math.max(nowMs, departMs - DEFAULT_PICKUP_SLACK_SEC * 1000),
+        Math.max(nowMs, departMs - c.rules.pickupSlackSec * 1000),
       ).toISOString();
       const courier = courierById.get(run.courierId);
       const courierMs = courier?.availableAt
@@ -817,6 +862,20 @@ export class ArrivalService {
         'overrideReason e obrigatorio quando a acao e OVERRIDDEN',
       );
     }
+    const current = await loadArrivalMode(
+      this.prisma,
+      tenantId,
+      branchId,
+      this.config.get<string>(SINAPSE_ARRIVAL_MODE_ENV),
+    );
+    if (current.mode === 'OFF') {
+      throw new ConflictException({
+        code: SINAPSE_MODE_OFF,
+        message:
+          'A Sinapse esta desligada nesta filial; nenhuma resposta a sugestao e registrada.',
+        limitedBy: current.limitedBy,
+      });
+    }
     return this.prisma.$transaction(async (tx) => {
       // Trava por filial: a leitura das aceitas e a escrita desta sao vistas
       // em sequencia por outra acao simultanea da mesma filial.
@@ -841,6 +900,15 @@ export class ArrivalService {
         throw new NotFoundException('Decisao nao encontrada nesta filial');
       }
       const record = row.decisionData as unknown as DecisionRecord;
+      if (record.mode !== 'ASSIST') {
+        throw new ConflictException({
+          code: SINAPSE_DECISION_NOT_SHOWN,
+          message:
+            'Esta decisao foi registrada fora do modo assistido: ninguem a viu, e nao ha o que responder a ela.',
+          decisionId: row.id,
+          mode: record.mode ?? null,
+        });
+      }
 
       if (action === 'ACCEPTED') {
         // A mesma aceitacao de novo e o mesmo resultado, sem regravar: quem
@@ -926,11 +994,12 @@ export class ArrivalService {
     branchId: string,
     now: Date,
   ): Promise<Computation> {
-    const mode = this.resolveMode();
-    const key = `${tenantId}\u0000${branchId}\u0000${mode}`;
+    // O modo e lido DENTRO da computacao compartilhada: doca e cozinha no
+    // mesmo refetch fazem uma leitura de modo, um retrato e um plano.
+    const key = `${tenantId}\u0000${branchId}`;
     const running = this.inFlight.get(key);
     if (running) return running;
-    const started = this.computeFresh(tenantId, branchId, now, mode);
+    const started = this.computeFresh(tenantId, branchId, now);
     this.inFlight.set(key, started);
     const release = () => {
       if (this.inFlight.get(key) === started) this.inFlight.delete(key);
@@ -943,12 +1012,32 @@ export class ArrivalService {
     tenantId: string,
     branchId: string,
     now: Date,
-    mode: SinapseArrivalMode,
   ): Promise<Computation> {
+    const loaded = await loadArrivalMode(
+      this.prisma,
+      tenantId,
+      branchId,
+      this.config.get<string>(SINAPSE_ARRIVAL_MODE_ENV),
+    );
+    const mode: SinapseArrivalMode = loaded.mode;
+    const rules = arrivalRulesOf(loaded.config);
+    if (mode === 'OFF') {
+      // O interruptor: nenhum retrato lido, nenhum plano, nenhum registro.
+      return {
+        mode,
+        rules,
+        now,
+        snapshot: EMPTY_SNAPSHOT,
+        plan: null,
+        suggestion: null,
+        decisionId: null,
+      };
+    }
     const snapshot = await this.data.loadBranchSnapshot(
       tenantId,
       branchId,
       now,
+      rules,
     );
     const nowIso = now.toISOString();
 
@@ -958,6 +1047,7 @@ export class ArrivalService {
     if (snapshot.stops.length === 0 || !snapshot.origin || !snapshot.matrix) {
       return {
         mode,
+        rules,
         now,
         snapshot,
         plan: null,
@@ -970,7 +1060,7 @@ export class ArrivalService {
       id: s.id,
       readyAt: s.readyAt,
       promisedAt: s.promisedAt,
-      serviceSec: DEFAULT_SERVICE_SEC,
+      serviceSec: rules.serviceSec,
       units: s.units,
     }));
     const planCouriers = snapshot.couriers.filter(
@@ -1017,10 +1107,10 @@ export class ArrivalService {
         maxStops: k.maxStops,
       })),
       matrixSource: snapshot.matrix.source,
+      // As regras da filial (8.3) mudam a resposta: entram na pergunta.
       config: {
         timeBudgetMs: PLAN_TIME_BUDGET_MS,
-        waitAtStoreForReadyMaxSec: WAIT_AT_STORE_MAX_SEC,
-        serviceSec: DEFAULT_SERVICE_SEC,
+        ...rules,
       },
     };
 
@@ -1045,6 +1135,7 @@ export class ArrivalService {
     if (reusable && stored) {
       return {
         mode,
+        rules,
         now,
         snapshot,
         plan: stored.plan,
@@ -1061,8 +1152,8 @@ export class ArrivalService {
       matrix: snapshot.matrix,
       config: {
         timeBudgetMs: PLAN_TIME_BUDGET_MS,
-        waitAtStoreForReadyMaxSec: WAIT_AT_STORE_MAX_SEC,
-        returnToStore: true,
+        waitAtStoreForReadyMaxSec: rules.waitAtStoreForReadyMaxSec,
+        returnToStore: rules.returnToStore,
         seed: 1,
         // Horas dos motivos no relogio da filial; sem fuso, UTC (com nota
         // no retrato).
@@ -1087,6 +1178,7 @@ export class ArrivalService {
     if (reusable) {
       return {
         mode,
+        rules,
         now,
         snapshot,
         plan: planWithoutAlternatives,
@@ -1134,6 +1226,7 @@ export class ArrivalService {
     });
     return {
       mode,
+      rules,
       now,
       snapshot,
       plan: planWithoutAlternatives,

@@ -1581,7 +1581,11 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // 20260927180100; a da coluna e da tabela, 20260927180000, nao gera
   // finding), mais a funcao e o gatilho append-only do recibo da corrida,
   // cada um preso ao arquivo inteiro e a prova PG18 dos bytes finais.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 44);
+  // 44 -> 45 (28/09/2026): Entregas V3 8.3 — o valor de enum da chave de
+  // tenant da Sinapse Chegada (SINAPSE_ARRIVAL_ASSIST_ENABLED), sozinho no
+  // proprio arquivo, sem padrao nem backfill, provado em PG18 contra leitor e
+  // escritor N-1 do livro de flags.
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 45);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

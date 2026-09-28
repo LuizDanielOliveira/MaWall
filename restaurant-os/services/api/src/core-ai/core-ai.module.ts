@@ -63,6 +63,7 @@ import { AiProviderGateway } from './providers/ai-provider.gateway';
 import { ReviewedHelpService } from './help/reviewed-help.service';
 import { ArrivalController } from './arrival/arrival.controller';
 import { ArrivalDataService } from './arrival/arrival-data.service';
+import { ArrivalConfigService } from './arrival/arrival-config';
 import { ArrivalService } from './arrival/arrival.service';
 
 /**
@@ -104,6 +105,7 @@ import { ArrivalService } from './arrival/arrival.service';
     ReleaseCapabilityGuard,
     ArrivalDataService,
     ArrivalService,
+    ArrivalConfigService,
     LeaderLockService,
     CostGuardService,
     AiUsageQuotaService,

@@ -53,11 +53,12 @@ test("migration drill cleanup checks exact private-directory ownership", () => {
   );
 });
 
-test("nineteen reviewed findings bind the complete migration including replacement protection", async () => {
+test("twenty reviewed findings bind the complete migration including replacement protection", async () => {
   const reviewed = REVIEWED_BETA_MIGRATION_EXCEPTIONS.filter(
     (item) => item.migrationSha256,
   );
-  assert.equal(reviewed.length, 19);
+  // +1 (28/09/2026, Entregas V3 8.3): a chave do tenant da Sinapse Chegada.
+  assert.equal(reviewed.length, 20);
   const mutations = {
     "20260826135000_money01_caixa_zerado": ['"amountCents" <> 0', "true"],
     "20260922121000_retention_personal_classes": [
@@ -83,6 +84,11 @@ test("nineteen reviewed findings bind the complete migration including replaceme
     "20260927200000_recibo_da_corrida": [
       "ON DELETE RESTRICT ON UPDATE CASCADE NOT VALID;",
       "ON DELETE CASCADE ON UPDATE CASCADE NOT VALID;",
+    ],
+    // Any byte of the reviewed file (here, its comment) reblocks the value.
+    "20260928120100_sinapse_chegada_chave_do_tenant": [
+      "Sem padrao, sem backfill.",
+      "Sem padrao.",
     ],
   };
   for (const [migration, [needle, replacement]] of Object.entries(mutations)) {
@@ -395,4 +401,86 @@ test("backfills with remaining preference, authority or replay concerns stay blo
       migration,
     );
   }
+});
+
+test("Sinapse Chegada 8.3: the one exception is exactly the finding of the bytes the PG18 proof executed", async () => {
+  const evidence = JSON.parse(
+    await readFile(
+      join(
+        process.cwd(),
+        "docs/releases/evidence/migration-sinapse-chegada-local-2026-09-28.json",
+      ),
+      "utf8",
+    ),
+  );
+  assert.equal(evidence.schema, "mawall-migration-review/1");
+  assert.equal(evidence.status, "LOCAL_MIGRATION_BEHAVIOR_VERIFIED");
+  assert.equal(evidence.cleanup, "STOPPED_AND_REMOVED");
+  assert.match(evidence.postgres, /PostgreSQL\) 18\./);
+  assert.ok(evidence.checks.every((check) => check.status === "PASS"));
+  for (const name of [
+    "sinapse-chegada-branch-config-table-checks-fk-cascade",
+    "sinapse-chegada-tenant-flag-enum-value-n1-reader-writer",
+    "entregas-v3-prisma-deploy-applies-original-migrations-once",
+  ])
+    assert.ok(
+      evidence.checks.some((check) => check.name === name),
+      `${name} must be in the proof`,
+    );
+  const keys = ["sinapseConfig", "sinapseFlag"];
+  assert.equal(evidence.sinapsePolicyEvaluation.status, "PASS");
+  assert.equal(evidence.sinapsePolicyEvaluation.findings, 0);
+  assert.deepEqual(
+    evidence.sinapsePolicyEvaluation.filesInspected,
+    keys.map((key) => evidence.migrations[key].path),
+  );
+  const s = evidence.compatibility.sinapseChegada;
+  assert.equal(s.config.noBackfill, true);
+  assert.equal(s.config.crossTenantBranchSqlstate, "23503");
+  assert.equal(s.config.cascadesWithBranch, true);
+  assert.equal(Object.keys(s.config.refusedByNamedCheck).length, 7);
+  assert.equal(s.flag.oldRowsAndKeyedReadsUnchanged, true);
+  assert.equal(s.flag.oldWriterSucceeds, true);
+  assert.equal(s.flag.idempotentRerun, true);
+  assert.ok(s.flag.n1ReadsFilterByKey >= 3);
+  for (const key of keys) {
+    const proven = evidence.migrations[key];
+    const sql = await readFile(join(process.cwd(), proven.path), "utf8");
+    assert.equal(
+      createHash("sha256")
+        .update(sql.replace(/\r\n/gu, "\n"), "utf8")
+        .digest("hex"),
+      proven.migrationSha256,
+      `${key}: committed bytes are the bytes the proof executed`,
+    );
+    const raw = migrationPolicyFindings([
+      { path: `${proven.path}#sem-excecao`, sql },
+    ]).map(({ rule, statementSha256 }) => ({ rule, statementSha256 }));
+    assert.deepEqual(raw, proven.statementFindingsWithoutExceptions);
+    assert.deepEqual(
+      REVIEWED_BETA_MIGRATION_EXCEPTIONS.filter(
+        (exception) => exception.path === proven.path,
+      ).map(({ rule, statementSha256, migrationSha256 }) => ({
+        rule,
+        statementSha256,
+        migrationSha256,
+      })),
+      raw.map((finding) => ({
+        ...finding,
+        migrationSha256: proven.migrationSha256,
+      })),
+      `${key}: one exact exception per finding, never more`,
+    );
+    assert.deepEqual(migrationPolicyFindings([{ path: proven.path, sql }]), []);
+  }
+  assert.deepEqual(
+    evidence.migrations.sinapseConfig.statementFindingsWithoutExceptions,
+    [],
+  );
+  assert.deepEqual(
+    evidence.migrations.sinapseFlag.statementFindingsWithoutExceptions.map(
+      (finding) => finding.rule,
+    ),
+    ["alter-type-add-value"],
+  );
 });

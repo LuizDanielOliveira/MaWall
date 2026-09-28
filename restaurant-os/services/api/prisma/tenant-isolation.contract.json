@@ -129,6 +129,7 @@
       "Reservation",
       "RestaurantTable",
       "Shift",
+      "SinapseArrivalBranchConfig",
       "StockMovement",
       "StorefrontHourlyVisit",
       "Supplier",
@@ -375,6 +376,14 @@
       "fields": ["tenantId", "branchId"],
       "references": ["tenantId", "id"],
       "constraint": "OperationalMetricCaptureCheckpoint_tenantId_branchId_fkey"
+    },
+    {
+      "model": "SinapseArrivalBranchConfig",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "SinapseArrivalBranchConfig_tenantId_branchId_fkey"
     },
     {
       "model": "OperationalMetricSnapshot",
@@ -1222,6 +1231,7 @@
     }
   ],
   "requiredValidatedConstraints": [
+    "SinapseArrivalBranchConfig_tenantId_branchId_fkey",
     "DeliveryOrder_tenantId_branchId_runId_fkey",
     "DeliveryRun_tenantId_branchId_fkey",
     "DeliveryRunReceiptRevision_tenantId_branchId_runId_fkey",

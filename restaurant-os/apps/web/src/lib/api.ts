@@ -214,7 +214,12 @@ function tryRefresh(): Promise<boolean> {
   return refreshPromise;
 }
 
-async function apiFetch<T>(
+/**
+ * Exportada para os paineis buscados por `import()` (Entregas V3 8.3): a
+ * chamada mora DENTRO do chunk lazy, e o objeto `api` compartilhado — que
+ * toda rota baixa — nao ganha metodo por tela nova.
+ */
+export async function apiFetch<T>(
   path: string,
   options: ApiOptions = {},
   retried = false,
@@ -6532,7 +6537,8 @@ export type DeliveryRunReceipt = {
  * a sugestao como atual. `dataQuality` e `missing` dizem de onde veio a conta
  * (matriz do roteirizador ou estimada) e o que faltou — nunca se escondem.
  */
-export type SinapseDeparturesMode = "OBSERVE" | "ASSIST";
+/** OFF desde 8.3: desligada pelo servidor ou pela filial; nada calculado. */
+export type SinapseDeparturesMode = "OFF" | "OBSERVE" | "ASSIST";
 
 export type SinapseStopQuality = "LOW" | "ATTENTION" | "HIGH" | "UNKNOWN";
 

@@ -97,6 +97,13 @@ export const LOCALE_PARTS = [
    * de `/app/delivery`, inclusive nas filiais em OBSERVE, que nunca o veem.
    */
   "sinapse",
+  /*
+   * "sinapseConfig" e o painel "Sinapse Chegada" das Configuracoes (8.3),
+   * buscado por `import()` quando a aba abre. Parte propria, e nao a
+   * `sinapse` do cartao da doca: quem abre a doca nao baixa o painel, e quem
+   * abre o painel nao baixa o cartao.
+   */
+  "sinapseConfig",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -122,6 +129,7 @@ const partLoaders: Record<
     delivery: () => import("./locales/parts/pt-BR.delivery"),
     ifoodDriver: () => import("./locales/parts/pt-BR.ifoodDriver"),
     sinapse: () => import("./locales/parts/pt-BR.sinapse"),
+    sinapseConfig: () => import("./locales/parts/pt-BR.sinapseConfig"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -141,6 +149,7 @@ const partLoaders: Record<
     delivery: () => import("./locales/parts/en-US.delivery"),
     ifoodDriver: () => import("./locales/parts/en-US.ifoodDriver"),
     sinapse: () => import("./locales/parts/en-US.sinapse"),
+    sinapseConfig: () => import("./locales/parts/en-US.sinapseConfig"),
   },
 };
 

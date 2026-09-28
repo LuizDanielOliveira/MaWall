@@ -101,6 +101,19 @@ export const COURIER_CAPACITY_UNITS_DEFAULT = 6;
 export const COURIER_MAX_STOPS_DEFAULT = 4;
 export const MATRIX_ESTIMATE_SPEED_KMH = 25;
 export const MATRIX_ESTIMATE_DETOUR_FACTOR = 1.3;
+
+/** As regras da filial que o retrato le (8.3); o resto vai ao planejador. */
+export interface SnapshotRules {
+  stationParallelism: number;
+  prepFallbackMinutes: number;
+  estimateSpeedKmh: number;
+}
+
+export const DEFAULT_SNAPSHOT_RULES: Readonly<SnapshotRules> = Object.freeze({
+  stationParallelism: PREP_STATION_PARALLELISM_DEFAULT,
+  prepFallbackMinutes: PREP_FALLBACK_MINUTES,
+  estimateSpeedKmh: MATRIX_ESTIMATE_SPEED_KMH,
+});
 /**
  * Validade do cache em memoria das amostras de preparo e das medias por
  * estacao, por filial (regra configurada; sem coluna no schema). Invalidado
@@ -401,6 +414,11 @@ export class ArrivalDataService {
     tenantId: string,
     branchId: string,
     now: Date,
+    /**
+     * As regras da FILIAL que o retrato usa (8.3, `SinapseArrivalBranchConfig`);
+     * ausentes, os padroes de sempre.
+     */
+    rules: SnapshotRules = DEFAULT_SNAPSHOT_RULES,
   ): Promise<ArrivalBranchSnapshot> {
     const missing: string[] = [];
     const notes: string[] = [
@@ -408,7 +426,7 @@ export class ArrivalDataService {
       // 20.3: a amostra e a duracao do TICKET inteiro, atribuida a cada
       // categoria dele — aproximacao, nao o tempo observado daquele item.
       `preparo: amostra ${PREP_SAMPLE_SOURCE} (duracao do ticket inteiro atribuida a cada categoria dele; aproximacao, nao tempo observado do item)`,
-      `preparo: paralelismo ${PREP_STATION_PARALLELISM_DEFAULT} por estacao e fallback ${PREP_FALLBACK_MINUTES} min/unidade (regra configurada; sem coluna no schema)`,
+      `preparo: paralelismo ${rules.stationParallelism} por estacao e fallback ${rules.prepFallbackMinutes} min/unidade (regra da filial)`,
       `preparo: amostras e medias por estacao em cache por filial por ${PREP_STATS_CACHE_TTL_MS / 1000} s (regra configurada)`,
       `frota: ${COURIER_CAPACITY_UNITS_DEFAULT} unidades e ${COURIER_MAX_STOPS_DEFAULT} paradas por corrida (regra configurada; sem coluna no schema)`,
       'previsao de prontidao usa a mediana (P50), arredondada para o minuto',
@@ -463,9 +481,13 @@ export class ArrivalDataService {
       );
     }
 
-    const stops = rows.map((row) => this.toStop(row, kitchen, now, missing));
+    const stops = rows.map((row) =>
+      this.toStop(row, kitchen, now, missing, rules),
+    );
 
-    const matrix = origin ? this.buildMatrix(origin, stops, now, notes) : null;
+    const matrix = origin
+      ? this.buildMatrix(origin, stops, now, notes, rules)
+      : null;
 
     return { origin, timeZone, stops, couriers, matrix, missing, notes };
   }
@@ -934,6 +956,7 @@ export class ArrivalDataService {
     kitchen: KitchenContext,
     now: Date,
     missing: string[],
+    rules: SnapshotRules,
   ): ArrivalStopSnapshot {
     const notes: string[] = [];
     const promise = row.promisedDeadlineAt ?? row.promisedAt ?? null;
@@ -971,7 +994,7 @@ export class ArrivalDataService {
           }
         : null;
 
-    const ready = this.readyOf(row, kitchen, now, notes);
+    const ready = this.readyOf(row, kitchen, now, notes, rules);
     if (ready.readyAt === null) missing.push(`stop:${row.id}:readyAt`);
 
     return {
@@ -999,6 +1022,7 @@ export class ArrivalDataService {
     kitchen: KitchenContext,
     now: Date,
     notes: string[],
+    rules: SnapshotRules,
   ): { readyAt: string | null; basis: ReadyBasis; forecastExpired: boolean } {
     const tickets = row.order?.kitchenTickets ?? [];
     const orderItems = row.order?.items ?? [];
@@ -1121,7 +1145,7 @@ export class ArrivalDataService {
           ).length;
       return {
         id: stationId,
-        parallelism: PREP_STATION_PARALLELISM_DEFAULT,
+        parallelism: rules.stationParallelism,
         queueAhead,
         avgTicketMinutes:
           kitchen.avgTicketMinutesByStation.get(stationId) ?? null,
@@ -1133,7 +1157,7 @@ export class ArrivalDataService {
       items,
       stations,
       samples: kitchen.samples,
-      config: { fallbackMinutes: PREP_FALLBACK_MINUTES, quantileP80: true },
+      config: { fallbackMinutes: rules.prepFallbackMinutes, quantileP80: true },
     });
     notes.push(
       `previsao de preparo: base ${forecast.basis}`,
@@ -1161,17 +1185,18 @@ export class ArrivalDataService {
     stops: ArrivalStopSnapshot[],
     now: Date,
     notes: string[],
+    rules: SnapshotRules,
   ): DirectionalMatrix {
     const points = [origin, ...stops.map((s) => s.position)];
     const estimate = fromHaversineEstimate(points, {
-      speedKmh: MATRIX_ESTIMATE_SPEED_KMH,
+      speedKmh: rules.estimateSpeedKmh,
       detourFactor: MATRIX_ESTIMATE_DETOUR_FACTOR,
       computedAt: now.toISOString(),
     });
     const withLeg = stops.filter((s) => s.providerLeg !== null);
     if (withLeg.length === 0) {
       notes.push(
-        `matriz: estimativa geodesica (${MATRIX_ESTIMATE_SPEED_KMH} km/h x ${MATRIX_ESTIMATE_DETOUR_FACTOR}); sem API de matriz no provedor`,
+        `matriz: estimativa geodesica (${rules.estimateSpeedKmh} km/h x ${MATRIX_ESTIMATE_DETOUR_FACTOR}); sem API de matriz no provedor`,
       );
       return estimate;
     }

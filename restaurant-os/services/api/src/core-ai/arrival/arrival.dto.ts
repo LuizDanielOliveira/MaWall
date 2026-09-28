@@ -20,7 +20,7 @@ import type { ReadyBasis } from './arrival-data.service';
  * viaja por aqui.
  */
 
-export type SinapseArrivalMode = 'OBSERVE' | 'ASSIST';
+export type SinapseArrivalMode = 'OFF' | 'OBSERVE' | 'ASSIST';
 export type SinapseSuggestionKind =
   'DEPART_NOW' | 'WAIT_FOR_READY' | 'NO_COURIER';
 
