@@ -705,3 +705,70 @@ A diferença, +8.549 B, é exatamente o cartão (`SinapseDepartureCard`,
 fora da abertura: só chega no toque. Com a doca em ASSIST, a rota fica
 44.642 B abaixo do teto de 400 KiB. O cenário ASSIST dentro do gate continua
 pendente (ver `execucao.md`, 8.9).
+
+## Incremento 7 — refinamento visual e de acessibilidade
+
+Nenhum teto subiu. Não houve benchmark de tempo, porque a máquina estava
+dividida com outras frentes. As medidas abaixo são de bytes.
+
+### Loja e portal: o JS total do menu
+
+Mesmo método do 4.7: build hermético com o SHA fixo da base (`172dd0d8`) e
+brotli q11 de todo `.js` do `dist`. O script está em
+`scratchpad/inc7-ux/measure-menu.mjs`. O gate (`check-frontend-contracts.mjs
+--app=menu`, com `performance-budget.test.mjs`) passou na árvore final.
+
+| Árvore | Portal | Entrada da loja | Outros chunks | JS total | Folga (teto 155.648 B) |
+| --- | --- | --- | --- | --- | --- |
+| Base (`172dd0d8`) | 31.566 B | 81.717 B | 39.755 B | 153.038 B | 2.610 B |
+| Final (`4bf3110d` em diante; o menu não mudou depois) | 31.667 B | 81.717 B | 39.755 B | **153.139 B** | **2.509 B** |
+
+- **O portal custou +101 B:**
+  - o anúncio da correção (`correctedAddress` e `ct.inc.fixed`);
+  - o selo "Endereço corrigido pela loja";
+  - `renderRunReport` (o relato da corrida depois das paradas);
+  - as condições de `role` e `aria-live` do aviso e da conexão.
+- **O CSS do menu subiu de 30.992 para 31.236 B (+244 B).** O do portal foi
+  de 8.949 para 9.193 B, com a hierarquia da parada, o selo, a ênfase de 180
+  ms e o bloco do alto contraste. O CSS não entra na conta do JS. O teto
+  próprio de CSS é de 72 KiB.
+
+### Central: `check-web-bundle-budget.mjs`
+
+Brotli q9 mais 300 B por resposta. A base foi medida nesta sessão, com as
+fontes de `172dd0d8` restauradas sobre a árvore.
+
+| Superfície | Base (`172dd0d8`) | Central (`8257ab60`) | Final (`33a10795`) | Limite |
+| --- | --- | --- | --- | --- |
+| Rota `/app/delivery` | 396,65 KiB, 110 respostas | 396,66 KiB, 110 | **396,88 KiB, 110 respostas** | 400,00 KiB |
+| JS de entrada | 162,48 KiB | 162,52 KiB | 162,59 KiB | 165,00 KiB |
+| CSS global | 64,11 KiB | 64,11 KiB | 64,11 KiB | 70,00 KiB |
+| Caminho inicial do painel | 257,52 KiB | 257,55 KiB | 257,64 KiB | 300,00 KiB |
+| Rota de configurações | 391,73 KiB | 391,75 KiB | 391,91 KiB | 400,00 KiB |
+| Rota de pedidos | 367,38 KiB | 367,31 KiB | 367,57 KiB | 400,00 KiB |
+| Rota do caixa | 354,08 KiB | 354,04 KiB | 354,26 KiB | 400,00 KiB |
+| Rota do salão | 353,25 KiB | 353,22 KiB | 353,44 KiB | 400,00 KiB |
+| Rota de vendas | 314,98 KiB | 314,95 KiB | 315,17 KiB | 400,00 KiB |
+
+- **O que cada passo custou:**
+  - **Central (`8257ab60`), +0,01 KiB em `/app/delivery`:**
+    - o piso de 600 px e a media query dele, na entrada;
+    - a etapa que abre a folha e o `data-rd-dock`, na rota;
+    - a faixa "Dados de HH:MM" com o `status` interno.
+
+    O resto é CSS da folha, e a conta da rota é só de script. O CSS global
+    ficou igual.
+  - **A trava na navegação (`33a10795`), cerca de +0,2 KiB em toda rota do
+    painel:**
+    - `DASHBOARD_NAVIGATION_EVENT` e os dois ouvintes do hook, num chunk
+      estático da entrada;
+    - o disparo em `navigateDashboard`, no `OperationalDashboard`.
+
+    A constante aparece uma vez só no `dist`.
+- **Nenhuma UI nova sob demanda.** O incremento não criou componente. São
+  regras de CSS, a decisão da trava e poucas linhas na rota, então
+  `LAZY_ONLY_BY_SECTION` não mudou, e o fecho "só sob demanda" continua
+  passando.
+- **O ruído de ±0,05 KiB** entre builds da mesma árvore (o nome dos chunks
+  dentro do brotli, ver 4.8) explica as quedas de 0,03 a 0,07 KiB em pedidos,
+  caixa, salão e vendas no `8257ab60`.
