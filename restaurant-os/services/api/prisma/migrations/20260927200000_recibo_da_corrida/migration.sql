@@ -79,6 +79,11 @@ ALTER TABLE "DeliveryRunReceiptRevision"
 ALTER TABLE "DeliveryRunReceiptRevision"
   VALIDATE CONSTRAINT "DeliveryRunReceiptRevision_tenantId_fkey";
 
+-- NULL NAO PASSA. Uma CHECK que da NULL e aceita pelo PostgreSQL (logica de
+-- tres valores): nas CHECKs abaixo, toda comparacao com valor anulavel e
+-- guardada por um `IS NULL OR` ou por um `IS NOT NULL AND` explicito, e
+-- nenhuma delas da NULL para linha nenhuma.
+--
 -- A SEQUENCIA: 1..n, e so a primeira nao substitui ninguem.
 ALTER TABLE "DeliveryRunReceiptRevision"
   ADD CONSTRAINT "DeliveryRunReceiptRevision_seq_check"
@@ -88,14 +93,17 @@ ALTER TABLE "DeliveryRunReceiptRevision"
 
 -- O QUE ACONTECEU, nomeado. O recolhimento, o acerto e a correcao sao
 -- comandos do journal: o id do recibo E o id do comando, e e por ele que a
--- resposta perdida e recuperada.
+-- resposta perdida e recuperada — sem comando, nao ha o que recuperar. As
+-- revisoes do caminho unitario (STOP_SETTLEMENT, STOP_CLOSURE) tem id proprio e
+-- levam o `idempotencyKeyId` da baixa unitaria quando ha um, ou nenhum (retorno,
+-- baixa paga no aplicativo).
 ALTER TABLE "DeliveryRunReceiptRevision"
   ADD CONSTRAINT "DeliveryRunReceiptRevision_kind_check"
   CHECK (
     "kind" IN ('COLLECT', 'SETTLEMENT', 'STOP_SETTLEMENT', 'STOP_CLOSURE', 'COUNT_CORRECTION')
     AND (
       "kind" NOT IN ('COLLECT', 'SETTLEMENT', 'COUNT_CORRECTION')
-      OR "commandId" = "id"
+      OR ("commandId" IS NOT NULL AND "commandId" = "id")
     )
   ) NOT VALID;
 ALTER TABLE "DeliveryRunReceiptRevision"
@@ -112,8 +120,10 @@ ALTER TABLE "DeliveryRunReceiptRevision"
   VALIDATE CONSTRAINT "DeliveryRunReceiptRevision_settlement_check";
 
 -- A CONTAGEM. Sem contagem (NONE, NOT_APPLICABLE) nao ha contado nem
--- diferenca — nunca "Contado R$ 0,00". Com contagem, a diferenca e SEMPRE
--- contado - esperado: registrada, nunca ajustada.
+-- diferenca — nunca "Contado R$ 0,00". Com contagem ha esperado e diferenca,
+-- e a diferenca e SEMPRE contado - esperado: registrada, nunca ajustada. Todo
+-- escritor que conta tem o esperado (o recolhimento, o acerto que carrega a
+-- contagem, a correcao contra o esperado da cabeca).
 ALTER TABLE "DeliveryRunReceiptRevision"
   ADD CONSTRAINT "DeliveryRunReceiptRevision_count_check"
   CHECK (
@@ -122,8 +132,11 @@ ALTER TABLE "DeliveryRunReceiptRevision"
     AND ("differenceCents" IS NULL OR "countedCashCents" IS NOT NULL)
     AND (
       "countedCashCents" IS NULL
-      OR "expectedCashCents" IS NULL
-      OR "differenceCents" = "countedCashCents" - "expectedCashCents"
+      OR (
+        "expectedCashCents" IS NOT NULL
+        AND "differenceCents" IS NOT NULL
+        AND "differenceCents" = "countedCashCents" - "expectedCashCents"
+      )
     )
     AND ("countReason" IS NULL OR char_length(btrim("countReason")) BETWEEN 1 AND 300)
   ) NOT VALID;
@@ -145,11 +158,13 @@ ALTER TABLE "DeliveryRunReceiptRevision"
 ALTER TABLE "DeliveryRunReceiptRevision"
   VALIDATE CONSTRAINT "DeliveryRunReceiptRevision_money_check";
 
--- A composicao e um objeto de schema 2, e a lista de caixas existe.
+-- A composicao e um objeto de schema 2 (a chave existe), e a lista de caixas
+-- existe.
 ALTER TABLE "DeliveryRunReceiptRevision"
   ADD CONSTRAINT "DeliveryRunReceiptRevision_body_check"
   CHECK (
     jsonb_typeof("body") = 'object'
+    AND ("body"->>'schema') IS NOT NULL
     AND "body"->>'schema' = '2'
     AND "cashRegisterIds" IS NOT NULL
   ) NOT VALID;

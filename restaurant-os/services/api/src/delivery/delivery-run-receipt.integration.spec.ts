@@ -402,6 +402,63 @@ describe('o recibo da corrida, revisao a revisao (integracao)', () => {
         ),
       ).rejects.toMatchObject({ code: '23514' });
 
+      /*
+       * NULL NAO PASSA (logica de tres valores: uma CHECK que da NULL seria
+       * aceita). Cada forma abaixo e recusada pela CHECK que a nomeia:
+       * recolhimento, acerto e correcao sem o id do comando; contagem com
+       * esperado e contado, mas sem diferenca; corpo objeto sem `schema`.
+       */
+      const invalida = (patch: {
+        kind?: string;
+        commandId?: null;
+        countKind?: string;
+        differenceCents?: null;
+        body?: string;
+      }) => {
+        const id = randomUUID();
+        return client.query(
+          `INSERT INTO "DeliveryRunReceiptRevision"
+             ("id", "tenantId", "branchId", "runId", "seq", "kind", "supersedesId",
+              "commandId", "settlement", "countKind", "countedCashCents",
+              "expectedCashCents", "differenceCents", "cashSalesCents",
+              "prepaidCents", "electronicCents", "notReceivedCents", "body")
+           VALUES ($1, $2, $3, $4, 2, $5, $6, $7, 'SETTLED', $8, 9000, 10000, $9,
+              0, 0, 0, 0, $10::jsonb)`,
+          [
+            id,
+            tenantId,
+            f.branchId,
+            f.runId,
+            patch.kind ?? 'SETTLEMENT',
+            rev.id,
+            patch.commandId === null ? null : id,
+            patch.countKind ?? 'CARRIED',
+            patch.differenceCents === null ? null : -1_000,
+            patch.body ?? '{"schema":2}',
+          ],
+        );
+      };
+      for (const kind of ['COLLECT', 'SETTLEMENT', 'COUNT_CORRECTION']) {
+        await expect(
+          invalida({
+            kind,
+            commandId: null,
+            countKind: kind === 'COUNT_CORRECTION' ? 'CORRECTED' : 'CARRIED',
+          }),
+        ).rejects.toMatchObject({
+          code: '23514',
+          constraint: 'DeliveryRunReceiptRevision_kind_check',
+        });
+      }
+      await expect(invalida({ differenceCents: null })).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'DeliveryRunReceiptRevision_count_check',
+      });
+      await expect(invalida({ body: '{}' })).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'DeliveryRunReceiptRevision_body_check',
+      });
+
       expect(await rowChecksum(client, rev.id)).toBe(assinatura);
       await expect(
         prisma.deliveryRunReceiptRevision.count({

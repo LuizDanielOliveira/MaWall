@@ -1576,7 +1576,12 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // function/trigger, with PostgreSQL fixtures and whole-file digest binding.
   // 30 -> 33: terminal expand-only enums, zero production census and hard-off.
   // 33 -> 35: source-revision trigger keeps legacy NULL and fences races.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 35);
+  // 35 -> 44 (27/09/2026): Entregas V3 — seis funcoes e o bloco dos gatilhos
+  // adiados da revisao do portal (so na migration dos gatilhos,
+  // 20260927180100; a da coluna e da tabela, 20260927180000, nao gera
+  // finding), mais a funcao e o gatilho append-only do recibo da corrida,
+  // cada um preso ao arquivo inteiro e a prova PG18 dos bytes finais.
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 44);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(
