@@ -306,3 +306,41 @@ dicionários no bundle** (`t.menu.closedBannerHint` e similares).
     `state.ts`), com risco de conflito com as frentes em andamento;
   - rever como o orçamento trata o portal. Isso é uma mudança de teto ou de
     medição, e está fora do que este trabalho podia fazer.
+
+## Incremento 6, subpasso 6.5 — "Corrigir contagem" no recibo
+
+`pnpm --filter web build && node scripts/check-web-bundle-budget.mjs` no
+worktree do agente, Node 22.23.2. "Antes" é a árvore web da base `0db8f457`
+(mais os dois cherry-picks da integração, que não tocam a web) construída no
+mesmo worktree; "depois" é o `7e6fc3c7`, reconstruído no `83f9e30f` com o
+mesmo resultado. Bytes pela conta do gate (brotli q9 + 300 B por resposta).
+
+| Superfície | Antes | Depois | Limite |
+| --- | --- | --- | --- |
+| Rota `/app/delivery` | 399,01 KiB (408.586 B), 113 respostas | 398,88 KiB (408.451 B), 113 respostas | 400,00 KiB |
+| Rota `/app/cash` | 353,94 KiB (362.433 B), 112 respostas | 353,78 KiB (362.273 B), 112 respostas | 400,00 KiB |
+| JS de entrada (gzip) | 162,24 KiB | 162,24 KiB | 165,00 KiB |
+| Rota de configurações | 390,13 KiB (399.492 B) | 389,99 KiB (399.347 B) | 400,00 KiB |
+| Fora do fecho de `delivery` e `cash` | `RunReceiptView-*`, `RunHistoryList-*`, `CashDeliveryRuns-*`: PASS | os mesmos: PASS | guarda do 6.3/6.4 |
+
+O código novo mora nos chunks sob demanda (brotli q9, arquivo a arquivo):
+
+| Chunk | Antes | Depois | Variação |
+| --- | --- | --- | --- |
+| `RunReceiptView` (formulário, regras da correção, `correctRunCount`) | 1.441 B | 3.444 B | +2.003 B |
+| `pt-BR.runReceipt` (chaves `correction.*`) | 2.726 B | 3.250 B | +524 B |
+| `en-US.runReceipt` | 2.470 B | 2.948 B | +478 B |
+| `RoutesDeliveries` | 22.479 B | 22.479 B | 0 (o mesmo tamanho cru, 86.333 B) |
+
+Por que todas as rotas caíram ~0,14 KiB: o chunk compartilhado `web-*` passou
+a exportar o `AuthContext`, que o chunk do recibo lê para decidir se o
+formulário nasce (+9 B crus: uma entrada a mais na lista de `export`). A
+renomeação dos identificadores minificados que isso provocou comprime melhor
+(−76 B em `web-*`, −58 B em `OperationalDashboard-*`, −21 B em
+`CashCenter-*`, o resto de 1 a 5 B). Nenhum código entrou no fecho estático de
+`/app/delivery` nem de `/app/cash`, e o `RoutesDeliveries` não importa nada
+novo.
+
+Saídas: `s65/budget-bytes-base.log` e `s65/budget-bytes-after.log` no
+scratchpad do agente; a conta por chunk em `s65/chunk-sizes.mjs` e
+`s65/chunk-diff.mjs`.

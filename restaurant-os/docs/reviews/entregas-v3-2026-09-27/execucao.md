@@ -1589,3 +1589,214 @@ rodaram.
 - 4.8: a Central (lista, painel, chips, resoluções no Recolher com o esperado
   projetado) e os leitores `ADIADO` do painel no contrato do §10.
 - D12 no menu; `inc-5`: o replanejamento das pernas.
+
+## Incremento 6, subpasso 6.5: correção da contagem do recibo (FIN03, P5)
+
+Worktree do agente, branch `worktree-agent-a4b21722d86a3dd01`, a partir de
+`0db8f457` (`permis/gracious-albattani-ej9gob`) com os dois cherry-picks da
+integração (`b1cb0663` = `260b47d6`, `baf6b911` = `31eeb67b`). Node 22.23.2,
+Postgres 16 e Redis locais. Fora daqui: 6.6 e 6.7 (portal) e 6.9 (impressão).
+`criterios.json` não foi tocado.
+
+Commits: `3ea28616` (servidor), `7e6fc3c7` (painel), `83f9e30f` (motivo na
+chave redigida da trilha), `0c66737b` (testes de tela reprovam limpo),
+`c3f11603` (capturas), e o deste registro.
+
+### O que mudou
+
+**Servidor (`3ea28616`, `83f9e30f`)**
+- `POST /delivery/runs/:runId/receipt/corrections`, com `delivery.deliver` **e**
+  `cash_register.adjust`. Corpo `{countedCashCents, reason, baseReceiptId}`
+  (`CorrectRunCountDto`). `Idempotency-Key` obrigatório (400), `If-Match` com a
+  versão da corrida (428 sem ele). O recibo HTTP vem de
+  `@RequireTransactionalMutations('delivery')`, como no Recolher.
+- Journal de domínio `delivery.run.receipt.correct` em `MONEY_COMMAND_SCOPES`,
+  permanente como o do Recolher. A resposta perdida volta pela revisão cujo
+  `id`/`commandId` é o do journal.
+- `lockDeliveryRunForUpdate` em `database/transaction-locks`: trava **só** a
+  corrida. Na hierarquia ela vem depois de conta → entrega → caixa → insumos;
+  a correção não pega nenhuma das outras, então não há ciclo.
+- `countCorrectionRevision` (puro, em `delivery-run-receipt.ts`): composição
+  copiada da cabeça, `countKind: CORRECTED`, diferença contra o esperado **da
+  cabeça**, motivo sem os espaços das pontas, acerto igual ao da corrida agora,
+  `cashRegisterIds: []`. A revisão é só de acréscimo; `version` e `receiptSeq`
+  sobem por CAS. Pagamentos, contas, paradas, `settledAt`, `closedAt`,
+  `collectedCashCents` e o JSON v1 ficam como estavam.
+- Recusas antes de qualquer escrita, 409 com `{code, message, current}` (o
+  recibo da equipe atual): `DELIVERY_RUN_VERSION_CONFLICT`,
+  `DELIVERY_RUN_RECEIPT_REVISION_CONFLICT`, `DELIVERY_RUN_NOT_COLLECTED` (sem
+  contagem registrada) e `DELIVERY_RUN_COUNT_NO_CHANGE`. Motivo em branco depois
+  do `trim` é 400 `DELIVERY_RUN_CORRECTION_REASON_REQUIRED`.
+- Trilha `delivery.run.receipt_corrected` na mesma transação, com antes e
+  depois em centavos, tipo da contagem anterior, acerto e versões. O motivo vai
+  em `note`, a chave que a auditoria redige na escrita (como em
+  `delivery.run.difference`); o texto fica no recibo. Depois do commit:
+  `delivery.run.updated` e `cash_register.delivery_run.updated`.
+- A corrida recolhida antes da tabela (só o recibo v1, P2) também se corrige:
+  a primeira linha (seq 1) sucede o recibo v1 por `supersedesLegacyReceiptId`.
+
+**Declaração da porta no recibo (`3ea28616`)**
+- A revisão grava `declaration: {id, revision}` por parada em vez de `null`,
+  lida pelo mesmo leitor do Recolher (`runStopDeclarationOf`, agora exportado
+  e documentado como o único):
+  - no recolhimento, a entrada do próprio plano;
+  - no fechamento pelo caminho unitário (`STOP_CLOSURE`), a relação
+    `LATEST_DOOR_DECLARATION` no select das paradas;
+  - no `STOP_SETTLEMENT`, a parada acertada agora leva a declaração relida e as
+    outras copiam a da revisão anterior.
+- A projeção da equipe mostra a identidade; a do entregador não.
+- **§2.2 do projeto: a correção da declaração (`/payment` do 4.3) não gera
+  revisão do recibo.** O §2.2 só pede revisão para fato de dinheiro, e o
+  `correctionBlocker` do 4.3 só deixa corrigir antes do recolhimento e sem
+  baixa, quando ainda não há recibo. O teste prova as três coisas: nenhuma
+  revisão antes do Recolher, a revisão do Recolher com a declaração
+  **corrigida** (id e revisão 2), e a correção depois dele recusada sem revisão
+  nova.
+
+**Painel (`7e6fc3c7`, `0c66737b`)**
+- `RunCountCorrection.tsx` e `run-receipt-correction.ts` no chunk do
+  `RunReceiptView`, o mesmo da doca e da gaveta do caixa, buscado por
+  `import()`. Textos em `correction.*` da parte `runReceipt`
+  (`withLocalePart`), pt-BR e en-US. Nada novo no fecho estático de
+  `/app/delivery` nem de `/app/cash`; o `RoutesDeliveries` não importa nada novo.
+- O formulário é a seção 11 do §4.1: no fim do recibo, inline. Aparece só com
+  as duas permissões (lidas do `AuthContext`, opcional: sem provedor não nasce)
+  e só num recibo gravado com contagem. Mostra esperado e contado atual do
+  servidor, o valor corrigido e o motivo; a tela não calcula a diferença.
+- Um POST com `If-Match: "<run.version>"`, `baseReceiptId` = a revisão vista e
+  a chave do **gesto** (`delivery.run.receipt.correct.<corrida>.<nonce>`); trava
+  síncrona contra o duplo toque.
+- Sucesso: "Correção registrada como R<n>.", formulário fecha, foco volta ao
+  botão, recibo relido. Resposta incerta: recibo relido, campos presos ao que
+  foi enviado e "Conferir envio" repete a mesma chave, o mesmo corpo e o mesmo
+  If-Match. Recusa nomeada: o recibo é relido, o gesto fecha e o próximo toque
+  leva chave nova.
+
+Sem migração: as CHECKs da tabela já aceitavam `COUNT_CORRECTION`/`CORRECTED`
+(com `commandId = id`), e a declaração vai no corpo JSON.
+
+### Vermelho → verde, por requisito
+
+O vermelho foi tirado com os **testes finais** contra os **fontes de produção
+da base**: `s65/swap.sh base` (API) e `s65/swap-web.sh base` (web) trocam só os
+fontes, e o `impl` os devolve. As saídas estão em `s65/` no scratchpad do
+agente. Comandos: `pnpm test -- <arquivos>` e `pnpm test:integration` /
+`pnpm test:e2e -- <arquivo>` em `services/api` (via `s65/dbtest.sh`), e
+`node --test <arquivos>` em `apps/web`.
+
+| Requisito | Teste | Vermelho | Verde |
+| --- | --- | --- | --- |
+| Revisão `COUNT_CORRECTION` pura: composição da cabeça, `CORRECTED`, diferença contra o esperado dela, recusas na ordem, resposta pela revisão do gesto, cabeça v1, declaração por id e revisão | `delivery-run-receipt-correction.spec.ts` (15) | 13 falhas, `countCorrectionRevision is not a function` e `declaration` ausente (`red-unit-correction.log`) | 75/75 nas 4 suítes do recibo (`green-unit-correction.log`) |
+| Rota, permissões, 400 sem chave, 428 sem If-Match | `delivery.controller.spec.ts`, `route-authority-inventory.spec.ts` | 4 + 1 falhas, rota ausente (`red-unit-controller-inventory.log`) | 571/571 nas 34 suítes tocadas (`green-unit-partial2.log`) |
+| Inventário de idempotência HTTP (298/248 → 299/249, sha novo) | `http-idempotency-route-inventory.spec.ts` | 1 falha (`red-idem-inventory.log`) | idem |
+| FIN03b: R1 pendente 9000/10000 corrigida vira R2; R1, pagamentos, contas e paradas intactos; versão sobe; avisos só depois do commit | `delivery-run-receipt-correction.integration.spec.ts` | a suíte não roda: `Cannot find module './delivery-run-receipt-correction.service'` (`red-int.log`) | 7/7 (`green-int.log`, 30/30 com as suítes vizinhas) |
+| §6.7: o "Acertar agora" da tela velha leva 409; o da nova carrega o corrigido na R3 `SETTLEMENT` | idem | idem | idem |
+| Recusas sem escrita: If-Match velho (409 com o recibo atual), revisão vista velha, mesmo valor, motivo em branco, nunca recolhida, fechada pelas baixas | idem | idem | idem |
+| Resposta perdida: a chave sem resposta gravada devolve a mesma correção, sem escrever | idem | idem | idem |
+| FIN03d: correção × "Acertar agora" em dois pools, nas duas ordens: um vence, o outro 409, seq sem buraco, sem 40P01 | idem | idem | idem |
+| P2: corrida só com o recibo v1 corrige pela seq 1 | idem | idem | idem |
+| Declaração no recibo: Recolher com a declaração corrigida; `/payment` não cria revisão; correção depois do Recolher recusada; `STOP_CLOSURE` | `door-payment-commands.integration.spec.ts` (+2) | 2 falhas, `"declaration": null` recebido (`red-int.log`) | `green-int.log` |
+| Trilha sem o texto livre: motivo em `note`, redigido na escrita | FIN03b | 1 falha, `note` ausente, com o serviço do `3ea28616` (`red-int-audit.log`) | 7/7 (`green-int-audit.log`) |
+| E2E com login por `AuthService.login`: sem `cash_register.adjust` 403, sem chave 400, sem If-Match 428, If-Match velho 409 com o atual, 201 R2, mesma chave repete, linha do tempo | `test/delivery-run-receipt.e2e-spec.ts` (+1) | 404 na rota (`red-e2e.log`) | 4/4 (`green-e2e-receipt.log`) |
+| Tela: um POST com If-Match, revisão vista e chave; duplo toque = 1 envio; releitura; R1 como foi gravado | `delivery-run-dock.behavior.test.mjs` | reprova (`red-web.log`) | 68/68 nos três arquivos do recibo (`green-web-dock.log`) |
+| Tela: incerteza relê, prende os campos, "Conferir envio" com a mesma chave | idem | reprova (`red-web.log`) | idem |
+| Tela: 409 relê, fecha o gesto, próximo toque com chave nova | idem | reprova (`red-web.log`) | idem |
+| Tela: sem `cash_register.adjust`, ou sem contagem gravada, não há formulário | idem (2) | na base passam por construção (não há formulário); o vermelho é por mutação: sem a conferência de permissão reprova em 0,6 s (`mutation-web-perm.log`), sem a da contagem reprova (`mutation-web-count.log`) | idem |
+| Permissão, chave por gesto, leitura das recusas, texto nos dois idiomas | `recibo-correcao.test.mjs` (5) | o arquivo reprova, módulo ausente (`red-web.log`) | idem |
+| Fecho sob demanda e "sem aritmética de dinheiro" com os módulos novos | `recibo-da-corrida.test.mjs` | "nada do recibo no fecho estático" reprova (`red-web.log`) | idem |
+
+Mutação também no duplo toque: sem a trava do gesto saem 2 envios e o teste
+reprova (`mutation-web-doubletap.log`).
+
+### Decisões adotadas (padrões recomendados do projeto; o dono delegou)
+
+- P5 como está no projeto: só a contagem, motivo obrigatório, as duas
+  permissões, **nenhum movimento de caixa**. O ajuste da gaveta continua no
+  módulo do caixa. Por isso a revisão cita `cashRegisterIds: []`.
+- O 409 leva o recibo atual (`current`); quando a leitura dá 404, `current` é
+  `null`.
+- Cabeça sem contagem (`STOP_CLOSURE`, `NOT_APPLICABLE`) é
+  `DELIVERY_RUN_NOT_COLLECTED`: "sem contagem registrada" é o mesmo fato para a
+  tela.
+- O acerto da revisão de correção é lido da corrida no momento da correção. Um
+  PENDING sem motivo é erro interno, nunca um motivo inventado.
+- `collectedCashCents` e o JSON v1 guardam o valor do gesto (§6 do projeto,
+  passo 4). A contagem
+  corrigida vive nas revisões, e o acerto seguinte a lê da cabeça.
+- A corrida legada (só JSON) é corrigível; `baseReceiptId` é o id do recibo v1.
+- Motivo de 3 a 300 caracteres no DTO, conferido de novo sem os espaços das
+  pontas e gravado assim.
+- A trilha não copia o motivo anterior: ele está na revisão `supersedesId`.
+- O formulário vive no `RunReceiptView`, então aparece também na gaveta do
+  caixa para quem tem as duas permissões.
+- A declaração entra só como identidade (`{id, revision}`) e só na projeção da
+  equipe.
+
+### Desvios
+
+- **Base alinhada com `reset --hard`.** O worktree nasceu no `0b93162d`. Antes
+  de qualquer trabalho, com a árvore limpa, fiz `git reset --hard 0db8f457`
+  para ficar na base pedida. Não foi para esconder falha, mas fica registrado,
+  porque a retomada lista o `reset --hard` entre os movimentos proibidos.
+- **Cherry-picks da integração**: `260b47d6` e `31eeb67b`, como pedido, sem
+  outro conserto.
+- **O vermelho veio por troca de fontes.** Teste e implementação foram escritos
+  na mesma sessão; o vermelho é o teste final contra os fontes da base, não um
+  teste escrito antes no tempo. Na suíte de integração nova, o vermelho é "o
+  serviço não existe" (a suíte não compila); os vermelhos de lógica vêm do
+  unitário puro, da declaração em `door-payment-commands` e do e2e.
+- **A trilha foi corrigida depois do commit do servidor** (`83f9e30f`). Na
+  revisão própria vi que o motivo ia em `reason`/`previousReason`, chaves que a
+  auditoria não redige. O vermelho foi tirado com o serviço do `3ea28616`.
+- **Testes de tela endurecidos** (`0c66737b`). A primeira prova de mutação do
+  portão não reprovou: o `node:test` passou de 13 GB e o processo foi morto.
+  `assert.equal(no, null)` entrega o nó do jsdom ao relatório, que o inspeciona
+  inteiro. Nos cinco testes do 6.5, presença, ausência e foco passaram a ser
+  booleanos, com a mesma condição. Os testes antigos do arquivo usam o mesmo
+  padrão e ficaram como estavam.
+- **Capturas 35 e 36.** O número é a posição do caso na lista; quatro casos
+  entraram antes desde as capturas do 6.3/6.4, que ficam como estavam.
+- **Escopo de tenant.** `check-tenant-query-scoping` passa: 2.311 consultas
+  analisadas (2.308 na base), nenhuma nova sem `tenantId`. As "2 melhorias" que
+  ele anuncia já existiam na base; não apertei a catraca aqui.
+- **Não rodou:** `pnpm gate:local` (por instrução) e
+  `check-web-browser-quality.mjs`. `tsc -p tsconfig.json` na API não é uma
+  checagem válida (o `rootDir` é `src`). O typecheck é `pnpm typecheck`, e os
+  testes são compilados pelo ts-jest nas três suítes.
+
+### Validação
+
+No worktree do agente, Node 22.23.2:
+
+| Comando | Resultado |
+| --- | --- |
+| `services/api`: `pnpm test` | 654 suítes, 9.096 testes |
+| `services/api`: `pnpm test:integration` | 126 suítes, 971 testes, 381 s (`int-full.log`) |
+| `services/api`: `pnpm test:e2e` | 6 suítes, 20 testes (`e2e-full.log`) |
+| `services/api`: `pnpm typecheck` | sem erro |
+| `services/api`: `pnpm lint` | PASS, dívida 897 (nenhuma regra subiu) |
+| `apps/web`: `node --test ./src/lib/*.test.mjs` | 3.543/3.543, no `7e6fc3c7` e de novo no `0c66737b` (`web-tests-final.log`) |
+| `apps/web`: `npx tsc --noEmit` | sem erro |
+| `pnpm --filter web lint` | PASS (react-hooks/exhaustive-deps 37/39) |
+| `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs` | PASS; `/app/delivery` 408.586 → 408.451 B (399,01 → 398,88 KiB); `/app/cash` 362.433 → 362.273 B; entrada 162,24 KiB nos dois (ver `performance.md`) |
+| `node --test "scripts/tests/*.test.mjs"` | 750: 749 passando, 1 pulado (o launcher do estúdio, que já pulava) |
+| `node scripts/check-tenant-query-scoping.mjs` | OK, nenhuma consulta nova sem `tenantId` |
+| `check-i18n-adoption`, `check-token-adoption`, `check-web-design-contract`, `check-web-accessibility-contract`, `check-web-security-baseline`, `check-scientific-language`, `check-fixture-credentials`, `check-delivery-v3-criteria` | todos com saída 0 |
+
+### Evidências
+
+`evidencias/central-recibo/`, por `capture-delivery-evidence.mjs` com os casos
+novos no fim da lista (seção do 6.5 no `indice.md`):
+
+| Captura | Caso |
+| --- | --- |
+| 35 | "Corrigir contagem" aberto e preenchido, antes do envio, tema claro |
+| 36 | o mesmo, tema escuro |
+
+Nas duas, os fatos lidos na página dão recibo `PENDING_REGISTER_CLOSED`,
+formulário pronto para enviar, rolagem horizontal zero e nenhum erro de
+runtime. Olhei as duas imagens: o formulário cabe no inspetor, sem texto
+cortado, e o foco está no valor. Os nove casos do 6.3/6.4, recapturados no
+mesmo build, deram os mesmos fatos; essas imagens não entraram no repositório.
+O envio e a revisão nova na linha do tempo não aparecem nas capturas (o dublê
+não muda o recibo); estão no e2e e nos testes de tela.
