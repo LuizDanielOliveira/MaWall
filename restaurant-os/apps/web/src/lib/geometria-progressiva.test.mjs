@@ -162,8 +162,13 @@ test("teto menor que ancoras + extremos: o ULTIMO vertice nunca sai do corte (B6
    * ancoras, n-1) vinham primeiro POR INDICE: quando so eles ja passavam do
    * teto, o `slice` cortava o de maior indice — o ultimo vertice. A linha
    * desenhada terminava numa parada do meio, e nao na casa (ou na loja, na
-   * volta). Cinco infinitos para tres vagas: os extremos ficam, e uma ancora
-   * disputa a vaga que sobra.
+   * volta).
+   *
+   * Cinco infinitos para tres vagas. Ate o incremento 7 os extremos ficavam
+   * e UMA ancora disputava a vaga que sobrava — as outras duas paradas
+   * saiam do traco em silencio. O roteiro (§18.3, V3-PER06) proibe isso:
+   * agora extremos E paradas sao obrigatorios, e o teto vale para o resto
+   * (`teto-menor-que-as-paradas.behavior`).
    */
   const pts = avenidaComRetorno(400);
   const n = pts.length;
@@ -172,10 +177,14 @@ test("teto menor que ancoras + extremos: o ULTIMO vertice nunca sai do corte (B6
     maxPoints: 3,
     anchors: [100, 200, 300],
   });
-  assert.equal(corte.length, 3);
+  assert.equal(corte.length, 5, "as tres paradas e os dois extremos ficam");
   assert.deepEqual(corte[0], pts[0], "o primeiro vertice saiu");
-  assert.deepEqual(corte[2], pts[n - 1], "o ultimo vertice saiu do corte");
-  assert.deepEqual(corte[1], pts[100], "a vaga que sobra e da ancora de menor indice");
+  assert.deepEqual(corte[4], pts[n - 1], "o ultimo vertice saiu do corte");
+  assert.deepEqual(
+    corte.slice(1, 4),
+    [pts[100], pts[200], pts[300]],
+    "uma parada saiu do traco",
+  );
   // O mesmo pelo teto puro (capRoutePoints), sem ancoras: teto 2 = extremos.
   const doisPontos = capRoutePoints(pts, 2);
   assert.deepEqual(doisPontos, [pts[0], pts[n - 1]]);

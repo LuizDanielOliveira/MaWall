@@ -496,7 +496,10 @@ export function routeVertexImportance(
   return importance;
 }
 
-/** Os indices que sobrevivem: acima da tolerancia, e no maximo `maxPoints`. */
+/**
+ * Os indices que sobrevivem: acima da tolerancia, e no maximo `maxPoints` —
+ * salvo os obrigatorios (extremos e paradas), que ficam sempre.
+ */
 function surviving(
   importance: Float64Array,
   toleranceMeters: number,
@@ -515,17 +518,28 @@ function surviving(
    * cortava a partir do teto. Quando so ancoras + extremos ja passavam do
    * teto, quem saia era o de MAIOR indice entre os infinitos — o ULTIMO
    * VERTICE da linha. A rota desenhada terminava numa parada do meio, nao na
-   * casa (ou na loja, na volta). Agora o primeiro e o ultimo vertice sao
-   * reservados fora da fila e o resto disputa as vagas que sobram.
+   * casa (ou na loja, na volta). Desde entao o primeiro e o ultimo vertice
+   * sao reservados fora da fila.
+   *
+   * AS PARADAS TAMBEM FICAM (Entregas V3, incremento 7 — V3-PER06).
+   *
+   * Reservar so os extremos ainda deixava as ANCORAS disputando as vagas:
+   * com mais paradas que o teto, as de maior indice saiam do traco em
+   * silencio (5 de 12 com teto 8, `teto-menor-que-as-paradas.behavior`). A
+   * linha passava reto por cima de casas da corrida. Agora todo vertice de
+   * importancia infinita — extremo ou parada — e obrigatorio, e o teto vale
+   * para o RESTO: quando as obrigatorias sozinhas passam dele, a linha sai
+   * com elas e so elas. O excedente e limitado pelo numero de paradas da
+   * corrida, e e a limitacao explicita que o roteiro pede no lugar do
+   * descarte. Distancia, ETA e dinheiro nao passam por aqui.
    */
-  const last = importance.length - 1;
-  const ends = last > 0 ? [0, last] : [0];
-  const seats = Math.max(0, Math.max(2, maxPoints) - ends.length);
+  const required = kept.filter((index) => importance[index] === Infinity);
+  const seats = Math.max(0, Math.max(2, maxPoints) - required.length);
   const ranked = kept
-    .filter((index) => index !== 0 && index !== last)
+    .filter((index) => importance[index] !== Infinity)
     .sort((a, b) => importance[b] - importance[a] || a - b)
     .slice(0, seats);
-  return [...ends, ...ranked].sort((a, b) => a - b);
+  return [...required, ...ranked].sort((a, b) => a - b);
 }
 
 export interface SimplifyRouteOptions {
