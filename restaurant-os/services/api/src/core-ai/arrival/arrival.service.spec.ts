@@ -2463,6 +2463,8 @@ describe('ArrivalService — 8.7 a atribuicao manual vale e o registro guarda as
         readyAt: at(-5),
         readyBasis: 'observed',
         forecastExpired: false,
+        // A faixa P80 so existe na previsao (8.8).
+        readyAtP80: null,
         units: 1,
       },
       {
@@ -2473,6 +2475,8 @@ describe('ArrivalService — 8.7 a atribuicao manual vale e o registro guarda as
         readyAt: at(-5),
         readyBasis: 'observed',
         forecastExpired: false,
+        // A faixa P80 so existe na previsao (8.8).
+        readyAtP80: null,
         units: 1,
       },
     ]);

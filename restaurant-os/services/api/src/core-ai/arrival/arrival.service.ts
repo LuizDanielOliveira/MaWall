@@ -970,6 +970,8 @@ export interface RecordedStop {
   readyAt: string | null;
   readyBasis: ArrivalStopSnapshot['readyBasis'];
   forecastExpired: boolean;
+  /** A faixa P80 da previsao (8.8); `null` fora de `forecast`. */
+  readyAtP80: string | null;
   units: number;
 }
 
@@ -984,6 +986,7 @@ export function recordedStops(
     readyAt: s.readyAt,
     readyBasis: s.readyBasis,
     forecastExpired: s.forecastExpired,
+    readyAtP80: s.readyAtP80 ?? null,
     units: s.units,
   }));
 }

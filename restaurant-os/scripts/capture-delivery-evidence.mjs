@@ -97,12 +97,17 @@ const DESKTOP = { width: 1440, height: 900, mobile: false };
  * (corpo e chave do gesto) para os fatos da captura. Com a Sinapse ligada, o
  * instantaneo passa a dizer `sinapse.mode = ASSIST` (8.2: e ele que monta o
  * cartao).
+ *
+ * `sinapseResults` (Entregas V3 8.8): a configuracao da Sinapse da filial, a
+ * qualidade vazia e o resumo dos resultados, para a secao Resultados das
+ * Configuracoes. So agregados, como o servidor.
  */
-function overrideScript({ sinapse = null, collect = null, refusal = null, couriersOf = null, receipts = null, replan = null, incidents = null, sinapseApply = null }) {
+function overrideScript({ sinapse = null, collect = null, refusal = null, couriersOf = null, receipts = null, replan = null, incidents = null, sinapseApply = null, sinapseResults = null }) {
   return `(() => {
     const REPLAN = ${JSON.stringify(replan)};
     const INCIDENTS = ${JSON.stringify(incidents)};
     const SINAPSE_APPLY = ${JSON.stringify(sinapseApply)};
+    const SINAPSE_RESULTS = ${JSON.stringify(sinapseResults)};
     const SINAPSE = ${JSON.stringify(sinapse)};
     const COLLECT = ${JSON.stringify(collect)};
     const REFUSAL = ${JSON.stringify(refusal)};
@@ -176,6 +181,14 @@ function overrideScript({ sinapse = null, collect = null, refusal = null, courie
           const payload = await response.json();
           return json({ ...payload, sinapse: { mode: SINAPSE.mode } }, response.status);
         });
+      }
+      if (SINAPSE_RESULTS && method === "GET") {
+        if (url.pathname === "/api/delivery/sinapse/config") return json(SINAPSE_RESULTS.config);
+        if (url.pathname === "/api/delivery/sinapse/quality") return json(SINAPSE_RESULTS.quality);
+        if (url.pathname === "/api/delivery/sinapse/outcomes/summary") {
+          (globalThis.__evidOutcomes ||= []).push(url.search);
+          return json({ ...SINAPSE_RESULTS.summary, from: url.searchParams.get("from"), to: url.searchParams.get("to") });
+        }
       }
       const applyMatch = /^\\/api\\/delivery\\/sinapse\\/decisions\\/([^/]+)\\/dispatch$/.exec(url.pathname);
       if (SINAPSE_APPLY && method === "POST" && applyMatch) {
@@ -1465,6 +1478,31 @@ const CASES = [
     note: "Mesmo estado no tema escuro.",
     run: openSinapseDispatch,
   },
+  // OS RESULTADOS DA SINAPSE (Entregas V3 8.8), nas Configuracoes. A secao
+  // chega no toque em "Ver os resultados"; o resumo vem do duble.
+  {
+    id: "sinapse-resultados",
+    title: "Configuracoes > Sinapse Chegada: a secao Resultados aberta no toque",
+    profile: "operacao",
+    route: "/app/settings",
+    ready: ".set-page .set-nav",
+    sinapseResults: true,
+    reducedMotion: true,
+    note: "Resumo do duble na forma do servidor (so agregados): o que foi feito com a sugestao, o erro da previsao em minutos com sinal por base e por fonte da matriz, a faixa P80 como 'N de M' e as paradas, com a entrega pela hora do 'Entreguei'. Nenhum percentual, nenhuma economia. Os numeros sao do duble; a conta e das suites da API.",
+    run: openSinapseResults,
+  },
+  {
+    id: "sinapse-resultados-escuro",
+    title: "Configuracoes > Sinapse Chegada: Resultados, tema escuro",
+    profile: "operacao",
+    theme: "dark",
+    route: "/app/settings",
+    ready: ".set-page .set-nav",
+    sinapseResults: true,
+    reducedMotion: true,
+    note: "Mesmo estado no tema escuro.",
+    run: openSinapseResults,
+  },
 ];
 
 /**
@@ -1528,6 +1566,91 @@ async function openSinapseDispatch(page) {
   await delay(600);
 }
 
+/** O retrato de Configuracoes da Sinapse do duble (8.8): modo ASSIST. */
+function sinapseResultsPayload() {
+  const rules = {
+    waitAtStoreForReadyMaxSec: 900,
+    serviceSec: 180,
+    pickupSlackSec: 120,
+    returnToStore: true,
+    stationParallelism: 2,
+    prepFallbackMinutes: 15,
+    estimateSpeedKmh: 25,
+    defaultCapacityUnits: 6,
+    defaultMaxStops: 4,
+    qualityLimitPolicy: "WARN",
+    loadCompatibilityPolicy: "WARN",
+    matrixProvider: "OFF",
+    matrixDailyElementBudget: 0,
+  };
+  const band = (n, p50Sec, p90Sec) => ({ n, p50Sec, p90Sec });
+  return {
+    config: {
+      revision: 4,
+      source: "BRANCH",
+      mode: { effective: "ASSIST", limitedBy: null, env: "ASSIST", tenantAssist: true, branch: "ASSIST", ceiling: "ASSIST", ceilingLimitedBy: null },
+      rules,
+      defaults: rules,
+      matrix: null,
+      updatedAt: null,
+    },
+    quality: { packaging: [], rules: [], targets: { categories: [], products: [], truncated: false } },
+    summary: {
+      truncated: false,
+      decisions: 42,
+      final: 38,
+      open: 4,
+      followed: { APPLIED: 17, MANUAL_SAME: 6, MANUAL_DIFFERENT: 9, NOT_DISPATCHED: 8, UNKNOWN: 2 },
+      readyErrorByBasis: { observed: band(31, 0, 60), forecast: band(24, 120, 480), unknown: band(0, null, null) },
+      arriveErrorByMatrixSource: { estimate: band(40, 180, 540), provider: band(12, 60, 240) },
+      departError: band(29, 60, 300),
+      p80: { covered: 19, total: 24, rate: 0.792 },
+      stops: { total: 96, deliveredWithPhysicalTime: 71, physicalTimeUnknown: 6, cancelled: 4, notDispatched: 15 },
+    },
+  };
+}
+
+/**
+ * OS RESULTADOS DA SINAPSE (8.8): abre a aba da Sinapse nas Configuracoes,
+ * rola ate Resultados, toca "Ver os resultados" e espera a secao.
+ */
+async function openSinapseResults(page) {
+  await evaluate(
+    page,
+    `(() => {
+      const tab = [...document.querySelectorAll(".set-nav button")].find((button) => button.textContent.includes("Sinapse"));
+      if (!tab) throw new Error("SINAPSE_TAB_NOT_FOUND");
+      tab.click();
+      return true;
+    })()`,
+  );
+  await waitCount(page, "#sinapse-outcomes-title", (n) => n > 0, 15_000);
+  await evaluate(
+    page,
+    `(() => {
+      const title = document.querySelector("#sinapse-outcomes-title");
+      const button = title.parentElement.querySelector("button");
+      button.click();
+      return true;
+    })()`,
+  );
+  await waitCount(page, '.sinapse-outcome [data-outcome="followed"]', (n) => n > 0, 15_000);
+  // O titulo no alto, abaixo do cabecalho fixo da pagina: sobe o rolador
+  // mais proximo 96 px depois de alinhar.
+  await evaluate(
+    page,
+    `(() => {
+      const title = document.querySelector("#sinapse-outcomes-title");
+      title.scrollIntoView({ block: "start" });
+      let node = title.parentElement;
+      while (node && node.scrollTop === 0) node = node.parentElement;
+      (node ?? document.scrollingElement).scrollBy(0, -96);
+      return true;
+    })()`,
+  );
+  await delay(700);
+}
+
 async function collectOnce(page) {
   await clickSelector(page, '.rd-tabs .rd-tab[data-tone="collect"]');
   await waitCount(page, ".rd-panel .rd-dock-scroll .rd-run-card .rd-collect-cta:not([disabled])", (n) => n > 0, 5_000);
@@ -1585,6 +1708,7 @@ async function capture(context, testCase, outDir, index) {
       overrideScript({
         sinapse: testCase.sinapse ? assistPayload(snapshot, { applicable: Boolean(testCase.sinapseApply) }) : null,
         sinapseApply: typeof testCase.sinapseApply === "function" ? testCase.sinapseApply(snapshot) : (testCase.sinapseApply ?? null),
+        sinapseResults: testCase.sinapseResults ? sinapseResultsPayload() : null,
         collect: testCase.collect ?? null,
         refusal: testCase.refusal ?? null,
         couriersOf: testCase.refusal
@@ -1710,6 +1834,18 @@ async function capture(context, testCase, outDir, index) {
             focusedInside: panel.contains(document.activeElement),
             clipped,
             sent: (globalThis.__evidApply || []).map((item) => ({ stops: item.body.stopIds?.length ?? 0, key: Boolean(item.key) })),
+          };
+        })(),
+        // Os resultados da Sinapse (8.8): o que a secao diz e os pedidos ao
+        // resumo.
+        sinapseResults: (() => {
+          const section = document.querySelector(".sinapse-outcome");
+          if (!section) return null;
+          return {
+            status: section.querySelector('[role="status"]')?.textContent.replace(/\\s+/g, " ").trim() ?? null,
+            p80: section.querySelector('[data-outcome="p80"]')?.textContent.replace(/\\s+/g, " ").trim() ?? null,
+            percent: section.textContent.includes("%"),
+            requests: (globalThis.__evidOutcomes || []).length,
           };
         })(),
         collectDone: document.querySelectorAll(".rd-collect-done").length,
@@ -1841,7 +1977,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...results.map((item, index) => {
       const facts = item.facts
-        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.replan ? `, replanejamento: ${[item.facts.replan.chip && `chip "${item.facts.replan.chip}"`, item.facts.replan.status && `linha "${item.facts.replan.status}"`, item.facts.replan.panel && `painel ${item.facts.replan.panel}`, item.facts.replan.sent.length ? `enviado ${item.facts.replan.sent.join(" -> ")}` : null, item.facts.replan.reducedMotion ? "movimento reduzido" : null].filter(Boolean).join(", ")}` : ""}${item.facts.incidents ? `, ocorrencias: ${[item.facts.incidents.pill && `pilula "${item.facts.incidents.pill}"`, item.facts.incidents.chips ? `${item.facts.incidents.chips} chip(s)` : null, item.facts.incidents.detail && `detalhe ${item.facts.incidents.detail}`, item.facts.incidents.seen && `"${item.facts.incidents.seen}"`, item.facts.incidents.form, item.facts.incidents.goods, item.facts.incidents.cta && `botao "${item.facts.incidents.cta}"`].filter(Boolean).join(", ")}` : ""}${item.facts.sinapseDispatch ? `, confirmacao da Sinapse: fase ${item.facts.sinapseDispatch.phase}, "${item.facts.sinapseDispatch.title}"${item.facts.sinapseDispatch.legs.length ? `, pernas ${item.facts.sinapseDispatch.legs.join(" / ")}` : ""}${item.facts.sinapseDispatch.refusal.length ? `, recusa "${item.facts.sinapseDispatch.refusal.join(" / ")}"` : ""}, foco no painel ${item.facts.sinapseDispatch.focusedInside ? "sim" : "nao"}, cortados ${item.facts.sinapseDispatch.clipped.length}${item.facts.sinapseDispatch.clipped.length ? ` (${item.facts.sinapseDispatch.clipped.join(", ")})` : ""}, envios ${item.facts.sinapseDispatch.sent.length}${item.facts.sinapseDispatch.sent.length ? ` (${item.facts.sinapseDispatch.sent.map((sent) => `${sent.stops} paradas, chave ${sent.key ? "sim" : "nao"}`).join("; ")})` : ""}` : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.correction ? `, ${item.facts.correction}` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
+        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.replan ? `, replanejamento: ${[item.facts.replan.chip && `chip "${item.facts.replan.chip}"`, item.facts.replan.status && `linha "${item.facts.replan.status}"`, item.facts.replan.panel && `painel ${item.facts.replan.panel}`, item.facts.replan.sent.length ? `enviado ${item.facts.replan.sent.join(" -> ")}` : null, item.facts.replan.reducedMotion ? "movimento reduzido" : null].filter(Boolean).join(", ")}` : ""}${item.facts.incidents ? `, ocorrencias: ${[item.facts.incidents.pill && `pilula "${item.facts.incidents.pill}"`, item.facts.incidents.chips ? `${item.facts.incidents.chips} chip(s)` : null, item.facts.incidents.detail && `detalhe ${item.facts.incidents.detail}`, item.facts.incidents.seen && `"${item.facts.incidents.seen}"`, item.facts.incidents.form, item.facts.incidents.goods, item.facts.incidents.cta && `botao "${item.facts.incidents.cta}"`].filter(Boolean).join(", ")}` : ""}${item.facts.sinapseDispatch ? `, confirmacao da Sinapse: fase ${item.facts.sinapseDispatch.phase}, "${item.facts.sinapseDispatch.title}"${item.facts.sinapseDispatch.legs.length ? `, pernas ${item.facts.sinapseDispatch.legs.join(" / ")}` : ""}${item.facts.sinapseDispatch.refusal.length ? `, recusa "${item.facts.sinapseDispatch.refusal.join(" / ")}"` : ""}, foco no painel ${item.facts.sinapseDispatch.focusedInside ? "sim" : "nao"}, cortados ${item.facts.sinapseDispatch.clipped.length}${item.facts.sinapseDispatch.clipped.length ? ` (${item.facts.sinapseDispatch.clipped.join(", ")})` : ""}, envios ${item.facts.sinapseDispatch.sent.length}${item.facts.sinapseDispatch.sent.length ? ` (${item.facts.sinapseDispatch.sent.map((sent) => `${sent.stops} paradas, chave ${sent.key ? "sim" : "nao"}`).join("; ")})` : ""}` : ""}${item.facts.sinapseResults ? `, resultados: "${item.facts.sinapseResults.status}", P80 "${item.facts.sinapseResults.p80}", percentual ${item.facts.sinapseResults.percent ? "SIM" : "nenhum"}, pedidos ao resumo ${item.facts.sinapseResults.requests}` : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.correction ? `, ${item.facts.correction}` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
       return `| ${index + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.profile} | ${(item.viewport ?? DESKTOP).width}x${(item.viewport ?? DESKTOP).height} | ${facts} | ${item.note} |`;
     }),

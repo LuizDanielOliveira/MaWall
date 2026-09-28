@@ -227,6 +227,12 @@ export interface ArrivalStopSnapshot {
    * planejador); este sinal diz o que a hora esconde fora da virada do minuto.
    */
   forecastExpired: boolean;
+  /**
+   * A FAIXA ALTA DA PREVISAO (8.8): o P80 do preparo, so quando a prontidao e
+   * `forecast` (senao `null`). O planejador nao le; e o registro da decisao
+   * que a guarda, para o resultado dizer se o observado ficou dentro dela.
+   */
+  readyAtP80?: string | null;
   /** `promisedDeadlineAt` (promessa congelada) ou `promisedAt`; `null` sem promessa. */
   promisedAt: string | null;
   /** Ocupacao no bau: soma das quantidades dos itens; 1 quando nao ha itens. */
@@ -1224,6 +1230,7 @@ export class ArrivalDataService {
       readyAt: ready.readyAt,
       readyBasis: ready.basis,
       forecastExpired: ready.forecastExpired,
+      readyAtP80: ready.readyAtP80,
       promisedAt: promise ? promise.toISOString() : null,
       units,
       categoryIds,
@@ -1244,7 +1251,12 @@ export class ArrivalDataService {
     now: Date,
     notes: string[],
     rules: SnapshotRules,
-  ): { readyAt: string | null; basis: ReadyBasis; forecastExpired: boolean } {
+  ): {
+    readyAt: string | null;
+    basis: ReadyBasis;
+    forecastExpired: boolean;
+    readyAtP80: string | null;
+  } {
     const tickets = row.order?.kitchenTickets ?? [];
     const orderItems = row.order?.items ?? [];
 
@@ -1281,7 +1293,12 @@ export class ArrivalDataService {
       notes.push(
         'pedido PRONTO para o despacho sem hora de comanda: prontidao sem hora',
       );
-      return { readyAt: null, basis: 'unknown', forecastExpired: false };
+      return {
+        readyAt: null,
+        basis: 'unknown',
+        forecastExpired: false,
+        readyAtP80: null,
+      };
     }
     if (!cleared && ticketsDone) {
       notes.push(
@@ -1308,12 +1325,18 @@ export class ArrivalDataService {
           readyAt: new Date(Math.max(...stamps)).toISOString(),
           basis: 'observed',
           forecastExpired: false,
+          readyAtP80: null,
         };
       }
       notes.push(
         'comandas prontas sem hora registrada: prontidao desconhecida',
       );
-      return { readyAt: null, basis: 'unknown', forecastExpired: false };
+      return {
+        readyAt: null,
+        basis: 'unknown',
+        forecastExpired: false,
+        readyAtP80: null,
+      };
     }
 
     // PREVISAO: precisa de itens com estacao ou categoria.
@@ -1335,7 +1358,12 @@ export class ArrivalDataService {
       items.length === 0 ||
       items.every((i) => i.categoryId === null && i.stationId === null)
     ) {
-      return { readyAt: null, basis: 'unknown', forecastExpired: false };
+      return {
+        readyAt: null,
+        basis: 'unknown',
+        forecastExpired: false,
+        readyAtP80: null,
+      };
     }
 
     // Ancora: a comanda ja em preparo comeca do `startedAt` (fato); sem isso,
@@ -1396,6 +1424,9 @@ export class ArrivalDataService {
       readyAt: new Date(readyMs).toISOString(),
       basis: 'forecast',
       forecastExpired,
+      // A faixa como a previsao a deu (sem o piso do "agora"): e contra ela
+      // que o resultado (8.8) confere a cobertura do P80.
+      readyAtP80: forecast.readyAtP80,
     };
   }
 

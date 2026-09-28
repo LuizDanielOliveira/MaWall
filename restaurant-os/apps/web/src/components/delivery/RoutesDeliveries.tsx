@@ -2923,9 +2923,10 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             )}
 
           {/* A SUGESTAO DE SAIDA DA SINAPSE, so na vista "Saidas" e so com
-              instantaneo: nomes e codigos do cartao vem dele. "Preparar
-              despacho" NAO despacha — leva o foco ao primeiro cartao sugerido
-              (`focusDelivery`), que e onde o despacho de sempre acontece. */}
+              instantaneo: nomes e codigos do cartao vem dele. "Ver na fila"
+              NAO grava nada — leva o foco ao primeiro cartao sugerido
+              (`focusDelivery`). Despachar a corrida sugerida e so o gesto
+              "Despachar esta corrida" do proprio cartao (8.7). */}
           {data &&
             statusFilter === "PENDING" &&
             data.sinapse?.mode === "ASSIST" && (

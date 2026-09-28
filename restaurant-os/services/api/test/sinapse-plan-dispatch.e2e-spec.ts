@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import request, { type Response } from 'supertest';
 import type { App } from 'supertest/types';
 import { AuthService } from '../src/auth/auth.service';
+import { OutcomeEvaluationRunner } from '../src/core-ai/outcomes/outcome-evaluation.runner';
 import { PrismaService } from '../src/database/prisma.service';
 import { TenantContextService } from '../src/database/tenant-context.service';
 
@@ -25,6 +26,11 @@ jest.setTimeout(120_000);
  * ASSIST: a decisao nasce na doca (`GET /delivery/sinapse/departures`) e o
  * gesto a aplica. Sem roteirizador configurado, as pernas saem em linha reta,
  * rotuladas (`legSource: 'straight'`) — e a aplicacao passa assim mesmo.
+ *
+ * O RESULTADO (8.8): o ciclo do job `SinapseOutcomeEvaluate` roda com o
+ * `OutcomeEvaluationRunner` do proprio `AppModule` (o quarto subciclo
+ * injetado de verdade), no escopo de sistema do processador de jobs; o resumo
+ * sai de `GET /delivery/sinapse/outcomes/summary`, so agregado.
  */
 
 const ORIGIN = 'http://localhost:5173';
@@ -46,6 +52,7 @@ describe('Despachar a corrida da Sinapse (e2e HTTP)', () => {
   let dispatcher: Session;
   let dispatchOnly: Session;
   let viewer: Session;
+  let kitchenOnly: Session;
 
   beforeAll(async () => {
     applyTestEnvironment();
@@ -78,6 +85,7 @@ describe('Despachar a corrida da Sinapse (e2e HTTP)', () => {
       ]);
       dispatchOnly = await seedRoleUser(['delivery.view', 'delivery.dispatch']);
       viewer = await seedRoleUser(['delivery.view']);
+      kitchenOnly = await seedRoleUser(['kitchen.queue.view']);
     } catch (error) {
       restoreEnvironment();
       throw error;
@@ -167,6 +175,61 @@ describe('Despachar a corrida da Sinapse (e2e HTTP)', () => {
       planDecisionId: decision.decisionId,
       planStopIds: body.stopIds,
       planDigest: applied.planDigest,
+    });
+  });
+
+  it('8.8: o job avalia a corrida aplicada e o resumo da filial e so agregado; sem delivery.view e 403; janela invalida e 400', async () => {
+    const decision = await departures();
+    const applied = await dispatch(
+      dispatcher,
+      decision.decisionId,
+      approvedBody(decision),
+    );
+    expect(applied.status).toBe(201);
+
+    // O MESMO handler do job, com o avaliador que o modulo injetou, no escopo
+    // de sistema do processador (a decisao precisa ter 2 min).
+    const runner = app.get(OutcomeEvaluationRunner);
+    const cycle = await tenantContext.runWithSystemScope(
+      {
+        name: 'background-job-execution',
+        owner: 'BackgroundJobProcessor.process',
+        reason: 'Ciclo de resultados da Sinapse no e2e (mesmo escopo do job)',
+        subject: 'sinapse.outcome.evaluate',
+      },
+      () => runner.run(new Date(Date.now() + 3 * 60_000)),
+    );
+    expect(cycle.arrivalOutcomes).toMatchObject({ failedStage: false });
+    expect(cycle.arrivalOutcomes?.written).toBeGreaterThanOrEqual(1);
+
+    const summary = await request(app.getHttpServer())
+      .get('/api/delivery/sinapse/outcomes/summary')
+      .set('Authorization', viewer.authorization)
+      .expect(200);
+    const body = summary.body as {
+      decisions: number;
+      followed: Record<string, number>;
+      stops: { total: number };
+      truncated: boolean;
+    };
+    expect(body.decisions).toBeGreaterThanOrEqual(1);
+    expect(body.followed.APPLIED).toBeGreaterThanOrEqual(1);
+    expect(body.truncated).toBe(false);
+    // So agregados: nenhum id de decisao nem de parada no corpo.
+    const text = JSON.stringify(summary.body);
+    expect(text).not.toContain(decision.decisionId);
+    for (const id of decision.stopIds) expect(text).not.toContain(id);
+
+    await request(app.getHttpServer())
+      .get('/api/delivery/sinapse/outcomes/summary')
+      .set('Authorization', kitchenOnly.authorization)
+      .expect(403);
+    const invalid = await request(app.getHttpServer())
+      .get('/api/delivery/sinapse/outcomes/summary?from=ontem')
+      .set('Authorization', viewer.authorization)
+      .expect(400);
+    expect(invalid.body).toMatchObject({
+      code: 'SINAPSE_OUTCOME_RANGE_INVALID',
     });
   });
 

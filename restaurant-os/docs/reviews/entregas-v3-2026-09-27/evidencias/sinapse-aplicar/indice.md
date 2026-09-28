@@ -4,15 +4,15 @@ Capturas do build de producao do painel num Chromium headless real, geradas por 
 
 ## Ambiente
 
-- **Commit**: 221ba054bef0190384fe275dcd64d3aa7258f2e0 (arvore com mudancas nao commitadas)
+- **Commit**: e0346149c66eab762dd7f08b56dd55a80f53e79d (arvore com mudancas nao commitadas)
 - **Node**: v22.23.2
 - **Sistema**: linux 6.18.44-fc-v37 x64
 - **CPU**: Intel(R) Xeon(R) Processor @ 2.10GHz × 4
 - **Memoria**: 16095.7 MiB
 - **Chromium**: Chrome/141.0.7390.37 (/opt/pw-browsers/chromium-1194/chrome-linux/chrome)
-- **Build (dist/index.html)**: 2026-09-28T15:36:15.810Z
+- **Build (dist/index.html)**: 2026-09-28T17:17:54.724Z
 - **Modo do mapa**: leaflet (sem token Mapbox; tiles indisponiveis sem rede — o fundo do mapa aparece vazio)
-- **Capturado em**: 2026-09-28T16:14:48.880Z
+- **Capturado em**: 2026-09-28T17:18:07.820Z
 
 ## Capturas
 
@@ -24,6 +24,8 @@ Capturas do build de producao do painel num Chromium headless real, geradas por 
 | 4 | [46-sinapse-despachar-feito.jpg](46-sinapse-despachar-feito.jpg) | Sinapse: corrida despachada — a fonte de cada perna | operacao | 1440x900 | cartoes 0, linhas 14, leaflet 1, confirmacao da Sinapse: fase done, "Corrida despachada com Entregador 001", pernas rota de rua / linha reta (estimativa), foco no painel sim, cortados 0, envios 1 (2 paradas, chave sim), modo full, tema light, etapas em 1 fileira(s), linha de contexto em 1 linha(s), rolagem horizontal 0 px, erros de runtime 0 | Um envio com a chave do gesto; a resposta (duble) diz a fonte de cada perna: rua para a primeira, linha reta (estimativa) para a segunda. O instantaneo do duble nao muda depois do comando. |
 | 5 | [47-sinapse-despachar-recusa.jpg](47-sinapse-despachar-recusa.jpg) | Sinapse: recusa sob a trava — cada parada nomeada, nada despachado | operacao | 1440x900 | cartoes 0, linhas 14, leaflet 1, confirmacao da Sinapse: fase refused, "Despachar esta corrida com Entregador 001", recusa "FX-000013 ainda não está pronta para sair / o entregador ganhou outra parada atribuída: FX-000058", foco no painel sim, cortados 0, envios 1 (2 paradas, chave sim), modo full, tema light, etapas em 1 fileira(s), linha de contexto em 1 linha(s), rolagem horizontal 0 px, erros de runtime 0 | 409 SINAPSE_APPLY_CONFLICT do duble (a forma do servidor): a primeira parada deixou de estar pronta e o entregador ganhou outra parada atribuida. 'Nada foi despachado', uma linha por conflito e 'Ver a sugestao nova'; nunca a queda para atribuir parada a parada. |
 | 6 | [48-sinapse-despachar-confirmar-escuro.jpg](48-sinapse-despachar-confirmar-escuro.jpg) | Sinapse: a confirmacao, tema escuro | operacao | 1440x900 | cartoes 0, linhas 14, leaflet 1, confirmacao da Sinapse: fase confirm, "Despachar esta corrida com Entregador 001", foco no painel sim, cortados 0, envios 0, modo full, tema dark, etapas em 1 fileira(s), linha de contexto em 1 linha(s), rolagem horizontal 0 px, erros de runtime 0 | Mesmo estado no tema escuro. |
+| 7 | [49-sinapse-resultados.jpg](49-sinapse-resultados.jpg) | Configuracoes > Sinapse Chegada: a secao Resultados aberta no toque | operacao | 1440x900 | cartoes 0, linhas 0, leaflet 0, resultados: "42 sugestões avaliadas (38 fechadas, 4 em aberto)", P80 "19 de 24 ficaram prontos dentro da faixa", percentual nenhum, pedidos ao resumo 1, tema light, rolagem horizontal 0 px, erros de runtime 0 | Resumo do duble na forma do servidor (so agregados): o que foi feito com a sugestao, o erro da previsao em minutos com sinal por base e por fonte da matriz, a faixa P80 como 'N de M' e as paradas, com a entrega pela hora do 'Entreguei'. Nenhum percentual, nenhuma economia. Os numeros sao do duble; a conta e das suites da API. |
+| 8 | [50-sinapse-resultados-escuro.jpg](50-sinapse-resultados-escuro.jpg) | Configuracoes > Sinapse Chegada: Resultados, tema escuro | operacao | 1440x900 | cartoes 0, linhas 0, leaflet 0, resultados: "42 sugestões avaliadas (38 fechadas, 4 em aberto)", P80 "19 de 24 ficaram prontos dentro da faixa", percentual nenhum, pedidos ao resumo 1, tema dark, rolagem horizontal 0 px, erros de runtime 0 | Mesmo estado no tema escuro. |
 
 ## Fora destas capturas
 

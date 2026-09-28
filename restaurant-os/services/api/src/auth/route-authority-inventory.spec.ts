@@ -338,6 +338,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // efetivo, as tres camadas e as regras de espera. Leitura como a doca.
   'GET /delivery/sinapse/config | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/sinapse/departures | delivery.view | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.8) — o resumo do resultado das sugestoes de
+  // saida: so agregados (seguido, erros por base, P80), nenhuma linha.
+  'GET /delivery/sinapse/outcomes/summary | delivery.view | ReleaseCapabilityGuard',
   // 28/09/2026 (Entregas V3 8.5) — embalagens e regras de qualidade da
   // filial, com os nomes das categorias e produtos para escolher o alvo.
   // Leitura como a doca: regra operacional, sem dado de cliente.

@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-09-28.v13';
+export const RETENTION_POLICY_VERSION = '2026-09-28.v14';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -259,6 +259,25 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     containsPotentialPersonalData: true,
     rationale:
       'Feedback humano e dataset de avaliacao; requer pseudonimizacao antes de uso longo.',
+  },
+  /*
+   * O RESULTADO DA SUGESTAO DE SAIDA DA SINAPSE (Entregas V3 8.8): uma linha
+   * por decisao, com cascata da decisao (`AiDecisionLog`) — o mesmo prazo e a
+   * mesma disposicao dela, para as duas serem guardadas juntas. So ids, horas
+   * e numeros: nenhum dado pessoal.
+   */
+  {
+    key: 'sinapse-arrival-outcome',
+    dataClass: 'AI_DECISION',
+    model: 'SinapseArrivalOutcome',
+    table: 'SinapseArrivalOutcome',
+    timestampColumn: 'createdAt',
+    retentionDays: 180,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    rationale:
+      'Resultado da decisao de saida (previsto contra o fato fisico) e parte da explicabilidade da decisao; some com ela por cascata.',
   },
   {
     key: 'ai-chat-conversation',

@@ -33,9 +33,10 @@ do relógio de retenção. A execução em produção continua condicionada às 
 de retenção e aos bloqueios legais existentes.
 
 > **Versão 2 — 30/08/2026.** Política de retenção executável correspondente:
-> `2026-09-28.v13` (`services/api/src/data-retention/retention-policy.ts`:
+> `2026-09-28.v14` (`services/api/src/data-retention/retention-policy.ts`:
 > a v12 do plano da corrida com a declaração da porta e a v12 da ocorrência
-> da entrega, feitas em paralelo, juntas),
+> da entrega, feitas em paralelo, juntas; a v14 acrescenta o resultado da
+> Sinapse, `SinapseArrivalOutcome`, que não guarda dado pessoal),
 > com o incremento de trajetos descrito acima.
 >
 > A versão 1 (29/08) deixou **catorze** modelos sem prazo nenhum. A versão 2
