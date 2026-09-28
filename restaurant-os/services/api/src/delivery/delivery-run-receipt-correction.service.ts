@@ -310,9 +310,13 @@ export class DeliveryRunReceiptCorrectionService {
           columns,
         });
 
-        // A TRILHA: antes e depois, na mesma transacao. O motivo e o mesmo
-        // texto livre da nota de `delivery.run.difference` (mesma classe na
-        // retencao); dinheiro so em centavos, sem nome de ninguem.
+        // A TRILHA: antes e depois, na mesma transacao, dinheiro so em
+        // centavos. O motivo e o mesmo texto livre da nota de
+        // `delivery.run.difference` (pode nomear o entregador) e vai na MESMA
+        // chave, `note`, que a auditoria redige na escrita
+        // (`audit-personal-data-redaction.ts`): o texto fica no recibo, que e
+        // a explicacao da diferenca; a trilha guarda que houve motivo. O
+        // motivo anterior nao e copiado: ele esta na revisao `supersedesId`.
         await this.audit.createWithin(tx, {
           tenantId,
           branchId,
@@ -330,10 +334,9 @@ export class DeliveryRunReceiptCorrectionService {
             previousCountKind: head.countKind,
             previousCountedCashCents: head.countedCashCents,
             previousDifferenceCents: head.differenceCents,
-            previousReason: head.countReason,
             countedCashCents: columns.countedCashCents,
             differenceCents: columns.differenceCents,
-            reason: columns.countReason,
+            note: columns.countReason,
             settlement,
             settlementPendingReason,
             previousVersion: run.version,

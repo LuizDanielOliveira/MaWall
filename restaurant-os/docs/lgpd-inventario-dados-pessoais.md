@@ -227,8 +227,9 @@ mostra quando o prazo apaga, sem redigir antes.
 recolhimento, acerto e fechamento acrescenta uma revisão; nenhuma é reescrita
 (o banco recusa `UPDATE`, `DELETE` e `TRUNCATE`). O motivo escrito na diferença
 é o mesmo texto que a trilha de auditoria recebe como `note` em
-`delivery.run.difference` — lá a chave é redigida na escrita, aqui ele fica,
-porque é a explicação da diferença registrada. Por isso a classe e o prazo são
+`delivery.run.difference` e, na correção da contagem (Entregas V3 6.5), em
+`delivery.run.receipt_corrected` — lá a chave é redigida na escrita, aqui ele
+fica, porque é a explicação da diferença registrada. Por isso a classe e o prazo são
 os da trilha, e a tabela está entre as que impedem a exclusão da conta.
 
 O link do entregador vive 30 dias (`COURIER_LINK_TTL_MS`) e é renovado a cada

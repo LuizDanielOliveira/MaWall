@@ -3,6 +3,10 @@ import { HttpException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { Client } from 'pg';
+import {
+  AUDIT_REDACTED,
+  redactAuditPayload,
+} from '../audit/audit-personal-data-redaction';
 import type {
   AuditLogService,
   CreateAuditLogInput,
@@ -252,14 +256,27 @@ describe('a correcao da contagem do recibo da corrida (integracao, Entregas V3 6
           previousCountKind: 'COUNTED',
           previousCountedCashCents: 9_000,
           previousDifferenceCents: -1_000,
-          previousReason: 'Faltou uma nota de 10',
           countedCashCents: 9_500,
           differenceCents: -500,
-          reason: 'Nota de 5 achada na mochila',
+          note: 'Nota de 5 achada na mochila',
           previousVersion: corridaAntes.version,
           version: corridaAntes.version + 1,
         },
       });
+      // O motivo e texto livre (pode nomear o entregador): vai na chave que a
+      // auditoria REDIGE na escrita, como a nota de `delivery.run.difference`,
+      // e o texto so fica no recibo. Os numeros atravessam a redacao.
+      const gravado = redactAuditPayload(trilha[0].metadata) as Record<
+        string,
+        unknown
+      >;
+      expect(gravado).toMatchObject({
+        note: AUDIT_REDACTED,
+        countedCashCents: 9_500,
+        previousCountedCashCents: 9_000,
+        differenceCents: -500,
+      });
+      expect(JSON.stringify(gravado)).not.toMatch(/mochila|Faltou/);
 
       // Os avisos, depois do commit: a doca (versao) e o caixa (revisao).
       expect(s.realtime.emitToBranch.mock.calls).toEqual([
