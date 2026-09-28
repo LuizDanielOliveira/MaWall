@@ -3747,3 +3747,254 @@ replay. P39 tem buffer limitado.
    falha duas vezes e só registra, como foi desenhada para fazer. Alguns
    avisos trazem `Error` em vez de `TypeError`; não investiguei a origem
    desses. Nenhuma asserção depende da derivação.
+
+## Portal do entregador: as telas do 4.7, do 6.6 e do 6.7
+
+Worktree própria, com a branch alinhada em `221ba054` (`git checkout -B …
+221ba054`). Node 22.23.2, Postgres e Redis locais. Nenhum push, merge,
+`reset --hard` ou migração. `criterios.json` não foi tocado.
+
+| Commit | O quê |
+| --- | --- |
+| `40fd62bc` | 4.7: ocorrência, instrução, volta com a mercadoria e correção da declaração no portal |
+| `becd412b` | 4.7: o rascunho limpo na conclusão é só o da parada tocada (V3-CMD07) |
+| `83726d68` | menu: chaves curtas dos dicionários de texto no bundle, por símbolo e com prova |
+| `9b9d68f7` | 6.6 servidor: o recibo da corrida e as corridas do entregador no portal |
+| `403e6c24` | 6.6 portal: o dinheiro da loja na volta e "Suas corridas" |
+| `6a951a05` | 6.7 servidor: o ganho no portal segue a entrega, não o acerto |
+| `d0e41dd1` | 6.7 portal: o "Hoje" diz o ganho da entrega feita, estimado até a volta |
+| `f256d3eb` | capturas do portal e os quatro ajustes que as imagens mostraram |
+| `19b1a33a` | 6.6: o spec do serviço do recibo sem `any` solto (orçamento de lint) |
+
+A ordem foi a pedida: 4.7, depois 6.6, depois 6.7. Os três couberam no teto
+de bytes (ver "Bytes"), então nada ficou de fora por orçamento.
+
+### 4.7: o que mudou no portal
+
+- **"Tive um problema" na parada ativa.** Cinco tipos (cliente não atende,
+  endereço errado, não consigo entrar, problema com o pedido, problema no
+  pagamento), com sub-motivo nos dois últimos. A observação é opcional (140
+  caracteres). O painel tem "Enviar à loja" e "Ligar para …". Vai para
+  `POST …/stops/:deliveryId/incidents` do 4.5 com o envelope v2:
+  - chave `courier.v2.incident.<corrida>.<parada>.<tentativa>.<gesto>`;
+  - corpo com `runId`, `attempt` e `intentId`.
+  "Concluir entrega" continua no cartão.
+- **"Tive um problema na corrida"** (`COURIER_UNABLE`) fica no resumo da
+  rota, pela rota de corrida (`POST …/incidents`). Chave de nível corrida,
+  tentativa 0, alvo `run`.
+- **Acompanhamento no cartão, não em toast** (`data-key="i:<ocorrência>"`):
+  - a etapa que o servidor escolheu: enviado, loja avisada, em análise, a
+    loja está resolvendo, resolvida;
+  - a resolução ("Loja: tente de novo", "Loja: volte com a mercadoria"…);
+  - a instrução da loja entre aspas, com "Entendi"
+    (`POST …/incidents/:id/ack`, corpo `{intentId, instructionSeq}`, chave
+    `courier.v2.ack…`). Depois do toque: "Você confirmou às HH:MM".
+  Enviado, visto e confirmado são três frases, e nenhuma implica a outra.
+- **Incerto (V3-INC05, 3.3).** Sem resposta, o cartão diz "Sem confirmação do
+  envio" e oferece "Conferir envio", que manda a mesma chave e o mesmo corpo.
+  O painel fica travado no que foi enviado. A leitura que já mostra a
+  `intentId` confirma o relato sem reenviar nada.
+- **Volta com a mercadoria (INC03).** A parada com `returningGoods` vira
+  "Voltar com a mercadoria": não é a ativa e não tem "Cheguei". O cartão da
+  volta lista `goodsToReturn` (código e motivo, sem cliente).
+- **Acerto pendente (INC07).** Bloco próprio, `data-key="stl"`, com o que
+  cada conta ainda deve, como o servidor manda, e a frase do caixa fechado
+  quando é o motivo. Nenhum "encerrada" nem "pago".
+- **Correção da declaração (D2 do 4.3).** No cartão relatado:
+  - "Informado: R$ 70,00 em dinheiro" (ou "sem receber", "não sabe a forma");
+  - com `correctable`, "Corrigir pagamento" abre o mesmo bloco da conclusão,
+    com o botão "Corrigir · …";
+  - vai para `POST …/stops/:deliveryId/payment` com a revisão da declaração
+    na base;
+  - o 409 da base diz "O valor mudou — confira" no cartão.
+- **V3-UX08 (cópia).** A relatada é "entregue". O retorno é "informado". O
+  que espera a loja é o "recolhimento". "O restaurante confirma" saiu de
+  onde a entrega já fechou.
+- **Localizado (V3-UX06).** Cada painel é uma região com chave. A instrução
+  que chega enquanto ele digita a observação não tira o foco, o texto nem o
+  cursor.
+
+### Chaves curtas dos dicionários (a folga que coube o 6.6 e o 6.7)
+
+Depois do 4.7 sobravam 440 B até o teto. Um plugin de build
+(`apps/menu/dictionary-keys.mjs`, só no `vite build`) entrega ao bundler os
+fontes de `t` (loja) e `ct` (portal) com cada chave trocada por um nome
+curto.
+- A troca é por símbolo, não por texto: `findRenameLocations` do serviço de
+  linguagem do TypeScript, sobre o mesmo programa do `tsc -b`.
+- Um objeto fica inteiro quando qualquer referência a ele não é `.chave`
+  estática: colchete, `Object.keys`, `typeof`, argumento, alias,
+  espalhamento. Os de dentro dele também ficam.
+  - Ficaram 10: nove mapas do portal indexados por código (tipos e etapas
+    da ocorrência, motivos, formas, estados do dinheiro e do ganho) e o aviso
+    de privacidade da loja.
+  - Foram renomeadas 489 chaves da loja e 204 do portal.
+- O programa renomeado tem de compilar sem nenhum diagnóstico, senão o build
+  para (`DICTIONARY_KEYS_RENAME_BROKEN`).
+- Provas (`dictionary-keys.test.mjs`, 7):
+  - o plano real e a lista exata dos objetos mantidos;
+  - o renomeio incompleto é recusado;
+  - o analisador num projeto sintético;
+  - a tela do portal é a mesma byte a byte em 15 estados;
+  - os valores da loja são os mesmos, chave a chave;
+  - o artefato não tem mais as chaves longas e guarda as chaves-dado.
+
+Resultado: −3.817 B no JS total (loja −742, portal −792, rotas da loja o
+resto).
+
+### 6.6: o recibo da corrida no portal (V3-FIN06)
+
+- **Servidor.** Duas leituras novas, fora da vista revisionada:
+  - `GET /public/v1/run/:token/runs/:runId/receipt`: a mesma projeção da
+    doca e do caixa (`DeliveryRunReceiptService`), reduzida por
+    `toCourierView`. Antes do recolhimento vai só a parte ao vivo, o que ele
+    apresenta na volta. Corrida de outro entregador, legada ou inexistente:
+    404.
+  - `GET /public/v1/run/:token/runs?cursor=`: as recolhidas ou fechadas do
+    próprio entregador nos últimos 30 dias, 20 por página. O cursor assinado
+    prende o entregador e a janela; nenhum filtro vem do celular.
+  Tenant e filial vêm da credencial, com os mesmos guards e o mesmo 404
+  uniforme. O serviço é `@Optional()` no fim do controller público: sem ele,
+  503 `COURIER_RECEIPT_UNAVAILABLE`.
+- **Portal.**
+  - Na volta, e no acerto pendente de uma recolhida, o cartão mostra a
+    custódia do recibo, verbatim: esperado pela loja, vendas em dinheiro,
+    fundo a devolver, os eletrônicos e os não recebidos por parada. Depois do
+    recolhimento, também o contado e a diferença da loja.
+  - Esperado nulo vira "A loja confere N paradas na volta", nunca um número.
+  - O recibo é relido quando a revisão da vista muda, e só então. Na rua
+    nada é lido. O 404 é "resumo indisponível", nunca o link vencido.
+  - "Suas corridas · 30 dias" na aba Hoje: nada é lido até o toque, e as
+    páginas vêm pelo cursor. O detalhe separa o dinheiro da loja
+    (`data-section="custody"`) do ganho dele (`data-section="earnings"`).
+  - Nenhum arquivo do portal faz conta com os números da custódia: há uma
+    varredura no teste para isso.
+
+### 6.7: o ganho segue a entrega (V3-FIN07)
+
+- **Servidor** (`courier-link.service.ts`):
+  - A consulta das encerradas deixa de exigir `settledAt`. A coorte do
+    histórico e de "Hoje/7/30 dias" passa a ser a entrega feita
+    (`DELIVERED` com `deliveredAt` na janela), a mesma do pagamento na
+    Central (`courierSummary`).
+  - Cada linha ganha `payState`: `ESTIMATED` até a volta registrada,
+    `CALCULATED` depois (com ou sem acerto), `UNAVAILABLE` sem valor. É a
+    mesma regra do `remunerationOf` do recibo.
+  - Cada período ganha `estimated`. `reported` continua "relatada e não
+    acertada".
+  - `settledAt` sai dos filtros de `DeliveryOrder` no inventário da projeção.
+    Continua lido nas paradas, e por isso continua observado: o contrato de
+    `courier-portal-revision.integration.spec.ts` segue verde sem mudança.
+- **Portal.**
+  - A linha estimada diz "estimado", em linha própria.
+  - A legenda do total diz "· 1 estimada até a volta".
+  - "entregas confirmadas" virou "entregas feitas".
+  - "+N relatadas agora · entram quando o restaurante confirmar" virou
+    "N ainda sem acerto com a loja".
+  - Nada diz "pago".
+
+### Vermelho antes do verde
+
+As saídas estão em `scratchpad/portal-ui/` da sessão.
+
+| Requisito | Teste | Vermelho no código antigo | Verde |
+| --- | --- | --- | --- |
+| INC01, INC03, INC04, INC05, INC07, UX06, UX08, correção D2 (4.7) | `ocorrencias.test.ts` (13) | `red-4.7-ocorrencias.log`: 11 de 12 reprovam (o caso sem a capacidade passava por construção; o 13º, do rascunho, veio depois) | 13/13 |
+| CMD07: rascunho da correção depois do "Concluir" | `ocorrencias.test.ts` | `red-4.7-draft-reset.log`, com a limpeza desligada: 1 reprova | verde em `becd412b` |
+| Chaves curtas | `dictionary-keys.test.mjs` (artefato) | `red-chaves-artefato-sem-plugin.log`, build sem o plugin: o caso do artefato reprova | 7/7 |
+| FIN06, serviço | `delivery-run-receipt.service.spec.ts` | `red-6.6-unit.log`: 8 reprovam | verde |
+| FIN06, Postgres | `delivery-run-receipt.integration.spec.ts` | `red-6.6-integration.log`: 1 de 13 | 13/13 |
+| FIN06, HTTP | `courier-portal-receipt.e2e-spec.ts` | `red-6.6-e2e.log`: 1 de 1 | 1/1 |
+| FIN06/FIN07, portal | `recibo.test.ts` | `red-6.6-portal.log`: 7 de 8 | 8/8 |
+| FIN07, Postgres | `courier-link.integration.spec.ts` (caso V3-FIN07 e a forma da vista) | `red-6.7-integration.log`: 2 de 15 (a entrega feita e sem acerto não aparecia) | 15/15 |
+| FIN07, portal | `recibo.test.ts` (caso do "Hoje") | `red-6.7-portal.log`: 1 de 9 | 9/9 |
+
+`quanto-pagar-no-periodo.spec.ts` ganhou um caso que passa no código antigo
+(`6.7-quanto-pagar-codigo-antigo.log`, 8/8). É de propósito: a Central já
+pagava pela porta. O caso prende essa coorte, que o portal passou a
+compartilhar; o vermelho do FIN07 é o do portal.
+
+### Testes que mudaram de expectativa, e por quê
+
+- `model.test.ts` e `render.test.ts` (4.7, V3-UX08):
+  - "N aguardando o restaurante" virou "N entregue(s)";
+  - "Retorno relatado · aguardando a loja" virou "Retorno informado ·
+    aguardando recolhimento";
+  - "o restaurante confirma" virou "aguardando recolhimento".
+  A justificativa está no próprio teste. Os números não mudaram.
+- `render.test.ts` (6.7): "entregas confirmadas" virou "entregas feitas", e a
+  linha "+3 … entram quando o restaurante confirmar" virou "3 ainda sem
+  acerto com a loja". A coorte mudou no servidor, e a promessa ficou falsa.
+- `courier-link.integration.spec.ts` (6.7): a forma exata de `today` e
+  `period.days7` ganhou `estimated: 0`, e a linha do histórico,
+  `payState: 'CALCULATED'`.
+- `quanto-pagar-no-periodo.spec.ts` (6.7): o tipo da fixture aceita
+  `settledAt`, `returnedAt` e `courierReportedReturnAt` nulos, e ganhou o caso
+  acima. Nenhuma asserção antiga mudou.
+- Inventários (6.6): autoridade e autenticação com as duas rotas GET e a
+  justificativa; um caso novo de 404 uniforme para as duas; e o grafo de
+  injeção com o serviço do recibo no controller público.
+
+### Decisões e desvios
+
+- **O recibo vem por leitura própria, não por campo na vista.** O desenho
+  punha a custódia na vista do portal. Na vista, ela entraria no inventário
+  da revisão: gatilhos novos, logo migração. Como `GET` à parte, relida
+  quando a revisão muda, lê a mesma projeção sem tocar no contrato.
+- **Os painéis são `<details>` nativos**, com chave `inc:<parada>` e
+  `fix:<parada>`, em vez de `<button aria-expanded>` com chave
+  `incident:<parada>:<tentativa>`. O patch local preserva o aberto, o foco e
+  o rascunho, e o rascunho é por parada.
+- **"Tive um problema na corrida" fica no resumo da rota**, não num menu do
+  cabeçalho: o portal não tem menu no cabeçalho.
+- **Efeito do 6.7 na volta.** A volta registrada com o dinheiro pendente
+  passa a chegar ao portal como "retorno confirmado", ao lado do bloco do
+  acerto pendente. Antes, a coorte exigia `settledAt` e a volta sumia.
+- **Fora do escopo desta sessão:**
+  - o caminho "Já recebi do cliente" do PAY06 (inc. 4 §1.7): não havia rota
+    no servidor para ele;
+  - o status público da tentativa falha (D12): é do rastreio do cliente, não
+    do portal.
+- **Capturas.** O build hermético da medida grava `VITE_API_URL` vazio, e o
+  dublê da captura não atende esse caminho. As capturas saem do build comum.
+  A primeira rodada boa mostrou quatro defeitos de layout, corrigidos em
+  `f256d3eb`. Os que ficaram, com o porquê, estão no
+  [`indice.md`](evidencias/portal-depois-4.7/indice.md).
+
+### Bytes
+
+Build hermético, brotli q11 de todo `.js` do `dist`, com o SHA fixo da base
+(`221ba054`) em todas as linhas, para comparar só o código. O teto de
+155.648 B não mudou, nem o conjunto medido.
+
+| Etapa | Portal (`courier-*.js`) | Entrada da loja | JS total | Folga |
+| --- | --- | --- | --- | --- |
+| Base `221ba054` | 28.541 B | 82.394 B | 152.973 B | 2.675 B |
+| + 4.7 | 30.776 B | 82.394 B | 155.208 B | 440 B |
+| + chaves curtas | 29.984 B | 81.652 B | 151.391 B | 4.257 B |
+| + 6.6 | 31.504 B | 81.652 B | 152.911 B | 2.737 B |
+| + 6.7 | 31.553 B | 81.652 B | 152.960 B | 2.688 B |
+| + ajustes das capturas (`f256d3eb`) | 31.566 B | 81.652 B | **152.973 B** | **2.675 B** |
+
+O portal cresceu 3.025 B. As chaves curtas pagaram tudo: o JS total terminou
+igual ao da base. A medida com o SHA do último commit está no relatório
+final, e o SHA mexe só na entrada da loja (5.8).
+
+### Validação
+
+Sem `gate:local` completo: a máquina rodava o gate de integração de outra
+sessão.
+
+| Verificação | Resultado |
+| --- | --- |
+| Menu: `check-frontend-contracts.mjs --app=menu` (build hermético no SHA do HEAD, recibo do artefato, suíte com `MENU_ARTIFACT_REQUIRED=1`), sobre `f256d3eb` | **OK**, 981/981, 0 pulado. JS total **152.993 B** de 155.648 (entrada 81.662, portal 31.566) |
+| Menu: `npx tsc --noEmit` | sem erro |
+| `pnpm check:menu:browser` (Chromium 141) | `passed`, sem regressão contra a linha de base |
+| Capturas (`capture-courier-portal.mjs`, 9 casos novos) | 25 imagens, rolagem horizontal 0 px e 0 erro de runtime em todas |
+| API: `npx tsc --noEmit -p tsconfig.build.json` | sem erro |
+| API: `npx jest --config ./test/jest-unit.json` | 668 suítes, 9.269 testes |
+| API: `pnpm test:integration` (Postgres real) | 134 suítes, 1.038 testes |
+| API: `pnpm test:e2e` | 9 suítes, 29 testes (inclui `courier-portal-receipt`). A primeira rodada, com a máquina em carga 21, perdeu o gancho de 5 s do `app.e2e-spec` (`/api/health`, montagem do `AppModule`); a segunda, em carga 7, passou inteira em 74 s. Nenhum tempo limite mudou |
+| API: orçamento de lint | 897, PASS. Na primeira rodada deu 898: um `expect.any` sem cast no spec do recibo, corrigido em `19b1a33a` |
+| `node scripts/check-tenant-query-scoping.mjs` | OK (1 melhoria disponível, a mesma de antes; catraca não mexida) |
+| `node --test "scripts/tests/*.test.mjs"` | 757, 756 passam, 1 pulado de plataforma (o mesmo de antes) |

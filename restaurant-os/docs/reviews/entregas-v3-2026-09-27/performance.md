@@ -525,3 +525,40 @@ máquina de nuvem, mas em outro momento:
 - **Não é aprovação de P02 nem de P04.** Chromium com `--disable-gpu`,
   Leaflet sem tiles (sem Mapbox), CPU de nuvem compartilhada (P37). O P04
   (despachar e recolher com o mapa ocupado) não está neste roteiro.
+
+## 4.7, 6.6 e 6.7 — as telas do portal do entregador
+
+Medido como o gate mede: build do menu com o ambiente hermético
+(`createHermeticViteBuildEnvironment`) e brotli q11 de todo `.js` do `dist`
+(`performance-budget.test.mjs`). Todas as linhas usam o mesmo SHA, o da base
+`221ba054`, para que a diferença seja só de código (a entrada da loja embute
+o SHA; ver 5.8). O teto de 155.648 B, o conjunto medido e o teste não
+mudaram.
+
+| Etapa (árvore medida) | Portal | Entrada da loja | Outros chunks da loja | JS total | Folga |
+| --- | --- | --- | --- | --- | --- |
+| Base (`221ba054`) | 28.541 B | 82.394 B | 42.038 B | 152.973 B | 2.675 B |
+| + 4.7 | 30.776 B | 82.394 B | 42.038 B | 155.208 B | 440 B |
+| + chaves curtas | 29.984 B | 81.652 B | 39.755 B | 151.391 B | 4.257 B |
+| + 6.6 | 31.504 B | 81.652 B | 39.755 B | 152.911 B | 2.737 B |
+| + 6.7 (a árvore do `d0e41dd1`) | 31.553 B | 81.652 B | 39.755 B | 152.960 B | 2.688 B |
+| + ajustes das capturas (`f256d3eb`) | 31.566 B | 81.652 B | 39.755 B | **152.973 B** | **2.675 B** |
+
+- **O que cada tela custou no portal:** 4.7 +2.235 B, 6.6 +1.520 B, 6.7
+  +49 B e os ajustes das capturas +13 B. As chaves curtas devolveram 792 B.
+- **De onde veio a folga — chaves curtas dos dicionários de texto**
+  (`apps/menu/dictionary-keys.mjs`, plugin só do `vite build`).
+  - Cada chave de `t` e `ct` vira um nome curto por renomeio de SÍMBOLO do
+    TypeScript (`findRenameLocations`). Objetos usados de forma dinâmica
+    ficam inteiros, e o programa renomeado tem de compilar sem diagnóstico.
+  - Liberou 3.817 B: entrada da loja −742, agenda −1.391, checkout −313,
+    tela final −371, endereço −208, portal −792.
+  - A prova está em `dictionary-keys.test.mjs`. Ver `execucao.md`.
+- **Com o 4.7 sozinho** o total ficaria a 440 B do teto, sem espaço para o
+  6.6. Com as chaves curtas, os três subpassos cabem e o total termina igual
+  ao da base.
+- **O CSS não entra na conta do JS.** O do menu foi de 30.727 B para
+  30.992 B com as regras do 4.7, do 6.6 e das capturas. O teto próprio de
+  CSS é de 72 KiB (73.728 B).
+- **Com o SHA do commit**, a entrada da loja varia ~160 B entre p10 e p90
+  (5.8). A folga de 2.675 B fica muito acima dessa faixa.
