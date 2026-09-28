@@ -7,9 +7,15 @@ import {
   type Coordinate,
   type PrecisionCandidate,
 } from './address-precision';
-import { lookupPostalCode, type BrazilianAddress } from './brazilian-address';
+import {
+  lookupPostalCodeDetailed,
+  normalizePostalCode,
+  type BrazilianAddress,
+  type PostalCodeLookup,
+} from './brazilian-address';
 import {
   mapboxAddressPrecision,
+  mapboxHouseNumber,
   validAddressCoordinate,
   type MapboxAddressProperties,
 } from '../delivery/mapbox-address-precision';
@@ -29,6 +35,11 @@ export type ResolvedLocation = {
   address: BrazilianAddress | null;
   /** A coordenada que venceu a hierarquia de precisao. */
   coordinate: PrecisionCandidate | null;
+  /**
+   * O que as bases de CEP disseram. `not_found` e o cliente que precisa
+   * corrigir o CEP; `unavailable` e nenhuma base respondeu (tentar de novo).
+   */
+  postalCodeStatus: PostalCodeLookup['status'];
 };
 
 const CENTROID_METERS = 800;
@@ -36,17 +47,30 @@ const CENTROID_METERS = 800;
 /** O cliente esta digitando no celular numa rede movel. Nao ha segunda chance. */
 const GEOCODER_TIMEOUT_MS = 4_000;
 
-type MapboxForwardResponse = {
-  features?: Array<{
-    properties?: MapboxAddressProperties & {
-      coordinates?: {
-        latitude?: number;
-        longitude?: number;
-        accuracy?: string;
-      };
-    };
-  }>;
+type MapboxContextEntry = { name?: string; region_code?: string };
+
+type MapboxForwardProperties = MapboxAddressProperties & {
+  coordinates?: {
+    latitude?: number;
+    longitude?: number;
+    accuracy?: string;
+  };
+  context?: {
+    address?: { street_name?: string };
+    street?: MapboxContextEntry;
+    neighborhood?: MapboxContextEntry;
+    locality?: MapboxContextEntry;
+    postcode?: MapboxContextEntry;
+    place?: MapboxContextEntry;
+    region?: MapboxContextEntry;
+  };
 };
+
+type MapboxForwardResponse = {
+  features?: Array<{ properties?: MapboxForwardProperties }>;
+};
+
+const FORWARD_URL = 'https://api.mapbox.com/search/geocode/v6/forward';
 
 /**
  * Onde o endereco vira um ponto no mapa.
@@ -62,6 +86,8 @@ type MapboxForwardResponse = {
 export class PublicGeocodingService {
   private readonly logger = new Logger(PublicGeocodingService.name);
 
+  private tokenWarned = false;
+
   constructor(private readonly config: ConfigService) {}
 
   /**
@@ -74,7 +100,17 @@ export class PublicGeocodingService {
    * `RoutingProvider`, que documenta o mesmo acidente do outro lado.
    */
   private get token(): string {
-    return this.config.get<string>('MAPBOX_TOKEN') ?? '';
+    const token = this.config.get<string>('MAPBOX_TOKEN') ?? '';
+    if (!token && !this.tokenWarned) {
+      // Sem token a loja inteira cota sem geocoder, e isso nao aparecia em
+      // lugar nenhum: toda cotacao sem pino nem GPS vira 503. Uma vez por
+      // processo, para nao inundar o log.
+      this.tokenWarned = true;
+      this.logger.warn(
+        'MAPBOX_TOKEN ausente: a cotacao da loja publica esta sem geocoder',
+      );
+    }
+    return token;
   }
 
   /**
@@ -86,7 +122,9 @@ export class PublicGeocodingService {
    * nenhum pedido.
    */
   async resolve(input: GeocodeRequest): Promise<ResolvedLocation> {
-    const address = await lookupPostalCode(input.postalCode);
+    const lookup = await lookupPostalCodeDetailed(input.postalCode);
+    let address = lookup.address;
+    const postalCodeStatus = lookup.status;
 
     const candidates: PrecisionCandidate[] = [];
 
@@ -100,10 +138,25 @@ export class PublicGeocodingService {
           },
         ])
       : null;
-    if (confirmedPin) return { address, coordinate: confirmedPin };
+    if (confirmedPin)
+      return { address, coordinate: confirmedPin, postalCodeStatus };
     if (address) {
       const geocoded = await this.forward(address, input.number);
       if (geocoded) candidates.push(geocoded);
+    } else if (postalCodeStatus === 'unavailable') {
+      /*
+       * NENHUMA BASE DE CEP RESPONDEU (28/09/2026). Antes a cotacao parava
+       * aqui: sem estrutura o geocoder nem era chamado, e a loja respondia 503
+       * para todo endereco valido enquanto o ViaCEP estivesse fora. A Mapbox
+       * tambem conhece o CEP: a pergunta so pelo CEP (e o numero) devolve o
+       * ponto do CEP e, no contexto, cidade, UF e bairro. O ponto volta
+       * rotulado como centro de CEP — serve para a taxa, e a tela pede o pino.
+       */
+      const byPostcode = await this.byPostcode(input.postalCode, input.number);
+      if (byPostcode) {
+        candidates.push(byPostcode.candidate);
+        address = byPostcode.address;
+      }
     }
 
     if (input.gps) {
@@ -124,7 +177,79 @@ export class PublicGeocodingService {
       }
     }
 
-    return { address, coordinate: pickCoordinate(candidates) };
+    return {
+      address,
+      coordinate: pickCoordinate(candidates),
+      postalCodeStatus,
+    };
+  }
+
+  /**
+   * A pergunta so pelo CEP, para quando nenhuma base de CEP respondeu. So
+   * aceita o ponto que a propria Mapbox diz estar NESTE CEP.
+   */
+  private async byPostcode(
+    rawPostalCode: string,
+    number: string,
+  ): Promise<{
+    address: BrazilianAddress | null;
+    candidate: PrecisionCandidate;
+  } | null> {
+    const postalCode = normalizePostalCode(rawPostalCode);
+    const token = this.token;
+    if (!postalCode || !token) return null;
+    const houseNumber = mapboxHouseNumber(number);
+    const url = new URL(FORWARD_URL);
+    url.searchParams.set('postcode', postalCode);
+    if (houseNumber) url.searchParams.set('address_number', houseNumber);
+    url.searchParams.set('autocomplete', 'false');
+    url.searchParams.set('language', 'pt');
+    url.searchParams.set('country', 'br');
+    url.searchParams.set('types', 'address,street,postcode');
+    url.searchParams.set('limit', '1');
+    url.searchParams.set('access_token', token);
+
+    const feature = await this.fetchFeature(url, 'postcode-only');
+    if (!feature) return null;
+    const context = feature.properties.context ?? {};
+    const answered = normalizePostalCode(context.postcode?.name ?? '');
+    if (answered !== null && answered !== postalCode) {
+      this.logger.warn('Geocoder devolveu outro CEP (types=postcode-only)');
+      return null;
+    }
+    const city = (context.place?.name ?? '').trim();
+    const state = (context.region?.region_code ?? '').trim().toUpperCase();
+    const address: BrazilianAddress | null =
+      city && state
+        ? {
+            postalCode,
+            street: (
+              context.street?.name ??
+              context.address?.street_name ??
+              ''
+            ).trim(),
+            district: (
+              context.neighborhood?.name ??
+              context.locality?.name ??
+              ''
+            ).trim(),
+            city,
+            state,
+          }
+        : null;
+    return {
+      address,
+      candidate: {
+        latitude: feature.latitude,
+        longitude: feature.longitude,
+        // A rua nao veio de base de CEP nenhuma: no maximo o centro do CEP.
+        source: GeocodePrecisionSource.CEP_CENTROID,
+        meters: Math.max(
+          CENTROID_METERS,
+          mapboxAddressPrecision(feature.properties, 'structured', false),
+        ),
+      },
+    };
   }
 
   /**
@@ -170,24 +295,31 @@ export class PublicGeocodingService {
      * numero errado sobre dinheiro, esta base escolhe nao saber.
      *
      * O CUSTO, medido: uma chamada a mais SO quando a primeira volta vazia.
+     *
+     * SEM NUMERO ("S/N", 28/09/2026) nao ha casa para achar: a pergunta
+     * precisa e pulada (seria uma chamada paga que so volta vazia) e a larga
+     * sai sem `address_number`. Ver `mapboxHouseNumber`.
      */
-    const preciso = await this.askMapbox(address, number, 'address');
-    if (preciso) return preciso;
-    return this.askMapbox(address, number, 'address,street,postcode');
+    const houseNumber = mapboxHouseNumber(number);
+    if (houseNumber) {
+      const preciso = await this.askMapbox(address, houseNumber, 'address');
+      if (preciso) return preciso;
+    }
+    return this.askMapbox(address, houseNumber, 'address,street,postcode');
   }
 
   /** Uma pergunta a Mapbox, com o recorte de `types` que o chamador decidiu. */
   private async askMapbox(
     address: BrazilianAddress,
-    number: string,
+    houseNumber: string | null,
     types: string,
   ): Promise<PrecisionCandidate | null> {
     const token = this.token;
     if (!token) return null;
 
-    const url = new URL('https://api.mapbox.com/search/geocode/v6/forward');
+    const url = new URL(FORWARD_URL);
     if (address.street) url.searchParams.set('street', address.street);
-    if (number.trim()) url.searchParams.set('address_number', number.trim());
+    if (houseNumber) url.searchParams.set('address_number', houseNumber);
     url.searchParams.set('autocomplete', 'false');
     url.searchParams.set('language', 'pt');
     url.searchParams.set('place', address.city);
@@ -198,6 +330,37 @@ export class PublicGeocodingService {
     url.searchParams.set('limit', '1');
     url.searchParams.set('access_token', token);
 
+    const found = await this.fetchFeature(url, types);
+    if (!found) return null;
+    const meters = mapboxAddressPrecision(
+      found.properties,
+      'structured',
+      houseNumber !== null,
+    );
+
+    return {
+      latitude: found.latitude,
+      longitude: found.longitude,
+      // Acima do limiar a coordenada nao aponta uma casa, e chamar isso de
+      // GEOCODE mentiria para `pickCoordinate`: a hierarquia poe GEOCODE
+      // acima de CEP_CENTROID e um "street" de 150 m ganharia de um GPS bom.
+      source:
+        meters >= CENTROID_METERS
+          ? GeocodePrecisionSource.CEP_CENTROID
+          : GeocodePrecisionSource.GEOCODE,
+      meters,
+    };
+  }
+
+  /** Uma chamada a Mapbox: a primeira feicao com coordenada valida, ou nulo. */
+  private async fetchFeature(
+    url: URL,
+    types: string,
+  ): Promise<{
+    latitude: number;
+    longitude: number;
+    properties: MapboxForwardProperties;
+  } | null> {
     const controller = new AbortController();
     // Sem retry DA MESMA pergunta: repetir identico dobra a espera do cliente
     // para recuperar o caso em que o provedor ja esta com problema. A segunda
@@ -229,10 +392,11 @@ export class PublicGeocodingService {
       }
 
       const body = (await response.json()) as MapboxForwardResponse;
-      const feature = body.features?.[0]?.properties;
-      const latitude = feature?.coordinates?.latitude;
-      const longitude = feature?.coordinates?.longitude;
+      const properties = body.features?.[0]?.properties;
+      const latitude = properties?.coordinates?.latitude;
+      const longitude = properties?.coordinates?.longitude;
       if (
+        !properties ||
         typeof latitude !== 'number' ||
         typeof longitude !== 'number' ||
         !validAddressCoordinate(latitude, longitude)
@@ -243,25 +407,7 @@ export class PublicGeocodingService {
         this.logger.warn(`Geocoder sem resultado (types=${types})`);
         return null;
       }
-
-      const meters = mapboxAddressPrecision(
-        feature,
-        'structured',
-        Boolean(number.trim()),
-      );
-
-      return {
-        latitude,
-        longitude,
-        // Acima do limiar a coordenada nao aponta uma casa, e chamar isso de
-        // GEOCODE mentiria para `pickCoordinate`: a hierarquia poe GEOCODE
-        // acima de CEP_CENTROID e um "street" de 150 m ganharia de um GPS bom.
-        source:
-          meters >= CENTROID_METERS
-            ? GeocodePrecisionSource.CEP_CENTROID
-            : GeocodePrecisionSource.GEOCODE,
-        meters,
-      };
+      return { latitude, longitude, properties };
     } catch (error) {
       // Timeout, DNS, rede, JSON quebrado: tudo cai aqui e vira "sem
       // coordenada do geocoder". Quem decide o que fazer com isso e o

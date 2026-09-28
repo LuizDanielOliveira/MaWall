@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { GeocodePrecisionSource } from '@prisma/client';
 import type { PrismaService } from '../database/prisma.service';
@@ -574,6 +575,38 @@ describe('cotacao gasta geocoder pago', () => {
     await controller.quote(store, pedido);
 
     expect(geocoding.resolve).toHaveBeenCalledTimes(1);
+    expect(quotes.quote).toHaveBeenCalledTimes(1);
+  });
+
+  it('CEP que nenhuma base conhece, sem pino nem GPS: 404 "confira o CEP", nunca o 503 de "tente de novo"', async () => {
+    const { controller, geocoding, quotes } = buildController(true);
+    geocoding.resolve.mockResolvedValue({
+      address: null,
+      coordinate: null,
+      postalCodeStatus: 'not_found',
+    });
+
+    const error = await controller.quote(store, pedido).then(
+      () => null,
+      (caught: unknown) => caught as NotFoundException,
+    );
+    expect(error).toBeInstanceOf(NotFoundException);
+    expect(error?.getResponse()).toMatchObject({
+      code: 'DELIVERY_POSTAL_CODE_NOT_FOUND',
+    });
+    expect(quotes.quote).not.toHaveBeenCalled();
+  });
+
+  it('bases de CEP fora do ar continuam indo a cotacao (que responde 503 se nao houver ponto)', async () => {
+    const { controller, geocoding, quotes } = buildController(true);
+    geocoding.resolve.mockResolvedValue({
+      address: null,
+      coordinate: null,
+      postalCodeStatus: 'unavailable',
+    });
+
+    await controller.quote(store, pedido);
+
     expect(quotes.quote).toHaveBeenCalledTimes(1);
   });
 
