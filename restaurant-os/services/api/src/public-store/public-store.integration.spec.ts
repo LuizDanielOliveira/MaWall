@@ -800,6 +800,7 @@ describe('storefront publico', () => {
                 source: GeocodePrecisionSource.PIN_CONFIRMED,
                 meters: 10,
               },
+              postalCodeStatus: 'found',
             }),
           ),
         };

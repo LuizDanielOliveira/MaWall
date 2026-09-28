@@ -910,6 +910,22 @@ export class PublicStoreController {
       gps: dto.gps ?? null,
     });
 
+    /*
+     * O CEP QUE NAO EXISTE (28/09/2026). Nenhuma base conhece o CEP e nao ha
+     * pino nem GPS: antes isso saia como 503 "tente calcular novamente", e o
+     * cliente tentava contra um resultado que nunca ia mudar. E 404, que a
+     * tela ja traduz como "Nao encontramos esse CEP". Base FORA DO AR continua
+     * 503 (o cliente tenta de novo), porque ai o CEP pode estar certo.
+     */
+    if (!located.coordinate && located.postalCodeStatus === 'not_found') {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'DELIVERY_POSTAL_CODE_NOT_FOUND',
+        message: 'Nao encontramos esse CEP.',
+        userMessage: 'Não encontramos esse CEP. Confira os oito dígitos.',
+      });
+    }
+
     return this.quotes.quote(store, {
       address: located.address,
       // O texto que só o morador conhece é sanitizado aqui e viaja DENTRO do
