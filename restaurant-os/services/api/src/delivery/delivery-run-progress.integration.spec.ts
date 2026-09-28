@@ -92,6 +92,11 @@ describe('referencia operacional da corrida (integracao, Entregas V3 5.3)', () =
     jest.useRealTimers();
     await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
     await tenantFixture.runInTenant(async () => {
+      // Cancelar na rua abre a custodia da mercadoria (Entregas V3 4.5), e a
+      // ocorrencia aponta para a entrega com chave RESTRICT: o fio e a
+      // ocorrencia saem antes dela (juncao do inc. 5 com o 4.5).
+      await prisma.deliveryIncidentEntry.deleteMany({ where: { tenantId } });
+      await prisma.deliveryIncident.deleteMany({ where: { tenantId } });
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
       await prisma.deliveryRun.deleteMany({ where: { tenantId } });
       await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
