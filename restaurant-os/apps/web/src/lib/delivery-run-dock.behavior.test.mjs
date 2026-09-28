@@ -3273,13 +3273,22 @@ const correctionCalls = (view) =>
 const receiptReads = (view) =>
   view.calls.filter((call) => call.method === "deliveryRunReceipt").length;
 
+/*
+ * Nos testes da correcao, presenca, ausencia e foco sao conferidos como
+ * booleano (`=== null`, `=== alvo`), nunca passando o no do jsdom ao `assert`:
+ * na falha, o relatorio do node:test inspeciona `actual`, e inspecionar um no
+ * do jsdom percorre o documento inteiro (visto na prova de mutacao do 6.5: o
+ * processo passou de 13 GB e nao reprovou). A condicao e a mesma.
+ */
+const absent = (node) => node === null || node === undefined;
+
 /** Abre o formulario e preenche valor e motivo. */
 async function fillCorrection(view, amount, reason) {
   await view.click(view.buttonNamed("Corrigir contagem"));
   const form = view.$("#rd-inspector .rr-correction-form");
   assert.ok(form, "o formulario abre inline, no recibo");
   const [counted, motivo] = form.querySelectorAll("input");
-  assert.equal(view.document.activeElement, counted, "o foco vai para o valor");
+  assert.equal(view.document.activeElement === counted, true, "o foco vai para o valor");
   await view.type(counted, amount);
   await view.type(motivo, reason);
   return form;
@@ -3292,8 +3301,16 @@ test("V3-FIN03 (6.5): sem cash_register.adjust na sessao o recibo NAO oferece 'C
   });
   view.handlers.deliveryRunReceipt = async () => pendingRunAReceipt();
   await openPendingReceipt(view);
-  assert.equal(view.$("#rd-inspector [data-section='correction']"), null);
-  assert.equal(view.buttonNamed("Corrigir contagem"), undefined);
+  assert.equal(
+    absent(view.$("#rd-inspector [data-section='correction']")),
+    true,
+    "sem cash_register.adjust a secao da correcao nao nasce",
+  );
+  assert.equal(
+    absent(view.buttonNamed("Corrigir contagem")),
+    true,
+    "sem cash_register.adjust nao ha botao",
+  );
 });
 
 test("V3-FIN03 (6.5): sem contagem gravada (nada em especie) nao ha formulario, mesmo com as duas permissoes", async (t) => {
@@ -3317,7 +3334,11 @@ test("V3-FIN03 (6.5): sem contagem gravada (nada em especie) nao ha formulario, 
   };
   view.handlers.deliveryRunReceipt = async () => semEspecie;
   await openPendingReceipt(view);
-  assert.equal(view.$("#rd-inspector [data-section='correction']"), null);
+  assert.equal(
+    absent(view.$("#rd-inspector [data-section='correction']")),
+    true,
+    "sem contagem gravada a secao da correcao nao nasce",
+  );
 });
 
 test("V3-FIN03 (6.5): UM POST com If-Match, a revisao vista e a chave do gesto; o duplo toque faz uma chamada; o recibo e relido e o R1 fica como foi gravado", async (t) => {
@@ -3349,7 +3370,7 @@ test("V3-FIN03 (6.5): UM POST com If-Match, a revisao vista e a chave do gesto; 
   const section = view.$("#rd-inspector [data-section='correction']");
   assert.ok(section, "a secao nasce com as duas permissoes e uma contagem");
   // Fechada: so o botao. Nada do formulario no caminho de quem so confere.
-  assert.equal(view.$("#rd-inspector .rr-correction-form"), null);
+  assert.equal(absent(view.$("#rd-inspector .rr-correction-form")), true, "fechada, sem formulario");
   const form = await fillCorrection(view, "95,00", "  Nota achada na mochila ");
   // O formulario mostra os numeros DO SERVIDOR; nenhuma diferenca calculada.
   assert.match(spaced(form), /Esperado R\$ 100,00 Contado agora R\$ 90,00/);
@@ -3411,10 +3432,11 @@ test("V3-FIN03 (6.5): UM POST com If-Match, a revisao vista e a chave do gesto; 
   assert.match(second, /Motivo Nota achada na mochila/);
   assert.equal(entries[1].hasAttribute("data-current"), true);
   // O formulario fechou e o foco voltou ao botao que o abriu.
-  assert.equal(view.$("#rd-inspector .rr-correction-form"), null);
+  assert.equal(absent(view.$("#rd-inspector .rr-correction-form")), true, "o formulario fecha");
   assert.equal(
-    view.document.activeElement,
-    view.buttonNamed("Corrigir contagem"),
+    view.document.activeElement === view.buttonNamed("Corrigir contagem"),
+    true,
+    "o foco volta ao botao que abriu o formulario",
   );
   assert.equal(correctionCalls(view).length, 1);
 });
@@ -3458,7 +3480,7 @@ test("V3-FIN03 (6.5): resposta incerta rele o recibo, prende os campos e 'Confer
   assert.equal(counted.readOnly, true);
   assert.equal(motivo.readOnly, true);
   assert.equal(counted.value, "95,00");
-  assert.equal(view.buttonNamed("Registrar correção"), undefined);
+  assert.equal(absent(view.buttonNamed("Registrar correção")), true, "na incerteza nao ha envio novo");
 
   await view.click(view.buttonNamed("Conferir envio"));
   await view.waitFor(() => correctionCalls(view).length === 2, "o reenvio");
