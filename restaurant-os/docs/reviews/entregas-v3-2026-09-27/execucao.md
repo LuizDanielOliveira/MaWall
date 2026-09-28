@@ -1261,3 +1261,49 @@ lista de specs de integração: as duas linhas ficaram.
   brotli q11) mediu 155.468 B de 155.648 B depois do 4.3. O limite não
   sobe. Abrir espaço com código é a próxima tarefa, antes de qualquer tela
   nova no portal (4.7, 6.6, 6.7).
+
+### Segundo achado da integração: o contrato das tabelas sem revisão (`31eeb67b`)
+
+A primeira rodada do gate no `260b47d6` reprovou na integração: 1 de 961
+testes. O 4.2 passou a ler `BranchSettings` e `Order` sem revisão, e o
+contrato do 3.6 exigia que o único gatilho nessas tabelas fosse o aviso do
+link. As duas já tinham regras de negócio anteriores ao portal:
+- `money01_sync_branch_regionalization_from_settings`;
+- `invalidate_reconciliation_for_changed_target`.
+
+O contrato agora lista cada gatilho com a função que ele executa. A lista
+continua exata: nenhum gatilho chama a revisão do portal, e um gatilho novo
+nessas tabelas reprova.
+
+No mesmo commit entrou um **teste novo do V3-SYN05** no canal. A mesma
+escrita de `waiveDeliveryCode` (o CAS e as colunas da liberação) acorda o
+pedido segurado pelo aviso, sem a releitura de 60 s. Numa variante sem a
+coluna `deliveryCodeWaivedAt`, o teste falha; a saída ficou guardada no
+rascunho da sessão.
+
+Os agentes do 4.4–4.5 e do 6.5, que partiram do `0db8f457`, foram avisados
+para trazer os dois consertos por cherry-pick.
+
+### Gate deste lote
+
+`pnpm gate:local -- --required --fail-fast` no `31eeb67b`: **OK, 53 etapas
+verdes em 25,6 min.**
+- Unitários: 653 suítes, 9.077 testes.
+- Integração: 125 suítes, 962 testes.
+- Menu: 936/936. Web: 3.533/3.533.
+- `pnpm test:e2e`: 6 suítes, 19/19.
+- Peso de `/app/delivery`: 398,97 KiB de 400. A checagem "nada do recibo no
+  fecho estático de /app/delivery nem de /app/cash" passou.
+- JS total do menu: 155.468 B de 155.648 B.
+
+**Matriz: de 26 para 45 aprovados.** Entraram:
+- V3-RUN01;
+- V3-SYN04, SYN05, SYN06, SYN07, SYN08 e SYN12;
+- V3-CMD04;
+- V3-PAY01, PAY02, PAY05, PAY06, PAY08, PAY09 e PAY10;
+- V3-FIN02, FIN04 e FIN05;
+- V2-U22.
+
+Continuam parciais, com o motivo na matriz:
+- V3-PAY03 e PAY04: a ocorrência e a baixa parcial são do 4.4/4.5;
+- V3-FIN03: a correção da contagem é do 6.5.
