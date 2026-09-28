@@ -226,6 +226,22 @@ describe('as ocorrencias da entrega (integracao, Entregas V3 4.5)', () => {
     };
   }
 
+  /** A conta e os recebimentos das paradas (V3-RUN07: as canceladas ficam como estavam). */
+  async function contasDe(stops: SeededStop[]) {
+    const billIds = stops.map((s) => s.billId);
+    const [bills, recebimentos] = await Promise.all([
+      prismaB.bill.findMany({
+        where: { tenantId, id: { in: billIds } },
+        select: { id: true, status: true, paidCents: true, closedAt: true },
+        orderBy: { id: 'asc' },
+      }),
+      prismaB.externalPaymentRecord.count({
+        where: { tenantId, billId: { in: billIds } },
+      }),
+    ]);
+    return { bills, recebimentos };
+  }
+
   function saleConsumptions(itemIds: string[]) {
     return prismaB.stockMovement.count({
       where: {
@@ -985,6 +1001,194 @@ describe('as ocorrencias da entrega (integracao, Entregas V3 4.5)', () => {
           },
         }),
       ).toBe(0);
+    },
+  );
+
+  /*
+   * V3-RUN07 COM A OCORRENCIA E O DESTINO DA MERCADORIA (incremento 9). O
+   * replanejamento (5.x) ja provava a volta e a rota; faltava a custodia que o
+   * 4.5 trouxe: cancelar a ULTIMA e depois TODAS as restantes, cada sacola com
+   * a sua ocorrencia, o portal dizendo o que volta, o "Voltei" aceito e o
+   * Recolher recebendo a comida — sem que nada afirme visita aos destinos
+   * cancelados.
+   */
+  ti(
+    'V3-RUN07: cancelar a ULTIMA e depois TODAS as restantes na rua — uma custodia por sacola, o portal lista o que volta e a volta sai do ultimo fato; nenhuma chegada, entrega, conta ou estoque das canceladas; "Voltei" aceito e o Recolher recebe as duas',
+    async () => {
+      const w = await seedWorld(prismaB, tenantId);
+      const a = await seedStop(prismaB, w, { routeSeq: 1 });
+      const b = await seedStop(prismaB, w, {
+        courierId: a.courierId,
+        runId: a.runId,
+        routeSeq: 2,
+      });
+      const c = await seedStop(prismaB, w, {
+        courierId: a.courierId,
+        runId: a.runId,
+        routeSeq: 3,
+      });
+      await openCashRegister(prismaB, w);
+      const services = buildServices(prismaB);
+      const run = await linkOf(services, w, a);
+
+      // A: entregue pelo portal, em dinheiro.
+      const porta = stopOf(
+        await services.portal.read(run),
+        a.deliveryId,
+      ).payment;
+      const intent = newIntent();
+      await services.portal.delivered(
+        run,
+        a.deliveryId,
+        {
+          ...identity(a),
+          intentId: intent,
+          paymentBasis: porta.basis,
+          payment: {
+            outcome: 'RECEIVED',
+            parts: [{ method: 'CASH', amountCents: TOTAL }],
+          },
+        } as never,
+        v2Key('deliver', a, intent),
+      );
+      const contasAntes = await contasDe([b, c]);
+
+      // (1) A ULTIMA: a loja cancela C com a comida na moto.
+      await services.delivery.cancelDelivery(
+        tenantId,
+        w.branchId,
+        c.deliveryId,
+        { reason: 'Cliente desistiu' },
+        'operador-integration',
+      );
+      const [custodiaC] = await incidentRows(c.deliveryId);
+      expect(custodiaC).toMatchObject({
+        kind: 'STORE_CANCELLED_IN_ROUTE',
+        resolution: 'CANCELLED',
+        goodsCustody: 'WITH_COURIER',
+        runId: a.runId,
+        attemptNo: 1,
+      });
+      const depoisDaUltima = (await services.portal.read(run)).run;
+      expect(depoisDaUltima.next).toEqual({
+        kind: 'STOP',
+        deliveryId: b.deliveryId,
+      });
+      expect(depoisDaUltima.removedStops).toEqual([
+        expect.objectContaining({
+          deliveryId: c.deliveryId,
+          status: 'CANCELLED',
+          removedByStore: true,
+          visited: false,
+          goodsOnBoard: true,
+        }),
+      ]);
+      expect(depoisDaUltima.goodsToReturn).toEqual([
+        {
+          deliveryId: c.deliveryId,
+          code: c.code,
+          reason: 'CANCELLED_IN_ROUTE',
+          incidentId: custodiaC.id,
+        },
+      ]);
+
+      // (2) TODAS AS RESTANTES: B tambem sai. A volta sai de A, o ultimo fato
+      // fisico — nunca de B ou C, que ninguem visitou.
+      await services.delivery.cancelDelivery(
+        tenantId,
+        w.branchId,
+        b.deliveryId,
+        { reason: 'Pedido cancelado pela loja' },
+        'operador-integration',
+      );
+      const [custodiaB] = await incidentRows(b.deliveryId);
+      expect(custodiaB).toMatchObject({
+        kind: 'STORE_CANCELLED_IN_ROUTE',
+        goodsCustody: 'WITH_COURIER',
+      });
+      const tudoCancelado = (await services.portal.read(run)).run;
+      expect(tudoCancelado.next).toEqual({ kind: 'RETURN' });
+      expect(tudoCancelado.returnInfo?.fromDeliveryId).toBe(a.deliveryId);
+      expect(tudoCancelado.canReturn).toBe(true);
+      expect(
+        (tudoCancelado.removedStops ?? [])
+          .map((stop) => [stop.deliveryId, stop.visited, stop.goodsOnBoard])
+          .sort(),
+      ).toEqual(
+        [
+          [b.deliveryId, false, true],
+          [c.deliveryId, false, true],
+        ].sort(),
+      );
+      expect(
+        tudoCancelado.goodsToReturn.map((item) => item.incidentId).sort(),
+      ).toEqual([custodiaB.id, custodiaC.id].sort());
+      // A central le a mesma corrida: as duas tiradas, nao visitadas.
+      const naCentral = await services.runs.readRun(
+        tenantId,
+        w.branchId,
+        a.runId,
+      );
+      expect(
+        (naCentral.progress?.removed ?? [])
+          .map((item) => [item.deliveryId, item.visited])
+          .sort(),
+      ).toEqual(
+        [
+          [b.deliveryId, false],
+          [c.deliveryId, false],
+        ].sort(),
+      );
+
+      // (3) O "VOLTEI" do motoboy e aceito com as duas sacolas a bordo.
+      await voltei(services, run, a);
+      expect(
+        (await services.portal.read(run)).run.courierReportedReturnAt,
+      ).not.toBeNull();
+
+      // (4) O RECOLHER recebe as duas sacolas e solta a pessoa.
+      const visto = await services.runs.readRun(tenantId, w.branchId, a.runId);
+      await services.runs.collect(
+        tenantId,
+        w.branchId,
+        a.runId,
+        corpo(visto),
+        actor(w),
+        `recolhe-${randomUUID()}`,
+        visto.version,
+      );
+      for (const s of [b, c]) {
+        const [recebida] = await incidentRows(s.deliveryId);
+        expect(recebida.goodsCustody).toBe('RETURNED_TO_STORE');
+      }
+      expect(await courierStatus(a.courierId)).toBe('AVAILABLE');
+      expect((await services.portal.read(run)).run.goodsToReturn).toEqual([]);
+
+      // (5) NADA AFIRMA VISITA OU VENDA DAS CANCELADAS: nem chegada, nem
+      // entrega, nem relato, nem conta mexida, nem estoque.
+      for (const s of [b, c]) {
+        expect(
+          await prismaB.deliveryOrder.findFirstOrThrow({
+            where: { tenantId, id: s.deliveryId },
+            select: {
+              status: true,
+              arrivedAt: true,
+              deliveredAt: true,
+              courierReportedDeliveredAt: true,
+              settledAt: true,
+            },
+          }),
+        ).toEqual({
+          status: 'CANCELLED',
+          arrivedAt: null,
+          deliveredAt: null,
+          courierReportedDeliveredAt: null,
+          settledAt: null,
+        });
+      }
+      expect(await contasDe([b, c])).toEqual(contasAntes);
+      expect(await saleConsumptions([...b.itemIds, ...c.itemIds])).toBe(0);
+      expect(await saleConsumptions(a.itemIds)).toBe(1);
     },
   );
 
