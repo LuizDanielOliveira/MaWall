@@ -1933,7 +1933,7 @@ presença no despacho (V2-C07) é da sessão coordenadora e não entrou aqui.
 | `node --max-old-space-size=4096 ./scripts/lint-budget.mjs` (API) | PASS, 897 |
 | `node scripts/check-tenant-query-scoping.mjs` | OK |
 | `pnpm --filter @restaurant-os/menu test` | 936/936 (o 5.6 não toca o portal) |
-| `pnpm gate:local -- --required --fail-fast` (Node 22.23.2) | GATE_PENDENTE |
+| `pnpm gate:local -- --required --fail-fast` (Node 22.23.2) | **OK, 53 etapas em 23,2 min** (unitários 658 / 9.135, integração 128 / 983), sobre `fd13ec06` com a matriz atualizada |
 
 Mapbox com GPU real e aparelho físico seguem bloqueados neste ambiente. Os
 motores do mapa não mudaram no 5.6.

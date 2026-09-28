@@ -503,10 +503,10 @@
       "source": "V3 Anexo A",
       "scenario": "Cancelar B em loja→A→B→C",
       "requirement": "Plano revisado liga o restante ao ponto operacional correto, sem linha residual partindo de B.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "node --test apps/web/src/lib/a-corrida-do-servidor-no-mapa.test.mjs",
@@ -527,21 +527,35 @@
           "command": "node scripts/drill-migration-review-local.mjs --postgres-bin /usr/lib/postgresql/18/bin --report docs/releases/evidence/migration-entregas-v3-plano-local-2026-09-28.json",
           "sha": "b56734f1",
           "result": "34 grupos PASS em PostgreSQL 18.6: a aplicacao do replanejamento sobe a revisao do portal uma vez; previa, recusa e rollback nao sobem"
+        },
+        {
+          "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
+          "sha": "fd13ec06",
+          "result": "8/8 (Central real, api.ts real: \"Rota a revisar · Uma parada saiu da corrida\" so na corrida acusada; previa com a revisao 1 e STOP_CANCELLED, \"Parte de 1003\", 1007 com a chegada, \"1008 foi cancelada — nao va ate la. Traga o pedido de volta.\", volta, dinheiro intacto; publicar com If-Match \"1\" e a chave da previa, um toque uma publicacao)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "fd13ec06",
+          "result": "OK, 53 etapas em 23,2 min (unitarios 658 / 9.135, integracao 128 / 983, web 3.559, portal 936)"
         }
       ],
       "blockingReason": null,
-      "notes": "Referencia (5.3), mapa (5.4) e API do replanejamento (5.5): previa e aplicacao ligam C ao ponto operacional (A ou GPS fresco), sem linha de B, e o portal acorda. Falta a UI da central que pede a previa e aplica (5.6).",
+      "notes": "Referencia (5.3), mapa (5.4), API do replanejamento (5.5) e central (5.6): a previa e a publicacao ligam C ao ponto operacional (A ou GPS fresco), sem linha de B no mapa, e o portal acorda pela revisao do plano. O aviso no portal e do 5.7 (RUN05/banner).",
       "paths": [
         "services/api/src/delivery/run-progress.ts",
         "apps/web/src/components/delivery/geo-sim.ts",
         "services/api/src/delivery/delivery-run-replan.service.ts",
         "services/api/src/delivery/delivery-run-replan-plan.ts",
-        "services/api/prisma/migrations/20260928140000_revisao_do_plano_no_portal/migration.sql"
+        "services/api/prisma/migrations/20260928140000_revisao_do_plano_no_portal/migration.sql",
+        "apps/web/src/components/delivery/RunReplanPanel.tsx",
+        "apps/web/src/components/delivery/RunPlanLine.tsx"
       ],
       "tests": [
         "a-corrida-do-servidor-no-mapa: RUN06 sem vertice de B->C e sem moto de B",
-        "delivery-run-replan.integration: RUN06 sem GPS e com GPS fresco"
-      ]
+        "delivery-run-replan.integration: RUN06 sem GPS e com GPS fresco",
+        "replanejar-a-corrida.behavior: RUN06 na central"
+      ],
+      "decision": "o plano novo e so do servidor (previa + aplicacao com If-Match); a central mostra e publica, nunca compoe"
     },
     {
       "id": "V3-RUN07",
@@ -558,10 +572,15 @@
           "command": "pnpm test:integration delivery-run-replan",
           "sha": "b56734f1",
           "result": "9/9 (RUN07a: volta sai de B, incerta desde o cancelamento 20:16, C nao visitada, entregador ON_ROUTE, aplicacao sem parada mantida sobe o portal; RUN07b: tudo cancelado na rua, corrida RETURNING com as tres tiradas e a mercadoria a bordo, nenhuma volta inventada, presenca no despacho seguinte fecha o laco)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
+          "sha": "fd13ec06",
+          "result": "8/8 (a previa diz \"1008 foi cancelada — nao va ate la. Traga o pedido de volta.\" e, sem parada mantida, \"so a volta a loja\")"
         }
       ],
       "blockingReason": null,
-      "notes": "Servidor (5.1, 5.3, 5.5): a volta sai do ultimo fato sem afirmar visita aos cancelados, e tudo cancelado na rua fica RETURNING com as tiradas ate a presenca. Falta a apresentacao (5.6 central; 5.7 portal \"nao va ate la\" e volta com os pedidos); o destino da mercadoria e a ocorrencia (4.4/4.5) sao de outra frente.",
+      "notes": "Servidor (5.1, 5.3, 5.5) e central (5.6): a volta sai do ultimo fato sem afirmar visita aos cancelados, e a previa diz o que volta. Falta o portal (5.7: \"nao va ate la\" e a volta com os pedidos); o destino da mercadoria e a ocorrencia (4.4/4.5) sao de outra frente.",
       "paths": [
         "services/api/src/delivery/run-progress.ts",
         "services/api/src/delivery/delivery-run-replan.service.ts"
@@ -576,10 +595,10 @@
       "source": "V3 Anexo A",
       "scenario": "Aplicar prévia enquanto muda endereço, prontidão ou vínculo",
       "requirement": "Conflito recuperável; nenhum plano parcialmente aplicado ou composição diferente em silêncio.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "pnpm test:integration delivery-run-replan",
@@ -590,18 +609,38 @@
           "command": "npx jest --config ./test/jest-unit.json src/delivery/delivery-run-replan-plan.spec.ts",
           "sha": "b56734f1",
           "result": "14/14 (hash da base, mudancas em frases, partida, pernas e sequencia)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
+          "sha": "fd13ec06",
+          "result": "8/8 (409 STALE: as frases do servidor uma vez cada, outra previa com outra chave, nenhuma publicacao sozinha, a nova publica com a chave dela; resposta perdida: \"Confirmar publicacao\" com a MESMA chave; corrida fora da rua: a central rele e o painel fecha)"
+        },
+        {
+          "command": "pnpm test:integration delivery-run-plan",
+          "sha": "fd13ec06",
+          "result": "6/6 (composicao nas opcoes de rota = a do despacho; mudou entre a tela e o clique -> 409 DELIVERY_DISPATCH_COMPOSITION_CHANGED sem escrita; relida, despacha)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "fd13ec06",
+          "result": "OK, 53 etapas em 23,2 min (unitarios 658 / 9.135, integracao 128 / 983, web 3.559, portal 936)"
         }
       ],
       "blockingReason": null,
-      "notes": "API (5.5) completa: conflito recuperavel, nada aplicado pela metade, composicao so a da previa. Falta a UI (5.6): o conflito mostra as mudancas e pede nova previa, nunca aplica sozinha.",
+      "notes": "API (5.5) e central (5.6): conflito recuperavel e legivel, nada aplicado pela metade, a previa so publica com um toque, e o despacho nunca sai com composicao diferente da mostrada (V2-U05).",
       "paths": [
         "services/api/src/delivery/delivery-run-replan.service.ts",
         "services/api/src/delivery/delivery-run-replan-plan.ts",
-        "services/api/src/delivery/delivery.controller.ts"
+        "services/api/src/delivery/delivery.controller.ts",
+        "apps/web/src/components/delivery/RunReplanPanel.tsx",
+        "apps/web/src/components/delivery/run-replan-model.ts"
       ],
       "tests": [
-        "delivery-run-replan.integration: RUN08 STALE, chave, corrida de aplicacoes, Entreguei concorrente, rollback"
-      ]
+        "delivery-run-replan.integration: RUN08 STALE, chave, corrida de aplicacoes, Entreguei concorrente, rollback",
+        "replanejar-a-corrida.behavior: RUN08 na central",
+        "replanejar-a-corrida: leitura das recusas"
+      ],
+      "decision": "conflito sempre vira nova previa e novo toque; a mesma previa publica uma vez (chave da previa)"
     },
     {
       "id": "V3-RUN09",
@@ -3300,19 +3339,42 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Despacho com composição conhecida",
       "requirement": "Mesmos pedidos da prévia; ação contextual sem ritual de modais.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "pnpm test:integration delivery-run-plan",
           "sha": "890fe975",
           "result": "5/5 (U05: 409 sem escrita e sem roteirizador)"
+        },
+        {
+          "command": "pnpm test:integration delivery-run-plan",
+          "sha": "fd13ec06",
+          "result": "6/6 (U05 de 5.2: composicao diferente recusa sem escrita e sem roteirizador; U05 de 5.6: opcoes de rota trazem quem sai e quem fica com o motivo, a mesma conta do despacho)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
+          "sha": "fd13ec06",
+          "result": "8/8 (V2-U05: \"Sai nesta corrida (1 entrega)\" e \"Ficam na bancada: 1009 pedido ainda nao esta pronto\"; despacho com expectedStopIds da lista; 409 no proprio planejador, sem toast e sem modal, lista relida; o envio seguinte e outro gesto com outra chave)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "fd13ec06",
+          "result": "OK, 53 etapas em 23,2 min (unitarios 658 / 9.135, integracao 128 / 983, web 3.559, portal 936)"
         }
       ],
       "blockingReason": null,
-      "notes": "Servidor (5.2): expectedStopIds no despacho recusa composicao mudada com 409 sem escrita. Falta o planejador enviar a composicao (5.6)."
+      "notes": "Servidor (5.2 e 5.6) e planejador (5.6): o despacho sai com os pedidos que a tela mostrou, e a mudanca aparece no proprio planejador, sem modal.",
+      "paths": [
+        "services/api/src/delivery/delivery.service.ts",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
+      ],
+      "tests": [
+        "delivery-run-plan.integration: U05 (5.2 e 5.6)",
+        "replanejar-a-corrida.behavior: V2-U05"
+      ]
     },
     {
       "id": "V2-U06",
