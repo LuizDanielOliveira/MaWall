@@ -788,3 +788,145 @@ Isso ficou numa tarefa separada.
 - Integração: 119 suítes, 923 testes.
 - `pnpm test:e2e`: 17/17.
 - Peso: `/app/delivery` 399,20 KiB; Configurações 389,98 KiB.
+
+## Incremento 5, subpassos 5.0 e 5.1: identidade da corrida e estado físico (servidor)
+
+Branch `entregas-v3-inc5-identidade`, a partir de `cc9d1b1`
+(`permis/gracious-albattani-ej9gob`). Nenhuma migração.
+
+### O que mudou
+
+- **Estado físico da corrida, um só (`delivery-run-state.ts`, puro).**
+  `activeRunOf(courierId)` responde "em que corrida esta pessoa está agora":
+  sem `closedAt` e `ON_ROUTE` (parada DISPATCHED) ou `RETURNING` (tudo
+  concluído, inclusive parada cancelada depois da saída, sem presença). A
+  presença é a mesma do DTO (`derivedRunPresence`, extraída de
+  `buildDeliveryRunDto`). Duas regras físicas a mais: uma saída posterior do
+  mesmo entregador prova presença (a corrida antiga entregue e nunca
+  recolhida não prende ninguém), e uma corrida sem nada que saiu (toda parada
+  retirada) não está na rua. A leitura fica em `delivery-run-state-reader.ts`
+  (duas consultas, tenant e filial literais).
+- **Retrato único.** `readRunSources` roda dentro do RepeatableRead de
+  `readMapDeliveries` (e do `overview`), lendo todas as paradas de cada
+  corrida persistida, qualquer que seja o recorte do mapa.
+- **V3-RUN07b.** `releaseCourierIfIdle` não solta a pessoa quando há parada
+  cancelada na rua (`dispatchedAt`, sem retorno) numa corrida sem presença que
+  ainda é a ativa. A corrida com tudo cancelado na rua fica em `runs[]` como
+  `RETURNING` até a presença (Recolher ou presença declarada no despacho).
+- **V2-C07 (servidor).** O despacho recusa com 409
+  `DELIVERY_COURIER_RUN_ACTIVE {runId, openStops}` quando a corrida ativa está
+  `ON_ROUTE`. Quando está `RETURNING`, exige `courierPresent: true`; sem ele,
+  409 `DELIVERY_COURIER_PRESENCE_REQUIRED {runId, phase}`. Com ele, grava na
+  corrida anterior `returnedAt`, `returnedBy` e `returnSource =
+  DISPATCH_ATTESTED` (coluna texto, sem migração), sobe a `version` dela e
+  mais nada: nenhuma parada, conta, caixa ou recebimento. A checagem é refeita
+  dentro da transação, sob a trava da linha do entregador; a presença é
+  gravada antes dessa trava (a mesma ordem do Recolher).
+- **Sinapse (A1).** A volta prevista do entregador na rua é a da corrida
+  fisicamente ativa, não a da aberta mais recente.
+- **Otimizador.** A escrita da fila virou CAS (`id`, tenant, filial,
+  `courierId`, `status = ASSIGNED`) e sobe `version`. `assign` e `reassign`
+  devolvem a versão da linha depois da fila renumerada.
+- **5.0.** CLI só leitura `pnpm --filter api delivery:legacy-runs
+  --tenant=<id> [--dry-run]`, sob `runWithTenant`, com `--tenant`
+  obrigatório e `--apply` recusado ("é o 5.8"). Relatório por filial e total,
+  sem PII: legado aberto (paradas, grupos, saída mais antiga), ambíguo
+  (grupos, abertos) e fechado histórico. SQL agregado, sem `OR`. Gauge sem
+  rótulo `restaurant_os_delivery_legacy_run_groups`, gravado em
+  `readRunSources` a cada instantâneo e exposto só depois do primeiro.
+- **Painel.** Nenhum código novo: as duas frases entram na tabela
+  `operatorErrors.codes` da parte `delivery` (pt-BR e en-US), iguais à frase
+  do servidor. O despacho de hoje não manda `courierPresent`; a confirmação
+  inline é do 5.6.
+
+### Vermelho antes da correção
+
+Spec `delivery-run-identity.integration.spec.ts` contra o código anterior, só
+com a assinatura nova do despacho (`options`) e o parâmetro opcional de
+métricas: `Tests: 8 failed, 2 passed, 10 total`.
+
+- RUN07b: `expect(segunda.courierReleased).toBe(false)` → `Received: true`.
+- Retrato único: `expect(corrida?.phase).toBe('ON_ROUTE')` →
+  `Received: "RETURNING"` (a parada, no mesmo instantâneo, ainda DISPATCHED).
+- C07 em rota e C07 voltando: `esperava recusa` (o despacho criou a segunda
+  corrida).
+- C07 sob concorrência: `expect(segunda).toBeInstanceOf(HttpException)` →
+  `Received constructor: Object` (duas corridas na rua).
+- Otimizador, versão: esperado `"version": 4`, recebido `3`.
+- Otimizador, CAS: a parada CANCELADA ganhou `routeSeq: 1`,
+  `plannedLegMeters: 3336` e `plannedEtaMinutes: 17`.
+- RUN01: a composição já estava certa no servidor; faltava o gauge (novo).
+- Passaram antes e depois: RUN09 (a composição por `includeReturned` e pelo
+  retorno legado por parada já era estável no servidor) e "entregador
+  disponível despacha como sempre".
+
+A1, unitário (`arrival-data.service.spec.ts`) contra o `arrival-data` anterior:
+`availableAt` esperado `12:15:30` (corrida na rua), recebido `11:40:30` (a
+aberta mais recente, já na loja).
+
+### Testes que mudaram de expectativa, e por quê
+
+- `delivery-charged-distance.integration`: "a entrega cancelada some da
+  Central e devolve o entregador" afirmava o comportamento que o RUN07b
+  corrige. Agora: `courierReleased: false`, pessoa `ON_ROUTE` e a corrida em
+  `runs[]` como `RETURNING`. Um caso novo prova que cancelar ANTES da saída
+  continua devolvendo a pessoa na hora.
+- `refund-delivery-cas.integration`: o assign sobe a versão duas vezes (CAS
+  +1, fila renumerada +1). O reassign usa a versão devolvida pelo assign e
+  ganhou a prova de que a versão velha continua recusada.
+- `arrival.integration` (E-novo): a corrida sem parada nenhuma não é mais
+  ativa; o cenário ganhou a parada entregue que faz dela uma corrida
+  VOLTANDO.
+- Dublês unitários do despacho, do instantâneo e do otimizador ganharam
+  `deliveryRun`, `courier.updateMany` e `deliveryOrder.updateMany`. Nas
+  bancadas do despacho, a escrita do otimizador não entra na lista das
+  escritas do despacho (que carimbam `DISPATCHED`).
+
+### Desvios e decisões tomadas aqui
+
+- Código próprio para a presença exigida
+  (`DELIVERY_COURIER_PRESENCE_REQUIRED`), em vez de reaproveitar
+  `DELIVERY_COURIER_RUN_ACTIVE`: a UI do 5.6 reage a ele com a confirmação.
+- Regra "saída posterior prova presença": sem ela, o legado de corridas
+  entregues e nunca recolhidas bloquearia o despacho de quem já saiu depois.
+- Grupos legados (sem `DeliveryRun`) não entram na trava do despacho nem na
+  liberação: só corrida persistida. Paradas legadas abertas continuam contadas
+  pelo CLI até a materialização (5.8).
+- O "Voltei" do portal não carimba corrida só com paradas canceladas
+  (`courier-link`, fora deste passo): para ela, a presença vem do Recolher ou
+  do despacho com `courierPresent`.
+- O nome da métrica segue o prefixo do repositório:
+  `restaurant_os_delivery_legacy_run_groups`.
+- Com presença declarada, as paradas entregues da corrida anterior continuam
+  sem `returnedAt` (gravar retorno por parada mexeria na distância paga);
+  `returnLate` delas e o desenho da volta no mapa mudam no 5.3/5.4.
+
+### Validação
+
+No worktree do agente (Node 22.23.2, Postgres 16 e Redis locais):
+
+| Comando | Resultado |
+| --- | --- |
+| `npx jest --config ./test/jest-unit.json` | 646 suítes, 8.971 testes, todos passando |
+| `pnpm test:integration` | 119 suítes, 923 testes, todos passando |
+| `pnpm test:e2e` | 5 suítes, 16 testes, todos passando |
+| `npx tsc --noEmit -p tsconfig.build.json` | sem erro |
+| `node --max-old-space-size=4096 ./scripts/lint-budget.mjs` | PASS, dívida 897 (igual à base) |
+| `node scripts/check-tenant-query-scoping.mjs` | OK, 2 melhorias (a escrita do otimizador e a do entregador no despacho ganharam tenant e filial); linha de base não apertada |
+| `cd apps/web && node --test ./src/lib/*.test.mjs` | 3.494 testes, todos passando |
+| `cd apps/web && npx tsc --noEmit` | sem erro |
+| `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs` | `/app/delivery` 399,17 → 399,25 KiB; entrada 162,15 → 162,15 KiB (ver `performance.md`) |
+
+Também OK: `check-integration-specs-registered` (768 specs),
+`check-spec-emit`, `check-fixture-credentials`, `check-scientific-language`,
+`check-tenant-isolation`, `check-public-store-isolation`, `check-i18n-adoption`
+e `check-delivery-v3-criteria`.
+
+### Fica para os próximos subpassos
+
+- 5.6: a confirmação de presença no painel. Até lá o painel recebe o 409 com a
+  frase e o caminho de hoje (Recolher).
+- 5.8: `--apply` do legado; a retirada dos adaptadores S1–S4 segue a regra de
+  sete dias com o CLI em zero.
+- `courier-link` (3.3/3.4): o portal por corrida ativa e o "Voltei" para a
+  corrida só com paradas canceladas.
