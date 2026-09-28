@@ -755,9 +755,12 @@ export function reduce(state: AppState, action: Action): AppState {
         // ocorrencia, e um segundo "Enviar" seria outro relato.
         incident: cmd.envelope.kind === "incident" ? null : next.incident,
         // A porta concluida (ou corrigida) tambem: a parada relatada guarda
-        // rascunho so para a PROXIMA correcao (4.7), que comeca do zero.
+        // rascunho so para a PROXIMA correcao (4.7), que comeca do zero. O
+        // rascunho de OUTRA parada fica (V3-CMD07).
         declarationDraft:
-          cmd.envelope.kind === "deliver" || cmd.envelope.kind === "payment"
+          (cmd.envelope.kind === "deliver" ||
+            cmd.envelope.kind === "payment") &&
+          next.declarationDraft?.stopId === cmd.envelope.target.deliveryId
             ? null
             : next.declarationDraft,
       };
