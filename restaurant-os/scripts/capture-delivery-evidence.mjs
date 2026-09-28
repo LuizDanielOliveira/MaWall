@@ -894,6 +894,19 @@ const NOTEBOOK = { width: 1366, height: 768, mobile: false };
  * no celular. O aviso em pe tem captura propria (`ocorrencias-celular-em-pe`).
  */
 const PHONE_LANDSCAPE = { width: 844, height: 390, mobile: true };
+/*
+ * O ZOOM DE 200% (Entregas V3, V3-UX10): a janela de 1440x900 vira 720x450 px
+ * CSS com fator 2; a de 1280x800, 640x400. Nao e aparelho movel: sem toque.
+ */
+const ZOOM_1440 = { width: 720, height: 450, mobile: false, scale: 2 };
+const ZOOM_1280 = { width: 640, height: 400, mobile: false, scale: 2 };
+
+/** Abre a folha inferior da doca (estreito) e espera a lista. */
+async function openSheet(page) {
+  await clickSelector(page, '.rd-page[data-dock="closed"] .rd-dock-handle');
+  await waitCount(page, '.rd-page[data-dock="open"]', (n) => n > 0, 5_000);
+  await delay(600);
+}
 
 /** Os quatro perfis de cada cena das ocorrencias: 1366 e celular, claro e escuro. */
 function incidentCases({ id, title, scene, run, note }) {
@@ -1086,9 +1099,8 @@ const CASES = [
     id: "zoom-200",
     title: "Zoom de 200% (1440x900 com fator 2)",
     profile: "operacao",
-    viewport: { width: 720, height: 450, mobile: false, scale: 2 },
-    gate: true,
-    note: "Mesma janela de 1440x900 com zoom de 200% (720x450 px CSS, fator 2). O painel operacional tem largura minima (aviso 'A operacao abre no tablet ou no computador', anterior a este trabalho): com zoom de 200% o operador ve o aviso, nao a Central. Registrado como achado de U17.",
+    viewport: ZOOM_1440,
+    note: "Mesma janela de 1440x900 com zoom de 200% (720x450 px CSS, fator 2). Ate o incremento 7 o painel caia no aviso de largura minima (768 px, global) com o titulo sobre a marca (achado de U17/F02). Desde o 7 a Central tem piso proprio de 600 px (`ZOOMED_MIN_WIDTH`): abre com a doca em folha inferior fechada, as tres etapas contadas.",
     run: async () => {},
   },
   {
@@ -1503,6 +1515,124 @@ const CASES = [
     note: "Mesmo estado no tema escuro.",
     run: openSinapseResults,
   },
+  /*
+   * O ZOOM DE 200% (Entregas V3, incremento 7, V3-UX10): a Central com o piso
+   * proprio de 600 px, a folha inferior aberta nas tres etapas, o inspetor, o
+   * tema escuro, a janela de 1280 e, para provar que as outras rotas nao
+   * pioraram, o aviso de Pedidos na mesma janela. No FIM para nao renumerar.
+   */
+  {
+    id: "zoom-200-folha-aberta",
+    title: "Zoom de 200% (720x450): a folha da doca aberta em Saidas",
+    profile: "operacao",
+    viewport: ZOOM_1440,
+    reducedMotion: true,
+    note: "A alca abre a folha: o titulo com Entregues, as tres etapas, a fila rolavel e a equipe. Nenhum controle textual encoberto (medido).",
+    run: openSheet,
+  },
+  {
+    id: "zoom-200-na-rua",
+    title: "Zoom de 200% (720x450): Na rua, com a folha aberta",
+    profile: "operacao",
+    viewport: ZOOM_1440,
+    reducedMotion: true,
+    note: "A etapa Na rua na folha aberta: o cartao da corrida com a linha das paradas.",
+    run: async (page) => {
+      await openSheet(page);
+      await clickSelector(page, '.rd-tabs .rd-tab[data-tone="dispatched"]');
+      await waitCount(page, ".rd-panel .rd-dock-scroll .rd-run-card", (n) => n > 0, 5_000);
+      await delay(700);
+    },
+  },
+  {
+    id: "zoom-200-inspetor",
+    title: "Zoom de 200% (720x450): o inspetor da corrida",
+    profile: "operacao",
+    viewport: ZOOM_1440,
+    reducedMotion: true,
+    note: "'Mais' no cartao da corrida abre o inspetor; o foco vai ao painel e o fechar fica a vista.",
+    run: async (page) => {
+      await openSheet(page);
+      await clickSelector(page, '.rd-tabs .rd-tab[data-tone="dispatched"]');
+      await waitCount(page, ".rd-panel .rd-dock-scroll .rd-run-card", (n) => n > 0, 5_000);
+      await clickSelector(page, ".rd-panel .rd-dock-scroll .rd-run-card .rd-run-more");
+      await waitCount(page, "#rd-inspector", (n) => n > 0, 5_000);
+      await delay(700);
+    },
+  },
+  {
+    id: "zoom-200-escuro",
+    title: "Zoom de 200% (720x450), tema escuro, folha aberta",
+    profile: "operacao",
+    viewport: ZOOM_1440,
+    theme: "dark",
+    reducedMotion: true,
+    note: "A mesma folha aberta no tema escuro.",
+    run: openSheet,
+  },
+  {
+    id: "zoom-200-1280",
+    title: "Zoom de 200% numa janela de 1280x800 (640x400 px CSS)",
+    profile: "operacao",
+    viewport: ZOOM_1280,
+    reducedMotion: true,
+    note: "A janela de notebook mais estreita que o piso de 600 px cobre com 200%: a folha aberta.",
+    run: openSheet,
+  },
+  {
+    id: "zoom-200-pedidos",
+    title: "Zoom de 200% (720x450) em Pedidos: as outras rotas continuam no aviso, agora sem sobreposicao",
+    profile: "operacao",
+    viewport: ZOOM_1440,
+    route: "/app/orders",
+    ready: ".ros-screen-gate",
+    reducedMotion: true,
+    note: "O piso de 600 px e so da Central: Pedidos, em 720 px, continua no aviso de largura minima (768). A grade do aviso deixou de espremer o palco: a marca, o titulo e o diagnostico nao se sobrepoem (medido) e a rolagem e so vertical.",
+    run: async () => {},
+  },
+  {
+    id: "celular-deitado",
+    title: "Celular deitado 844x390 (toque)",
+    profile: "operacao",
+    viewport: PHONE_LANDSCAPE,
+    reducedMotion: true,
+    note: "Deitado o celular passa do limiar de 768: a doca lateral estreita e o mapa.",
+    run: async (page) => {
+      await evaluate(page, "window.scrollTo(0, 0), true");
+      await delay(300);
+    },
+  },
+  /*
+   * O EFEITO COLATERAL DO PISO DE 600 PX: o celular deitado estreito (740x360,
+   * Android comum) passou a abrir a Central, que antes caia no aviso. A mesma
+   * folha da janela do zoom, com a pagina mais baixa.
+   */
+  {
+    id: "celular-deitado-estreito",
+    title: "Celular deitado estreito 740x360 (toque): a folha aberta",
+    profile: "operacao",
+    viewport: { width: 740, height: 360, mobile: true },
+    reducedMotion: true,
+    note: "Entre 600 e 767 px so a Central abre (piso da janela do zoom). A folha aberta cobre a pagina, a fila tem piso de 12rem e a folha rola; nenhum controle textual encoberto (medido).",
+    run: openSheet,
+  },
+  /*
+   * A NAVEGACAO DE DENTRO DO PAINEL: com zoom de 200%, o toque em "Pedidos" na
+   * barra de baixo da Central troca de secao por `history.pushState`. A trava
+   * tem de valer tambem ai, e nao so na carga da URL.
+   */
+  {
+    id: "zoom-200-navegar-pedidos",
+    title: "Zoom de 200% (720x450): da Central, o toque em Pedidos na barra de baixo",
+    profile: "operacao",
+    viewport: ZOOM_1440,
+    reducedMotion: true,
+    note: "A secao muda dentro do painel (pushState). Pedidos exige 768 px: o aviso de largura minima tem de aparecer, como na carga direta de /app/orders (caso 67).",
+    run: async (page) => {
+      await clickSelector(page, '.ros-bottom-bar a[href="/app/orders"]');
+      await delay(1_500);
+    },
+  },
 ];
 
 /**
@@ -1884,6 +2014,84 @@ async function capture(context, testCase, outDir, index) {
           .sort((a, b) => a.top - b.top)
           .reduce((line, box) => box.top >= line.bottom - 1 ? { rows: line.rows + 1, bottom: box.bottom } : { rows: line.rows, bottom: Math.max(line.bottom, box.bottom) }, { rows: 0, bottom: -Infinity }).rows,
         gate: (document.querySelector("main")?.innerText || "").includes("Tela pequena") ? (document.body.innerText.match(/Largura atual[^\\n]*/)?.[0] ?? "aviso de tela pequena") : null,
+        // O aviso de largura minima (V3-UX10): se ele esta na tela e se a
+        // marca, o titulo, o palco e o diagnostico se sobrepoem.
+        screenGate: (() => {
+          const gate = document.querySelector(".ros-screen-gate");
+          if (!gate) return null;
+          const boxes = [".ros-screen-gate-brand", ".ros-screen-gate-title", ".ros-screen-gate-stage", ".ros-screen-gate-foot"]
+            .map((selector) => [selector, document.querySelector(selector)?.getBoundingClientRect()])
+            .filter(([, box]) => box && box.width > 0);
+          const pairs = [];
+          for (let i = 0; i < boxes.length; i += 1)
+            for (let j = i + 1; j < boxes.length; j += 1) {
+              const [a, ra] = boxes[i];
+              const [b, rb] = boxes[j];
+              if (a === ".ros-screen-gate-title" && b === ".ros-screen-gate-stage") continue;
+              if (ra.left < rb.right - 1 && rb.left < ra.right - 1 && ra.top < rb.bottom - 1 && rb.top < ra.bottom - 1) pairs.push(a + " x " + b);
+            }
+          // So conta a rolagem que o operador consegue fazer: o "OS" fantasma
+          // sai pela direita de proposito, cortado por overflow-x: hidden.
+          const scrollable = ["auto", "scroll"].includes(getComputedStyle(gate).overflowX);
+          return { overlaps: pairs, horizontalScrollPx: scrollable ? Math.max(0, gate.scrollWidth - gate.clientWidth) : 0 };
+        })(),
+        // A doca por dentro (V3-UX10): a altura da pagina, da folha e da
+        // fila, para ler o que sobra para a lista numa janela baixa.
+        dock: (() => {
+          const page = document.querySelector(".rd-page")?.getBoundingClientRect();
+          const panel = document.querySelector(".rd-panel")?.getBoundingClientRect();
+          const list = document.querySelector(".rd-dock-scroll")?.getBoundingClientRect();
+          if (!page || !panel) return null;
+          return {
+            page: Math.round(page.height),
+            panel: Math.round(panel.height),
+            list: list ? Math.round(list.height) : null,
+            state: document.querySelector(".rd-page")?.dataset.dock ?? null,
+          };
+        })(),
+        // CONTROLES ENCOBERTOS (V3-UX10): todo botao, link, campo ou resumo
+        // visivel na janela cujo centro nao e ele mesmo no hit-test (outro
+        // elemento por cima). Os pinos do mapa ficam de fora: eles se
+        // sobrepoem por desenho e tem a lista textual.
+        covered: (() => {
+          const out = [];
+          for (const node of document.querySelectorAll('button, a[href], select, input, summary, [role="button"]')) {
+            if (node.closest(".leaflet-marker-pane, .leaflet-tooltip-pane, .leaflet-popup-pane, .ros-sr-only")) continue;
+            const box = node.getBoundingClientRect();
+            if (box.width < 1 || box.height < 1) continue;
+            const style = getComputedStyle(node);
+            if (style.visibility === "hidden" || Number(style.opacity) === 0) continue;
+            if (node.closest('[inert], [aria-hidden="true"]')) continue;
+            // O conteudo de um <details> fechado nao esta na tela (o Chromium
+            // ainda mede a caixa dele): so o proprio <summary> conta.
+            let folded = false;
+            for (let up = node.closest("details:not([open])"); up; up = up.parentElement?.closest("details:not([open])")) {
+              const summary = up.querySelector(":scope > summary");
+              if (!summary || !summary.contains(node)) { folded = true; break; }
+            }
+            if (folded) continue;
+            let faded = false;
+            for (let up = node.parentElement; up; up = up.parentElement) if (Number(getComputedStyle(up).opacity) === 0) { faded = true; break; }
+            if (faded) continue;
+            const x = box.left + box.width / 2;
+            const y = box.top + box.height / 2;
+            if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+            // Rolado para fora de uma caixa com overflow nao e "encoberto":
+            // so nao esta a vista, e a rolagem o alcanca.
+            let away = false;
+            for (let box = node.parentElement; box && box !== document.documentElement; box = box.parentElement) {
+              const clip = getComputedStyle(box);
+              if (clip.overflowX === "visible" && clip.overflowY === "visible") continue;
+              const edge = box.getBoundingClientRect();
+              if (x < edge.left || x >= edge.right || y < edge.top || y >= edge.bottom) { away = true; break; }
+            }
+            if (away) continue;
+            const hit = document.elementFromPoint(x, y);
+            if (!hit || hit === node || node.contains(hit) || hit.contains(node)) continue;
+            out.push(node.tagName.toLowerCase() + " '" + (node.getAttribute("aria-label") || node.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 40) + "' sob " + hit.tagName.toLowerCase() + "." + String(hit.className?.baseVal ?? hit.className ?? "").split(" ")[0]);
+          }
+          return out;
+        })(),
       })`,
     );
     const { data } = await page.send("Page.captureScreenshot", { format: "jpeg", quality: 78 });
@@ -1977,7 +2185,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...results.map((item, index) => {
       const facts = item.facts
-        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.replan ? `, replanejamento: ${[item.facts.replan.chip && `chip "${item.facts.replan.chip}"`, item.facts.replan.status && `linha "${item.facts.replan.status}"`, item.facts.replan.panel && `painel ${item.facts.replan.panel}`, item.facts.replan.sent.length ? `enviado ${item.facts.replan.sent.join(" -> ")}` : null, item.facts.replan.reducedMotion ? "movimento reduzido" : null].filter(Boolean).join(", ")}` : ""}${item.facts.incidents ? `, ocorrencias: ${[item.facts.incidents.pill && `pilula "${item.facts.incidents.pill}"`, item.facts.incidents.chips ? `${item.facts.incidents.chips} chip(s)` : null, item.facts.incidents.detail && `detalhe ${item.facts.incidents.detail}`, item.facts.incidents.seen && `"${item.facts.incidents.seen}"`, item.facts.incidents.form, item.facts.incidents.goods, item.facts.incidents.cta && `botao "${item.facts.incidents.cta}"`].filter(Boolean).join(", ")}` : ""}${item.facts.sinapseDispatch ? `, confirmacao da Sinapse: fase ${item.facts.sinapseDispatch.phase}, "${item.facts.sinapseDispatch.title}"${item.facts.sinapseDispatch.legs.length ? `, pernas ${item.facts.sinapseDispatch.legs.join(" / ")}` : ""}${item.facts.sinapseDispatch.refusal.length ? `, recusa "${item.facts.sinapseDispatch.refusal.join(" / ")}"` : ""}, foco no painel ${item.facts.sinapseDispatch.focusedInside ? "sim" : "nao"}, cortados ${item.facts.sinapseDispatch.clipped.length}${item.facts.sinapseDispatch.clipped.length ? ` (${item.facts.sinapseDispatch.clipped.join(", ")})` : ""}, envios ${item.facts.sinapseDispatch.sent.length}${item.facts.sinapseDispatch.sent.length ? ` (${item.facts.sinapseDispatch.sent.map((sent) => `${sent.stops} paradas, chave ${sent.key ? "sim" : "nao"}`).join("; ")})` : ""}` : ""}${item.facts.sinapseResults ? `, resultados: "${item.facts.sinapseResults.status}", P80 "${item.facts.sinapseResults.p80}", percentual ${item.facts.sinapseResults.percent ? "SIM" : "nenhum"}, pedidos ao resumo ${item.facts.sinapseResults.requests}` : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.correction ? `, ${item.facts.correction}` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
+        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.replan ? `, replanejamento: ${[item.facts.replan.chip && `chip "${item.facts.replan.chip}"`, item.facts.replan.status && `linha "${item.facts.replan.status}"`, item.facts.replan.panel && `painel ${item.facts.replan.panel}`, item.facts.replan.sent.length ? `enviado ${item.facts.replan.sent.join(" -> ")}` : null, item.facts.replan.reducedMotion ? "movimento reduzido" : null].filter(Boolean).join(", ")}` : ""}${item.facts.incidents ? `, ocorrencias: ${[item.facts.incidents.pill && `pilula "${item.facts.incidents.pill}"`, item.facts.incidents.chips ? `${item.facts.incidents.chips} chip(s)` : null, item.facts.incidents.detail && `detalhe ${item.facts.incidents.detail}`, item.facts.incidents.seen && `"${item.facts.incidents.seen}"`, item.facts.incidents.form, item.facts.incidents.goods, item.facts.incidents.cta && `botao "${item.facts.incidents.cta}"`].filter(Boolean).join(", ")}` : ""}${item.facts.sinapseDispatch ? `, confirmacao da Sinapse: fase ${item.facts.sinapseDispatch.phase}, "${item.facts.sinapseDispatch.title}"${item.facts.sinapseDispatch.legs.length ? `, pernas ${item.facts.sinapseDispatch.legs.join(" / ")}` : ""}${item.facts.sinapseDispatch.refusal.length ? `, recusa "${item.facts.sinapseDispatch.refusal.join(" / ")}"` : ""}, foco no painel ${item.facts.sinapseDispatch.focusedInside ? "sim" : "nao"}, cortados ${item.facts.sinapseDispatch.clipped.length}${item.facts.sinapseDispatch.clipped.length ? ` (${item.facts.sinapseDispatch.clipped.join(", ")})` : ""}, envios ${item.facts.sinapseDispatch.sent.length}${item.facts.sinapseDispatch.sent.length ? ` (${item.facts.sinapseDispatch.sent.map((sent) => `${sent.stops} paradas, chave ${sent.key ? "sim" : "nao"}`).join("; ")})` : ""}` : ""}${item.facts.sinapseResults ? `, resultados: "${item.facts.sinapseResults.status}", P80 "${item.facts.sinapseResults.p80}", percentual ${item.facts.sinapseResults.percent ? "SIM" : "nenhum"}, pedidos ao resumo ${item.facts.sinapseResults.requests}` : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.correction ? `, ${item.facts.correction}` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.screenGate ? `, aviso de largura minima na tela (sobreposicoes: ${item.facts.screenGate.overlaps.length ? item.facts.screenGate.overlaps.join("; ") : "nenhuma"}; rolagem horizontal do aviso ${item.facts.screenGate.horizontalScrollPx} px)` : ""}, controles encobertos ${item.facts.covered.length}${item.facts.covered.length ? ` (${item.facts.covered.join("; ").replace(/\|/g, "/")})` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
       return `| ${index + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.profile} | ${(item.viewport ?? DESKTOP).width}x${(item.viewport ?? DESKTOP).height} | ${facts} | ${item.note} |`;
     }),

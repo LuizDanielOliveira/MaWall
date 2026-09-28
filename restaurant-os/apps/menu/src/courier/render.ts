@@ -243,9 +243,15 @@ function renderNotice(state: AppState): string {
   // PROXIMA revisao volta a ser mudanca no anunciador.
   const announcer = `<p class="crun-sr" role="status" data-key="announce">${esc(state.announce || (state.view?.planUpdate?.receivedAt === null ? ct.plan.announce : ""))}</p>`;
   if (!state.notice) return announcer;
-  const role = state.notice.tone === "error" ? "alert" : "status";
+  // A FAIXA NAO REPETE O ANUNCIADOR (V3-UX07): o desfecho de um toque ja e
+  // dito la, uma vez; como regiao viva a faixa o diria de novo. Ela so fala
+  // quando diz outra coisa (a falha de leitura, o aviso do trajeto).
+  const role =
+    state.notice.text === state.announce
+      ? ""
+      : ` role="${state.notice.tone === "error" ? "alert" : "status"}"`;
   return (
-    `<div class="crun-notice" data-tone="${state.notice.tone}" role="${role}" data-key="notice">` +
+    `<div class="crun-notice" data-tone="${state.notice.tone}"${role} data-key="notice">` +
     icon(state.notice.tone === "error" ? ICON.alert : ICON.info) +
     `<span>${esc(state.notice.text)}</span>` +
     `<button type="button" class="crun-notice__close" data-action="dismiss" aria-label="${ct.status.dismiss}">${icon(ICON.close, 20)}</button>` +
@@ -262,8 +268,11 @@ function renderNotice(state: AppState): string {
  */
 function renderConnection(state: AppState, env: RenderEnv): string {
   const label = connectionLabel(state, env.nowPerf);
+  // So o ESTADO e dito (V3-UX07): "Atualizado ha N min" mudaria a cada
+  // redesenho (a batida do GPS, a leitura) e narraria o relogio. A regiao
+  // continua de pe e volta a falar na queda ou na volta do canal.
   return label
-    ? `<p class="crun-conn" data-key="conn" data-state="${state.sync.connection}" aria-live="polite">${esc(label)}</p>`
+    ? `<p class="crun-conn" data-key="conn" data-state="${state.sync.connection}" aria-live="${state.sync.connection === "polling" ? "off" : "polite"}">${esc(label)}</p>`
     : "";
 }
 
@@ -307,17 +316,30 @@ function renderRouteOverview(
         : done === stops.length
           ? "Hora de voltar à loja"
           : "Sua próxima entrega";
-  /*
-   * A OCORRENCIA DA CORRIDA (4.7, `COURIER_UNABLE`): o acompanhamento dela e,
-   * com a corrida na rua e a API recebendo, o "Tive um problema na corrida".
-   */
-  const runPanel =
-    view.canReport && view.run.id && stops.length && !view.run.returnedAt
-      ? renderReport(state, "run", ["COURIER_UNABLE"]) +
+  // O acompanhamento da ocorrencia da corrida (4.7) fica aqui, no topo: e a
+  // loja falando. O gatilho "Tive um problema na corrida" desceu para depois
+  // das paradas (`renderRunReport`).
+  return `<section class="crun-route-overview" data-key="ov"><div><h2>${title}</h2></div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div><p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}${renderIncidents(state, view.run.incidents, options)}</section>`;
+}
+
+/**
+ * "TIVE UM PROBLEMA NA CORRIDA" (4.7, `COURIER_UNABLE`), com a corrida na rua e
+ * a API recebendo — DEPOIS DAS PARADAS desde o incremento 7 (V3-UX01,
+ * 28/09/2026). No resumo do topo ele ocupava uma linha inteira da primeira
+ * dobra em toda tela, e empurrava o "Concluir" da porta para baixo da borda;
+ * e a saida rara, e continua na mesma aba, logo depois da lista.
+ */
+function renderRunReport(state: AppState, view: CourierRunView): string {
+  return view.canReport &&
+    view.run.id &&
+    view.run.stops.some((stop) => stop.status !== "CANCELLED") &&
+    !view.run.returnedAt
+    ? `<section class="crun-run-report" data-key="rr">${
+        renderReport(state, "run", ["COURIER_UNABLE"]) +
         renderUnsettled(state, "run") +
         cardError(state, null, "run")
-      : "";
-  return `<section class="crun-route-overview" data-key="ov"><div><h2>${title}</h2></div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div><p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}${renderIncidents(state, view.run.incidents, options)}${runPanel}</section>`;
+      }</section>`
+    : "";
 }
 
 function renderReturnNavigation(view: CourierRunView): string {
@@ -958,6 +980,14 @@ function renderOpenStop(
           )
         : "");
   }
+  /*
+   * O DESTINO CORRIGIDO PELA LOJA (4.6, V3-INC02; tela no incremento 7): a
+   * frase mora com o endereco novo, que e o que ela qualifica. A linha da
+   * ocorrencia resolvida sem instrucao sairia repetindo a mesma frase.
+   */
+  const fixed = stop.incidents?.some(
+    (entry) => entry.resolution === "ADDRESS_CORRECTED",
+  );
   return (
     `<article class="crun-stop" data-state="${state}" aria-label="${esc(ct.stop.ariaOpen(position, stateText))}" data-stop="${esc(stop.deliveryId)}" tabindex="-1"${stopKey(stop)}>` +
     `<div class="crun-stop__meta"><b>${esc(ct.stop.of(position, total))}</b><span>·</span><b>${esc(stop.code)}</b>` +
@@ -968,9 +998,19 @@ function renderOpenStop(
     (stop.neighborhood
       ? `<p class="crun-stop__hood">${esc(stop.neighborhood)}</p>`
       : "") +
+    (fixed
+      ? `<p class="crun-stop__fixed">${icon(ICON.check)}${ct.inc.done.ADDRESS_CORRECTED}</p>`
+      : "") +
     `</div></div>` +
     // A instrucao da loja logo abaixo do destino: e ela que muda o que fazer.
-    renderIncidents(app, stop.incidents, options) +
+    renderIncidents(
+      app,
+      stop.incidents?.filter(
+        (entry) =>
+          entry.resolution !== "ADDRESS_CORRECTED" || entry.instruction,
+      ),
+      options,
+    ) +
     (!isActive
       ? `<details class="crun-stop-details crun-next-details" data-detail="next:${esc(stop.deliveryId)}"><summary>Ver esta entrega</summary>`
       : "") +
@@ -979,14 +1019,20 @@ function renderOpenStop(
       stop.deliveryId,
       call,
     ) +
-    (items
-      ? `<details class="crun-stop-details" data-detail="items:${esc(stop.deliveryId)}"><summary>${ct.stop.items}<span>${stop.items.length} ${stop.items.length === 1 ? "item" : "itens"}</span></summary><ul class="crun-stop__items" aria-label="${ct.stop.items}">${items}</ul></details>`
-      : "") +
     (stop.note
       ? `<aside class="crun-stop-instructions"><b>Recado para esta entrega</b><p>${esc(stop.note)}</p></aside>`
       : "") +
     renderPayment(stop) +
     actions +
+    /*
+     * OS ITENS DEPOIS DA ACAO (V3-UX01, 28/09/2026). Na primeira dobra de
+     * 360x800 o "Cheguei" ficava abaixo da borda, empurrado pela lista de
+     * itens fechada; a navegacao, o que cobrar e a acao sao o que ele usa
+     * andando. Os itens ficam logo abaixo do botao, para conferir na porta.
+     */
+    (items
+      ? `<details class="crun-stop-details" data-detail="items:${esc(stop.deliveryId)}"><summary>${ct.stop.items}<span>${stop.items.length} ${stop.items.length === 1 ? "item" : "itens"}</span></summary><ul class="crun-stop__items" aria-label="${ct.stop.items}">${items}</ul></details>`
+      : "") +
     (isActive
       ? `<details class="crun-stop-details crun-arrival-guide" data-detail="arrival:${esc(stop.deliveryId)}"><summary>Ao chegar ao endereço${icon(ICON.info)}</summary><ol><li>Confira o endereço e toque em <b>Cheguei</b> quando estiver no local.</li><li>Confira os itens e o pagamento. Se a entrega pedir código, peça ao cliente.</li><li>Toque em <b>Entreguei</b> depois de entregar. Ao chegar à loja, toque em <b>Voltei</b>.</li></ol><p>Você confirma cada etapa. O GPS é opcional e não confirma a entrega sozinho.</p></details>`
       : "") +
@@ -997,11 +1043,11 @@ function renderOpenStop(
 }
 
 /**
- * A LISTA E UMA REGIAO VIVA. Depois de "Cheguei" o proprio botao tocado some
- * (o servidor devolve `canArrive` falso) e depois de "Entreguei" o cartao
- * inteiro e trocado: sem `aria-live` o leitor de tela nao tinha o que anunciar
- * de uma tela que mudou debaixo do dedo. "polite" porque o relato ja esta
- * gravado — nao ha nada de urgente a interromper.
+ * A LISTA NAO E REGIAO VIVA (Entregas V3, V3-UX07, 28/09/2026). Ate aqui era:
+ * depois de "Entreguei" o cartao inteiro trocava e o leitor de tela lia a
+ * lista de novo, com o relogio e a proxima parada inteira no meio. Quem diz o
+ * desfecho e a proxima tarefa e o anunciador (`renderNotice`), numa frase so,
+ * e o foco vai para o cartao da parada da vez (`app.ts`).
  */
 function renderStops(
   state: AppState,
@@ -1009,8 +1055,7 @@ function renderStops(
   options: FormatOptions,
 ): string {
   const stops = view.run.stops;
-  const live = (inner: string) =>
-    `<div class="crun-stops" aria-live="polite">${inner}</div>`;
+  const live = (inner: string) => `<div class="crun-stops">${inner}</div>`;
   if (stops.length === 0) {
     return live(
       `<div class="crun-empty"><p>${ct.stop.none}</p><p class="crun-empty__hint">${ct.stop.noneHint}</p></div>`,
@@ -1256,7 +1301,9 @@ function renderReturn(
         .join("")}</ul>`
     : "";
   return (
-    `<section class="crun-ret" data-state="${retState}"${late ? ' aria-live="polite"' : ""} tabindex="-1">` +
+    // Sem `aria-live` (V3-UX07): "Passou N min" anda a cada redesenho, e o
+    // cartao inteiro seria relido a cada minuto.
+    `<section class="crun-ret" data-state="${retState}" tabindex="-1">` +
     (awaitingReturn ? renderReturnNavigation(view) : "") +
     `<div class="crun-ret__timing">${icon(awaitingReturn ? ICON.clock : ICON.check, 22)}<div>${head}</div></div>` +
     summaryLine +
@@ -1677,7 +1724,7 @@ export function renderApp(state: AppState, env: RenderEnv): string {
   let main = "";
   if (state.tab === "agora") {
     const returnPanel = renderReturn(state, view, env, options);
-    main = `<main class="crun-main" data-key="main:agora">${renderRouteOverview(state, view, options)}${renderPlan(view, options)}${returnPanel}${renderSettlement(state, view)}${renderStops(state, view, options)}${renderReservation(view)}</main>`;
+    main = `<main class="crun-main" data-key="main:agora">${renderRouteOverview(state, view, options)}${renderPlan(view, options)}${returnPanel}${renderSettlement(state, view)}${renderStops(state, view, options)}${renderRunReport(state, view)}${renderReservation(view)}</main>`;
   } else if (state.tab === "hoje") {
     main =
       `<main class="crun-main" data-key="main:hoje">` +

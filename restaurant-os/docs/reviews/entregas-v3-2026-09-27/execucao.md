@@ -4833,3 +4833,270 @@ O fecho "só sob demanda" passou com 21 chunks.
 - **AI01 e AI02:** a conferência com o Mapbox Matrix real segue bloqueada sem
   credencial; o que foi provado é contra o transporte roteirizado na fronteira
   HTTP do adaptador.
+
+## Incremento 7: refinamento visual e de acessibilidade (portal e Central)
+
+Worktree a partir de `172dd0d8` (a integração da Central, 4.8 e 4.6),
+conferido antes de qualquer mudança. Node 22.23.2 e Chromium 141 locais.
+Nenhuma migração, nenhum push, nenhum merge. O servidor não mudou.
+`criterios.json` não foi editado.
+
+| Commit | O quê |
+| --- | --- |
+| `4bf3110d` | portal: anúncio único, primeira dobra, alto contraste e "Endereço corrigido pela loja" |
+| `8257ab60` | Central: zoom de 200% sem bloqueio global, a folha na janela baixa, a fila que não foge do dedo |
+| `9367221a` | capturas: árvore de acessibilidade do portal; celular deitado estreito da Central |
+| `33a10795` | a trava de largura também na troca de seção de dentro do painel (achado das capturas) |
+| (este) | registro, medidas e capturas antes/depois |
+
+### O que entrou
+
+**Portal do entregador (`apps/menu/src/courier/`)**
+- **V3-UX07 e V2-U14: uma região viva só.**
+  - O anunciador (`role=status`) diz o desfecho de A e a próxima tarefa, uma
+    vez.
+  - A lista das paradas deixou de ser região viva, e a troca da parada da
+    vez não relê a lista.
+  - A faixa do topo só é `status` quando diz outra coisa que o anunciador.
+  - A faixa de conexão mostra "Atualizado há N min", mas durante o polling
+    fica com `aria-live="off"`. A queda e a volta do canal continuam ditas.
+  - O cartão da volta atrasada e o "há N s" do GPS mudam fora de região viva.
+- **V3-UX01 e V3-UX02: a parada da vez em primeiro plano.**
+  - O endereço é o texto principal (fonte de display, 18 px, 700), e o nome
+    desce a apoio (15 px).
+  - A ordem do cartão é: navegar → recado → pagamento → ação → itens → "Ao
+    chegar" → viagem.
+  - "Tive um problema na corrida" desce para depois das paradas
+    (`renderRunReport`), e o resumo da rota encolhe.
+  - Em 360×800, "Cheguei" termina em 718 px e "Concluir" em 786 (antes, 890 e
+    958).
+- **V3-UX05.** A ênfase no cartão que vira a parada da vez dura 180 ms, só em
+  cor e sombra, e só com movimento ligado. Nada espera `animationend`, e o
+  toque em B sai na hora, com o movimento ligado ou reduzido.
+- **V3-UX09.** No alto contraste do sistema:
+  - a escolha feita e a aba atual têm contorno de 3 px (`Highlight`);
+  - os cartões têm borda (`CanvasText`);
+  - a borda de estado e o progresso são pintados
+    (`forced-color-adjust: none`).
+
+  O bloco fica no fim de `journey.css`, porque em `courier.css` perdia para
+  a mesma especificidade.
+- **"Endereço corrigido pela loja" (V3-INC02, texto do 4.6).**
+  - O selo de sucesso fica junto do endereço novo.
+  - A ocorrência resolvida com `ADDRESS_CORRECTED` sai da lista de
+    problemas, a não ser que traga instrução.
+  - A correção que chega com ele na rua é dita uma vez no anunciador
+    (`correctedAddress` em `state.ts`).
+
+**Central (`apps/web`)**
+- **V3-UX10, V2-U17 e V2-F02: zoom de 200%.**
+  - A seção `delivery` tem piso próprio de 600 px (`ZOOMED_MIN_WIDTH`, em
+    `viewport-gate.js`), e as outras rotas continuam em 768.
+  - 1440, 1366 e 1280 com 200% (720, 683 e 640 px CSS) abrem a Central com a
+    folha inferior. O celular em pé (≤ 480) continua no aviso.
+  - O hook observa também a media query de 600 px.
+- **A folha abaixo de 761 px:**
+  - fechada, mostra o título, "Entregues" e as três etapas contadas. A etapa
+    tocada abre a folha nela, e o canto do launcher da Sinapse fica livre;
+  - aberta, tem no mínimo 26rem ou a página inteira, a fila tem piso de 12rem
+    e a folha rola;
+  - com ela aberta, o launcher da Sinapse (`html[data-rd-dock="open"]`, posto
+    pela Central num `useLayoutEffect`) e o zoom do mapa saem da tela e do
+    Tab.
+- **A janela baixa (≤ 35rem):** a doca lateral guarda 12rem para a fila. No
+  shell (`max-height: 660px`), o grupo do rail estica na própria faixa e rola,
+  em vez de descer por cima do avatar da conta.
+- **O aviso de largura mínima**, em todas as rotas, não encolhe mais o palco
+  abaixo do texto: `1fr` no lugar de `minmax(0, 1fr)`. E não rola para o
+  lado.
+- **V2-U14 na Central.** A faixa "Dados de HH:MM" é `status` só para a hora
+  e a queda do canal. O "há N min" que anda sozinho fica fora.
+- **A trava na navegação de dentro do painel (achado das capturas).**
+  - `navigateDashboard` dispara `DASHBOARD_NAVIGATION_EVENT` depois do
+    `pushState`.
+  - `useViewportAccess` escuta esse evento e o `popstate`, e abaixo de 768
+    px re-renderiza o App, que relê a rota.
+  - Sem isso, a barra de baixo da Central levava a Pedidos espremido a 720
+    px. O mesmo conserta o furo antigo do celular em pé, que ia de Vender a
+    uma seção de operação.
+
+### Vermelho antes do verde
+
+As saídas estão em
+`/tmp/claude-0/-home-user-MaWall/11f326f0-c4d3-53ac-92eb-34a14ac27c4f/scratchpad/inc7-ux/`.
+O vermelho rodou sobre as fontes da base restauradas por patch. Os testes
+novos e as capturas continuaram os do incremento.
+
+| Requisito | Teste | Antes | Depois |
+| --- | --- | --- | --- |
+| V3-UX07: o desfecho e a próxima dita uma vez; lista e aviso não repetem | `refinamento.test.ts` (1) | `red-portal-refinamento.log` | verde |
+| V3-UX07 / V2-U14 no portal: o relógio não é narrado | `refinamento.test.ts` (2, 3) | idem | verde |
+| V3-UX05: ênfase só de cor, ≤ 220 ms, só com movimento | `refinamento.test.ts` (6) | idem | verde |
+| V3-UX09: alto contraste distingue escolha, aba e cartão | `refinamento.test.ts` (7) | idem | verde |
+| V3-UX01: endereço, navegação, cobrança e ação antes dos itens; o problema da corrida depois das paradas | `refinamento.test.ts` (8, 9) | idem | verde |
+| V3-INC02 no portal: o selo e o anúncio uma vez | `refinamento.test.ts` (10, 11) | idem: **9 de 11 falham** | 11/11 (`green-portal-courier-all.log`, 343/343 no portal) |
+| V3-UX10: a Central abre com 200%, e só ela | `viewport-gate-contract.test.mjs` | `red-ux10-viewport-gate.log`: 1 de 19 | 19/19 |
+| V3-UX10: a trava na troca de seção de dentro do painel | `viewport-gate-navegacao.behavior.test.mjs` (jsdom, o hook real) e contrato do disparo | `red-ux10-navegacao.log`: 2 de 3; `red-ux10-navegacao-contrato.log`: 1 de 20 | 3/3 e 20/20 (`green-ux10-navegacao.log`) |
+| V2-U14 na Central: "saiu há N min" anda sem tocar região viva | `delivery-run-dock.behavior.test.mjs` | `red-central-u14-ux10.log`: falha | verde |
+| V3-UX10: a etapa abre a folha; `data-rd-dock` entra e sai | idem | idem: **2 de 4 falham** | verde (`central-new-tests.log`, 6/6) |
+| V2-U08: a ordem não muda com o dedo na doca | idem | `red-central-u08-sem-congelamento.log`: com a mutação (sem `pointerActive` no congelamento), 1 de 1 falha | verde |
+
+**Pinos, não vermelho:**
+- **V3-UX05, testes 4 e 5 (movimento ligado e reduzido).** A base já não
+  segurava o toque em B. O vermelho do UX05 é o contrato da ênfase (6).
+- **V2-U09 (seleção, foco, inspetor e rolagem sobrevivem à versão nova do
+  cartão).** Já passa na base. As duas mutações tentadas remontavam o
+  cartão ou a faixa pela versão, e nas duas o processo do arquivo da doca foi
+  morto (SIGKILL) antes de responder (`red-central-u09-*.log`). O vermelho
+  não foi demonstrado, e o teste fica como pino.
+- **"De 768 px para cima a troca de seção não re-renderiza a raiz"**
+  (navegação, 3). Garante que o conserto não custa nada no notebook.
+
+**Capturas vermelhas no navegador:**
+- `central-antes`: o 16 mostra o aviso sobre a marca, o 67 dá sobreposição e
+  29 px de rolagem, e o 68 mostra a fila com 16 px e o avatar encoberto;
+- `red-nav/70`: Pedidos espremido pela barra da Central;
+- `portal-antes`, `-texto130` e `-alto-contraste`: a dobra, as 3 raízes
+  vivas e as escolhas iguais ao vizinho.
+
+### Testes que mudaram de expectativa, e por quê
+
+- **`render.test.ts`, 4 expectativas.** São a mudança pedida:
+  - o cartão da volta atrasada não tem mais `aria-live`;
+  - o aviso de sucesso e o de erro, quando dizem o mesmo que o anunciador,
+    ficam sem `role`;
+  - a lista das paradas não é mais região viva.
+- **`delivery-run-dock.behavior.test.mjs`, M13.** A faixa "Dados de HH:MM"
+  continua dizendo "Sem conexão em tempo real". O `role=status` passou do
+  `<p>` para o trecho da hora e da queda, e o M13 confere o `status` interno.
+
+### Decisões e desvios
+
+- **Piso por rota, e não uma trava global mais baixa.**
+  - A regra de 768 fala do aparelho (o celular é do modo garçom), mas a
+    janela só conhece px CSS. O piso de 600 px vale só para `delivery`, que
+    já tinha layout próprio abaixo de 760.
+  - O contrato prova que as outras 11 seções operacionais, `/`, `/kds` e
+    `/platform` continuam no aviso a 720 px, e que as de consulta continuam
+    consulta.
+  - As capturas 67 e 70 provam o mesmo no navegador, pela carga da URL e
+    pela barra de baixo.
+- **Efeito colateral declarado.** O celular deitado estreito, de 600 a 767 px
+  (740×360), agora abre a Central com a folha, como o de 844×390 já abria.
+  Captura 69: nada encoberto, e a fila fica a uma rolagem da folha.
+- **`data-rd-dock` no `<html>`.** O launcher da Sinapse mora no AppShell,
+  fora da árvore da Central. Um atributo no documento, posto e tirado pela
+  Central, é o que esconde o launcher sem store global nem prop nova no
+  shell.
+- **A trava relê a rota só abaixo de 768 px.** Acima disso a rota não muda a
+  decisão, e um re-render do App a cada troca de seção seria custo sem efeito
+  (pino 3). Abaixo de 768, o App re-renderiza e segue o caminho que a carga
+  direta da URL seguiria. Isso inclui a Ajuda de celular, que já era uma
+  rota própria.
+- **O aviso não oferece "Entregas" de volta.** Depois de sair da Central a
+  720 px, o voltar do navegador reabre a Central (pino no teste de
+  navegação). Pôr a Central na lista do aviso exigiria outra checagem de
+  permissão e ficou fora.
+- **Os gates de navegador não ganharam o caso de zoom.**
+  - No gate do web, um viewport novo muda a matriz canônica
+    (`WEB_BROWSER_CASES_PER_THEME`) e a linha de base estrutural de todas as
+    rotas.
+  - No gate do menu, os percursos do portal ficaram como estavam.
+  - A prova de navegador do zoom e do portal é a das capturas: mesmo
+    Chromium, fatos medidos na página (controles encobertos por
+    `elementFromPoint`, sobreposição do aviso, alturas da doca, dobra, texto
+    cortado, fonte mínima, escolhas iguais ao vizinho) e a árvore de
+    acessibilidade.
+  - Os dois gates rodaram sem mudança e passaram.
+- **A primeira dobra é de 360×800, como o roteiro pede.**
+  - Em 320×640, o endereço e a navegação cabem, e o "Cheguei" fica a uma
+    rolagem (731 px; antes, 903).
+  - Com o endereço corrigido, o "Cheguei" cabe em 360×800 (752), e o
+    "Concluir" fica a 20 px abaixo (820).
+  - Com texto a 130% ou endereço de cinco linhas, a ação desce, sem corte.
+- **Nenhum comportamento financeiro ou de comando mudou.** O "Tive um
+  problema na corrida" só trocou de lugar, e os POSTs e as chaves são os
+  mesmos.
+
+### Capturas
+
+Pasta [`evidencias/inc7-visual/`](evidencias/inc7-visual/indice.md), com a
+leitura de cada par. São 95 imagens (7,5 MB):
+- **Central antes e depois:** 1366, 820, zoom de 200% (fechada, aberta, Na
+  rua, inspetor, escuro, 1280), celular em pé, Pedidos com zoom, celular
+  deitado, deitado estreito e a navegação para Pedidos.
+- **Portal antes e depois:** 320, 360 e 390, claro e escuro, com a primeira
+  dobra, na porta, textos longos, endereço corrigido e concluir A com
+  movimento.
+- **Texto a 130% e alto contraste**, antes e depois.
+
+**O que as imagens acharam e foi consertado:**
+- o que a seção "O que entrou" já descreve;
+- a barra de baixo da Central levava a Pedidos sem a trava (70);
+- no celular deitado, a fila tinha 16 px e o rail cobria o avatar (68).
+
+**Leitor de tela real e aparelho físico: bloqueados.** O que foi provado sem
+eles:
+- **em jsdom:** a contagem das mutações de região viva
+  (`refinamento.test.ts`, `delivery-run-dock.behavior.test.mjs`) e a trava na
+  navegação;
+- **pela árvore de acessibilidade do Chromium:** antes, 3 raízes vivas
+  (conexão, anunciador, lista) e 4 no desfecho; depois, 1 raiz em todas as 30
+  imagens. Há 0 controles sem nome, e a ordem de leitura da parada da vez
+  põe a ação antes dos itens.
+
+Não estão provados a fala efetiva, a fila de anúncios e a entonação de um
+leitor real.
+
+### Validação
+
+Web na árvore final (`33a10795`). Menu no `8257ab60`, com as fontes do menu
+iguais às da final.
+
+| Comando | Resultado |
+| --- | --- |
+| `cd apps/web && node --test ./src/lib/*.test.mjs` | **3.638/3.638** (eram 3.629; +9) |
+| `npx tsc --noEmit` (web) | sem erro |
+| `node ./scripts/lint-budget.mjs` (web) | PASS, `exhaustive-deps` 37/39 (igual) |
+| `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs` | PASS; `/app/delivery` **396,88 KiB / 110 respostas** (base 396,65 / 110); ver `performance.md` |
+| `CHROME_BIN=… node scripts/check-web-browser-quality.mjs --route=/app/delivery --route=/app/orders --route=/app/floor --route=/app/sell` | PASS, 26 páginas, nenhuma falha |
+| `node scripts/check-frontend-contracts.mjs --app=menu` | PASS, **992/992** (eram 981; +11), com o build hermético e o teto de 155.648 B |
+| `pnpm check:menu:browser` | passed, 10 percursos (com `courier-portal` e `courier-portal-dark`), nenhuma falha dura |
+| `node --test "scripts/tests/*.test.mjs"` | 757: 756 passam, 1 pulado de plataforma (só Windows) |
+
+O `gate:local` completo não foi rodado, como pedido. Não houve benchmark de
+tempo.
+
+### Integração do visual e acessibilidade do incremento 7 na branch
+
+Os cinco commits da frente entraram por cherry-pick sobre o `579a96fd`.
+
+**Conflitos resolvidos:**
+- **`scripts/capture-delivery-evidence.mjs`, com a Sinapse:** ficaram as duas
+  listas de casos. O último caso da Sinapse ganhou o `},` que era comum aos
+  dois lados. Na linha de fatos, o trecho do inc. 7 (`screenGate` e
+  `covered`) entrou antes de `stageRows`, como no ramo dele.
+- **Documentos:** as duas seções ficaram.
+
+**Gate:** `pnpm gate:local -- --required --fail-fast` no `2294ed57`, OK, 53
+etapas verdes em 26,2 min.
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários | 671 suítes, 9.331 testes |
+| Integração | 136 suítes, 1.059 testes |
+| Menu | 992/992 |
+| Web | 3.671/3.671 |
+| `pnpm test:e2e` | 11 suítes, 34/34 |
+| `/app/delivery` | 396,85 KiB de 400 |
+
+**Matriz: 172 aprovados.** Entraram V3-UX01, UX05, UX07, UX09 e UX10, e os
+herdados V2-U08, U09 e U14. Nos que dependem de leitor de tela, a nota diz que
+a prova é pelo jsdom e pela árvore de acessibilidade, e que o leitor real
+segue bloqueado.
+
+Ficam parciais:
+- **V3-UX02:** as capturas mostram que nada é cortado, mas não há teste
+  dedicado;
+- **V2-U17:** o teclado virtual exige aparelho;
+- **V2-F02:** falta o leitor de tela real.

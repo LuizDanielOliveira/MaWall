@@ -396,7 +396,9 @@ test("atrasado: tom de perigo, 'Passou N min' a partir de serverNow + tempo deco
     },
   };
   const html = renderApp(ready(late), env(1000));
-  assert.ok(html.includes('data-state="late" aria-live="polite"'));
+  // V3-UX07 (incremento 7): o cartao atrasado deixou de ser regiao viva — o
+  // "Passou N min" anda a cada redesenho e o cartao era relido a cada minuto.
+  assert.ok(html.includes('<section class="crun-ret" data-state="late" tabindex="-1">'));
   assert.ok(html.includes("Retorno atrasado"));
   assert.ok(html.includes("Volta prevista 20:14"));
   assert.ok(html.includes("Passou 12 min do previsto"));
@@ -925,7 +927,7 @@ test("com a acao em voo o botao tocado diz 'Enviando…' — e so ele", () => {
   assert.equal(back.includes(">Voltei</button>"), false);
 });
 
-test("o relato que deu certo ganha faixa de sucesso, com role status", () => {
+test("o relato que deu certo ganha faixa de sucesso, e quem o anuncia e o anunciador", () => {
   // O "Cheguei" em voo e a resposta dele: a frase nasce do comando que voltou.
   const chegando = tocado(view, "arrive", "del-1042");
   const ok = reduce(chegando, {
@@ -935,8 +937,16 @@ test("o relato que deu certo ganha faixa de sucesso, com role status", () => {
     receivedAt: 2000,
   });
   const html = renderApp(ok, env());
+  // V3-UX07 (incremento 7): a faixa era `role="status"` com a MESMA frase do
+  // anunciador, e o leitor de tela dizia o desfecho duas vezes. Agora a faixa
+  // e so para quem ve; o anunciador fala uma vez.
   assert.ok(
-    html.includes('class="crun-notice" data-tone="info" role="status"'),
+    html.includes('class="crun-notice" data-tone="info" data-key="notice"'),
+  );
+  assert.ok(
+    html.includes(
+      '<p class="crun-sr" role="status" data-key="announce">Chegada registrada no restaurante.</p>',
+    ),
   );
   assert.ok(html.includes("Chegada registrada no restaurante."));
   // A leitura de rotina que vem depois nao deixa a faixa presa na tela.
@@ -969,21 +979,29 @@ test("'Cheguei' move a linha de estado no TOPO do cartao, longe do polegar", () 
   );
 });
 
-test("a lista e uma regiao viva, e cada cartao pode receber o foco", () => {
+test("a lista NAO e regiao viva, e cada cartao pode receber o foco", () => {
+  /*
+   * V3-UX07 (incremento 7). Ate aqui a lista inteira era `aria-live`: depois
+   * de "Entreguei" o leitor de tela relia as paradas, com o relogio e o
+   * cartao da proxima inteiros. O desfecho e a proxima tarefa sao do
+   * anunciador, numa frase so, e o foco vai para o cartao da parada da vez —
+   * que por isso continua focavel.
+   */
   const html = renderApp(ready(), env());
-  assert.ok(html.includes('<div class="crun-stops" aria-live="polite">'));
+  assert.ok(html.includes('<div class="crun-stops">'));
+  assert.equal(html.includes('class="crun-stops" aria-live'), false);
   assert.equal(
     count(html, 'tabindex="-1"'),
     3,
     "os tres cartoes, aberto ou relatado",
   );
   assert.ok(html.includes('data-stop="del-1042" tabindex="-1"'));
-  // Sem parada nenhuma a regiao continua viva para anunciar a rota que chegar.
+  // Sem parada nenhuma, o anunciador continua de pe (a regiao viva e ele).
   const vazia: CourierRunView = { ...view, run: { ...view.run, stops: [] } };
+  const semParada = renderApp(ready(vazia), env());
+  assert.ok(semParada.includes('<div class="crun-stops">'));
   assert.ok(
-    renderApp(ready(vazia), env()).includes(
-      '<div class="crun-stops" aria-live="polite">',
-    ),
+    semParada.includes('<p class="crun-sr" role="status" data-key="announce">'),
   );
 });
 
@@ -1527,8 +1545,10 @@ test("o erro do toque aparece DENTRO do cartao do alvo, e o anunciador existe se
   );
   assert.equal(count(html, "crun-stop__err"), 1, "e so nele");
   // A faixa do topo continua (outro ciclo), e o anunciador diz o desfecho.
+  // V3-UX07 (incremento 7): com a mesma frase do anunciador a faixa nao e
+  // mais `role="alert"` — o leitor de tela a dizia duas vezes.
   assert.ok(
-    html.includes('class="crun-notice" data-tone="error" role="alert"'),
+    html.includes('class="crun-notice" data-tone="error" data-key="notice"'),
   );
   assert.ok(
     html.includes(

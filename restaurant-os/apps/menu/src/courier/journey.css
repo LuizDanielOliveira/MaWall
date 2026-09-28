@@ -61,17 +61,41 @@
     overflow-wrap: break-word;
   }
 
+  /* A PRIMEIRA DOBRA (V3-UX01, 28/09/2026): o resumo da rota e contexto, nao
+     a tarefa. Em 360x800 ele ocupava ~130 px com o titulo no tamanho do nome
+     do cliente, e o "Cheguei" da parada da vez ficava abaixo da borda. O
+     titulo desce ao tamanho de item e as linhas do resumo se aproximam; o
+     que o motoboy usa andando (endereco, navegar, a acao) sobe. */
+  .crun-route-overview {
+    row-gap: var(--store-space-2);
+    margin-bottom: var(--store-space-4);
+  }
+
+  .crun-route-overview h2 {
+    font-size: var(--store-text-item);
+  }
+
+  /* "Tive um problema na corrida" (4.7) depois das paradas: a saida rara,
+     no tom de apoio, sem disputar a primeira dobra com a parada da vez. */
+  .crun-run-report {
+    margin: 0 var(--store-space-4) var(--store-space-4);
+  }
+
+  .crun-run-report > .crun-report:not([open]) > summary {
+    color: var(--store-text-muted);
+  }
+
   .crun-route-contact {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     justify-self: end;
-    inline-size: var(--store-control);
-    block-size: var(--store-control);
+    inline-size: var(--store-tap-min);
+    block-size: var(--store-tap-min);
     gap: var(--store-space-2);
     min-block-size: var(--store-tap-min);
     max-inline-size: 100%;
-    padding: var(--store-space-2) var(--store-space-3);
+    padding: var(--store-space-2);
     border: 1px solid var(--store-border-strong);
     border-radius: var(--store-radius-pill);
     background: var(--store-surface);
@@ -621,6 +645,29 @@
     font-size: var(--store-text-item);
     font-weight: 600;
     line-height: var(--store-lh-title);
+  }
+
+  /* NA PARADA DA VEZ, O ENDERECO MANDA (V3-UX01/UX02, 28/09/2026). O nome do
+     cliente estava no tamanho de titulo, acima e maior que o endereco: um
+     nome longo ("Rafael Guimaraes de Albuquerque Cavalcanti Monteiro") ocupava
+     tres linhas em 320 px e empurrava a rua, a navegacao e a acao para baixo.
+     Andando, o que ele le e para onde ir; o nome e para a porta. O nome desce
+     a texto de apoio (continua o titulo do cartao para o leitor de tela) e o
+     endereco ganha peso. */
+  .crun-stop:is([data-state="active"], [data-state="arrived"]) .crun-stop__name {
+    font-family: var(--store-font-ui);
+    font-size: var(--store-text-support);
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: var(--store-lh-body);
+  }
+
+  .crun-stop:is([data-state="active"], [data-state="arrived"]) .crun-stop__addr {
+    margin-top: var(--store-space-1);
+    font-family: var(--store-font-display);
+    font-size: var(--store-text-item);
+    font-weight: 700;
+    letter-spacing: var(--store-track-tight);
   }
 
   .crun-stop__hood,
@@ -1179,6 +1226,50 @@
 
     .crun-stop-details > summary::after {
       transition: transform var(--store-dur-standard) var(--store-ease);
+    }
+  }
+
+  /* ── ALTO CONTRASTE DO SISTEMA (V3-UX09, 28/09/2026) ─────────────────────
+     O navegador troca todo fundo pelas cores do sistema: o polegar claro da
+     escolha feita e da aba atual, a sombra do cartao, a borda de estado (que
+     e um fundo) e a barra de progresso sumiam — a medida da captura achou a
+     aba "Agora", o periodo e o motivo escolhido iguais aos vizinhos, e os
+     cartoes sem contorno. Aqui cada um ganha borda ou contorno nas cores do
+     sistema, que o alto contraste preserva. Fica no fim da ultima folha para
+     vencer, na mesma especificidade, as regras de cor de cima. */
+  @media (forced-colors: active) {
+    /* As opcoes sem borda viravam texto solto: ganham a borda de botao. */
+    .crun-period button,
+    .crun-declare__seg button {
+      border: 1px solid ButtonText;
+    }
+
+    .crun-nav a[aria-current],
+    .crun-period button[aria-pressed="true"],
+    .crun-declare__seg button[aria-pressed="true"] {
+      outline: 3px solid Highlight;
+      outline-offset: -3px;
+    }
+
+    .crun-stop,
+    .crun-card,
+    .crun-ret,
+    .crun-hist {
+      border: 1px solid CanvasText;
+    }
+
+    .crun-stop::before,
+    .crun-ret::before,
+    .crun-route-progress i {
+      forced-color-adjust: none;
+      background: GrayText;
+    }
+
+    .crun-stop[data-state="active"]::before,
+    .crun-stop[data-state="arrived"]::before,
+    .crun-ret::before,
+    .crun-route-progress i[data-complete="true"] {
+      background: Highlight;
     }
   }
 }
