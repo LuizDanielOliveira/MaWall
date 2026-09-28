@@ -10,6 +10,7 @@ import {
   publicConfigFingerprint,
   publicConfigInputs,
 } from './public-config-fingerprint.mjs';
+import { minifyPublicScript } from './public-scripts.mjs';
 
 const HERMETIC_VITE_PROFILE_ENV = 'MAWALL_HERMETIC_VITE_PROFILE_JSON';
 const HERMETIC_VITE_DISABLED_ENV_PREFIX = 'MAWALL_VITE_AUTOMATIC_ENV_DISABLED_';
@@ -245,6 +246,38 @@ function headHintsPlugin(apiUrl: string): Plugin {
         bundleFileNames: Object.keys(ctx.bundle ?? {}),
         apiUrl,
       });
+    },
+  };
+}
+
+/**
+ * OS SCRIPTS DE `public/` VAO MINIFICADOS PARA O `dist` (hoje, so `3ds.js`).
+ *
+ * O Vite copia `public/` no `renderStart` e grava o bundle depois; o asset
+ * emitido aqui, com o MESMO nome, e o que fica no disco. Os dois builds (loja
+ * e portal) copiam `public/` para o mesmo `dist`, entao os dois emitem — senao
+ * o do portal, que roda por ultimo, devolveria a copia crua. O porque, e a
+ * prova de que o script minificado se comporta igual, estao em
+ * `./public-scripts.mjs` e em `3ds-challenge-origin.test.mjs`.
+ */
+const PUBLIC_DIR = fileURLToPath(new URL('./public/', import.meta.url));
+
+function publicScriptsPlugin(): Plugin {
+  return {
+    name: 'menu-public-scripts',
+    apply: 'build',
+    generateBundle() {
+      for (const name of readdirSync(PUBLIC_DIR)) {
+        if (!name.endsWith('.js')) continue;
+        this.emitFile({
+          type: 'asset',
+          fileName: name,
+          source: minifyPublicScript(
+            name,
+            readFileSync(`${PUBLIC_DIR}${name}`, 'utf8'),
+          ),
+        });
+      }
     },
   };
 }
@@ -596,6 +629,7 @@ export function menuViteConfig(document: MenuDocument) {
         emitManifest: document === 'store',
       }),
       headHintsPlugin(env.VITE_API_URL ?? ''),
+      publicScriptsPlugin(),
       // No `vite dev`, `/pedir/e/<token>` cai no fallback de SPA e abre a
       // loja; em producao quem serve `courier.html` nessa rota e `serve.mjs`.
       // Este middleware faz o dev se comportar como a producao.
