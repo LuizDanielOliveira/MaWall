@@ -29,7 +29,9 @@ import { serverRunsOf } from "./testing/server-runs.mjs";
  *  - M09: GPS recente -> velho -> novo — um veiculo so, nenhum percurso
  *    inventado entre duas posicoes observadas;
  *  - M10: aba oculta 5 min e retomada — a moto vai direto ao agora, sem
- *    reproduzir o movimento nem a chegada que aconteceu escondida.
+ *    reproduzir o movimento nem a chegada que aconteceu escondida;
+ *  - M02 (Entregas V3, incremento 7): a perna B nasce do fato aceito com o
+ *    burst de chegada de A ainda tocando, na mesma moto.
  */
 
 // ---- relogio do aparelho --------------------------------------------------
@@ -766,6 +768,129 @@ test("M10 (roteiro): aba oculta por 5 min — o laco dorme; ao voltar a moto vai
       true,
       "a chegada vista ao vivo ainda e anunciada",
     );
+  } finally {
+    await app.unmount();
+    skewMs = 0;
+  }
+});
+
+/* ------------------------------------------------------------------------ */
+/* M02 (Entregas V3, incremento 7)                                            */
+/* ------------------------------------------------------------------------ */
+
+/*
+ * V2-M02 MONTADO: a perna B nasce do FATO aceito, mesmo com o efeito de
+ * chegada de A ainda tocando, na MESMA entidade de veiculo. O calculo ja esta
+ * provado em `a-perna-seguinte-nasce-do-fato` (dados e os dois `frac`
+ * recortados); aqui e o motor montado:
+ *  - Ana sai as T-1 com A (4 min) e B (6 min) na mesma corrida;
+ *  - T+3,5: a moto chegou em A pela previsao — o burst de chegada acende e
+ *    fica (a animacao nao terminou: nenhum `animationend`);
+ *  - T+5: chega ao tablet o instantaneo com A ENTREGUE, carimbado as T+4
+ *    (depois da previsao, e um minuto antes de o tablet saber);
+ *  - T+7: a moto e o MESMO marcador, na metade da perna B (3 dos 6 min desde
+ *    o FATO) — nao parada em A (o efeito nao segura o movimento), nao a um
+ *    terco (ancorada na chegada do instantaneo), nao a dois tercos (ancorada
+ *    no plano); e o burst de A nao tocou de novo.
+ */
+test("M02 (roteiro): A entregue depois da previsao, com o burst de chegada de A ainda tocando — B parte do fato na mesma moto", async () => {
+  const at = Date.now();
+  const iso = (ms) => new Date(ms).toISOString();
+  const A = [-46.634, -23.554];
+  const MID_B = [-46.637, -23.557];
+  const B = [-46.64, -23.56];
+  const run = (overA = {}) => [
+    delivery(1, {
+      status: "DISPATCHED",
+      courierId: "c-1",
+      courierName: "Ana Paula",
+      routeSeq: 1,
+      lng: A[0],
+      lat: A[1],
+      dispatchedAt: iso(at - 60_000),
+      etaMinutes: 4,
+      routeDurationSec: 240,
+      routeSource: "mapbox",
+      routeGeometry: [[ORIGIN.lng, ORIGIN.lat], [-46.632, -23.552], A],
+      ...overA,
+    }),
+    delivery(2, {
+      status: "DISPATCHED",
+      courierId: "c-1",
+      courierName: "Ana Paula",
+      routeSeq: 2,
+      lng: B[0],
+      lat: B[1],
+      dispatchedAt: iso(at - 60_000),
+      etaMinutes: 10,
+      routeDurationSec: 360,
+      routeSource: "mapbox",
+      routeGeometry: [A, MID_B, B],
+      returnGeometry: [B, [-46.635, -23.555], [ORIGIN.lng, ORIGIN.lat]],
+      returnRouteDurationSec: 480,
+    }),
+  ];
+  const { app } = await mountMap(baseProps({ deliveries: run(), couriers: [courier()] }));
+  try {
+    await flush();
+    const ana = simulatedMarker("AP");
+    assert.ok(ana?.onMap, "a moto da Ana esta na tela");
+
+    // T+3,5: chegou em A pela previsao; o burst acende e fica.
+    advance(3.5 * 60_000);
+    await step();
+    assert.deepEqual(ana.coords, A, "a moto esta em A");
+    assert.equal(ana.element.classList.contains("is-arrived-burst"), true, "o burst de A acendeu");
+    let bursts = 0;
+    const observer = new window.MutationObserver((records) => {
+      for (const record of records)
+        if (
+          !String(record.oldValue ?? "").includes("is-arrived-burst") &&
+          record.target.classList.contains("is-arrived-burst")
+        )
+          bursts += 1;
+    });
+    observer.observe(ana.element, {
+      attributes: true,
+      attributeFilter: ["class"],
+      attributeOldValue: true,
+    });
+
+    // T+5: o instantaneo com A entregue as T+4 chega ao tablet.
+    advance(1.5 * 60_000);
+    const fact = iso(at + 4 * 60_000);
+    await app.render(
+      baseProps({
+        deliveries: run({
+          status: "DELIVERED",
+          routeDurationSec: null,
+          deliveredAt: fact,
+          arrivedAt: fact,
+          courierReportedDeliveredAt: fact,
+        }),
+        couriers: [courier()],
+      }),
+    );
+    await flush();
+    assert.equal(
+      ana.element.classList.contains("is-arrived-burst"),
+      true,
+      "o efeito de chegada de A ainda esta tocando quando B comeca",
+    );
+
+    // T+7: metade da perna B, na mesma moto.
+    advance(2 * 60_000);
+    await step();
+    observer.disconnect();
+    assert.equal(simulatedMarker("AP"), ana, "a moto da corrida foi recriada");
+    assert.equal(vehiclesOnMap("AP").length, 1, "um veiculo da Ana");
+    const [lng, lat] = ana.coords;
+    const near = (point) => Math.hypot(lng - point[0], lat - point[1]) < 2e-4;
+    assert.ok(
+      near(MID_B),
+      `a moto nao esta na metade de B (esta em ${lng}, ${lat}): ancorou fora do fato`,
+    );
+    assert.equal(bursts, 0, "o burst de A tocou de novo");
   } finally {
     await app.unmount();
     skewMs = 0;
