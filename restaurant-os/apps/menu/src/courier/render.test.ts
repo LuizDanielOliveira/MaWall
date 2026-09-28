@@ -539,9 +539,18 @@ test("uma linha do historico sem hora de saida nao derruba a tela", () => {
 
 test("Hoje: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e MOTIVO", () => {
   const html = nbsp(renderApp(ready(view, { tab: "hoje" }), env()));
+  /*
+   * COPIA TROCADA NO 6.7 (V3-FIN07), com o servidor: `delivered` passou a
+   * contar a entrega FEITA (o toque ou a baixa), nao a acertada — "entregas
+   * confirmadas" dizia uma conferencia que o numero nao exige mais. E a
+   * relatada ja esta no total e no ganho: "+3 ... entram quando o
+   * restaurante confirmar" prometia um acrescimo que nao vem. O que ela ainda
+   * espera e o acerto do dinheiro com a loja, e e isso que a linha diz agora.
+   * A prova do comportamento novo esta em `recibo.test.ts` (V3-FIN07).
+   */
   assert.ok(
     html.includes(
-      '<span class="crun-big">7</span><span class="crun-lbl">entregas confirmadas</span>',
+      '<span class="crun-big">7</span><span class="crun-lbl">entregas feitas</span>',
     ),
   );
   assert.ok(
@@ -549,9 +558,8 @@ test("Hoje: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e M
       '<span class="crun-big">31,4 km</span><span class="crun-lbl">de rota prevista</span>',
     ),
   );
-  assert.ok(
-    html.includes("+3 relatadas agora · entram quando o restaurante confirmar"),
-  );
+  assert.ok(html.includes("3 ainda sem acerto com a loja"));
+  assert.equal(html.includes("restaurante confirmar"), false);
   // `centsCalculados` NAO e o total do periodo, e o kicker colado no numero
   // diz isso: sem "até agora" o heroi anuncia como fechado um valor que ainda
   // tem entrega de fora.
@@ -613,9 +621,10 @@ test("Hoje: com NADA calculado o heroi NAO imprime moeda — diz o motivo e de q
   );
   // As tres entregas continuam na lista, cada uma dizendo "sem valor".
   assert.equal(count(html, "<b>sem valor</b>"), 3);
+  // "entregas feitas" desde o 6.7 (V3-FIN07): ver o caso do PARCIAL acima.
   assert.ok(
     html.includes(
-      '<span class="crun-big">3</span><span class="crun-lbl">entregas confirmadas</span>',
+      '<span class="crun-big">3</span><span class="crun-lbl">entregas feitas</span>',
     ),
   );
 });

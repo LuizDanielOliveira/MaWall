@@ -422,12 +422,19 @@ export const ct = {
     today: "Hoje",
     days7: "7 dias",
     days30: "30 dias",
-    delivered: "entregas confirmadas",
+    /*
+     * V3-FIN07 (6.7): o servidor conta a entrega FEITA — o toque dele ou a
+     * baixa —, nao a acertada, e a relatada ja esta no total e no ganho. O
+     * que ainda espera a loja e o acerto do dinheiro: e isso que a linha diz,
+     * sem prometer que algo "entra" depois.
+     */
+    delivered: "entregas feitas",
     km: "de rota prevista",
-    reportedNow: (n: number) =>
-      n === 1
-        ? "+1 relatada agora · entra quando o restaurante confirmar"
-        : `+${n} relatadas agora · entram quando o restaurante confirmar`,
+    reportedNow: (n: number) => `${n} ainda sem acerto com a loja`,
+    /** A linha cujo valor ainda espera a volta registrada (o km pode mudar). */
+    estimated: "estimado",
+    estimatedLegend: (n: number) =>
+      ` · ${n} ${n === 1 ? "estimada" : "estimadas"} até a volta`,
     /*
      * O BLOCO DE PAGAMENTO FALA COM O MOTOBOY, NAO COM O SISTEMA.
      *

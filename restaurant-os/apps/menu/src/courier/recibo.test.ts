@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { mountCourierApp, type CourierAppDeps } from "./app.ts";
 import { CourierRunError, parseRunView, type CourierRunView } from "./api.ts";
 import fixture from "./fixtures/run.json" with { type: "json" };
+import { renderApp } from "./render.ts";
+import { initialState, reduce } from "./state.ts";
 
 /*
  * O RECIBO DA CORRIDA NO PORTAL (Entregas V3 6.6, FIN06; 6.7, FIN07): o que
@@ -19,6 +21,8 @@ import fixture from "./fixtures/run.json" with { type: "json" };
 const SP = "America/Sao_Paulo";
 const RUN = "5d7b3c2a-1f4e-4c8b-9a6d-2e1f0c9b8a71";
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const count = (haystack: string, needle: string) =>
+  haystack.split(needle).length - 1;
 const text = (node: Element | null | undefined) =>
   (node?.textContent ?? "").replace(/ /g, " ");
 
@@ -513,6 +517,80 @@ test("V3-FIN07: ganho sem valor ou em parte nunca vira numero cheio, e nunca 'pa
   } finally {
     h.close();
   }
+});
+
+/*
+ * V3-FIN07 NO "HOJE" (Entregas V3 6.7): o servidor passou a contar a entrega
+ * FEITA (o toque dele ou a baixa), nao a acertada, e marca cada linha como
+ * ESTIMADA ate a volta registrada e CALCULADA depois. A tela diz isso — e nao
+ * pode mais prometer que a relatada "entra quando o restaurante confirmar":
+ * ela ja entrou. O que espera a loja e o acerto do dinheiro, e isso e da loja.
+ */
+test("V3-FIN07: o ganho do Hoje segue a entrega — a linha estimada diz 'estimado', a legenda conta as estimadas, e nada de 'entra quando o restaurante confirmar' nem 'pago'", () => {
+  const raw = structuredClone(fixture) as Raw;
+  raw.today = {
+    delivered: 3,
+    reported: 1,
+    estimated: 1,
+    km: 10.5,
+    pay: {
+      model: "FIXED_PER_DELIVERY",
+      estado: "completo",
+      cents: 2_100,
+      calculadas: 3,
+      pendentes: 0,
+      motivos: [],
+    },
+  };
+  const row = (code: string, km: number, payState: string) => ({
+    deliveryId: `del-${code}`,
+    code,
+    neighborhood: "Pinheiros",
+    dispatchedAt: "2026-09-18T22:31:00.000Z",
+    deliveredAt: "2026-09-18T22:52:00.000Z",
+    km,
+    kmIncludesReturn: payState === "CALCULATED",
+    payCents: 700,
+    payReason: null,
+    payState,
+  });
+  raw.history = [
+    row("#D-2001", 2.1, "ESTIMATED"),
+    row("#D-2002", 4.2, "CALCULATED"),
+    row("#D-2003", 4.2, "CALCULATED"),
+  ];
+  const state = {
+    ...reduce(initialState(), {
+      type: "snapshot",
+      view: parseRunView(raw),
+      receivedAt: 1000,
+      generation: 0,
+      startedEpoch: 0,
+    }),
+    tab: "hoje" as const,
+  };
+  const html = renderApp(state, { nowPerf: 1000, timeZone: SP }).replace(
+    / /g,
+    " ",
+  );
+  // A linha ainda sem a volta: valor ESTIMADO, dito na propria linha.
+  assert.ok(html.includes('<li data-pay="estimated">'));
+  assert.ok(html.includes("<b>R$ 7,00</b><span>2,1 km · estimado</span>"));
+  // A que voltou: o valor, sem palavra nenhuma a mais — nunca "pago".
+  assert.equal(count(html, "<b>R$ 7,00</b><span>4,2 km</span>"), 2);
+  // O total e da mesma coorte da Central, e a legenda conta a estimada.
+  assert.ok(html.includes("R$ 21,00"));
+  assert.ok(html.includes("3 entregas com valor · 1 estimada até a volta"));
+  // V3-UX08: entregas FEITAS; a relatada sem acerto e dinheiro da loja.
+  assert.ok(
+    html.includes(
+      '<span class="crun-big">3</span><span class="crun-lbl">entregas feitas</span>',
+    ),
+  );
+  assert.ok(html.includes("1 ainda sem acerto com a loja"));
+  assert.doesNotMatch(html, /restaurante confirmar|entregas confirmadas/);
+  const pay = html.slice(html.indexOf('class="crun-card crun-stats"'));
+  assert.doesNotMatch(pay, /\b[Pp]ago\b|[Tt]ransferid/);
 });
 
 test("nenhuma calculadora paralela: o portal nao faz conta com os numeros da custodia", () => {

@@ -1490,7 +1490,9 @@ function renderTotals(
     `<div class="crun-pay" data-pay="${block.kind}">` +
     `<span class="crun-kicker">${esc(block.kicker)}</span>` +
     `<span class="crun-hero crun-hero--${block.kind === "money" ? "pay" : "txt"}">${esc(block.hero)}</span>` +
-    `<span class="crun-legend">${esc(block.legend)}</span>` +
+    // Quantas do total ainda esperam a volta registrada (6.7): o servidor
+    // conta, a tela so diz.
+    `<span class="crun-legend">${esc(block.legend + (totals.estimated ? ct.today.estimatedLegend(totals.estimated) : ""))}</span>` +
     `</div>` +
     note +
     `</section>`
@@ -1514,6 +1516,8 @@ function renderHistory(
   const rows = entries
     .map((entry) => {
       const pending = entry.payCents === null;
+      // O valor ainda sem a volta registrada (6.7, FIN07): estimado, e dito.
+      const estimated = !pending && entry.payState === "ESTIMATED";
       const day =
         state.period === "today"
           ? ""
@@ -1526,11 +1530,11 @@ function renderHistory(
       // no servidor, e uma hora que falta e dita, nunca fingida.
       const times = `${formatTime(entry.dispatchedAt, options) || "—"} → ${formatTime(entry.deliveredAt, options) || "—"}`;
       return (
-        `<li${pending ? ' data-pay="pending"' : ""}>` +
+        `<li${pending ? ' data-pay="pending"' : estimated ? ' data-pay="estimated"' : ""}>` +
         `<div class="crun-hist__l"><b>${esc(entry.code)}</b>${left ? `<span>${left}</span>` : ""}</div>` +
         `<div class="crun-hist__m">${esc(times)}</div>` +
         `<div class="crun-hist__r"><b>${pending ? ct.today.noValue : esc(formatMoney(entry.payCents ?? 0))}</b>` +
-        `<span>${entry.km > 0 ? esc(formatKm(entry.km)) : ct.today.noKm}</span></div>` +
+        `<span>${entry.km > 0 ? esc(formatKm(entry.km)) : ct.today.noKm}${estimated ? ` · ${ct.today.estimated}` : ""}</span></div>` +
         (entry.deliveryId ? journeyButton(entry.deliveryId) : "") +
         `</li>`
       );

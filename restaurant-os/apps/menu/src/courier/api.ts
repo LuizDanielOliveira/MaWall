@@ -360,6 +360,8 @@ export type CourierPay =
 export type CourierTotals = Readonly<{
   delivered: number;
   reported: number;
+  /** Das entregas com valor, as ainda sem a volta registrada (6.7). */
+  estimated?: number;
   km: number;
   pay: CourierPay;
 }>;
@@ -380,6 +382,12 @@ export type CourierHistoryEntry = Readonly<{
   kmIncludesReturn: boolean;
   payCents: number | null;
   payReason: string | null;
+  /**
+   * ESTIMATED ate a volta registrada, CALCULATED depois, UNAVAILABLE sem
+   * valor (6.7, FIN07). Nulo numa API anterior. Nenhum estado quer dizer
+   * "pago".
+   */
+  payState?: string | null;
 }>;
 
 export type CourierRun = Readonly<{
@@ -1178,6 +1186,7 @@ function parseTotals(value: unknown, field: string): CourierTotals {
   return {
     delivered: num(value.delivered, `${field}.delivered`),
     reported: num(value.reported, `${field}.reported`),
+    estimated: value.estimated == null ? 0 : num(value.estimated, field),
     km: num(value.km, `${field}.km`),
     pay: parsePay(value.pay, `${field}.pay`),
   };
@@ -1198,6 +1207,7 @@ function parseHistory(value: unknown, field: string): CourierHistoryEntry {
         ? null
         : num(value.payCents, `${field}.payCents`),
     payReason: strOrNull(value.payReason, `${field}.payReason`),
+    payState: strOrNull(value.payState, field),
   };
 }
 
