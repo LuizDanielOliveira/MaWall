@@ -13,8 +13,8 @@ import {
   type SinapseDeparturesDto,
 } from "../../lib/api";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
+import { withLocalePart } from "../../i18n";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
-import { serverErrorCode } from "../../lib/operator-error";
 import { emberPointerDown } from "../../ui/press-ember";
 import { formatTime } from "../../ui/formatters";
 import {
@@ -41,14 +41,20 @@ import {
  *
  * O QUE ELE E: a sugestao de saida que o servidor calculou, com a verdade
  * sobre a conta (fonte da matriz, paradas sem prontidao, o que faltou) sempre
- * a vista, a expansao "Ver plano" com as paradas em ordem, e duas acoes:
- * "Preparar despacho" (registra ACCEPTED e leva a doca ao primeiro cartao
- * sugerido — NAO despacha) e "Agora nao" (motivo -> OVERRIDDEN; fechar sem
- * motivo -> IGNORED).
+ * a vista, a expansao "Ver plano" com as paradas em ordem, e as acoes:
+ *  - "Despachar esta corrida" (8.7, PD1), SO quando o servidor disse que a
+ *    sugestao e aplicavel: abre, no toque, a confirmacao (um chunk proprio,
+ *    `SinapseDispatchDialog`), e e ELA que aplica a corrida inteira pelo
+ *    comando canonico do despacho — ou nada;
+ *  - "Ver na fila" quando nao e aplicavel: so leva a doca ao primeiro cartao
+ *    sugerido. Nao grava nada (o ACCEPTED sozinho nao prova aplicacao, e o
+ *    cartao novo nao o chama; a rota antiga continua para clientes antigos);
+ *  - "Agora nao" (motivo -> OVERRIDDEN; fechar sem motivo -> IGNORED).
  *
  * O QUE ELE NAO FAZ: nao existe em OBSERVE (nem placeholder), nao mostra
  * sugestao expirada como atual, nao esconde `missing`/`dataQuality`, nao chama
- * qualidade desconhecida de "ok", nao despacha e nao reordena nada.
+ * qualidade desconhecida de "ok", nao reordena nada e nunca atribui parada a
+ * parada no navegador.
  *
  * POR QUE CHEGA POR import(): a rota /app/delivery esta a 2 KiB do teto de
  * script. A vista "Saidas" e a vista de casa, mas o cartao so existe em
@@ -63,15 +69,18 @@ import {
 const SINAPSE_QUERY_KEY = ["delivery", "sinapse"] as const;
 const REFETCH_MS = 30_000;
 /*
- * AS DUAS RECUSAS DE "PREPARAR DESPACHO" QUE O SERVIDOR NOMEIA (E05,
- * 27/09/2026): o plano venceu entre a tela e o toque, ou outra sugestao ja
- * aceita reservou estas paradas. Nenhuma das duas e "nao deu": cada uma tem a
- * frase dela, e as duas pedem a sugestao de novo.
+ * A CONFIRMACAO DE "DESPACHAR ESTA CORRIDA" (8.7) chega por `import()` no
+ * toque, com a parte `sinapseDispatch` do catalogo. O cartao guarda o
+ * componente no estado: uma falha do chunk vira a frase do cartao e nao sobe
+ * ate a fronteira da aplicacao.
  */
-const ACCEPT_CONFLICTS: Record<string, string> = {
-  SINAPSE_PLAN_EXPIRED: "delivery.sinapse.expired",
-  SINAPSE_STOPS_ALREADY_ACCEPTED: "delivery.sinapse.alreadyAccepted",
-};
+type DispatchPanel =
+  typeof import("./SinapseDispatchDialog").SinapseDispatchDialog;
+const loadDispatchPanel = withLocalePart("sinapseDispatch", () =>
+  import("./SinapseDispatchDialog").then(
+    (module) => module.SinapseDispatchDialog,
+  ),
+);
 /*
  * O TETO DO `setTimeout`: acima de 2^31-1 ms o navegador dispara na hora, e
  * um `expiresAt` distante viraria um laco de invalidacoes. O relogio do
@@ -85,9 +94,8 @@ type SinapseDepartureCardProps = {
   /** `dataUpdatedAt` da consulta do instantaneo: o ritmo que o cartao segue. */
   snapshotUpdatedAt: number;
   /**
-   * ACCEPTED registrado: a doca pre-seleciona o que puder. Hoje isso e levar o
-   * foco ao primeiro cartao sugerido (nao ha selecao de despacho em lote na
-   * doca); o entregador e as paradas vao juntos para quem um dia tiver.
+   * "Ver na fila": a doca leva o foco ao primeiro cartao sugerido. Nao grava
+   * nada; o entregador e as paradas vao juntos para quem um dia precisar.
    */
   onPrepare: (courierId: string | null, stopIds: string[]) => void;
   /**
@@ -191,47 +199,52 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
     }
   }, [reasonsOpen]);
 
+  /*
+   * O CARTAO VAI SUMIR (resposta gravada, corrida despachada, sugestao que
+   * mudou): se o foco esta nele — ou ja caiu no `body`, porque o seletor
+   * fechou sobre um botao desabilitado em voo — vai para o porto da doca. Se
+   * o operador ja esta noutro lugar, nada e roubado.
+   */
+  const settleDecision = (decisionId: string) => {
+    const active = document.activeElement;
+    const lost = active === null || active === document.body;
+    if (
+      returnFocusTo?.current &&
+      (lost ||
+        (active instanceof HTMLElement && rootRef.current?.contains(active)))
+    ) {
+      returnFocusTo.current.focus({ preventScroll: true });
+    }
+    setAnsweredDecisionId(decisionId);
+    setReasonsOpen(false);
+    void queryClient.invalidateQueries({ queryKey: SINAPSE_QUERY_KEY });
+  };
+
   const decision = useMutation({
     mutationFn: (value: {
       decisionId: string;
       body: SinapseDecisionActionBody;
-      /** So em ACCEPTED: o que a doca pre-seleciona quando o servidor aceitar. */
-      prepare?: { courierId: string | null; stopIds: string[] };
     }) => api.sinapseDecisionAction(token, value.decisionId, value.body),
-    onSuccess: (_result, value) => {
-      /*
-       * PREPARAR SO DEPOIS DO "SIM" DO SERVIDOR (E05, 27/09/2026). Ate aqui a
-       * doca ia ao cartao sugerido no toque, antes da resposta — e com o
-       * plano vencido, ou com as paradas ja reservadas por outra sugestao
-       * aceita, o operador era levado a despachar exatamente o que o
-       * servidor acabava de recusar.
-       */
-      if (value.prepare)
-        onPrepare(value.prepare.courierId, value.prepare.stopIds);
-      // O cartao vai sumir: se o foco esta nele — ou ja caiu no `body`,
-      // porque o seletor fechou sobre um "Agora nao" desabilitado em voo —
-      // vai para o porto da doca. Se o operador ja esta noutro lugar
-      // ("Preparar despacho" levou o foco ao cartao sugerido), nada e roubado.
-      const active = document.activeElement;
-      const lost = active === null || active === document.body;
-      if (
-        returnFocusTo?.current &&
-        (lost ||
-          (active instanceof HTMLElement && rootRef.current?.contains(active)))
-      ) {
-        returnFocusTo.current.focus({ preventScroll: true });
-      }
-      setAnsweredDecisionId(value.decisionId);
-      setReasonsOpen(false);
-      void queryClient.invalidateQueries({ queryKey: SINAPSE_QUERY_KEY });
-    },
-    onError: (error) => {
-      // Plano vencido ou paradas ja aceitas: a sugestao atual e outra, e so
-      // o servidor sabe qual. Erro sem nome nao rele (a frase generica fica).
-      if (ACCEPT_CONFLICTS[serverErrorCode(error) ?? ""])
-        void queryClient.invalidateQueries({ queryKey: SINAPSE_QUERY_KEY });
-    },
+    onSuccess: (_result, value) => settleDecision(value.decisionId),
   });
+
+  /*
+   * "DESPACHAR ESTA CORRIDA" (8.7): o painel de confirmacao, buscado no
+   * toque. `dispatchFor` e a decisao para a qual ele esta aberto: uma decisao
+   * nova (o servidor trocou a sugestao) fecha o painel sozinha.
+   */
+  const [DispatchView, setDispatchView] = useState<DispatchPanel | null>(null);
+  const [dispatchFor, setDispatchFor] = useState<string | null>(null);
+  const [dispatchLoad, setDispatchLoad] = useState<
+    "idle" | "loading" | "failed"
+  >("idle");
+  const dispatchButtonRef = useRef<HTMLButtonElement | null>(null);
+  const focusDispatchPending = useRef(false);
+  useEffect(() => {
+    if (dispatchFor !== null || !focusDispatchPending.current) return;
+    focusDispatchPending.current = false;
+    dispatchButtonRef.current?.focus();
+  }, [dispatchFor]);
 
   const data: SinapseDeparturesDto | null = query.data ?? null;
 
@@ -328,24 +341,50 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
     dataParts.push(t(`delivery.sinapse.planStatus.${card.planStatus}`));
   }
 
-  /*
-   * A RECUSA NOMEADA E DESTA DECISAO: enquanto o servidor mostrar a mesma, a
-   * frase fica e "Preparar despacho" nao volta (aceitar de novo daria a mesma
-   * recusa). Uma decisao nova apaga as duas coisas sozinha.
-   */
+  // O erro de gravar a resposta e DESTA decisao: uma decisao nova o apaga.
   const failedHere =
     decision.isError && decision.variables?.decisionId === card.decisionId;
-  const conflictKey = failedHere
-    ? (ACCEPT_CONFLICTS[serverErrorCode(decision.error) ?? ""] ?? null)
-    : null;
   const canAct = card.decisionId !== null && !decision.isPending;
-  const act = (
-    body: SinapseDecisionActionBody,
-    prepare?: { courierId: string | null; stopIds: string[] },
-  ) => {
+  const act = (body: SinapseDecisionActionBody) => {
     if (card.decisionId === null || decision.isPending) return;
-    decision.mutate({ decisionId: card.decisionId, body, prepare });
+    decision.mutate({ decisionId: card.decisionId, body });
   };
+  const dispatchOpen =
+    DispatchView !== null &&
+    dispatchFor !== null &&
+    dispatchFor === card.decisionId;
+  const openDispatch = () => {
+    const decisionId = card.decisionId;
+    if (decisionId === null || dispatchLoad === "loading") return;
+    if (DispatchView) {
+      setDispatchFor(decisionId);
+      return;
+    }
+    setDispatchLoad("loading");
+    loadDispatchPanel().then(
+      (View) => {
+        setDispatchView(() => View);
+        setDispatchFor(decisionId);
+        setDispatchLoad("idle");
+      },
+      () => setDispatchLoad("failed"),
+    );
+  };
+  const closeDispatch = (
+    decisionId: string,
+    outcome: "dispatched" | "cancelled" | "refresh",
+  ) => {
+    if (outcome === "cancelled") {
+      focusDispatchPending.current = true;
+      setDispatchFor(null);
+      return;
+    }
+    setDispatchFor(null);
+    settleDecision(decisionId);
+  };
+  const deliveryCode = (id: string) =>
+    snapshot?.deliveries.find((delivery) => delivery.id === id)?.code ??
+    t("delivery.sinapse.stopFallback");
   /*
    * OS MOTIVOS NA LINGUA DA TELA (R2-B6): com codigo, a frase e do catalogo —
    * nome e codigo do pedido do instantaneo, hora no fuso da filial, plural
@@ -518,25 +557,55 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
         </details>
       )}
 
-      {card.decisionId !== null && (
+      {card.decisionId !== null && dispatchOpen && DispatchView && (
+        <DispatchView
+          token={token}
+          approved={card}
+          courierName={courier}
+          stops={card.approvedStopIds.map((id) => {
+            const stop = card.stops.find((item) => item.id === id);
+            return {
+              id,
+              code: stop?.code ?? t("delivery.sinapse.stopFallback"),
+              customer:
+                stop?.customerName ?? t("delivery.sinapse.customerFallback"),
+            };
+          })}
+          capacity={card.capacity}
+          stopCode={deliveryCode}
+          onClose={(outcome) =>
+            closeDispatch(card.decisionId as string, outcome)
+          }
+        />
+      )}
+      {card.decisionId !== null && !dispatchOpen && (
         <div className="rd-sinapse-actions">
-          {!reasonsOpen && card.kind !== "NO_COURIER" && !conflictKey && (
+          {!reasonsOpen && card.applicable && (
+            <button
+              ref={dispatchButtonRef}
+              type="button"
+              className="rd-btn rd-btn-primary"
+              disabled={!canAct || dispatchLoad === "loading"}
+              aria-busy={dispatchLoad === "loading" || undefined}
+              onPointerDown={emberPointerDown}
+              onClick={openDispatch}
+            >
+              {t("delivery.sinapse.dispatchRun")}
+            </button>
+          )}
+          {!reasonsOpen && !card.applicable && card.kind !== "NO_COURIER" && (
             <button
               type="button"
               className="rd-btn rd-btn-primary"
-              disabled={!canAct}
               onPointerDown={emberPointerDown}
               onClick={() =>
-                act(
-                  { action: "ACCEPTED" },
-                  {
-                    courierId: card.courierId,
-                    stopIds: card.stops.map((stop) => stop.id),
-                  },
+                onPrepare(
+                  card.courierId,
+                  card.stops.map((stop) => stop.id),
                 )
               }
             >
-              {t("delivery.sinapse.prepare")}
+              {t("delivery.sinapse.viewInQueue")}
             </button>
           )}
           {!reasonsOpen && (
@@ -607,18 +676,16 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
           )}
         </div>
       )}
-      {/* A recusa nomeada e informacao (tom de atencao, `status`); so o
-          erro sem nome e alerta. */}
-      {conflictKey ? (
-        <p className="rd-sinapse-missing" role="status" data-conflict="">
-          {t(conflictKey)}
+      {/* O chunk da confirmacao nao chegou: a frase, e o botao continua. */}
+      {dispatchLoad === "failed" && !dispatchOpen && (
+        <p className="rd-sinapse-action-error" role="alert">
+          {t("delivery.sinapse.dispatchLoadError")}
         </p>
-      ) : (
-        failedHere && (
-          <p className="rd-sinapse-action-error" role="alert">
-            {t("delivery.sinapse.actionError")}
-          </p>
-        )
+      )}
+      {failedHere && (
+        <p className="rd-sinapse-action-error" role="alert">
+          {t("delivery.sinapse.actionError")}
+        </p>
       )}
     </article>
   );

@@ -15,6 +15,11 @@ import {
 import type { LatLng } from '../routing/route-optimizer';
 import { resolveTimeZone } from '../routing/run-planner';
 import {
+  effectiveCourierCapacity,
+  stopUnits,
+  type CapacitySource,
+} from './arrival-capacity';
+import {
   ArrivalMatrixProvider,
   type MatrixProviderName,
   type MatrixProviderState,
@@ -168,7 +173,7 @@ function matrixDisabled(
 }
 
 /** De onde veio a capacidade de um entregador (8.4). */
-export type CapacitySource = 'COURIER' | 'BRANCH' | 'SYSTEM';
+export type { CapacitySource };
 /**
  * Validade do cache em memoria das amostras de preparo e das medias por
  * estacao, por filial (regra configurada; sem coluna no schema). Invalidado
@@ -197,6 +202,19 @@ export type ReadyBasis = 'observed' | 'forecast' | 'unknown';
 export interface ArrivalStopSnapshot {
   /** `DeliveryOrder.id`. */
   id: string;
+  /**
+   * A LINHA COMO A APLICACAO VAI CONFERIR (8.7): o estado (so PENDING ou
+   * ASSIGNED sao candidatas) e a `version` da linha no retrato. O registro
+   * guarda a versao; a aplicacao do plano recusa quem mudou depois.
+   */
+  /** Opcional so para os retratos montados a mao nos specs anteriores. */
+  status?: 'PENDING' | 'ASSIGNED';
+  version?: number;
+  /**
+   * A ATRIBUICAO MANUAL VALE (8.7, PD5): a parada ASSIGNED fica fixada em
+   * quem a tem (`pinnedCourierId` do planejador). `null` na PENDING.
+   */
+  pinnedCourierId?: string | null;
   /** `Order.id` do pedido de cozinha; `null` para entrega criada sem pedido. */
   orderId: string | null;
   position: LatLng;
@@ -292,6 +310,11 @@ const RETURNED_RUN_SELECT = {
 
 const STOP_SELECT = {
   id: true,
+  // A atribuicao manual (8.7, PD5): a parada ASSIGNED fica com quem a tem, e a
+  // versao da linha vai ao registro — a aplicacao do plano confere as duas.
+  status: true,
+  courierId: true,
+  version: true,
   orderId: true,
   placedAt: true,
   latitude: true,
@@ -463,21 +486,6 @@ function floorToMinute(ms: number): number {
 
 function ceilToMinute(ms: number): number {
   return Math.ceil(ms / 60_000) * 60_000;
-}
-
-function unitsFromItemsJson(items: Prisma.JsonValue | null): number | null {
-  if (!Array.isArray(items)) return null;
-  let total = 0;
-  let counted = 0;
-  for (const entry of items) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const qty = (entry as { qty?: unknown }).qty;
-    if (typeof qty === 'number' && Number.isFinite(qty) && qty > 0) {
-      total += qty;
-      counted += 1;
-    }
-  }
-  return counted > 0 ? total : null;
 }
 
 @Injectable()
@@ -824,19 +832,11 @@ export class ArrivalDataService {
     }
 
     return couriers.map((courier): ArrivalCourierSnapshot => {
-      // O cadastro da pessoa vence o padrao da filial, que vence o do sistema.
-      const own = (value: number | null | undefined) =>
-        typeof value === 'number' && Number.isInteger(value) && value > 0
-          ? value
-          : null;
-      const units = own(courier.capacityUnits);
-      const stops = own(courier.maxStops);
+      // O cadastro da pessoa vence o padrao da filial, que vence o do sistema
+      // (a mesma conta que a aplicacao do plano confere, 8.7).
       const base = {
         id: courier.id,
-        capacityUnits: units ?? rules.defaultCapacityUnits,
-        maxStops: stops ?? rules.defaultMaxStops,
-        capacitySource: units !== null ? 'COURIER' : rules.defaultsSource,
-        maxStopsSource: stops !== null ? 'COURIER' : rules.defaultsSource,
+        ...effectiveCourierCapacity(courier, rules),
       } satisfies Partial<ArrivalCourierSnapshot>;
       if (courier.status === 'AVAILABLE') {
         return {
@@ -1179,14 +1179,10 @@ export class ArrivalDataService {
           .filter((id): id is string => typeof id === 'string'),
       ),
     ];
-    const unitsFromOrder = orderItems.reduce(
-      (sum, item) => sum + Math.max(0, item.quantity),
-      0,
+    const units = stopUnits(
+      orderItems.map((item) => item.quantity),
+      row.items,
     );
-    const units =
-      unitsFromOrder > 0
-        ? unitsFromOrder
-        : (unitsFromItemsJson(row.items) ?? 1);
 
     // Perna loja->parada medida pelo provedor. `routeSeq` > 1 significa que a
     // perna guardada vem da parada ANTERIOR da rota otimizada, nao da loja;
@@ -1219,6 +1215,10 @@ export class ArrivalDataService {
 
     return {
       id: row.id,
+      status: row.status === 'ASSIGNED' ? 'ASSIGNED' : 'PENDING',
+      version: row.version,
+      pinnedCourierId:
+        row.status === 'ASSIGNED' && row.courierId ? row.courierId : null,
       orderId: row.orderId,
       position: { lat: row.latitude, lng: row.longitude },
       readyAt: ready.readyAt,

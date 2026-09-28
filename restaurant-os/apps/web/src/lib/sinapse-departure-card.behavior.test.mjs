@@ -13,15 +13,21 @@ import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
  *
  *  - DEPART_NOW / WAIT_FOR_READY / NO_COURIER, com a verdade sobre a conta;
  *  - "Agora nao" abre os motivos e grava OVERRIDDEN com o motivo; fechar sem
- *    motivo grava IGNORED; "Preparar despacho" grava ACCEPTED e NAO despacha;
+ *    motivo grava IGNORED;
+ *  - (8.7, PD1) so com `applicable` do servidor ha "Despachar esta corrida",
+ *    que abre a confirmacao no toque; sem ele, "Ver na fila" so leva o foco e
+ *    NAO grava nada (o cartao novo nunca chama o ACCEPTED);
  *  - OBSERVE = o cartao nao existe; plano expirado nao e sugestao atual;
  *  - erro de rede tem 'tentar de novo'; carregando e so opacidade;
  *  - nenhum literal cru; todo alvo e um `.rd-btn` (piso de 44px da folha).
  */
 registerTsxHooks({
   stubs: {
+    // `apiFetch` e `newIdempotencyKey`: a confirmacao de "Despachar esta
+    // corrida" (8.7) mora num chunk sob demanda e chama a rota direto, sem
+    // crescer o objeto `api`.
     "/lib/api.ts":
-      "export const api = new Proxy({}, { get: (_, method) => (...args) => globalThis.__sinapseApi(method, args) });",
+      "export const api = new Proxy({}, { get: (_, method) => (...args) => globalThis.__sinapseApi(method, args) }); export const apiFetch = (...args) => globalThis.__sinapseApi('apiFetch', args); export const newIdempotencyKey = () => globalThis.__sinapseKey();",
     // As capacidades da release, controlaveis pelo teste: o padrao e o
     // servidor dizendo que entregas estao LIGADAS. O modulo real de politica
     // (`lib/effective-feature-flags.js`) continua sendo o real.
@@ -160,6 +166,15 @@ function departNow(over = {}) {
   };
 }
 
+/** A saida que o servidor disse que PODE ser aplicada (8.7). */
+function applicableDepartNow(over = {}) {
+  const base = departNow(over);
+  return {
+    ...base,
+    suggestion: { ...base.suggestion, applicable: true, blockers: [] },
+  };
+}
+
 function waitForReady() {
   return departNow({
     suggestion: {
@@ -229,7 +244,21 @@ async function mount(t, options = {}) {
   }
   const calls = [];
   const prepared = [];
+  let keySequence = 0;
   const handlers = {
+    // A aplicacao do plano (8.7): a resposta do servidor, por padrao.
+    apiFetch: async (path, options) => ({
+      runId: "run-1",
+      decisionId: "dec-1",
+      courierId: "courier-a",
+      planDigest: "f".repeat(64),
+      appliedAt: iso(0),
+      stops: (options?.body?.stopIds ?? []).map((id, index) => ({
+        id,
+        sequence: index + 1,
+        legSource: index === 0 ? "mapbox" : "straight",
+      })),
+    }),
     sinapseDepartures: departures ?? (async () => data),
     sinapseDecisionAction:
       action ??
@@ -251,6 +280,10 @@ async function mount(t, options = {}) {
     cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
     IS_REACT_ACT_ENVIRONMENT: true,
     __sinapseFlags: flags,
+    __sinapseKey: () => {
+      keySequence += 1;
+      return `gesto-${keySequence}`;
+    },
     __sinapseApi: async (method, args) => {
       calls.push({ method, args });
       const handler = handlers[method];
@@ -401,8 +434,9 @@ test("DEPART_NOW: titulo com plural do catalogo, verdade sobre a conta, 'Ver pla
   assert.equal(unknown.dataset.quality, "UNKNOWN");
   assert.equal(text(unknown), "risco na chegada: sem dado");
   assert.doesNotMatch(view.$(".rd-sinapse-plan").textContent, /confiança/u);
-  // As duas acoes existem; nenhuma delas despachou nada.
-  assert.ok(view.buttonNamed("Preparar despacho"));
+  // Sem `applicable` do servidor nao ha "Despachar esta corrida": so a fila.
+  assert.ok(view.buttonNamed("Ver na fila"));
+  assert.equal(view.buttonNamed("Despachar esta corrida"), undefined);
   assert.ok(view.buttonNamed("Agora não"));
   assert.deepEqual(
     view.calls.map((call) => call.method),
@@ -410,26 +444,21 @@ test("DEPART_NOW: titulo com plural do catalogo, verdade sobre a conta, 'Ver pla
   );
 });
 
-test("'Preparar despacho' grava ACCEPTED, NAO despacha e entrega entregador + paradas a doca", async (t) => {
+test("'Ver na fila' NAO grava nada (nem ACCEPTED), NAO despacha e entrega entregador + paradas a doca", async (t) => {
   const view = await mount(t);
-  await view.click(view.buttonNamed("Preparar despacho"));
-  const action = view.calls.find(
-    (call) => call.method === "sinapseDecisionAction",
-  );
-  assert.ok(action, "a decisao foi registrada");
-  assert.deepEqual(action.args, [TOKEN, "dec-1", { action: "ACCEPTED" }]);
+  await view.click(view.buttonNamed("Ver na fila"));
+  // 8.7 (PD1): o ACCEPTED sozinho nao prova aplicacao; o cartao novo nao o
+  // grava. So a doca vai ao primeiro cartao sugerido.
   assert.deepEqual(view.prepared, [
     { courierId: "courier-a", stopIds: ["s1", "s2"] },
   ]);
-  // Nenhuma chamada de despacho: preparar nao e despachar.
-  assert.ok(
-    view.calls.every((call) =>
-      ["sinapseDepartures", "sinapseDecisionAction"].includes(call.method),
-    ),
-    view.calls.map((call) => call.method).join(","),
+  assert.deepEqual(
+    view.calls.map((call) => call.method),
+    ["sinapseDepartures"],
+    "nenhuma escrita: nem decisao, nem despacho, nem atribuicao",
   );
-  // A decisao respondida sai da tela ate o servidor mandar outra.
-  assert.equal(view.$(".rd-sinapse"), null);
+  // A sugestao continua: ninguem respondeu a ela.
+  assert.ok(view.$(".rd-sinapse"));
 });
 
 test("'Agora nao' abre os quatro motivos e grava OVERRIDDEN com o motivo escolhido", async (t) => {
@@ -489,7 +518,7 @@ test("Escape no seletor SO fecha o seletor e devolve o foco a 'Agora nao': nenhu
   assert.equal(view.$(".rd-sinapse-reason-picker"), null, "o seletor fechou");
   const notNow = view.buttonNamed("Agora não");
   assert.ok(notNow, "o cartao continua, com as duas acoes");
-  assert.ok(view.buttonNamed("Preparar despacho"));
+  assert.ok(view.buttonNamed("Ver na fila"));
   assert.equal(
     view.document.activeElement,
     notNow,
@@ -612,13 +641,16 @@ test("WAIT_FOR_READY: 'Sair as HH:MM com ...' e a lista 'aguardando: codigo · p
     `1003 · pronto ~${hhmm(iso(5))}`,
   );
   assert.equal(view.$(".rd-sinapse-missing"), null, "sem `missing`, sem faixa");
-  assert.ok(view.buttonNamed("Preparar despacho"));
+  // Esperar prontidao nao e saida aplicavel: so a fila.
+  assert.ok(view.buttonNamed("Ver na fila"));
+  assert.equal(view.buttonNamed("Despachar esta corrida"), undefined);
 });
 
-test("NO_COURIER: 'Sem entregador disponivel', sem 'Preparar despacho', sem plano = 'sem plano do servidor'", async (t) => {
+test("NO_COURIER: 'Sem entregador disponivel', sem fila nem despacho, sem plano = 'sem plano do servidor'", async (t) => {
   const view = await mount(t, { data: noCourier() });
   assert.equal(text(view.$(".rd-sinapse-title")), "Sem entregador disponível");
-  assert.equal(view.buttonNamed("Preparar despacho"), undefined);
+  assert.equal(view.buttonNamed("Ver na fila"), undefined);
+  assert.equal(view.buttonNamed("Despachar esta corrida"), undefined);
   assert.ok(view.buttonNamed("Agora não"));
   assert.equal(text(view.$(".rd-sinapse-data")), "sem plano do servidor");
 });
@@ -792,13 +824,164 @@ function held() {
   return { promise, release };
 }
 
-test("E05 (roteiro): 409 SINAPSE_PLAN_EXPIRED no ACCEPTED diz 'plano expirado, atualizando', nao prepara nada e refaz a consulta ate a decisao nova", async (t) => {
+/* ------------------------------------------------------------------------ */
+/* 8.7 (PD1-PD3): "Despachar esta corrida"                                   */
+/* ------------------------------------------------------------------------ */
+
+const dispatchCalls = (view) =>
+  view.calls.filter((call) => call.method === "apiFetch");
+
+test("8.7: com `applicable`, 'Despachar esta corrida' abre a confirmacao no toque — entregador, paradas na ORDEM aprovada e a carga; nada enviado ainda", async (t) => {
+  const view = await mount(t, { data: applicableDepartNow() });
+  assert.equal(view.buttonNamed("Ver na fila"), undefined);
+  const dispatch = view.buttonNamed("Despachar esta corrida");
+  assert.ok(dispatch, "a saida aplicavel oferece o gesto");
+  await view.click(dispatch);
+  const panel = view.$(".rd-sinapse-dispatch");
+  assert.ok(panel, "a confirmacao abriu dentro do cartao");
+  assert.equal(panel.getAttribute("role"), "group");
+  assert.equal(view.document.activeElement, panel, "o foco veio para ela");
+  assert.equal(
+    text(view.$(".rd-sinapse-dispatch-title")),
+    "Despachar esta corrida com Ana",
+  );
+  assert.deepEqual(view.$$(".rd-sinapse-dispatch-stops li").map(text), [
+    "1. 1001 · Cliente Um",
+    "2. 1002 · Cliente Dois",
+  ]);
+  assert.match(
+    text(view.$(".rd-sinapse-dispatch-note")),
+    /tudo ou nada/i,
+    "a regra do tudo ou nada e dita antes do toque",
+  );
+  assert.deepEqual(dispatchCalls(view), [], "abrir nao envia nada");
+  // Nenhum modal sobre o mapa: a confirmacao mora no cartao.
+  assert.equal(view.$('[role="dialog"], [aria-modal]'), null);
+});
+
+test("8.7: confirmar manda UM pedido com o plano aprovado e a chave do gesto; duplo clique manda um so; a resposta diz a fonte de cada perna e fechar tira o cartao", async (t) => {
+  const pending = held();
+  const view = await mount(t, {
+    data: applicableDepartNow(),
+    port: true,
+  });
+  view.handlers.apiFetch = async (path, options) => {
+    await pending.promise;
+    return {
+      runId: "run-1",
+      decisionId: "dec-1",
+      courierId: "courier-a",
+      planDigest: "a".repeat(64),
+      appliedAt: iso(0),
+      stops: options.body.stopIds.map((id, index) => ({
+        id,
+        sequence: index + 1,
+        legSource: index === 0 ? "mapbox" : "straight",
+      })),
+    };
+  };
+  await view.click(view.buttonNamed("Despachar esta corrida"));
+  const confirm = view.buttonNamed("Despachar");
+  await React.act(async () => {
+    confirm.click();
+    confirm.click();
+  });
+  await view.flush();
+  const sent = dispatchCalls(view);
+  assert.equal(sent.length, 1, "um envio por gesto");
+  const [path, options] = sent[0].args;
+  assert.equal(path, "/delivery/sinapse/decisions/dec-1/dispatch");
+  assert.equal(options.method, "POST");
+  assert.equal(options.idempotencyKey, "gesto-1");
+  assert.deepEqual(options.body, {
+    planId: "plan-1",
+    courierId: "courier-a",
+    stopIds: ["s1", "s2"],
+  });
+  await React.act(async () => pending.release());
+  await view.flush();
+  assert.equal(
+    text(view.$(".rd-sinapse-dispatch-title")),
+    "Corrida despachada com Ana",
+  );
+  assert.deepEqual(
+    view
+      .$$(".rd-sinapse-dispatch-stops em")
+      .map((item) => [item.dataset.leg, text(item)]),
+    [
+      ["street", "rota de rua"],
+      ["straight", "linha reta (estimativa)"],
+    ],
+  );
+  await view.click(view.buttonNamed("Fechar"));
+  assert.equal(view.$(".rd-sinapse"), null, "a decisao aplicada saiu da tela");
+  assert.equal(view.document.activeElement, view.portElement);
+  // NUNCA a queda para atribuir parada a parada.
+  assert.ok(
+    view.calls.every((call) =>
+      ["sinapseDepartures", "apiFetch"].includes(call.method),
+    ),
+    view.calls.map((call) => call.method).join(","),
+  );
+});
+
+test("8.7: fundo de troco invalido nao envia; o valido vai em centavos", async (t) => {
+  const view = await mount(t, { data: applicableDepartNow() });
+  await view.click(view.buttonNamed("Despachar esta corrida"));
+  const input = view.$(".rd-sinapse-dispatch-fund input");
+  const setValue = async (value) => {
+    await React.act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        view.document.defaultView.HTMLInputElement.prototype,
+        "value",
+      ).set;
+      setter.call(input, value);
+      input.dispatchEvent(
+        new view.document.defaultView.Event("input", { bubbles: true }),
+      );
+    });
+  };
+  await setValue("doze reais");
+  await view.click(view.buttonNamed("Despachar"));
+  assert.deepEqual(dispatchCalls(view), []);
+  assert.equal(
+    text(view.$(".rd-sinapse-dispatch-error")),
+    "Digite um valor em reais, como 50 ou 50,00.",
+  );
+  await setValue("12,50");
+  await view.click(view.buttonNamed("Despachar"));
+  assert.equal(dispatchCalls(view)[0].args[1].body.changeFundCents, 1250);
+});
+
+test("8.7: 'Agora nao' e Escape na confirmacao nao enviam nada e devolvem o foco a 'Despachar esta corrida'", async (t) => {
+  const view = await mount(t, { data: applicableDepartNow() });
+  await view.click(view.buttonNamed("Despachar esta corrida"));
+  // O "Agora nao" DA CONFIRMACAO (o do cartao esta escondido enquanto ela
+  // esta aberta).
+  await view.click(view.$(".rd-sinapse-dispatch .rd-btn:not(.rd-btn-primary)"));
+  assert.equal(view.$(".rd-sinapse-dispatch"), null);
+  assert.equal(
+    view.document.activeElement,
+    view.buttonNamed("Despachar esta corrida"),
+  );
+  await view.click(view.buttonNamed("Despachar esta corrida"));
+  await view.key(view.$(".rd-sinapse-dispatch"), "Escape");
+  assert.equal(view.$(".rd-sinapse-dispatch"), null);
+  assert.equal(
+    view.document.activeElement,
+    view.buttonNamed("Despachar esta corrida"),
+  );
+  assert.deepEqual(dispatchCalls(view), []);
+  assert.ok(view.$(".rd-sinapse"), "desistir nao responde a sugestao");
+});
+
+test("E05/8.7: 409 SINAPSE_PLAN_EXPIRED diz 'O plano expirou antes do toque', nada sai e a sugestao e relida ate a decisao nova", async (t) => {
   const refetch = held();
   let departuresCalls = 0;
   const view = await mount(t, {
     departures: async () => {
       departuresCalls += 1;
-      if (departuresCalls === 1) return departNow();
+      if (departuresCalls === 1) return applicableDepartNow();
       await refetch.promise;
       // O servidor calculou outro plano: outra decisao, outro entregador.
       return departNow({
@@ -814,96 +997,128 @@ test("E05 (roteiro): 409 SINAPSE_PLAN_EXPIRED no ACCEPTED diz 'plano expirado, a
         },
       });
     },
-    action: async () => {
-      throw new ApiError("conflict", 409, {
-        code: "SINAPSE_PLAN_EXPIRED",
-        message: "O plano desta decisao expirou",
-        decisionId: "dec-1",
-      });
-    },
   });
-  await view.click(view.buttonNamed("Preparar despacho"));
-  const note = view.$(".rd-sinapse [data-conflict]");
-  assert.ok(note, "a recusa nomeada aparece dentro do cartao");
-  assert.equal(text(note), "plano expirado, atualizando");
+  view.handlers.apiFetch = async () => {
+    throw new ApiError("conflict", 409, {
+      code: "SINAPSE_PLAN_EXPIRED",
+      message: "O plano desta sugestao expirou",
+      decisionId: "dec-1",
+    });
+  };
+  await view.click(view.buttonNamed("Despachar esta corrida"));
+  await view.click(view.buttonNamed("Despachar"));
+  const note = view.$(".rd-sinapse-dispatch [data-conflict]");
+  assert.ok(note, "a recusa nomeada aparece na confirmacao");
+  assert.equal(text(note.querySelector("strong")), "Nada foi despachado:");
+  assert.equal(
+    text(note.querySelector("p")),
+    "O plano expirou antes do toque.",
+  );
   assert.equal(note.getAttribute("role"), "status");
   assert.equal(
-    view.$(".rd-sinapse-action-error"),
+    view.$(".rd-sinapse-dispatch-error"),
     null,
-    "nenhum erro generico ('Nao foi possivel registrar a decisao')",
+    "nenhum erro generico",
   );
   assert.equal(
-    view.buttonNamed("Preparar despacho"),
+    view.buttonNamed("Despachar"),
     undefined,
-    "o aceite recusado nao e oferecido de novo sobre a mesma decisao",
-  );
-  assert.deepEqual(
-    view.prepared,
-    [],
-    "a doca NAO foi levada a preparar um plano que o servidor recusou",
+    "o gesto recusado nao e oferecido de novo sobre a mesma decisao",
   );
   assert.equal(departuresCalls, 2, "a recusa pediu a sugestao de novo");
-  // A consulta volta com a decisao nova: a frase sai, o cartao e o novo.
+  await view.click(view.buttonNamed("Ver a sugestão nova"));
   await React.act(async () => refetch.release());
   await view.flush();
   assert.equal(
     text(view.$(".rd-sinapse-title")),
     "Sair agora com Bruno · 1 pedido",
   );
-  assert.equal(view.$(".rd-sinapse [data-conflict]"), null);
-  assert.equal(view.$(".rd-sinapse-action-error"), null);
-  assert.ok(view.buttonNamed("Preparar despacho"));
+  assert.equal(view.$(".rd-sinapse-dispatch"), null);
+  assert.equal(dispatchCalls(view).length, 1, "nada foi reenviado sozinho");
 });
 
-test("E05 (roteiro): 409 SINAPSE_STOPS_ALREADY_ACCEPTED diz 'Estas paradas ja foram aceitas em outra sugestao', rele e nao reoferece o aceite da mesma decisao", async (t) => {
-  let departuresCalls = 0;
-  const view = await mount(t, {
-    departures: async () => {
-      departuresCalls += 1;
-      // O registro ainda e o mesmo (mesmo digest): a mesma decisao volta.
-      return departNow();
-    },
-    action: async (_token, _decisionId, body) => {
-      if (body.action === "ACCEPTED")
-        throw new ApiError("conflict", 409, {
-          code: "SINAPSE_STOPS_ALREADY_ACCEPTED",
-          message: "Parada desta sugestao ja esta numa sugestao aceita",
-          decisionId: "dec-1",
-          acceptedDecisionId: "dec-0",
-          stopIds: ["s1"],
-        });
-      return {
-        decisionId: "dec-1",
-        operatorAction: body.action,
-        overrideReason: body.overrideReason ?? null,
-      };
-    },
-  });
-  await view.click(view.buttonNamed("Preparar despacho"));
-  await view.flush();
-  assert.equal(departuresCalls, 2, "a recusa pediu a sugestao de novo");
-  const note = view.$(".rd-sinapse [data-conflict]");
-  assert.ok(note);
-  assert.equal(text(note), "Estas paradas já foram aceitas em outra sugestão");
-  assert.equal(note.getAttribute("role"), "status");
-  assert.equal(view.$(".rd-sinapse-action-error"), null);
-  assert.equal(view.$('.rd-sinapse [role="alert"]'), null);
-  assert.deepEqual(
-    view.prepared,
-    [],
-    "nenhuma paradas reservadas por outra sugestao e preparada",
+test("E05/8.7: conflito sob a trava nomeia cada parada (tomada, fila que mudou) e nunca cai para atribuir parada a parada", async (t) => {
+  const view = await mount(t, { data: applicableDepartNow(), port: true });
+  view.handlers.apiFetch = async () => {
+    throw new ApiError("conflict", 409, {
+      code: "SINAPSE_APPLY_CONFLICT",
+      message: "A corrida mudou desde a sugestao",
+      conflicts: [
+        {
+          code: "STOP_TAKEN",
+          stopId: "s1",
+          current: { status: "ASSIGNED", courierId: "courier-b" },
+        },
+        {
+          code: "COMPOSITION_CHANGED",
+          courierId: "courier-a",
+          current: { extraStopIds: ["s3"] },
+        },
+        { code: "ALGO_NOVO_DO_SERVIDOR" },
+      ],
+    });
+  };
+  await view.click(view.buttonNamed("Despachar esta corrida"));
+  await view.click(view.buttonNamed("Despachar"));
+  assert.deepEqual(view.$$(".rd-sinapse-dispatch-refusal li").map(text), [
+    "1001 não está mais livre para esta corrida",
+    "o entregador ganhou outra parada atribuída: 1003",
+    "algo nesta corrida mudou desde a sugestão",
+  ]);
+  assert.equal(
+    view.$('.rd-sinapse-dispatch [role="alert"]'),
+    null,
+    "recusa nomeada e informacao, nao alerta",
   );
-  assert.equal(view.buttonNamed("Preparar despacho"), undefined);
-  // Dispensar continua possivel, e e registro, nao uso: sai normalmente.
-  await view.click(view.buttonNamed("Agora não"));
-  await view.click(view.buttonNamed("outro"));
-  assert.deepEqual(
-    view.calls
-      .filter((call) => call.method === "sinapseDecisionAction")
-      .map((call) => call.args[2].action),
-    ["ACCEPTED", "OVERRIDDEN"],
+  await view.click(view.buttonNamed("Ver a sugestão nova"));
+  assert.equal(view.$(".rd-sinapse"), null, "a decisao velha sai da tela");
+  assert.equal(view.document.activeElement, view.portElement);
+  assert.ok(
+    view.calls.every((call) =>
+      ["sinapseDepartures", "apiFetch"].includes(call.method),
+    ),
+    view.calls.map((call) => call.method).join(","),
   );
-  assert.equal(view.$(".rd-sinapse"), null);
+  assert.equal(dispatchCalls(view).length, 1);
+});
+
+test("8.7: sem resposta do servidor, 'Nao deu para despachar agora'; 'Tentar de novo' e OUTRO gesto, com outra chave", async (t) => {
+  const view = await mount(t, { data: applicableDepartNow() });
+  let fail = true;
+  view.handlers.apiFetch = async (path, options) => {
+    if (fail) {
+      fail = false;
+      throw new ApiError("rede", 0, null);
+    }
+    return {
+      runId: "run-1",
+      decisionId: "dec-1",
+      courierId: "courier-a",
+      planDigest: "b".repeat(64),
+      appliedAt: iso(0),
+      stops: options.body.stopIds.map((id, index) => ({
+        id,
+        sequence: index + 1,
+        legSource: "mapbox",
+      })),
+    };
+  };
+  await view.click(view.buttonNamed("Despachar esta corrida"));
+  await view.click(view.buttonNamed("Despachar"));
+  const error = view.$(".rd-sinapse-dispatch-error");
+  assert.ok(error);
+  assert.equal(error.getAttribute("role"), "alert");
+  assert.equal(
+    text(error),
+    "Não deu para despachar agora. Nada saiu; tente de novo.",
+  );
+  await view.click(view.buttonNamed("Tentar de novo"));
+  const keys = dispatchCalls(view).map((call) => call.args[1].idempotencyKey);
+  assert.deepEqual(keys, ["gesto-1", "gesto-2"]);
+  assert.equal(
+    text(view.$(".rd-sinapse-dispatch-title")),
+    "Corrida despachada com Ana",
+  );
 });
 
 test("P16 (roteiro): resposta com `computedAt` mais antigo que a exibida nao a substitui; a mais nova de verdade substitui", async (t) => {

@@ -134,6 +134,10 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
     // cliente das rotas das ocorrencias, que ele divide com o painel.
     "DeliveryDestinationForm-",
     "incident-api-",
+    // "Despachar esta corrida" (Entregas V3 8.7): a confirmacao da Sinapse e
+    // o texto dela chegam no toque do cartao, nunca na abertura da rota.
+    "SinapseDispatchDialog-",
+    "pt-BR.sinapseDispatch-",
   ],
 });
 const partsOf = (section) => {

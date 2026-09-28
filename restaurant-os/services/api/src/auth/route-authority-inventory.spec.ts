@@ -766,6 +766,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // sobrepos, ignorou) e `delivery.dispatch` — quem pode despachar e quem
   // responde pela decisao de sair ou esperar. Nao move entrega nenhuma.
   'POST /delivery/sinapse/decisions/:decisionId/action | delivery.dispatch | ReleaseCapabilityGuard',
+  // Entregas V3 8.7: "Despachar esta corrida" atribui E despacha — as duas
+  // autoridades (PD12).
+  'POST /delivery/sinapse/decisions/:decisionId/dispatch | delivery.assign+delivery.dispatch | ReleaseCapabilityGuard',
   // 28/09/2026 (Entregas V3 8.5) — criar embalagem e regra de qualidade da
   // Sinapse: `delivery.config.manage`, como a configuracao da filial.
   'POST /delivery/sinapse/quality/packaging | delivery.config.manage | ReleaseCapabilityGuard',

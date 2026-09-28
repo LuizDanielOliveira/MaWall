@@ -127,7 +127,11 @@ export interface PlannedStop {
  *    nao e temperatura nem garantia sanitaria;
  *  - LOAD_INCOMPATIBLE_WARN (stopId, otherStopId, tags): com a politica WARN,
  *    duas paradas da mesma corrida com marcas de carga que a loja declarou
- *    incompativeis (`tags` separadas por virgula). Tambem do servico (8.5).
+ *    incompativeis (`tags` separadas por virgula). Tambem do servico (8.5);
+ *  - QUEUE_OUTSIDE_RUN (courierId, stopId): o entregador da corrida sugerida
+ *    tem uma parada ATRIBUIDA a ele que ficou fora desta corrida. Aplicar o
+ *    plano sairia sem ela, e a composicao da saida nao seria a da fila dele:
+ *    a sugestao nao e aplicavel (8.7, PD2). Do servico, nunca do planejador.
  */
 export type ReasonCodeName =
   | 'WAIT_READY'
@@ -143,7 +147,8 @@ export type ReasonCodeName =
   | 'DEPART_NOW'
   | 'STOP_UNPLACED'
   | 'QUALITY_LIMIT_WARN'
-  | 'LOAD_INCOMPATIBLE_WARN';
+  | 'LOAD_INCOMPATIBLE_WARN'
+  | 'QUEUE_OUTSIDE_RUN';
 
 export interface ReasonCode {
   code: ReasonCodeName;

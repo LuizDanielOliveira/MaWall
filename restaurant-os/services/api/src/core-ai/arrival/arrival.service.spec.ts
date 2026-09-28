@@ -2224,7 +2224,7 @@ describe('ArrivalService — 8.5 qualidade na chegada (V3-AI05 / V3-AI06)', () =
       incompatibleTags: [],
     });
     const record = rows[0].decisionData as DecisionRecord;
-    expect(record.inputsVersion).toBe('sinapse.arrival.run-plan.v4');
+    expect(record.inputsVersion).toBe('sinapse.arrival.run-plan.v5');
     expect(record.dataQuality).toMatchObject({
       quality: {
         profiles: 0,
@@ -2410,5 +2410,142 @@ describe('ArrivalService — 8.5 qualidade na chegada (V3-AI05 / V3-AI06)', () =
         loadCompatibilityPolicy: 'SEPARATE',
       }),
     ).toBe(plan);
+  });
+});
+
+describe('ArrivalService — 8.7 a atribuicao manual vale e o registro guarda as versoes (V3-AI07/AI08)', () => {
+  it('PD5: a parada ATRIBUIDA a outro entregador nunca entra na corrida de quem esta livre', async () => {
+    // k2 esta na rua sem hora de volta: fica fora do plano. Sem o pino, a
+    // parada dele iria para k1.
+    const { service } = build(
+      snapshot(
+        [
+          stop('a'),
+          stop('b', { status: 'ASSIGNED', version: 4, pinnedCourierId: 'k2' }),
+        ],
+        [
+          courier('k1'),
+          courier('k2', {
+            status: 'ON_ROUTE',
+            availableAt: null,
+            availableBasis: null,
+          }),
+        ],
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    const deK1 = out.plan?.runs.find((run) => run.courierId === 'k1');
+    expect(deK1?.stops.map((s) => s.id)).toEqual(['a']);
+    expect(out.plan?.unassigned.map((u) => u.id)).toContain('b');
+  });
+
+  it('o registro guarda, por parada, a versao, o estado e o pino que a aplicacao vai conferir — sem dado pessoal', async () => {
+    const { service, rows } = build(
+      snapshot(
+        [
+          stop('a', { status: 'PENDING', version: 2, pinnedCourierId: null }),
+          stop('b', { status: 'ASSIGNED', version: 5, pinnedCourierId: 'k1' }),
+        ],
+        [courier('k1')],
+      ),
+    );
+    await service.departures(TENANT, BRANCH, NOW);
+    const record = rows[0].decisionData as DecisionRecord & {
+      recommendation: { stops: unknown[] };
+    };
+    expect(record.inputsVersion).toBe('sinapse.arrival.run-plan.v5');
+    expect(record.recommendation.stops).toEqual([
+      {
+        id: 'a',
+        status: 'PENDING',
+        version: 2,
+        pinnedCourierId: null,
+        readyAt: at(-5),
+        readyBasis: 'observed',
+        forecastExpired: false,
+        units: 1,
+      },
+      {
+        id: 'b',
+        status: 'ASSIGNED',
+        version: 5,
+        pinnedCourierId: 'k1',
+        readyAt: at(-5),
+        readyBasis: 'observed',
+        forecastExpired: false,
+        units: 1,
+      },
+    ]);
+    const keys = new Set<string>();
+    collectKeys(record, keys);
+    expect([...keys].filter((k) => isPiiKey(k))).toEqual([]);
+  });
+
+  it('uma escrita na parada (versao nova) muda a pergunta: decisao nova, nunca a velha com versao velha', async () => {
+    const first = build(snapshot([stop('a', { version: 1 })], [courier('k1')]));
+    await first.service.departures(TENANT, BRANCH, NOW);
+    const again = build(
+      snapshot([stop('a', { version: 2 })], [courier('k1')]),
+      'ASSIST',
+      first.rows,
+    );
+    await again.service.departures(TENANT, BRANCH, NOW);
+    // O registro velho (versao 1) nao serve: um novo e gravado.
+    expect(again.prisma.aiDecisionLog.create).toHaveBeenCalledTimes(1);
+    expect(again.rows).toHaveLength(2);
+  });
+
+  it('PD2: parada atribuida a ele que ficou fora da corrida — DEPART_NOW nao aplicavel, com o bloqueio e o motivo', () => {
+    const plan = runPlanner.planRuns({
+      now: NOW_ISO,
+      origin: ORIGIN,
+      stops: [
+        {
+          id: 'a',
+          readyAt: at(-5),
+          promisedAt: at(40),
+          serviceSec: 180,
+          units: 1,
+        },
+      ],
+      couriers: [
+        {
+          id: 'k1',
+          availableAt: NOW_ISO,
+          availableBasis: 'now',
+          capacityUnits: 6,
+          maxStops: 4,
+        },
+      ],
+      matrix: snapshot([stop('a')], [courier('k1')]).matrix!,
+      config: {
+        timeBudgetMs: 1_000,
+        waitAtStoreForReadyMaxSec: 900,
+        returnToStore: true,
+        seed: 1,
+      },
+      clock: () => 0,
+    });
+    const suggestion = deriveSuggestion(
+      plan,
+      [
+        stop('a'),
+        stop('z', { status: 'ASSIGNED', version: 1, pinnedCourierId: 'k1' }),
+      ],
+      [courier('k1')],
+      NOW_ISO,
+      { mode: 'ASSIST' },
+    );
+    expect(suggestion).toMatchObject({
+      kind: 'DEPART_NOW',
+      courierId: 'k1',
+      stopIds: ['a'],
+      applicable: false,
+      blockers: [{ kind: 'QUEUE_OUTSIDE_RUN', stopId: 'z', courierId: 'k1' }],
+    });
+    expect(suggestion?.reasonCodes).toContainEqual({
+      code: 'QUEUE_OUTSIDE_RUN',
+      params: { courierId: 'k1', stopId: 'z' },
+    });
   });
 });

@@ -17,7 +17,7 @@ const ptBRSinapse = {
      * A SINAPSE NA DOCA (26/09/2026): a sugestão de saída calculada no
      * servidor. Nenhuma frase aqui afirma o que a conta não trouxe: a fonte
      * da matriz e o que faltou aparecem sempre; qualidade desconhecida é
-     * "sem dado", nunca "ok"; "Preparar despacho" não despacha.
+     * "sem dado", nunca "ok"; "Despachar esta corrida" só aparece quando o servidor diz que dá.
      */
     sinapse: {
       aria: "Sugestão de saída da Sinapse",
@@ -81,7 +81,10 @@ const ptBRSinapse = {
         "limite da loja: {{limit}} min depois de pronto · chegaria ~{{minutes}} min depois",
       qualityLimitNoTime:
         "limite da loja: {{limit}} min depois de pronto · sem previsão de chegada",
-      prepare: "Preparar despacho",
+      // 8.7 (PD1): o gesto que aplica a corrida aprovada; sem ele, a fila.
+      dispatchRun: "Despachar esta corrida",
+      viewInQueue: "Ver na fila",
+      dispatchLoadError: "Não deu para abrir a confirmação. Tente de novo.",
       notNow: "Agora não",
       reasonTitle: "Por que não agora?",
       reason: {
@@ -92,7 +95,6 @@ const ptBRSinapse = {
       },
       closeReasons: "Fechar sem motivo",
       expired: "plano expirado, atualizando",
-      alreadyAccepted: "Estas paradas já foram aceitas em outra sugestão",
       loadError: "Não foi possível carregar a sugestão de saída.",
       retry: "tentar de novo",
       actionError: "Não foi possível registrar a decisão.",
@@ -137,6 +139,9 @@ const ptBRSinapse = {
           "{{code}} chegaria ~{{minutes}} min depois de pronto; a loja definiu até {{limitMinutes}} min",
         LOAD_INCOMPATIBLE_WARN:
           "{{code}} e {{other}} na mesma corrida: carga incompatível ({{tags}})",
+        // 8.7: a fila dele tem parada fora desta corrida; aplicar não é possível.
+        QUEUE_OUTSIDE_RUN:
+          "{{courier}} tem {{code}} atribuída fora desta corrida",
       },
       // 8.6: o roteirizador (tempos de carro) e o que faltou dele.
       matrixProfile: "perfil carro; para a moto é estimativa",

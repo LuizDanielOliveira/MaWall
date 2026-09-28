@@ -125,6 +125,8 @@ const REASON_NEEDS = {
   // 8.5: os avisos de qualidade (politica WARN) — regra da loja, nao medida.
   QUALITY_LIMIT_WARN: { stop: true, qualityLimit: true },
   LOAD_INCOMPATIBLE_WARN: { stop: true, other: true, tags: true },
+  // 8.7: parada atribuida a ele que ficou fora da corrida (PD2).
+  QUEUE_OUTSIDE_RUN: { stop: true, courier: true },
 } satisfies Record<string, ReasonNeeds>;
 
 /** As restricoes de STOP_UNPLACED que o catalogo sabe dizer. */
@@ -188,6 +190,16 @@ export type DepartureCapacity = {
 export type DepartureCard = {
   kind: SinapseSuggestionKind;
   decisionId: string | null;
+  /**
+   * A SUGESTAO PODE SER APLICADA (8.7, PD1): o servidor disse `applicable`,
+   * e ela e uma saida agora com entregador e plano. So entao o cartao oferece
+   * "Despachar esta corrida"; senao, "Ver na fila" (so leva o foco).
+   */
+  applicable: boolean;
+  /** O plano da decisao, que o pedido de aplicacao repete. */
+  planId: string | null;
+  /** As paradas na ORDEM do plano (o que "Despachar esta corrida" aprova). */
+  approvedStopIds: string[];
   courierId: string | null;
   /** Do instantaneo; `null` = sem nome (a tela diz "entregador"). */
   courierName: string | null;
@@ -341,9 +353,23 @@ export function departureCard(
       ? null
       : (courierNames.get(suggestion.courierId) ?? null);
 
+  const approvedStopIds = planRun?.stops.map((stop) => stop.id) ?? [];
   return {
     kind: suggestion.kind,
     decisionId: dto.decisionId,
+    // Tudo precisa bater: o servidor diz aplicavel, e uma saida agora, ha
+    // decisao, plano e a corrida do plano e a da sugestao (mesmas paradas).
+    applicable:
+      suggestion.applicable === true &&
+      suggestion.kind === "DEPART_NOW" &&
+      dto.decisionId !== null &&
+      dto.plan !== null &&
+      suggestion.courierId !== null &&
+      approvedStopIds.length > 0 &&
+      approvedStopIds.length === suggestion.stopIds.length &&
+      approvedStopIds.every((id) => suggestion.stopIds.includes(id)),
+    planId: dto.plan?.id ?? null,
+    approvedStopIds,
     courierId: suggestion.courierId,
     courierName,
     stopCount: suggestion.stopIds.length,

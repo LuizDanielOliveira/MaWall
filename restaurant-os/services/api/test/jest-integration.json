@@ -58,6 +58,7 @@
     "<rootDir>/delivery/delivery-run-collect.integration.spec.ts",
     "<rootDir>/delivery/delivery-run-history-load.integration.spec.ts",
     "<rootDir>/delivery/delivery-run-identity.integration.spec.ts",
+    "<rootDir>/delivery/sinapse-plan-dispatch.integration.spec.ts",
     "<rootDir>/delivery/delivery-run-plan.integration.spec.ts",
     "<rootDir>/delivery/delivery-run-progress.integration.spec.ts",
     "<rootDir>/delivery/delivery-run-replan.integration.spec.ts",

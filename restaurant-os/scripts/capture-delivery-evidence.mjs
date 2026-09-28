@@ -90,11 +90,19 @@ const DESKTOP = { width: 1440, height: 900, mobile: false };
  * (`DELIVERY_COURIER_RUN_ACTIVE` com as paradas abertas). O entregador e
  * escolhido pelo caso (`globalThis.__evidRefusal.courierId`) no momento do
  * gesto; os demais despacham como sempre (o duble de baixo, 200).
+ *
+ * `sinapseApply` (Entregas V3 8.7): a resposta do duble a "Despachar esta
+ * corrida" (`POST /delivery/sinapse/decisions/:id/dispatch`) — 200 com as
+ * pernas e a fonte de cada uma, ou a recusa nomeada. Cada envio fica gravado
+ * (corpo e chave do gesto) para os fatos da captura. Com a Sinapse ligada, o
+ * instantaneo passa a dizer `sinapse.mode = ASSIST` (8.2: e ele que monta o
+ * cartao).
  */
-function overrideScript({ sinapse = null, collect = null, refusal = null, couriersOf = null, receipts = null, replan = null, incidents = null }) {
+function overrideScript({ sinapse = null, collect = null, refusal = null, couriersOf = null, receipts = null, replan = null, incidents = null, sinapseApply = null }) {
   return `(() => {
     const REPLAN = ${JSON.stringify(replan)};
     const INCIDENTS = ${JSON.stringify(incidents)};
+    const SINAPSE_APPLY = ${JSON.stringify(sinapseApply)};
     const SINAPSE = ${JSON.stringify(sinapse)};
     const COLLECT = ${JSON.stringify(collect)};
     const REFUSAL = ${JSON.stringify(refusal)};
@@ -162,6 +170,28 @@ function overrideScript({ sinapse = null, collect = null, refusal = null, courie
         (globalThis.__evidReplan ||= []).push({ step: replanMatch[2], ifMatch: headers["If-Match"] || null, key: headers["Idempotency-Key"] || null });
         if (answer) return json(answer.body, answer.status);
       }
+      if (SINAPSE && method === "GET" && (url.pathname === "/api/delivery/map-snapshot" || url.pathname === "/api/delivery/overview")) {
+        return previous(input, init).then(async (response) => {
+          if (!response.ok) return response;
+          const payload = await response.json();
+          return json({ ...payload, sinapse: { mode: SINAPSE.mode } }, response.status);
+        });
+      }
+      const applyMatch = /^\\/api\\/delivery\\/sinapse\\/decisions\\/([^/]+)\\/dispatch$/.exec(url.pathname);
+      if (SINAPSE_APPLY && method === "POST" && applyMatch) {
+        const headers = init.headers || {};
+        const body = JSON.parse(init.body || "{}");
+        (globalThis.__evidApply ||= []).push({ decisionId: decodeURIComponent(applyMatch[1]), body, key: headers["Idempotency-Key"] || null });
+        if (SINAPSE_APPLY.status !== 200) return json(SINAPSE_APPLY.body, SINAPSE_APPLY.status);
+        return json({
+          runId: "evid-run-sinapse",
+          decisionId: decodeURIComponent(applyMatch[1]),
+          courierId: body.courierId,
+          planDigest: "e".repeat(64),
+          appliedAt: new Date().toISOString(),
+          stops: (body.stopIds || []).map((id, index) => ({ id, sequence: index + 1, legSource: SINAPSE_APPLY.legSources[index] ?? "mapbox" })),
+        });
+      }
       if (SINAPSE && method === "GET" && url.pathname === "/api/delivery/sinapse/departures") {
         const now = Date.now();
         return json({ ...SINAPSE, basedOnNow: new Date(now).toISOString(), computedAt: new Date(now).toISOString(), expiresAt: new Date(now + 120000).toISOString() });
@@ -196,8 +226,11 @@ function overrideScript({ sinapse = null, collect = null, refusal = null, courie
   })();`;
 }
 
-/** Uma sugestao ASSIST coerente com o instantaneo: 2 pedidos da fila. */
-function assistPayload(snapshot) {
+/**
+ * Uma sugestao ASSIST coerente com o instantaneo: 2 pedidos da fila.
+ * `applicable` (8.7): o servidor disse que a saida pode ser aplicada.
+ */
+function assistPayload(snapshot, { applicable = false } = {}) {
   const queue = snapshot.deliveries.filter((delivery) => delivery.status === "ASSIGNED").slice(0, 2);
   const courier = snapshot.couriers.find((item) => item.id === queue[0]?.courierId) ?? snapshot.couriers[0];
   const now = Date.now();
@@ -242,6 +275,7 @@ function assistPayload(snapshot) {
       waitingForStopIds: [],
       reasons: [`Sair agora com ${courier.name}`],
       reasonCodes: [{ code: "DEPART_NOW", params: { courierId: courier.id, count: queue.length } }],
+      ...(applicable ? { applicable: true, blockers: [] } : {}),
     },
     stops: queue.map((delivery) => ({
       id: delivery.id,
@@ -1364,6 +1398,73 @@ const CASES = [
     note: "Em pe, abaixo de 768 px, a Central nao abre (decisao de produto anterior; o celular usa o modo garcom e o portal do entregador): a captura mostra o aviso. As cenas das ocorrencias no celular sao as do aparelho deitado.",
     run: async () => {},
   })),
+  // "DESPACHAR ESTA CORRIDA" (Entregas V3 8.7). No fim da lista, para nao
+  // renumerar as anteriores. A sugestao e a do caso `sinapse-sair-agora`, com
+  // `applicable` do servidor; o duble responde a aplicacao pelo caso.
+  {
+    id: "sinapse-despachar-cartao",
+    title: "Sinapse: cartao com 'Despachar esta corrida' (saida aplicavel)",
+    profile: "operacao",
+    sinapse: true,
+    sinapseApply: { status: 200, legSources: ["mapbox", "straight"] },
+    reducedMotion: true,
+    note: "Com `applicable: true` o cartao oferece 'Despachar esta corrida' e 'Agora nao'; nada foi enviado. O chunk da confirmacao ainda nao foi buscado.",
+    run: async (page) => {
+      await waitCount(page, ".rd-sinapse-actions .rd-btn-primary", (n) => n > 0, 8_000);
+      await delay(600);
+    },
+  },
+  {
+    id: "sinapse-despachar-confirmar",
+    title: "Sinapse: a confirmacao aberta no toque (entregador, ordem aprovada, carga, fundo)",
+    profile: "operacao",
+    sinapse: true,
+    sinapseApply: { status: 200, legSources: ["mapbox", "straight"] },
+    reducedMotion: true,
+    note: "O painel chega por import() no toque, dentro do cartao, sem cobrir o mapa: o entregador, as paradas na ordem aprovada, 'Sai tudo ou nada' e o fundo de troco opcional. Nada foi enviado ainda.",
+    run: openSinapseDispatch,
+  },
+  {
+    id: "sinapse-despachar-feito",
+    title: "Sinapse: corrida despachada — a fonte de cada perna",
+    profile: "operacao",
+    sinapse: true,
+    sinapseApply: { status: 200, legSources: ["mapbox", "straight"] },
+    reducedMotion: true,
+    note: "Um envio com a chave do gesto; a resposta (duble) diz a fonte de cada perna: rua para a primeira, linha reta (estimativa) para a segunda. O instantaneo do duble nao muda depois do comando.",
+    run: async (page) => {
+      await openSinapseDispatch(page);
+      await clickSelector(page, ".rd-sinapse-dispatch .rd-btn-primary");
+      await waitCount(page, '.rd-sinapse-dispatch[data-phase="done"]', (n) => n > 0, 8_000);
+      await delay(600);
+    },
+  },
+  {
+    id: "sinapse-despachar-recusa",
+    title: "Sinapse: recusa sob a trava — cada parada nomeada, nada despachado",
+    profile: "operacao",
+    sinapse: true,
+    sinapseApply: sinapseApplyConflict,
+    reducedMotion: true,
+    note: "409 SINAPSE_APPLY_CONFLICT do duble (a forma do servidor): a primeira parada deixou de estar pronta e o entregador ganhou outra parada atribuida. 'Nada foi despachado', uma linha por conflito e 'Ver a sugestao nova'; nunca a queda para atribuir parada a parada.",
+    run: async (page) => {
+      await openSinapseDispatch(page);
+      await clickSelector(page, ".rd-sinapse-dispatch .rd-btn-primary");
+      await waitCount(page, ".rd-sinapse-dispatch-refusal", (n) => n > 0, 8_000);
+      await delay(600);
+    },
+  },
+  {
+    id: "sinapse-despachar-confirmar-escuro",
+    title: "Sinapse: a confirmacao, tema escuro",
+    profile: "operacao",
+    theme: "dark",
+    sinapse: true,
+    sinapseApply: { status: 200, legSources: ["mapbox", "straight"] },
+    reducedMotion: true,
+    note: "Mesmo estado no tema escuro.",
+    run: openSinapseDispatch,
+  },
 ];
 
 /**
@@ -1391,6 +1492,40 @@ async function refusedDispatch(page) {
   await clickSelector(page, ".rd-route-planner footer .is-primary:not([disabled])");
   await waitCount(page, ".rd-route-planner footer.rd-presence", (n) => n > 0, 5_000);
   await delay(700);
+}
+
+/**
+ * A RECUSA SOB A TRAVA DO DUBLE (8.7), na forma do servidor: a primeira parada
+ * sugerida deixou de estar pronta e o entregador ganhou outra parada
+ * atribuida (a primeira do instantaneo que nao esta na sugestao).
+ */
+function sinapseApplyConflict(snapshot) {
+  const suggested = assistPayload(snapshot).suggestion.stopIds;
+  const outside = snapshot.deliveries.find((delivery) => !suggested.includes(delivery.id));
+  return {
+    status: 409,
+    body: {
+      statusCode: 409,
+      code: "SINAPSE_APPLY_CONFLICT",
+      message: "A corrida mudou desde a sugestao; nada foi despachado.",
+      conflicts: [
+        { code: "ORDER_NOT_READY", stopId: suggested[0] },
+        { code: "COMPOSITION_CHANGED", current: { extraStopIds: outside ? [outside.id] : [] } },
+      ],
+    },
+  };
+}
+
+/**
+ * "DESPACHAR ESTA CORRIDA" (8.7): espera o cartao aplicavel, toca o botao e
+ * espera a confirmacao (o chunk chega so agora).
+ */
+async function openSinapseDispatch(page) {
+  await waitCount(page, ".rd-sinapse-actions .rd-btn-primary", (n) => n > 0, 8_000);
+  await delay(300);
+  await clickSelector(page, ".rd-sinapse-actions .rd-btn-primary");
+  await waitCount(page, ".rd-sinapse-dispatch", (n) => n > 0, 8_000);
+  await delay(600);
 }
 
 async function collectOnce(page) {
@@ -1448,7 +1583,8 @@ async function capture(context, testCase, outDir, index) {
       context.fixtureScript,
       benchFixtureScript(snapshot, { mutations: Boolean(testCase.mutations) }),
       overrideScript({
-        sinapse: testCase.sinapse ? assistPayload(snapshot) : null,
+        sinapse: testCase.sinapse ? assistPayload(snapshot, { applicable: Boolean(testCase.sinapseApply) }) : null,
+        sinapseApply: typeof testCase.sinapseApply === "function" ? testCase.sinapseApply(snapshot) : (testCase.sinapseApply ?? null),
         collect: testCase.collect ?? null,
         refusal: testCase.refusal ?? null,
         couriersOf: testCase.refusal
@@ -1549,6 +1685,31 @@ async function capture(context, testCase, outDir, index) {
             form: form ? (form.querySelector(".rd-destination-moved") ? "formulario com aviso de revisao" : "formulario aberto") : null,
             goods: goods ? (goods.querySelector('.rd-collect-goods-toggle[aria-pressed="true"]') ? "mercadoria voltou marcada" : "pergunta aberta") : null,
             cta: clean(goods?.closest(".rd-run-card")?.querySelector(".rd-collect-cta")),
+          };
+        })(),
+        // "Despachar esta corrida" (8.7): a fase do painel, o que ele diz e o
+        // que foi enviado ao duble.
+        sinapseDispatch: (() => {
+          const panel = document.querySelector(".rd-sinapse-dispatch");
+          if (!panel) return null;
+          const card = document.querySelector(".rd-sinapse").getBoundingClientRect();
+          // Cortado = sai da caixa do cartao, ou o TEXTO passa da caixa dele
+          // (o nome de quem passou vai junto, para a leitura do indice). Botao
+          // e campo so pela caixa: o brilho do toque (\`.rd-btn::after\`, 9rem,
+          // recortado por overflow hidden) infla o scrollWidth de todo botao.
+          const clipped = [...panel.querySelectorAll("h4, li, p, button, input")].filter((node) => {
+            const r = node.getBoundingClientRect();
+            const text = !["BUTTON", "INPUT"].includes(node.tagName);
+            return r.left < card.left - 0.5 || r.right > card.right + 0.5 || (text && node.scrollWidth > node.clientWidth + 1);
+          }).map((node) => node.tagName.toLowerCase() + (node.className ? "." + String(node.className).split(" ")[0] : "") + " (" + node.scrollWidth + "/" + node.clientWidth + ")");
+          return {
+            phase: panel.dataset.phase,
+            title: panel.querySelector(".rd-sinapse-dispatch-title")?.textContent.replace(/\\s+/g, " ").trim() ?? null,
+            legs: [...panel.querySelectorAll(".rd-sinapse-dispatch-stops em")].map((node) => node.textContent.trim()),
+            refusal: [...panel.querySelectorAll(".rd-sinapse-dispatch-refusal p, .rd-sinapse-dispatch-refusal li")].map((node) => node.textContent.replace(/\\s+/g, " ").trim()),
+            focusedInside: panel.contains(document.activeElement),
+            clipped,
+            sent: (globalThis.__evidApply || []).map((item) => ({ stops: item.body.stopIds?.length ?? 0, key: Boolean(item.key) })),
           };
         })(),
         collectDone: document.querySelectorAll(".rd-collect-done").length,
@@ -1680,7 +1841,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...results.map((item, index) => {
       const facts = item.facts
-        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.replan ? `, replanejamento: ${[item.facts.replan.chip && `chip "${item.facts.replan.chip}"`, item.facts.replan.status && `linha "${item.facts.replan.status}"`, item.facts.replan.panel && `painel ${item.facts.replan.panel}`, item.facts.replan.sent.length ? `enviado ${item.facts.replan.sent.join(" -> ")}` : null, item.facts.replan.reducedMotion ? "movimento reduzido" : null].filter(Boolean).join(", ")}` : ""}${item.facts.incidents ? `, ocorrencias: ${[item.facts.incidents.pill && `pilula "${item.facts.incidents.pill}"`, item.facts.incidents.chips ? `${item.facts.incidents.chips} chip(s)` : null, item.facts.incidents.detail && `detalhe ${item.facts.incidents.detail}`, item.facts.incidents.seen && `"${item.facts.incidents.seen}"`, item.facts.incidents.form, item.facts.incidents.goods, item.facts.incidents.cta && `botao "${item.facts.incidents.cta}"`].filter(Boolean).join(", ")}` : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.correction ? `, ${item.facts.correction}` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
+        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.replan ? `, replanejamento: ${[item.facts.replan.chip && `chip "${item.facts.replan.chip}"`, item.facts.replan.status && `linha "${item.facts.replan.status}"`, item.facts.replan.panel && `painel ${item.facts.replan.panel}`, item.facts.replan.sent.length ? `enviado ${item.facts.replan.sent.join(" -> ")}` : null, item.facts.replan.reducedMotion ? "movimento reduzido" : null].filter(Boolean).join(", ")}` : ""}${item.facts.incidents ? `, ocorrencias: ${[item.facts.incidents.pill && `pilula "${item.facts.incidents.pill}"`, item.facts.incidents.chips ? `${item.facts.incidents.chips} chip(s)` : null, item.facts.incidents.detail && `detalhe ${item.facts.incidents.detail}`, item.facts.incidents.seen && `"${item.facts.incidents.seen}"`, item.facts.incidents.form, item.facts.incidents.goods, item.facts.incidents.cta && `botao "${item.facts.incidents.cta}"`].filter(Boolean).join(", ")}` : ""}${item.facts.sinapseDispatch ? `, confirmacao da Sinapse: fase ${item.facts.sinapseDispatch.phase}, "${item.facts.sinapseDispatch.title}"${item.facts.sinapseDispatch.legs.length ? `, pernas ${item.facts.sinapseDispatch.legs.join(" / ")}` : ""}${item.facts.sinapseDispatch.refusal.length ? `, recusa "${item.facts.sinapseDispatch.refusal.join(" / ")}"` : ""}, foco no painel ${item.facts.sinapseDispatch.focusedInside ? "sim" : "nao"}, cortados ${item.facts.sinapseDispatch.clipped.length}${item.facts.sinapseDispatch.clipped.length ? ` (${item.facts.sinapseDispatch.clipped.join(", ")})` : ""}, envios ${item.facts.sinapseDispatch.sent.length}${item.facts.sinapseDispatch.sent.length ? ` (${item.facts.sinapseDispatch.sent.map((sent) => `${sent.stops} paradas, chave ${sent.key ? "sim" : "nao"}`).join("; ")})` : ""}` : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.correction ? `, ${item.facts.correction}` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
       return `| ${index + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.profile} | ${(item.viewport ?? DESKTOP).width}x${(item.viewport ?? DESKTOP).height} | ${facts} | ${item.note} |`;
     }),

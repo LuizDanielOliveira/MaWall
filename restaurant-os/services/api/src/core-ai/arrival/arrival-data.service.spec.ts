@@ -1335,3 +1335,25 @@ describe('ArrivalDataService — 8.5 qualidade: perfis da filial chegam a parada
     );
   });
 });
+
+describe('ArrivalDataService — 8.7 a linha como a aplicacao vai conferir', () => {
+  it('PD5: a parada ASSIGNED sai fixada em quem a tem, com a versao da linha; a PENDING nao tem pino', async () => {
+    const { snapshot } = await load({
+      stops: [
+        deliveryRow('a', { status: 'PENDING', courierId: null, version: 3 }),
+        deliveryRow('b', { status: 'ASSIGNED', courierId: 'k7', version: 8 }),
+      ],
+    });
+    expect(
+      snapshot.stops.map((s) => ({
+        id: s.id,
+        status: s.status,
+        version: s.version,
+        pinnedCourierId: s.pinnedCourierId,
+      })),
+    ).toEqual([
+      { id: 'a', status: 'PENDING', version: 3, pinnedCourierId: null },
+      { id: 'b', status: 'ASSIGNED', version: 8, pinnedCourierId: 'k7' },
+    ]);
+  });
+});

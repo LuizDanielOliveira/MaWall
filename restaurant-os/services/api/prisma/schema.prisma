@@ -3330,6 +3330,21 @@ model DeliveryRun {
   /// antigo ja mandava para o mesmo destino, ou nao.
   planStartState String?
 
+  /// ===== DE ONDE VEIO A COMPOSICAO (Entregas V3 8.7, 28/09/2026) =====
+  ///
+  /// `MANUAL` (o operador montou a saida) ou `SINAPSE` (a decisao aprovada da
+  /// Sinapse Chegada virou esta corrida pelo nucleo canonico do despacho).
+  /// Nulo nas corridas anteriores a coluna. Com `SINAPSE`: a decisao
+  /// (`AiDecisionLog.id`), o plano, as paradas na ORDEM aprovada e o digest
+  /// (entregador, ordem, versoes conferidas e geometria medida na aplicacao).
+  /// CHECK `DeliveryRun_plan_source_check`; uma decisao, no maximo uma
+  /// corrida (indice unico parcial `DeliveryRun_plan_decision_key`, so SQL).
+  planSource     String?
+  planDecisionId String?
+  planId         String?
+  planStopIds    String[] @default([])
+  planDigest     String?
+
   // RESTRICT nas duas: uma corrida e historico de dinheiro e de presenca.
   branch  Branch  @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "DeliveryRun_tenantId_branchId_fkey")
   courier Courier @relation(fields: [courierId], references: [id], onDelete: Restrict)

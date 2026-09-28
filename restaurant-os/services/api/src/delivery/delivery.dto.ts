@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -244,6 +245,42 @@ export class DispatchDeliveryDto {
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   expectedStopIds?: string[];
+}
+
+/**
+ * "DESPACHAR ESTA CORRIDA" (Entregas V3 8.7, V3-AI07/AI08): o pedido do painel
+ * para aplicar a sugestao da Sinapse. E exatamente o que a decisao aprovou —
+ * o plano, o entregador e as paradas NA ORDEM do plano —, e o servidor recusa
+ * com 409 `SINAPSE_PLAN_MISMATCH` qualquer diferenca. De uma a dez paradas,
+ * sem repeticao (o limite de paradas da configuracao da filial). O fundo de
+ * troco e o mesmo campo opcional do despacho manual: ausente nao e zero.
+ */
+export class SinapsePlanDispatchDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  planId!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  courierId!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(10)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(64, { each: true })
+  stopIds!: string[];
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  changeFundCents?: number;
 }
 
 /**

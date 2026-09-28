@@ -131,7 +131,10 @@ export interface SinapsePlanDto {
  *  - KITCHEN_UNKNOWN: sem hora de prontidao;
  *  - COURIER_RETURN_FORECAST: entregador na rua, retorno previsto (`at`);
  *  - COURIER_RETURN_OVERDUE: retorno previsto ja passou e ele nao voltou;
- *  - COURIER_UNKNOWN: entregador sem hora de disponibilidade.
+ *  - COURIER_UNKNOWN: entregador sem hora de disponibilidade;
+ *  - QUEUE_OUTSIDE_RUN (8.7): o entregador tem parada atribuida fora desta
+ *    corrida (`stopId`); aplicar sairia sem ela, e a saida recusaria a
+ *    composicao (PD2).
  */
 export type SinapseBlockerKind =
   | 'KITCHEN_FORECAST'
@@ -139,7 +142,8 @@ export type SinapseBlockerKind =
   | 'KITCHEN_UNKNOWN'
   | 'COURIER_RETURN_FORECAST'
   | 'COURIER_RETURN_OVERDUE'
-  | 'COURIER_UNKNOWN';
+  | 'COURIER_UNKNOWN'
+  | 'QUEUE_OUTSIDE_RUN';
 
 export interface SinapseSuggestionBlockerDto {
   kind: SinapseBlockerKind;

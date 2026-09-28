@@ -205,6 +205,9 @@ function dispatchPrisma(paradas: ParadaFake[], clicadaId: string) {
         throw new Error('IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK');
       }
       return (operacao as (tx: AnyRecord) => Promise<unknown>)({
+        // As travas do nucleo da saida (8.7): entregas por id, depois o
+        // entregador. Todas concedidas aqui; a medida e a da volta.
+        $queryRaw: jest.fn().mockResolvedValue([{ id: 'travada' }]),
         deliveryOrder: { update: jest.fn(), updateMany },
         deliveryIncident: emptyDeliveryIncidentDelegate(),
         deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
