@@ -559,7 +559,14 @@ export function computeRunProgress(input: {
   ) {
     divergence.add('ORDER_DIFFERS');
   }
-  if (removed.length > 0) divergence.add('STOP_REMOVED');
+  // PARADA TIRADA QUE O PLANO EM VIGOR AINDA ESPERAVA. Depois de um
+  // replanejamento que ja a deixou de fora, ela continua em `removed` (a
+  // mercadoria, o portal), mas deixa de ser divergencia: a revisao nova ja
+  // decidiu sobre ela. Sem a lista do plano (linha antiga), qualquer tirada.
+  const planIds = input.planStopIds ? new Set(input.planStopIds) : null;
+  if (removed.some((item) => !planIds || planIds.has(item.deliveryId))) {
+    divergence.add('STOP_REMOVED');
+  }
   for (const stop of open) {
     if (
       stop.legTargetLatitude !== null &&

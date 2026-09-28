@@ -721,6 +721,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // retorno do entregador, que no unitario custa `delivery.return`. Um cargo
   // que pode uma e nao a outra nao pode o gesto que faz as duas.
   'POST /delivery/runs/:runId/collect | delivery.deliver+delivery.return | ReleaseCapabilityGuard',
+  // 28/09/2026 — Entregas V3 5.5: REPLANEJAR a corrida na rua (previa e
+  // aplicacao) e `delivery.dispatch` (D12): quem monta a saida e quem
+  // reordena o que falta dela. Nao move dinheiro nem troca parada.
+  'POST /delivery/runs/:runId/replan/apply | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /delivery/runs/:runId/replan/preview | delivery.dispatch | ReleaseCapabilityGuard',
   // 26/09/2026 — SINAPSE CHEGADA: dizer o que fez com a sugestao (aceitou,
   // sobrepos, ignorou) e `delivery.dispatch` — quem pode despachar e quem
   // responde pela decisao de sair ou esperar. Nao move entrega nenhuma.

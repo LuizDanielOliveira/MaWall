@@ -15,6 +15,7 @@ import {
 } from './delivery-account-gate';
 import type { CourierLinkService } from './courier-link.service';
 import type { DeliveryRunReceiptService } from './delivery-run-receipt.service';
+import type { DeliveryRunReplanService } from './delivery-run-replan.service';
 import type { DeliveryRunService } from './delivery-run.service';
 import { DeliveryController } from './delivery.controller';
 import type { DeliveryService } from './delivery.service';
@@ -453,6 +454,33 @@ const INVOCACOES: Invocacao[] = [
     metodo: 'applyPhysicalEffects',
     chamar: (c) => c.applyPhysicalEffects(USER, ID, 'chave-reaplicar-1'),
   },
+  // O replanejamento (Entregas V3 5.5) reorganiza uma corrida que JA esta na
+  // rua: termina trabalho, como cancelar e recolher. Fora do portao.
+  {
+    metodo: 'replanPreview',
+    chamar: (c) =>
+      Promise.resolve(
+        c.replanPreview(
+          USER,
+          'run-1',
+          { baseRevision: 1, reason: 'STOP_CANCELLED' },
+          'chave-previa-1',
+        ),
+      ),
+  },
+  {
+    metodo: 'replanApply',
+    chamar: (c) =>
+      Promise.resolve(
+        c.replanApply(
+          USER,
+          'run-1',
+          { previewId: 'previa-1', basisHash: 'a'.repeat(64) },
+          'chave-aplicacao-1',
+          '"1"',
+        ),
+      ),
+  },
 ];
 
 /**
@@ -511,6 +539,11 @@ function servicoFalso() {
     receipt: metodo('receipt'),
     list: metodo('list'),
   };
+  // E o replanejamento da corrida (Entregas V3 5.5).
+  const replans = {
+    preview: metodo('replanPreview'),
+    apply: metodo('replanApply'),
+  };
   // O kernel de comandos criticos (a rota de reaplicar os efeitos fisicos o
   // exige): so roda o handler — o que se mede aqui e SE o servico e alcancado.
   const kernel = {
@@ -523,6 +556,7 @@ function servicoFalso() {
     runs: runs as unknown as DeliveryRunService,
     kernel: kernel as unknown as IdempotencyService,
     receipts: receipts as unknown as DeliveryRunReceiptService,
+    replans: replans as unknown as DeliveryRunReplanService,
     chamadas,
   };
 }
@@ -550,7 +584,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
   it.each(['create', 'quote', 'searchAddress'] as const)(
     '%s recusa ANTES de tocar o DeliveryService',
     async (metodo) => {
-      const { service, links, runs, kernel, receipts, chamadas } =
+      const { service, links, runs, kernel, receipts, replans, chamadas } =
         servicoFalso();
       const controller = new DeliveryController(
         service,
@@ -559,6 +593,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
         runs,
         kernel,
         receipts,
+        replans,
       );
       const invocacao = INVOCACOES.find((i) => i.metodo === metodo);
 
@@ -570,7 +605,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
   );
 
   it('as tres rotas nomeiam a operacao que estavam comecando', async () => {
-    const { service, links, runs, kernel, receipts } = servicoFalso();
+    const { service, links, runs, kernel, receipts, replans } = servicoFalso();
     const { gate, assertCanStartDelivery } = portaoQueAceitaTudo();
     const controller = new DeliveryController(
       service,
@@ -579,6 +614,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       runs,
       kernel,
       receipts,
+      replans,
     );
 
     for (const metodo of ['create', 'quote', 'searchAddress'] as const) {
@@ -602,7 +638,8 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
    */
   it('nenhuma outra rota e alcancada pela recusa, nem mesmo com o portao fechado', async () => {
     const comPortao = new Set(['create', 'quote', 'searchAddress']);
-    const { service, links, runs, kernel, receipts, chamadas } = servicoFalso();
+    const { service, links, runs, kernel, receipts, replans, chamadas } =
+      servicoFalso();
     const controller = new DeliveryController(
       service,
       portaoQueRecusaTudo(),
@@ -610,6 +647,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       runs,
       kernel,
       receipts,
+      replans,
     );
 
     for (const invocacao of INVOCACOES) {
@@ -621,7 +659,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
     // so vivia na prosa, e prosa nao quebra quando alguem soma uma rota: o
     // cabecalho dizia "vinte" com a tabela ja em vinte e seis. Quem somar a
     // proxima vai ver esta assercao vermelha e subir para corrigir a frase.
-    expect(INVOCACOES.length - comPortao.size).toBe(33);
+    expect(INVOCACOES.length - comPortao.size).toBe(35);
     expect(chamadas).toHaveLength(INVOCACOES.length - comPortao.size);
   });
 
@@ -635,7 +673,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
    * tambem.
    */
   it('o portao cobre exatamente as rotas de `delivery.create`, nem mais nem menos', async () => {
-    const { service, links, runs, kernel, receipts } = servicoFalso();
+    const { service, links, runs, kernel, receipts, replans } = servicoFalso();
     const controller = new DeliveryController(
       service,
       portaoQueRecusaTudo(),
@@ -643,6 +681,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       runs,
       kernel,
       receipts,
+      replans,
     );
 
     const recusadas: string[] = [];
@@ -681,11 +720,12 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
         nome !== 'constructor' &&
         nome !== 'branch' &&
         nome !== 'deliveryVersion' &&
-        // Ajudantes privados do link do entregador, da corrida e do recibo,
-        // nao rotas.
+        // Ajudantes privados do link do entregador, da corrida, do recibo e
+        // do replanejamento, nao rotas.
         nome !== 'courierLinks' &&
         nome !== 'deliveryRuns' &&
-        nome !== 'runReceipts',
+        nome !== 'runReceipts' &&
+        nome !== 'runReplans',
     );
     expect(rotas.filter((nome) => !cobertas.has(nome))).toEqual([]);
   });

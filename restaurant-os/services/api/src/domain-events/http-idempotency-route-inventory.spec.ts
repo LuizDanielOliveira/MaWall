@@ -372,11 +372,21 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // ambiente e grava a revisao nova; o recibo guarda so o desfecho. A chave e
   // da intencao (o ultimo pedaco e o `intentId` do corpo). Nao e skip: uma
   // retentativa nao pode gravar duas revisoes da mesma correcao.
-  total: 298,
-  required: 248,
+  //
+  // +2 em `total` e `required` (28/09/2026, Entregas V3 5.5):
+  // `POST /delivery/runs/:runId/replan/preview` e `.../replan/apply`, o
+  // REPLANEJAMENTO da corrida. REQUIRED com `execution: 'domain'`
+  // (`delivery.run.replan.preview` / `.apply`): o servico abre o kernel
+  // transacional (`runCriticalBranchCommand`). A previa grava so a linha
+  // PREVIEW e o recibo guarda so o id dela (a geometria e dado pessoal e fica
+  // na linha, com a retencao dela); a aplicacao trava, confere a base e
+  // grava a revisao nova numa transacao so, e um 409 desfaz tudo. Nao e
+  // skip: um duplo clique nao pode aplicar duas revisoes.
+  total: 300,
+  required: 250,
   explicitSkip: 50,
   legacy: 0,
-  sha256: 'ef3226e0389193d74dc1a578092ee8662cf50f99dbb9fb6a8bd8b7d6eab2d824',
+  sha256: 'd96ed80ff1d90df29318803d5804fc3e379c5786e7c0741b34ab562c1b9bba42',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -520,6 +530,13 @@ const CRITICAL_COMMAND_ROUTES = {
   // entrega dentro da transacao ambiente, como a baixa canonica.
   'POST /delivery/:id/physical-effects/apply':
     'delivery.physical-effects.apply',
+  // Entregas V3 5.5: o REPLANEJAMENTO da corrida. A previa mede as pernas no
+  // roteirizador FORA de qualquer transacao (ate 8 s, sem trava) e so entao
+  // grava a linha PREVIEW pelo kernel; embrulhar o handler seguraria a
+  // transacao esperando a rede. A aplicacao roda inteira no kernel do
+  // servico (travas por id, CAS da revisao), sem rede.
+  'POST /delivery/runs/:runId/replan/apply': 'delivery.run.replan.apply',
+  'POST /delivery/runs/:runId/replan/preview': 'delivery.run.replan.preview',
   'POST /orders': 'order.create',
   'POST /orders/:id/items': 'order.item.add',
   'POST /orders/direct': 'order.direct.create',

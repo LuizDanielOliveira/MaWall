@@ -706,11 +706,24 @@ describe('a revisao do portal do entregador (integracao)', () => {
         // (validacao de tentativa 3.3, retry do incremento 4).
         // (`cancelledAt` saiu daqui no 5.3: a vista passou a le-lo nas
         // paradas tiradas da corrida na rua.)
-        DeliveryOrder: ['deliveryCodeAttempts', 'deliveryCodeReason'],
+        // A revisao do plano de cada perna (5.5): o replanejamento aplicado
+        // carimba a revisao nova em toda parada que fica, e e isso que acorda
+        // o portal mesmo quando nenhuma outra coluna observada muda. A vista
+        // passa a le-la com o aviso de rota atualizada (5.7).
+        DeliveryOrder: [
+          'deliveryCodeAttempts',
+          'deliveryCodeReason',
+          'legPlanRevision',
+        ],
         // O dinheiro da corrida: o recolhimento e o painel leem. A fase
         // (fechada, volta, recolhida) a vista le desde o 3.4, e a previsao de
-        // volta desde o 5.3.
-        DeliveryRun: ['changeFundCents', 'settlementPendingReason'],
+        // volta desde o 5.3. A revisao do plano (5.5) acorda o portal quando
+        // o replanejamento tira todas as paradas; a vista a le no 5.7.
+        DeliveryRun: [
+          'changeFundCents',
+          'planRevision',
+          'settlementPendingReason',
+        ],
         // A conta fechada/cancelada muda o que a porta cobra junto com o total.
         Bill: ['status'],
         PublicOrderTicket: [],
@@ -811,7 +824,23 @@ describe('a revisao do portal do entregador (integracao)', () => {
             AND c.relnamespace = to_regnamespace(current_schema())::oid
           ORDER BY t.tgname`,
       );
-      expect(shape.rows).toHaveLength(10);
+      // Os dez do 3.1 (INSERT e UPDATE em cinco tabelas) e os dois da revisao
+      // do plano (5.5, `20260928140000_revisao_do_plano_no_portal`), que
+      // observam `legPlanRevision` e `planRevision` e chamam as mesmas funcoes.
+      expect(shape.rows.map((row) => row.name).sort()).toEqual([
+        'Bill_courier_portal_insert',
+        'Bill_courier_portal_update',
+        'Courier_courier_portal_insert',
+        'Courier_courier_portal_update',
+        'DeliveryOrder_courier_portal_insert',
+        'DeliveryOrder_courier_portal_plan_update',
+        'DeliveryOrder_courier_portal_update',
+        'DeliveryRun_courier_portal_insert',
+        'DeliveryRun_courier_portal_plan_update',
+        'DeliveryRun_courier_portal_update',
+        'PublicOrderTicket_courier_portal_insert',
+        'PublicOrderTicket_courier_portal_update',
+      ]);
       for (const row of shape.rows) {
         expect(row).toEqual({
           name: row.name,
@@ -1546,8 +1575,11 @@ async function seedScope(
 }
 
 /**
- * As colunas que o gatilho de UPDATE de cada tabela observa, lidas do
- * catalogo (`pg_trigger.tgattr`) — e nao de uma copia da migration.
+ * As colunas que os gatilhos de UPDATE de cada tabela observam, lidas do
+ * catalogo (`pg_trigger.tgattr`) — e nao de uma copia da migration. Desde o
+ * 5.5 uma tabela pode ter mais de um (`<Tabela>_courier_portal_update`, do
+ * 3.1, e `<Tabela>_courier_portal_plan_update`, da revisao do plano): a lista
+ * da tabela e a uniao, e todos chamam a funcao de revisao do portal.
  */
 async function triggerColumns(
   client: Client,
@@ -1555,15 +1587,22 @@ async function triggerColumns(
   const result = await client.query<{ table: string; columns: string[] }>(
     `SELECT c.relname AS "table",
             array(
-              SELECT a.attname::text FROM unnest(t.tgattr::int2[]) AS k(attnum)
-              JOIN pg_attribute a
-                ON a.attrelid = t.tgrelid AND a.attnum = k.attnum
-              ORDER BY a.attname
+              SELECT DISTINCT a.attname::text
+                FROM pg_trigger t
+                CROSS JOIN LATERAL unnest(t.tgattr::int2[]) AS k(attnum)
+                JOIN pg_attribute a
+                  ON a.attrelid = t.tgrelid AND a.attnum = k.attnum
+               WHERE t.tgrelid = c.oid
+                 AND t.tgname LIKE '%\\_courier\\_portal\\_%update'
+               ORDER BY 1
             ) AS columns
-       FROM pg_trigger t
-       JOIN pg_class c ON c.oid = t.tgrelid
-      WHERE t.tgname LIKE '%\\_courier\\_portal\\_update'
-        AND c.relnamespace = to_regnamespace(current_schema())::oid`,
+       FROM pg_class c
+      WHERE c.relnamespace = to_regnamespace(current_schema())::oid
+        AND EXISTS (
+          SELECT 1 FROM pg_trigger t
+           WHERE t.tgrelid = c.oid
+             AND t.tgname LIKE '%\\_courier\\_portal\\_%update'
+        )`,
   );
   return Object.fromEntries(result.rows.map((row) => [row.table, row.columns]));
 }

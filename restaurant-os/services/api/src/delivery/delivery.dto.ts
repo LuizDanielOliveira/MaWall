@@ -17,8 +17,11 @@ import {
   MaxLength,
   Min,
   MinLength,
+  Validate,
   ValidateIf,
   ValidateNested,
+  ValidatorConstraint,
+  type ValidatorConstraintInterface,
 } from 'class-validator';
 import { CourierStatus, PaymentMethod } from '@prisma/client';
 import {
@@ -843,4 +846,71 @@ export class FinanceRunHistoryQueryDto extends RunHistoryQueryDto {
   @IsOptional()
   @IsUUID()
   cashRegisterId?: string;
+}
+
+/**
+ * A ORDEM PEDIDA NO REPLANEJAMENTO (Entregas V3 5.5): `KEEP` (a ordem relativa
+ * de agora, D1) ou a lista das paradas abertas, uma vez cada. A lista e
+ * conferida contra a corrida no servico (400 `DELIVERY_RUN_REPLAN_ORDER_INVALID`);
+ * aqui so a forma.
+ */
+@ValidatorConstraint({ name: 'replanOrder', async: false })
+export class IsReplanOrder implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    if (value === 'KEEP') return true;
+    return (
+      Array.isArray(value) &&
+      value.length >= 1 &&
+      value.length <= 50 &&
+      value.every(
+        (id) => typeof id === 'string' && id.length >= 1 && id.length <= 64,
+      )
+    );
+  }
+
+  defaultMessage(): string {
+    return 'order deve ser "KEEP" ou a lista das paradas abertas (1 a 50 ids).';
+  }
+}
+
+/** A previa do replanejamento (`POST /delivery/runs/:runId/replan/preview`). */
+export class ReplanPreviewDto {
+  /** A revisao do plano que a tela esta vendo; outra da 409. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  baseRevision!: number;
+
+  @IsIn([
+    'STOP_CANCELLED',
+    'ADDRESS_CORRECTED',
+    'FAILED_ATTEMPT',
+    'GOODS_RETURN',
+    'ORDER_DIFFERS',
+    'OPERATOR',
+  ])
+  reason!:
+    | 'STOP_CANCELLED'
+    | 'ADDRESS_CORRECTED'
+    | 'FAILED_ATTEMPT'
+    | 'GOODS_RETURN'
+    | 'ORDER_DIFFERS'
+    | 'OPERATOR';
+
+  @IsOptional()
+  @Validate(IsReplanOrder)
+  order?: 'KEEP' | string[];
+
+  @IsOptional()
+  @IsIn(['AUTO', 'LAST_FACT', 'GPS'])
+  startPoint?: 'AUTO' | 'LAST_FACT' | 'GPS';
+}
+
+/** A aplicacao da previa (`POST /delivery/runs/:runId/replan/apply`). */
+export class ReplanApplyDto {
+  @IsUUID()
+  previewId!: string;
+
+  @Matches(/^[0-9a-f]{64}$/)
+  basisHash!: string;
 }

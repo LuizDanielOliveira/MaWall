@@ -505,6 +505,38 @@ describe('divergencias restantes', () => {
     expect(p.activeLeg?.geometry).toBeNull();
   });
 
+  it('STOP_REMOVED vale enquanto o plano em vigor ainda espera a tirada; depois da revisao que a deixou de fora, so `removed` fica', () => {
+    const { a, b } = planoAB();
+    const cancelada: ProgressStop = {
+      ...a,
+      status: 'CANCELLED',
+      cancelledAt: t('20:03'),
+    };
+    // O plano da saida (revisao 1) ainda tinha A: divergencia.
+    const antes = computeRunProgress({
+      run: run(),
+      planStopIds: ['a', 'b'],
+      stops: [cancelada, b],
+    });
+    expect(antes.divergence).toContain('STOP_REMOVED');
+    expect(antes.needsReview).toBe(true);
+    // A revisao 2 ja so tem B: A continua tirada (a sacola), sem divergencia.
+    const depois = computeRunProgress({
+      run: run({ planRevision: 2 }),
+      planStopIds: ['b'],
+      stops: [cancelada, b],
+    });
+    expect(depois.divergence).not.toContain('STOP_REMOVED');
+    expect(depois.removed).toEqual([
+      {
+        deliveryId: 'a',
+        reason: 'CANCELLED',
+        visited: false,
+        goodsOnBoard: true,
+      },
+    ]);
+  });
+
   it('linha legada (sem proveniencia) infere a cadeia pela ordem, com as canceladas no lugar', () => {
     const a = stop('a', 1);
     const b = stop('b', 2);

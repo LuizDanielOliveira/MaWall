@@ -25,6 +25,7 @@ import { normalizeIdempotencyKey } from '../domain-events/idempotency-key';
 import { runCriticalBranchCommand } from '../domain-events/critical-command';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -38,6 +39,7 @@ import {
   DeliveryRunReceiptService,
   STAFF_RECEIPT_SCOPE,
 } from './delivery-run-receipt.service';
+import { DeliveryRunReplanService } from './delivery-run-replan.service';
 import { DeliveryRunService } from './delivery-run.service';
 import { DeliveryService } from './delivery.service';
 import {
@@ -51,13 +53,15 @@ import {
   CreateCourierDto,
   CreateDeliveryDto,
   DeliveryAddressDto,
-  DeliveryQuoteDto,
   DeliveryConfigDto,
   DeliveryMapSnapshotQueryDto,
+  DeliveryQuoteDto,
   DispatchDeliveryDto,
   FinanceRunHistoryQueryDto,
   IssueCourierLinkDto,
   ReassignDeliveryDto,
+  ReplanApplyDto,
+  ReplanPreviewDto,
   RunHistoryQueryDto,
   UpdateCourierDto,
   UpdateCourierStatusDto,
@@ -128,6 +132,12 @@ export class DeliveryController {
      * injeta de verdade.
      */
     @Optional() private readonly receipts?: DeliveryRunReceiptService,
+    /*
+     * O REPLANEJAMENTO DA CORRIDA (Entregas V3 5.5): previa e aplicacao. No
+     * FIM da lista pelo mesmo contrato de construcao por posicao;
+     * `grafo-de-injecao.spec.ts` confere que o Nest o injeta de verdade.
+     */
+    @Optional() private readonly replans?: DeliveryRunReplanService,
   ) {}
 
   @RequirePermissions('delivery.view')
@@ -643,6 +653,54 @@ export class DeliveryController {
   }
 
   /**
+   * O REPLANEJAMENTO DA CORRIDA (Entregas V3 5.5). `delivery.dispatch`, a mesma
+   * autoridade de quem monta a saida (D12). Os dois sao comandos de DOMINIO
+   * (`execution: 'domain'`): a previa mede as pernas FORA de qualquer
+   * transacao e so grava a linha PREVIEW pelo kernel; a aplicacao roda
+   * inteira na transacao do kernel, sem roteirizador. `Idempotency-Key`
+   * obrigatorio nos dois; a aplicacao exige `If-Match` com a revisao da base
+   * (428 sem ele).
+   */
+  @RequirePermissions('delivery.dispatch')
+  @RequireIdempotency({
+    scope: 'delivery.run.replan.preview',
+    execution: 'domain',
+  })
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('runs/:runId/replan/preview')
+  replanPreview(
+    @CurrentUser() user: JwtPayload,
+    @Param('runId') runId: string,
+    @Body() body: ReplanPreviewDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    return this.runReplans().preview(user, runId, body, key);
+  }
+
+  @RequirePermissions('delivery.dispatch')
+  @RequireIdempotency({
+    scope: 'delivery.run.replan.apply',
+    execution: 'domain',
+  })
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('runs/:runId/replan/apply')
+  replanApply(
+    @CurrentUser() user: JwtPayload,
+    @Param('runId') runId: string,
+    @Body() body: ReplanApplyDto,
+    @Headers('idempotency-key') key?: string,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return this.runReplans().apply(
+      user,
+      runId,
+      body,
+      key,
+      this.deliveryVersion(ifMatch, true, 'corrida')!,
+    );
+  }
+
+  /**
    * O journal de dominio da baixa (scope `delivery.complete`) vincula o
    * recebimento ao comando e ja deduplica o retry; o wrapper HTTP generico so
    * abriria um SEGUNDO journal para a mesma intencao, com a resposta em cache e
@@ -754,6 +812,14 @@ export class DeliveryController {
       throw new ServiceUnavailableException('Corrida indisponível');
     }
     return this.runs;
+  }
+
+  /** Falha alto se alguem construiu o controller sem o replanejamento. */
+  private runReplans(): DeliveryRunReplanService {
+    if (!this.replans) {
+      throw new ServiceUnavailableException('Replanejamento indisponível');
+    }
+    return this.replans;
   }
 
   /** Falha alto se alguem construiu o controller sem a leitura do recibo. */

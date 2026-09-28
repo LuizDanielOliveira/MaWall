@@ -7439,7 +7439,12 @@ export class DeliveryService {
        * descobre que `requiresCode` virou falso; o codigo nunca viajou por
        * aqui e nao passa a viajar agora.
        */
-      | 'code_waived',
+      | 'code_waived'
+      /**
+       * A LOJA REPLANEJOU A CORRIDA (Entregas V3 5.5): a perna, a posicao na
+       * rua ou a volta desta parada mudaram. So ids, como sempre.
+       */
+      | 'replan',
   ) {
     try {
       this.realtime.emitToBranch(tenantId, branchId, 'delivery.updated', {
@@ -7480,6 +7485,18 @@ export class DeliveryService {
     transition: 'settle' | 'return',
   ) {
     this.announce(tenantId, branchId, deliveryId, transition);
+  }
+
+  /**
+   * A parada que o REPLANEJAMENTO tocou (Entregas V3 5.5), pela mesma
+   * `announce`: o painel re-le a entrega e a corrida.
+   */
+  announceStopReplanned(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+  ) {
+    this.announce(tenantId, branchId, deliveryId, 'replan');
   }
 
   /**
