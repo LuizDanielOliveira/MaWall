@@ -872,3 +872,123 @@ dois loaders da parte nova no `i18n/index.ts`; nenhuma UI nova em rota.
 **Ambiente**: o `gate:local` exige `shellcheck` (instalado pelo apt) e
 histórico completo do git (o clone raso não tem os commits que os contratos de
 convergência leem; `git fetch --unshallow`).
+
+## Incremento 8, subpasso 8.3: modo em três camadas e configuração da filial (AI09)
+
+Commits `fd4c574` (código, testes, drill e exceção) e `8faca27` (evidência
+PG18).
+
+**AVISO DE IMPLANTAÇÃO (PD6), agora efetivo.** O modo da Sinapse é o menor
+entre três camadas: o teto do ambiente (`SINAPSE_ARRIVAL_MODE`), a chave do
+tenant (`SINAPSE_ARRIVAL_ASSIST_ENABLED`, padrão desligada) e o modo da filial
+(`SinapseArrivalBranchConfig.mode`, padrão OBSERVE).
+- Um ambiente que hoje define `SINAPSE_ARRIVAL_MODE=ASSIST` **cai para
+  OBSERVE**. Volta a ASSIST quando a chave do tenant for ligada (Configurações ›
+  Usuários › Recursos da conta, com `tenant.manage`) e a filial pedir ASSIST
+  (Configurações › Sinapse Chegada, com `delivery.config.manage`).
+- `SINAPSE_ARRIVAL_MODE` agora é validado no boot: `OFF`, `OBSERVE` ou
+  `ASSIST`, sem distinguir maiúsculas. Ausente vale OBSERVE. Qualquer outro
+  valor **recusa o boot** em vez de virar OBSERVE em silêncio.
+
+**O que mudou**
+- **Migrações aditivas.**
+  - `20260928120000_sinapse_chegada_config_da_filial`: tipo
+    `SinapseArrivalMode`, tabela com o modo e as regras de espera, CHECKs das
+    faixas e FK composta com a filial (CASCADE). Sem backfill e sem finding.
+  - `20260928120100_sinapse_chegada_chave_do_tenant`: sozinha, o valor
+    `SINAPSE_ARRIVAL_ASSIST_ENABLED` em `TenantFeatureFlagKey`. Uma finding
+    `alter-type-add-value`, com exceção exata em `release-candidate.mjs` depois
+    da prova PG18.
+- **`resolveArrivalMode`** puro (`arrival-mode.ts`): o menor das três camadas
+  e qual delas o segura (`limitedBy`). O carregador lê a chave do tenant e a
+  linha da filial a cada computação, sem cache. Com o ambiente em OFF não lê
+  nada.
+- **OFF não lê nem grava.** `departures` devolve `mode: 'OFF'` com
+  `missing: ['sinapse:off']`, sem retrato, plano ou registro, e as dicas da
+  cozinha voltam vazias.
+- **`/action`**:
+  - com a Sinapse em OFF: 409 `SINAPSE_MODE_OFF`;
+  - decisão registrada fora do ASSIST: 409 `SINAPSE_DECISION_NOT_SHOWN`, para
+    ACCEPTED, OVERRIDDEN e IGNORED. Antes, uma decisão OBSERVE podia ser
+    aceita e reservar paradas.
+- **Rotas de configuração** (`GET`/`PUT /delivery/sinapse/config`):
+  - leitura com `delivery.view`; escrita com `delivery.config.manage`;
+  - `If-Match` da revisão (428 sem ele, 412 revisão velha), e `"0"` cria a
+    linha;
+  - idempotência REQUIRED (`sinapse.arrival.config`);
+  - motivo obrigatório ao mudar o modo;
+  - ASSIST acima do teto é 400 `SINAPSE_MODE_ABOVE_CEILING`, nomeando ENV ou
+    TENANT;
+  - auditoria `sinapse.arrival.config.changed` com antes e depois na mesma
+    transação;
+  - aviso realtime `delivery.sinapse.config.changed {revision}` só depois do
+    commit.
+- **As regras entram no cálculo.**
+  - Espera na loja, atendimento e volta vão para `planRuns`.
+  - A folga de coleta vai para a dica da cozinha.
+  - Paralelismo, fallback de preparo e velocidade da estimativa vão para o
+    retrato.
+  - As regras entram no digest da decisão.
+- **A chave do tenant** entra no livro de flags existente. Só pode ser ligada
+  com o teto do ambiente em ASSIST (`globalmentePermitida`), e não com
+  `AI_MODE`.
+- **O instantâneo do mapa** usa as três camadas quando o ambiente está em
+  ASSIST. Com o teto abaixo, ele diz o teto sem ler o banco a cada poll.
+- **Web.**
+  - A aba "Sinapse Chegada" nas Configurações aparece com
+    `delivery.config.manage`.
+  - O painel é buscado por `import()` e tem a parte de locale própria
+    `sinapseConfig`.
+  - Seções Modo (três camadas, modo efetivo, quem segura, motivo) e Regras
+    (seis números com o padrão ao lado, mais a volta).
+  - O PUT usa `If-Match` e uma chave por gesto; o 412 relê.
+  - A chave do tenant aparece em Recursos da conta.
+  - `apiFetch` foi exportado para a chamada morar no chunk lazy.
+
+**Vermelho → verde**
+- Antes do 8.3 não existia OFF, nem camada de tenant ou filial, nem rota de
+  configuração. Os testes novos de modo, rotas e migração não têm como rodar
+  no código antigo (módulos, tabela e rotas não existiam), então o vermelho é
+  estrutural.
+- A regressão de comportamento que o 8.3 fecha: uma decisão OBSERVE podia
+  receber ACCEPTED. Hoje isso dá 409 no spec unitário, na integração e no
+  controller.
+
+**O que rodou**
+- API:
+  - unitários: 649 suítes, 9.030 testes;
+  - integração: 119 suítes, 930 testes (4 cenários novos do 8.3: duas filiais
+    com modos diferentes, interruptor global com zero registros, configuração
+    completa e "ligar o ASSIST não muda nada comercial nem financeiro");
+  - e2e: 6 suítes, 20 testes (novo `sinapse-arrival-config.e2e-spec.ts`: 403,
+    428, chave de idempotência ausente, faixa, replay, 412, ASSIST acima do
+    teto do tenant);
+  - tipos OK; lint 897 (igual).
+- Tabela-verdade das 18 combinações (`arrival-mode.spec.ts`).
+- Web: 3.502 testes; typecheck OK; lint de hooks 37/39.
+- `check-tenant-isolation`: 168 modelos, 65 relações críticas, 121
+  constraints validadas.
+- Revisão PG18
+  ([registro](../../releases/evidence/migration-sinapse-chegada-review-2026-09-28.md)):
+  32 grupos PASS no `fd4c574`, com o runner final.
+- `gate:local --required --fail-fast`: 53 etapas verdes em 24,9 min no `8faca27`.
+
+**Peso**
+| Rota | 8.2 | 8.3 |
+| --- | --- | --- |
+| `/app/delivery` | 398,25 KiB | 398,24 KiB |
+| Configurações | 390,11 KiB | 390,62 KiB (+0,51: botão da aba, loader lazy, rótulo da chave do tenant) |
+| Entrada | 162,20 KiB | 162,26 KiB |
+
+**Desvios do projeto**
+- O painel usa a parte `sinapseConfig`, e não a `sinapse` do cartão da doca:
+  quem abre a doca não baixa o painel, e quem abre o painel não baixa o
+  cartão.
+- As colunas de capacidade, qualidade e matriz do desenho §2.1 não entraram
+  nesta tabela. Cada uma chega por migração aditiva no seu subpasso
+  (8.4–8.6).
+- Pedir OBSERVE ou OFF com o teto abaixo é aceito: é preferência da filial
+  para quando o teto subir. Só ASSIST acima do teto é recusado.
+- O instantâneo do mapa não lê a filial quando o ambiente está abaixo de
+  ASSIST. Nesse caso uma filial em OFF com o ambiente em OBSERVE aparece como
+  OBSERVE no instantâneo; o modo exato está em `GET /delivery/sinapse/config`.

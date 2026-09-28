@@ -10,9 +10,9 @@ Dimensões separadas: implementação · integração · verificação · aceite
 ## Resumo
 
 - Requisitos: 230
-- implementation: not_started 59 · partial 19 · implemented 26 · unknown 126
-- integration: not_integrated 59 · partial 19 · integrated 26 · unknown 126
-- verification: not_run 203 · passed 26 · failed 0 · blocked 1
+- implementation: not_started 58 · partial 19 · implemented 27 · unknown 126
+- integration: not_integrated 58 · partial 19 · integrated 27 · unknown 126
+- verification: not_run 202 · passed 27 · failed 0 · blocked 1
 - acceptance: not_evaluated 205 · approved 25 · rejected 0
 
 ## V3-PHY — Conclusão física
@@ -155,7 +155,7 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | V3-AI06 | Sem amostra de qualidade | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-AI07 | Aplicar sugestão versus atribuição manual concorrente | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-AI08 | Prévia aceita e corrida efetivamente despachada | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-AI09 | Duas filiais com modos diferentes e kill switch global | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-AI09 | Duas filiais com modos diferentes e kill switch global | implemented · integrated · passed · not_evaluated | `services/api/src/core-ai/arrival/arrival-mode.ts`; `services/api/src/core-ai/arrival/arrival-config.ts`; `services/api/prisma/migrations/20260928120000_sinapse_chegada_config_da_filial/migration.sql` | `fd4c574` cd services/api && pnpm test:integration arrival.integration → passed — 19/19; duas filiais (ASSIST e OBSERVE) com sugestao e dica so na ASSIST e 409 SINAPSE_DECISION_NOT_SHOWN na OBSERVE; ambiente OFF grava zero AiDecisionLog e /action e 409 SINAPSE_MODE_OFF; configuracao com revisao, 412, motivo, ASSIST acima do teto 400, auditoria e aviso depois do commit; ligar o ASSIST e rodar a doca nao muda filial, BranchSettings, pedido, entrega, pagamentos nem pedidos ao parceiro; `fd4c574` cd services/api && pnpm test:e2e sinapse-arrival-config && npx jest --config ./test/jest-unit.json arrival-mode → passed — e2e 3/3 pela porta HTTP com login real (403 sem delivery.config.manage, 428 sem If-Match, 400 sem Idempotency-Key, replay igual, 412, 400 ASSIST acima do teto do tenant); tabela-verdade das 18 combinacoes de resolveArrivalMode; `fd4c574` node scripts/drill-migration-review-local.mjs --postgres-bin <pg18> --report docs/releases/evidence/migration-sinapse-chegada-local-2026-09-28.json → passed — PostgreSQL 18.4, 32 grupos PASS; janela da Sinapse com 0 findings depois da excecao exata do ADD VALUE; leitor e escritor N-1 do livro de flags provados; `8faca27` pnpm gate:local -- --required --fail-fast → passed — 53 etapas verdes em 24,9 min (required) | 8.3 (fd4c574): modo em tres camadas (ambiente x chave do tenant x filial), OFF sem leitura nem escrita, /action so em decisao ASSIST, configuracao da filial com If-Match, auditoria e realtime, painel lazy nas Configuracoes. Aceite pendente: a recusa da APLICACAO em filial nao-ASSIST e 8.7, e o spec de arquitetura (core-ai/arrival sem import de pagamentos, integracoes ou precos) entra no 8.4 |
 | V3-AI10 | Corrida termina ou é cancelada | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 
 ## V3-MIG — Migração e convivência de versões
