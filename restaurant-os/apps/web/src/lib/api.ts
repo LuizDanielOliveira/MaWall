@@ -5777,6 +5777,56 @@ export type DeliveryDto = {
   kitchenState?: "READY" | "IN_KITCHEN" | null;
   kitchenReadyAt?: string | null;
   scheduledFor?: string | null;
+  /**
+   * A PORTA COMO O PORTAL A LE (Entregas V3 4.2) — a mesma projecao do
+   * servidor para as duas telas. OPCIONAL: servidor anterior nao a manda, e
+   * ausencia quer dizer "leia os campos de sempre". So tipo: nenhuma tela a le
+   * ainda (a Central ganha os blocos no 4.8).
+   */
+  doorPayment?: DeliveryDoorPayment | null;
+};
+/**
+ * O ESTADO DA PORTA do servidor: `PAID` so com prova (V3-PAY05); o Pix online
+ * nao confirmado e `ONLINE_PENDING`, nunca "pago".
+ */
+export type DeliveryDoorPaymentState =
+  | "DUE"
+  | "ONLINE_PENDING"
+  | "PAID"
+  | "COURTESY"
+  | "PARTNER"
+  | "UNKNOWN";
+export type DeliveryDoorPaymentPart = {
+  method: PaymentMethod;
+  amountCents: number;
+  tenderedCents: number | null;
+};
+export type DeliveryDoorPayment = {
+  method: string;
+  changeForCents: number | null;
+  totalCents: number | null;
+  needsDeclaration: boolean;
+  state: DeliveryDoorPaymentState;
+  dueCents: number | null;
+  expected: string;
+  allowedMethods: PaymentMethod[];
+  basis: {
+    dueCents: number | null;
+    state: DeliveryDoorPaymentState;
+    declarationRevision: number | null;
+  };
+  declaration: {
+    id: string;
+    revision: number;
+    outcome: "RECEIVED" | "PARTIAL" | "NOT_RECEIVED" | "METHOD_UNKNOWN";
+    reasonCode: string | null;
+    parts: DeliveryDoorPaymentPart[];
+    receivedCents: number;
+    changeCents: number;
+    at: string;
+    correctable: boolean;
+  } | null;
+  proven: { paidCents: number; online: "NONE" | "PENDING" | "PAID" };
 };
 /**
  * UMA PARADA DA CORRIDA QUE ACABOU DE SAIR — o que o despacho devolve.

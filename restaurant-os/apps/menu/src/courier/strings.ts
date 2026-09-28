@@ -71,6 +71,14 @@ export const ct = {
     /** `changeFor` e o valor que o cliente vai entregar, nao o troco em si. */
     changeFor: (value: string) => `troco para ${value}`,
     paid: "Já pago",
+    /** A porta pelo estado do servidor (4.2): "Já pago" so com prova. */
+    door: {
+      PAID: "Já pago",
+      ONLINE_PENDING: "Pagamento online não confirmado",
+      COURTESY: "Cortesia",
+      PARTNER: "Pagamento com o app parceiro",
+      UNKNOWN: "Forma não informada",
+    },
     paymentMethod: (method: string) =>
       PAYMENT_METHOD[method] ?? method.toLowerCase().replace(/_/g, " "),
     arrive: "Cheguei",

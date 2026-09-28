@@ -47,6 +47,7 @@
     "<rootDir>/delivery/courier-portal-commands.integration.spec.ts",
     "<rootDir>/delivery/courier-portal-changes.integration.spec.ts",
     "<rootDir>/delivery/door-declaration-table.integration.spec.ts",
+    "<rootDir>/delivery/door-payment-view.integration.spec.ts",
     "<rootDir>/delivery/delivery-charged-distance.integration.spec.ts",
     "<rootDir>/delivery/delivery-close-hook.integration.spec.ts",
     "<rootDir>/delivery/delivery-run-collect.integration.spec.ts",

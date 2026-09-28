@@ -145,6 +145,37 @@ export type CourierStopPayment = Readonly<{
   totalCents: number | null;
   declared: CourierStopDeclaration | null;
   needsDeclaration: boolean;
+  /**
+   * A PORTA DO SERVIDOR (Entregas V3 4.2), todos opcionais: `null` numa API
+   * anterior, e a tela cai na leitura legada. `state` decide o "Já pago" — so
+   * `PAID`, que o servidor so diz com prova (V3-PAY05). `basis` e o que o toque
+   * devolve para o servidor conferir (PAY10); `allowedMethods`, as formas que
+   * esta porta aceita (PAY09); `declaration`, o que ja foi declarado nela.
+   */
+  state?: string | null;
+  allowedMethods?: readonly CourierDeclaredMethod[] | null;
+  basis?: DoorBasis | null;
+  declaration?: DoorDeclaration | null;
+}>;
+
+export type DoorBasis = Readonly<{
+  dueCents: number | null;
+  state: string;
+  declarationRevision: number | null;
+}>;
+
+export type DoorPart = Readonly<{
+  method: string;
+  amountCents: number;
+  tenderedCents: number | null;
+}>;
+
+export type DoorDeclaration = Readonly<{
+  revision: number;
+  outcome: string;
+  receivedCents: number;
+  parts: readonly DoorPart[];
+  correctable: boolean;
 }>;
 
 export type CourierStop = Readonly<{
@@ -813,6 +844,56 @@ function parseDeclaration(
   };
 }
 
+const numOrNull = (value: unknown, field: string) =>
+  value == null ? null : num(value, field);
+
+function parseDoor(value: Record<string, unknown>, field: string) {
+  const basis = value.basis;
+  const declaration = value.declaration;
+  return {
+    state: strOrNull(value.state, `${field}.state`),
+    allowedMethods:
+      value.allowedMethods == null
+        ? null
+        : list(value.allowedMethods, `${field}.allowedMethods`).filter(
+            (method): method is CourierDeclaredMethod =>
+              COURIER_DECLARED_METHODS.includes(method as CourierDeclaredMethod),
+          ),
+    basis: isRecord(basis)
+      ? {
+          dueCents: numOrNull(basis.dueCents, `${field}.basis.dueCents`),
+          state: str(basis.state, `${field}.basis.state`),
+          declarationRevision: numOrNull(
+            basis.declarationRevision,
+            `${field}.basis.declarationRevision`,
+          ),
+        }
+      : null,
+    declaration: isRecord(declaration)
+      ? {
+          revision: int(declaration.revision, `${field}.declaration.revision`),
+          outcome: str(declaration.outcome, `${field}.declaration.outcome`),
+          receivedCents: num(
+            declaration.receivedCents,
+            `${field}.declaration.receivedCents`,
+          ),
+          parts: list(declaration.parts, `${field}.declaration.parts`).map(
+            (part, index) => {
+              const at = `${field}.declaration.parts[${index}]`;
+              if (!isRecord(part)) throw new TypeError(`${at}: object`);
+              return {
+                method: str(part.method, `${at}.method`),
+                amountCents: num(part.amountCents, `${at}.amountCents`),
+                tenderedCents: numOrNull(part.tenderedCents, `${at}.tenderedCents`),
+              };
+            },
+          ),
+          correctable: declaration.correctable === true,
+        }
+      : null,
+  };
+}
+
 function parsePayment(
   value: unknown,
   field: string,
@@ -820,6 +901,7 @@ function parsePayment(
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) throw new TypeError(`${field}: object`);
   return {
+    ...parseDoor(value, field),
     method: str(value.method, `${field}.method`),
     changeForCents:
       value.changeForCents === null || value.changeForCents === undefined

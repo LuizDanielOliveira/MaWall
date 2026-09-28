@@ -102,6 +102,17 @@ import {
   sortearCodigoDaPorta,
 } from './delivery-door-code';
 import { stopPayment } from './courier-stop-payment';
+import { doorPaymentView, type DoorPaymentView } from './door-payment';
+import {
+  declarationOfAttempt,
+  DOOR_POLICY_BRANCH_SELECT,
+  doorPaymentRelease,
+  LATEST_DOOR_DECLARATION,
+  needsTicketCharges,
+  policyForStop,
+  readDoorPaymentFacts,
+  type DoorDeclarationRecord,
+} from './door-payment-read';
 import {
   applyDeliveryCancellation,
   cancelDeliveryWithin,
@@ -492,6 +503,13 @@ export interface DeliveryDto {
    * SCHEDULED` (parceiro). `null` = "para agora". Ver `scheduledForOf`.
    */
   scheduledFor: string | null;
+  /**
+   * A PORTA COMO O PORTAL A LE (Entregas V3 4.2): a mesma `doorPaymentView`
+   * de `readRun` — estado (`PAID` so com prova, PAY05), quanto falta, as formas
+   * que a porta aceita e a declaracao da tentativa atual. Um calculador so
+   * para as duas telas (FIN06).
+   */
+  doorPayment: DoorPaymentView;
 }
 
 interface DeliveryRow {
@@ -585,6 +603,9 @@ interface DeliveryRow {
   courierDeclaredPaymentMethod?: PaymentMethod | null;
   courierDeclaredTenderedCents?: number | null;
   courierDeclaredAt?: Date | null;
+  /** A tentativa e a declaracao da porta (Entregas V3 4.2). */
+  attemptNo?: number;
+  doorDeclarations?: DoorDeclarationRecord[];
 }
 
 /**
@@ -787,6 +808,10 @@ const MAP_DELIVERY_SELECT = {
   courierDeclaredPaymentMethod: true,
   courierDeclaredTenderedCents: true,
   courierDeclaredAt: true,
+  // A PORTA (Entregas V3 4.2): a tentativa e a declaracao mais recente, uma
+  // relacao do select carregada em lote — nenhuma consulta por entrega.
+  attemptNo: true,
+  doorDeclarations: LATEST_DOOR_DECLARATION,
   channelDriverRequest: { select: { status: true } },
   /*
    * O DINHEIRO QUE A CONTA AINDA ESPERA.
@@ -840,6 +865,7 @@ const MAP_DELIVERY_SELECT = {
 const OVERVIEW_ORDER_INCLUDE = {
   channelDriverRequest: { select: { status: true } },
   order: MAP_DELIVERY_SELECT.order,
+  doorDeclarations: LATEST_DOOR_DECLARATION,
 } satisfies Prisma.DeliveryOrderInclude;
 
 interface MapHistorySummary {
@@ -1004,6 +1030,9 @@ export class DeliveryService {
         addressLabel: true,
         deliveryConfig: true,
         timezone: true,
+        // As chaves das formas de porta (Entregas V3 4.2): relacao da mesma
+        // leitura, nenhuma consulta a mais.
+        ...DOOR_POLICY_BRANCH_SELECT,
       },
     });
     if (!branch) throw new NotFoundException('Filial não encontrada');
@@ -1111,6 +1140,27 @@ export class DeliveryService {
     const ticketByOrder = await this.runTicketsByOrder(tenantId, branchId, [
       ...ticketOrderIds,
     ]);
+    /*
+     * A PORTA (Entregas V3 4.2): so para o ticket sem conta com intencao
+     * online (PAY05), as cobrancas. As chaves da filial, a origem, o vinculo e
+     * a declaracao ja vieram nas leituras da filial e das entregas.
+     */
+    const door = await readDoorPaymentFacts(
+      this.prisma,
+      { tenantId, branchId },
+      {
+        orderIds: [],
+        deliveryIds: [],
+        chargeOrderIds: deliveries
+          .filter(
+            (d) =>
+              d.orderId &&
+              needsTicketCharges(ticketByOrder.get(d.orderId), !!d.order?.bill),
+          )
+          .map((d) => d.orderId as string),
+      },
+    );
+    const doorRelease = doorPaymentRelease((key) => this.config.get(key));
 
     const deliveryDtos: DeliveryDto[] = deliveries.map(
       (d: DeliveryRow): DeliveryDto => {
@@ -1281,6 +1331,27 @@ export class DeliveryService {
           kitchenState: kitchen.kitchenState,
           kitchenReadyAt: kitchen.kitchenReadyAt,
           scheduledFor: scheduledFor?.toISOString() ?? null,
+          doorPayment: doorPaymentView({
+            row: d,
+            ticket: d.orderId ? ticketByOrder.get(d.orderId) : undefined,
+            bill: d.order?.bill ?? undefined,
+            ticketCharges: d.orderId ? door.charges.get(d.orderId) : undefined,
+            declaration: declarationOfAttempt(
+              d.doorDeclarations,
+              d.attemptNo ?? 0,
+            ),
+            policy: policyForStop({
+              order: d.order?.origin
+                ? {
+                    origin: d.order.origin,
+                    channelPrepaid: d.order.channelLink?.prepaid ?? null,
+                  }
+                : null,
+              hasBill: !!d.order?.bill,
+              settings: branch.settings ?? null,
+              release: doorRelease,
+            }),
+          }),
         };
       },
     );

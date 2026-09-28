@@ -51,6 +51,19 @@ import {
   type CourierStopPaymentMethod,
 } from './courier-stop-payment';
 import {
+  doorPaymentView,
+  type DoorPaymentSettings,
+  type DoorPaymentView,
+} from './door-payment';
+import {
+  declarationOfAttempt,
+  DOOR_POLICY_BRANCH_SELECT,
+  doorPaymentRelease,
+  needsTicketCharges,
+  policyForStop,
+  readDoorPaymentFacts,
+} from './door-payment-read';
+import {
   codigoConfere,
   codigoPendente,
   MAX_TENTATIVAS,
@@ -169,8 +182,13 @@ export type CourierPortalStop = {
    * DECLAROU sobre isso (`declared`) e se a tela deve perguntar junto do
    * "Entreguei" (`needsDeclaration`). Nenhum total de faturamento a mais do
    * que a linha "quanto receber" que sempre desceu.
+   *
+   * Desde Entregas V3 4.2 e a vista inteira da porta (`doorPaymentView`): os
+   * cinco campos de sempre mais o estado (`PAID` so com prova — PAY05), a
+   * base que o toque devolve, as formas que a porta aceita e a declaracao da
+   * tentativa atual. O portal antigo le so os cinco.
    */
-  payment: CourierStopPayment;
+  payment: DoorPaymentView;
   arrivedAt: string | null;
   courierReportedDeliveredAt: string | null;
   deliveredAt: string | null;
@@ -465,6 +483,8 @@ export const COURIER_PORTAL_BRANCH_SELECT = {
   timezone: true,
   currency: true,
   locale: true,
+  // As chaves das formas de porta do link publico (Entregas V3 4.2, PAY09).
+  ...DOOR_POLICY_BRANCH_SELECT,
 } satisfies Prisma.BranchSelect;
 
 /** As paradas em aberto: o minimo do cliente, a porta, o codigo e a tentativa. */
@@ -616,6 +636,20 @@ export const COURIER_PORTAL_PROJECTION = {
 export const COURIER_PORTAL_UNREVISIONED = {
   Branch:
     'Cadastro da loja (nome, telefone, fuso, endereco, taxas). Nao e estado da corrida e nao decide comando nenhum; muda raramente e a proxima leitura o traz.',
+  /*
+   * A PORTA (Entregas V3 4.2): o que `doorPaymentView` le alem da entrega, do
+   * ticket e da conta. Nenhuma delas pode FAZER o motoboy cobrar errado: o
+   * comando relê tudo sob a trava e confere a base que a tela mostrou
+   * (409 COURIER_PAYMENT_BASIS_CHANGED), e a politica de novo (400).
+   */
+  BranchSettings:
+    'Chaves da filial para as formas de pagamento na porta do link publico (politica, PAY09). Configuracao da loja e nao estado da corrida; o comando confere a politica de novo e uma tela velha recebe a recusa, nunca um aceite errado.',
+  Order:
+    'Origem do pedido e o prepaid do vinculo do parceiro (politica da porta). Nascem com o pedido e nao mudam durante a corrida.',
+  PaymentCharge:
+    'Cobranca do ticket SEM conta local (PAY05). Caso raro: todo pedido do link publico nasce com conta, e ai quem prova e a conta, que o gatilho da Bill observa. A mudanca chega na proxima leitura (foco, aba visivel, 60 s), e o comando confere a base sob a trava: um "cobrar" velho vira 409, nunca cobranca dupla.',
+  DeliveryDoorDeclaration:
+    'Sem gatilho de proposito: toda escrita da declaracao acontece na MESMA transacao de uma escrita de coluna observada da DeliveryOrder — o CAS do Entreguei muda status, e a correcao move courierDeclaredAt, que so cresce. recordDoorDeclarationWithin e o unico escritor (provado em door-payment-commands.integration.spec.ts).',
   CourierRunToken:
     'Posicao, presenca (lastSeenAt) e tracking evoluem separados da operacao (V3-SYN09): cada batida de GPS subindo a revisao invalidaria dinheiro, pedido e permissao a cada 30 s. O portal ordena o tracking pelo proprio trackingRevision.',
 } as const;
@@ -978,6 +1012,7 @@ export class CourierLinkService {
       activeRun,
       tickets,
       bills,
+      door,
     } = snapshot;
     // Entregador apagado ou desativado depois do envio: o link morre com o
     // mesmo 404 do token inexistente.
@@ -1029,10 +1064,12 @@ export class CourierLinkService {
           : null,
         dispatchedAt: row?.dispatchedAt?.toISOString() ?? null,
         items: readItemLines(row?.items),
-        payment: stopPayment(
+        payment: this.stopDoorPayment(
           row,
           row?.orderId ? ticketByOrder.get(row.orderId) : undefined,
           row?.orderId ? billByOrder.get(row.orderId) : undefined,
+          door,
+          branch.settings,
         ),
         arrivedAt: stop.arrivedAt,
         courierReportedDeliveredAt: stop.courierReportedDeliveredAt,
@@ -1301,6 +1338,24 @@ export class CourierLinkService {
                   select: COURIER_PORTAL_BILL_SELECT,
                 }),
               ]);
+        /*
+         * A PORTA (Entregas V3 4.2), no MESMO retrato: a origem dos pedidos,
+         * a cobranca dos tickets sem conta com intencao online (a unica
+         * consulta de cobranca da vista, PAY05) e as declaracoes das paradas.
+         * As chaves da filial vieram na leitura da filial.
+         */
+        const billOrders = new Set(bills.map((bill) => bill.orderId));
+        const door = await readDoorPaymentFacts(tx, run, {
+          orderIds,
+          chargeOrderIds: tickets
+            .filter(
+              (ticket) =>
+                ticket.orderId !== null &&
+                needsTicketCharges(ticket, billOrders.has(ticket.orderId)),
+            )
+            .map((ticket) => ticket.orderId as string),
+          deliveryIds: active.map((row) => row.id),
+        });
         return {
           revision: revisionRow?.revision ?? 0,
           courier,
@@ -1315,6 +1370,7 @@ export class CourierLinkService {
           ),
           tickets,
           bills,
+          door,
         };
       },
       {
@@ -1347,6 +1403,45 @@ export class CourierLinkService {
         ],
       },
       data: { lastSeenAt: now },
+    });
+  }
+
+  /**
+   * A PORTA DE UMA PARADA NA VISTA (Entregas V3 4.2): `doorPaymentView` sobre
+   * as linhas do retrato. `runCollectedAt` e nulo de proposito: a parada so
+   * esta na vista enquanto `returnedAt` e nulo, e o recolhimento carimba o
+   * retorno de toda parada entregue — o comando de correcao le a corrida sob a
+   * trava de qualquer jeito.
+   */
+  private stopDoorPayment(
+    row:
+      | (Parameters<typeof doorPaymentView>[0]['row'] & {
+          id: string;
+          orderId: string | null;
+          attemptNo: number;
+        })
+      | undefined,
+    ticket: Parameters<typeof doorPaymentView>[0]['ticket'],
+    bill: Parameters<typeof doorPaymentView>[0]['bill'],
+    door: Awaited<ReturnType<typeof readDoorPaymentFacts>>,
+    settings: DoorPaymentSettings | null,
+  ): DoorPaymentView {
+    const orderId = row?.orderId ?? null;
+    return doorPaymentView({
+      row,
+      ticket,
+      bill,
+      ticketCharges: orderId ? door.charges.get(orderId) : undefined,
+      declaration: row
+        ? declarationOfAttempt(door.declarations.get(row.id), row.attemptNo)
+        : null,
+      policy: policyForStop({
+        order: orderId ? door.orders.get(orderId) : null,
+        hasBill: bill !== undefined,
+        settings,
+        release: doorPaymentRelease((key) => this.config.get(key)),
+      }),
+      runCollectedAt: null,
     });
   }
 
@@ -2266,6 +2361,7 @@ export class CourierLinkService {
               orderId: delivery.orderId,
             },
             select: {
+              id: true,
               paymentIntent: true,
               cashTenderedCents: true,
               cashChangeCents: true,
@@ -2281,7 +2377,22 @@ export class CourierLinkService {
           }),
         ])
       : [null, null];
-    return stopPayment(delivery, ticket ?? undefined, bill ?? undefined);
+    // PAY05 tambem no corpo legado: sem conta, a intencao online so e "pago"
+    // com a cobranca do ticket comprovada.
+    const ticketCharges =
+      ticket && needsTicketCharges(ticket, bill !== null)
+        ? await this.prisma.paymentCharge.findMany({
+            where: {
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              publicOrderTicketId: ticket.id,
+            },
+            select: { status: true },
+          })
+        : [];
+    return stopPayment(delivery, ticket ?? undefined, bill ?? undefined, {
+      ticketCharges,
+    });
   }
 
   private async touch(run: CourierRunContext, now: Date) {

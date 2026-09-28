@@ -441,6 +441,21 @@ export function paymentLine(
   payment: CourierStopPayment | null,
 ): Readonly<{ method: string; details: readonly string[] }> | null {
   if (!payment) return null;
+  /*
+   * COM O ESTADO DO SERVIDOR (Entregas V3 4.2), "Já pago" SO EM `PAID` — que o
+   * servidor so diz com prova (V3-PAY05). Pix online nao confirmado, cortesia
+   * e parceiro dizem o que sao; so a API anterior, sem `state`, cai na leitura
+   * legada de "total nulo".
+   */
+  const state = payment.state;
+  if (state && state !== "DUE")
+    return {
+      method: ct.stop.door[state as keyof typeof ct.stop.door] ?? ct.stop.door.UNKNOWN,
+      details:
+        state === "ONLINE_PENDING" && payment.totalCents !== null
+          ? [formatMoney(payment.totalCents)]
+          : [],
+    };
   if (payment.totalCents === null) return { method: ct.stop.paid, details: [] };
   const details = [formatMoney(payment.totalCents)];
   if (
@@ -618,7 +633,10 @@ export function returnSummary(
   );
   return {
     reported: reported.length,
-    declared: reported.filter((stop) => stop.payment?.declared != null).length,
+    declared: reported.filter(
+      (stop) =>
+        stop.payment?.declared != null || stop.payment?.declaration != null,
+    ).length,
   };
 }
 

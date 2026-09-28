@@ -136,7 +136,14 @@ describe('a forma de pagamento da parada', () => {
     ).toMatchObject({ method: 'VOUCHER_ON_DELIVERY', needsDeclaration: false });
   });
 
-  it('ja pago nao mostra valor nenhum: online sem conta, pre-pago ou conta sem saldo', () => {
+  it('V3-PAY05: intencao online SEM conta nao e "ja pago" sozinha — so com cobranca PAID/SETTLED do ticket', () => {
+    /*
+     * Ate 27/09/2026 esta secao afirmava "sem conta, a intencao online e a
+     * unica testemunha e vale": `stopPayment` devolvia PREPAID so pela
+     * intencao, e o portal imprimia "Já pago" para um Pix que o cliente pode
+     * ter abandonado (V3-PAY05). A prova agora e a COBRANCA do ticket, lida em
+     * lote pelo `readRun`; sem ela a porta segue devendo e a tela pergunta.
+     */
     const pago = {
       method: 'PREPAID',
       changeForCents: null,
@@ -144,21 +151,43 @@ describe('a forma de pagamento da parada', () => {
       declared: null,
       needsDeclaration: false,
     };
-    // Sem conta, a intencao online e a unica testemunha e vale.
-    expect(
-      stopPayment(
-        entrega(),
-        { paymentIntent: 'PIX_ONLINE', cashChangeCents: null },
-        undefined,
-      ),
-    ).toEqual(pago);
-    expect(
-      stopPayment(
-        entrega(),
-        { paymentIntent: 'CARD_ONLINE', cashChangeCents: null },
-        undefined,
-      ),
-    ).toEqual(pago);
+    const devendo = {
+      method: 'UNKNOWN',
+      changeForCents: null,
+      totalCents: 5_080,
+      declared: null,
+      needsDeclaration: true,
+    };
+    for (const paymentIntent of ['PIX_ONLINE', 'CARD_ONLINE'] as const) {
+      const ticket = { paymentIntent, cashChangeCents: null };
+      // Sem cobranca nenhuma, com cobranca pendente, contestada ou falha: devendo.
+      expect(stopPayment(entrega(), ticket, undefined)).toEqual(devendo);
+      for (const status of ['PENDING', 'DISPUTED', 'FAILED'] as const) {
+        expect(
+          stopPayment(entrega(), ticket, undefined, {
+            ticketCharges: [{ status }],
+          }),
+        ).toEqual(devendo);
+      }
+      // Cobranca comprovada: pago.
+      for (const status of ['PAID', 'SETTLED'] as const) {
+        expect(
+          stopPayment(entrega(), ticket, undefined, {
+            ticketCharges: [{ status: 'FAILED' }, { status }],
+          }),
+        ).toEqual(pago);
+      }
+    }
+  });
+
+  it('ja pago nao mostra valor nenhum: pre-pago ou conta sem saldo', () => {
+    const pago = {
+      method: 'PREPAID',
+      changeForCents: null,
+      totalCents: null,
+      declared: null,
+      needsDeclaration: false,
+    };
     expect(
       stopPayment(entrega({ paymentStatus: 'PREPAID' }), undefined, undefined),
     ).toEqual(pago);
@@ -315,6 +344,8 @@ function cenario(options: {
   claim?: number;
   ticket?: Record<string, unknown> | null;
   bill?: Record<string, unknown> | null;
+  /** As cobrancas do ticket (PAY05: so lidas sem conta e com intencao online). */
+  charges?: Array<{ status: string }>;
   /** As paradas que o "Voltei" carimbou, como `findMany` as devolve. */
   touched?: Array<{ id: string; runId: string | null }>;
 }) {
@@ -326,6 +357,7 @@ function cenario(options: {
   // ELAS (e nao a `prisma.x.y`, que e `any`) se e com que escopo foram feitas.
   const ticketFindFirst = jest.fn().mockResolvedValue(options.ticket ?? null);
   const billFindFirst = jest.fn().mockResolvedValue(options.bill ?? null);
+  const chargeFindMany = jest.fn().mockResolvedValue(options.charges ?? []);
   const prisma: AnyRecord = {
     deliveryOrder: {
       findFirst: jest.fn().mockResolvedValue({
@@ -366,6 +398,7 @@ function cenario(options: {
     },
     publicOrderTicket: { findFirst: ticketFindFirst },
     bill: { findFirst: billFindFirst },
+    paymentCharge: { findMany: chargeFindMany },
     courierRunToken: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     // V3: o toque trava conta -> entrega (`SELECT ... FOR UPDATE`) dentro de
     // uma transacao; o duble devolve a linha travada e roda o callback sobre
@@ -412,6 +445,7 @@ function cenario(options: {
     travas,
     ticketFindFirst,
     billFindFirst,
+    chargeFindMany,
     readRun,
   };
 }
@@ -537,14 +571,18 @@ describe('a declaracao no "Entreguei"', () => {
     expect(cortesia.escritas).toHaveLength(0);
 
     // Com `orderId`, a conta da porta e lida do ticket e da conta, ESCOPADA
-    // por tenant e filial — e um Pix online no ticket e "ja pago".
+    // por tenant e filial — e um Pix online no ticket, SEM conta, e "ja pago"
+    // quando a cobranca do ticket o comprova (V3-PAY05: a intencao sozinha
+    // nao prova; ver o caso seguinte).
     const online = cenario({
       linha: { orderId: 'order-1' },
       ticket: {
+        id: 'ticket-1',
         paymentIntent: 'PIX_ONLINE',
         cashTenderedCents: null,
         cashChangeCents: null,
       },
+      charges: [{ status: 'PAID' }],
     });
     expect(
       corpoDe(
@@ -573,7 +611,38 @@ describe('a declaracao no "Entreguei"', () => {
         },
       }),
     );
+    expect(online.chargeFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: CORRIDA.tenantId,
+          branchId: CORRIDA.branchId,
+          publicOrderTicketId: 'ticket-1',
+        },
+      }),
+    );
     expect(online.escritas).toHaveLength(0);
+  });
+
+  it('V3-PAY05 no corpo legado: Pix online SEM conta e SEM cobranca comprovada aceita a declaracao', async () => {
+    // A intencao sozinha nao prova pagamento: a porta segue devendo, e o
+    // que o motoboy diz que recebeu e a declaracao que o recolhimento le.
+    const aberto = cenario({
+      linha: { orderId: 'order-1', totalCents: 7_000 },
+      ticket: {
+        id: 'ticket-1',
+        paymentIntent: 'PIX_ONLINE',
+        cashTenderedCents: null,
+        cashChangeCents: null,
+      },
+      charges: [{ status: 'PENDING' }],
+    });
+    await aberto.service.reportDelivered(CORRIDA, PARADA, AGORA, {
+      paymentMethod: 'CASH',
+    });
+    expect(aberto.escritas[0].data).toMatchObject({
+      courierDeclaredPaymentMethod: 'CASH',
+      courierDeclaredAt: AGORA,
+    });
   });
 
   it('pix online com a CONTA EM ABERTO aceita a declaracao: e ela que o recolhimento vai ler (26/09/2026)', async () => {
