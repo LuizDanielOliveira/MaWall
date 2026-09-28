@@ -364,6 +364,15 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // contagens e ids. Nao e skip: e escrita de estoque, e um duplo clique nao
   // pode baixar duas vezes (o nucleo e idempotente, e o recibo e a prova).
   //
+  // +1 em `total` e `required` (28/09/2026, Entregas V3 4.3):
+  // `POST /public/v1/run/:token/stops/:deliveryId/payment`, a CORRECAO da
+  // declaracao da porta pelo motoboy (D2). REQUIRED com `execution: 'domain'`
+  // (`courier-run.payment`), como as irmas do portal: o controller abre o
+  // kernel publico, o servico trava conta -> entrega DENTRO da transacao
+  // ambiente e grava a revisao nova; o recibo guarda so o desfecho. A chave e
+  // da intencao (o ultimo pedaco e o `intentId` do corpo). Nao e skip: uma
+  // retentativa nao pode gravar duas revisoes da mesma correcao.
+  //
   // +1 em `total` e `required` (28/09/2026, Entregas V3 8.3):
   // `PUT /delivery/sinapse/config`, o modo e as regras de espera da Sinapse
   // Chegada por filial. REQUIRED com `execution: 'http'`
@@ -371,11 +380,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // configuracao e a trilha, na mesma transacao), sem rede, com `If-Match` da
   // revisao. Nao e skip: um duplo clique nao pode gravar duas trilhas nem
   // subir duas revisoes. Nao liga entrega, preco, promessa ou dinheiro.
-  total: 298,
-  required: 248,
+  total: 299,
+  required: 249,
   explicitSkip: 50,
   legacy: 0,
-  sha256: 'f82f1b1396d20080aa507acc19946a1a08d8c0e7587e92377d490e2ddef3bde9',
+  sha256: 'f780e602c583004f06c35b1f0b93b2c5440d927e785f77a71969db96cd82bee2',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -549,6 +558,7 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /public/v1/run/:token/stops/:deliveryId/code': 'courier-run.code',
   'POST /public/v1/run/:token/stops/:deliveryId/delivered':
     'courier-run.delivered',
+  'POST /public/v1/run/:token/stops/:deliveryId/payment': 'courier-run.payment',
   'POST /public/v1/s/:storeSlug/orders': 'public-order.create',
   'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel': 'public-order.cancel',
   'POST /stock-movements/adjustment': 'stock.adjustment',

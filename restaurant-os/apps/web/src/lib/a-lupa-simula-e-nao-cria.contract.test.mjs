@@ -56,14 +56,39 @@ const leaflet = await readFile(
   new URL("../components/delivery/LeafletDeliveryMap.tsx", import.meta.url),
   "utf8",
 );
+/*
+ * O PAINEL MORA EM DOIS ARQUIVOS desde 28/09/2026 (Entregas V3, 5.6): o corpo
+ * chega sob demanda (`RouteSimulationPanel.tsx`, por import()), e a linha do
+ * repasse do entregador fica na rota (`RouteSimulationPay.tsx`) porque divide
+ * `courier-pay-view` com a equipe. As provas abaixo valem para os DOIS: o
+ * painel e a soma deles.
+ */
+const painelSobDemanda = await readFile(
+  new URL("../components/delivery/RouteSimulationPanel.tsx", import.meta.url),
+  "utf8",
+);
+const linhaDoRepasse = await readFile(
+  new URL("../components/delivery/RouteSimulationPay.tsx", import.meta.url),
+  "utf8",
+);
 
-/** O corpo do componente do painel, do `function` ate o proximo `function`. */
+/** O corpo do painel: o componente do ensaio e a linha do repasse que ele desenha. */
 function corpoDoPainel() {
-  const de = rotas.indexOf("function RouteSimulationPanel(");
+  const de = painelSobDemanda.indexOf("export function RouteSimulationPanel(");
   assert.ok(de > 0, "o painel do ensaio sumiu do arquivo");
-  const ate = rotas.indexOf("\nfunction ", de + 1);
-  assert.ok(ate > de, "nao achei o fim do painel do ensaio");
-  return rotas.slice(de, ate);
+  assert.match(
+    painelSobDemanda.slice(de),
+    /\{payLine\}/,
+    "o painel nao desenha a linha do repasse",
+  );
+  const repasse = linhaDoRepasse.indexOf("export function RouteSimulationPay(");
+  assert.ok(repasse > 0, "a linha do repasse sumiu do arquivo");
+  assert.match(
+    rotas,
+    /payLine=\{\s*<RouteSimulationPay\b/,
+    "a rota nao entrega a linha do repasse ao painel",
+  );
+  return `${painelSobDemanda.slice(de)}\n${linhaDoRepasse.slice(repasse)}`;
 }
 
 test("o painel do ensaio nao tem NENHUM caminho de escrita", () => {
@@ -82,9 +107,11 @@ test("o painel do ensaio nao tem NENHUM caminho de escrita", () => {
 
 test("o dinheiro do entregador so passa pela porta de courierPayView", () => {
   // Ler `.cents` direto pula a guarda que devolve `null` quando nao ha numero.
-  assert.doesNotMatch(rotas, /\.courierPay\.cents/);
-  assert.doesNotMatch(rotas, /\.courierPay\.centsCalculados/);
-  assert.doesNotMatch(rotas, /brl\(\s*\w+\.courierPay/);
+  for (const fonte of [rotas, painelSobDemanda, linhaDoRepasse]) {
+    assert.doesNotMatch(fonte, /\.courierPay\.cents/);
+    assert.doesNotMatch(fonte, /\.courierPay\.centsCalculados/);
+    assert.doesNotMatch(fonte, /brl\(\s*\w+\.courierPay/);
+  }
   assert.match(
     corpoDoPainel(),
     /courierPayView\(/,
@@ -111,22 +138,31 @@ test("o campo `base` do repasse nunca chega a tela", () => {
    * desenvolvedor. Imprimi-la quebraria o idioma da tela em ingles e mostraria
    * jargao ao dono em portugues.
    */
-  assert.doesNotMatch(rotas, /courierPay\.base/);
+  for (const fonte of [rotas, painelSobDemanda, linhaDoRepasse]) {
+    assert.doesNotMatch(fonte, /courierPay\.base/);
+  }
 });
 
 test("toda chave do ensaio existe nos DOIS catalogos", async () => {
   const usadas = [
     ...new Set(
-      [...rotas.matchAll(/"(delivery\.simulation\.[a-zA-Z.]+)"/g)].map(
-        (m) => m[1],
+      [rotas, painelSobDemanda, linhaDoRepasse].flatMap((fonte) =>
+        [...fonte.matchAll(/"(delivery\.simulation\.[a-zA-Z.]+)"/g)].map(
+          (m) => m[1],
+        ),
       ),
     ),
   ];
   assert.ok(usadas.length >= 10, `poucas chaves do ensaio: ${usadas.length}`);
   for (const locale of ["pt-BR", "en-US"]) {
-    // `delivery.simulation` mora na parte lazy da Central desde 27/09/2026:
-    // a pergunta e feita ao catalogo que a rota de entregas tem em maos.
-    const catalogo = await loadCatalogWithParts(locale, ["delivery"]);
+    // `delivery.simulation` mora na parte lazy da Central desde 27/09/2026, e
+    // o que so o painel sob demanda le chega com ele, na parte
+    // `deliveryOnDemand` (28/09/2026): a pergunta e feita ao catalogo que o
+    // painel aberto tem em maos.
+    const catalogo = await loadCatalogWithParts(locale, [
+      "delivery",
+      "deliveryOnDemand",
+    ]);
     for (const chave of usadas) {
       assert.equal(
         typeof catalogValue(catalogo, chave),

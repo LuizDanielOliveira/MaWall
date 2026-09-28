@@ -445,13 +445,35 @@ describe('Sinapse Chegada — integracao', () => {
       const courier = await seedCourier(seed.branchId, 'ON_ROUTE');
       // A corrida aberta dele deveria ter voltado as 17:53Z (14:53 em Sao
       // Paulo, o fuso padrao da filial); agora sao 18:00Z e ele nao voltou.
-      await prisma.deliveryRun.create({
+      const corrida = await prisma.deliveryRun.create({
         data: {
           tenantId,
           branchId: seed.branchId,
           courierId: courier.id,
           dispatchedAt: at(-30),
           returnDueAt: at(-7),
+        },
+        select: { id: true },
+      });
+      // A corrida e a FISICAMENTE ativa (Entregas V3, 5.1): a parada dela foi
+      // entregue (relato do motoboy) e ninguem registrou a volta — ele esta
+      // VOLTANDO. Uma corrida sem parada nenhuma nao prende ninguem.
+      await prisma.deliveryOrder.create({
+        data: {
+          tenantId,
+          branchId: seed.branchId,
+          code: `#D-${randomUUID().slice(0, 4)}`,
+          customerName: 'Cliente Sigiloso',
+          addressLine: 'Rua Secreta, 456',
+          latitude: -23.56,
+          longitude: -46.64,
+          totalCents: 4_000,
+          status: 'DELIVERED',
+          courierId: courier.id,
+          runId: corrida.id,
+          dispatchedAt: at(-30),
+          deliveredAt: at(-16),
+          courierReportedDeliveredAt: at(-16),
         },
       });
       const a = await seedDelivery(seed, { kitchen: 'ready' });

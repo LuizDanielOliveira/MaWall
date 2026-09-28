@@ -1489,6 +1489,9 @@ async function cleanupJourneyWorld(
     // Canal público + entrega primeiro: PublicOrderTicket e DeliveryOrder
     // apontam para Order, e DeliveryOrder aponta para Courier.
     await prisma.publicOrderTicket.deleteMany({ where: { tenantId } });
+    // A DECLARACAO DA PORTA (Entregas V3 4.1) e RESTRICT para a entrega: sai
+    // antes dela.
+    await prisma.deliveryDoorDeclaration.deleteMany({ where: { tenantId } });
     await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
     // O RECIBO DA CORRIDA (Entregas V3 6.1) e so de acrescimo e RESTRICT para
     // a corrida: o fechamento pelo caminho unitario o escreve, entao ele sai

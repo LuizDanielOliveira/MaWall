@@ -38,7 +38,12 @@ import {
   type CourierRunView,
   type CourierStop,
 } from "./api.ts";
-import { nextOpenStop, type DeclarationDraft, type Period } from "./model.ts";
+import {
+  doorDue,
+  nextOpenStop,
+  type DeclarationDraft,
+  type Period,
+} from "./model.ts";
 import { ct } from "./strings.ts";
 import type { CourierJourney, CourierTracking } from "./journey-types.ts";
 
@@ -130,8 +135,12 @@ export type DeclarationError = Readonly<{ stopId: string; text: string }> | null
  *   commandEpoch .. sobe a cada resposta de comando aplicada. E a regua
  *                   LEGADA: sem revisao, uma leitura que comecou antes da
  *                   ultima resposta de comando e mais velha que ela.
- *   connection .... o estado do canal; sem canal de mudancas (3.6) a tela so
- *                   le a cada 60 s ("polling").
+ *   connection .... a faixa de conexao (Entregas V3 3.6), separada do aviso da
+ *                   pagina: `live` com o canal de mudancas de pe (e so depois
+ *                   de uma revisao observada), `reconnecting` no recuo dele,
+ *                   `polling` quando a tela le de tempos em tempos (API sem
+ *                   canal, ou o canal caido), `offline` quando a ultima
+ *                   leitura nao chegou.
  */
 export type SyncState = Readonly<{
   generation: number;
@@ -161,6 +170,8 @@ export type CommandTarget = Readonly<{
  */
 export type CommandBody =
   | (CourierDeliveredDeclaration & Partial<Readonly<{ runId: string; attempt: number }>>)
+  /** A porta v2 (4.3): a base vista no toque e o pagamento declarado. */
+  | Readonly<{ paymentBasis: unknown; payment?: unknown }>
   | Readonly<{ code: string; runId?: string; attempt?: number }>
   | Readonly<{ runId?: string; attempt?: number }>
   | null;
@@ -261,6 +272,12 @@ export type AppState = Readonly<{
    */
   declarationDraft: DeclarationDraft;
   declarationError: DeclarationError;
+  /**
+   * V3-CMD04: o codigo DESTA parada passou e a conclusao ainda nao. A tela diz
+   * "Código conferido · conclusão pendente" ate a entrega sair da vez — e o
+   * proximo toque e so o "Concluir", nunca outra tentativa de codigo.
+   */
+  codeOk: Readonly<{ stopId: string }> | null;
 }>;
 
 export type Action =
@@ -289,6 +306,11 @@ export type Action =
       retryAfterSeconds?: number | null;
     }>
   | Readonly<{ type: "gone" }>
+  /** O canal de mudancas mudou de estado (`sync.ts`). */
+  | Readonly<{
+      type: "connection";
+      connection: "live" | "reconnecting" | "polling";
+    }>
   | Readonly<{ type: "tab"; tab: Tab }>
   | Readonly<{ type: "period"; period: Period }>
   | Readonly<{ type: "command-start"; envelope: CommandEnvelope }>
@@ -325,6 +347,8 @@ export type Action =
     }>
   | Readonly<{ type: "declare-tendered"; stopId: string; value: string }>
   | Readonly<{ type: "declare-invalid"; stopId: string; text: string }>
+  /** A porta v2 (4.3): um campo do rascunho (`mode`, `method`, `amount`...). */
+  | Readonly<{ type: "pay"; stopId: string; field: string; value: string }>
   | Readonly<{ type: "notice"; notice: Notice }>
   | Readonly<{ type: "position-consent"; consent: boolean }>
   | Readonly<{ type: "position-status"; status: PositionStatus; at?: number }>;
@@ -368,6 +392,7 @@ export function initialState(
     codeError: null,
     declarationDraft: null,
     declarationError: null,
+    codeOk: null,
   };
 }
 
@@ -378,8 +403,11 @@ export function isTab(value: string | null | undefined): value is Tab {
 /** A frase de cada falha — honesta, curta, e com o que fazer. */
 export function failureMessage(
   kind: CourierRunFailureKind,
-  options: Readonly<{ stale?: boolean; code?: string | null }> = {},
+  options: Readonly<{ code?: string | null }> = {},
 ): string {
+  // A porta v2 (4.3): a base mudou (PAY10) ou a loja recusou o pagamento.
+  if (options.code === "COURIER_PAYMENT_BASIS_CHANGED") return ct.pay.changed;
+  if (options.code?.startsWith("COURIER_PAYMENT_")) return ct.pay.refused;
   switch (kind) {
     case "rate":
       return ct.status.rate;
@@ -400,7 +428,7 @@ export function failureMessage(
       // nao pode consertar a coordenada do aparelho dele.
       return ct.status.other;
     case "network":
-      return options.stale ? ct.status.networkStale : ct.status.network;
+      return ct.status.network;
     case "unavailable":
       return ct.status.unavailable;
     case "malformed":
@@ -599,27 +627,41 @@ export function reduce(state: AppState, action: Action): AppState {
         codeError: null,
         declarationDraft: null,
         declarationError: null,
+        codeOk: null,
         position: { ...state.position, status: "off" },
       };
+    case "connection":
+      // "Conectado" so depois de uma revisao observada: o canal de pe sem
+      // vista na tela nao prova nada.
+      return state.phase === "gone" ||
+        (action.connection === "live" && state.sync.revision === null) ||
+        state.sync.connection === action.connection
+        ? state
+        : { ...state, sync: { ...state.sync, connection: action.connection } };
     case "load-failed": {
       // Uma falha que chega depois do "Vencido" e de uma leitura que ja nao
       // importa: a tela de link vencido nao vira "falhou".
       if (state.phase === "gone") return state;
       if (state.view) {
-        // Ja ha uma leitura: ela continua na tela, com a idade dita. Nenhum
-        // comando em voo e tocado — a leitura falhou, nao o toque.
-        return {
-          ...state,
-          sync: {
-            ...state.sync,
-            connection:
-              action.kind === "network" ? "offline" : state.sync.connection,
-          },
-          notice: {
-            tone: "error",
-            text: failureMessage(action.kind, { stale: true }),
-          },
-        };
+        /*
+         * Ja ha uma leitura: ela continua na tela, com a idade dita. Nenhum
+         * comando em voo e tocado — a leitura falhou, nao o toque.
+         *
+         * A REDE CAIDA E ESTADO DA CONEXAO, e nao aviso (Entregas V3 3.6): ela
+         * aparece na faixa de conexao ("Sem conexão — mostrando a última
+         * leitura") e o aviso da pagina — o desfecho do ultimo toque — fica
+         * onde estava. As outras falhas (limite, servidor fora, resposta
+         * torta) continuam no aviso.
+         */
+        return action.kind === "network"
+          ? { ...state, sync: { ...state.sync, connection: "offline" } }
+          : {
+              ...state,
+              notice: {
+                tone: "error",
+                text: failureMessage(action.kind),
+              },
+            };
       }
       return {
         ...state,
@@ -686,6 +728,10 @@ export function reduce(state: AppState, action: Action): AppState {
         notice: { tone: "info", text },
         cardError: null,
         announce: text,
+        codeOk:
+          cmd.envelope.kind === "code"
+            ? { stopId: cmd.envelope.target.deliveryId ?? "" }
+            : next.codeOk,
       };
     }
     case "command-reconcile":
@@ -874,6 +920,8 @@ export function reduce(state: AppState, action: Action): AppState {
       return {
         ...state,
         declarationDraft: {
+          // O resto do rascunho (a escolha da porta v2) fica.
+          ...(same ? state.declarationDraft : null),
           stopId: action.stopId,
           method: same ? (state.declarationDraft?.method ?? null) : null,
           tendered: action.value,
@@ -887,6 +935,38 @@ export function reduce(state: AppState, action: Action): AppState {
         ...state,
         declarationError: { stopId: action.stopId, text: action.text },
       };
+    case "pay": {
+      /*
+       * A PORTA v2 (4.3): cada escolha reescreve UM campo do rascunho da
+       * parada. Tocar de novo a mesma escolha a desfaz (volta ao padrao);
+       * escolher uma forma sai do "nao recebi"/"nao sei". O valor digitado
+       * so muda de texto. A recusa anterior da parada sai: e outra tentativa.
+       */
+      const own =
+        state.declarationDraft?.stopId === action.stopId
+          ? state.declarationDraft
+          : null;
+      const draft = own ?? { stopId: action.stopId, method: null, tendered: null };
+      const held = (draft as Readonly<Record<string, unknown>>)[action.field];
+      return {
+        ...state,
+        declarationDraft: {
+          ...draft,
+          ...(action.field === "method" &&
+          (draft.mode === "none" || draft.mode === "unknown")
+            ? { mode: null }
+            : {}),
+          [action.field]:
+            action.field === "amount" || held !== action.value
+              ? action.value
+              : null,
+        },
+        declarationError:
+          state.declarationError?.stopId === action.stopId
+            ? null
+            : state.declarationError,
+      };
+    }
     case "notice":
       return { ...state, notice: action.notice };
     case "position-consent":
@@ -916,6 +996,20 @@ export function reduce(state: AppState, action: Action): AppState {
     default:
       return state;
   }
+}
+
+/**
+ * A FRASE DA FAIXA DE CONEXAO — ou nada. `nowPerf` e o relogio da pagina
+ * (`performance.now()`), o mesmo de `lastSyncedAt`.
+ */
+export function connectionLabel(state: AppState, nowPerf: number): string {
+  const { connection, revision, lastSyncedAt } = state.sync;
+  if (connection === "live") return revision === null ? "" : ct.conn.live;
+  if (connection === "reconnecting") return ct.conn.reconnecting;
+  if (connection === "offline") return ct.conn.offline;
+  return connection === "polling" && lastSyncedAt !== null
+    ? ct.conn.updated(Math.floor((nowPerf - lastSyncedAt) / 60_000))
+    : "";
 }
 
 /**
@@ -975,15 +1069,23 @@ function applyView(
       revision: view.sync?.revision ?? null,
       runId,
       lastSyncedAt: receivedAt,
-      connection: "polling",
+      // A leitura chegou: "sem conexao" acabou. O estado do canal (ao vivo,
+      // reconectando) e dele, e uma leitura nao o apaga.
+      connection:
+        state.sync.connection === "offline" ||
+        state.sync.connection === "connecting"
+          ? "polling"
+          : state.sync.connection,
     },
     /*
-     * Uma leitura boa apaga o aviso de "sem conexao"; um aviso de erro de
-     * acao ja foi lido e tambem sai — a tela nova e a resposta. O aviso de
-     * SUCESSO de um toque nasce depois desta linha, em `command-response`,
-     * junto com a view que o provou.
+     * O AVISO DA PAGINA E O DESFECHO DO ULTIMO TOQUE, e a conexao tem faixa
+     * propria (3.6): com revisao, uma leitura NAO o apaga — com o canal, a
+     * leitura que o proprio toque acorda chegaria logo depois dele e o
+     * sumiria da tela. Contra a API sem revisao, como sempre: a leitura boa
+     * apaga o aviso (o de sucesso nasce depois desta linha, em
+     * `command-response`).
      */
-    notice: null,
+    notice: view.sync ? state.notice : null,
     goneBranch: { name: view.branch.name, phone: view.branch.phone },
     /*
      * A PARADA QUE NAO PEDE MAIS CODIGO NAO GUARDA RASCUNHO NEM RECUSA.
@@ -1005,6 +1107,7 @@ function applyView(
      */
     declarationDraft: keep(state.declarationDraft, needsDeclaration),
     declarationError: keep(state.declarationError, needsDeclaration),
+    codeOk: keep(state.codeOk, (stop) => stop.canDeliver && !stop.requiresCode),
     /*
      * O ERRO DO TOQUE NAO E APAGADO POR UMA LEITURA (15.1): fica enquanto o
      * alvo ainda pede aquele toque — a parada que ainda chega/entrega, a
@@ -1053,7 +1156,10 @@ function keepForStop<T extends Readonly<{ stopId: string }> | null>(
 
 const requiresCode = (stop: CourierStop) => stop.requiresCode;
 const needsDeclaration = (stop: CourierStop) =>
-  stop.payment?.needsDeclaration === true;
+  stop.payment?.needsDeclaration === true ||
+  // A porta v2 (4.3): toda porta com dinheiro guarda o rascunho enquanto a
+  // parada ainda pode ser concluida.
+  (doorDue(stop) !== null && stop.canDeliver);
 
 /** A frase do toque que deu certo — do alvo que foi tocado. */
 function successText(
@@ -1183,7 +1289,15 @@ export function buildEnvelope(
   intentId: string,
 ): CommandEnvelope {
   const identity = commandIdentity(state.view, input.kind, input.deliveryId);
-  const body = commandBody(input.kind, identity, input.body);
+  // A porta v2 (4.3): a intencao vai no corpo tambem — e o ultimo pedaco da
+  // chave, e o servidor confere os dois.
+  const body = commandBody(
+    input.kind,
+    identity,
+    input.body && "paymentBasis" in input.body
+      ? { ...input.body, intentId }
+      : input.body,
+  );
   return Object.freeze({
     intentId,
     kind: input.kind,

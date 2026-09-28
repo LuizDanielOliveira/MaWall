@@ -3205,6 +3205,16 @@ function authenticatedQualityFixtureScript() {
       byMethod: [],
       entries: [],
     },
+    // As corridas no caixa (Entregas V3 6.4): com DELIVERY_ENABLED, o caixa
+    // pergunta pelas corridas recolhidas que esperam o caixa. Sem pendente o
+    // painel nao ocupa espaco — o estado auditado aqui e o do caixa vazio.
+    "/api/delivery/finance/runs": {
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+      asOf: now,
+      pendingCount: 0,
+    },
     // DINHEIRO PRESO NO GATEWAY (`StuckChargesSection`, montado no caixa desde
     // 29/08/2026). Sem esta chave o fixture responde 503, e o `quiet` da secao
     // — que fica MUDO enquanto a consulta corre e FALA quando ela falha —

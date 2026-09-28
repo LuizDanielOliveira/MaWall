@@ -1581,11 +1581,15 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // 20260927180100; a da coluna e da tabela, 20260927180000, nao gera
   // finding), mais a funcao e o gatilho append-only do recibo da corrida,
   // cada um preso ao arquivo inteiro e a prova PG18 dos bytes finais.
-  // 44 -> 45 (28/09/2026): Entregas V3 8.3 — o valor de enum da chave de
+  // 44 -> 47 (28/09/2026): Entregas V3 3.6 — a courier_portal_bump que passa
+  // a avisar o canal, a funcao do aviso de revogacao do link e o bloco dos
+  // dois gatilhos de CourierRunToken (20260928090000), presos ao arquivo
+  // inteiro e a prova PG18 do aviso so depois do COMMIT.
+  // 47 -> 48 (28/09/2026): Entregas V3 8.3 — o valor de enum da chave de
   // tenant da Sinapse Chegada (SINAPSE_ARRIVAL_ASSIST_ENABLED), sozinho no
   // proprio arquivo, sem padrao nem backfill, provado em PG18 contra leitor e
   // escritor N-1 do livro de flags.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 45);
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 48);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

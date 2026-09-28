@@ -441,6 +441,21 @@ export function paymentLine(
   payment: CourierStopPayment | null,
 ): Readonly<{ method: string; details: readonly string[] }> | null {
   if (!payment) return null;
+  /*
+   * COM O ESTADO DO SERVIDOR (Entregas V3 4.2), "Já pago" SO EM `PAID` — que o
+   * servidor so diz com prova (V3-PAY05). Pix online nao confirmado, cortesia
+   * e parceiro dizem o que sao; so a API anterior, sem `state`, cai na leitura
+   * legada de "total nulo".
+   */
+  const state = payment.state;
+  if (state && state !== "DUE")
+    return {
+      method: ct.stop.door[state as keyof typeof ct.stop.door] ?? ct.stop.door.UNKNOWN,
+      details:
+        state === "ONLINE_PENDING" && payment.totalCents !== null
+          ? [formatMoney(payment.totalCents)]
+          : [],
+    };
   if (payment.totalCents === null) return { method: ct.stop.paid, details: [] };
   const details = [formatMoney(payment.totalCents)];
   if (
@@ -561,6 +576,15 @@ export type DeclarationDraft = Readonly<{
   method: CourierDeclaredMethod | null;
   /** O texto do campo da nota; `null` = nao mexeu, vale o pre-preenchido. */
   tendered: string | null;
+  /**
+   * A PORTA v2 (Entregas V3 4.3): a excecao escolhida em "Pagou de outra
+   * forma" (`split`, `partial`, `none`, `unknown`; nulo = uma forma so), o
+   * valor digitado, a segunda forma do split e o motivo.
+   */
+  mode?: string | null;
+  amount?: string | null;
+  method2?: string | null;
+  reason?: string | null;
 }> | null;
 
 export type DeclarationRequest =
@@ -618,7 +642,10 @@ export function returnSummary(
   );
   return {
     reported: reported.length,
-    declared: reported.filter((stop) => stop.payment?.declared != null).length,
+    declared: reported.filter(
+      (stop) =>
+        stop.payment?.declared != null || stop.payment?.declaration != null,
+    ).length,
   };
 }
 
@@ -636,4 +663,139 @@ export function telHref(phone: string | null): string | null {
   }
   if (digits.length === 10 || digits.length === 11) return `tel:+55${digits}`;
   return `tel:${digits}`;
+}
+
+/* ── A porta v2 (Entregas V3 4.3): o que o "Concluir" declara ─────────────── */
+
+/** Os motivos do "nao recebi"/"recebi so uma parte", na ordem da tela. */
+export const PAY_REASONS = [
+  "CUSTOMER_REFUSED",
+  "CARD_DECLINED",
+  "CUSTOMER_CLAIMS_PAID_ONLINE",
+  "PAY_LATER",
+  "NO_CHANGE",
+  "OTHER",
+] as const;
+
+/** A forma que a porta ja espera, quando e uma so (cartao pede a bandeira). */
+const EXPECTED: Record<string, string> = {
+  CASH_ON_DELIVERY: "CASH",
+  PIX_ON_DELIVERY: "PIX_EXTERNAL",
+  VOUCHER_ON_DELIVERY: "VOUCHER",
+};
+
+/**
+ * O QUE FALTA RECEBER nesta porta, pela tela v2 — ou nulo quando nao ha
+ * dinheiro a receber (pago, cortesia, parceiro): ai o botao e so "Concluir
+ * entrega" e o corpo nao leva pagamento.
+ */
+export function doorDue(stop: CourierStop): number | null {
+  const payment = stop.payment;
+  return payment?.state === "DUE" || payment?.state === "ONLINE_PENDING"
+    ? (payment.basis?.dueCents ?? payment.totalCents)
+    : null;
+}
+
+/** A nota COMBINADA no pedido, pronta para o campo — identificada, nao prova. */
+export function agreedNote(stop: CourierStop): number | null {
+  const note = stop.payment?.changeForCents ?? null;
+  return note !== null && note > (doorDue(stop) ?? 0) ? note : null;
+}
+
+const word = (method: string) =>
+  method === "PIX_EXTERNAL"
+    ? "Pix"
+    : ct.declare.method(method).toLowerCase();
+
+export type PayChoice = Readonly<{
+  label: string;
+  /** Ausente = nada a declarar (porta sem dinheiro). */
+  payment?: Readonly<Record<string, unknown>>;
+  /** Ainda falta escolher (a forma, o valor): o botao fica apagado. */
+  wait?: boolean;
+  /** O toque nao sai: a tela diz o que corrigir. */
+  error?: string;
+  danger?: boolean;
+  /** A forma da primeira parte, quando ja se sabe (o campo da nota depende dela). */
+  method?: string;
+}>;
+
+/**
+ * O "CONCLUIR" DESTA PORTA — o rotulo que diz o que ele declara e o
+ * pagamento que o corpo leva, montados do MESMO rascunho (um envio so).
+ * `pick` e a bandeira do botao de cartao tocado.
+ */
+export function payChoice(
+  stop: CourierStop,
+  draft: DeclarationDraft,
+  pick: string | null = null,
+): PayChoice {
+  const due = doorDue(stop);
+  if (due === null) return { label: ct.pay.done };
+  const own = draft?.stopId === stop.deliveryId ? draft : null;
+  const mode = own?.mode ?? null;
+  const reason = own?.reason ? { reasonCode: own.reason } : {};
+  if (mode === "none")
+    return {
+      label: ct.pay.none,
+      danger: true,
+      payment: { outcome: "NOT_RECEIVED", ...reason },
+    };
+  if (mode === "unknown")
+    return { label: ct.pay.unknown, payment: { outcome: "METHOD_UNKNOWN" } };
+  const allowed: readonly string[] = stop.payment?.allowedMethods ?? [];
+  // A forma escolhida, senao a que a porta ja espera (nunca no cartao, que
+  // pede a bandeira, nem no Pix online nao confirmado, D4).
+  const method =
+    pick ?? own?.method ?? EXPECTED[stop.payment?.method ?? ""] ?? null;
+  if (!method || !allowed.includes(method))
+    return { label: ct.pay.choose, wait: true };
+  let cents = due;
+  if (mode) {
+    const typed = parseTendered(own?.amount ?? "");
+    if (typed.kind !== "cents" || typed.cents >= due)
+      return { label: ct.pay.amount, wait: true, method };
+    cents = typed.cents;
+  }
+  const part: Record<string, unknown> = { method, amountCents: cents };
+  const other = own?.method2 ?? "";
+  const choice: PayChoice = {
+    method,
+    ...(mode === "partial"
+      ? {
+          label: ct.pay.part(formatMoney(cents), formatMoney(due)),
+          payment: { outcome: "PARTIAL", parts: [part], ...reason },
+        }
+      : mode === "split"
+        ? other && other !== method && allowed.includes(other)
+          ? {
+              label: ct.pay.split(
+                formatMoney(cents),
+                word(method),
+                formatMoney(due - cents),
+                word(other),
+              ),
+              payment: {
+                outcome: "RECEIVED",
+                parts: [part, { method: other, amountCents: due - cents }],
+              },
+            }
+          : { label: ct.pay.choose, wait: true }
+        : {
+            label: ct.pay.got(formatMoney(due), word(method)),
+            payment: { outcome: "RECEIVED", parts: [part] },
+          }),
+  };
+  // A nota so em dinheiro, e so quando ha uma: sem nota e sem troco.
+  if (method !== "CASH" || mode === "partial" || choice.wait) return choice;
+  const note = agreedNote(stop);
+  const tendered = parseTendered(
+    own?.tendered ?? (note === null ? "" : formatTenderedInput(note)),
+  );
+  if (tendered.kind === "invalid") return { ...choice, error: ct.declare.invalid };
+  if (tendered.kind === "cents") {
+    if (tendered.cents < cents) return { ...choice, error: ct.pay.short };
+    part.tenderedCents = tendered.cents;
+  }
+  return choice;
 }

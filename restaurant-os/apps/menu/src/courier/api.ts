@@ -145,6 +145,37 @@ export type CourierStopPayment = Readonly<{
   totalCents: number | null;
   declared: CourierStopDeclaration | null;
   needsDeclaration: boolean;
+  /**
+   * A PORTA DO SERVIDOR (Entregas V3 4.2), todos opcionais: `null` numa API
+   * anterior, e a tela cai na leitura legada. `state` decide o "Já pago" — so
+   * `PAID`, que o servidor so diz com prova (V3-PAY05). `basis` e o que o toque
+   * devolve para o servidor conferir (PAY10); `allowedMethods`, as formas que
+   * esta porta aceita (PAY09); `declaration`, o que ja foi declarado nela.
+   */
+  state?: string | null;
+  allowedMethods?: readonly CourierDeclaredMethod[] | null;
+  basis?: DoorBasis | null;
+  declaration?: DoorDeclaration | null;
+}>;
+
+export type DoorBasis = Readonly<{
+  dueCents: number | null;
+  state: string;
+  declarationRevision: number | null;
+}>;
+
+export type DoorPart = Readonly<{
+  method: string;
+  amountCents: number;
+  tenderedCents: number | null;
+}>;
+
+export type DoorDeclaration = Readonly<{
+  revision: number;
+  outcome: string;
+  receivedCents: number;
+  parts: readonly DoorPart[];
+  correctable: boolean;
 }>;
 
 export type CourierStop = Readonly<{
@@ -323,6 +354,20 @@ export type CourierRun = Readonly<{
   legacy?: boolean | null;
 }>;
 
+/**
+ * A RESERVA DA PROXIMA SAIDA (Entregas V3 3.4): o que a loja ja atribuiu a quem
+ * esta com outra saida na tela. Nunca e parada da corrida — so codigo, bairro e
+ * itens para separar a sacola. Ausente numa API anterior: `null`.
+ */
+export type CourierReservation = Readonly<{
+  stops: readonly Readonly<{
+    deliveryId: string;
+    code: string;
+    neighborhood: string | null;
+    items: readonly CourierStopItem[];
+  }>[];
+}>;
+
 export type CourierRunView = Readonly<{
   serverNow: string;
   courier: Readonly<{ name: string; status: CourierStatus }>;
@@ -340,6 +385,7 @@ export type CourierRunView = Readonly<{
     lng?: number | null;
   }>;
   run: CourierRun;
+  reservation?: CourierReservation | null;
   today: CourierTotals;
   period: Readonly<{ days7: CourierTotals; days30: CourierTotals }>;
   history: readonly CourierHistoryEntry[];
@@ -349,6 +395,12 @@ export type CourierRunView = Readonly<{
   sync?: CourierSync | null;
   /** So nas respostas de comando de uma API V3; `null` em todo o resto. */
   command?: CourierCommandResult | null;
+  /**
+   * A API sabe o pagamento da porta v2 (Entregas V3 4.3, `capabilities`):
+   * so entao a tela monta o bloco novo e manda `paymentBasis`. Falso numa API
+   * anterior, que recusaria os campos novos.
+   */
+  doorV2?: boolean;
 }>;
 
 /**
@@ -756,6 +808,25 @@ function list(value: unknown, field: string): readonly unknown[] {
   return value;
 }
 
+function parseReservation(value: unknown): CourierReservation | null {
+  if (value == null) return null;
+  if (!isRecord(value)) throw new TypeError("reservation: object");
+  return {
+    stops: list(value.stops, "reservation.stops").map((stop, index) => {
+      const field = `reservation.stops[${index}]`;
+      if (!isRecord(stop)) throw new TypeError(`${field}: object`);
+      return {
+        deliveryId: str(stop.deliveryId, `${field}.deliveryId`),
+        code: str(stop.code, `${field}.code`),
+        neighborhood: strOrNull(stop.neighborhood, `${field}.neighborhood`),
+        items: list(stop.items, `${field}.items`).map((item, at) =>
+          parseItem(item, `${field}.items[${at}]`),
+        ),
+      };
+    }),
+  };
+}
+
 function parseItem(value: unknown, field: string): CourierStopItem {
   if (!isRecord(value)) throw new TypeError(`${field}: object`);
   const quantity =
@@ -779,6 +850,56 @@ function parseDeclaration(
   };
 }
 
+const numOrNull = (value: unknown, field: string) =>
+  value == null ? null : num(value, field);
+
+function parseDoor(value: Record<string, unknown>, field: string) {
+  const basis = value.basis;
+  const declaration = value.declaration;
+  return {
+    state: strOrNull(value.state, `${field}.state`),
+    allowedMethods:
+      value.allowedMethods == null
+        ? null
+        : list(value.allowedMethods, `${field}.allowedMethods`).filter(
+            (method): method is CourierDeclaredMethod =>
+              COURIER_DECLARED_METHODS.includes(method as CourierDeclaredMethod),
+          ),
+    basis: isRecord(basis)
+      ? {
+          dueCents: numOrNull(basis.dueCents, `${field}.basis.dueCents`),
+          state: str(basis.state, `${field}.basis.state`),
+          declarationRevision: numOrNull(
+            basis.declarationRevision,
+            `${field}.basis.declarationRevision`,
+          ),
+        }
+      : null,
+    declaration: isRecord(declaration)
+      ? {
+          revision: int(declaration.revision, `${field}.declaration.revision`),
+          outcome: str(declaration.outcome, `${field}.declaration.outcome`),
+          receivedCents: num(
+            declaration.receivedCents,
+            `${field}.declaration.receivedCents`,
+          ),
+          parts: list(declaration.parts, `${field}.declaration.parts`).map(
+            (part, index) => {
+              const at = `${field}.declaration.parts[${index}]`;
+              if (!isRecord(part)) throw new TypeError(`${at}: object`);
+              return {
+                method: str(part.method, `${at}.method`),
+                amountCents: num(part.amountCents, `${at}.amountCents`),
+                tenderedCents: numOrNull(part.tenderedCents, `${at}.tenderedCents`),
+              };
+            },
+          ),
+          correctable: declaration.correctable === true,
+        }
+      : null,
+  };
+}
+
 function parsePayment(
   value: unknown,
   field: string,
@@ -786,6 +907,7 @@ function parsePayment(
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) throw new TypeError(`${field}: object`);
   return {
+    ...parseDoor(value, field),
     method: str(value.method, `${field}.method`),
     changeForCents:
       value.changeForCents === null || value.changeForCents === undefined
@@ -991,11 +1113,14 @@ export function parseRunView(value: unknown): CourierRunView {
       dispatchedAt: strOrNull(run.dispatchedAt, "run.dispatchedAt"),
       legacy: run.legacy == null ? null : bool(run.legacy, "run.legacy"),
     },
+    reservation: parseReservation(value.reservation),
     today: parseTotals(value.today, "today"),
     period: {
       days7: parseTotals(period.days7, "period.days7"),
       days30: parseTotals(period.days30, "period.days30"),
     },
+    doorV2:
+      isRecord(value.capabilities) && value.capabilities.doorPaymentV2 === true,
     history: list(value.history, "history").map((entry, index) =>
       parseHistory(entry, `history[${index}]`),
     ),
@@ -1063,7 +1188,13 @@ function toCourierError(error: unknown): CourierRunError {
     return new CourierRunError("network", 0, null, code);
   }
   if (error.kind === "unavailable") {
-    return new CourierRunError("unavailable", error.status, null, code);
+    // O `Retry-After` do 503 (canal cheio) vira o piso do recuo.
+    return new CourierRunError(
+      "unavailable",
+      error.status,
+      error.retryAfterSeconds,
+      code,
+    );
   }
   if (error.kind === "malformed") {
     return new CourierRunError("malformed", error.status, null, code);
@@ -1340,6 +1471,37 @@ export async function sendPosition(
     deps,
   );
   return runViewOrNull(payload);
+}
+
+/** O corpo do canal de mudancas: so a revisao e o relogio do servidor. */
+export type CourierChange = Readonly<{ revision: number; serverNow: string }>;
+
+/**
+ * `GET /run/:token/changes?after=<revisao>` — o canal de mudancas (Entregas V3
+ * 3.6). O servidor responde na hora se a revisao dele passou de `after`, ou
+ * segura ate 25 s; o teto daqui e o `long-poll` (35 s). O token continua so no
+ * caminho: a query leva um numero.
+ */
+export async function fetchChanges(
+  token: string,
+  after: number,
+  deps: CourierRunClientDeps = {},
+): Promise<CourierChange> {
+  const raw = await requestRaw(
+    runPath(token, `/changes?after=${Math.max(0, Math.trunc(after))}`),
+    { method: "GET" },
+    ENDPOINT_TIMEOUT_MS["long-poll"],
+    deps,
+  );
+  try {
+    if (!isRecord(raw)) throw new TypeError("changes: object");
+    return {
+      revision: int(raw.revision, "revision"),
+      serverNow: str(raw.serverNow, "serverNow"),
+    };
+  } catch {
+    throw new CourierRunError("malformed", 200);
+  }
 }
 
 export async function fetchJourney(

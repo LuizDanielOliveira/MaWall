@@ -153,7 +153,14 @@ describe('comandos do portal com a tentativa (integracao, Entregas V3 3.3)', () 
         attemptNo: 2,
         deliveryCode: CODIGO_DA_PORTA,
       });
-      const antiga = await seedDeliveryRun(prismaB, w, s.courierId);
+      // A corrida da tentativa 1 saiu ANTES da atual. Uma hora de saida
+      // posterior diria que ele esteve na loja depois da R2 (regra do 5.1).
+      const antiga = await seedDeliveryRun(
+        prismaB,
+        w,
+        s.courierId,
+        new Date(Date.now() - 180 * 60_000),
+      );
       const { portal, links } = buildPortal(prismaB);
       const run = await courierRun(links, w, s.courierId);
       // O TOKEN E VALIDO: a vista abre, com a tentativa atual.
@@ -697,6 +704,7 @@ async function seedDeliveryRun(
   prisma: PrismaService,
   w: World,
   courierId: string,
+  dispatchedAt: Date = new Date(Date.now() - 90 * 60_000),
 ): Promise<string> {
   const runId = randomUUID();
   await prisma.deliveryRun.create({
@@ -705,7 +713,7 @@ async function seedDeliveryRun(
       tenantId: w.tenantId,
       branchId: w.branchId,
       courierId,
-      dispatchedAt: new Date(Date.now() - 90 * 60_000),
+      dispatchedAt,
       dispatchedBy: 'operador-despacho',
     },
   });

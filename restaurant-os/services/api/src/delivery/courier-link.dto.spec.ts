@@ -5,6 +5,7 @@ import {
   CourierArrivedDto,
   CourierDeliveredDeclarationDto,
   CourierDeliveryCodeDto,
+  CourierDoorPaymentCorrectionDto,
   CourierReturnDto,
 } from './courier-link.dto';
 
@@ -160,6 +161,156 @@ describe('a tentativa nos corpos do portal (envelope v2)', () => {
       );
       await expect(
         com(CourierDeliveryCodeDto)({ ...corpo, code: '482915' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+});
+
+/*
+ * O PAGAMENTO DA PORTA NO ENVELOPE V2 (Entregas V3 4.3, PAY09 camada 1): a
+ * forma de cada campo. A regra cruzada (soma, dinheiro uma vez, politica da
+ * loja, base) e do servico, sob a trava.
+ */
+const INTENCAO = '0f1e2d3c4b5a69788796a5b4c3d2e1f0';
+const BASE = { dueCents: 7_000, state: 'DUE', declarationRevision: null };
+
+describe('o pagamento da porta (envelope v2, 4.3)', () => {
+  it('aceita a intencao, a base e o pagamento com partes, e a base com nulos vistos', async () => {
+    const corpo = {
+      runId: RUN_ID,
+      attempt: 1,
+      intentId: INTENCAO,
+      paymentBasis: BASE,
+      payment: {
+        outcome: 'RECEIVED',
+        parts: [
+          { method: 'CASH', amountCents: 3_000, tenderedCents: 5_000 },
+          { method: 'DEBIT_MACHINE', amountCents: 4_000 },
+        ],
+      },
+    };
+    await expect(com(CourierDeliveredDeclarationDto)(corpo)).resolves.toEqual(
+      corpo,
+    );
+    // "Nada a receber" e "sem declaracao" sao valores vistos: nulo passa.
+    const pago = {
+      intentId: INTENCAO,
+      paymentBasis: {
+        dueCents: null,
+        state: 'PAID',
+        declarationRevision: null,
+      },
+    };
+    await expect(com(CourierDeliveredDeclarationDto)(pago)).resolves.toEqual(
+      pago,
+    );
+    await expect(
+      com(CourierDeliveredDeclarationDto)({
+        intentId: INTENCAO,
+        paymentBasis: BASE,
+        payment: { outcome: 'NOT_RECEIVED', reasonCode: 'CUSTOMER_REFUSED' },
+      }),
+    ).resolves.toMatchObject({ payment: { outcome: 'NOT_RECEIVED' } });
+  });
+
+  it('V3-PAY09: PIX_ONLINE, CARD_ONLINE, cortesia e pendente nao sao formas da porta — 400 de validacao', async () => {
+    for (const method of [
+      'PIX_ONLINE',
+      'CARD_ONLINE',
+      'COURTESY',
+      'PENDING',
+      'CHANNEL_PREPAID',
+    ]) {
+      await expect(
+        com(CourierDeliveredDeclarationDto)({
+          intentId: INTENCAO,
+          paymentBasis: BASE,
+          payment: {
+            outcome: 'RECEIVED',
+            parts: [{ method, amountCents: 7_000 }],
+          },
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+
+  it('recusa a forma torta de cada campo, e campo a mais dentro do pagamento', async () => {
+    const pagamento = (payment: unknown) =>
+      com(CourierDeliveredDeclarationDto)({
+        intentId: INTENCAO,
+        paymentBasis: BASE,
+        payment,
+      });
+    for (const payment of [
+      { outcome: 'PAGO' },
+      { outcome: 'RECEIVED', parts: [{ method: 'CASH', amountCents: 0 }] },
+      { outcome: 'RECEIVED', parts: [{ method: 'CASH', amountCents: 70.5 }] },
+      { outcome: 'RECEIVED', parts: [{ method: 'CASH', amountCents: '7000' }] },
+      {
+        outcome: 'RECEIVED',
+        parts: [{ method: 'CASH', amountCents: MAX_MONEY_INPUT_CENTS + 1 }],
+      },
+      {
+        outcome: 'RECEIVED',
+        parts: [{ method: 'CASH', amountCents: 7_000, tenderedCents: 0 }],
+      },
+      // Cinco partes: o teto e quatro.
+      {
+        outcome: 'RECEIVED',
+        parts: Array.from({ length: 5 }, () => ({
+          method: 'PIX_EXTERNAL',
+          amountCents: 1_000,
+        })),
+      },
+      { outcome: 'NOT_RECEIVED', reasonCode: 'SEM_MOTIVO' },
+      // A nota livre chega com a ocorrencia (4.5), nao aqui.
+      { outcome: 'NOT_RECEIVED', note: 'cliente sumiu' },
+      { outcome: 'RECEIVED', settledAt: '2026-09-28T20:00:00Z' },
+    ]) {
+      await expect(pagamento(payment)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    }
+    for (const paymentBasis of [
+      { dueCents: -1, state: 'DUE', declarationRevision: null },
+      { dueCents: 7_000, state: 'COBRAR', declarationRevision: null },
+      { dueCents: 7_000, state: 'DUE', declarationRevision: 0 },
+      { dueCents: 7_000, state: 'DUE', declarationRevision: 4 },
+      { dueCents: '7000', state: 'DUE', declarationRevision: null },
+    ]) {
+      await expect(
+        com(CourierDeliveredDeclarationDto)({
+          intentId: INTENCAO,
+          paymentBasis,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    for (const intentId of ['curta', 'com.ponto.123456', 'x'.repeat(65), 123]) {
+      await expect(
+        com(CourierDeliveredDeclarationDto)({ intentId, paymentBasis: BASE }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+
+  it('a correcao exige o envelope inteiro: intencao, base e pagamento', async () => {
+    const corpo = {
+      runId: RUN_ID,
+      attempt: 1,
+      intentId: INTENCAO,
+      paymentBasis: { ...BASE, declarationRevision: 1 },
+      payment: {
+        outcome: 'RECEIVED',
+        parts: [{ method: 'DEBIT_MACHINE', amountCents: 7_000 }],
+      },
+    };
+    await expect(com(CourierDoorPaymentCorrectionDto)(corpo)).resolves.toEqual(
+      corpo,
+    );
+    for (const falta of ['intentId', 'paymentBasis', 'payment']) {
+      const incompleto: Record<string, unknown> = { ...corpo };
+      delete incompleto[falta];
+      await expect(
+        com(CourierDoorPaymentCorrectionDto)(incompleto),
       ).rejects.toBeInstanceOf(BadRequestException);
     }
   });

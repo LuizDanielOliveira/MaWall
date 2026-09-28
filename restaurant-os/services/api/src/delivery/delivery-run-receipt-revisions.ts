@@ -155,7 +155,7 @@ export async function appendClosureRevisionWithin(
     resolvedPendingReason: string | null;
     settledStop?: SettledStopInput;
   },
-): Promise<void> {
+): Promise<RunReceiptRevised> {
   const { tenantId, branchId, runId } = params;
   const run = await tx.deliveryRun.findFirst({
     where: { id: runId, tenantId, branchId },
@@ -212,8 +212,9 @@ export async function appendClosureRevisionWithin(
     });
     columns.body.collectedAt = run.collectedAt?.toISOString() ?? null;
   }
+  const receiptId = randomUUID();
   await insertReceiptRevisionWithin(tx, {
-    id: randomUUID(),
+    id: receiptId,
     tenantId,
     branchId,
     runId,
@@ -225,7 +226,19 @@ export async function appendClosureRevisionWithin(
     createdAt: params.now,
     columns,
   });
+  return { runId, receiptId, seq };
 }
+
+/**
+ * A REVISAO QUE UMA ESCRITA ACRESCENTOU AO RECIBO (Entregas V3 6.4): o que o
+ * aviso `cash_register.delivery_run.updated` leva depois do commit — so ids e
+ * o numero da revisao, nunca dinheiro nem nome.
+ */
+export type RunReceiptRevised = {
+  runId: string;
+  receiptId: string;
+  seq: number;
+};
 
 /**
  * As paradas da corrida e os pagamentos da conta de cada uma, numa leitura de

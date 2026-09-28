@@ -330,44 +330,65 @@ function painel() {
       count: jest.fn().mockResolvedValue(0),
     },
     // A corrida persistida tem uma parada que JA VOLTOU pelo caminho legado e
-    // nao esta no mapa: o pedido dela tambem entra na consulta unica.
+    // nao esta no mapa: o pedido dela tambem entra na consulta unica. A
+    // pergunta pelas corridas canceladas NA RUA (Entregas V3, 5.1, filtro
+    // `stops.some`) nao a devolve: as paradas dela nao foram canceladas.
     deliveryRun: {
-      findMany: jest.fn().mockResolvedValue([
-        {
-          id: 'run-1',
-          tenantId: 'tenant',
-          branchId: 'branch',
-          courierId: 'courier',
-          version: 0,
-          dispatchedAt: new Date('2026-09-27T11:50:00.000Z'),
-          dispatchedBy: null,
-          changeFundCents: null,
-          returnDueAt: null,
-          courierReportedReturnAt: null,
-          returnedAt: null,
-          returnedBy: null,
-          returnSource: null,
-          collectedAt: null,
-          collectedBy: null,
-          collectedCashCents: null,
-          collectionSummary: null,
-          collectionReceiptId: null,
-          settlementPendingReason: null,
-          closedAt: null,
-          stops: [
-            {
-              ...linha('na-rua', 'DISPATCHED', { orderId: 'o-na-rua' }),
-              order: { origin: 'PUBLIC_LINK', bill: null, channelLink: null },
-            },
-            {
-              ...linha('ja-voltou', 'DISPATCHED', { orderId: 'o-ja-voltou' }),
-              order: { origin: 'PUBLIC_LINK', bill: null, channelLink: null },
-            },
-          ],
-        },
-      ]),
+      findMany: jest.fn((args: { where: Record<string, unknown> }) =>
+        Promise.resolve(
+          args.where.stops
+            ? []
+            : [
+                {
+                  id: 'run-1',
+                  tenantId: 'tenant',
+                  branchId: 'branch',
+                  courierId: 'courier',
+                  version: 0,
+                  dispatchedAt: new Date('2026-09-27T11:50:00.000Z'),
+                  dispatchedBy: null,
+                  changeFundCents: null,
+                  returnDueAt: null,
+                  courierReportedReturnAt: null,
+                  returnedAt: null,
+                  returnedBy: null,
+                  returnSource: null,
+                  collectedAt: null,
+                  collectedBy: null,
+                  collectedCashCents: null,
+                  collectionSummary: null,
+                  collectionReceiptId: null,
+                  settlementPendingReason: null,
+                  closedAt: null,
+                  stops: [
+                    {
+                      ...linha('na-rua', 'DISPATCHED', { orderId: 'o-na-rua' }),
+                      order: {
+                        origin: 'PUBLIC_LINK',
+                        bill: null,
+                        channelLink: null,
+                      },
+                    },
+                    {
+                      ...linha('ja-voltou', 'DISPATCHED', {
+                        orderId: 'o-ja-voltou',
+                      }),
+                      order: {
+                        origin: 'PUBLIC_LINK',
+                        bill: null,
+                        channelLink: null,
+                      },
+                    },
+                  ],
+                },
+              ],
+        ),
+      ),
     },
     publicOrderTicket: { findMany: tickets },
+    // A PORTA (Entregas V3 4.2): o Pix online sem conta pergunta pela
+    // cobranca do ticket (PAY05); nenhuma aqui.
+    paymentCharge: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const transactional = {
     ...prisma,

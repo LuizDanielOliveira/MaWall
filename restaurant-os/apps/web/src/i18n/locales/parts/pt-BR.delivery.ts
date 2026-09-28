@@ -509,16 +509,15 @@ const ptBRDelivery = {
         code: "Código da porta",
         address: "Endereço",
       },
+      /*
+       * O RECIBO E O HISTORICO moram na parte `runReceipt` (Entregas V3 6.3),
+       * que chega com o chunk do inspetor. Aqui fica so o que a doca desenha
+       * antes do toque: o botao do cartao e o do cabecalho da faixa.
+       */
       receipt: {
-        title: "Recibo do recolhimento",
-        short: "Recibo {{code}}",
-        collected: "Recebido",
-        collectedAt: "em {{time}}",
-        loading: "Carregando recibo…",
-        error: "Não foi possível carregar o recibo.",
         view: "Ver recibo",
-        recentTitle: "Recolhidas nesta sessão",
       },
+      history: "Histórico de corridas",
     },
     /*
      * RECOLHER EM UMA AÇÃO (26/09/2026). O botão diz o compromisso e o valor
@@ -663,29 +662,16 @@ const ptBRDelivery = {
      * mesma verdade divergem no dia em que alguem corrige so uma.
      */
     simulation: {
-      badge: "Ensaio",
-      title: "Daqui até onde?",
-      closeAria: "Fechar o ensaio",
-      from: "Da loja",
-      to: "Até",
+      /*
+       * So o que a ROTA le mora aqui: a Ilha diz "medindo" e "nao deu"
+       * enquanto busca, e a linha do repasse (`RouteSimulationPay`) e
+       * estatica. O resto do painel do ensaio chega com o chunk dele, na
+       * parte `deliveryOnDemand` (28/09/2026).
+       */
       measuring: "Medindo a rota pelas ruas…",
-      measuredByStreet: "Medido pelas ruas",
-      measuredStraight: "Medido em linha reta",
-      notMeasured: "Não medido",
-      eta: "Tempo de viagem",
-      minutes: "{{count}} min",
-      fee: "Taxa do cliente",
-      radius: "Raio de {{max}} km",
       courierPay: "O entregador receberia",
       courierPick: "Escolha um entregador para ver o repasse.",
-      noEta:
-        "Sem tempo honesto para prometer: a rota não foi medida pelas ruas.",
-      noTrace: "Sem o traço da rua, o mapa marca só o destino.",
-      noFee: "Sem medição não há taxa a cotar.",
       error: "Não foi possível ensaiar esta rota agora.",
-      again: "Tentar de novo",
-      createsNothing:
-        "Isto é só um ensaio: nada foi criado, nada foi cobrado, ninguém foi despachado.",
     },
     settlement: {
       error: "Não foi possível dar baixa na entrega.",
@@ -905,6 +891,19 @@ const ptBRDelivery = {
         returnConfirmed: "Confirmado",
         returnPending: "Pendente",
       },
+    },
+  },
+  /*
+   * Recusas do DESPACHO que so a Central ve (Entregas V3, 5.1, V2-C07). A
+   * fusao deep do i18next junta este ramo a `operatorErrors.codes` do
+   * nucleo; mora aqui porque so a rota de entregas despacha.
+   */
+  operatorErrors: {
+    codes: {
+      DELIVERY_COURIER_RUN_ACTIVE:
+        "O entregador ainda está na rua com outra corrida. Conclua ou cancele as paradas dela antes de sair de novo.",
+      DELIVERY_COURIER_PRESENCE_REQUIRED:
+        "O entregador ainda não voltou da corrida anterior. Registre a volta no Recolher e despache de novo.",
     },
   },
 } as const;

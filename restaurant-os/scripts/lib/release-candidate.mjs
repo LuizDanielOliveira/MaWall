@@ -417,6 +417,42 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "Gatilho BEFORE por statement so na tabela nova; PG18 prova UPDATE DELETE TRUNCATE recusados, cascata da chave da corrida recusada, RESTRICT de corrida e tenant, fato e revisao revertendo juntos, escritor N-1 com receiptSeq 0 e as formas com NULL recusadas pela CHECK nomeada",
   },
+  // ENTREGAS V3 3.6 (28/09/2026): o aviso do canal de mudancas do portal.
+  // SQL original executado em PostgreSQL 18.4 privado sobre o historico N-1
+  // aplicado pelo Prisma instalado, linhas sinteticas:
+  // docs/releases/evidence/migration-entregas-v3-canal-local-2026-09-28.json.
+  // Cada excecao prende o arquivo inteiro: mudar o envelope BEGIN/COMMIT, o
+  // lock_timeout, o payload ou os gatilhos do link volta a bloquear as tres.
+  {
+    path: "services/api/prisma/migrations/20260928090000_courier_portal_notify/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "e44461a69d0c51ecd90a744d08df2960bad058258df837f1f5a86fd978db0c58",
+    migrationSha256:
+      "9529573e6edb68e19d80e1dab4272e312cbb2fddaeafca14bc9dab3c57461080",
+    rationale:
+      "courier_portal_bump com o mesmo upsert e o mesmo filtro por xmin do 3.1 mais pg_notify so quando subiu; PG18 prova nada enquanto o escritor esta aberto, um aviso por transacao com a revisao do COMMIT, nada no ROLLBACK nem no savepoint desfeito, reatribuicao avisando os dois, so ids, e o lock_timeout devolvendo a bump silenciosa byte a byte",
+  },
+  {
+    path: "services/api/prisma/migrations/20260928090000_courier_portal_notify/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "f305ba5b2085f68f5e1a06cedd30a244d7d516bd168d06c070228109c36199bf",
+    migrationSha256:
+      "9529573e6edb68e19d80e1dab4272e312cbb2fddaeafca14bc9dab3c57461080",
+    rationale:
+      "courier_link_revoked_notify nova so chama pg_notify com revoked:<linkId>; PG18 prova revogacao, prazo mexido e DELETE do link avisando, nada no ROLLBACK nem na escrita de mesmo valor, GPS presenca e rastreio em silencio e nenhuma revisao movida",
+  },
+  {
+    path: "services/api/prisma/migrations/20260928090000_courier_portal_notify/migration.sql",
+    rule: "do-block",
+    statementSha256:
+      "e402a8787d31eea7d19902d8964316391e29ec76fa16c346d451d461e4514d8d",
+    migrationSha256:
+      "9529573e6edb68e19d80e1dab4272e312cbb2fddaeafca14bc9dab3c57461080",
+    rationale:
+      "Bloco cria os dois gatilhos AFTER por linha de CourierRunToken so quando ausentes; PG18 prova reexecucao no-op com os mesmos OIDs, espera so em CourierRunToken com leitura livre e escrita nova recusada em 150 ms, lock_timeout de 5 s revertendo a migration inteira e a repeticao aplicando",
+  },
   // SINAPSE CHEGADA 8.3 (28/09/2026): a chave do tenant
   // SINAPSE_ARRIVAL_ASSIST_ENABLED, sozinha no proprio arquivo. SQL original
   // executado em PostgreSQL 18.4 privado sobre o schema V3 (N-1), com um

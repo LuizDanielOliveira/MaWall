@@ -206,6 +206,18 @@ export class DispatchDeliveryDto {
   @Min(0)
   @Max(MAX_MONEY_INPUT_CENTS)
   changeFundCents?: number;
+
+  /**
+   * A PRESENCA DECLARADA (Entregas V3, 5.1, V2-C07). So conta quando a
+   * corrida anterior do entregador ainda esta VOLTANDO: `true` registra nela
+   * que a pessoa esta na loja (`returnSource = DISPATCH_ATTESTED`) e nada de
+   * dinheiro. Ausente: com a anterior voltando, o despacho recusa com 409
+   * `DELIVERY_COURIER_PRESENCE_REQUIRED`. Booleano estrito — "sim" em texto
+   * nao declara presenca de ninguem.
+   */
+  @IsOptional()
+  @IsBoolean()
+  courierPresent?: boolean;
 }
 
 /**

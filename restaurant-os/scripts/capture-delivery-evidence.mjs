@@ -13,6 +13,12 @@
  * Saida: docs/reviews/entregas-v2-2026-09-26/evidencias/<nn>-<caso>.jpg e
  * `indice.md`. Flags: --only=a,b --out=<dir>
  *
+ * O RECIBO DA CORRIDA (Entregas V3 6.3/6.4): os casos `historico-corridas`,
+ * `recibo-revisado` e `caixa-*` pedem ao duble o historico, o recibo canonico
+ * (com revisoes) e a lista do caixa, montados por
+ * `apps/web/src/lib/testing/run-receipt-fixtures.mjs` — a mesma forma que os
+ * testes de tela usam. Os casos do caixa abrem `/app/cash`.
+ *
  * O QUE NAO PROVA: Mapbox e tiles (sem rede: Leaflet com tiles falhando),
  * aparelho real, portal do entregador e KDS (apps/rotas nao capturados aqui;
  * cobertos pelos testes de comportamento), servidor real (o instantaneo nao
@@ -24,6 +30,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateDeliverySnapshot } from "../apps/web/src/lib/testing/delivery-fixtures.mjs";
+import {
+  historyItem,
+  historyPage,
+  revision,
+  staffReceipt,
+} from "../apps/web/src/lib/testing/run-receipt-fixtures.mjs";
 import {
   ROUTE,
   benchFixtureScript,
@@ -61,20 +73,65 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const DEFAULT_OUT = "docs/reviews/entregas-v2-2026-09-26/evidencias";
 const DESKTOP = { width: 1440, height: 900, mobile: false };
 
-/** O duble por cima do duble: so os caminhos que o caso pede. */
-function overrideScript({ sinapse = null, collect = null }) {
+/**
+ * O duble por cima do duble: so os caminhos que o caso pede.
+ *
+ * `refusal` (Entregas V3, 5.6): o despacho de UM entregador escolhido volta
+ * 409, como o servidor do 5.1 responde — `presence` e a corrida anterior
+ * VOLTANDO (`DELIVERY_COURIER_PRESENCE_REQUIRED`, que so passa com
+ * `courierPresent: true`); `run-active` e a corrida ainda na rua
+ * (`DELIVERY_COURIER_RUN_ACTIVE` com as paradas abertas). O entregador e
+ * escolhido pelo caso (`globalThis.__evidRefusal.courierId`) no momento do
+ * gesto; os demais despacham como sempre (o duble de baixo, 200).
+ */
+function overrideScript({ sinapse = null, collect = null, refusal = null, couriersOf = null, receipts = null }) {
   return `(() => {
     const SINAPSE = ${JSON.stringify(sinapse)};
     const COLLECT = ${JSON.stringify(collect)};
+    const REFUSAL = ${JSON.stringify(refusal)};
+    const COURIER_OF = ${JSON.stringify(couriersOf)};
+    const RECEIPTS = ${JSON.stringify(receipts)};
+    globalThis.__evidRefusal = { courierId: null, courierOf: COURIER_OF, sent: [] };
     const previous = globalThis.fetch;
     const json = (payload, status = 200) => Promise.resolve(new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json" } }));
     globalThis.fetch = (input, init = {}) => {
       const raw = typeof input === "string" ? input : input.url;
       const url = new URL(raw, globalThis.location.href);
       const method = String(init.method || "GET").toUpperCase();
+      const dispatchMatch = /^\\/api\\/delivery\\/([^/]+)\\/dispatch$/.exec(url.pathname);
+      if (REFUSAL && method === "POST" && dispatchMatch) {
+        const id = decodeURIComponent(dispatchMatch[1]);
+        const body = JSON.parse(init.body || "{}");
+        const headers = init.headers || {};
+        globalThis.__evidRefusal.sent.push({ id, body, key: headers["Idempotency-Key"] || null });
+        const chosen = globalThis.__evidRefusal.courierId;
+        if (chosen && COURIER_OF && COURIER_OF[id] === chosen) {
+          if (REFUSAL === "presence" && body.courierPresent !== true) {
+            return json({ statusCode: 409, code: "DELIVERY_COURIER_PRESENCE_REQUIRED", message: "O entregador ainda não voltou da corrida anterior. Registre a volta no Recolher e despache de novo.", runId: "evid-run-anterior", phase: "RETURNING" }, 409);
+          }
+          if (REFUSAL === "run-active") {
+            return json({ statusCode: 409, code: "DELIVERY_COURIER_RUN_ACTIVE", message: "O entregador ainda está na rua com outra corrida. Conclua ou cancele as paradas dela antes de sair de novo.", runId: "evid-run-na-rua", openStops: ["evid-parada-1", "evid-parada-2"] }, 409);
+          }
+        }
+      }
       if (SINAPSE && method === "GET" && url.pathname === "/api/delivery/sinapse/departures") {
         const now = Date.now();
         return json({ ...SINAPSE, basedOnNow: new Date(now).toISOString(), computedAt: new Date(now).toISOString(), expiresAt: new Date(now + 120000).toISOString() });
+      }
+      if (RECEIPTS && method === "GET") {
+        const receipt = /^\\/api\\/delivery\\/(?:finance\\/)?runs\\/([^/]+)\\/receipt$/.exec(url.pathname);
+        if (receipt) {
+          const found = RECEIPTS.receipts[decodeURIComponent(receipt[1])];
+          return found ? json(found) : json({ statusCode: 404, message: "Corrida não encontrada" }, 404);
+        }
+        if (url.pathname === "/api/delivery/runs" || url.pathname === "/api/delivery/finance/runs") {
+          const state = url.searchParams.get("state") || "ALL";
+          const source = url.searchParams.get("cashRegisterId") ? RECEIPTS.register : RECEIPTS.history;
+          const items = source.items.filter((item) =>
+            state === "ALL" ? true : state === "PENDING" ? item.financialState.startsWith("PENDING") : !item.financialState.startsWith("PENDING"),
+          );
+          return json({ ...source, items });
+        }
       }
       if (COLLECT && method === "POST" && /^\\/api\\/delivery\\/runs\\/[^/]+\\/collect$/.test(url.pathname)) {
         const runId = decodeURIComponent(url.pathname.split("/")[4]);
@@ -147,6 +204,128 @@ function assistPayload(snapshot) {
     })),
     missing: [],
   };
+}
+
+/**
+ * O RECIBO E O HISTORICO DO DUBLE (6.3/6.4): quatro corridas de entregadores
+ * do instantaneo sintetico — uma acertada com revisao (R1 pendente por caixa
+ * fechado, R2 acerto que manteve a contagem do R1), uma pendente, uma sem nada
+ * a receber e uma acertada sem diferenca. Nomes de operador sinteticos.
+ */
+function receiptEvidence(snapshot) {
+  const couriers = snapshot.couriers.slice(0, 4).map(({ id, name }) => ({ id, name }));
+  const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const operatorOf = () => ({ kind: "USER", id: "evid-operator", name: "Operadora de caixa (duble)" });
+  const custodyOf = (count, over = {}) => ({
+    expectedCashCents: 12350,
+    cashSalesCents: 9350,
+    changeFundCents: 3000,
+    changeFundReturnedCents: 2000,
+    count,
+    ...over,
+  });
+  const revisedRun = "run-evid-revisado-01";
+  const r1 = "rcpt-evid-rev-r1";
+  const r2 = "rcpt-evid-rev-r2";
+  const counted = {
+    kind: "COUNTED",
+    countedCashCents: 11350,
+    differenceCents: -1000,
+    reason: "troco dado a mais na parada FX-000061",
+    hasReason: true,
+    fromSeq: 1,
+    fromReceiptId: r1,
+  };
+  const revised = staffReceipt({
+    runId: revisedRun,
+    receiptId: r2,
+    courier: couriers[0],
+    settled: true,
+    at: minutesAgo(20),
+    revisions: [
+      revision(r1, 1, {
+        at: minutesAgo(70),
+        actor: operatorOf(),
+        settlement: "PENDING",
+        pendingReason: "CASH_REGISTER_CLOSED",
+        custody: custodyOf(counted),
+      }),
+      revision(r2, 2, {
+        kind: "SETTLEMENT",
+        at: minutesAgo(20),
+        actor: operatorOf(),
+        supersedes: r1,
+        settlement: "SETTLED",
+        pendingReason: null,
+        custody: custodyOf({ ...counted, kind: "CARRIED" }),
+        stopsChanged: [
+          { deliveryId: "s1", stopCode: "FX-000061" },
+          { deliveryId: "s2", stopCode: "FX-000062" },
+        ],
+      }),
+    ],
+  });
+  revised.times = { ...revised.times, collectedAt: minutesAgo(70), returnedAt: minutesAgo(72), courierReportedReturnAt: minutesAgo(74), collectedBy: operatorOf(), returnedBy: operatorOf() };
+  revised.current = {
+    ...revised.current,
+    custody: custodyOf({ ...counted, kind: "CARRIED" }),
+    stops: revised.current.stops.map((stop, index) => ({ ...stop, code: `FX-00006${index + 1}` })),
+    electronic: revised.current.electronic.map((entry) => ({ ...entry, stopCode: "FX-000062" })),
+  };
+  revised.remuneration = {
+    ...revised.remuneration,
+    perStop: revised.remuneration.perStop.map((entry, index) => ({ ...entry, stopCode: `FX-00006${index + 1}` })),
+  };
+  const pendingRun = "run-evid-pendente-02";
+  const pending = staffReceipt({ runId: pendingRun, receiptId: "rcpt-evid-pend-r1", courier: couriers[1], at: minutesAgo(35) });
+  const history = historyPage([
+    historyItem({ runId: pendingRun, receiptId: "rcpt-evid-pend-r1", courier: couriers[1], at: minutesAgo(35), countedCashCents: 10000, differenceCents: 0 }),
+    historyItem({ runId: revisedRun, receiptId: r2, courier: couriers[0], at: minutesAgo(80), closedAt: minutesAgo(20), financialState: "SETTLED", pendingReason: null, expectedCashCents: 12350, countedCashCents: 11350, differenceCents: -1000, revisionCount: 2 }),
+    historyItem({ runId: "run-evid-prepago-03", receiptId: "rcpt-evid-pre-r1", courier: couriers[2], at: minutesAgo(95), closedAt: minutesAgo(60), financialState: "SETTLED_NOTHING_TO_RECEIVE", pendingReason: null, expectedCashCents: 0, countedCashCents: null, differenceCents: null }),
+    historyItem({ runId: "run-evid-acertada-04", receiptId: "rcpt-evid-ok-r1", courier: couriers[3], at: minutesAgo(130), closedAt: minutesAgo(100), financialState: "SETTLED", pendingReason: null, expectedCashCents: 8400, countedCashCents: 8400, differenceCents: 0 }),
+  ], { pendingCount: 1 });
+  const register = historyPage(history.items.filter((item) => item.financialState === "SETTLED"), { pendingCount: 1 });
+  return {
+    history,
+    register,
+    receipts: { [revisedRun]: revised, [pendingRun]: pending },
+  };
+}
+
+async function openRunHistory(page) {
+  await clickSelector(page, '.rd-tabs .rd-tab[data-tone="collect"]');
+  await waitCount(page, '[data-band="collect"] .rd-band-history', (n) => n > 0, 5_000);
+  await clickSelector(page, '[data-band="collect"] .rd-band-history');
+  await waitCount(page, "#rd-inspector .rr-line-button", (n) => n > 0, 10_000);
+  await delay(700);
+}
+
+async function openPendingReceipt(page) {
+  await openRunHistory(page);
+  await clickSelector(page, '#rd-inspector .rr-line-button[data-history-run="run-evid-pendente-02"]');
+  await waitCount(page, "#rd-inspector .rr-receipt[data-state]", (n) => n > 0, 10_000);
+  await delay(700);
+}
+
+async function openCashPanel(page) {
+  await waitCount(page, ".cash-exceptions .rr-cash-panel .rr-cash-row", (n) => n > 0, 15_000);
+  await evaluate(page, `document.querySelector(".rr-cash-panel").scrollIntoView({ block: "center" }), true`);
+  await delay(700);
+}
+
+async function openCashDrawer(page) {
+  await openCashPanel(page);
+  await clickSelector(page, '.rr-cash-panel .rr-cash-row[data-history-run="run-evid-pendente-02"] .rr-btn');
+  await waitCount(page, ".rr-drawer .rr-receipt[data-state]", (n) => n > 0, 15_000);
+  await delay(700);
+}
+
+async function openRevisedReceipt(page) {
+  await openRunHistory(page);
+  await clickSelector(page, '#rd-inspector .rr-line-button[data-history-run="run-evid-revisado-01"]');
+  await waitCount(page, "#rd-inspector .rr-timeline > li", (n) => n > 1, 10_000);
+  await evaluate(page, `document.querySelector('#rd-inspector [data-section="revisions"]').scrollIntoView({ block: "start" }), true`);
+  await delay(700);
 }
 
 /**
@@ -379,7 +558,162 @@ const CASES = [
       await delay(700);
     },
   },
+  // A RECUSA DO DESPACHO PELA CORRIDA ANTERIOR (Entregas V3, 5.6). No fim da
+  // lista pelo mesmo motivo dos casos acima.
+  {
+    id: "despacho-confirmar-presenca",
+    title: "Despacho recusado: o entregador ainda esta VOLTANDO (409), confirmar presenca no planejador",
+    profile: "operacao",
+    mutations: true,
+    refusal: "presence",
+    note: "O duble recusa com 409 DELIVERY_COURIER_PRESENCE_REQUIRED o despacho do entregador da primeira linha (e so dele). A pergunta toma o lugar do rodape do planejador, sem modal sobre o mapa: '<Nome> ja voltou para a loja?', a frase de que nenhum dinheiro e recebido (o acerto segue no Recolher), 'Agora nao' e 'Confirmar presenca e despachar'. O reenvio com courierPresent e coberto pelos testes de comportamento; aqui e so a tela.",
+    run: async (page) => refusedDispatch(page),
+  },
+  {
+    id: "despacho-confirmar-presenca-escuro",
+    title: "Despacho recusado (entregador voltando), tema escuro",
+    profile: "operacao",
+    theme: "dark",
+    mutations: true,
+    refusal: "presence",
+    note: "Mesma pergunta no tema escuro (tokens V2).",
+    run: async (page) => refusedDispatch(page),
+  },
+  {
+    id: "despacho-confirmar-presenca-notebook",
+    title: "Despacho recusado (entregador voltando), notebook 1366x768",
+    profile: "operacao",
+    viewport: { width: 1366, height: 768, mobile: false },
+    mutations: true,
+    refusal: "presence",
+    note: "A janela mais baixa de uso real: a pergunta ocupa mais altura que o rodape de sempre e o corpo do planejador cede (rola), sem cortar a pergunta nem os botoes.",
+    run: async (page) => refusedDispatch(page),
+  },
+  {
+    id: "despacho-corrida-ativa",
+    title: "Despacho recusado: o entregador ainda esta NA RUA (409), sem atalho",
+    profile: "operacao",
+    mutations: true,
+    refusal: "run-active",
+    note: "409 DELIVERY_COURIER_RUN_ACTIVE com duas paradas abertas: a recusa diz o nome e o numero de paradas, em tom de atencao, e so oferece 'Entendi' — nenhum botao de confirmar.",
+    run: async (page) => refusedDispatch(page),
+  },
+  // O RECIBO DA CORRIDA (Entregas V3 6.3): o historico substitui "Recolhidas
+  // nesta sessao" e o recibo canonico abre no inspetor. Casos no FIM.
+  {
+    id: "historico-corridas",
+    title: "Historico de corridas no inspetor (aba Recolher), tema claro",
+    profile: "operacao",
+    receipts: true,
+    note: "Botao 'Historico de corridas' ao lado do fio de Recolher: filtros (Pendentes com o selo do servidor, entregador, busca, periodo) e uma linha por corrida com estado do acerto e os numeros da revisao cabeca. O historico vem do duble (forma de `GET /delivery/runs`); nada e lido antes do toque.",
+    run: openRunHistory,
+  },
+  {
+    id: "historico-corridas-escuro",
+    title: "Historico de corridas, tema escuro",
+    profile: "operacao",
+    theme: "dark",
+    receipts: true,
+    note: "Mesmo estado no tema escuro (tokens V2).",
+    run: openRunHistory,
+  },
+  {
+    id: "recibo-pendente",
+    title: "Recibo de corrida recolhida com acerto pendente (caixa fechado), topo",
+    profile: "operacao",
+    receipts: true,
+    note: "O topo do recibo canonico: codigo do recibo e da corrida, estado 'Recolhida · acerto pendente (caixa fechado)' (FIN05: nunca 'acertada'), revisao 1 de 1, 'Recebido por' com o NOME do operador, os quatro horarios (volta, balcao, acerto pendente, fechamento em aberto) e a especie com o fundo como 'custodia, fora do caixa'.",
+    run: openPendingReceipt,
+  },
+  {
+    id: "recibo-revisado",
+    title: "Recibo com revisoes: R1 pendente (caixa fechado) e R2 acerto que manteve a contagem",
+    profile: "operacao",
+    receipts: true,
+    note: "Recibo canonico (6.2) aberto pelo historico, rolado ate a linha do tempo: R1 como foi gravado (acerto pendente, contado R$ 113,50, diferenca -R$ 10,00, motivo), R2 'mantido da contagem R1' e as paradas acertadas; a remuneracao vem num bloco separado, 'calculada · nao descontada do dinheiro da loja'. Revisoes montadas pelo duble — a correcao de contagem (R3) e do 6.5.",
+    run: openRevisedReceipt,
+  },
+  {
+    id: "recibo-revisado-escuro",
+    title: "Recibo com revisoes, tema escuro",
+    profile: "operacao",
+    theme: "dark",
+    receipts: true,
+    note: "Mesmo estado no tema escuro.",
+    run: openRevisedReceipt,
+  },
+  // AS CORRIDAS NO CAIXA (Entregas V3 6.4): a rota /app/cash com o duble do
+  // gate de navegador (caixa fechado) e a lista do caixa pelo duble daqui.
+  {
+    id: "caixa-corridas-pendentes",
+    title: "Caixa: corridas com acerto pendente em 'O que precisa de voce'",
+    profile: "operacao",
+    route: "/app/cash",
+    ready: ".cash-center",
+    receipts: true,
+    note: "Painel das corridas recolhidas que esperam o caixa (forma de `GET /delivery/finance/runs?state=PENDING`): entregador, codigo, estado com o motivo, esperado/contado/diferenca e 'Ver recibo'; o link 'Acertar na Central de Entregas (aba Recolher)' aparece porque o usuario do duble tem as permissoes da Central. Sem pendente o painel nao aparece (testes de tela).",
+    run: openCashPanel,
+  },
+  {
+    id: "caixa-corridas-pendentes-escuro",
+    title: "Caixa: corridas pendentes, tema escuro",
+    profile: "operacao",
+    theme: "dark",
+    route: "/app/cash",
+    ready: ".cash-center",
+    receipts: true,
+    note: "Mesmo estado no tema escuro.",
+    run: openCashPanel,
+  },
+  {
+    id: "caixa-recibo-gaveta",
+    title: "Caixa: 'Ver recibo' abre a gaveta com o MESMO recibo da doca",
+    profile: "operacao",
+    route: "/app/cash",
+    ready: ".cash-center",
+    receipts: true,
+    note: "Gaveta modal a direita com o `RunReceiptView` pela rota do caixa (`/delivery/finance/runs/:id/receipt`); o texto e o mesmo da doca para a mesma resposta (teste de tela V3-FIN02 6.4).",
+    run: openCashDrawer,
+  },
+  {
+    id: "caixa-recibo-gaveta-escuro",
+    title: "Caixa: gaveta do recibo, tema escuro",
+    profile: "operacao",
+    theme: "dark",
+    route: "/app/cash",
+    ready: ".cash-center",
+    receipts: true,
+    note: "Mesmo estado no tema escuro.",
+    run: openCashDrawer,
+  },
 ];
+
+/**
+ * O DESPACHO RECUSADO PELA CORRIDA ANTERIOR (Entregas V3, 5.6): o entregador
+ * escolhido e o da primeira linha com "Despachar" na doca; o duble recusa o
+ * despacho dele (e so dele). Abre o planejador, espera a rota, toca
+ * "Confirmar saida" e espera a recusa tomar o lugar do rodape.
+ */
+async function refusedDispatch(page) {
+  const trigger = ".rd-panel .rd-dock-scroll .rd-row .rd-btn-act:not([aria-expanded])";
+  const courierId = await evaluate(
+    page,
+    `(() => {
+      const button = document.querySelector(${JSON.stringify(trigger)});
+      const id = button?.closest("[data-delivery-id]")?.dataset.deliveryId ?? null;
+      const courierId = id ? globalThis.__evidRefusal.courierOf[id] ?? null : null;
+      globalThis.__evidRefusal.courierId = courierId;
+      return courierId;
+    })()`,
+  );
+  if (!courierId) throw new Error("REFUSAL_COURIER_NOT_FOUND");
+  await clickSelector(page, trigger);
+  await waitCount(page, ".rd-route-planner footer .is-primary:not([disabled])", (n) => n > 0, 5_000);
+  await delay(300);
+  await clickSelector(page, ".rd-route-planner footer .is-primary:not([disabled])");
+  await waitCount(page, ".rd-route-planner footer.rd-presence", (n) => n > 0, 5_000);
+  await delay(700);
+}
 
 async function collectOnce(page) {
   await clickSelector(page, '.rd-tabs .rd-tab[data-tone="collect"]');
@@ -425,14 +759,28 @@ async function capture(context, testCase, outDir, index) {
       overrideScript({
         sinapse: testCase.sinapse ? assistPayload(snapshot) : null,
         collect: testCase.collect ?? null,
+        refusal: testCase.refusal ?? null,
+        couriersOf: testCase.refusal
+          ? Object.fromEntries(
+              snapshot.deliveries
+                .filter((delivery) => delivery.status === "ASSIGNED" && delivery.courierId)
+                .map((delivery) => [delivery.id, delivery.courierId]),
+            )
+          : null,
+        receipts: testCase.receipts ? receiptEvidence(snapshot) : null,
       }),
     ];
     for (const source of scripts) {
       await page.send("Page.addScriptToEvaluateOnNewDocument", { source });
     }
-    await page.send("Page.navigate", { url: `${previewUrl}${ROUTE}` });
+    await page.send("Page.navigate", { url: `${previewUrl}${testCase.route ?? ROUTE}` });
     await waitForDocument(page);
-    if (testCase.gate) {
+    if (testCase.route) {
+      // Outra rota do painel (o caixa): sem os marcos da doca.
+      await waitCount(page, testCase.ready, (n) => n > 0, 20_000);
+      await delay(1_200);
+      await testCase.run(page);
+    } else if (testCase.gate) {
       await delay(3_000);
     } else {
       await waitForMark(page, "page", "READY_SELECTOR_TIMEOUT");
@@ -457,11 +805,34 @@ async function capture(context, testCase, outDir, index) {
         runCards: document.querySelectorAll(".rd-run-card").length,
         rows: document.querySelectorAll(".rd-row").length,
         planner: Boolean(document.querySelector(".rd-route-planner")),
+        // A recusa do despacho (5.6): o texto que o operador le, o foco, e se
+        // algo dela sai da caixa do planejador ou do rodape.
+        refusal: (() => {
+          const box = document.querySelector(".rd-route-planner footer.rd-presence");
+          if (!box) return null;
+          const planner = box.closest(".rd-route-planner").getBoundingClientRect();
+          const clipped = [...box.querySelectorAll("strong, small, button")].filter((node) => {
+            const r = node.getBoundingClientRect();
+            return r.left < planner.left - 0.5 || r.right > planner.right + 0.5 || r.bottom > planner.bottom + 0.5 || node.scrollWidth > node.clientWidth + 1;
+          }).length;
+          return {
+            kind: box.dataset.refusal,
+            text: box.textContent.replace(/\\s+/g, " ").trim(),
+            focused: document.activeElement === box,
+            clipped,
+          };
+        })(),
         inspector: Boolean(document.querySelector("#rd-inspector")),
         collectDone: document.querySelectorAll(".rd-collect-done").length,
         status: [...document.querySelectorAll(".rd-run-card [role=status], .rd-run-card [role=alert]")].map((n) => n.textContent.replace(/\\s+/g, " ").trim()).slice(0, 3),
         errors: globalThis.__mawallBench?.errors?.length ?? null,
         mapUnavailable: Boolean(document.querySelector('[data-map-unavailable="true"]')),
+        // O recibo e o historico (6.3/6.4): o que esta aberto e se algum
+        // painel rola na horizontal (texto cortado ou sobreposto).
+        receiptState: document.querySelector(".rr-receipt[data-state]")?.dataset.state ?? null,
+        historyRows: document.querySelectorAll(".rr-line-button").length,
+        cashRuns: document.querySelectorAll(".rr-cash-row").length,
+        panelOverflowPx: Math.max(0, ...[...document.querySelectorAll(".rd-inspector-body, .rr-drawer-body, .rr-cash-panel")].map((node) => node.scrollWidth - node.clientWidth)),
         // Cartao de corrida: a linha das paradas comeca DEPOIS do cabecalho
         // (sobreposicao vista nas capturas de 27/09/2026).
         runCardOverlap: [...document.querySelectorAll(".rd-run-card")].filter((card) => {
@@ -573,7 +944,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...results.map((item, index) => {
       const facts = item.facts
-        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
+        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
       return `| ${index + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.profile} | ${(item.viewport ?? DESKTOP).width}x${(item.viewport ?? DESKTOP).height} | ${facts} | ${item.note} |`;
     }),

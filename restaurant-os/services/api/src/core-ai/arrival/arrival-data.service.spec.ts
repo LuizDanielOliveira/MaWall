@@ -23,7 +23,25 @@ interface Seed {
   } | null;
   stops?: unknown[];
   couriers?: Array<{ id: string; status: 'AVAILABLE' | 'ON_ROUTE' }>;
-  runs?: Array<{ courierId: string; returnDueAt: Date | null }>;
+  /**
+   * As corridas SEM `closedAt` dos entregadores na rua, como o leitor do
+   * estado fisico as devolve (Entregas V3, 5.1). Sem `stops`, a corrida tem
+   * uma parada DISPATCHED — a forma do caso comum, "na rua".
+   */
+  runs?: Array<{
+    id?: string;
+    courierId: string;
+    returnDueAt: Date | null;
+    dispatchedAt?: Date;
+    returnedAt?: Date | null;
+    courierReportedReturnAt?: Date | null;
+    collectedAt?: Date | null;
+    stops?: Array<{
+      id: string;
+      status: 'DISPATCHED' | 'DELIVERED' | 'CANCELLED';
+      returnedAt?: Date | null;
+    }>;
+  }>;
   /** A corrida MAIS RECENTE de cada entregador (base `returned`, 8.2). */
   latestRuns?: Array<{ courierId: string; returnedAt: Date | null }>;
   dispatched?: Array<{ courierId: string; returnDueAt: Date | null }>;
@@ -95,7 +113,25 @@ function fakePrisma(seed: Seed) {
       },
       courier: { findMany: jest.fn(remember(seed.couriers ?? [])) },
       deliveryRun: {
-        findMany: jest.fn(remember(seed.runs ?? [])),
+        findMany: jest.fn(remember(runRows(seed.runs ?? []))),
+        groupBy: jest.fn(
+          remember(
+            [
+              ...new Set(runRows(seed.runs ?? []).map((run) => run.courierId)),
+            ].map((courierId) => ({
+              courierId,
+              _max: {
+                dispatchedAt: new Date(
+                  Math.max(
+                    ...runRows(seed.runs ?? [])
+                      .filter((run) => run.courierId === courierId)
+                      .map((run) => run.dispatchedAt.getTime()),
+                  ),
+                ),
+              },
+            })),
+          ),
+        ),
         findFirst: jest.fn((args: { where: Record<string, unknown> }) => {
           wheres.push(args.where);
           return Promise.resolve(
@@ -118,6 +154,33 @@ function fakePrisma(seed: Seed) {
       },
     },
   };
+}
+
+/** A semente vira a linha que `readCourierRunStates` le (Entregas V3, 5.1). */
+function runRows(runs: NonNullable<Seed['runs']>) {
+  return runs.map((run, index) => {
+    const dispatchedAt = run.dispatchedAt ?? at(-30);
+    return {
+      id: run.id ?? `run-${index}`,
+      courierId: run.courierId,
+      dispatchedAt,
+      closedAt: null,
+      returnedAt: run.returnedAt ?? null,
+      courierReportedReturnAt: run.courierReportedReturnAt ?? null,
+      collectedAt: run.collectedAt ?? null,
+      returnDueAt: run.returnDueAt,
+      stops: (
+        run.stops ?? [{ id: `stop-${index}`, status: 'DISPATCHED' as const }]
+      ).map((stop) => ({
+        id: stop.id,
+        status: stop.status,
+        routeSeq: null,
+        dispatchedAt,
+        returnedAt: stop.returnedAt ?? null,
+        courierReportedReturnAt: null,
+      })),
+    };
+  });
 }
 
 function item(
@@ -459,6 +522,53 @@ describe('ArrivalDataService — frota', () => {
       availableBasis: null,
     });
     expect(snapshot.missing).toContain('courier:k-sumido:availableAt');
+  });
+
+  it('A1 (Entregas V3, 5.1): a volta prevista e a da corrida FISICAMENTE ativa, nao a da aberta mais recente', async () => {
+    const { snapshot } = await load({
+      couriers: [
+        { id: 'k-legado', status: 'ON_ROUTE' },
+        { id: 'k-cancelou', status: 'ON_ROUTE' },
+      ],
+      runs: [
+        // A mais recente ja voltou (recolhida com acerto pendente, sem
+        // `closedAt`): a volta prevista dela e passado e nao diz nada.
+        {
+          id: 'na-loja',
+          courierId: 'k-legado',
+          returnDueAt: at(-20),
+          dispatchedAt: at(-10),
+          returnedAt: at(-5),
+          collectedAt: at(-5),
+          stops: [{ id: 'x', status: 'DELIVERED', returnedAt: at(-5) }],
+        },
+        // A que esta na rua (legado de duas saidas): e dela a volta.
+        {
+          id: 'na-rua',
+          courierId: 'k-legado',
+          returnDueAt: at(15),
+          dispatchedAt: at(-40),
+        },
+        // Tudo cancelado na rua: VOLTANDO, sem previsao — nao "disponivel".
+        {
+          id: 'cancelada',
+          courierId: 'k-cancelou',
+          returnDueAt: null,
+          stops: [{ id: 'y', status: 'CANCELLED' }],
+        },
+      ],
+    });
+    const byId = new Map(snapshot.couriers.map((c) => [c.id, c]));
+    expect(byId.get('k-legado')).toMatchObject({
+      status: 'ON_ROUTE',
+      availableAt: at(15).toISOString(),
+      availableBasis: 'run.returnDueAt',
+    });
+    expect(byId.get('k-cancelou')).toMatchObject({
+      status: 'ON_ROUTE',
+      availableAt: null,
+      availableBasis: null,
+    });
   });
 });
 

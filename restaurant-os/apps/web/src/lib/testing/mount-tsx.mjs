@@ -113,7 +113,9 @@ export function registerTsxHooks({ stubs = {}, recordJsx = false } = {}) {
  * essas frases; sem a parte eles veriam a chave crua. A fusao e a mesma do
  * app (deep + overwrite). A parte `ifoodDriver` (o painel do Entregador iFood)
  * vem junto porque no app o modal so monta DEPOIS que ela chegou, e a parte
- * `sinapse` (o cartao "A Sinapse sugere", 8.2) pelo mesmo motivo.
+ * `sinapse` (o cartao "A Sinapse sugere", 8.2) pelo mesmo motivo. A parte
+ * `runReceipt` (o recibo e o historico de corridas, Entregas V3 6.3) tambem:
+ * no app ela chega com o inspetor e com o painel do caixa.
  */
 export async function initPtBrI18n() {
   const { default: i18next } = await import("i18next");
@@ -127,6 +129,9 @@ export async function initPtBrI18n() {
   );
   const { default: ptBRSinapse } = await import(
     "../../i18n/locales/parts/pt-BR.sinapse.ts"
+  );
+  const { default: ptBRRunReceipt } = await import(
+    "../../i18n/locales/parts/pt-BR.runReceipt.ts"
   );
   // `src/i18n/index.ts` ja inicializa o i18next global (vazio, partialBundled)
   // quando algum modulo do app o importa — ai o catalogo entra por bundle,
@@ -142,6 +147,7 @@ export async function initPtBrI18n() {
       true,
     );
     i18next.addResourceBundle("pt-BR", "translation", ptBRSinapse, true, true);
+    i18next.addResourceBundle("pt-BR", "translation", ptBRRunReceipt, true, true);
     await i18next.changeLanguage("pt-BR");
     return i18next;
   }
@@ -159,6 +165,7 @@ export async function initPtBrI18n() {
   i18next.addResourceBundle("pt-BR", "translation", ptBRDelivery, true, true);
   i18next.addResourceBundle("pt-BR", "translation", ptBRIfoodDriver, true, true);
   i18next.addResourceBundle("pt-BR", "translation", ptBRSinapse, true, true);
+  i18next.addResourceBundle("pt-BR", "translation", ptBRRunReceipt, true, true);
   return i18next;
 }
 

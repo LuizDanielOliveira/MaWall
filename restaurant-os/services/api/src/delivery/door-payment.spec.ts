@@ -5,8 +5,16 @@ import {
   MoneyInvariantError,
 } from '@restaurant-os/money-core';
 import { resolvePaymentIntent } from '../public-store/payment-intent';
-import { COURIER_DECLARED_PAYMENT_METHODS } from './courier-run';
-import { stopPayment } from './courier-stop-payment';
+import {
+  COURIER_DECLARED_PAYMENT_METHODS,
+  needsCourierDeclaration,
+  readCourierDeclaration,
+} from './courier-run';
+import {
+  stopPayment,
+  type CourierStopPayment,
+  type CourierStopPaymentMethod,
+} from './courier-stop-payment';
 import { buildCollectSummary, type RunStopInput } from './delivery-run-collect';
 import {
   DOOR_DECLARATION_MAX_REVISIONS,
@@ -84,6 +92,7 @@ describe('doorPaymentPolicy — que formas esta porta aceita (§1.3, D1)', () =>
     origin: Parameters<typeof doorPaymentPolicy>[0];
     settings: DoorPaymentSettings | null;
     channel: Parameters<typeof doorPaymentPolicy>[2];
+    release?: Parameters<typeof doorPaymentPolicy>[3];
     allowed: string[];
     refusal: DoorPaymentPolicy['refusal'];
     channelPrepaid: boolean;
@@ -144,7 +153,7 @@ describe('doorPaymentPolicy — que formas esta porta aceita (§1.3, D1)', () =>
       channelPrepaid: false,
     },
     {
-      name: 'link publico com tudo ligado: as cinco',
+      name: 'link publico com tudo ligado (e a capability do vale): as cinco',
       origin: 'PUBLIC_LINK',
       settings: {
         publicOrderAcceptsCashOnDelivery: true,
@@ -153,6 +162,7 @@ describe('doorPaymentPolicy — que formas esta porta aceita (§1.3, D1)', () =>
         publicOrderAcceptsVoucher: true,
       },
       channel: null,
+      release: { voucherOnDelivery: true },
       allowed: FIVE,
       refusal: null,
       channelPrepaid: false,
@@ -185,10 +195,45 @@ describe('doorPaymentPolicy — que formas esta porta aceita (§1.3, D1)', () =>
       channelPrepaid: false,
     },
     {
-      name: 'link publico com vale credenciado',
+      name: 'link publico com vale credenciado e a capability global ligada',
       origin: 'PUBLIC_LINK',
       settings: { publicOrderAcceptsVoucher: true },
       channel: null,
+      release: { voucherOnDelivery: true },
+      allowed: FIVE,
+      refusal: null,
+      channelPrepaid: false,
+    },
+    {
+      /*
+       * A REVISAO DO 4.0 PEDIU O ALINHAMENTO: o checkout so oferece vale com
+       * `PUBLIC_VOUCHER_ON_DELIVERY` E a chave da filial. Com a capability
+       * desligada a vitrine nao vende em vale, e a porta nao o aceita.
+       */
+      name: 'vale credenciado na filial com a capability global desligada: sem vale',
+      origin: 'PUBLIC_LINK',
+      settings: { publicOrderAcceptsVoucher: true },
+      channel: null,
+      release: { voucherOnDelivery: false },
+      allowed: ['CASH', 'CREDIT_MACHINE', 'DEBIT_MACHINE', 'PIX_EXTERNAL'],
+      refusal: null,
+      channelPrepaid: false,
+    },
+    {
+      name: 'sem capability informada vale o padrao seguro: sem vale',
+      origin: 'PUBLIC_LINK',
+      settings: { publicOrderAcceptsVoucher: true },
+      channel: null,
+      allowed: ['CASH', 'CREDIT_MACHINE', 'DEBIT_MACHINE', 'PIX_EXTERNAL'],
+      refusal: null,
+      channelPrepaid: false,
+    },
+    {
+      name: 'balcao nao depende da capability do vale (D1)',
+      origin: 'INTERNAL',
+      settings: null,
+      channel: null,
+      release: { voucherOnDelivery: false },
       allowed: FIVE,
       refusal: null,
       channelPrepaid: false,
@@ -267,7 +312,9 @@ describe('doorPaymentPolicy — que formas esta porta aceita (§1.3, D1)', () =>
   ];
 
   it.each(cases)('$name', (row) => {
-    expect(doorPaymentPolicy(row.origin, row.settings, row.channel)).toEqual({
+    expect(
+      doorPaymentPolicy(row.origin, row.settings, row.channel, row.release),
+    ).toEqual({
       origin: row.origin,
       allowedMethods: row.allowed,
       refusal: row.refusal,
@@ -278,9 +325,10 @@ describe('doorPaymentPolicy — que formas esta porta aceita (§1.3, D1)', () =>
   it('no link publico, espelha o checkout: aceita na porta o que `resolvePaymentIntent` aceitaria na intencao', () => {
     /*
      * As mesmas quatro chaves passam pelos dois lados em todas as 81
-     * combinacoes de ligado/desligado/ausente. O checkout recusa com 400; a
-     * politica da porta simplesmente nao lista a forma. A capability global
-     * do vale entra ligada aqui — ela e do checkout, nao da porta.
+     * combinacoes de ligado/desligado/ausente, com a capability global do
+     * vale ligada e desligada (162). O checkout recusa com 400; a politica da
+     * porta simplesmente nao lista a forma. A capability entra nos DOIS lados
+     * como o checkout a combina: `release && chave da filial`.
      */
     const values = [true, false, undefined] as const;
     const intentFor = {
@@ -291,50 +339,53 @@ describe('doorPaymentPolicy — que formas esta porta aceita (§1.3, D1)', () =>
       VOUCHER: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
     } as const;
     let combinations = 0;
-    for (const cash of values) {
-      for (const card of values) {
-        for (const pix of values) {
-          for (const voucher of values) {
-            combinations += 1;
-            const policy = doorPaymentPolicy(
-              'PUBLIC_LINK',
-              {
-                publicOrderAcceptsCashOnDelivery: cash,
-                publicOrderAcceptsCardOnDelivery: card,
-                publicOrderAcceptsPixOnDelivery: pix,
-                publicOrderAcceptsVoucher: voucher,
-              },
-              null,
-            );
-            for (const method of COURIER_DECLARED_PAYMENT_METHODS) {
-              let checkoutAccepts = true;
-              try {
-                resolvePaymentIntent(
-                  { paymentIntent: intentFor[method] },
-                  5_000,
-                  {
-                    maxChangeCents: 0,
-                    onlinePixEnabled: false,
-                    voucherEnabled: voucher,
-                    cashOnDeliveryEnabled: cash,
-                    cardOnDeliveryEnabled: card,
-                    pixOnDeliveryEnabled: pix,
-                    regionalization: { locale: 'pt-BR', currency: 'BRL' },
-                  },
-                );
-              } catch (error) {
-                expect(error).toBeInstanceOf(BadRequestException);
-                checkoutAccepts = false;
-              }
-              expect(policy.allowedMethods.includes(method)).toBe(
-                checkoutAccepts,
+    for (const capability of [true, false]) {
+      for (const cash of values) {
+        for (const card of values) {
+          for (const pix of values) {
+            for (const voucher of values) {
+              combinations += 1;
+              const policy = doorPaymentPolicy(
+                'PUBLIC_LINK',
+                {
+                  publicOrderAcceptsCashOnDelivery: cash,
+                  publicOrderAcceptsCardOnDelivery: card,
+                  publicOrderAcceptsPixOnDelivery: pix,
+                  publicOrderAcceptsVoucher: voucher,
+                },
+                null,
+                { voucherOnDelivery: capability },
               );
+              for (const method of COURIER_DECLARED_PAYMENT_METHODS) {
+                let checkoutAccepts = true;
+                try {
+                  resolvePaymentIntent(
+                    { paymentIntent: intentFor[method] },
+                    5_000,
+                    {
+                      maxChangeCents: 0,
+                      onlinePixEnabled: false,
+                      voucherEnabled: capability && voucher === true,
+                      cashOnDeliveryEnabled: cash,
+                      cardOnDeliveryEnabled: card,
+                      pixOnDeliveryEnabled: pix,
+                      regionalization: { locale: 'pt-BR', currency: 'BRL' },
+                    },
+                  );
+                } catch (error) {
+                  expect(error).toBeInstanceOf(BadRequestException);
+                  checkoutAccepts = false;
+                }
+                expect(policy.allowedMethods.includes(method)).toBe(
+                  checkoutAccepts,
+                );
+              }
             }
           }
         }
       }
     }
-    expect(combinations).toBe(81);
+    expect(combinations).toBe(162);
   });
 
   it('nunca lista forma que nao e de porta', () => {
@@ -1500,7 +1551,97 @@ function compat(view: DoorPaymentView) {
   };
 }
 
-const oldOf = (item: ViewCase) => stopPayment(item.row, item.ticket, item.bill);
+/**
+ * A LEITURA DE ANTES DO 4.2, congelada aqui como referencia. Ate o 4.2 ela
+ * era o corpo de `stopPayment`; o 4.2 trocou esse corpo pela projecao de
+ * `doorPaymentView`, e as tabelas abaixo continuam comparando as DUAS leituras
+ * caso a caso (onde concordam e, no PAY05, onde tinham de discordar). Copia
+ * literal da logica de `courier-stop-payment.ts` em ca38bed6.
+ */
+function legacyStopPayment(
+  row: DoorPaymentRow | undefined,
+  ticket: (DoorPaymentTicket & { cashChangeCents: number | null }) | undefined,
+  bill: DoorPaymentBill | undefined,
+): CourierStopPayment {
+  if (!row) {
+    return {
+      method: 'UNKNOWN',
+      changeForCents: null,
+      totalCents: null,
+      declared: null,
+      needsDeclaration: false,
+    };
+  }
+  const declared = readCourierDeclaration(row);
+  const remaining = bill
+    ? Math.max(0, bill.totalCents - bill.paidCents)
+    : row.totalCents;
+  const onlineIntent =
+    ticket?.paymentIntent === 'PIX_ONLINE' ||
+    ticket?.paymentIntent === 'CARD_ONLINE';
+  const paid =
+    row.paymentStatus === 'PREPAID' ||
+    (bill !== undefined ? remaining === 0 : onlineIntent);
+  if (paid) {
+    return {
+      method: 'PREPAID',
+      changeForCents: null,
+      totalCents: null,
+      declared,
+      needsDeclaration: false,
+    };
+  }
+  if (row.paymentMethod === 'COURTESY') {
+    return {
+      method: 'COURTESY',
+      changeForCents: null,
+      totalCents: null,
+      declared,
+      needsDeclaration: false,
+    };
+  }
+  const method: CourierStopPaymentMethod =
+    ticket?.paymentIntent === 'CASH_ON_DELIVERY' ||
+    ticket?.paymentIntent === 'CARD_ON_DELIVERY' ||
+    ticket?.paymentIntent === 'PIX_ON_DELIVERY' ||
+    ticket?.paymentIntent === 'VOUCHER_ON_DELIVERY'
+      ? ticket.paymentIntent
+      : row.paymentMethod === 'CASH'
+        ? 'CASH_ON_DELIVERY'
+        : row.paymentMethod === 'CREDIT_MACHINE' ||
+            row.paymentMethod === 'DEBIT_MACHINE'
+          ? 'CARD_ON_DELIVERY'
+          : row.paymentMethod === 'PIX_EXTERNAL'
+            ? 'PIX_ON_DELIVERY'
+            : row.paymentMethod === 'VOUCHER'
+              ? 'VOUCHER_ON_DELIVERY'
+              : 'UNKNOWN';
+  const changeForCents =
+    method === 'CASH_ON_DELIVERY' ? (ticket?.cashTenderedCents ?? null) : null;
+  return {
+    method,
+    changeForCents,
+    totalCents: remaining,
+    declared,
+    needsDeclaration: needsCourierDeclaration(
+      { method, changeForCents, totalCents: remaining },
+      declared,
+    ),
+  };
+}
+
+const oldOf = (item: ViewCase) =>
+  legacyStopPayment(item.row, item.ticket, item.bill);
+
+/**
+ * O `stopPayment` DE HOJE (4.2) E a projecao da vista, com as mesmas cobrancas
+ * e a mesma politica: um calculador so (FIN06).
+ */
+const newOf = (item: ViewCase) =>
+  stopPayment(item.row, item.ticket, item.bill, {
+    ticketCharges: item.charges,
+    policy: item.policy ?? INTERNAL,
+  });
 
 describe('doorPaymentView — onde a leitura antiga estava certa, as duas concordam', () => {
   const at = new Date('2026-09-26T20:00:00.000Z');
@@ -1697,6 +1838,7 @@ describe('doorPaymentView — onde a leitura antiga estava certa, as duas concor
   it.each(agree)('$name', (item) => {
     const view = viewOf(item);
     expect(compat(view)).toEqual(oldOf(item));
+    expect(newOf(item)).toEqual(compat(view));
     expect(view.state).toBe(item.state);
   });
 });
@@ -1807,6 +1949,8 @@ describe('doorPaymentView — PAY05: a intencao online sozinha nunca e "pago"', 
     expect(oldOf(item)).toMatchObject({ method: 'PREPAID', totalCents: null });
     const view = viewOf(item);
     expect(view).toMatchObject(item.expected);
+    // E o `stopPayment` de hoje ja diz o que a vista diz (4.2).
+    expect(newOf(item)).toEqual(compat(view));
     expect(view.state).not.toBe('PAID');
     expect(doorPaymentChoiceRequired(view.state)).toBe(
       view.state === 'ONLINE_PENDING',
@@ -1940,6 +2084,7 @@ describe('doorPaymentView — a politica decide: nunca convida declaracao que se
     expect(view).toMatchObject(item.expected);
     // A leitura antiga pedia declaracao (ou cobrava) nestas portas.
     expect(compat(view)).not.toEqual(oldOf(item));
+    expect(newOf(item)).toEqual(compat(view));
   });
 
   it('a declaracao nessas portas seria mesmo recusada', () => {
