@@ -483,6 +483,11 @@ export const LeafletDeliveryMap = memo(
      * `moveend` retoma pelo `resumeMotion` que o laco publica.
      */
     const cameraMoving = useRef(false);
+    /**
+     * O ARRASTE DO OPERADOR (V2-M12): `dragstart`/`dragend` do mapa so vem
+     * da mao. Enquanto dura, a moldura nova (inspetor) nao move a camera.
+     */
+    const userDragging = useRef(false);
     const busyFlag = useRef<MapBusyFlag | null>(null);
     const resumeMotion = useRef<(() => void) | null>(null);
     const frameRef = useRef(frame);
@@ -933,8 +938,14 @@ export const LeafletDeliveryMap = memo(
       map.on("movestart", cameraStart);
       map.on("zoomstart", cameraStart);
       map.on("moveend", cameraEnd);
+      const drag = (event: L.LeafletEvent) => {
+        userDragging.current = event.type === "dragstart";
+      };
+      map.on("dragstart dragend", drag);
 
       return () => {
+        map.off("dragstart dragend", drag);
+        userDragging.current = false;
         window.clearTimeout(invalidateTimer);
         resizeObserver?.disconnect();
         map.off("click", onMapClick);
@@ -1789,7 +1800,8 @@ export const LeafletDeliveryMap = memo(
           point.x <= size.x - right &&
           point.y >= top &&
           point.y <= size.y - bottom;
-        if (!visible) {
+        // Com o dedo no mapa a vista e do operador (V2-M12).
+        if (!visible && !userDragging.current) {
           // Desloca o centro para o meio da area livre, sem alterar o zoom.
           const center = map.containerPointToLatLng([
             point.x + (right - left) / 2,

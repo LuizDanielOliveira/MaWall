@@ -1200,6 +1200,13 @@ export const MapboxDeliveryMap = memo(
        * meio do arraste; `moveend` acorda.
        */
       const cameraMoving = useRef(false);
+      /**
+       * O GESTO DO OPERADOR (V2-M12): o SDK marca arraste, pinca e roda com
+       * `originalEvent`; a animacao do proprio painel vem sem ele. Enquanto
+       * ele dura, a moldura nova (inspetor abrindo/fechando) nao move a
+       * camera por baixo do dedo.
+       */
+      const userGesture = useRef(false);
       /** Escreve `data-map-busy` na raiz `.rd-page` (ver lib/map-busy.ts). */
       const busyFlag = useRef<MapBusyFlag | null>(null);
       const selectedIdRef = useRef(selectedId);
@@ -2002,9 +2009,13 @@ export const MapboxDeliveryMap = memo(
         const refreshRichPins = () => reconcileRichPins("moveend");
         map.on("moveend", refreshRichPins);
         const syncCamera = (event?: unknown) => {
-          const type = (event as { type?: string } | undefined)?.type;
+          const { type, originalEvent } =
+            (event as { type?: string; originalEvent?: unknown } | undefined) ??
+            {};
           if (liveMapRef.current !== map) return;
           const moving = type === "idle" ? false : map.isMoving();
+          if (type === "movestart" && originalEvent) userGesture.current = true;
+          if (!moving) userGesture.current = false;
           if (cameraMoving.current === moving) return;
           cameraMoving.current = moving;
           busy.set("camera", moving);
@@ -2024,6 +2035,7 @@ export const MapboxDeliveryMap = memo(
           map.off("resize", refreshMarkerVisibility);
           for (const type of CAMERA_EVENTS) map.off(type, syncCamera);
           cameraMoving.current = false;
+          userGesture.current = false;
           busy.clear();
           if (busyFlag.current === busy) busyFlag.current = null;
         };
@@ -2995,7 +3007,9 @@ export const MapboxDeliveryMap = memo(
                 : undefined;
             const entry =
               runEntry && runEntry.leadId === selectedId ? runEntry : undefined;
-            if (!visible) {
+            // Com o dedo no mapa a vista e do operador: nada agora e nada
+            // guardado para o fim do gesto (V2-M12).
+            if (!visible && !userGesture.current) {
               if (entry) {
                 map.fitBounds(
                   [
