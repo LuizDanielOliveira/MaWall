@@ -1,25 +1,64 @@
 # Entregas V3: revisão das migrations do portal, do recibo e do índice da parada
 
-Três migrations novas entraram depois de `b88e662d8533f7a503d4a66a8c8f45eddef02f7a`
-(merge base com a main). A política bloqueava **9 instruções em 2 arquivos**; o
-índice concorrente não gera finding. As 9 receberam exceções exatas
-(caminho, regra, hash da instrução e hash do arquivo inteiro) só depois de o
-SQL original passar em PostgreSQL privado.
+Quatro migrations novas entraram depois de `b88e662d8533f7a503d4a66a8c8f45eddef02f7a`
+(merge base com a main). Nenhuma foi para a main nem para ambiente algum, então
+esta revisão (v2) editou os candidatos no lugar e refez a prova sobre os bytes
+finais. A política bloqueava **9 instruções em 2 arquivos**; a migration da
+coluna e o índice concorrente não geram finding. As 9 receberam exceções exatas
+(caminho, regra, hash da instrução e hash do arquivo inteiro) só depois de o SQL
+final passar em PostgreSQL privado. As 9 exceções da v1 saíram: nenhuma delas
+casava mais com um arquivo existente.
 
 | Migration (SHA-256 do arquivo)                                                                                           | Findings                                                |
 | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| `20260927180000_courier_portal_revision` (`ded089570c9bc5928a12433ab5c7e6ea4e8d985b0c360a1ea538c5de2ea01a57`)            | 6 `function-or-procedure` + 1 `do-block`                |
-| `20260927200000_recibo_da_corrida` (`efe6a1a3bbd3fa25cca52cc13f4240e021e378cd51f399adaa9770d8255483af`)                  | 2 `function-or-procedure` (função `deny_*` e o gatilho) |
+| `20260927180000_courier_portal_revision` (`d4c1e794538458904a45fa37c785114dc2d0e1badc19f5a6009604e34c0e2ee5`)            | 0 (`create-table` e `add-column`)                       |
+| `20260927180100_courier_portal_revision_triggers` (`d4e11ecd75e1a722839e8dd6b557435de14a1e1055f533a5946f24fb551da416`)   | 6 `function-or-procedure` + 1 `do-block`                |
+| `20260927200000_recibo_da_corrida` (`b18477040654f93704db14581f3187a08000435cc85d91a8a648d166157e9dc7`)                  | 2 `function-or-procedure` (função `deny_*` e o gatilho) |
 | `20260927200100_recibo_da_corrida_codigo_da_parada` (`eba9eb6e657579ff304e2e6dfe584dd43984c1927e06020aa6ef55b27cef4160`) | 0 (`create-index`, um comando só)                       |
+
+Das 9 instruções, só `courier_portal_bump` mudou de bytes (sem `pg_notify`,
+hash `2f364f68…`). As outras cinco funções e o bloco `DO` são byte a byte as da
+v1; mudaram o caminho e o hash do arquivo que as prende.
+
+## O que mudou desde a v1
+
+- **CHECKs do recibo sem passagem por NULL.** A v1 provou que o PostgreSQL
+  aceitava três formas proibidas, porque uma CHECK que dá NULL passa. Agora:
+  - `kind_check`: COLLECT, SETTLEMENT e COUNT_CORRECTION exigem
+    `"commandId" IS NOT NULL AND "commandId" = "id"`.
+  - `count_check`: com contado, esperado e diferença são `IS NOT NULL` e a
+    diferença é contado menos esperado. Isso também fecha a forma vizinha da
+    v1 (contado com esperado nulo aceitava qualquer diferença).
+  - `body_check`: `("body"->>'schema') IS NOT NULL` antes de comparar com `'2'`.
+
+  Os escritores não mudam: COLLECT e SETTLEMENT (`executeCollect`) gravam
+  `id = commandId = command.commandId` e esperado numérico (`?? 0`);
+  STOP_SETTLEMENT e STOP_CLOSURE (`refreshRunClosureWithin`) levam o
+  `idempotencyKeyId` da baixa unitária ou nenhum comando (retorno, baixa paga
+  no aplicativo); a contagem carregada vem da cabeça com esperado e diferença.
+
+- **Revisão do portal em duas migrations.** `20260927180000` ficou só com a
+  tabela `CourierPortalRevision` e a coluna `DeliveryOrder.attemptNo` e commita
+  sozinha; as seis funções e os dez gatilhos foram para
+  `20260927180100_courier_portal_revision_triggers`. As duas mantêm o
+  `lock_timeout` de 5 s que o repositório usa em 44 migrations.
+- **Sem NOTIFY no 3.1.** `courier_portal_bump` só sobe a revisão (mesmo upsert,
+  mesmo filtro por `xmin`). O canal chega no 3.6 junto com quem o escuta. A spec
+  de integração do portal agora prova, com sentinela, que nenhum aviso sai em
+  `courier_portal`.
+- **Comentário do `xmin` corrigido** e o deadlock residual documentado na
+  própria migration (abaixo).
 
 ## A prova
 
-[Recibo final](migration-entregas-v3-local-2026-09-27.json): **28 grupos PASS**
+[Recibo final](migration-entregas-v3-local-2026-09-27.json): **30 grupos PASS**
 em PostgreSQL **18.4** (binários `@embedded-postgres/linux-x64@18.4.0-beta.17`,
-fora do repositório), Node v22.23.2, cluster loopback com SCRAM, parado e
-removido. A [tentativa 1](migration-entregas-v3-local-2026-09-27-attempt-1.json)
-é a mesma prova antes das exceções: também 28 PASS, com os 9 findings ainda
-bloqueando. Os 17 grupos anteriores continuaram passando no 18.4.
+fora do repositório, sob `unshare --user` porque o `postgres` recusa root),
+Node v22.23.2, cluster loopback com SCRAM, parado e removido. A
+[tentativa 1](migration-entregas-v3-local-2026-09-27-attempt-1.json) é a mesma
+prova antes das exceções: também 30 PASS, com os 9 findings ainda bloqueando a
+janela. Os 17 grupos anteriores continuaram passando. As duas execuções usam o
+commit `c7b106a3` (SQL final) e o mesmo runner.
 
 O schema N-1 não é fixture escrita à mão: é o histórico commitado de 260
 migrations anteriores a `20260927180000`, aplicado pelo `prisma migrate deploy`
@@ -29,58 +68,105 @@ as listas de colunas N-1 e executa os bytes originais.
 
 Revisão do portal:
 
-- Aditiva: linhas antigas iguais campo a campo, `attemptNo` 0 nas antigas e em
-  escritor N-1, nenhuma linha de revisão nem NOTIFY criados pela migration.
+- Aditiva: linhas antigas iguais campo a campo e `attemptNo` 0 nas antigas e
+  em escritor N-1. Entre as duas migrations (a janela do deploy), um escritor
+  N-1 não sobe nada; depois da segunda, nenhuma linha de revisão é criada.
+- Nenhum aviso, nunca: um cliente escuta `courier_portal` durante todos os
+  grupos do portal e cada rodada fecha com uma sentinela commitada depois da
+  ação; as 79 subidas observadas vieram sem aviso nenhum, e nenhuma função
+  instalada contém `notify`.
 - Matriz dirigida pelos gatilhos instalados: as 40 + 9 + 4 + 6 + 8 colunas
   observadas (entrega, corrida, conta, ticket, entregador) sobem o entregador
   certo, os dois na troca; as 92 outras colunas, escrita de mesmo valor, GPS,
   presença, rastreio e traço ficam em silêncio.
-- Uma revisão por transação (seis escritas em cinco tabelas), rollback e
-  savepoint sem revisão nem NOTIFY (escuta em outra conexão com sentinela).
-- Conta de mesa: zero chamadas da função (o `WHEN` filtra); conta de balcão sem
-  entrega chama e sai sem revisão.
+- Uma revisão por transação (seis escritas em cinco tabelas); rollback e
+  savepoint sem revisão; conta de mesa sem nenhuma chamada da função; conta de
+  balcão sem entrega chama e sai sem revisão.
+- `xmin` depois de `VACUUM (FREEZE)`: o `pageinspect` mostra o xid original
+  com os bits de congelamento, e a subida seguinte funciona.
 - Reatribuição sobe os dois; duas reatribuições cruzadas commitam com a trava
   mais baixa segurada por um porteiro, sem nenhum dos dois segurar a mais alta.
-- Reexecução do arquivo inteiro e instrução a instrução: mesmos OIDs e
-  definições. Falha por `lock_timeout` no último gatilho (escritor segurando
-  `Courier`) reverte tabela, coluna, seis funções e gatilhos.
+- Reexecução das duas migrations, arquivo inteiro e instrução a instrução:
+  mesmos OIDs e definições.
+- Divisão e travas do deploy:
+  - A migration da coluna commita sozinha: depois dela o migrador não segura
+    trava nenhuma em `DeliveryOrder` e as outras sessões veem a coluna.
+  - Com um escritor segurando `Courier`, a migration dos gatilhos espera no
+    último gatilho segurando SHARE ROW EXCLUSIVE em `DeliveryOrder`,
+    `DeliveryRun`, `Bill` e `PublicOrderTicket`. Leituras dessas tabelas passam
+    com `lock_timeout` de 150 ms; uma escrita em `DeliveryOrder` é recusada
+    (`55P03`). Depois de 5 s a migration falha com `55P03`, funções e gatilhos
+    voltam, coluna e tabela ficam, e a repetição aplica tudo.
+  - Com um leitor longo segurando `DeliveryOrder`, a migration da coluna espera
+    o ACCESS EXCLUSIVE; leitores novos ficam na fila até o `lock_timeout` de
+    5 s, a migration falha e nada muda.
+  - `prisma migrate deploy` real com o escritor em `Courier`: o ledger registra
+    a coluna como aplicada, a dos gatilhos como falha e para antes do recibo; o
+    deploy seguinte recusa até `prisma migrate resolve --rolled-back`, e depois
+    dele aplica o resto; um terceiro deploy não muda o ledger.
 
-Recibo da corrida: UPDATE, DELETE e TRUNCATE recusados com `55000` mesmo sem
-linha afetada, INSERT livre; 26 violações recusadas pela CHECK nomeada;
-unicidade de `seq` e `commandId`; FK recusa corrida de outra loja; RESTRICT
-(`23001`) para corrida com recibo; a cascata de chave da corrida é recusada pelo
-gatilho; fato e revisão revertem juntos; o segundo escritor concorrente do mesmo
-`seq` espera e falha; replay falha fechado (`42701`); falha tardia (função
-homônima pré-existente) reverte coluna, tabela, constraints e índices.
+Recibo da corrida:
+
+- UPDATE, DELETE e TRUNCATE recusados com `55000` mesmo sem linha afetada;
+  INSERT livre.
+- 26 violações recusadas pela CHECK nomeada, e mais **8 formas com NULL**
+  recusadas pela CHECK que as nomeia:
+  - `kind_check`: COLLECT, SETTLEMENT e COUNT_CORRECTION sem `commandId`;
+  - `count_check`: contado e esperado sem diferença, contado sem esperado com
+    diferença, e contado sem esperado nem diferença;
+  - `body_check`: objeto sem `schema` e `schema` nulo.
+- **12 formas dos escritores aceitas**: COLLECT contado, confirmado, sem espécie
+  e pendente; SETTLEMENT carregado e sem espécie; STOP_SETTLEMENT carregado com
+  o comando da baixa unitária, NONE e NOT_APPLICABLE sem comando; STOP_CLOSURE
+  sem comando e com comando; COUNT_CORRECTION corrigido.
+- Unicidade de `seq` e `commandId`; FK recusa corrida de outra loja; RESTRICT
+  (`23001`) para corrida com recibo; a cascata de chave da corrida é recusada
+  pelo gatilho; fato e revisão revertem juntos; o segundo escritor concorrente
+  do mesmo `seq` espera e falha; replay falha fechado (`42701`); falha tardia
+  (função homônima pré-existente) reverte coluna, tabela, constraints e índices.
+- Na API, `delivery-run-receipt.integration.spec.ts` prova os caminhos reais
+  (recolhimento, acerto, STOP_SETTLEMENT pela baixa unitária, STOP_CLOSURE)
+  gravando nas CHECKs novas, e as três formas com NULL recusadas por INSERT cru
+  com o nome da constraint.
 
 Índice da parada: um comando, recusado em bloco de transação explícito ou
 implícito (`25001`); escritas com `lock_timeout` de 150 ms commitam durante o
 build (o controle negativo sem `CONCURRENTLY` bloqueia); `bt_index_check` com
 `heapallindexed` passa; build interrompido deixa índice inválido, o replay falha
-(`42P07`) até o `DROP INDEX CONCURRENTLY`. As três migrations passam pelo
-`prisma migrate deploy` real e o redeploy não muda o ledger.
+(`42P07`) até o `DROP INDEX CONCURRENTLY`.
+
+Deploy: as quatro migrations passam pelo `prisma migrate deploy` real sobre o
+N-1 e o redeploy não muda o ledger. Num banco **vazio**, o histórico inteiro
+(264 migrations) é aplicado uma vez, com checksum igual ao arquivo, e o segundo
+deploy não muda nada.
 
 ## Fronteiras registradas, não aprovadas
 
-- **Deadlock entre eventos separados.** A ordenação por chave vale para um
-  evento com dois entregadores. Duas transações que tocam entregadores
-  diferentes em linhas diferentes, em ordens opostas, podem entrar em deadlock
-  no COMMIT: uma recebe `40P01` e reverte inteira (sem revisão, NOTIFY nem
-  escrita), a outra commita.
-- **Janela de lock do deploy.** `ADD COLUMN` segura ACCESS EXCLUSIVE em
-  `DeliveryOrder` até o COMMIT; enquanto um gatilho espera lock em outra
-  tabela, até leituras de `DeliveryOrder` esperam (limite de 5 s por lock).
-- **CHECKs do recibo com NULL.** PostgreSQL aceitou: `COLLECT` com `commandId`
-  nulo, contagem com esperado e contado sem `differenceCents`, e `body` objeto
-  sem a chave `schema`. Os escritores atuais não gravam essas formas, mas a
-  tabela é só de acréscimo: endurecer depois de haver linhas exige migration
-  nova. Nenhuma exceção cobre essas CHECKs.
-- **Comentário do `xmin`.** A migration diz que tupla congelada devolve `xmin`
-  2; no PostgreSQL 18 ela mantém o xid bruto (só os bits de congelamento
-  mudam). A comparação só erraria depois de uma volta completa de 2^32 xids
-  caindo exatamente nesse valor, e o efeito seria uma revisão a menos.
-- O `pg_notify` serializa o commit das transações que notificam; hoje nenhum
-  processo da aplicação escuta `courier_portal`.
+- **Deadlock entre eventos separados.** A ordem de chave vale para um evento
+  com dois entregadores (reatribuição). Eventos de um entregador cada disparam
+  no COMMIT na ordem das escritas: duas transações que escrevem linhas
+  diferentes de dois entregadores em ordens opostas podem entrar em deadlock no
+  COMMIT. O drill reproduz: uma recebe `40P01` e volta inteira (sem revisão nem
+  escrita), a outra commita. O erro chega a quem chamou como qualquer `40P01`.
+- **Janela de lock do deploy, agora limitada.** A migration da coluna segura
+  ACCESS EXCLUSIVE em `DeliveryOrder` só até o próprio COMMIT; enquanto espera
+  essa trava, leitores novos esperam no máximo 5 s. A migration dos gatilhos
+  não bloqueia leitura; escritores das tabelas que ela já travou esperam
+  enquanto ela espera a próxima, cada espera abaixo de 5 s (no pior caso, os de
+  `DeliveryOrder` somam as quatro esperas seguintes). Falhou, o operador marca
+  `20260927180100` como revertida (`prisma migrate resolve --rolled-back`) e
+  repete; a migration é idempotente.
+- **`xmin` e a volta do contador.** A comparação é em 32 bits e a tupla
+  congelada guarda o xid original. Só uma linha de revisão que ficou 2^32
+  transações sem ser reescrita, e cujo xid original seja exatamente o da
+  transação atual, faz essa transação não subir a revisão daquele entregador (o
+  evento seguinte sobe).
+- **Recibo e `Tenant` (lido, não medido).** A migration do recibo faz
+  `ADD COLUMN` em `DeliveryRun` (ACCESS EXCLUSIVE até o COMMIT) antes da FK
+  para `Tenant`, que pede SHARE ROW EXCLUSIVE em `Tenant`. Um escritor de
+  `Tenant` no meio do deploy faria leituras de `DeliveryRun` esperarem até o
+  `lock_timeout` de 5 s. Não foi alterado nesta revisão nem exercitado pelo
+  drill.
 
 ## Janela e limites
 
@@ -92,5 +178,6 @@ também exige schema inalterado desde `6d720b20`, o que já não vale; o preflig
 integral precisa ser refeito no candidato final.
 
 A prova usa o verificador da working tree sobre SQL commitado. Não executa a
-API N-1 nem a N, não mede carga e não substitui as specs de integração das
-migrations. Nenhum SQL de migration, regra, parser ou política foi alterado.
+API N-1 nem a N como processo, não mede carga e não substitui as specs de
+integração. Nenhuma regra, parser ou política foi alterada; o SQL mudou só
+onde descrito acima, antes de qualquer merge ou deploy.

@@ -263,11 +263,13 @@ Keep full-root replacement only for phase changes (loading, ready, gone, failed)
 
 1. **3.0** Rename `linkId`. Pure refactor.
 2. **3.1** Migration: revision table, triggers + notify, `attemptNo` and the dispatch increment. RR `readRun`, post-commit command read, additive DTO fields. Trigger and snapshot integration tests. Old portal is unaffected.
+   - As shipped after the 27/09 migration review ([note](../../../releases/evidence/migration-entregas-v3-review-2026-09-27.md)): two migrations (table and `attemptNo` first, then functions and triggers) and **no NOTIFY**. The trigger only bumps the revision; nothing is sent on `courier_portal` until 3.6.
 3. **3.2** Client parsing, `sync`/`commands` split, admission rule, derived busy selectors. SYN01/02 go back in, now green.
 4. **3.3** Envelope v2, server attempt validation, uncertain/reconcile UI and strings. CMD01/02/05/06/07/08, RUN03.
 5. **3.4** Active-run grouping in `readRun`; return scoped by `runId`. RUN01/02.
 6. **3.5** Localized DOM, then remove the typing suspension. UX03/04/06, SYN05/06/09.
 7. **3.6** Changes channel, `sync.ts`, pageshow/pagehide. SYN04/07/08/12.
+   - 3.6 adds the `pg_notify('courier_portal', …)` call (a new migration) together with the `LISTEN` service that consumes it, and turns the 3.1 "no notification" integration assertion into the positive one.
 8. **3.7** (bridge to increment 4) `paymentBasis` check and the combined code → deliver intent. CMD04, PAY06/10.
 
 **Risks to watch**

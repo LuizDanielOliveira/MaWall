@@ -73,8 +73,9 @@ test("nineteen reviewed findings bind the complete migration including replaceme
       "WHERE true",
     ],
     "20260923150000_ifood_orders_production_grants": ["FOR SHARE;", ";"],
-    // Dropping the transaction envelope reblocks all seven portal findings.
-    "20260927180000_courier_portal_revision": [
+    // Dropping the transaction envelope reblocks all seven portal findings
+    // (they live only in the trigger migration since the split).
+    "20260927180100_courier_portal_revision_triggers": [
       "BEGIN;\nSET LOCAL lock_timeout = '5s';",
       "SET LOCAL lock_timeout = '5s';",
     ],
@@ -133,7 +134,9 @@ test("Entregas V3 exceptions are exactly the findings of the bytes the PG18 proo
     "courier-portal-revision-reassign-bumps-both-and-crossed-reassigns-commit",
     "courier-portal-revision-separate-events-cross-order-deadlock-boundary",
     "courier-portal-revision-idempotent-rerun-and-lock-timeout-rollback",
+    "courier-portal-revision-split-column-migration-commits-alone-and-lock-timeouts-bound-deploy",
     "recibo-da-corrida-append-only-constraints-fk-and-old-writers",
+    "recibo-da-corrida-null-shapes-refused-by-named-checks-and-write-path-shapes-accepted",
     "recibo-da-corrida-late-failure-restores-prior-schema",
     "recibo-codigo-da-parada-online-index-single-statement-fail-closed",
     "entregas-v3-prisma-deploy-applies-original-migrations-once",
@@ -142,10 +145,80 @@ test("Entregas V3 exceptions are exactly the findings of the bytes the PG18 proo
       evidence.checks.some((check) => check.name === name),
       `${name} must be in the proof`,
     );
+  const keys = [
+    "courierPortal",
+    "courierPortalTriggers",
+    "receipt",
+    "receiptCodeIndex",
+  ];
   assert.equal(evidence.entregasV3PolicyEvaluation.status, "PASS");
   assert.equal(evidence.entregasV3PolicyEvaluation.findings, 0);
+  assert.deepEqual(
+    evidence.entregasV3PolicyEvaluation.filesInspected,
+    keys.map((key) => evidence.migrations[key].path),
+  );
+  // What the proof observed, not only what it executed: no notification is
+  // ever sent in 3.1, the three NULL shapes are refused by the CHECK that
+  // names them, and the deploy is split with each lock wait bounded.
+  const v3 = evidence.compatibility.entregasV3;
+  assert.equal(v3.portal.notificationsSent, 0);
+  assert.equal(v3.portal.installedFunctionsCallingNotify, 0);
+  assert.equal(v3.portal.rollback.notificationsSent, 0);
+  assert.equal(v3.portal.reassign.notificationsSent, 0);
+  assert.ok(v3.portal.bumpsObservedWithoutAnyNotification > 0);
+  assert.equal(v3.portal.frozenTupleXmin, "RAW_XID_WITH_FROZEN_FLAG_BITS");
+  assert.equal(v3.boundaries.separateEventsCrossOrder.sqlstate, "40P01");
+  assert.equal(v3.boundaries.separateEventsCrossOrder.victimRevisions, 0);
+  assert.deepEqual(v3.boundaries.deployLockWindow.split, [
+    "20260927180000_courier_portal_revision",
+    "20260927180100_courier_portal_revision_triggers",
+  ]);
+  assert.equal(
+    v3.boundaries.deployLockWindow.triggerMigration
+      .eachLockWaitBoundedByLockTimeoutMs,
+    5000,
+  );
+  assert.equal(
+    v3.boundaries.deployLockWindow.triggerMigration.readersNeverBlocked,
+    true,
+  );
+  assert.equal(
+    v3.portal.failure.columnMigrationCommittedBeforeTriggerMigration,
+    true,
+  );
+  assert.equal(
+    v3.portal.failure.triggerMigrationRolledBackColumnAndTableKept,
+    true,
+  );
+  assert.equal(
+    v3.boundaries.deployLockWindow.prismaDeploy
+      .failedDeployRecordedColumnMigrationFinished,
+    true,
+  );
+  for (const [shape, constraint] of Object.entries({
+    "collect-null-command-id": "DeliveryRunReceiptRevision_kind_check",
+    "settlement-null-command-id": "DeliveryRunReceiptRevision_kind_check",
+    "count-correction-null-command-id": "DeliveryRunReceiptRevision_kind_check",
+    "counted-and-expected-null-difference":
+      "DeliveryRunReceiptRevision_count_check",
+    "body-object-without-schema": "DeliveryRunReceiptRevision_body_check",
+  }))
+    assert.equal(v3.receipt.nullShapesRefusedByNamedCheck[shape], constraint);
+  for (const shape of [
+    "collect-counted",
+    "collect-confirmed-expected",
+    "collect-not-applicable",
+    "settlement-carried",
+    "stop-settlement-carried-unit-command",
+    "stop-settlement-none-no-command",
+    "stop-closure-none-no-command",
+    "count-correction-corrected",
+  ])
+    assert.ok(v3.receipt.writePathShapesAccepted.includes(shape), shape);
+  assert.equal(v3.boundaries.receiptCheckNullSemantics, undefined);
+  assert.equal(v3.deploy.freshEmptyDatabase.secondDeployLedgerUnchanged, true);
   const counts = {};
-  for (const key of ["courierPortal", "receipt", "receiptCodeIndex"]) {
+  for (const key of keys) {
     const proven = evidence.migrations[key];
     const sql = await readFile(join(process.cwd(), proven.path), "utf8");
     assert.equal(
@@ -178,7 +251,8 @@ test("Entregas V3 exceptions are exactly the findings of the bytes the PG18 proo
     counts[key] = raw.length;
   }
   assert.deepEqual(counts, {
-    courierPortal: 7,
+    courierPortal: 0,
+    courierPortalTriggers: 7,
     receipt: 2,
     receiptCodeIndex: 0,
   });
@@ -195,19 +269,81 @@ test("Entregas V3 exceptions are exactly the findings of the bytes the PG18 proo
   assert.equal(index.rule, "create-index");
   assert.match(index.statement, /^CREATE INDEX CONCURRENTLY "/u);
   assert.doesNotMatch(index.statement, /IF NOT EXISTS/u);
-  // Both transactional migrations keep exactly one BEGIN ... COMMIT envelope.
-  for (const key of ["courierPortal", "receipt"]) {
-    const rules = splitSqlStatements(
+  // The three transactional migrations keep exactly one BEGIN ... COMMIT
+  // envelope, with the repository's 5 s lock_timeout right after BEGIN.
+  const statementsOf = async (key) =>
+    splitSqlStatements(
       await readFile(
         join(process.cwd(), evidence.migrations[key].path),
         "utf8",
       ),
     ).map((statement) => classifyStatement(statement));
+  for (const key of ["courierPortal", "courierPortalTriggers", "receipt"]) {
+    const rules = await statementsOf(key);
     assert.equal(rules[0].statement, "BEGIN");
+    assert.equal(rules[1].statement, "SET LOCAL lock_timeout = '5s'");
     assert.equal(rules.at(-1).statement, "COMMIT");
     assert.equal(
       rules.filter((entry) => entry.rule === "transaction-control").length,
       2,
+    );
+  }
+  // The split: the column/table migration holds only the table and the
+  // column; the trigger migration holds no DDL on DeliveryOrder columns and
+  // no statement of either sends a notification.
+  assert.deepEqual(
+    (await statementsOf("courierPortal")).slice(3, -1).map((e) => e.rule),
+    ["create-table", "add-column"],
+  );
+  const triggerRules = await statementsOf("courierPortalTriggers");
+  assert.deepEqual(
+    triggerRules.slice(3, -1).map((entry) => entry.rule),
+    [...Array(6).fill("function-or-procedure"), "do-block"],
+  );
+  for (const key of ["courierPortal", "courierPortalTriggers"])
+    for (const entry of await statementsOf(key))
+      assert.doesNotMatch(entry.statement, /notify/iu, key);
+  // The receipt CHECKs never evaluate to NULL: the explicit terms are there,
+  // and loosening any of them back changes the bytes the exceptions bind.
+  const receiptPath = evidence.migrations.receipt.path;
+  const receiptSql = await readFile(join(process.cwd(), receiptPath), "utf8");
+  // Matches the fragment across the file's own line breaks and indentation
+  // (never collapse the whole file: its `--` comments would swallow the SQL).
+  const fragment = (text) =>
+    new RegExp(
+      text
+        .split(" ")
+        .map((token) => token.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
+        .join("\\s+"),
+      "u",
+    );
+  for (const [tight, loose] of [
+    [
+      `OR ("commandId" IS NOT NULL AND "commandId" = "id")`,
+      `OR "commandId" = "id"`,
+    ],
+    [
+      `OR ( "expectedCashCents" IS NOT NULL AND "differenceCents" IS NOT NULL AND "differenceCents" = "countedCashCents" - "expectedCashCents" )`,
+      `OR "expectedCashCents" IS NULL OR "differenceCents" = "countedCashCents" - "expectedCashCents"`,
+    ],
+    [
+      `AND ("body"->>'schema') IS NOT NULL AND "body"->>'schema' = '2'`,
+      `AND "body"->>'schema' = '2'`,
+    ],
+  ]) {
+    assert.ok(fragment(tight).test(receiptSql), tight);
+    const loosened = receiptSql.replace(fragment(tight), loose);
+    assert.notEqual(loosened, receiptSql);
+    assert.equal(
+      splitSqlStatements(loosened).length,
+      splitSqlStatements(receiptSql).length,
+    );
+    assert.deepEqual(
+      migrationPolicyFindings([{ path: receiptPath, sql: loosened }]).map(
+        ({ rule, statementSha256 }) => ({ rule, statementSha256 }),
+      ),
+      evidence.migrations.receipt.statementFindingsWithoutExceptions,
+      `loosening "${tight}" reblocks the append-only pair`,
     );
   }
 });

@@ -1,7 +1,7 @@
 {
   "schema": "mawall-migration-review/1",
   "status": "LOCAL_MIGRATION_BEHAVIOR_VERIFIED",
-  "startedAt": "2026-09-27T23:31:45.129Z",
+  "startedAt": "2026-09-28T00:03:39.141Z",
   "checks": [
     {
       "name": "cash-original-migration-boundaries",
@@ -100,7 +100,15 @@
       "status": "PASS"
     },
     {
+      "name": "courier-portal-revision-split-column-migration-commits-alone-and-lock-timeouts-bound-deploy",
+      "status": "PASS"
+    },
+    {
       "name": "recibo-da-corrida-append-only-constraints-fk-and-old-writers",
+      "status": "PASS"
+    },
+    {
+      "name": "recibo-da-corrida-null-shapes-refused-by-named-checks-and-write-path-shapes-accepted",
       "status": "PASS"
     },
     {
@@ -240,57 +248,65 @@
     },
     "courierPortal": {
       "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
-      "fileSha256": "ded089570c9bc5928a12433ab5c7e6ea4e8d985b0c360a1ea538c5de2ea01a57",
+      "fileSha256": "d4c1e794538458904a45fa37c785114dc2d0e1badc19f5a6009604e34c0e2ee5",
+      "policyFindingsAtExecution": [],
+      "migrationSha256": "d4c1e794538458904a45fa37c785114dc2d0e1badc19f5a6009604e34c0e2ee5",
+      "statementCount": 6,
+      "statementFindingsWithoutExceptions": []
+    },
+    "courierPortalTriggers": {
+      "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
+      "fileSha256": "d4e11ecd75e1a722839e8dd6b557435de14a1e1055f533a5946f24fb551da416",
       "policyFindingsAtExecution": [
         {
-          "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+          "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
           "rule": "function-or-procedure",
-          "statementSha256": "e44461a69d0c51ecd90a744d08df2960bad058258df837f1f5a86fd978db0c58",
+          "statementSha256": "2f364f68634a348b4c6cc711b08e84b6a1719e9d91cb27b58b7197daa4f14645",
           "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
         },
         {
-          "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+          "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
           "rule": "function-or-procedure",
           "statementSha256": "55ac9b1b180b54a5b78bf456be0046a53aa10476d6db34cbc6bc57b6d2f6f3e4",
           "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
         },
         {
-          "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+          "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
           "rule": "function-or-procedure",
           "statementSha256": "910e170318b129191ea57f447af77ba5112e8ee9bc9abcc12ff52857a31b7447",
           "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
         },
         {
-          "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+          "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
           "rule": "function-or-procedure",
           "statementSha256": "c7d0a7e49bca7a9995c015c25d30fa4f7364e69c6a6adfeb05dde18556653fbe",
           "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
         },
         {
-          "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+          "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
           "rule": "function-or-procedure",
           "statementSha256": "18e0adf8d14f57f2d3258e0fc37df3e411880856ed050b6607c22d7eb4a6c4e2",
           "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
         },
         {
-          "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+          "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
           "rule": "function-or-procedure",
           "statementSha256": "c82486b3afbe3298ca753150c7359139023d943feba15d1d993f1f11c7648a6b",
           "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
         },
         {
-          "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+          "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
           "rule": "do-block",
           "statementSha256": "8a95da6a384518c4b4ca637a9cf64e6e69d0876acd47db740462c5a0aab4664e",
           "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
         }
       ],
-      "migrationSha256": "ded089570c9bc5928a12433ab5c7e6ea4e8d985b0c360a1ea538c5de2ea01a57",
-      "statementCount": 13,
+      "migrationSha256": "d4e11ecd75e1a722839e8dd6b557435de14a1e1055f533a5946f24fb551da416",
+      "statementCount": 11,
       "statementFindingsWithoutExceptions": [
         {
           "rule": "function-or-procedure",
-          "statementSha256": "e44461a69d0c51ecd90a744d08df2960bad058258df837f1f5a86fd978db0c58"
+          "statementSha256": "2f364f68634a348b4c6cc711b08e84b6a1719e9d91cb27b58b7197daa4f14645"
         },
         {
           "rule": "function-or-procedure",
@@ -320,7 +336,7 @@
     },
     "receipt": {
       "path": "services/api/prisma/migrations/20260927200000_recibo_da_corrida/migration.sql",
-      "fileSha256": "efe6a1a3bbd3fa25cca52cc13f4240e021e378cd51f399adaa9770d8255483af",
+      "fileSha256": "b18477040654f93704db14581f3187a08000435cc85d91a8a648d166157e9dc7",
       "policyFindingsAtExecution": [
         {
           "path": "services/api/prisma/migrations/20260927200000_recibo_da_corrida/migration.sql",
@@ -335,7 +351,7 @@
           "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
         }
       ],
-      "migrationSha256": "efe6a1a3bbd3fa25cca52cc13f4240e021e378cd51f399adaa9770d8255483af",
+      "migrationSha256": "b18477040654f93704db14581f3187a08000435cc85d91a8a648d166157e9dc7",
       "statementCount": 30,
       "statementFindingsWithoutExceptions": [
         {
@@ -426,21 +442,37 @@
           "deadlockPossible": true,
           "sqlstate": "40P01",
           "victim": "second-committer",
-          "victimRevisionsAndNotifies": 0,
+          "victimRevisions": 0,
           "victimRowsRolledBack": true,
           "survivorCommitted": true,
-          "scope": "Sorted locking covers one event with two couriers (reassign); single-courier events of different rows follow write order"
+          "notificationsSent": 0,
+          "scope": "Sorted locking covers one event with two couriers (reassign); single-courier events of different rows fire at COMMIT in write order, so two transactions writing rows of two couriers in opposite order can deadlock; the victim rolls back entirely"
         },
         "deployLockWindow": {
-          "deliveryOrderReadsBlockedWhileMigrationWaitsLaterLock": true,
-          "boundedByLockTimeoutMsPerLock": 5000,
-          "note": "ADD COLUMN holds ACCESS EXCLUSIVE on DeliveryOrder until COMMIT while triggers wait for locks on DeliveryRun, Bill, PublicOrderTicket and Courier"
-        },
-        "receiptCheckNullSemantics": {
-          "collect-with-null-command-id": "ACCEPTED",
-          "counted-and-expected-with-null-difference": "ACCEPTED",
-          "body-object-without-schema-key": "ACCEPTED",
-          "note": "Rows inserted inside a rolled-back savepoint; a CHECK expression that evaluates to NULL is accepted by PostgreSQL"
+          "split": [
+            "20260927180000_courier_portal_revision",
+            "20260927180100_courier_portal_revision_triggers"
+          ],
+          "columnMigration": {
+            "holdsAccessExclusiveOnDeliveryOrderOnlyUntilItsOwnCommit": true,
+            "readersQueueBehindPendingAddColumnAtMostLockTimeoutMs": 5000,
+            "failureOnLockTimeoutChangesNothing": true,
+            "observedWaitMs": 5000
+          },
+          "triggerMigration": {
+            "lockMode": "ShareRowExclusiveLock",
+            "readersNeverBlocked": true,
+            "writersOfAlreadyLockedTablesWaitWhileItWaits": true,
+            "eachLockWaitBoundedByLockTimeoutMs": 5000,
+            "failureRollsBackFunctionsAndTriggersOnly": true
+          },
+          "prismaDeploy": {
+            "failedDeployRecordedColumnMigrationFinished": true,
+            "failedDeployStoppedBeforeReceiptMigrations": true,
+            "redeployBlockedUntilResolveRolledBack": true,
+            "retryAfterResolveAppliedRemainingMigrations": true,
+            "secondDeployNoop": true
+          }
         }
       },
       "n1": {
@@ -456,7 +488,9 @@
         "existingRowsUnchangedExceptAttemptNoDefault": true,
         "attemptNoForExistingRowsAndN1Writers": 0,
         "revisionRowsCreatedByMigration": 0,
-        "notificationsDuringMigration": 0,
+        "n1WriterBetweenTheTwoMigrationsSilent": true,
+        "notificationsSent": 0,
+        "installedFunctionsCallingNotify": 0,
         "n1ReaderColumnsReturnSameRows": true,
         "deferredConstraintTriggers": 10,
         "columns": {
@@ -490,10 +524,13 @@
         "gpsPresenceTrackingTraceSilent": true,
         "sameValueWriteSilent": true,
         "billOrTicketWithoutDeliverySilent": true,
+        "bumpsObservedWithoutAnyNotification": 79,
         "frozenTupleXmin": "RAW_XID_WITH_FROZEN_FLAG_BITS",
+        "bumpAfterFreeze": true,
         "rollback": {
-          "rolledBackTransactionRevisionsAndNotifies": 0,
-          "rolledBackSavepointRevisionsAndNotifies": 0,
+          "rolledBackTransactionRevisions": 0,
+          "rolledBackSavepointRevisions": 0,
+          "notificationsSent": 0,
           "dineInBillTriggerFunctionCalls": 0,
           "counterBillFunctionCallsWithoutBump": 1,
           "deliveryBillControlBumps": 1
@@ -501,23 +538,40 @@
         "reassign": {
           "reassignBumpsOldAndNewCourier": true,
           "crossedReassignsBothCommitted": true,
-          "waitersHeldNoHigherKeyWhileQueuedOnLowerKey": true
+          "waitersHeldNoHigherKeyWhileQueuedOnLowerKey": true,
+          "notificationsSent": 0
         },
         "rerun": {
-          "wholeFileAndStatementByStatementRerunsAreNoop": true,
+          "bothMigrationsWholeFileAndStatementByStatementRerunsAreNoop": true,
           "triggerOidsUnchanged": true,
           "functionOidsAndDefinitionsUnchanged": true,
-          "revisionsAndAttemptsUnchanged": true
+          "revisionsAndAttemptsUnchanged": true,
+          "notificationsSent": 0
         },
         "failure": {
           "statementsExecutedSeparately": true,
-          "singleTransactionEnvelope": true,
+          "singleTransactionEnvelopePerMigration": true,
+          "columnMigrationCommittedBeforeTriggerMigration": true,
+          "migratorHeldNoDeliveryOrderLockAfterColumnMigration": true,
           "failedStatementRule": "do-block",
+          "waitingOn": "Courier",
+          "heldWhileWaiting": {
+            "mode": "ShareRowExclusiveLock",
+            "relations": [
+              "Bill",
+              "DeliveryOrder",
+              "DeliveryRun",
+              "PublicOrderTicket"
+            ]
+          },
+          "readersOfLockedTablesPassedWithLockTimeoutMs": 150,
+          "deliveryOrderWriterRefusedSqlstate": "55P03",
           "sqlstate": "55P03",
           "migrationLockTimeoutMs": 5000,
           "observedWaitMs": 5000,
-          "wholeMigrationRolledBack": true,
-          "n1WriterAfterFailure": true
+          "triggerMigrationRolledBackColumnAndTableKept": true,
+          "n1WriterAfterFailure": true,
+          "retryAfterFailureApplied": true
         }
       },
       "receipt": {
@@ -538,6 +592,30 @@
         "factAndRevisionRollBackTogether": true,
         "concurrentSameSeqSecondWaitsThenFails": true,
         "replayFailsClosedSqlstate": "42701",
+        "nullShapesRefusedByNamedCheck": {
+          "collect-null-command-id": "DeliveryRunReceiptRevision_kind_check",
+          "settlement-null-command-id": "DeliveryRunReceiptRevision_kind_check",
+          "count-correction-null-command-id": "DeliveryRunReceiptRevision_kind_check",
+          "counted-and-expected-null-difference": "DeliveryRunReceiptRevision_count_check",
+          "counted-null-expected-any-difference": "DeliveryRunReceiptRevision_count_check",
+          "counted-null-expected-null-difference": "DeliveryRunReceiptRevision_count_check",
+          "body-object-without-schema": "DeliveryRunReceiptRevision_body_check",
+          "body-schema-null": "DeliveryRunReceiptRevision_body_check"
+        },
+        "writePathShapesAccepted": [
+          "collect-counted",
+          "collect-confirmed-expected",
+          "collect-not-applicable",
+          "collect-pending",
+          "settlement-carried",
+          "settlement-not-applicable",
+          "stop-settlement-carried-unit-command",
+          "stop-settlement-none-no-command",
+          "stop-settlement-not-applicable-no-command",
+          "stop-closure-none-no-command",
+          "stop-closure-none-unit-command",
+          "count-correction-corrected"
+        ],
         "lateFailure": {
           "statementsExecutedSeparately": true,
           "failedStatementIndex": 26,
@@ -573,9 +651,10 @@
         "recovery": "DROP INDEX CONCURRENTLY then replay"
       },
       "deploy": {
-        "migrationsInLedger": 263,
+        "migrationsInLedger": 264,
         "appliedByThisDeploy": [
           "20260927180000_courier_portal_revision",
+          "20260927180100_courier_portal_revision_triggers",
           "20260927200000_recibo_da_corrida",
           "20260927200100_recibo_da_corrida_codigo_da_parada"
         ],
@@ -583,7 +662,12 @@
         "concurrentIndexAppliedOutsideTransactionAndValid": true,
         "noRevisionBackfill": true,
         "redeployLedgerUnchanged": true,
-        "prismaVersion": "7.10.0"
+        "prismaVersion": "7.10.0",
+        "freshEmptyDatabase": {
+          "migrationsApplied": 264,
+          "checksumsEqualFileSha256": true,
+          "secondDeployLedgerUnchanged": true
+        }
       }
     }
   },
@@ -595,12 +679,12 @@
     "No claim of merchant preference approval, external payment replay or financial provider certification",
     "Entregas V3 checks start from the committed migration history before 20260927180000 applied by the installed Prisma CLI, with synthetic rows; no N-1 or N service process is executed"
   ],
-  "sourceHead": "01125f52d7aacee9f35133c883c1e0e36a8d41f9",
+  "sourceHead": "c7b106a3fde5b29fd5c70e2689f4eaac01bc49ae",
   "postgres": "postgres (PostgreSQL) 18.4",
   "node": "v22.23.2",
   "policyEvaluation": {
     "baseSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
-    "sourceHead": "01125f52d7aacee9f35133c883c1e0e36a8d41f9",
+    "sourceHead": "c7b106a3fde5b29fd5c70e2689f4eaac01bc49ae",
     "status": "BLOCKED",
     "filesInspected": [
       "services/api/prisma/migrations/20260812010000_tenant_isolation_public_coupon_relations/migration.sql",
@@ -676,10 +760,11 @@
       "services/api/prisma/migrations/20260926150000_delivery_run_e_recolhimento/migration.sql",
       "services/api/prisma/migrations/20260926160000_delivery_order_updated_at_cursor/migration.sql",
       "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+      "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
       "services/api/prisma/migrations/20260927200000_recibo_da_corrida/migration.sql",
       "services/api/prisma/migrations/20260927200100_recibo_da_corrida_codigo_da_parada/migration.sql"
     ],
-    "migrationCount": 75,
+    "migrationCount": 76,
     "findingCount": 30,
     "affectedMigrationCount": 16,
     "countByRule": {
@@ -817,43 +902,43 @@
         "reason": "operacao destrutiva, irreversivel ou incompativel com N-1"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "function-or-procedure",
-        "statementSha256": "e44461a69d0c51ecd90a744d08df2960bad058258df837f1f5a86fd978db0c58",
+        "statementSha256": "2f364f68634a348b4c6cc711b08e84b6a1719e9d91cb27b58b7197daa4f14645",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "function-or-procedure",
         "statementSha256": "55ac9b1b180b54a5b78bf456be0046a53aa10476d6db34cbc6bc57b6d2f6f3e4",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "function-or-procedure",
         "statementSha256": "910e170318b129191ea57f447af77ba5112e8ee9bc9abcc12ff52857a31b7447",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "function-or-procedure",
         "statementSha256": "c7d0a7e49bca7a9995c015c25d30fa4f7364e69c6a6adfeb05dde18556653fbe",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "function-or-procedure",
         "statementSha256": "18e0adf8d14f57f2d3258e0fc37df3e411880856ed050b6607c22d7eb4a6c4e2",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "function-or-procedure",
         "statementSha256": "c82486b3afbe3298ca753150c7359139023d943feba15d1d993f1f11c7648a6b",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "do-block",
         "statementSha256": "8a95da6a384518c4b4ca637a9cf64e6e69d0876acd47db740462c5a0aab4664e",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
@@ -871,19 +956,20 @@
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       }
     ],
-    "verifierSha256": "570112158ca5fc12473e75d477548f83f6d6db95c8fb0002e2649b81116f120f",
+    "verifierSha256": "e2c8d80c90f7989e5ba89f9d944e2932945e8de118b6224813e4258241f03b21",
     "boundary": "Committed SQL with current working verifier; not full release preflight or promotion"
   },
   "entregasV3PolicyEvaluation": {
     "baseSha": "b88e662d8533f7a503d4a66a8c8f45eddef02f7a",
-    "sourceHead": "01125f52d7aacee9f35133c883c1e0e36a8d41f9",
+    "sourceHead": "c7b106a3fde5b29fd5c70e2689f4eaac01bc49ae",
     "status": "BLOCKED",
     "filesInspected": [
       "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+      "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
       "services/api/prisma/migrations/20260927200000_recibo_da_corrida/migration.sql",
       "services/api/prisma/migrations/20260927200100_recibo_da_corrida_codigo_da_parada/migration.sql"
     ],
-    "migrationCount": 3,
+    "migrationCount": 4,
     "findingCount": 9,
     "affectedMigrationCount": 2,
     "countByRule": {
@@ -892,43 +978,43 @@
     },
     "findings": [
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "function-or-procedure",
-        "statementSha256": "e44461a69d0c51ecd90a744d08df2960bad058258df837f1f5a86fd978db0c58",
+        "statementSha256": "2f364f68634a348b4c6cc711b08e84b6a1719e9d91cb27b58b7197daa4f14645",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "function-or-procedure",
         "statementSha256": "55ac9b1b180b54a5b78bf456be0046a53aa10476d6db34cbc6bc57b6d2f6f3e4",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "function-or-procedure",
         "statementSha256": "910e170318b129191ea57f447af77ba5112e8ee9bc9abcc12ff52857a31b7447",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "function-or-procedure",
         "statementSha256": "c7d0a7e49bca7a9995c015c25d30fa4f7364e69c6a6adfeb05dde18556653fbe",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "function-or-procedure",
         "statementSha256": "18e0adf8d14f57f2d3258e0fc37df3e411880856ed050b6607c22d7eb4a6c4e2",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "function-or-procedure",
         "statementSha256": "c82486b3afbe3298ca753150c7359139023d943feba15d1d993f1f11c7648a6b",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       },
       {
-        "path": "services/api/prisma/migrations/20260927180000_courier_portal_revision/migration.sql",
+        "path": "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
         "rule": "do-block",
         "statementSha256": "8a95da6a384518c4b4ca637a9cf64e6e69d0876acd47db740462c5a0aab4664e",
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
@@ -946,16 +1032,16 @@
         "reason": "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria"
       }
     ],
-    "verifierSha256": "570112158ca5fc12473e75d477548f83f6d6db95c8fb0002e2649b81116f120f",
-    "boundary": "Merge base with main before the three Entregas V3 migrations; committed SQL with current working verifier; not full release preflight or promotion"
+    "verifierSha256": "e2c8d80c90f7989e5ba89f9d944e2932945e8de118b6224813e4258241f03b21",
+    "boundary": "Merge base with main before the four Entregas V3 migrations; committed SQL with current working verifier; not full release preflight or promotion"
   },
   "database": {
     "host": "127.0.0.1",
-    "port": 33255,
+    "port": 40345,
     "scram": true,
     "ownCluster": true
   },
   "phase": "entregas-v3-prisma-deploy-applies-original-migrations-once",
-  "finishedAt": "2026-09-27T23:32:15.058Z",
-  "runnerSha256": "b0c868565b44234c7af96ff9ccb64a5bff51f3dc1c515212591ba5dfcdb3b8d5"
+  "finishedAt": "2026-09-28T00:04:32.178Z",
+  "runnerSha256": "2c0d0911ecfd140ff0e0e6b903e4b45460d773ede97a366a336d185c84e18ba7"
 }
