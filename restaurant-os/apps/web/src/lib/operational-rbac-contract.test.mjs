@@ -116,10 +116,13 @@ test("delivery commands are rendered only behind their granular permissions", ()
    * afirma a ORDEM da conjuncao (permissao primeiro) e o guarda de dinheiro
    * que antes nem existia — e afirma, separado, que o botao renderizado e
    * mesmo o que esta atras dela.
+   *
+   * 4.8 (Entregas V3): a tentativa encerrada entra no guarda, depois da
+   * permissao e dos estados — a parada voltando nao se baixa.
    */
   assert.match(
     deliverySource,
-    /const podeBaixar =\s*canDeliver &&\s*\(d\.status === "DISPATCHED" \|\| d\.status === "DELIVERED"\) &&\s*!d\.settledAt;/,
+    /const podeBaixar =\s*canDeliver &&\s*\(d\.status === "DISPATCHED" \|\| d\.status === "DELIVERED"\) &&\s*!d\.attemptEndedAt &&\s*!d\.settledAt;/,
   );
   assert.match(deliverySource, /\{podeBaixar && \(/);
   assert.match(

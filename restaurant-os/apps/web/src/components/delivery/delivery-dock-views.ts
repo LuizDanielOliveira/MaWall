@@ -1,6 +1,7 @@
 import type {
   DeliveryCourier,
   DeliveryDto,
+  DeliveryIncidentBrief,
   DeliveryRunCollectSummary,
   DeliveryRunDto,
   DeliveryRunPhase,
@@ -86,10 +87,15 @@ const EMPTY_RUNS: readonly DeliveryRunDto[] = [];
  * SOZINHAS (`solo:<id>`, `fallback: true`, sem resumo): o instantaneo e a
  * fonte, e uma parada na rua sem corrida seria uma moto invisivel na doca.
  * Parada sem entregador continua sendo linha solta, fora da doca.
+ *
+ * A CORRIDA COM OCORRENCIA QUE NINGUEM ABRIU VEM PRIMEIRO (Entregas V3 4.8):
+ * a ordem estavel do servidor continua valendo dentro de cada grupo, e a
+ * ancoragem da lista (`anchorOrder`) segura a ordem debaixo do dedo.
  */
 export function projectDockRuns(
   deliveries: readonly DeliveryDto[],
   runs: readonly DeliveryRunDto[] | null | undefined,
+  incidents?: readonly DeliveryIncidentBrief[] | null,
 ): DockRun[] {
   const byId = new Map<string, DeliveryDto>();
   for (const delivery of deliveries) byId.set(delivery.id, delivery);
@@ -161,6 +167,16 @@ export function projectDockRuns(
         delivery.id,
       ),
     );
+  }
+  const unseen = incidents?.filter((incident) => !incident.seenAt);
+  if (unseen?.length) {
+    const waiting = (run: DockRun) =>
+      unseen.some(
+        (incident) =>
+          incident.runId === run.id ||
+          run.stops.some((stop) => stop.id === incident.deliveryId),
+      );
+    result.sort((a, b) => Number(waiting(b)) - Number(waiting(a)));
   }
   return result;
 }

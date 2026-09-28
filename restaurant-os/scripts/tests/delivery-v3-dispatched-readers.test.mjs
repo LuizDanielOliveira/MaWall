@@ -104,6 +104,13 @@ const CLASSIFIED = {
       why: "O estado fisico (despacho, liberacao, Sinapse) conta a parada voltando como na rua ate o Recolher: ninguem despacha nem solta quem carrega comida.",
     },
   ],
+  [`${API}/delivery-incident.service.ts`]: [
+    {
+      line: "delivery.status === 'DISPATCHED' &&",
+      kind: "TENTATIVA",
+      why: "Correcao do destino (4.6): o alvo antigo da perna so e gravado na parada que ainda e destino na rua — tentativa viva, numa corrida; a voltando ja saiu do progresso.",
+    },
+  ],
   [`${API}/delivery-map-intel.ts`]: [
     {
       line: "if (d.courierId && (d.status === 'ASSIGNED' || d.status === 'DISPATCHED')) {",
@@ -112,10 +119,9 @@ const CLASSIFIED = {
       why: "Paradas do entregador para a rota do mapa: a perna da tentativa encerrada e redesenhada no replanejamento.",
     },
     {
-      line: ".filter((d) => d.status === 'DISPATCHED' && d.minutesOut != null)",
-      kind: "ADIADO",
-      substep: "4.8",
-      why: "Atraso no mapa da Central: a tela nova troca o atraso da parada voltando pela faixa da ocorrencia.",
+      line: "d.status === 'DISPATCHED' &&",
+      kind: "TENTATIVA",
+      why: "Atraso no mapa da Central (4.8): a parada voltando com a comida nao esta atrasada para o cliente; a Central mostra a ocorrencia e a mercadoria voltando.",
     },
   ],
   [`${API}/courier-link.service.ts`]: [
@@ -156,11 +162,10 @@ const CLASSIFIED = {
       why: "'Na rua' do mapa e a faixa 'Em rota': a parada voltando continua pedindo acao da loja.",
     },
     {
-      line: "d.status === 'DISPATCHED'",
+      line: "d.status === 'DISPATCHED' && !d.attemptEndedAt",
       count: 2,
-      kind: "ADIADO",
-      substep: "4.8",
-      why: "Duracao e origem da perna ao cliente no cartao: a Central nova mostra 'voltando com a mercadoria'.",
+      kind: "TENTATIVA",
+      why: "Duracao e origem da perna ao cliente no DTO da Central (4.8): com a tentativa encerrada ninguem vai mais ao cliente, e a perna some.",
     },
     {
       line: "(d.status === 'DISPATCHED' || d.status === 'DELIVERED') &&",
@@ -240,24 +245,16 @@ const CLASSIFIED = {
       why: "'Entregue pelo motoboy · confirmar': o 'Entreguei' limpa a tentativa encerrada no servidor (D9).",
     },
     {
-      line: 'if (delivery.status === "DISPATCHED" && isStamp(delivery.arrivedAt)) {',
-      kind: "ADIADO",
-      substep: "4.8",
-      why: "Selo 'Cheguei' no cartao: a Central nova mostra a faixa da ocorrencia na parada voltando.",
+      line: 'delivery.status === "DISPATCHED" &&',
+      kind: "TENTATIVA",
+      why: "Selo 'Cheguei' no cartao (4.8): com a tentativa encerrada quem fala e a ocorrencia (a mercadoria volta), e 'chegou' nao pede mais nada da loja.",
     },
   ],
   [`${WEB}/RoutesDeliveries.tsx`]: [
     {
-      line: 'delivery.status === "DISPATCHED" &&',
-      kind: "ADIADO",
-      substep: "4.8",
-      why: "Aviso ao cliente com previsao: a Central nova nao oferece previsao para a tentativa encerrada.",
-    },
-    {
-      line: 'delivery.status === "DISPATCHED"',
-      kind: "ADIADO",
-      substep: "4.8",
-      why: "Texto 'saiu para entrega' do aviso: mesmo motivo da linha irma.",
+      line: 'const dispatched = delivery.status === "DISPATCHED";',
+      kind: "TENTATIVA",
+      why: "Aviso ao cliente (4.8): com a tentativa encerrada nao ha aviso — nem 'saiu para entrega' nem previsao; a comida volta para a loja.",
     },
     {
       line: 'd.status === "DISPATCHED" ||',
@@ -265,10 +262,9 @@ const CLASSIFIED = {
       why: "O relogio da linha: a parada voltando continua na rua.",
     },
     {
-      line: 'if (d.status === "DISPATCHED" && d.dispatchedAt && countdownSec) {',
-      kind: "ADIADO",
-      substep: "4.8",
-      why: "Contagem ate o cliente: a Central nova troca pela volta com a mercadoria.",
+      line: 'd.status === "DISPATCHED" &&',
+      kind: "TENTATIVA",
+      why: "Contagem ate o cliente (4.8): a tentativa encerrada nao conta ate o cliente — ninguem vai la; o cartao mostra a ocorrencia e a mercadoria voltando.",
     },
     {
       line: 'if (d.status === "DISPATCHED" && d.dispatchedAt) {',
@@ -277,9 +273,8 @@ const CLASSIFIED = {
     },
     {
       line: '(d.status === "DISPATCHED" || d.status === "DELIVERED") &&',
-      kind: "ADIADO",
-      substep: "4.8",
-      why: "Botao 'Baixar': o servidor ja recusa a tentativa encerrada (409 DELIVERY_ATTEMPT_ENDED); a Central nova o esconde.",
+      kind: "TENTATIVA",
+      why: "Botao 'Baixar' (4.8): escondido na tentativa encerrada, que o servidor recusa (409 DELIVERY_ATTEMPT_ENDED); o Recolher recebe a mercadoria.",
     },
     {
       line: '(d.status === "DISPATCHED" ||',
@@ -298,21 +293,18 @@ const CLASSIFIED = {
   [`${WEB}/geo-sim.ts`]: [
     {
       line: 'delivery.status === "DISPATCHED" ||',
-      kind: "ADIADO",
-      substep: "4.8",
-      why: "onTheRoad/stopDone (§2.3): tratar attemptEndedAt como feito nas pernas restantes exige o campo no DTO do painel — entra com a Central; o replanejamento real e do inc-5.",
+      kind: "MERCADORIA_NA_RUA",
+      why: "onTheRoad so escolhe a parada SEM corrida do servidor (solo): a mercadoria na rua continua desenhada. A tentativa encerrada sempre tem corrida (409 DELIVERY_INCIDENT_RETURN_NEEDS_RUN), e as pernas dela saem da referencia do servidor (5.4), que ja a exclui.",
     },
     {
-      line: 'if (delivery.status !== "DISPATCHED" && !returning) return null;',
-      kind: "ADIADO",
-      substep: "4.8",
-      why: "Perna simulada ate o cliente: mesmo motivo da linha irma.",
+      line: 'if ((delivery.status !== "DISPATCHED" || delivery.attemptEndedAt) && !returning)',
+      kind: "TENTATIVA",
+      why: "Perna simulada ate o cliente da parada solta (4.8): sem ida com a tentativa encerrada.",
     },
     {
-      line: '} else if (delivery.status !== "DISPATCHED") return null;',
-      kind: "ADIADO",
-      substep: "4.8",
-      why: "Ida da moto na corrida (5.4): so anda com a perna ativa que o servidor autoriza, e a referencia ja nao aponta para a tentativa encerrada; o campo no DTO do painel entra com a Central nova.",
+      line: '} else if (delivery.status !== "DISPATCHED" || delivery.attemptEndedAt)',
+      kind: "TENTATIVA",
+      why: "Ida da moto na corrida (4.8): so anda com a tentativa viva; a referencia do servidor ja nao aponta para a encerrada, e a tela nao inventa o contrario.",
     },
   ],
 };

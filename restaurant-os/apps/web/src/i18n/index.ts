@@ -128,6 +128,14 @@ export const LOCALE_PARTS = [
    * `/app/delivery`.
    */
   "deliveryRun",
+  /*
+   * "deliveryIncident" (Entregas V3 4.8): as ocorrencias da entrega na
+   * Central — os chips e as linhas do Recolher no cartao de corrida, o que o
+   * inspetor mostra em cada parada e o painel da ocorrencia (lista, detalhe,
+   * instrucao, resolver). Chega com esses chunks sob demanda; a pilula da
+   * doca, que e da rota, fica na parte `delivery`.
+   */
+  "deliveryIncident",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -157,6 +165,7 @@ const partLoaders: Record<
     deliveryOnDemand: () => import("./locales/parts/pt-BR.deliveryOnDemand"),
     runReceipt: () => import("./locales/parts/pt-BR.runReceipt"),
     deliveryRun: () => import("./locales/parts/pt-BR.deliveryRun"),
+    deliveryIncident: () => import("./locales/parts/pt-BR.deliveryIncident"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -180,6 +189,7 @@ const partLoaders: Record<
     deliveryOnDemand: () => import("./locales/parts/en-US.deliveryOnDemand"),
     runReceipt: () => import("./locales/parts/en-US.runReceipt"),
     deliveryRun: () => import("./locales/parts/en-US.deliveryRun"),
+    deliveryIncident: () => import("./locales/parts/en-US.deliveryIncident"),
   },
 };
 

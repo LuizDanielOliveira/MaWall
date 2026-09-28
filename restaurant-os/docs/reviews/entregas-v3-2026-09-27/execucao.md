@@ -4030,3 +4030,296 @@ etapas verdes em 25,1 min.
 
 **Matriz: 151 aprovados.** Entraram V3-FIN06, FIN07 e UX08. V3-INC01 e INC04
 esperam a tela da Central (4.8).
+
+## Incremento 4, subpassos 4.8 e 4.6: as ocorrências na central e a correção do destino
+
+Worktree a partir de `221ba054` (a junção dos incrementos 5 e 8), alinhado
+com `git checkout -B` antes de qualquer mudança. Node 22.23.2, Postgres e
+Redis locais. Nenhuma migração, nenhum push, nenhum merge.
+
+| Commit | O quê |
+| --- | --- |
+| `4cbda6e2` | 4.8a: as decisões do cartão de recolher saem do fecho da rota (`run-collect-view.ts`) |
+| `763296d8` | 4.8, servidor: ocorrências no instantâneo, o dinheiro da parada presa no Recolher, o alvo `delivery` do alerta e a tentativa encerrada fora do atraso |
+| `d61de369` | 4.8, painel: pílula, chips, linhas do Recolher, "Mercadoria voltou", o painel da ocorrência sob demanda e a ocorrência em foco pelo alerta |
+| `9cfcbe26` | 4.8, decisão: a tentativa encerrada no meio da corrida não acusa "Rota a revisar" |
+| `9b572979` | 4.6 (V3-INC02): a correção do destino, servidor e formulário sob demanda |
+| `5d16be65` | achados das capturas (a pílula na doca estreita, a linha do dinheiro da parada presa) e as cenas das ocorrências no script de captura |
+| `ebb5c2d3` | o número e a palavra da pílula num item só |
+| (este) | registro, medidas e capturas |
+
+### O que entrou
+
+**4.8a — o desvio do split.** O `run-collect.ts` ficou só com o que a rota
+precisa: o estado da tela, a chave do gesto e a leitura das respostas. O que
+decide o cartão (texto da forma de pagamento, o botão, as resoluções, o
+esperado projetado, o corpo do POST, o código e a fase da corrida) foi para
+`run-collect-view.ts`, que só o cartão e o inspetor importam. `/app/delivery`
+caiu de 397,54 para 396,19 KiB e perdeu uma resposta (111 → 110). O gate
+cobra `run-collect-view-` em `LAZY_ONLY_BY_SECTION`.
+
+**4.8 no servidor.**
+- `GET /delivery/overview` e o instantâneo do mapa trazem `incidents` (as
+  ativas, em forma curta: id, tipo, gravidade, estado, entrega, corrida,
+  criação, ciência e versão; até 100, mais novas primeiro) e
+  `stats.openIncidents`. A consulta é `readActiveIncidentOverview`, com tenant
+  e filial literais.
+- O resumo do Recolher ganhou `incidentOpen[]`: para cada parada presa por
+  ocorrência (`INCIDENT_OPEN`), as ocorrências e o dinheiro dela no plano
+  (partes em dinheiro + custódia). É o número que a tela tira do esperado
+  quando a loja diz que a mercadoria voltou, e o servidor confere o mesmo
+  esperado (6.0 D-A).
+- `DeliveryDto.attemptEndedAt` chega à tela. Com a tentativa encerrada, a
+  parada sai do atraso do mapa e do resumo, e deixa de mostrar
+  `routeDurationSec`/`routeSource` (a perna até o cliente não existe mais).
+- `AlertTarget.section` ganhou `delivery`: o alerta de uma ocorrência abre
+  `/app/delivery?run=<runId>&incident=<id>`.
+
+**4.8 no painel.**
+- **Pílula na doca** ("2 ocorrências", com destaque se alguma não foi
+  vista), do instantâneo, sem baixar nada na montagem. Ela abre a lista no
+  inspetor.
+- **Chips no cartão da corrida**: parada, tipo, idade ("3 min") ou o dinheiro
+  em aberto (dinheiro pendente) e "não vista"; "mercadoria voltando" na
+  parada com a tentativa encerrada. A corrida com ocorrência não vista sobe na
+  doca (ordenação estável).
+- **Linhas do Recolher**, do resumo: custódia (nunca venda), recebido em
+  parte, sem pagamento, mercadoria a receber, e a composição "vendas + fundo
+  + custódia". O motivo do acerto pendente do 4.5 em texto de gente.
+- **"Mercadoria voltou"** na parada presa: a pergunta com o tipo da
+  ocorrência, o toque que tira o dinheiro dela do botão ("Recolher R$ 30,00")
+  e o POST com `{deliveryId, outcome: "GOODS_RETURNED"}` e o esperado
+  projetado. Sem a resposta, o botão fica parado.
+- **O painel da ocorrência** (`DeliveryIncidentPanel`, modo `incidents` do
+  inspetor, por `import()` com a parte de catálogo `deliveryIncident`): a
+  lista (ativas / últimas 12 h) e o detalhe — a nota do entregador, o que a
+  loja já fez, a instrução em três fatos (enviada, recebida no celular, vista
+  pelo entregador), as ações que o tipo aceita (espelho de
+  `INCIDENT_RESOLUTIONS_BY_KIND`), encaminhar e fechar com comprovante, e a
+  linha do tempo. Cada comando leva a versão mostrada e a chave do gesto; o
+  409 de versão diz o que houve e o próximo toque é outro gesto.
+- **"Visto" pela regra D5**: o `POST .../seen` só sai do detalhe, com a aba
+  visível (`visibilitychange` quando escondida) e para quem tem
+  `delivery.view`. A lista não dá ciência, e o aviso do socket
+  (`delivery.incident.updated`) só relê o instantâneo.
+- **O alerta abre a ocorrência**: `focusedIncident` pelo `OperationalDashboard`
+  e `?incident=` no endereço.
+- **O inspetor mostra na parada** a tentativa encerrada, as ocorrências com
+  "Abrir" e a declaração da porta com as partes.
+- A tentativa encerrada sai do "Avisar o cliente", da contagem "a caminho",
+  da baixa (`podeBaixar`), da ida simulada (`geo-sim`) e do selo "Cheguei".
+
+**Decisão: a revisão de rota pela tentativa encerrada.** O projeto (inc. 5,
+§2.2 e §2.3) lista os motivos `FAILED_ATTEMPT` e `GOODS_RETURN`, mas não diz
+se a tentativa encerrada no meio da corrida acusa divergência. Adotei o que
+não duplica aviso com o portal: **não acusa**. O portal já mostra a parada
+voltando com a comida, e a Central mostra o chip "mercadoria voltando". A
+perna seguinte continua certa, porque a referência já pula a encerrada
+(junção do inc. 5). Quem revisa a corrida pelo inspetor revisa com o motivo
+`GOODS_RETURN`, e não com "revisão pedida pela loja"; o que o servidor
+acusou continua vencendo. Um teste de pino em `run-progress.spec.ts` prende
+a regra do servidor (divergência vazia, `needsReview` falso).
+
+**4.6 — a correção do destino (V3-INC02).**
+- `POST /delivery/:id/destination` (`delivery.dispatch`, D8), no
+  `DeliveryIncidentService`. Trava a entrega e depois a ocorrência (§6).
+  - Confere a versão da entrega por `If-Match` (412
+    `DELIVERY_VERSION_MISMATCH`).
+  - Recusa a parada entregue, dada por entregue ou cancelada (409
+    `DELIVERY_DESTINATION_CLOSED`), a ocorrência de outra parada
+    (`…_INCIDENT_MISMATCH`), encerrada (`…_INCIDENT_CLOSED`) ou de tipo que
+    não aceita `ADDRESS_CORRECTED` (`…_INCIDENT_KIND`). Recusa não escreve
+    nada.
+  - Grava endereço, bairro e ponto e sobe a versão. Distância cobrada, taxa,
+    repasse e promessa ficam.
+  - O fio ganha a entrada `ADDRESS_CORRECTED` com o antes e o depois no
+    `body` (o campo que a retenção de 90 dias e a anonimização alcançam; o
+    `data` leva só a versão e a corrida). A ocorrência fecha com
+    `ADDRESS_CORRECTED`. A trilha `delivery.destination_corrected` leva o
+    antes e o depois, com a redação de endereço da trilha.
+  - O recibo HTTP leva só ids, estado e versões. Depois do commit: o aviso da
+    ocorrência e `delivery.updated {transition: 'destination'}`.
+- **O portal e o mapa pelo replanejamento do inc. 5.** O portal lê o destino
+  novo da própria linha (o gatilho da revisão do portal observa endereço e
+  ponto) e mostra a ocorrência resolvida com `ADDRESS_CORRECTED`. O alvo
+  planejado da perna (`legTarget*`) fica: o progresso acusa
+  `ADDRESS_CHANGED`, recusa a perna velha no mapa e pede "Rota a revisar". O
+  replanejamento com o motivo `ADDRESS_CORRECTED` redesenha a perna até a
+  parada e a seguinte; a revisão 1 continua guardando a perna até o ponto
+  antigo, e o fio, o endereço antigo.
+- **Na Central**, "Corrigir o endereço" no detalhe da ocorrência abre o
+  formulário (`DeliveryDestinationForm`, outro chunk, pedido só nesse toque).
+  O endereço de hoje; a busca (só com `delivery.create`, que a rota de busca
+  exige); o minimapa com o pino; e o ponto escrito ou colado, a saída quando
+  não há busca nem mapa. Avisa quando o ponto anda mais de 50 m (a corrida
+  vai pedir "Rota a revisar") e diz que frete e repasse não mudam. Não cota
+  frete. O botão só aparece para quem despacha, num tipo que aceita a
+  correção e com a parada ainda aberta no instantâneo.
+
+### Vermelho antes do verde
+
+As saídas estão em
+`/tmp/claude-0/-home-user-MaWall/11f326f0-c4d3-53ac-92eb-34a14ac27c4f/scratchpad/central-ui/`.
+
+| Requisito | Teste | Antes |
+| --- | --- | --- |
+| 4.8a: o split e o gate | `central-ocorrencias.contract.test.mjs` (4.8a) | `red-4.8a-contract.log`: 2 de 2 falham |
+| `incidentOpen` no resumo | `delivery-run-collect-incident-open.spec.ts` | `red-4.8-incident-open-unit.log`: 4 de 4 |
+| alvo `delivery` do alerta; tentativa encerrada fora do atraso | `operational-alerts.service.spec.ts`, `delivery-map-intel.spec.ts` | `red-4.8e-alert-target-and-late.log`: 2 falham |
+| overview com ocorrências; "mercadoria voltou" de ponta a ponta | `test/delivery-central-incidents.e2e-spec.ts` | `red-4.8-e2e.log`: 2 de 2 |
+| o esperado projetado com a mercadoria que voltou | `run-collect.test.mjs` | `red-4.8-run-collect-view.log`: 3 falham |
+| pílula, chips, D5, instrução, resolver, alerta, Recolher, inspetor | `ocorrencias-na-central.behavior.test.mjs` | `red-4.8-web-behavior.log`: 12 de 12 |
+| painel sob demanda, parte de catálogo, espelho das ações | `central-ocorrencias.contract.test.mjs` | `red-4.8-web-contract.log`: 6 de 8 |
+| leitores de `DISPATCHED` reclassificados | `scripts/tests/delivery-v3-dispatched-readers.test.mjs` | `red-4.8-readers.log`: 2 de 4 |
+| decisão: motivo `GOODS_RETURN` | `replanejar-a-corrida.test.mjs` | `red-4.8-replan-reason.log`: 1 falha |
+| 4.6 no servidor (correção, recusas, portal, progresso, replanejamento, histórico) | `delivery-run-replan.integration.spec.ts` (V3-INC02, 2) | `red-4.6-integration.log`: 2 de 2 |
+| 4.6 na Central | `ocorrencias-na-central.behavior.test.mjs` (5) e contrato (1) | `red-4.6-web.log`: 3 de 25 falham |
+| a pílula na doca estreita (achado das capturas) | comportamento (1) e contrato (1) | `red-4.8-pill-narrow.log`: 2 de 27 |
+| o dinheiro da parada presa em linha própria (achado das capturas) | "Mercadoria voltou" (uma asserção a mais) | `red-4.8-goods-amount.log`: 1 de 19 |
+
+Quatro testes são pino, não vermelho:
+- o de `run-progress.spec.ts` prende a regra do servidor que a decisão acima
+  usa;
+- os três negativos do 4.6 (tipo que não aceita, parada entregue, quem não
+  despacha) passam antes por construção, porque não havia botão.
+
+### Testes que mudaram de expectativa, e por quê
+
+- **Pinos de fonte estreitados, não afrouxados:**
+  - `delivery-honest-states-contract` e `operational-rbac-contract`: a
+    guarda da baixa pergunta também `!d.attemptEndedAt`;
+  - `recibo-da-corrida` e `replanejar-a-corrida.contract`: o cartão e o
+    inspetor trazem também a parte `deliveryIncident`.
+- **Dublês de unidade**: `delivery-map-snapshot`,
+  `a-cozinha-e-a-agenda-no-painel` e `quanto-pagar-no-periodo` ganharam
+  `deliveryIncident` (o overview lê as ocorrências). A asserção de `stats`
+  ganhou `openIncidents: 0`.
+- **Leitores de `DISPATCHED`**: os leitores `ADIADO 4.8` da tela viraram
+  `TENTATIVA` (leem `attemptEndedAt`); dois do servidor também. Restam dois
+  `ADIADO inc-5`. O 4.6 soma um leitor `TENTATIVA` (o alvo antigo só na
+  parada que ainda é destino).
+- **Inventários do 4.6**: autoridade de rota (+1), idempotência HTTP
+  (314/264 → 315/265, hash recalculado), portão da conta cortada (41 → 42,
+  com a prosa), rotas dos clientes sob demanda (≥ 6).
+- `central-dispatch-harness.mjs`: `mount` aceita `props` e `url` (o alerta e
+  o `?incident=`). O arquivo de comportamento das ocorrências troca o
+  `AddressMiniMap` por um dublê que só diz onde está o pino: o de verdade
+  carrega Mapbox e o JSON das cores do mapa, que o hook de teste não lê.
+- `delivery-run-replan.integration.spec.ts`: o `build` passa o
+  `DeliveryIncidentService` ao link (relato do portal) e ao controller
+  (posição `incidents`).
+
+### Desvios e decisões
+
+- **Sem `ROUTE_LEG_RESET` no 4.6.** O projeto do inc. 4 (§2.5) mandava
+  limpar as duas pernas porque o replanejamento ainda não existia. Com o inc.
+  5, limpar `legTarget*` apagaria a única pista de que a perna ficou velha, e
+  o progresso deixaria de acusar `ADDRESS_CHANGED`. A perna até a parada sai
+  do mapa pela recusa do progresso; a seguinte, que parte do ponto antigo,
+  fica gravada até o replanejamento. Enquanto ninguém revisa, a Central
+  mostra "Rota a revisar". Na parada na rua sem alvo gravado (saiu antes do
+  5.2), o alvo antigo é gravado na correção, pelo mesmo motivo.
+- **A correção exige a ocorrência.** Sem ela, o destino antigo não teria
+  onde ficar com retenção (a trilha redige endereço). Corrigir o endereço sem
+  relato do entregador fica fora do 4.6.
+- **O texto "Endereço corrigido pela loja" no portal** é do 4.7 (portal, outra
+  sessão). O servidor entrega a ocorrência resolvida com
+  `resolution.code = ADDRESS_CORRECTED`, e a integração confere isso na vista
+  do portal.
+- **A pílula abre a lista**, não uma corrida: as ocorrências de nível
+  corrida e as de corridas fora da doca também estão lá.
+- **D5 só no detalhe.** A lista e o chip não dão ciência.
+- **O painel relê pela versão do instantâneo.** A chave das consultas do
+  painel leva a versão de cada ocorrência (`incidentsRevision`), em vez de
+  uma linha nova no roteador de tempo real, que viaja em toda rota.
+- **Sem os atalhos "Ver conta" e "Ver estoque"** no detalhe: o encaminhamento
+  abre o alerta no módulo do dono, e o comprovante fecha a ocorrência.
+- **Ícone `CornerUpLeft`** na tentativa encerrada: o `PackageOpen`, que o
+  AppShell também usa, virava chunk próprio e uma resposta a mais em toda
+  rota.
+- A busca de endereço do formulário não usa o `AddressPicker` do pedido
+  novo. Ele cota frete (e a correção não muda frete), e puxá-lo do chunk do
+  `OrdersCenter` daria uma resposta a mais em `/app/orders`.
+
+### Capturas
+
+`CHROME_BIN=… node scripts/capture-delivery-evidence.mjs
+--out=docs/reviews/entregas-v3-2026-09-27/evidencias/central-ocorrencias
+--only=…`, sobre o build do `ebb5c2d3`. São quatro cenas: a doca na rua, o
+detalhe, "Corrigir o endereço" e "Mercadoria voltou" no Recolher. Cada uma
+foi capturada a 1366×768 e no celular, em tema claro e escuro, e há mais
+duas capturas do celular em pé: 18 imagens. O índice está em
+[`evidencias/central-ocorrencias/indice.md`](evidencias/central-ocorrencias/indice.md),
+com a leitura de cada imagem.
+
+- **O celular.** Em pé (390 px) a operação não abre, por decisão de produto
+  anterior (`ADMIN_MIN_WIDTH` = 768 px; a captura mostra o aviso). As cenas
+  "no celular" são do aparelho deitado (844×390, toque), onde a Central
+  abre.
+- **O que as imagens acharam, e já foi consertado antes da rodada final:**
+  - na doca estreita (20rem, tablet e celular deitado), "2 ocorrências"
+    cortava o título em "Ent". Ali a pílula fica só com o número, e o nome
+    acessível continua inteiro;
+  - a legenda de "Mercadoria voltou", quebrada em duas linhas, deixava a
+    primeira fora do tracejado;
+  - o valor da parada vinha colado na dica ("… sai do esperado. sai do
+    esperado: R$ …"). Agora é uma linha própria: "Dinheiro desta parada:
+    R$ …";
+  - o `gap` do botão abria um espaço duplo em "2  ocorrências".
+- **O que fica anotado:**
+  - com 390 px de altura, a doca mostra um cartão por vez;
+  - no celular deitado, o `scrollIntoView` dos gestos rolava o documento para
+    baixo da barra do topo. O script devolve o documento ao topo antes de
+    capturar (as rolagens internas ficam). A tela não mudou por isso.
+
+### Validação
+
+Node 22.23.2, Postgres e Redis locais, sobre `ebb5c2d3`. A API não mudou
+depois do `9b572979`: os unitários, a integração e o e2e rodaram sobre ele.
+O resto rodou na árvore final.
+
+| Comando | Resultado |
+| --- | --- |
+| `cd apps/web && node --test ./src/lib/*.test.mjs` | **3.629/3.629** (a junção tinha 3.597). Numa rodada com a máquina cheia, o `delivery-run-dock.behavior.test.mjs` foi morto (SIGKILL, memória) e passou sozinho, 54/54; a rodada inteira seguinte passou limpa |
+| `npx tsc --noEmit` (web) | sem erro |
+| `node ./scripts/lint-budget.mjs` (web) | PASS, `exhaustive-deps` 37/39 (igual) |
+| `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs` | PASS; `/app/delivery` **396,65 KiB / 110 respostas** (base 397,54 / 111); entrada 162,48 KiB |
+| `CHROME_BIN=… node scripts/check-web-browser-quality.mjs --route=/app/delivery` | PASS, 6 páginas, nenhuma falha |
+| `npx jest --config ./test/jest-unit.json` (API) | 669 suítes, 9.272 testes |
+| `pnpm test:integration` (Postgres real) | 134 suítes, **1.038 testes** (+2: V3-INC02) |
+| `pnpm test:e2e` | **9 suítes, 30 testes** (+1 suíte, +2: `delivery-central-incidents`) |
+| `npx tsc --noEmit -p tsconfig.build.json` (API) | sem erro |
+| `node --max-old-space-size=4096 ./scripts/lint-budget.mjs` (API) | PASS, 897 (igual; sem `--permitir-subida`) |
+| `node scripts/check-tenant-query-scoping.mjs` | OK: nenhuma consulta nova sem `tenantId`; a "1 melhoria" é a de antes, e a catraca não foi apertada |
+| `node --test "scripts/tests/*.test.mjs"` | 757: 756 passam, 1 pulado de plataforma |
+
+O `gate:local` completo não foi rodado, como pedido. Nenhuma migração:
+nada entra na política de release nem no drill do PostgreSQL 18.4.
+`criterios.json` não foi editado; a rastreabilidade de V3-INC02 continua a do
+arquivo.
+
+### Integração da Central (4.8 e 4.6) na branch
+
+Os oito commits da frente entraram por cherry-pick sobre o `0ddce3cc`. Só o
+`execucao.md` e o `performance.md` conflitaram, e as duas seções de cada um
+ficaram. Os inventários de rotas com as duas frentes juntas (portal e Central)
+passaram de primeira: 86/86.
+
+**Gate:** `pnpm gate:local -- --required --fail-fast` no `64b27cb3`, OK, 53
+etapas verdes em 26,1 min.
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários | 669 suítes, 9.278 testes |
+| Integração | 134 suítes, 1.040 testes |
+| Menu | 981/981 |
+| Web | 3.629/3.629 |
+| `pnpm test:e2e` | 10 suítes, 31/31 |
+| `/app/delivery` | 396,71 KiB de 400 (110 respostas) |
+
+O fecho "só sob demanda" cobre agora 16 chunks, e passou.
+
+**Matriz: 154 aprovados.** Entraram V3-INC01, INC02 e INC04. A nota do PAY04
+foi atualizada, porque o painel da Central existe agora. O texto dedicado
+"Endereço corrigido pela loja" no portal fica para o incremento 7; a rota nova
+já chega pelo replanejamento.

@@ -113,6 +113,12 @@ function fixture(includeReturned = false, historyCount = 2) {
     // As corridas saem no MESMO retrato das entregas (Entregas V3, 5.1):
     // nenhuma corrida persistida nem cancelada na rua nesta filial.
     deliveryRun: { findMany: readMock<unknown[]>([]) },
+    // As ocorrencias ativas da filial (Entregas V3 4.8): a pilula da doca.
+    // Nenhuma nesta filial.
+    deliveryIncident: {
+      count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     deliveryOrder: {
       findMany: readMock<unknown[]>([])
         .mockResolvedValueOnce(current)
@@ -239,6 +245,8 @@ describe('lightweight delivery map reads', () => {
       pendingValueCents: 2500,
       avgTicketCents: 2500,
       feesTodayCents: 2500,
+      // A pilula da doca (Entregas V3 4.8): nenhuma ocorrencia ativa aqui.
+      openIncidents: 0,
     });
     expect(data.couriers[0].activeCount).toBe(3);
     // Sem link vivo o painel nao inventa posicao nem "visto por ultimo".

@@ -710,6 +710,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // seguir sem a prova de que o motoboy chegou.
   'POST /delivery/:id/code/waive | delivery.code.waive | ReleaseCapabilityGuard',
   'POST /delivery/:id/deliver | delivery.deliver | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 4.6) — CORRIGIR O DESTINO da parada e
+  // `delivery.dispatch` (D8), como instruir e resolver a ocorrencia que ela
+  // resolve: quem manda na rua corrige para onde a rua vai. Nao muda preco,
+  // taxa nem repasse; a geometria nova e do replanejamento (mesma permissao).
+  'POST /delivery/:id/destination | delivery.dispatch | ReleaseCapabilityGuard',
   'POST /delivery/:id/dispatch | delivery.dispatch | ReleaseCapabilityGuard',
   // 27/09/2026 — ENTREGAS V3: REAPLICAR os efeitos fisicos (conclusao do
   // pedido e baixa `ON_ITEM_DELIVERED`) de uma entrega JA entregue, depois de

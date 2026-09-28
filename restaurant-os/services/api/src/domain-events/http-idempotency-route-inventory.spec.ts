@@ -435,11 +435,21 @@ const EXPECTED_UNSAFE_INVENTORY = {
   //
   // Com a Sinapse (28/09/2026, juncao do inc. 8): 309 + 5 (8.3 e 8.5) = 314
   // em `total`, 259 + 5 = 264 em `required`.
-  total: 314,
-  required: 264,
+  //
+  // +1 em `total` e `required` (28/09/2026, Entregas V3 4.6):
+  // `POST /delivery/:id/destination`, a CORRECAO DO DESTINO da parada. Herda
+  // o recibo HTTP transacional da classe
+  // (`@RequireTransactionalMutations('delivery')`), como as rotas da Central
+  // das ocorrencias ao lado: trava a entrega e a ocorrencia, grava o destino
+  // novo, a entrada do fio e a resolucao numa transacao so, com `If-Match` da
+  // versao da entrega. O recibo guarda so ids e versoes — nunca o endereco.
+  // Nao e skip: um duplo clique nao pode gravar duas entradas no fio nem
+  // subir a versao duas vezes.
+  total: 315,
+  required: 265,
   explicitSkip: 50,
   legacy: 0,
-  sha256: 'ccb0a23f2b5278fab358d7b403ae5f4feb50bbcca364f019a7cc55e2f78203c6',
+  sha256: '254d32c857beaf5e23cfd37b4dfe55833c1af2e4d1dcc8142c70f65bb4b09d56',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

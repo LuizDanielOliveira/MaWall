@@ -119,6 +119,21 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
     "RunReplanPanel-",
     "RunCard-",
     "pt-BR.deliveryRun-",
+    // As decisoes do cartao de recolher, separadas do modulo da rota
+    // (Entregas V3 4.8a): so o cartao e o inspetor as importam.
+    "run-collect-view-",
+    // As ocorrencias na Central (Entregas V3 4.8): o inspetor que as hospeda,
+    // o painel da ocorrencia (com o cliente das rotas do 4.5), as decisoes que
+    // o cartao, o inspetor e o painel dividem, e o texto delas.
+    "RunInspector-",
+    "DeliveryIncidentPanel-",
+    "delivery-incident-",
+    "pt-BR.deliveryIncident-",
+    // A correcao do destino (Entregas V3 4.6): o formulario que o painel da
+    // ocorrencia pede so quando a loja toca "Corrigir o endereco", e o
+    // cliente das rotas das ocorrencias, que ele divide com o painel.
+    "DeliveryDestinationForm-",
+    "incident-api-",
   ],
 });
 const partsOf = (section) => {

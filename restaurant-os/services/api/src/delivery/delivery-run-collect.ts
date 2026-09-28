@@ -13,6 +13,7 @@ import {
   COLLECT_SUMMARY_VERSION_V2,
   type CollectCustodyLine,
   type CollectGoodsReturnLine,
+  type CollectIncidentOpenLine,
   type CollectNotReceivedLine,
   type CollectPartialLine,
   type CollectResolutionOutcome,
@@ -153,6 +154,12 @@ export type DeliveryRunCollectBlock = {
   notReceived: CollectNotReceivedLine[];
   /** A mercadoria que volta para a loja (tentativa encerrada, §2.3). */
   goodsToReturn: CollectGoodsReturnLine[];
+  /**
+   * As paradas do bloqueio `INCIDENT_OPEN`, com o dinheiro que cada uma soma
+   * no esperado (Entregas V3 4.8): o que sai do botao quando o operador
+   * marca "Mercadoria voltou". Ver `CollectIncidentOpenLine`.
+   */
+  incidentOpen: CollectIncidentOpenLine[];
   summaryVersion: string;
 };
 
@@ -1060,6 +1067,7 @@ export function buildCollectSummary(
   const partial: DeliveryRunCollectBlock['partial'] = [];
   const notReceivedLines: DeliveryRunCollectBlock['notReceived'] = [];
   const goodsToReturn: DeliveryRunCollectBlock['goodsToReturn'] = [];
+  const incidentOpen: DeliveryRunCollectBlock['incidentOpen'] = [];
   let cashSalesCents = 0;
   let prepaidCents = 0;
   let alreadySettledCents = 0;
@@ -1067,12 +1075,24 @@ export function buildCollectSummary(
 
   for (const [index, item] of plan.entries()) {
     const stop = ordered[index];
-    if (item.pending && openGoodsIncidentIds(stop).length > 0) {
+    const goodsIncidents = item.pending ? openGoodsIncidentIds(stop) : [];
+    if (goodsIncidents.length > 0) {
       blockers.push({
         code: 'INCIDENT_OPEN',
         deliveryId: stop.deliveryId,
         message:
           'Parada em rota com ocorrência aberta: se a mercadoria voltou, marque "Mercadoria voltou" nesta parada.',
+      });
+      // O dinheiro que ESTA parada soma no esperado logo abaixo: as partes em
+      // dinheiro do plano dela e a custodia. E o que a volta da comida tira.
+      incidentOpen.push({
+        deliveryId: stop.deliveryId,
+        incidentIds: goodsIncidents,
+        cashCents:
+          item.parts
+            .filter((part) => part.method === 'CASH')
+            .reduce((total, part) => total + part.amountCents, 0) +
+          item.custodyCents,
       });
     } else if (item.pending) {
       blockers.push({
@@ -1243,6 +1263,7 @@ export function buildCollectSummary(
     partial,
     notReceived: notReceivedLines,
     goodsToReturn,
+    incidentOpen,
     summaryVersion: summaryVersionOf(stops, run),
   };
   return { collect, plan };

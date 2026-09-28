@@ -1400,7 +1400,7 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
     subject: 'CUSTOMER',
     fields: ['body'],
     retentionKey: 'delivery-incident-entry',
-    note: 'Art. 7 V e IX. O fio da ocorrencia repete o texto livre de cada relato e instrucao; sai com a ocorrencia, 90 dias depois de encerrada. A anonimizacao de conta anula o texto.',
+    note: 'Art. 7 V e IX. O fio da ocorrencia repete o texto livre de cada relato e instrucao, e a correcao do destino (Entregas V3 4.6) guarda ali o endereco e o ponto antigos e novos da parada; sai com a ocorrencia, 90 dias depois de encerrada. A anonimizacao de conta anula o texto.',
   },
   {
     model: 'DeliveryRunPlanRevision',

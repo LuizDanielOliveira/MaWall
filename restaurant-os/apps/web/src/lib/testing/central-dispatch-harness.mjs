@@ -86,9 +86,14 @@ export async function loadCentral({ stubs = {} } = {}) {
    * requisicao que o teste conhece (devolve `Response` ou promessa dela); o
    * resto e 404 nomeado, e fica gravado para o teste ver.
    */
-  async function mount(t, { snapshot, route = () => null, permissions }) {
+  async function mount(
+    t,
+    { snapshot, route = () => null, permissions, props = {}, url },
+  ) {
     const dom = new JSDOM('<div id="root"></div>', {
-      url: "https://mawall.test/app/delivery",
+      // O endereco da Central; um teste pode abrir com consulta (o alerta da
+      // ocorrencia, Entregas V3 4.8: `?incident=`).
+      url: url ?? "https://mawall.test/app/delivery",
       pretendToBeVisual: true,
     });
     dom.window.matchMedia = (query) => ({
@@ -181,6 +186,7 @@ export async function loadCentral({ stubs = {} } = {}) {
             token: "test-session",
             permissions,
             realtimeActive: true,
+            ...props,
           }),
         ),
       ),

@@ -1494,7 +1494,10 @@ export function movementStart(
     const returning = motion.kind === "RETURN";
     if (returning) {
       if (delivery.status !== "DELIVERED" || delivery.returnedAt) return null;
-    } else if (delivery.status !== "DISPATCHED") return null;
+      // A ida so anda com a tentativa viva (a referencia do servidor ja nao
+      // aponta para a encerrada; a tela nao inventa o contrario, 4.8).
+    } else if (delivery.status !== "DISPATCHED" || delivery.attemptEndedAt)
+      return null;
     return withHalt(delivery, returning, {
       startedAt: motion.startsAt,
       durationSec: motion.durationSec,
@@ -1508,7 +1511,8 @@ export function movementStart(
     delivery.status === "DELIVERED" &&
     !delivery.returnedAt &&
     solo.returnLeg !== null;
-  if (delivery.status !== "DISPATCHED" && !returning) return null;
+  if ((delivery.status !== "DISPATCHED" || delivery.attemptEndedAt) && !returning)
+    return null;
   const path = returning ? solo.returnLeg : solo.leg;
   const durationSec = returning
     ? delivery.returnRouteDurationSec

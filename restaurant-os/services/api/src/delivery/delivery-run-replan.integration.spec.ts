@@ -27,6 +27,8 @@ import {
   type CourierRunRequest,
 } from './courier-link.guard';
 import { CourierLinkService } from './courier-link.service';
+import { courierIncidentIdempotencyKey } from './delivery-incident';
+import { DeliveryIncidentService } from './delivery-incident.service';
 import type { DeliveryRunDto } from './delivery-run-collect';
 import { DeliveryRunReplanService } from './delivery-run-replan.service';
 import { DeliveryController } from './delivery.controller';
@@ -59,6 +61,11 @@ let guardContext: TenantContextService;
  *     banco identico, nova previa aplica; mesma chave repete; duas aplicacoes
  *     dao uma revisao; "Entreguei" concorrente sem deadlock; rollback forcado
  *     sem aviso.
+ *   - V3-INC02 (4.6): a loja corrige o destino da parada pela ocorrencia; o
+ *     portal le o endereco novo, a Central acusa "Rota a revisar"
+ *     (ADDRESS_CHANGED) e o replanejamento ADDRESS_CORRECTED redesenha as
+ *     pernas; a revisao 1 e o fio guardam o destino antigo; dinheiro, distancia
+ *     paga e taxa intactos.
  */
 describe('replanejamento da corrida (integracao, Entregas V3 5.5)', () => {
   let prisma: PrismaService;
@@ -1056,6 +1063,403 @@ describe('replanejamento da corrida (integracao, Entregas V3 5.5)', () => {
       });
     },
   );
+
+  // =======================================================================
+  // V3-INC02 (Entregas V3 4.6): a correcao do destino
+  // =======================================================================
+
+  /** "Endereco errado" relatado pelo portal na parada, como o celular manda. */
+  async function relataEnderecoErrado(
+    s: ReturnType<typeof build>,
+    run: CourierRunContext,
+    runId: string,
+    deliveryId: string,
+  ) {
+    const intentId = randomUUID().replaceAll('-', '');
+    await s.portal.incident(
+      run,
+      deliveryId,
+      { runId, attempt: 1, intentId, kind: 'WRONG_ADDRESS' } as never,
+      courierIncidentIdempotencyKey({
+        runId,
+        deliveryId,
+        attempt: 1,
+        intentId,
+      }),
+    );
+    const [incident] = await prisma.deliveryIncident.findMany({
+      where: { tenantId, deliveryId, status: { in: ['OPEN', 'IN_REVIEW'] } },
+    });
+    return incident;
+  }
+
+  const NOVO = { lat: -23.537, lng: -46.626 };
+
+  ti(
+    'V3-INC02: corrigir o destino de A pela ocorrencia — portal le o endereco novo, a Central acusa ADDRESS_CHANGED, o replanejamento redesenha as pernas; o antigo fica no fio e na revisao 1; dinheiro intacto',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { a, b, c, runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      relogio('20:05');
+      const ocorrencia = await relataEnderecoErrado(s, run, runId, a);
+      expect(ocorrencia.kind).toBe('WRONG_ADDRESS');
+
+      const antes = await linha(prisma, w, a);
+      expect(antes.legTargetLatitude).toBe(w.a.lat);
+      const dinheiro = await colunasDeDinheiro(prisma, w, [a, b, c]);
+      const registros = await registrosDeDinheiro(prisma, w);
+      const portalAntes = await revisaoDoPortal(prisma, w);
+      const noPlano = await corrida(s.delivery, w, runId);
+      expect(noPlano.progress?.activeLeg?.geometry).toEqual({
+        deliveryId: a,
+        column: 'route',
+      });
+
+      relogio('20:06');
+      const corrigido = await s.controller.correctDestination(
+        actor(w),
+        a,
+        {
+          address: 'Rua Corrigida, 99',
+          neighborhood: 'Vila Nova',
+          lat: NOVO.lat,
+          lng: NOVO.lng,
+          incidentId: ocorrencia.id,
+          note: 'Cliente passou o numero certo por telefone',
+        },
+        `"${antes.version}"`,
+      );
+      // O recibo HTTP leva so ids, estado e versao: endereco e dado pessoal.
+      expect(corrigido).toEqual({
+        ok: true,
+        deliveryId: a,
+        version: antes.version + 1,
+        incidentId: ocorrencia.id,
+        incidentStatus: 'RESOLVED',
+        incidentVersion: expect.any(Number) as number,
+      });
+
+      // A parada: o destino novo, a mesma perna planejada (o alvo antigo fica
+      // em `legTarget*` e e ele que acusa a divergencia), a mesma sequencia.
+      const depois = await linha(prisma, w, a);
+      expect(depois).toMatchObject({
+        status: 'DISPATCHED',
+        runId,
+        addressLine: 'Rua Corrigida, 99',
+        neighborhood: 'Vila Nova',
+        latitude: NOVO.lat,
+        longitude: NOVO.lng,
+        version: antes.version + 1,
+        routeSeq: antes.routeSeq,
+        legTargetLatitude: w.a.lat,
+        legTargetLongitude: w.a.lng,
+      });
+      // Distancia cobrada, taxa, repasse e promessa: intactos (§2.5).
+      expect(await colunasDeDinheiro(prisma, w, [a, b, c])).toEqual(dinheiro);
+      expect(await registrosDeDinheiro(prisma, w)).toEqual(registros);
+
+      // A ocorrencia: resolvida com ADDRESS_CORRECTED; o fio guarda o antes e
+      // o depois (texto, sob a retencao do fio) e a observacao.
+      const resolvida = await prisma.deliveryIncident.findFirstOrThrow({
+        where: { id: ocorrencia.id, tenantId },
+        include: { entries: { orderBy: { seq: 'asc' } } },
+      });
+      expect(resolvida).toMatchObject({
+        status: 'RESOLVED',
+        resolution: 'ADDRESS_CORRECTED',
+        resolvedBy: 'operador-integration',
+      });
+      const tipos = resolvida.entries.map((entry) => entry.type);
+      expect(tipos.slice(-2)).toEqual(['ADDRESS_CORRECTED', 'RESOLVED']);
+      const correcao = resolvida.entries.at(-2)!;
+      expect(correcao.body).toContain('Rua das Paradas, 10');
+      expect(correcao.body).toContain('Rua Corrigida, 99');
+      expect(correcao.body).toContain('Cliente passou o numero certo');
+      expect(correcao.actor).toBe('operador-integration');
+      // Nada de endereco no `data` do fio: a anonimizacao da conta redige o
+      // `body`, nao o `data`.
+      expect(JSON.stringify(correcao.data ?? {})).not.toMatch(
+        /Rua|Vila|-23\.5/u,
+      );
+      expect(correcao.data).toMatchObject({
+        deliveryVersion: antes.version + 1,
+      });
+
+      // A trilha: antes e depois (a redacao da trilha cuida do endereco).
+      const trilha = s.auditorias('delivery.destination_corrected') as Array<{
+        entityId?: string;
+        before?: Record<string, unknown>;
+        after?: Record<string, unknown>;
+        metadata?: Record<string, unknown>;
+      }>;
+      expect(trilha).toHaveLength(1);
+      expect(trilha[0]).toMatchObject({
+        entity: 'DeliveryOrder',
+        entityId: a,
+        before: {
+          addressLine: 'Rua das Paradas, 10',
+          latitude: w.a.lat,
+          longitude: w.a.lng,
+        },
+        after: {
+          addressLine: 'Rua Corrigida, 99',
+          latitude: NOVO.lat,
+          longitude: NOVO.lng,
+        },
+        metadata: {
+          incidentId: ocorrencia.id,
+          runId,
+          distanceMeters: antes.distanceMeters,
+          deliveryFeeCents: antes.deliveryFeeCents,
+        },
+      });
+
+      // O portal acorda e le o destino novo, com a ocorrencia resolvida.
+      expect(await revisaoDoPortal(prisma, w)).toBeGreaterThan(portalAntes);
+      const vista = await s.portal.read(run);
+      const paradaA = vista.run.stops.find((stop) => stop.deliveryId === a)!;
+      expect(paradaA).toMatchObject({
+        address: 'Rua Corrigida, 99',
+        neighborhood: 'Vila Nova',
+        lat: NOVO.lat,
+        lng: NOVO.lng,
+      });
+      expect(paradaA.incidents).toContainEqual(
+        expect.objectContaining({
+          id: ocorrencia.id,
+          stage: 'RESOLVED',
+          resolution: expect.objectContaining({
+            code: 'ADDRESS_CORRECTED',
+          }) as unknown,
+        }),
+      );
+
+      // A Central: a perna ate A saiu do mapa (ia para o ponto antigo) e a
+      // corrida pede revisao pelo endereco.
+      const aRever = await corrida(s.delivery, w, runId);
+      expect(aRever.progress?.divergence).toContain('ADDRESS_CHANGED');
+      expect(aRever.progress?.needsReview).toBe(true);
+      expect(aRever.progress?.activeLeg?.toDeliveryId).toBe(a);
+      expect(aRever.progress?.activeLeg?.geometry).toBeNull();
+
+      // Os avisos: a entrega e a ocorrencia.
+      expect(s.eventos('delivery.updated')).toContainEqual({
+        deliveryOrderId: a,
+        transition: 'destination',
+      });
+      expect(s.eventos('delivery.incident.updated')).toContainEqual(
+        expect.objectContaining({
+          incidentId: ocorrencia.id,
+          deliveryId: a,
+          status: 'RESOLVED',
+        }),
+      );
+
+      // O replanejamento do inc. 5 redesenha a partir do destino novo.
+      relogio('20:07');
+      const previa = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'ADDRESS_CORRECTED' },
+        `replan.preview.${runId}.inc02`,
+      );
+      expect(previa.keep.map((item) => item.deliveryId)).toEqual([a, b, c]);
+      expect(previa.money).toMatchObject({
+        priceChanged: false,
+        remunerationChanged: false,
+      });
+      await s.controller.replanApply(
+        actor(w),
+        runId,
+        { previewId: previa.previewId, basisHash: previa.basisHash },
+        `replan.apply.${previa.previewId}`,
+        '"1"',
+      );
+      expect(await cabeca(prisma, w, runId)).toMatchObject({
+        planRevision: 2,
+        planReason: 'ADDRESS_CORRECTED',
+      });
+      const replanejada = await linha(prisma, w, a);
+      expect(replanejada).toMatchObject({
+        legTargetLatitude: NOVO.lat,
+        legTargetLongitude: NOVO.lng,
+        legPlanRevision: 2,
+        routeSource: 'osrm',
+      });
+      expect(replanejada.routeGeometry).toEqual(geometria(w.loja, NOVO));
+      expect((await linha(prisma, w, b)).routeGeometry).toEqual(
+        geometria(NOVO, w.b),
+      );
+      const revisto = await corrida(s.delivery, w, runId);
+      expect(revisto.progress?.divergence).toEqual([]);
+      expect(revisto.progress?.needsReview).toBe(false);
+      expect(revisto.progress?.activeLeg?.geometry).toEqual({
+        deliveryId: a,
+        column: 'route',
+      });
+
+      // O HISTORICO ANTERIOR PERMANECE: a revisao 1 ainda leva a perna ate o
+      // ponto antigo; o fio da ocorrencia, o endereco antigo.
+      const revisoes = await prisma.deliveryRunPlanRevision.findMany({
+        where: { tenantId, branchId: w.branchId, runId },
+        orderBy: { revision: 'asc' },
+      });
+      expect(revisoes.map((r) => [r.revision, r.state])).toEqual([
+        [1, 'APPLIED'],
+        [2, 'APPLIED'],
+      ]);
+      const pernasDa1 = revisoes[0].legs as Array<{
+        to: { kind: string; deliveryId?: string };
+        geometry?: [number, number][] | null;
+      }>;
+      const ateA = pernasDa1.find((leg) => leg.to.deliveryId === a);
+      expect(ateA?.geometry?.at(-1)).toEqual([w.a.lng, w.a.lat]);
+      // E, de novo, nada de dinheiro.
+      expect(await colunasDeDinheiro(prisma, w, [a, b, c])).toEqual(dinheiro);
+      expect(await registrosDeDinheiro(prisma, w)).toEqual(registros);
+    },
+  );
+
+  ti(
+    'V3-INC02: a correcao recusa versao velha, parada entregue, ocorrencia de outra parada, ocorrencia encerrada e tipo que nao aceita; recusa nao escreve nada',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { a, b, runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      relogio('20:05');
+      const deA = await relataEnderecoErrado(s, run, runId, a);
+      const corpo = (incidentId: string) => ({
+        address: 'Rua Corrigida, 99',
+        neighborhood: 'Vila Nova',
+        lat: NOVO.lat,
+        lng: NOVO.lng,
+        incidentId,
+      });
+      const versaoDeA = (await linha(prisma, w, a)).version;
+      const banco = await retrato(prisma, w, runId);
+      const fio = await prisma.deliveryIncidentEntry.count({
+        where: { tenantId },
+      });
+
+      // Sem If-Match: 428; versao velha: 412 com a versao atual.
+      await expect(
+        s.controller.correctDestination(actor(w), a, corpo(deA.id), undefined),
+      ).rejects.toMatchObject({ status: 428 });
+      await expect(
+        s.controller.correctDestination(
+          actor(w),
+          a,
+          corpo(deA.id),
+          `"${versaoDeA - 1}"`,
+        ),
+      ).rejects.toMatchObject({
+        status: 412,
+        response: {
+          code: 'DELIVERY_VERSION_MISMATCH',
+          currentVersion: versaoDeA,
+        },
+      });
+      // A ocorrencia de A nao corrige B.
+      const versaoDeB = (await linha(prisma, w, b)).version;
+      await expect(
+        s.controller.correctDestination(
+          actor(w),
+          b,
+          corpo(deA.id),
+          `"${versaoDeB}"`,
+        ),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'DELIVERY_DESTINATION_INCIDENT_MISMATCH' },
+      });
+      // Ocorrencia que nao existe nesta loja: 404.
+      await expect(
+        s.controller.correctDestination(
+          actor(w),
+          a,
+          corpo(randomUUID()),
+          `"${versaoDeA}"`,
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+      // Nada mudou.
+      expect(await retrato(prisma, w, runId)).toEqual(banco);
+      expect(
+        await prisma.deliveryIncidentEntry.count({ where: { tenantId } }),
+      ).toBe(fio);
+      expect(s.auditorias('delivery.destination_corrected')).toHaveLength(0);
+
+      // Ocorrencia ja encerrada (nova tentativa): a maquina recusa.
+      await s.controller.resolveIncident(actor(w), deA.id, {
+        action: 'RETRY_NOW',
+        expectedVersion: (
+          await prisma.deliveryIncident.findFirstOrThrow({
+            where: { id: deA.id, tenantId },
+          })
+        ).version,
+      });
+      await expect(
+        s.controller.correctDestination(
+          actor(w),
+          a,
+          corpo(deA.id),
+          `"${versaoDeA}"`,
+        ),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'DELIVERY_DESTINATION_INCIDENT_CLOSED' },
+      });
+
+      // Pendencia de dinheiro nao se resolve corrigindo endereco.
+      await prisma.deliveryIncident.updateMany({
+        where: { id: deA.id, tenantId },
+        data: {
+          kind: 'PAYMENT_NOT_RECEIVED',
+          status: 'OPEN',
+          resolution: null,
+          resolvedAt: null,
+          resolvedBy: null,
+        },
+      });
+      await expect(
+        s.controller.correctDestination(
+          actor(w),
+          a,
+          corpo(deA.id),
+          `"${versaoDeA}"`,
+        ),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'DELIVERY_DESTINATION_INCIDENT_KIND' },
+      });
+
+      // Parada que o entregador ja deu por entregue: o destino fechou (a
+      // parada vem antes da ocorrencia na conferencia).
+      relogio('20:10');
+      await s.portal.delivered(run, a, {}, `courier.delivered.${a}`);
+      const entregue = await linha(prisma, w, a);
+      expect(entregue.courierReportedDeliveredAt).not.toBeNull();
+      await expect(
+        s.controller.correctDestination(
+          actor(w),
+          a,
+          corpo(deA.id),
+          `"${entregue.version}"`,
+        ),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'DELIVERY_DESTINATION_CLOSED' },
+      });
+      expect((await linha(prisma, w, a)).addressLine).toBe(
+        'Rua das Paradas, 10',
+      );
+      expect(s.auditorias('delivery.destination_corrected')).toHaveLength(0);
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -1287,6 +1691,8 @@ function build(prisma: PrismaService, routing: ReturnType<typeof router>) {
     stock,
     NOOP_DOMAIN_EVENTS,
   );
+  // As ocorrencias (4.5): o relato do portal e a correcao do destino (4.6).
+  const incidents = new DeliveryIncidentService(prisma, rt, audit);
   const links = new CourierLinkService(
     prisma,
     configService(process.env.DATABASE_URL ?? '', {
@@ -1296,6 +1702,7 @@ function build(prisma: PrismaService, routing: ReturnType<typeof router>) {
     audit,
     rt,
     delivery,
+    incidents,
   );
   const portal = new CourierLinkPublicController(
     links,
@@ -1317,7 +1724,7 @@ function build(prisma: PrismaService, routing: ReturnType<typeof router>) {
     undefined,
     idempotency,
     undefined,
-    undefined,
+    incidents,
     undefined,
     replans,
   );
