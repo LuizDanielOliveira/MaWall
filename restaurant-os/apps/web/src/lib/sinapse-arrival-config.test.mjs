@@ -19,9 +19,8 @@ const {
   modeSelectable,
 } = await import("../components/settings/sinapse-arrival-config.ts");
 const i18n = await initPtBrI18n();
-const { default: ptBRSinapseConfig } = await import(
-  "../i18n/locales/parts/pt-BR.sinapseConfig.ts"
-);
+const { default: ptBRSinapseConfig } =
+  await import("../i18n/locales/parts/pt-BR.sinapseConfig.ts");
 i18n.addResourceBundle("pt-BR", "translation", ptBRSinapseConfig, true, true);
 
 const RULES = {
@@ -60,7 +59,10 @@ test("rascunho do servidor: minutos na tela, segundos no fio; nada mudou -> nada
   assert.equal(draft.numbers.waitAtStoreForReadyMaxSec, "15");
   assert.equal(draft.numbers.serviceSec, "3");
   assert.equal(draft.numbers.stationParallelism, "2");
-  assert.deepEqual(buildArrivalBody(server, draft), { body: null, problems: [] });
+  assert.deepEqual(buildArrivalBody(server, draft), {
+    body: null,
+    problems: [],
+  });
   assert.equal(arrivalIfMatch(server), '"3"');
   assert.equal(SINAPSE_NUMBER_RULES.length, 6);
 });
@@ -107,7 +109,9 @@ test("modo: ASSIST acima do teto nao e escolhivel; mudar o modo pede motivo", ()
       ["reason", "required"],
     ],
   );
-  const open = dto({ mode: { ceiling: "ASSIST", ceilingLimitedBy: null, tenantAssist: true } });
+  const open = dto({
+    mode: { ceiling: "ASSIST", ceilingLimitedBy: null, tenantAssist: true },
+  });
   const ok = draftFromConfig(open);
   ok.mode = "ASSIST";
   ok.reason = "  piloto da doca  ";
@@ -120,11 +124,23 @@ test("modo: ASSIST acima do teto nao e escolhivel; mudar o modo pede motivo", ()
 test("a frase do modo efetivo nomeia a camada que o segura", () => {
   const cases = [
     [{ effective: "ASSIST", limitedBy: null }, "A sugestão de saída aparece"],
-    [{ effective: "OFF", limitedBy: "ENV", env: "OFF" }, "desligada pelo servidor"],
-    [{ effective: "OBSERVE", limitedBy: "ENV", env: "OBSERVE" }, "O servidor limita"],
-    [{ effective: "OBSERVE", limitedBy: "TENANT" }, "A empresa ainda não liberou"],
+    [
+      { effective: "OFF", limitedBy: "ENV", env: "OFF" },
+      "desligada pelo servidor",
+    ],
+    [
+      { effective: "OBSERVE", limitedBy: "ENV", env: "OBSERVE" },
+      "O servidor limita",
+    ],
+    [
+      { effective: "OBSERVE", limitedBy: "TENANT" },
+      "A empresa ainda não liberou",
+    ],
     [{ effective: "OFF", limitedBy: "BRANCH" }, "desligada nesta filial"],
-    [{ effective: "OBSERVE", limitedBy: "BRANCH" }, "Esta filial pediu só observar"],
+    [
+      { effective: "OBSERVE", limitedBy: "BRANCH" },
+      "Esta filial pediu só observar",
+    ],
   ];
   for (const [mode, expected] of cases) {
     const line = i18n.t(effectiveModeKey(dto({ mode })));

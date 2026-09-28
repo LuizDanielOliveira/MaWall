@@ -155,7 +155,9 @@ export function SinapseArrivalPanel({ token }: Props) {
       <p role="status">{t(effectiveModeKey(dto))}</p>
       <ul>
         <li>
-          {t("settings.sinapseArrival.layers.env", { mode: layer(dto.mode.env) })}
+          {t("settings.sinapseArrival.layers.env", {
+            mode: layer(dto.mode.env),
+          })}
         </li>
         <li>
           {t(
@@ -208,7 +210,9 @@ export function SinapseArrivalPanel({ token }: Props) {
             }
           />
           {problemFor("reason") && (
-            <span role="alert">{t("settings.sinapseArrival.reasonRequired")}</span>
+            <span role="alert">
+              {t("settings.sinapseArrival.reasonRequired")}
+            </span>
           )}
         </label>
       )}
@@ -236,8 +240,7 @@ export function SinapseArrivalPanel({ token }: Props) {
             <small>
               {t(`settings.sinapseArrival.units.${rule.unit}`)} ·{" "}
               {t("settings.sinapseArrival.default", {
-                value:
-                  dto.defaults[rule.key] / rule.scale,
+                value: dto.defaults[rule.key] / rule.scale,
               })}
             </small>
             {problem && "min" in problem && (

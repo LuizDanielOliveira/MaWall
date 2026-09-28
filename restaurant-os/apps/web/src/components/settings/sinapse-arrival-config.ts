@@ -51,7 +51,13 @@ export const SINAPSE_MODES: readonly SinapseArrivalMode[] = [
 
 /** As regras numericas, na ordem da tela, com a unidade e a faixa do servidor. */
 export const SINAPSE_NUMBER_RULES = [
-  { key: "waitAtStoreForReadyMaxSec", unit: "min", scale: 60, min: 0, max: 3600 },
+  {
+    key: "waitAtStoreForReadyMaxSec",
+    unit: "min",
+    scale: 60,
+    min: 0,
+    max: 3600,
+  },
   { key: "serviceSec", unit: "min", scale: 60, min: 30, max: 1200 },
   { key: "pickupSlackSec", unit: "min", scale: 60, min: 0, max: 900 },
   { key: "stationParallelism", unit: "count", scale: 1, min: 1, max: 20 },
@@ -80,7 +86,9 @@ function display(value: number, scale: number): string {
   return Number.isInteger(shown) ? String(shown) : shown.toFixed(1);
 }
 
-export function draftFromConfig(dto: SinapseArrivalConfigDto): SinapseArrivalDraft {
+export function draftFromConfig(
+  dto: SinapseArrivalConfigDto,
+): SinapseArrivalDraft {
   const numbers = {} as Record<SinapseNumberRuleKey, string>;
   for (const rule of SINAPSE_NUMBER_RULES) {
     numbers[rule.key] = display(dto.rules[rule.key], rule.scale);
@@ -103,7 +111,12 @@ export function modeSelectable(
 }
 
 export type SinapseDraftProblem =
-  | { field: SinapseNumberRuleKey; kind: "invalid" | "range"; min: number; max: number }
+  | {
+      field: SinapseNumberRuleKey;
+      kind: "invalid" | "range";
+      min: number;
+      max: number;
+    }
   | { field: "reason"; kind: "required" }
   | { field: "mode"; kind: "aboveCeiling" };
 
@@ -127,11 +140,21 @@ export function buildArrivalBody(
     const parsed = raw === "" ? Number.NaN : Number(raw);
     const value = Math.round(parsed * rule.scale);
     if (!Number.isFinite(parsed)) {
-      problems.push({ field: rule.key, kind: "invalid", min: rule.min, max: rule.max });
+      problems.push({
+        field: rule.key,
+        kind: "invalid",
+        min: rule.min,
+        max: rule.max,
+      });
       continue;
     }
     if (value < rule.min || value > rule.max) {
-      problems.push({ field: rule.key, kind: "range", min: rule.min, max: rule.max });
+      problems.push({
+        field: rule.key,
+        kind: "range",
+        min: rule.min,
+        max: rule.max,
+      });
       continue;
     }
     if (value !== dto.rules[rule.key]) body[rule.key] = value;
@@ -162,7 +185,8 @@ export function arrivalIfMatch(dto: SinapseArrivalConfigDto): string {
  * catalogo `settings.sinapseArrival.effective.*`.
  */
 export function effectiveModeKey(dto: SinapseArrivalConfigDto): string {
-  if (dto.mode.effective === "ASSIST") return "settings.sinapseArrival.effective.assist";
+  if (dto.mode.effective === "ASSIST")
+    return "settings.sinapseArrival.effective.assist";
   switch (dto.mode.limitedBy) {
     case "ENV":
       return dto.mode.env === "OFF"

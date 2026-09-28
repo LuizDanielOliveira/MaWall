@@ -27,11 +27,14 @@ const ptBRSinapseConfig = {
       modeHelp: {
         OFF: "não calcula nem registra nada",
         OBSERVE: "calcula e registra, sem mostrar sugestão",
-        ASSIST: "mostra a sugestão de saída na Central de Rotas e a dica na cozinha",
+        ASSIST:
+          "mostra a sugestão de saída na Central de Rotas e a dica na cozinha",
       },
       effective: {
-        assist: "Agora: assistindo. A sugestão de saída aparece na Central de Rotas.",
-        envOff: "Agora: desligada pelo servidor. Nada é calculado nesta filial.",
+        assist:
+          "Agora: assistindo. A sugestão de saída aparece na Central de Rotas.",
+        envOff:
+          "Agora: desligada pelo servidor. Nada é calculado nesta filial.",
         envObserve:
           "Agora: observando. O servidor limita a Sinapse a observar; a sugestão não aparece.",
         tenant:
@@ -74,8 +77,10 @@ const ptBRSinapseConfig = {
       saving: "Salvando…",
       saved: "Configuração salva.",
       nothingToSave: "Nada mudou.",
-      stale: "Outra pessoa salvou a configuração enquanto você editava. Os valores foram recarregados.",
-      aboveCeiling: "Este modo está acima do que o servidor ou a empresa permitem agora.",
+      stale:
+        "Outra pessoa salvou a configuração enquanto você editava. Os valores foram recarregados.",
+      aboveCeiling:
+        "Este modo está acima do que o servidor ou a empresa permitem agora.",
       saveFailed: "Não foi possível salvar a configuração.",
       sourceDefault: "Esta filial usa os valores padrão.",
       sourceBranch: "Configuração da filial, revisão {{revision}}.",

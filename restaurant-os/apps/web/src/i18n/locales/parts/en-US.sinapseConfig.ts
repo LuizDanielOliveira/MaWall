@@ -21,11 +21,14 @@ const enUSSinapseConfig = {
       modeHelp: {
         OFF: "calculates and records nothing",
         OBSERVE: "calculates and records, without showing a suggestion",
-        ASSIST: "shows the departure suggestion in the Routes center and the hint in the kitchen",
+        ASSIST:
+          "shows the departure suggestion in the Routes center and the hint in the kitchen",
       },
       effective: {
-        assist: "Now: assisting. The departure suggestion shows in the Routes center.",
-        envOff: "Now: turned off by the server. Nothing is calculated for this branch.",
+        assist:
+          "Now: assisting. The departure suggestion shows in the Routes center.",
+        envOff:
+          "Now: turned off by the server. Nothing is calculated for this branch.",
         envObserve:
           "Now: observing. The server limits Sinapse to observing; the suggestion does not show.",
         tenant:
@@ -68,8 +71,10 @@ const enUSSinapseConfig = {
       saving: "Saving…",
       saved: "Settings saved.",
       nothingToSave: "Nothing changed.",
-      stale: "Someone else saved the settings while you were editing. The values were reloaded.",
-      aboveCeiling: "This mode is above what the server or the company allow now.",
+      stale:
+        "Someone else saved the settings while you were editing. The values were reloaded.",
+      aboveCeiling:
+        "This mode is above what the server or the company allow now.",
       saveFailed: "Could not save the settings.",
       sourceDefault: "This branch uses the default values.",
       sourceBranch: "Branch settings, revision {{revision}}.",
