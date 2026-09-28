@@ -22,6 +22,8 @@ v1; mudaram o caminho e o hash do arquivo que as prende.
 
 O 3.6 (28/09) acrescentou uma quinta migration, revisada no
 [adendo do canal](#36-o-aviso-do-canal-do-portal-2809) no fim desta nota.
+O 5.5 (28/09) acrescentou os gatilhos da revisão do plano, revisados no
+[adendo do replanejamento](#55-o-replanejamento-acorda-o-portal-2809).
 
 ## O que mudou desde a v1
 
@@ -247,5 +249,71 @@ passou do `pg_ctl -t 30` com a máquina carregada. O diretório foi removido à
 mão e a prova rodou de novo, sem mudança de código; o recibo acima é a segunda.
 
 Janela: a das migrations novas (`b88e662d..`, agora cinco arquivos) passa com
+zero findings; a do manifesto (`1dcb53ba..`) continua com os mesmos 21 de
+antes, nenhum deste trabalho. Nenhuma regra, parser ou política foi alterada.
+
+## 5.5: o replanejamento acorda o portal (28/09)
+
+`20260928140000_revisao_do_plano_no_portal`
+(`dbca4c14f5de6ed941f4df1060bcbac9eb019662a21c418734c365f7dac6bde3`) entra
+depois de `20260928100000_plano_da_corrida` (5.2) e
+`20260928120000_declaracao_da_porta` (4.1), as duas aditivas e sem finding.
+Nenhuma foi para a main nem para ambiente algum. É um `BEGIN ... COMMIT` com o
+`lock_timeout` de 5 s e uma instrução bloqueada pela política, agora com
+exceção exata:
+
+| Instrução                                                                                 | Regra      | SHA-256 da instrução |
+| ----------------------------------------------------------------------------------------- | ---------- | -------------------- |
+| `DO` que cria, quando ausentes, os gatilhos adiados em `legPlanRevision` e `planRevision` | `do-block` | `2f8bbd68…`          |
+
+- Os dois gatilhos (`DeliveryOrder_courier_portal_plan_update` e
+  `DeliveryRun_courier_portal_plan_update`) são de restrição, adiados, por
+  linha, e chamam as funções do 3.1 (`courier_portal_delivery_order_changed`,
+  `courier_portal_delivery_run_changed`). Nenhuma função é criada ou trocada.
+- Por que gatilhos novos e não a lista dos antigos: trocar a lista é `DROP` +
+  `CREATE`, e o `DROP TRIGGER` pede ACCESS EXCLUSIVE (leitura parada durante o
+  deploy). Um `CREATE TRIGGER` a mais pede SHARE ROW EXCLUSIVE.
+
+[Recibo](migration-entregas-v3-plano-local-2026-09-28.json): **34 grupos
+PASS** em PostgreSQL **18.6** (PGDG, `/usr/lib/postgresql/18/bin`, fora do
+repositório, sob `unshare --user --map-user=1000`; o diretório do socket
+`/var/run/postgresql` foi liberado para esse usuário só neste container),
+Node v22.23.2, cluster loopback com SCRAM, parado e removido. A
+[tentativa 1](migration-entregas-v3-plano-local-2026-09-28-attempt-1.json) é a
+mesma prova antes da exceção: 34 PASS e a janela V3 (agora oito arquivos)
+bloqueada exatamente pelo finding acima. As duas usam o commit `b56734f1` (SQL
+final) e o mesmo runner (`36911f52…`); só o verificador muda. Os 32 grupos
+anteriores continuam passando sobre os mesmos bytes; o drill passou a listar as
+três migrations novas da janela V3 e a contar doze gatilhos do portal depois
+do deploy inteiro.
+
+Os dois grupos novos, com um cliente escutando `courier_portal`:
+
+- **Uma subida por replanejamento, nada pelas linhas do plano.** Antes da
+  migration, escrever só `legPlanRevision`/`planRevision` não sobe revisão nem
+  avisa (o buraco que ela fecha). Instalar não sobe nem avisa. A revisão da
+  perna sobe o entregador da parada uma vez; a da corrida, o da corrida. A
+  transação de replanejamento (cabeça da corrida e duas pernas) não avisa
+  enquanto aberta e avisa uma vez no COMMIT. O despacho, que muda o `status`
+  (gatilho do 3.1) e a revisão da perna (gatilho novo) na mesma linha, sobe uma
+  vez. ROLLBACK e savepoint desfeito: nada. Em silêncio: escrita de mesmo
+  valor, colunas do plano sem a revisão, parada sem entregador, INSERT e
+  expiração da prévia, e os carimbos de recebido e ciência do portal (5.7).
+  Outra loja leva os próprios ids; os gatilhos do 3.1 seguem iguais.
+- **Reexecução e falha por trava.** Arquivo inteiro e instrução a instrução:
+  mesmos OIDs e definições de gatilhos e funções, nenhuma revisão nem aviso.
+  Com um escritor segurando `DeliveryRun`, o bloco trava `DeliveryOrder` (SHARE
+  ROW EXCLUSIVE, concedida) e espera `DeliveryRun`; a leitura das duas passa
+  com `lock_timeout` de 150 ms, e uma escrita de parada espera atrás da trava
+  já tomada e é recusada pelo próprio `lock_timeout` (`55P03`). Em 5 s a
+  migration falha com `55P03`, nenhum gatilho do plano fica de pé, a escrita
+  de parada passa, e a repetição aplica.
+
+Na API, `delivery-run-replan.integration.spec.ts` prova o mesmo pelo caminho
+real: a aplicação sobe a revisão do portal uma vez (e a prévia, a recusa por
+base velha e o rollback forçado, nenhuma). Sem esta migration, três casos
+falham (`Expected: 11, Received: 10` no RUN06).
+
+Janela: a das migrations novas (`b88e662d..`, agora oito arquivos) passa com
 zero findings; a do manifesto (`1dcb53ba..`) continua com os mesmos 21 de
 antes, nenhum deste trabalho. Nenhuma regra, parser ou política foi alterada.

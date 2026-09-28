@@ -453,6 +453,22 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "Bloco cria os dois gatilhos AFTER por linha de CourierRunToken so quando ausentes; PG18 prova reexecucao no-op com os mesmos OIDs, espera so em CourierRunToken com leitura livre e escrita nova recusada em 150 ms, lock_timeout de 5 s revertendo a migration inteira e a repeticao aplicando",
   },
+  // ENTREGAS V3 5.5 (28/09/2026): o replanejamento acorda o portal. SQL
+  // original executado em PostgreSQL 18 privado sobre o historico N-1
+  // aplicado pelo Prisma instalado, linhas sinteticas:
+  // docs/releases/evidence/migration-entregas-v3-plano-local-2026-09-28.json.
+  // A excecao prende o arquivo inteiro: mudar o envelope BEGIN/COMMIT, o
+  // lock_timeout, as colunas ou as funcoes dos gatilhos volta a bloquear.
+  {
+    path: "services/api/prisma/migrations/20260928140000_revisao_do_plano_no_portal/migration.sql",
+    rule: "do-block",
+    statementSha256:
+      "2f8bbd68f91e3598fb63c81524b49f1beb881b9d3fb98372a84d459c0c002813",
+    migrationSha256:
+      "dbca4c14f5de6ed941f4df1060bcbac9eb019662a21c418734c365f7dac6bde3",
+    rationale:
+      "Bloco cria so quando ausentes dois gatilhos de restricao adiados em legPlanRevision e planRevision que chamam as funcoes do 3.1, sem funcao nova; PG18 prova uma subida e um aviso por transacao de replanejamento, nada no ROLLBACK, na escrita de mesmo valor nem nas linhas da revisao do plano, reexecucao no-op com os mesmos OIDs, e lock_timeout de 5 s revertendo tudo com a repeticao aplicando",
+  },
   // Grant migration reviewed with the actual SQL on private PostgreSQL 18.
   // Legacy rows/writers stay NULL (unproven); supplied revisions are fenced
   // against concurrent source changes. This does not approve provider writes.

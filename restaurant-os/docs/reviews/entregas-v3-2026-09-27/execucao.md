@@ -1699,3 +1699,124 @@ Validação depois da junção (`8a56fbab`, Node 22.23.2): `pnpm gate:local --
 6 suítes / 19 testes; central 397,94 KiB. A primeira rodada do gate parou no
 orçamento de lint da API por formatação do trecho resolvido do inventário do
 portal (prettier); corrigido no próprio commit da junção.
+
+## Incremento 5, subpasso 5.5: a API do replanejamento
+
+Mesma branch, sobre a junção (`9f91237b`). Uma migração nova, só de gatilhos
+(`20260928140000_revisao_do_plano_no_portal`), revisada em PostgreSQL 18. Na
+web e no portal, nada: a tela é o 5.6 e o aviso no portal o 5.7.
+
+### O que mudou
+
+- **Prévia** (`POST /delivery/runs/:runId/replan/preview`,
+  `delivery.dispatch`, 20/min, `Idempotency-Key` obrigatório, comando de
+  domínio). Lê a corrida num retrato RepeatableRead, sem trava. Recusa:
+  - corrida legada (`legacy:`, 409 `DELIVERY_RUN_LEGACY`);
+  - corrida que não é a fisicamente ativa do entregador (`activeRunOf`, 409
+    `DELIVERY_RUN_NOT_ACTIVE`);
+  - base diferente da revisão em vigor (409
+    `DELIVERY_RUN_PLAN_REVISION_CONFLICT`, com a revisão atual);
+  - ordem que não é uma permutação das paradas abertas (400
+    `DELIVERY_RUN_REPLAN_ORDER_INVALID`).
+
+  Escolhe a partida: GPS fresco (3 min) e mais novo que o último fato, senão o
+  último fato (parada concluída, loja, ou a partida de um replanejamento
+  anterior). Mede as pernas em paralelo, fora de transação, com 8 s para
+  todas; sem roteirizador, linha reta marcada (`ROUTER_UNAVAILABLE`,
+  `STRAIGHT_LINE_ESTIMATE`). Só então grava a linha PREVIEW (válida por
+  5 min) pelo kernel idempotente; o recibo guarda só o id da prévia.
+- **Aplicação** (`POST /delivery/runs/:runId/replan/apply`, `If-Match` com a
+  revisão da base, 428 sem ele). Uma transação do kernel, sem roteirizador:
+  - trava as paradas da base e as da corrida por id, depois a corrida (a
+    ordem do recolhimento e do "Entreguei");
+  - relê a base sob a trava e confere o hash. Mudou endereço, status, vínculo,
+    tentativa ou fato: 409 `DELIVERY_RUN_REPLAN_STALE` com as mudanças em
+    frases, a revisão atual e `retry: PREVIEW_AGAIN`. O rollback não deixa
+    nada pela metade;
+  - senão: CAS da revisão (`planRevision + 1`), as pernas nas paradas que
+    ficam (origem, alvo, traçado, fonte, duração, `legPlanRevision`; a volta
+    só na última), a prévia vira APPLIED, as outras prévias expiram, a trilha
+    `delivery.run.replanned` (só ids e tipos) e, depois do commit,
+    `delivery.run.updated` e `delivery.updated{transition: 'replan'}` por
+    parada.
+
+  Mesma chave repete o resultado; outra chave na mesma prévia recebe o
+  conflito; duas aplicações concorrentes dão uma revisão.
+- **Dinheiro intocado.** A aplicação nunca escreve distância paga, taxa,
+  promessa, conta ou `settledAt`, nem acrescenta ou troca parada (D2, D6).
+- **O portal acorda no replanejamento.** Migração nova, aditiva: dois
+  gatilhos de restrição adiados, `DeliveryOrder_courier_portal_plan_update`
+  (`legPlanRevision`) e `DeliveryRun_courier_portal_plan_update`
+  (`planRevision`), que chamam as mesmas funções do 3.1. Nenhuma função nova
+  ou trocada; a subida continua uma por transação e por entregador. Era a
+  decisão que o 5.2 deixou registrada para cá: sem ela, tirar B de
+  A→B→C deixa o `routeSeq` e a volta de C iguais, e o portal só veria a rota
+  nova na leitura de 60 s. Gatilho novo em vez de trocar a lista do antigo:
+  `DROP TRIGGER` pede ACCESS EXCLUSIVE e travaria a leitura durante o deploy.
+- **`run-progress`:** `STOP_REMOVED` só para parada tirada que estava no
+  plano (quando o plano é conhecido). Uma parada cancelada que um
+  replanejamento anterior já tirou não pede revisão de novo.
+- Inventários: rota de idempotência (300 rotas, 250 obrigatórias), autoridade
+  (`delivery.dispatch` nas duas), grafo de injeção, e as duas tabelas do
+  controller (permissões; fora do portão da conta, como as rotas que
+  terminam trabalho).
+
+### Vermelho antes da correção
+
+- **Portal:** `delivery-run-replan.integration.spec.ts` sem a migração nova
+  (diretório tirado da árvore só nessa rodada): `Tests: 3 failed, 6 passed`.
+  RUN06 `Expected: 11, Received: 10` (a revisão do portal não subiu: em C,
+  nenhuma coluna do 3.1 mudou), RUN07a (aplicação sem parada mantida) e o
+  rollback forçado (a mesma chave aplica depois) pelo mesmo motivo. Com a
+  migração: 9/9.
+- **`STOP_REMOVED`:** o caso novo de `run-progress.spec.ts` falhou contra o
+  `run-progress.ts` anterior (`1 failed`).
+- A prévia, a aplicação e as specs puras não existiam antes do 5.5.
+- As duas tabelas do controller acusaram as rotas novas (`replanPreview`,
+  `replanApply`, `runReplans` fora da tabela).
+
+### Testes que mudaram de expectativa, e por quê
+
+- `courier-portal-revision.integration.spec.ts`: o inventário lê os gatilhos
+  `*_courier_portal_*update` de cada tabela (união das colunas).
+  `legPlanRevision` e `planRevision` entram em "só no gatilho", com o motivo
+  (a vista passa a lê-las no 5.7). A forma dos gatilhos deixou de ser contada
+  (10) e passou a ser a lista exata dos doze nomes. O teste de "cada coluna
+  observada sobe uma vez" passou a exercitar as duas colunas novas.
+- `entrega-de-conta-cortada.spec.ts`: 33 → 35 rotas fora do portão.
+
+### Desvios
+
+- **`plannedLegMeters` não é escrito na aplicação.** O repasse lê
+  `distanceMeters ?? plannedLegMeters`; escrever a distância nova ali mudaria
+  o repasse de parada sem `distanceMeters` (D6). A distância nova fica na
+  revisão (`legs`).
+- **Sem roteirizador a aplicação continua possível** com linha reta marcada
+  (`STRAIGHT_LINE_ESTIMATE`); a UI (5.6) é quem avisa.
+- **Kernel transacional em vez de `IdempotencyService.run`** (o projeto,
+  §3.3, falava do `run` com `recoverResult`). Com `runTransactional`
+  (`runCriticalBranchCommand`), o efeito e o recibo commitam juntos; uma falha
+  volta inteira e a chave fica repetível, em vez de presa em `IN_PROGRESS`. A
+  repetição com a mesma chave devolve o mesmo resultado, como o projeto pede.
+- **As rotas do portal (recebido e ciência)** entram no inventário no 5.7,
+  com a tela: aqui são +2 rotas, não +4.
+
+### Validação
+
+Código em `b56734f1`; a exceção revisada, a prova e este registro no commit
+seguinte.
+
+| Comando | Resultado |
+| --- | --- |
+| `npx jest --config ./test/jest-unit.json` | 658 suítes, 9.135 testes (replanejamento puro 14/14; `run-progress` 30/30) |
+| `pnpm test:integration` (Postgres real) | 128 suítes, 982 testes; `delivery-run-replan` 9/9 em cada rodada com a migração |
+| `pnpm test:e2e` | 6 suítes, 19 testes |
+| `npx tsc --noEmit -p tsconfig.build.json` | sem erro |
+| `node --max-old-space-size=4096 ./scripts/lint-budget.mjs` | PASS, 897 (a primeira rodada acusou dois `no-unsafe-assignment` novos na spec de integração, `expect.any`/`expect.stringMatching` em literal; trocados por asserções tipadas, a do código da parada mais forte) |
+| `node scripts/check-tenant-query-scoping.mjs` | OK |
+| `node scripts/drill-migration-review-local.mjs --postgres-bin /usr/lib/postgresql/18/bin …` | 34 grupos PASS em PostgreSQL 18.6 (tentativa 1 com a janela V3 bloqueada pelo `do-block`; final com zero findings). Ver `docs/releases/evidence/migration-entregas-v3-review-2026-09-27.md` |
+| `node --test scripts/tests/migration-review-local.test.mjs scripts/tests/release-candidate.test.mjs` | 51/51 |
+| `pnpm gate:local -- --required --fail-fast` (Node 22.23.2) | **OK, 53 etapas em 22,2 min** (unitários 658 / 9.135, integração 128 / 982), com a árvore deste registro |
+
+Não rodou aqui: web e portal (o 5.5 não os toca; o gate roda os testes dos
+dois). Mapbox com GPU real e aparelho físico seguem bloqueados neste ambiente.
