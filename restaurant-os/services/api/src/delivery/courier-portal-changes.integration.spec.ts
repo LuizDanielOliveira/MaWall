@@ -452,6 +452,48 @@ describe('o canal de mudancas do portal (integracao, Entregas V3 3.6)', () => {
     },
   );
 
+  ti(
+    'V3-SYN05: a loja libera o codigo da porta e o pedido segurado acorda pelo aviso — sem esperar a leitura de 60 s',
+    async () => {
+      const f = await seed(prisma, tenantId);
+      // A porta pede codigo (preparo do fixture: sobe a revisao e avisa).
+      await db.query(
+        `UPDATE "DeliveryOrder" SET "deliveryCode" = '4821' WHERE "id" = $1`,
+        [f.deliveryA],
+      );
+      const agora = await revisionOf(f);
+      const pedido = held(app, f.token, agora);
+      await untilWaiting(app);
+      // Todo aviso commitado antes deste ponto ja passou pelo ouvido.
+      const sentinela = await sentinel(f);
+      await sentinela.fire();
+      const antes = signalsOf(app).stats();
+      expect(pedido.state.settled).toBe(false);
+
+      // A MESMA escrita de `DeliveryService.waiveDeliveryCode`: o CAS "ha
+      // codigo, ninguem conferiu, ninguem liberou" e as colunas da liberacao.
+      const liberada = await db.query(
+        `UPDATE "DeliveryOrder"
+            SET "deliveryCodeWaivedAt" = now(),
+                "deliveryCodeWaivedBy" = 'operador-integration',
+                "deliveryCodeWaiveReason" = 'cliente sem celular',
+                "version" = "version" + 1
+          WHERE "id" = $1 AND "tenantId" = $2 AND "branchId" = $3
+            AND "deliveryCode" IS NOT NULL
+            AND "deliveryCodeVerifiedAt" IS NULL
+            AND "deliveryCodeWaivedAt" IS NULL`,
+        [f.deliveryA, f.tenantId, f.branchId],
+      );
+      expect(liberada.rowCount).toBe(1);
+
+      const resposta = await pedido.response;
+      expect(resposta.status).toBe(200);
+      expect(resposta.body).toMatchObject({ revision: agora + 1 });
+      // Foi o AVISO que acordou (a releitura periodica deste app e de 60 s).
+      expect(signalsOf(app).stats().delivered).toBe(antes.delivered + 1);
+    },
+  );
+
   ti('o aparelho que desiste solta a vaga na hora', async () => {
     const f = await seed(prisma, tenantId);
     const req = request(server(app)).get(

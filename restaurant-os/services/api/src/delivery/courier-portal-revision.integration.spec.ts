@@ -745,12 +745,22 @@ describe('a revisao do portal do entregador (integracao)', () => {
       }
 
       // As tabelas que a vista le SEM revisao nao tem gatilho de revisao — e
-      // isso e declarado, com motivo, no servico. O unico gatilho nelas e o
-      // AVISO de revogacao do link (3.6), que nao toca a revisao (provado no
-      // caso do COMMIT acima).
-      const semRevisao = await db.query<{ table: string; name: string }>(
-        `SELECT c.relname AS "table", t.tgname AS name FROM pg_trigger t
+      // isso e declarado, com motivo, no servico. A lista e EXATA, com a
+      // funcao de cada gatilho: nenhum chama a revisao do portal. Os que
+      // existem sao o AVISO de revogacao do link (3.6), que nao toca a
+      // revisao (provado no caso do COMMIT acima), e duas regras de negocio
+      // anteriores ao portal nas tabelas que o 4.2 passou a ler (a
+      // regionalizacao da filial e a reconciliacao de integracao do pedido).
+      const semRevisao = await db.query<{
+        table: string;
+        name: string;
+        fn: string;
+      }>(
+        `SELECT c.relname AS "table", t.tgname AS name,
+                p.proname AS fn
+           FROM pg_trigger t
            JOIN pg_class c ON c.oid = t.tgrelid
+           JOIN pg_proc p ON p.oid = t.tgfoid
           WHERE NOT t.tgisinternal AND c.relname = ANY($1)
             AND c.relnamespace = to_regnamespace(current_schema())::oid
           ORDER BY 1, 2`,
@@ -758,12 +768,24 @@ describe('a revisao do portal do entregador (integracao)', () => {
       );
       expect(semRevisao.rows).toEqual([
         {
+          table: 'BranchSettings',
+          name: 'BranchSettings_money01_regionalization_compat',
+          fn: 'money01_sync_branch_regionalization_from_settings',
+        },
+        {
           table: 'CourierRunToken',
           name: 'CourierRunToken_link_revoked_delete',
+          fn: 'courier_link_revoked_notify',
         },
         {
           table: 'CourierRunToken',
           name: 'CourierRunToken_link_revoked_update',
+          fn: 'courier_link_revoked_notify',
+        },
+        {
+          table: 'Order',
+          name: 'Order_change_invalidate_integration_reconciliation_trigger',
+          fn: 'invalidate_reconciliation_for_changed_target',
         },
       ]);
       for (const reason of Object.values(COURIER_PORTAL_UNREVISIONED)) {
