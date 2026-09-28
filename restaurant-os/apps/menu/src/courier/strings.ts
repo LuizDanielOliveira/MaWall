@@ -25,8 +25,6 @@ function delivered(target: string): string {
 }
 
 export const ct = {
-  title: "Portal do entregador",
-
   nav: {
     label: "Seções do portal",
     now: "Agora",
