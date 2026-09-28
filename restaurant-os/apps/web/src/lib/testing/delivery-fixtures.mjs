@@ -44,7 +44,13 @@
  *    rua — o servidor nao a manda. Recibo e acerto pendente sao contratos de
  *    `GET /delivery/runs/:id`, fora deste instantaneo;
  *  - `routeSource` e `"fixture-grid"`: a rua aqui e uma grade sintetica com
- *    ruido, nao OSRM nem Mapbox, e dizer `osrm` seria mentir sobre a origem.
+ *    ruido, nao OSRM nem Mapbox, e dizer `osrm` seria mentir sobre a origem;
+ *  - `runs[].progress` (Entregas V3 5.4) sai da MESMA funcao do servidor
+ *    (`services/api/src/delivery/run-progress.ts`, transpilada por
+ *    `server-runs.mjs`) sobre as colunas que o banco teria. Ela so anima perna
+ *    de roteirizador (`mapbox`/`osrm`, D4/D5); a grade sintetica e a rua
+ *    medida DESTA fixture, entao para a referencia ela conta como rota medida
+ *    (`PROGRESS_ROUTE_SOURCE`). O DTO continua dizendo `fixture-grid`.
  *
  * NULO E NULO. Parada do meio nao tem volta (`returnGeometry: null`,
  * `returnDistanceMeters: null`); pendente nao tem despacho; forma de pagamento
@@ -54,6 +60,8 @@
  * `Math.random`, nenhum relogio: `now` e parametro (padrao `FIXTURE_NOW`).
  * Mesma semente, mesmo perfil, mesmo `now` -> mesmo JSON, byte a byte.
  */
+
+import { computeRunProgress, progressStopOf } from "./server-runs.mjs";
 
 // ---- PRNG ---------------------------------------------------------------
 
@@ -302,6 +310,8 @@ export const PROFILE_NAMES = Object.freeze(Object.keys(PROFILES));
 
 /** `courier-run.ts#COURIER_RETURN_GRACE_MINUTES`. */
 const RETURN_GRACE_MS = 10 * 60_000;
+/** A fonte que a referencia do servidor le para a rua sintetica (ver o topo). */
+const PROGRESS_ROUTE_SOURCE = "osrm";
 /** `courier-run.ts#COURIER_POSITION_FRESH_MS`. */
 const POSITION_FRESH_MS = 3 * 60_000;
 /** `delivery-door-code.ts`: cinco tentativas antes de so a loja resolver. */
@@ -1293,6 +1303,33 @@ export function generateDeliverySnapshot(profile, seed = 1, options = {}) {
         ordered,
       ),
       collect: buildCollectSummary(ordered, head),
+      // A referencia operacional, pelas colunas que o banco teria: a perna
+      // de cada parada (com a duracao medida, que o DTO zera fora de
+      // DISPATCHED) e a volta so na ultima.
+      progress: computeRunProgress({
+        run: {
+          dispatchedAt: new Date(dispatchedAt),
+          planRevision: 1,
+          planAppliedAt: null,
+          planStartState: null,
+          returnedAt: returnedAt ? new Date(returnedAt) : null,
+          courierReportedReturnAt: courierReportedReturnAt
+            ? new Date(courierReportedReturnAt)
+            : null,
+          closedAt: null,
+        },
+        stops: stopRows.map((dto, i) => ({
+          ...progressStopOf(dto),
+          routeSource: PROGRESS_ROUTE_SOURCE,
+          routeDurationSec: legSec[i],
+          hasRouteGeometry: true,
+          hasReturnGeometry: i === size - 1,
+          returnRouteSource: i === size - 1 ? PROGRESS_ROUTE_SOURCE : null,
+          returnRouteDurationSec: i === size - 1 ? returnSec : null,
+        })),
+        startPoint: null,
+        planStopIds: null,
+      }),
     };
     runs.push(runDto);
 

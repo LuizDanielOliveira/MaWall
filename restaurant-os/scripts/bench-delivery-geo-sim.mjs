@@ -97,19 +97,21 @@ async function loadGeoSim() {
 function measureOnce(geoSim, snapshot) {
   const deliveries = structuredClone(snapshot.deliveries);
   const forSignature = structuredClone(snapshot.deliveries);
+  // Desde o 5.4 (Entregas V3) o geo-sim le as corridas do servidor.
+  const runs = structuredClone(snapshot.runs);
   const origin = snapshot.origin;
   const sample = {};
 
   let t0 = performance.now();
-  const plan = geoSim.planRuns(deliveries, origin);
+  const plan = geoSim.planRuns(deliveries, origin, runs);
   sample.planRunsCold = performance.now() - t0;
 
   t0 = performance.now();
-  geoSim.planRuns(deliveries, origin);
+  geoSim.planRuns(deliveries, origin, runs);
   sample.planRunsWarm = performance.now() - t0;
 
   t0 = performance.now();
-  const posts = geoSim.indexRunStops(deliveries);
+  const posts = geoSim.indexRunStops(runs, deliveries);
   sample.indexRunStops = performance.now() - t0;
 
   t0 = performance.now();

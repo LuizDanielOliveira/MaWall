@@ -76,7 +76,10 @@ export interface LeafletDeliveryMapHandle {
 export type LeafletMapData = Pick<
   DeliveryOverview,
   "origin" | "deliveryConfig" | "deliveries" | "couriers"
->;
+> &
+  // As corridas do SERVIDOR (Entregas V3 5.4): a identidade e a referencia
+  // de cada uma. Opcional so para o servidor anterior (sem moto, sem corrida).
+  Partial<Pick<DeliveryOverview, "runs">>;
 interface Props {
   data: LeafletMapData;
   courierColor: Map<string, string>;
@@ -323,6 +326,8 @@ interface RunLines {
   run: DeliveryRun;
   /** O nivel com que as duas polilinhas estao escritas agora. */
   writtenLevel: number;
+  /** Os trechos em linha reta: pontilhados, sem moto (Entregas V3 5.4, D5). */
+  straight: L.Polyline | null;
 }
 
 /**
@@ -336,7 +341,7 @@ function runLatLngsAt(
   cache: RouteGeometryCache<[number, number][]>,
   onRebuild: () => void,
 ): [number, number][] {
-  const key = `${run.signature}#${level}`;
+  const key = `${run.pathSignature}#${level}`;
   const cached = cache.get(key);
   if (cached) return cached;
   onRebuild();
@@ -378,6 +383,7 @@ function removeVehicleLayers(layer: L.LayerGroup, vehicle: Vehicle) {
 function removeRunLines(layer: L.LayerGroup, lines: RunLines) {
   layer.removeLayer(lines.casing);
   layer.removeLayer(lines.flow);
+  if (lines.straight) layer.removeLayer(lines.straight);
 }
 
 // Separate lazy chunk: Leaflet and its CSS are downloaded only if this engine
@@ -562,8 +568,8 @@ export const LeafletDeliveryMap = memo(
      * passa e o geo-sim, para os dois.
      */
     const runPlan = useMemo(
-      () => planRuns(data?.deliveries ?? [], data?.origin ?? null),
-      [data?.deliveries, data?.origin],
+      () => planRuns(data?.deliveries ?? [], data?.origin ?? null, data?.runs),
+      [data?.deliveries, data?.origin, data?.runs],
     );
     // A MESMA regra do Mapbox, do MESMO `movementStart`: este motor chegou a
     // reimplementa-la e as duas copias divergiram — o relato do motoboy so
@@ -583,7 +589,7 @@ export const LeafletDeliveryMap = memo(
               delivery.id,
               // A corrida manda no relogio da moto: quando a parada da vez
               // troca, o laco tem de renascer.
-              runPlan.byDelivery.get(delivery.id)?.run.signature ?? "",
+              runPlan.byDelivery.get(delivery.id)?.run.motionSignature ?? "",
               delivery.status,
               delivery.returnedAt ?? "",
               delivery.dispatchedAt ?? "",
@@ -1030,6 +1036,7 @@ export const LeafletDeliveryMap = memo(
       const vlayer = vehicleLayer.current;
       const zonesLayer = zoneLayer.current;
       diag.count("reconciles");
+      diag.gauge("uncoveredStops", runPlan.uncovered);
       // Relogio do servidor (mesmo offset das linhas da lista). A idade da
       // pendente so e reavaliada aqui, a cada snapshot — o pino pode acender
       // ate meio minuto depois da linha, nunca antes. Mesmo criterio do motor
@@ -1204,10 +1211,10 @@ export const LeafletDeliveryMap = memo(
        * sob o nucleo colorido da perna que a moto esta andando.
        */
       for (const run of runPlan.runs) {
-        if (run.path.length < 2) continue;
+        if (run.path.length < 2 && run.straight.length === 0) continue;
         desiredRunIds.add(run.id);
         const existente = runLines.current.get(run.id);
-        if (existente?.signature === run.signature) continue;
+        if (existente?.signature === run.pathSignature) continue;
         if (existente) removeRunLines(vlayer, existente);
         const runLevel =
           run.id === selectedRunId ? ROUTE_DETAIL_FULL : detailLevelRef.current;
@@ -1234,12 +1241,32 @@ export const LeafletDeliveryMap = memo(
           interactive: false,
           className: "rd-live-route-flow",
         }).addTo(vlayer);
+        // O TRECHO EM LINHA RETA (D5): pontilhado, apagado, sem moto — nao e
+        // rua medida, e o desenho nao pode fingir que e.
+        const straight =
+          run.straight.length > 0
+            ? L.polyline(
+                run.straight.map((segment) =>
+                  segment.map(([lng, lat]) => [lat, lng] as [number, number]),
+                ),
+                {
+                  color: "rgb(24, 21, 19)",
+                  weight: 2.5,
+                  opacity: 0.5,
+                  dashArray: "2 8",
+                  lineCap: "round",
+                  interactive: false,
+                  className: "rd-live-route-straight",
+                },
+              ).addTo(vlayer)
+            : null;
         runLines.current.set(run.id, {
-          signature: run.signature,
+          signature: run.pathSignature,
           casing,
           flow,
           run,
           writtenLevel: runLevel,
+          straight,
         });
         fluxosParaSubir.add(run.id);
       }
@@ -1310,7 +1337,9 @@ export const LeafletDeliveryMap = memo(
         if (movement && placed) {
           const returning = movement.returning;
           const movementStartedAt = movement.startedAt;
-          desiredVehicleIds.add(d.id);
+          // UMA moto por CORRIDA (V2-A03): a chave e a corrida, e a troca da
+          // parada da vez (A -> B) nao cria outra moto nem outro aviso.
+          desiredVehicleIds.add(placed.run.id);
           const color = d.courierId
             ? (courierColor.get(d.courierId) ?? STATUS_META.ASSIGNED.color)
             : STATUS_META.DISPATCHED.color;
@@ -1335,8 +1364,7 @@ export const LeafletDeliveryMap = memo(
           const path = movementPath(movement, placed.stop);
           const vehicleSignature = [
             d.id,
-            placed.run.signature,
-            placed.stop.legStraight ? `reta:${path[0]?.join(",") ?? ""}` : "",
+            placed.run.motionSignature,
             returning ? "return" : "delivery",
             movementStartedAt,
             durationSec,
@@ -1350,7 +1378,7 @@ export const LeafletDeliveryMap = memo(
             stateLabel,
             routeGeometrySignature(d),
           ].join(":");
-          const currentVehicle = vehicles.current.get(d.id);
+          const currentVehicle = vehicles.current.get(placed.run.id);
           // O CICLO DE VIDA DO MARCADOR, separado do da ROTA: trocar de
           // simulado para ao vivo (e de volta) so tira ou devolve o marcador.
           // Fica FORA da assinatura, e antes do `continue`, senao um snapshot
@@ -1462,7 +1490,7 @@ export const LeafletDeliveryMap = memo(
             root: marker.getElement() ?? null,
             moving: false,
           };
-          vehicles.current.set(d.id, entry);
+          vehicles.current.set(placed.run.id, entry);
           // Nasceu (ou renasceu) com posicao real no ar: a rota entra, o
           // marcador nao.
           setVehicleLive(vlayer, entry, live);

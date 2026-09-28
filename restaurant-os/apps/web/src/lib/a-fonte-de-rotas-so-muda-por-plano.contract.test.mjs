@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "../../../../scripts/lib/read-contract-source.mjs";
 import test from "node:test";
 import ts from "typescript";
+import { serverRunsOf } from "./testing/server-runs.mjs";
 
 /**
  * A FONTE DE ROTAS SO MUDA POR PLANO (26/09/2026) — H2.2, executado.
@@ -12,9 +13,12 @@ import ts from "typescript";
  * — e dinheiro nao tem nada a ver com onde a moto esta. O que se prova aqui,
  * com o geo-sim REAL e recortes reais do motor Mapbox:
  *
- *  1. a assinatura da corrida (`planRuns`) NAO muda com settledAt,
- *     amountReceivedCents, bill, paymentStatus, returnLate, version, e MUDA
- *     com startsAt (a conclusao aceita da anterior), status e geometria;
+ *  1. as assinaturas da corrida (`planRuns`) NAO mudam com settledAt,
+ *     amountReceivedCents, bill, paymentStatus, returnLate, version. Desde o
+ *     5.4 sao DUAS: `pathSignature` (o que a linha desenha — a que guarda a
+ *     fonte de rotas) muda com a geometria; `motionSignature` (o que a moto
+ *     faz — a que guarda o veiculo e o laco) muda com startsAt (a conclusao
+ *     aceita da anterior), status, duracao e geometria;
  *  2. a colecao de rotas do Mapbox (`routesCollection` real) pede detalhe
  *     cheio para a corrida selecionada e o nivel do zoom para as outras, e a
  *     linha vem do cache — pedir de novo nao refaz geometria;
@@ -52,7 +56,12 @@ const geoSimUrl = (() => {
   return `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`;
 })();
 const geoSim = await import(geoSimUrl);
-const { planRuns } = geoSim;
+/*
+ * Desde o 5.4 (Entregas V3) a corrida e a do SERVIDOR (`runs[]`); as desta
+ * fixture saem da MESMA funcao do servidor (`testing/server-runs.mjs`).
+ */
+const planRuns = (lista, loja) =>
+  geoSim.planRuns(lista, loja, serverRunsOf(lista));
 
 /** Recorta do arquivo real o trecho entre dois marcadores (fim incluso). */
 function trecho(fonte, inicio, fim) {
@@ -103,7 +112,13 @@ function entrega(over = {}) {
     ...over,
   };
 }
-const assinatura = (...entregas) => planRuns(entregas, LOJA).runs[0].signature;
+/** O que a LINHA da corrida desenha: guarda a fonte de rotas. */
+const traco = (...entregas) => planRuns(entregas, LOJA).runs[0].pathSignature;
+/** O que a MOTO da corrida faz: guarda o veiculo e o laco. */
+const moto = (...entregas) => planRuns(entregas, LOJA).runs[0].motionSignature;
+/** As duas juntas: dinheiro nao pode mexer em nenhuma. */
+const assinatura = (...entregas) =>
+  `${traco(...entregas)}#${moto(...entregas)}`;
 
 test("a assinatura do plano ignora dinheiro, baixa, conta e versao — e le fato, status e geometria", () => {
   const base = assinatura(entrega());
@@ -122,26 +137,30 @@ test("a assinatura do plano ignora dinheiro, baixa, conta e versao — e le fato
       `a fonte de rotas seria reescrita por ${Object.keys(dinheiro)[0]}`,
     );
   }
-  // O que MUDA a corrida muda a assinatura.
-  assert.notEqual(assinatura(entrega({ status: "DELIVERED", deliveredAt: new Date(T0 + 8 * MIN).toISOString() })), base, "status");
-  assert.notEqual(assinatura(entrega({ routeGeometry: [...ROTA, [-46.641, -23.561]] })), base, "geometria");
-  assert.notEqual(assinatura(entrega({ routeDurationSec: 900 })), base, "duracao da perna");
+  // O que MUDA a corrida muda a assinatura: a moto le fato, status e
+  // duracao; a linha le a geometria (e so ela reescreve a fonte de rotas).
+  assert.notEqual(moto(entrega({ status: "DELIVERED", deliveredAt: new Date(T0 + 8 * MIN).toISOString() })), moto(entrega()), "status");
+  assert.notEqual(traco(entrega({ routeGeometry: [...ROTA, [-46.641, -23.561]] })), traco(entrega()), "geometria");
+  assert.notEqual(moto(entrega({ routeGeometry: [...ROTA, [-46.641, -23.561]] })), moto(entrega()), "geometria na moto");
+  assert.notEqual(moto(entrega({ routeDurationSec: 900 })), moto(entrega()), "duracao da perna");
   // startsAt: a conclusao aceita da parada anterior abre a proxima perna.
   const p1 = entrega();
   const p2 = entrega({ id: "d-2", routeSeq: 2, routeGeometry: ROTA2, lat: -23.57, lng: -46.65, etaMinutes: 15, routeDurationSec: 300 });
-  const antes = assinatura(p1, p2);
-  const depois = assinatura(
+  const antes = moto(p1, p2);
+  const depois = moto(
     { ...p1, status: "DELIVERED", deliveredAt: new Date(T0 + 9 * MIN).toISOString() },
     p2,
   );
   assert.notEqual(antes, depois, "o fato que abre a perna 2 tem de entrar");
   assert.match(depois, /2026-09-26T12:09:00\.000Z/, "startsAt da perna 2 na assinatura");
-  // E a baixa do dinheiro da parada 1 (settledAt) NAO reentra depois disso.
-  const baixa = assinatura(
-    { ...p1, status: "DELIVERED", deliveredAt: new Date(T0 + 9 * MIN).toISOString(), settledAt: new Date(T0 + 20 * MIN).toISOString(), amountReceivedCents: 4_500 },
-    p2,
+  // E a baixa do dinheiro da parada 1 (settledAt) NAO reentra depois disso —
+  // nem na moto, nem na linha.
+  const baixada = { ...p1, status: "DELIVERED", deliveredAt: new Date(T0 + 9 * MIN).toISOString(), settledAt: new Date(T0 + 20 * MIN).toISOString(), amountReceivedCents: 4_500 };
+  assert.equal(moto(baixada, p2), depois);
+  assert.equal(
+    traco(baixada, p2),
+    traco({ ...p1, status: "DELIVERED", deliveredAt: new Date(T0 + 9 * MIN).toISOString() }, p2),
   );
-  assert.equal(baixa, depois);
   // O geo-sim nem LE esses campos (os comentarios dele citam `settledAt`
   // exatamente para dizer que nao o le — por isso a varredura e do codigo).
   const codigo = geoSimSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -216,7 +235,7 @@ test("routesCollection (real): selecionada em detalhe cheio, as outras no nivel 
 
 test("no motor, a fonte de rotas e escrita so por plano+cor, selecao ou nivel; o laco nao le dinheiro", () => {
   // A assinatura escrita e a do plano mais a cor do entregador, e nada mais.
-  assert.match(mapbox, /routeSignature \+= `\$\{run\.signature\}#\$\{color\}\|`;/);
+  assert.match(mapbox, /routeSignature \+= `\$\{run\.pathSignature\}#\$\{color\}\|`;/);
   assert.match(mapbox, /if \(routesChanged \|\| routesWritten\.current !== routeSignature\) \{/);
   // A troca de selecao/nivel reescreve UMA vez, guardada pelas duas marcas.
   assert.match(
@@ -230,7 +249,7 @@ test("no motor, a fonte de rotas e escrita so por plano+cor, selecao ou nivel; o
   const movendo = trecho(mapbox, "const movingSignature = useMemo(", "}, [deliveries, runPlan]);");
   assert.doesNotMatch(movendo, /settledAt|amountReceivedCents|bill|paymentStatus|totalCents/);
   // As linhas do Leaflet so renascem quando a assinatura do PLANO muda.
-  assert.match(leaflet, /if \(existente\?\.signature === run\.signature\) continue;/);
+  assert.match(leaflet, /if \(existente\?\.signature === run\.pathSignature\) continue;/);
   const movendoLeaflet = trecho(leaflet, "const movingSignature = useMemo(", "[data?.deliveries, runPlan],");
   assert.doesNotMatch(movendoLeaflet, /settledAt|amountReceivedCents|bill|paymentStatus|totalCents/);
   // A linha da corrida e pedida por nivel, com as emendas de ancora, nos dois.

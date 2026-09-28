@@ -45,6 +45,12 @@ export interface MapDiagCounters {
    * redimensionam quando a medida do host de fato mudou.
    */
   resizes: number;
+  /**
+   * Paradas NA RUA que nenhuma corrida do servidor cobre (Entregas V3 5.4,
+   * D10): o mapa as desenha sozinhas, sem moto, e conta aqui. Fora de zero e
+   * sinal de servidor sem `runs[]` ou de corrida fora do instantaneo.
+   */
+  uncoveredStops: number;
   lastQuality: "full" | "lite" | null;
   /** Ultimos eventos, mais antigo primeiro; `MAP_DIAG_EVENT_LIMIT` no maximo. */
   events: string[];
@@ -80,6 +86,7 @@ function freshCounters(): MapDiagCounters {
     markersLight: 0,
     reconciles: 0,
     resizes: 0,
+    uncoveredStops: 0,
     lastQuality: null,
     events: [],
   };

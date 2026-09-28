@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "../../../../scripts/lib/read-contract-source.mjs";
 import test from "node:test";
 import ts from "typescript";
+import { serverRunsOf } from "./testing/server-runs.mjs";
 
 /**
  * A PERNA SEGUINTE NASCE DO FATO, NAO DO PLANO.
@@ -57,7 +58,18 @@ const geoSim = await importarTs(
     "const formatCurrency = (cents) => String(cents);",
   ),
 );
-const { movementStart, planRuns, simulationArrived, leadIndexOf } = geoSim;
+const { movementStart, simulationArrived } = geoSim;
+/*
+ * DESDE O 5.4 (Entregas V3) o mapa recebe as corridas do SERVIDOR: a
+ * identidade e a referencia operacional (`progress`) vem prontas. O cenario
+ * continua descrito por FATOS (status e carimbos das paradas), e as corridas
+ * que o servidor mandaria para eles saem da MESMA funcao do servidor
+ * (`run-progress.ts`, transpilada por `testing/server-runs.mjs`). O que este
+ * arquivo prova passa a ser a cadeia inteira: o fato -> a referencia do
+ * servidor -> o movimento que os dois motores desenham.
+ */
+const planRuns = (lista, loja) =>
+  geoSim.planRuns(lista, loja, serverRunsOf(lista));
 
 function trecho(fonte, inicio, fim) {
   const i = fonte.indexOf(inicio);
@@ -286,7 +298,7 @@ test("tres paradas: C parte do fato de B; so uma parada carrega a moto", () => {
   const lista = [A, B, C];
   const plano = planRuns(lista, LOJA);
   assert.equal(plano.runs.length, 1, "uma pessoa, uma corrida");
-  assert.equal(leadIndexOf(lista), 2);
+  assert.equal(plano.byDelivery.get("C").stop.lead, true, "C e a parada da vez");
   const motos = lista
     .map((d) => movementStart(d, plano.byDelivery.get(d.id).stop))
     .filter(Boolean);
@@ -370,34 +382,48 @@ function corridaBAntesDeA(overA = {}) {
   return { A, B, lista: [A, B] };
 }
 
-test("B (ultima por routeSeq) entregue as 20:20 com A ainda na rua: NADA volta — nem o traco, nem a moto", () => {
+test("B (ultima por routeSeq) entregue as 20:20 com A ainda na rua: NADA volta, e loja->A nao anda (V3-RUN05)", () => {
+  /*
+   * EXPECTATIVA REANCORADA NO 5.4 (V3-RUN05), nao afrouxada. Ate aqui a moto
+   * de A andava loja->A desde a saida mesmo com o motoboy ja em B: o mapa
+   * desenhava o plano, e nao o fato. A referencia do servidor diz agora que a
+   * pessoa esta em B (o fato mais recente) e que a perna loja->A NAO sai de B:
+   * sem geometria aceita, sem moto — e com a divergencia ORDER_DIFFERS para
+   * a central revisar. A volta continua fora enquanto A esta na rua.
+   */
   const { lista } = corridaBAntesDeA();
   const plano = planRuns(lista, LOJA);
   const [run] = plano.runs;
   assert.equal(run.runCompletedAt, null, "a corrida nao terminou: A esta na rua");
-  // O traco termina em B; a volta NAO entra enquanto A esta na rua. Antes,
-  // bastava B (a ultima da lista) estar entregue para o caminho de casa
-  // aparecer, com a moto ainda rumo a A.
-  assert.deepEqual(run.path[run.path.length - 1], PERNA_B[PERNA_B.length - 1]);
+  // Nenhuma rua desenhada: loja->A nao sai de B, e A->B nunca aconteceu (B
+  // foi entregue antes de A). A volta tambem nao.
+  assert.deepEqual(run.path, []);
   assert.equal(
-    run.path.filter(([lng, lat]) => lng === LOJA.lng && lat === LOJA.lat).length,
-    1,
-    "a loja so aparece na saida",
+    run.path.some(([lng, lat]) => lng === LOJA.lng && lat === LOJA.lat),
+    false,
   );
   const postoB = plano.byDelivery.get("B").stop;
   assert.equal(postoB.last, true);
   assert.equal(postoB.returnLeg, null, "a volta nao pertence a quem ainda tem companheiro na rua");
   assert.equal(movementStart(lista[1], postoB), null, "B nao carrega moto");
-  // A moto e de A, indo entregar — nao voltando.
+  // A e a parada da vez, mas sem moto: a perna planejada sai da loja, e a
+  // pessoa esta em B.
   const postoA = plano.byDelivery.get("A").stop;
   assert.equal(postoA.lead, true);
-  const motoA = movementStart(lista[0], postoA);
-  assert.ok(motoA);
-  assert.equal(motoA.returning, false);
-  assert.equal(motoA.startedAt, iso(SAIDA));
+  assert.equal(movementStart(lista[0], postoA), null, "nenhuma moto em loja->A depois de B");
+  const [servidor] = serverRunsOf(lista);
+  assert.ok(servidor.progress.divergence.includes("ORDER_DIFFERS"));
 });
 
-test("A baixada depois (20:35): a volta nasce as 20:35 — o MAIOR carimbo —, nao no 20:20 de B", () => {
+test("A baixada depois (20:35): a volta de B NUNCA e usada; com a volta de A, ela nasce as 20:35 (V3-RUN05)", () => {
+  /*
+   * EXPECTATIVA REANCORADA NO 5.4 (V3-RUN05). O relogio da volta ja era o
+   * MAIOR carimbo (20:35); o que mudou e POR ONDE ela anda. A volta gravada em
+   * B saia de B, e a moto terminou em A: desenhar o caminho de B ate a loja
+   * mandaria a moto voltar de uma casa onde ela nao esta. Sem a volta de A
+   * (derivada pelo servidor depois do commit), nao ha volta desenhada nem
+   * moto; com ela, a volta sai de A as 20:35.
+   */
   const { lista } = corridaBAntesDeA({
     status: "DELIVERED",
     deliveredAt: iso(SAIDA + 35 * MIN),
@@ -407,34 +433,49 @@ test("A baixada depois (20:35): a volta nasce as 20:35 — o MAIOR carimbo —, 
   const plano = planRuns(lista, LOJA);
   const [run] = plano.runs;
   assert.equal(run.runCompletedAt, iso(SAIDA + 35 * MIN));
-  // Agora sim o traco vai ate a loja.
-  assert.deepEqual(run.path[run.path.length - 1], [LOJA.lng, LOJA.lat]);
+  const postoA = plano.byDelivery.get("A").stop;
   const postoB = plano.byDelivery.get("B").stop;
-  assert.equal(postoB.lead, true, "baixadas todas, a moto fica com a ultima");
-  assert.deepEqual(postoB.returnLeg, VOLTA);
-  assert.equal(postoB.runCompletedAt, iso(SAIDA + 35 * MIN));
-  const volta = movementStart(lista[1], postoB);
+  assert.equal(postoA.lead, true, "a volta sai de onde a corrida terminou");
+  assert.equal(postoB.returnLeg, null, "a volta de B nunca e desenhada");
+  assert.equal(
+    run.path.some(([lng, lat]) => lng === LOJA.lng && lat === LOJA.lat),
+    true,
+    "so a saida toca a loja",
+  );
+  assert.notDeepEqual(run.path[run.path.length - 1], [LOJA.lng, LOJA.lat]);
+  assert.equal(movementStart(lista[0], postoA), null, "volta de A pendente: sem moto");
+  assert.equal(movementStart(lista[1], postoB), null);
+
+  // A volta de A chega (derivada pelo servidor): a moto volta DE A, as 20:35.
+  const VOLTA_A = [
+    [-46.64, -23.56],
+    [-46.635, -23.555],
+    [-46.63, -23.55],
+  ];
+  const comVolta = lista.map((d) =>
+    d.id === "A"
+      ? { ...d, returnGeometry: VOLTA_A, returnRouteSource: "osrm", returnRouteDurationSec: 540 }
+      : d,
+  );
+  const plano2 = planRuns(comVolta, LOJA);
+  const [run2] = plano2.runs;
+  assert.deepEqual(run2.path[run2.path.length - 1], [LOJA.lng, LOJA.lat]);
+  const volta = movementStart(comVolta[0], plano2.byDelivery.get("A").stop);
   assert.ok(volta);
   assert.equal(volta.returning, true);
-  assert.equal(
-    volta.startedAt,
-    iso(SAIDA + 35 * MIN),
-    "a volta ancorou no carimbo de B (20:20) e pulou 15 minutos de corrida",
-  );
-  assert.equal(volta.durationSec, 480);
-  // Dez segundos depois do fato a moto acabou de sair — nao esta a 15 min
-  // de casa.
+  assert.equal(volta.startedAt, iso(SAIDA + 35 * MIN));
+  assert.equal(volta.durationSec, 540);
   const entrada = {
     dispatchedMs: Date.parse(volta.startedAt),
     durationSec: volta.durationSec,
     haltMs: null,
   };
   const agora = SAIDA + 35 * MIN + 10_000;
-  assert.ok(Math.abs(motores.fracMapbox(agora, 1, entrada) - 10 / 480) < 1e-9);
-  assert.ok(Math.abs(motores.fracLeaflet(agora, 1, entrada) - 10 / 480) < 1e-9);
-  // E a assinatura da corrida muda com o carimbo que ancora a volta.
-  const antes = planRuns(corridaBAntesDeA().lista, LOJA).runs[0].signature;
-  assert.notEqual(run.signature, antes);
+  assert.ok(Math.abs(motores.fracMapbox(agora, 1, entrada) - 10 / 540) < 1e-9);
+  assert.ok(Math.abs(motores.fracLeaflet(agora, 1, entrada) - 10 / 540) < 1e-9);
+  // A volta nova muda o desenho e o movimento: as duas assinaturas.
+  assert.notEqual(run2.pathSignature, run.pathSignature);
+  assert.notEqual(run2.motionSignature, run.motionSignature);
 });
 
 // ---------------------------------------------------------------------------
@@ -483,13 +524,23 @@ test("volta com carimbo ilegivel: movementStart devolve null em vez de um relogi
   });
   const plano = planRuns(lista, LOJA);
   assert.equal(plano.runs[0].runCompletedAt, null);
-  const postoB = plano.byDelivery.get("B").stop;
-  assert.equal(postoB.lead, true);
-  // A corrida concluiu (status de todas): o traco da volta pode ser
-  // desenhado. O que NAO existe e o relogio da moto — desenhavel nao e
-  // andavel.
-  assert.deepEqual(postoB.returnLeg, VOLTA);
-  assert.equal(movementStart(lista[1], postoB), null, "sem relogio nao ha moto");
+  /*
+   * REANCORADO NO 5.4 (V3-RUN05): ate aqui a volta de B era DESENHADA (so nao
+   * andava). A volta agora so sai da casa que o servidor aponta como o fim da
+   * execucao; com o carimbo de B ilegivel, o fato legivel mais recente e A, e
+   * a volta de B nao e desenhada. O que este caso guarda continua: nenhuma
+   * moto, nenhum NaN.
+   */
+  assert.equal(plano.byDelivery.get("B").stop.returnLeg, null);
+  // Nenhuma parada da corrida tem moto: sem carimbo legivel nao ha relogio,
+  // e nenhum NaN chega ao desenho.
+  for (const d of lista) {
+    assert.equal(
+      movementStart(d, plano.byDelivery.get(d.id).stop),
+      null,
+      "sem relogio nao ha moto",
+    );
+  }
   // E a entrega SOZINHA (sem plano de corrida) responde o mesmo: antes o
   // fallback `?? delivery.deliveredAt` devolvia a string crua, `Date.parse`
   // dava NaN e `pointAt(..., NaN)` chegava ao `setLatLng([NaN, NaN])`.
@@ -525,7 +576,9 @@ test("a corrida preserva A como origem de B mesmo quando A ja foi baixada (settl
   lista[0] = { ...lista[0], settledAt: iso(SAIDA + 40 * MIN) };
   const plano = planRuns(lista, LOJA);
   const postoB = plano.byDelivery.get("B");
+  // A perna de B continua saindo da casa de A.
   assert.deepEqual(postoB.stop.previous, { lat: -23.56, lng: -46.64 });
+  assert.deepEqual(postoB.stop.leg[0], [-46.64, -23.56]);
   assert.equal(postoB.stop.index, 2);
   // A baixa (dinheiro) nao mexe no relogio da perna: o fato fisico continua o
   // mesmo, e a moto tambem.

@@ -1136,3 +1136,158 @@ Mesma branch, sobre o 5.2 (`890fe975`). Nenhuma migração.
 | `pnpm check:production-observability` | OK |
 | `pnpm test:e2e` | 5 suítes, 17 testes |
 | `pnpm gate:local -- --required --fail-fast` | **OK, 53 etapas em 21,2 min**; unitários 652 suítes / 9.057 testes; integração 123 suítes / 946 testes |
+
+## Incremento 5, subpasso 5.4: o mapa lê a corrida do servidor
+
+Mesma branch, sobre o 5.3 (`08cf7bab`). Nenhuma migração. A web e a lista de
+testes do painel mudam; na API só o DTO do instantâneo (quatro campos que o
+mapa lê) e testes.
+
+### O que mudou
+
+- **Os motores recebem `runs[]`.** `RoutesDeliveries` passa as corridas do
+  servidor ao Leaflet (`data.runs`) e ao Mapbox (`runs`). O `planRuns` do
+  geo-sim não agrupa mais nada: monta cada corrida `ON_ROUTE`/`RETURNING` a
+  partir de `stopIds` e de `progress` (a referência operacional do 5.3).
+  Parada na rua que nenhuma corrida cobre fica sozinha (`solo:<id>`), sem
+  moto, e é contada (`uncovered`, e o novo contador `uncoveredStops` do
+  diagnóstico dos dois motores). Corrida com a presença já relatada
+  (`AT_STORE`) sai do mapa: não é mais fisicamente ativa (`activeRunOf`).
+- **C1–C3 apagados (D10).** Saíram `runKeyOf`, `groupRuns`,
+  `compareRunStops`, `leadIndexOf` e o `planRuns` antigo do geo-sim, o
+  agrupamento de reserva da doca (`legacyRunIdOf`) e as pílulas "2/3" por
+  agrupamento do navegador: `indexRunStops(runs, deliveries)` numera pela
+  ordem de `stopIds` e acha a parada da vez pela referência (`leadStopId`),
+  a mesma que o mapa desenha.
+- **A perna e a volta são as do servidor.** A perna ativa só tem rua quando o
+  servidor aponta a coluna como `ROUTED`; as outras valem quando o plano
+  gravado (`legFromKind`/`legFromDeliveryId`, ou a ordem na linha antiga) bate
+  com a corrida de agora, e a de uma parada concluída só se a anterior foi
+  concluída antes dela. A volta só é desenhada da casa que o servidor aponta
+  (onde a execução terminou). A moto só anda com rua aceita, `ON_PLAN`,
+  início legível e duração do roteirizador (D4) — nunca com duração inventada
+  do `etaMinutes` (a promessa continua lendo o `etaMinutes`).
+- **Trecho sem rua pontilhado e sem moto (D5).** Perna `straight`, ou sem
+  geometria, é desenhada da âncora até a casa (nunca da loja porque o servidor
+  antigo mandou dois pontos a partir dela), fora da linha de rua: no Leaflet
+  uma polilinha `dashArray: "2 8"` (`rd-live-route-straight`), no Mapbox a
+  camada `rd-routes-straight` sobre a mesma fonte (filtro `straight`).
+- **Duas assinaturas.** `pathSignature` (o que a linha desenha: corrida,
+  revisão, pernas desenhadas com âncora, geometria exata e qualidade, emendas)
+  guarda a fonte de rotas e as linhas; `motionSignature` (o que a moto faz:
+  perna ativa, início, duração, a geometria percorrida, qualidade, estado da
+  posição e os carimbos que a param) guarda o veículo e o laço. Status,
+  dinheiro e relógio não entram em nenhuma.
+- **Um veículo por corrida** (V2-A03): a chave, o source e as camadas do
+  Mapbox (`rd-veh-<runId>-*`) e a entrada do Leaflet são da corrida; a troca
+  da parada da vez não cria outra moto nem outro aviso. A câmera do Mapbox
+  enquadra a moto só quando a parada selecionada é a da vez (a seleção de
+  outra parada vai ao pino), e a visibilidade da moto segue a parada da vez.
+- **Merge monotônico simétrico.** A parada mantida do cache (versão
+  estritamente maior) leva a corrida dela, salvo corrida que chegou
+  estritamente mais nova: o `progress` é da era das paradas com que foi
+  calculado.
+- **Compensações de peso.** O modal de acerto e o painel da simulação saíram
+  para chunks sob demanda (ver `performance.md`).
+- **DTO do instantâneo:** `legFromKind`, `legFromDeliveryId`,
+  `returnRouteSource` e `attemptNo` por parada.
+- **Paridade servidor ↔ web.** `apps/web/src/lib/testing/server-runs.mjs`
+  transpila `services/api/src/delivery/run-progress.ts` (a fonte, nunca uma
+  cópia) para os testes do painel descreverem cenários por fatos e receberem
+  as corridas que o servidor mandaria. As fixtures
+  `services/api/test/fixtures/run-progress/*.json` (§2.4 do projeto: 20:07,
+  20:18, volta 20:34, B antes de A, cancelar B) são conferidas pelo jest
+  (`run-progress.fixtures.spec.ts`) e consumidas pelo teste web
+  (`a-corrida-do-servidor-no-mapa.test.mjs`). O gerador sintético
+  (`delivery-fixtures.mjs`) ganhou `runs[].progress` pela mesma função; a
+  grade sintética conta como rota medida para a referência (documentado no
+  topo do gerador). `bench-delivery-geo-sim.mjs` passa `runs`.
+
+### Vermelho antes da correção
+
+- **RUN06/RUN09 no cliente:** `a-corrida-do-servidor-no-mapa.test.mjs` contra
+  o geo-sim e os motores do `08cf7bab` (cópia temporária fora da árvore, com a
+  mesma infraestrutura de teste): os cinco casos do cliente falham — RUN06
+  "com B na lista" (a perna B→C entrava no traço), a perna A→B sem moto
+  (`Cannot read properties of undefined (reading 'startsAt')`), RUN09 "o
+  perfil tem moto andando" e F5 (sem `runs[]` o plano antigo não tinha as
+  corridas do servidor).
+- **Merge simétrico:** o caso novo de `snapshot-monotonic.test.mjs` falhou
+  contra o merge assimétrico (a corrida velha ficava ao lado da parada nova).
+- **Câmera por corrida:** M08 (`o-mapa-mostra-agora`) acusou `panTo` onde
+  deveria haver `fitBounds` depois da troca da chave do veículo — a busca
+  ainda era pela entrega; corrigido no motor.
+- **Integração RUN09** (`includeReturned` verdadeiro ou falso, com A
+  retornada por parada): passou de primeira. A propriedade já vinha do 5.1
+  (as corridas no mesmo retrato) e do 5.3; o teste passa a guardá-la.
+
+### Testes que mudaram de expectativa, e por quê
+
+A regra: o cenário continua descrito pelos mesmos fatos; as corridas vêm da
+função do servidor (`serverRunsOf`). Só mudou a expectativa que o projeto
+muda, sempre com o comentário "reancorado no 5.4" e o critério.
+
+- `a-perna-seguinte-nasce-do-fato`: B entregue antes de A — a moto não anda
+  mais em loja→A desde a saída (V3-RUN05: a pessoa está em B; perna sem
+  geometria, `ORDER_DIFFERS`); A baixada depois — a volta de B nunca é usada,
+  e com a volta de A ela nasce às 20:35; carimbo ilegível — a volta de B não
+  é mais desenhada (o fim legível é A), e nenhuma moto nem `NaN` continua.
+- `uma-moto-por-corrida`: só a perna ativa tem relógio (a parada 2 não tem
+  offset planejado antes do fato); sem `routeDurationSec` a moto não anda com
+  duração derivada do `etaMinutes` (D4), e a perna 2 anda os 5 min medidos,
+  nunca os 15 cumulativos.
+- `o-selo-de-eta-nao-vence-cedo`: a baixa de A ganhou carimbo (20:10) — o
+  estado "entregue sem carimbo" não abre perna; a volta conta do zero na
+  baixa (offset 0 na volta, como antes).
+- `mapa-obedece-o-relato-do-motoboy`: as sondas recortam o portão e a
+  assinatura com a chave da corrida; o caso "Entreguei com DISPATCHED" usa o
+  estado que o servidor grava desde 19/09 (DELIVERED no mesmo CAS).
+- `a-doca-fala-corrida`, `delivery-dock-views`, `delivery-run-dock` (M01c):
+  sem agrupamento do navegador — posto pela ordem de `stopIds`, chave = id do
+  servidor, parada sem corrida vira solo (D10), nunca reagrupada.
+- `a-assinatura-da-corrida-nao-mente`, `a-fonte-de-rotas-so-muda-por-plano`:
+  as asserções da assinatura única viraram asserções sobre as duas (o que
+  desenha e o que anda), cada uma com a mesma força.
+- `delivery-fixtures.test` e o teste de geometria progressiva: as corridas do
+  servidor; corrida `AT_STORE` fora do mapa.
+- Contratos de fonte (`entregas-nao-falham-em-silencio`,
+  `operational-dialogs-contract`, `a-lupa-simula-e-nao-cria`,
+  `money-regionalization-contract`): as mesmas perguntas feitas aos arquivos
+  novos do modal e do painel; a tela de onde saíram continua sem parser de
+  dinheiro próprio.
+
+### Desvios
+
+- **Marcador parado na âncora** ("último marco 20:07") para a perna sem moto
+  não foi feito: a perna fica desenhada (pontilhada) e o veículo não aparece.
+  Vai com a UI de revisão (5.6).
+- **Corrida `AT_STORE` sai do mapa**: o veículo parado na loja com "Voltei"
+  deixou de existir no mapa; a doca continua mostrando a corrida em
+  "Recolher".
+- **Configurações +0,95 KiB** (abaixo do teto): `AddressMiniMap` puxa o
+  `geo-sim` inteiro por `deliveryPalette`. Anotado para o 5.8.
+- **Catraca de escopo por tenant** apertada em `delivery.service.ts` (6 → 4,
+  queries reescritas no 5.2/5.3). A melhoria em `stock.service.ts` (11 → 10)
+  não é desta frente e ficou para quem a fez.
+
+### Validação
+
+| Comando | Resultado |
+| --- | --- |
+| `cd apps/web && node --test ./src/lib/*.test.mjs` | 3.502/3.502 (antes do 5.4: 3.487 com 53 falhas depois da troca de identidade; todas migradas) |
+| `node --test apps/web/src/lib/testing/delivery-fixtures.test.mjs` | 7/7 |
+| `npx jest --config ./test/jest-unit.json` (no gate) | 653 suítes, 9.063 testes |
+| `pnpm test:integration` (no gate, Postgres real) | 123 suítes, 947 testes (RUN09 novo em `delivery-run-progress`, 6/6) |
+| `pnpm test:e2e` | 5 suítes, 17 testes |
+| `npx tsc --noEmit -p tsconfig.build.json` (API) e `tsc --noEmit` (web) | sem erro |
+| `node --max-old-space-size=4096 ./scripts/lint-budget.mjs` (API) | PASS, 897 |
+| `node ./scripts/lint-budget.mjs` (web) | PASS, `exhaustive-deps` 37/39 |
+| `node scripts/check-tenant-query-scoping.mjs` | OK |
+| `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs` | central 398,12 KiB / 112 respostas (no gate, 398,21: hash dos chunks) |
+| `node scripts/bench-delivery-geo-sim.mjs --runs=1 --warmup=0` | roda com `runs[]` nos cinco perfis |
+| `pnpm gate:local -- --required --fail-fast` (Node 22.23.2) | **OK, 53 etapas em 20,8 min** |
+
+Não rodou aqui: portal (`apps/menu`) — o 5.4 não toca o portal; o gate roda
+os testes dele. Mapbox com GPU real e aparelho físico seguem bloqueados neste
+ambiente (sem GPU nem aparelho); os motores foram exercidos com os dublês de
+`map-engine-lifecycle` e `o-mapa-mostra-agora`.

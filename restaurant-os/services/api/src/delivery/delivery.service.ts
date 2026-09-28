@@ -372,6 +372,17 @@ export interface DeliveryDto {
    * volta para a casa do cliente anterior.
    */
   returnGeometry: [number, number][] | null;
+  /**
+   * DE ONDE SAI A PERNA GRAVADA e a ORIGEM DA VOLTA (Entregas V3 5.4, aditivo):
+   * o mapa desenha uma perna so quando ela sai da parada que vem antes dela
+   * na corrida de agora — a perna B->C nunca e desenhada depois de B sair.
+   * Nulos na linha anterior ao 5.2 (a cadeia e inferida pela ordem).
+   */
+  legFromKind: string | null;
+  legFromDeliveryId: string | null;
+  returnRouteSource: string | null;
+  /** A tentativa desta saida (Entregas V3): a assinatura do movimento a le. */
+  attemptNo: number;
   routeDurationSec: number | null;
   routeSource: string | null;
   routeChoiceIndex: number | null;
@@ -521,6 +532,10 @@ interface DeliveryRow {
   deliveredAt: Date | null;
   routeGeometry: Prisma.JsonValue;
   returnGeometry: Prisma.JsonValue;
+  legFromKind?: string | null;
+  legFromDeliveryId?: string | null;
+  returnRouteSource?: string | null;
+  attemptNo?: number;
   routeDurationSec: number | null;
   routeSource: string | null;
   routeChoiceIndex: number | null;
@@ -808,6 +823,10 @@ const MAP_DELIVERY_SELECT = {
   deliveredAt: true,
   routeDurationSec: true,
   routeSource: true,
+  legFromKind: true,
+  legFromDeliveryId: true,
+  returnRouteSource: true,
+  attemptNo: true,
   routeChoiceIndex: true,
   routeLabel: true,
   routeCongestion: true,
@@ -1305,6 +1324,10 @@ export class DeliveryService {
             d.status === 'DISPATCHED'
               ? (d.routeSource ?? (routeGeometry ? 'straight' : null))
               : null,
+          legFromKind: d.legFromKind ?? null,
+          legFromDeliveryId: d.legFromDeliveryId ?? null,
+          returnRouteSource: d.returnRouteSource ?? null,
+          attemptNo: d.attemptNo ?? 0,
           routeChoiceIndex: d.routeChoiceIndex,
           routeLabel: d.routeLabel,
           routeCongestion: d.routeCongestion,

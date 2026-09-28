@@ -209,6 +209,60 @@ describe('referencia operacional da corrida (integracao, Entregas V3 5.3)', () =
   );
 
   ti(
+    'V3-RUN09: includeReturned verdadeiro ou falso, com A retornada por parada, da o MESMO progress da corrida',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const trechos = legRouter(w, {});
+      const { portal, links, delivery } = buildPortal(prisma, trechos);
+      relogio('20:00');
+      const { a, b, runId } = await despachaAB(delivery, w);
+      const run = await courierRun(links, w);
+      relogio('20:07');
+      await portal.delivered(run, a, {}, `courier.delivered.${a}`);
+      // O retorno POR PARADA do legado: A acertada e confirmada na loja
+      // enquanto B ainda esta na rua. O filtro do painel
+      // (`includeReturned=false`) tira A da lista (vira historico); a corrida
+      // nao pode mudar por isso.
+      relogio('20:09');
+      await prisma.deliveryOrder.update({
+        where: { id: a },
+        data: { returnedAt: t('20:09'), settledAt: t('20:09') },
+      });
+
+      const semRetornadas = await delivery.mapSnapshot(
+        w.tenantId,
+        w.branchId,
+        false,
+      );
+      const comRetornadas = await delivery.mapSnapshot(
+        w.tenantId,
+        w.branchId,
+        true,
+      );
+      expect(semRetornadas.deliveries.map((d) => d.id)).not.toContain(a);
+      expect(comRetornadas.deliveries.map((d) => d.id)).toContain(a);
+      const corridaSem = semRetornadas.runs.find((r) => r.id === runId);
+      const corridaCom = comRetornadas.runs.find((r) => r.id === runId);
+      expect(corridaSem?.stopIds).toEqual([a, b]);
+      expect(corridaSem?.progress).toEqual(corridaCom?.progress);
+      expect(corridaSem?.plan).toEqual(corridaCom?.plan);
+      // E o progress e o do FATO: A as 20:07, a perna A->B no plano.
+      expect(corridaSem?.progress?.reference).toEqual({
+        kind: 'STOP_COMPLETED',
+        deliveryId: a,
+        at: t('20:07').toISOString(),
+      });
+      expect(corridaSem?.progress?.activeLeg).toMatchObject({
+        toDeliveryId: b,
+        from: { kind: 'STOP', deliveryId: a },
+        startsAt: t('20:07').toISOString(),
+        geometry: { deliveryId: b, column: 'route' },
+        positionState: 'ON_PLAN',
+      });
+    },
+  );
+
+  ti(
     'V3-RUN05: B antes de A: A sem geometria e ORDER_DIFFERS; A as 20:30: a volta de B nunca e usada, a de A e derivada depois do commit',
     async () => {
       const w = await seedWorld(prisma, tenantId);

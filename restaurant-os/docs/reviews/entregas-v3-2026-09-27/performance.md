@@ -103,3 +103,39 @@ entregas a carrega).
 A primeira versão das frases deu 399,28 KiB; encurtadas (as mesmas no
 servidor), 399,25. As variações de centésimos em outras rotas vêm do hash dos
 chunks, não de código.
+
+## Incremento 5, subpasso 5.4 — peso da central
+
+`node scripts/check-web-bundle-budget.mjs` depois de `pnpm --filter web build`,
+neste ambiente, sobre o 5.3 (`08cf7bab`, a mesma árvore web do 5.1). Duas
+medidas: primeiro só as compensações (o que sai da primeira pintura), depois o
+subpasso inteiro.
+
+| Superfície | Antes (5.3) | Só as compensações | 5.4 inteiro | Limite |
+| --- | --- | --- | --- | --- |
+| Rota `/app/delivery` | 399,25 KiB, 113 respostas | 397,09 KiB, 112 respostas | **398,12 KiB, 112 respostas** | 400,00 KiB |
+| JS de entrada | 162,15 KiB | 162,16 KiB | 162,16 KiB | 165,00 KiB |
+| Rota de configurações | 389,92 KiB | 390,00 KiB | 390,87 KiB | 400,00 KiB |
+
+- **Compensações (−2,16 KiB na central):** o modal de acerto
+  (`DeliverySettlementModal.tsx`) e o painel da simulação
+  (`RouteSimulationPanel.tsx`) saíram de `RoutesDeliveries` para chunks sob
+  demanda (`retryableLazyComponent` no clique, dentro de `Suspense`). O
+  fallback do acerto é o diálogo de carregamento de sempre; o da simulação,
+  nada.
+- **O que entrou (+1,03 KiB):** os motores recebem `runs[]`, a corrida do
+  geo-sim passou a ser montada da referência do servidor (perna ativa, trecho
+  sem rua pontilhado, assinaturas separadas, veículo por corrida), o merge
+  simétrico e o contador `uncoveredStops`. Saíram `runKeyOf`, `groupRuns`,
+  `compareRunStops`, `leadIndexOf`, o `planRuns` antigo e o agrupamento de
+  reserva da doca (C1–C3).
+- **Saldo na central: −1,13 KiB** (folga de 0,75 → 1,88 KiB).
+- **Configurações +0,95 KiB:** `AddressMiniMap` (usado pelo seletor de
+  endereço da filial) importa só `deliveryPalette` do `geo-sim`, e com isso a
+  rota de configurações carrega o chunk `geo-sim` inteiro, que cresceu. Continua
+  abaixo do teto. Separar a paleta num módulo próprio tiraria o `geo-sim`
+  dessa rota; fica anotado para o 5.8 (mexe nos stubs de
+  `address-precision.behavior.test.mjs`).
+- A variação de 0,08 KiB em configurações entre "antes" e "só as
+  compensações" é do hash dos chunks: `OperationalDashboard` tem o mesmo
+  tamanho bruto (112.413 B) nos dois builds, e só o nome de um chunk muda.

@@ -5664,6 +5664,17 @@ export type DeliveryDto = {
    * volta" e uma resposta, desenhar um palpite nao e.
    */
   returnGeometry: [number, number][] | null;
+  /**
+   * De onde sai a perna gravada (`STORE`/`STOP`/`POINT`) e a origem da volta
+   * (`mapbox`/`osrm`/`straight`) — Entregas V3 5.4. Opcionais: o servidor
+   * anterior nao manda, e a linha anterior ao 5.2 vem nula (cadeia inferida
+   * pela ordem).
+   */
+  legFromKind?: string | null;
+  legFromDeliveryId?: string | null;
+  returnRouteSource?: string | null;
+  /** A tentativa desta saida (0 = legado). Opcional para o servidor antigo. */
+  attemptNo?: number;
   arrivedAt: string | null;
   settledAt: string | null;
   returnedAt: string | null;
@@ -6378,6 +6389,68 @@ export type DeliveryRunDto = {
   closedAt: string | null;
   phase: DeliveryRunPhase;
   collect: DeliveryRunCollectSummary;
+  /** O plano em vigor (Entregas V3 5.3). Ausente no grupo legado. */
+  plan?: DeliveryRunPlanDto;
+  /**
+   * A REFERENCIA OPERACIONAL (Entregas V3 5.3): a mesma do servidor para o
+   * mapa, o portal e a previsao de volta. Ausente = "sem moto" no mapa.
+   */
+  progress?: DeliveryRunProgressDto;
+};
+
+export type DeliveryRunPlanDto = {
+  revision: number;
+  appliedAt: string | null;
+  reason: string;
+  receivedAt: string | null;
+  acknowledgedAt: string | null;
+  ackRequired: boolean;
+  limitations: string[];
+};
+
+export type DeliveryRunProgressAnchor = {
+  kind: "STORE" | "STOP" | "POINT";
+  deliveryId?: string;
+};
+
+export type DeliveryRunProgressDto = {
+  planRevision: number;
+  reference: {
+    kind: "STORE_DEPARTURE" | "STOP_COMPLETED" | "REPLAN_START";
+    deliveryId?: string;
+    at: string;
+  };
+  next: { kind: "STOP"; deliveryId: string } | { kind: "RETURN" } | null;
+  activeLeg: null | {
+    kind: "TO_STOP" | "RETURN";
+    toDeliveryId: string | null;
+    from: DeliveryRunProgressAnchor;
+    startsAt: string | null;
+    startsAtBasis:
+      | "DEPARTURE"
+      | "STOP_COMPLETED"
+      | "REPLAN_APPLIED"
+      | "GPS_OBSERVED"
+      | "PLAN_CHANGED"
+      | null;
+    geometry: { deliveryId: string; column: "route" | "return" } | null;
+    geometryQuality: "ROUTED" | "STRAIGHT" | "NONE";
+    durationSec: number | null;
+    positionState: "ON_PLAN" | "UNCERTAIN";
+  };
+  removed: Array<{
+    deliveryId: string;
+    reason: "CANCELLED" | "UNASSIGNED";
+    visited: boolean;
+    goodsOnBoard: boolean;
+  }>;
+  divergence: string[];
+  needsReview: boolean;
+  returnEstimate: {
+    fromDeliveryId: string | null;
+    dueAt: string | null;
+    basis: "ROUTER" | "PENDING" | "UNKNOWN_ORIGIN";
+  } | null;
 };
 
 /** A forma que o operador escolhe ao resolver uma parada de metodo desconhecido. */

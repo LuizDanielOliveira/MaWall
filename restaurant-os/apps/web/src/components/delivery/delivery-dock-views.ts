@@ -6,7 +6,7 @@ import type {
   DeliveryRunPhase,
 } from "../../lib/api";
 import { foldText, matchesDeliverySearch } from "./delivery-triage.js";
-import { compareRunStops, groupRuns, leadIndexOf, runKeyOf } from "./geo-sim";
+import { leadStopId } from "./geo-sim";
 
 /**
  * AS TRES VISTAS DE TRABALHO DA DOCA, como PROJECAO sobre os eixos do dominio
@@ -19,14 +19,13 @@ import { compareRunStops, groupRuns, leadIndexOf, runKeyOf } from "./geo-sim";
  * A MESMA projecao que a lista desenha: "3 corridas · 7 paradas" e contado
  * aqui, uma vez, e dito com a unidade.
  *
- * A DEFINICAO DE CORRIDA NAO E DUPLICADA. Quando o servidor manda `runs[]`
- * (identidade persistida, ou legada `legacy:<courierId>@<dispatchedAt>`), ela
- * manda; as paradas sao lidas por `stopIds`, na ordem da rua. Quando um
- * servidor anterior a esta frente nao manda `runs`, as paradas na rua sao
- * agrupadas por `groupRuns` (geo-sim.ts) — a MESMA chave `courierId@
- * dispatchedAt` que o id legado do servidor carrega — e a corrida nasce SEM
- * resumo de recolhimento (`collect: null`): o cartao diz que o resumo nao esta
- * disponivel, em vez de somar dinheiro por conta propria.
+ * A DEFINICAO DE CORRIDA E UMA SO, E E DO SERVIDOR (Entregas V3 5.4): as
+ * corridas vem de `runs[]` (identidade persistida, ou legada
+ * `legacy:<courierId>@<dispatchedAt>`), com as paradas lidas por `stopIds`, na
+ * ordem da rua, e a parada da vez pela referencia do servidor
+ * (`progress.next`). O agrupamento por `courierId@dispatchedAt` no cliente foi
+ * apagado: uma parada na rua que nenhuma corrida cobre aparece SOZINHA
+ * (`solo:<id>`), sem resumo de recolhimento, e nunca e reagrupada aqui.
  */
 
 export type DockRunView = "onRoad" | "collect" | "closed";
@@ -51,7 +50,10 @@ export interface DockRun {
   totalStops: number;
   /** Paradas ja concluidas fisicamente (DELIVERED). */
   resolvedStops: number;
-  /** A parada que a moto faz AGORA (`leadIndexOf`, a mesma regra do mapa). */
+  /**
+   * A parada que a moto faz AGORA: a MESMA do mapa (`leadStopId`, pela
+   * referencia do servidor). `-1` quando ela nao esta no instantaneo.
+   */
   leadIndex: number;
   phase: DeliveryRunPhase;
   returnDueAt: string | null;
@@ -71,10 +73,10 @@ const EMPTY_RUNS: readonly DeliveryRunDto[] = [];
 /**
  * As corridas do instantaneo, uma por moto, com a vista de cada uma.
  *
- * `runs` pode faltar (servidor anterior): a lista vem de `groupRuns`.
- * Paradas na rua que nao aparecem em nenhuma `stopIds` do servidor tambem
- * caem no fallback — o instantaneo e a fonte; uma parada na rua sem corrida
- * seria uma moto invisivel na doca.
+ * Paradas na rua que nao aparecem em nenhuma `stopIds` do servidor entram
+ * SOZINHAS (`solo:<id>`, `fallback: true`, sem resumo): o instantaneo e a
+ * fonte, e uma parada na rua sem corrida seria uma moto invisivel na doca.
+ * Parada sem entregador continua sendo linha solta, fora da doca.
  */
 export function projectDockRuns(
   deliveries: readonly DeliveryDto[],
@@ -92,60 +94,59 @@ export function projectDockRuns(
       if (delivery) stops.push(delivery);
     }
     result.push(
-      finishRun({
-        id: run.id,
-        version: run.version,
-        legacy: run.legacy,
-        fallback: false,
-        courierId: run.courierId,
-        courierName: stops[0]?.courierName ?? null,
-        dispatchedAt: run.dispatchedAt,
-        stops,
-        totalStops: run.stopIds.length,
-        phase: run.phase,
-        returnDueAt: run.returnDueAt,
-        courierReportedReturnAt: run.courierReportedReturnAt,
-        returnedAt: run.returnedAt,
-        collectedAt: run.collectedAt,
-        collectionReceiptId: run.collectionReceiptId,
-        settlementPendingReason: run.settlementPendingReason,
-        collect: run.collect ?? null,
-      }),
+      finishRun(
+        {
+          id: run.id,
+          version: run.version,
+          legacy: run.legacy,
+          fallback: false,
+          courierId: run.courierId,
+          courierName: stops[0]?.courierName ?? null,
+          dispatchedAt: run.dispatchedAt,
+          stops,
+          totalStops: run.stopIds.length,
+          phase: run.phase,
+          returnDueAt: run.returnDueAt,
+          courierReportedReturnAt: run.courierReportedReturnAt,
+          returnedAt: run.returnedAt,
+          collectedAt: run.collectedAt,
+          collectionReceiptId: run.collectionReceiptId,
+          settlementPendingReason: run.settlementPendingReason,
+          collect: run.collect ?? null,
+        },
+        leadStopId(run, (id) => byId.get(id)?.status),
+      ),
     );
   }
-  for (const [key, bucket] of groupRuns(deliveries)) {
-    const uncovered = bucket.filter((delivery) => !covered.has(delivery.id));
-    if (uncovered.length === 0) continue;
-    const head = uncovered[0];
-    // Sem entregador nao ha corrida para recolher: a parada continua sendo
-    // uma linha solta (`solo:<id>`), e a doca a mostra como sempre mostrou.
-    if (!head.courierId) continue;
-    const allDone = uncovered.every((delivery) => delivery.status === "DELIVERED");
-    const reportedReturn =
-      uncovered.find((delivery) => delivery.courierReportedReturnAt)
-        ?.courierReportedReturnAt ?? null;
+  for (const delivery of deliveries) {
+    if (covered.has(delivery.id) || !delivery.courierId) continue;
+    const onRoad =
+      delivery.status === "DISPATCHED" ||
+      (delivery.status === "DELIVERED" && !delivery.returnedAt);
+    if (!onRoad) continue;
     result.push(
-      finishRun({
-        id: `legacy:${key}`,
-        version: 0,
-        legacy: true,
-        fallback: true,
-        courierId: head.courierId,
-        courierName: head.courierName,
-        dispatchedAt: head.dispatchedAt,
-        stops: [...uncovered].sort(compareRunStops),
-        totalStops: uncovered.length,
-        phase: allDone ? "RETURNING" : "ON_ROUTE",
-        returnDueAt:
-          uncovered.find((delivery) => delivery.returnDueAt)?.returnDueAt ??
-          null,
-        courierReportedReturnAt: reportedReturn,
-        returnedAt: null,
-        collectedAt: null,
-        collectionReceiptId: null,
-        settlementPendingReason: null,
-        collect: null,
-      }),
+      finishRun(
+        {
+          id: `solo:${delivery.id}`,
+          version: 0,
+          legacy: true,
+          fallback: true,
+          courierId: delivery.courierId,
+          courierName: delivery.courierName,
+          dispatchedAt: delivery.dispatchedAt,
+          stops: [delivery],
+          totalStops: 1,
+          phase: delivery.status === "DELIVERED" ? "RETURNING" : "ON_ROUTE",
+          returnDueAt: delivery.returnDueAt,
+          courierReportedReturnAt: delivery.courierReportedReturnAt,
+          returnedAt: null,
+          collectedAt: null,
+          collectionReceiptId: null,
+          settlementPendingReason: null,
+          collect: null,
+        },
+        delivery.id,
+      ),
     );
   }
   return result;
@@ -156,7 +157,7 @@ type RunDraft = Omit<
   "resolvedStops" | "leadIndex" | "returnLate" | "view"
 >;
 
-function finishRun(draft: RunDraft): DockRun {
+function finishRun(draft: RunDraft, leadId: string | null): DockRun {
   const resolvedStops = draft.stops.filter(
     (delivery) => delivery.status === "DELIVERED",
   ).length;
@@ -164,7 +165,9 @@ function finishRun(draft: RunDraft): DockRun {
   const run: DockRun = {
     ...draft,
     resolvedStops,
-    leadIndex: draft.stops.length > 0 ? leadIndexOf(draft.stops) : -1,
+    leadIndex: leadId
+      ? draft.stops.findIndex((stop) => stop.id === leadId)
+      : -1,
     returnLate,
     view: "onRoad",
   };
@@ -282,9 +285,4 @@ export function anchorOrder<T>(
     newKeys.push(key);
   }
   return { items: ordered, newKeys };
-}
-
-/** `runKeyOf` no formato do id legado do servidor, para casar os dois lados. */
-export function legacyRunIdOf(delivery: DeliveryDto): string {
-  return `legacy:${runKeyOf(delivery)}`;
 }
