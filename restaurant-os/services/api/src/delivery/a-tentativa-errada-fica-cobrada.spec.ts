@@ -88,6 +88,11 @@ describe('a tentativa errada fica cobrada', () => {
       readRun() {
         return Promise.resolve({ corrida: 'vista inteira' });
       },
+      // O envelope antigo (sem tentativa) passa pela guarda de antes do
+      // recibo (V3-MIG01): primeira saida, nada a recusar.
+      assertLegacyStopCommandAllowed() {
+        return Promise.resolve();
+      },
     };
     return links;
   }
@@ -217,6 +222,9 @@ describe('a tentativa errada fica cobrada', () => {
       },
       readRun() {
         return Promise.resolve({});
+      },
+      assertLegacyStopCommandAllowed() {
+        return Promise.resolve();
       },
     };
     const ctrl = new CourierLinkPublicController(

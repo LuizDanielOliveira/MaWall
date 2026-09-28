@@ -388,6 +388,15 @@ function doorRequestOf(door: DoorCommand | null): Record<string, unknown> {
   return request;
 }
 
+/**
+ * O ENVELOPE DO PORTAL ANTERIOR A V3: nem corrida nem tentativa no corpo. E so
+ * para ele que a guarda de antes do recibo existe
+ * (`assertLegacyStopCommandAllowed`, V3-MIG01).
+ */
+function isLegacyEnvelope(identity: CourierCommandIdentity): boolean {
+  return identity.runId == null && identity.attempt == null;
+}
+
 /** O alvo do bloco `command`: o que o toque disse, nulo quando nao disse. */
 function commandTarget(
   deliveryId: string | null,
@@ -704,7 +713,7 @@ export class CourierLinkPublicController {
   @Header(...PUBLIC_HEADERS.referrer)
   @HttpCode(200)
   @Post(':token/stops/:deliveryId/arrived')
-  arrived(
+  async arrived(
     @CurrentCourierRun() run: CourierRunContext,
     @Param('deliveryId') deliveryId: string,
     @Headers('idempotency-key') key?: string,
@@ -713,6 +722,10 @@ export class CourierLinkPublicController {
     @Body() body?: CourierArrivedDto,
   ): Promise<CourierPortalCommandView> {
     const identity = identityOf(body);
+    // O portal antigo numa saida seguinte: recusa antes do recibo velho.
+    if (isLegacyEnvelope(identity)) {
+      await this.links.assertLegacyStopCommandAllowed(run, deliveryId);
+    }
     return this.command(
       run,
       COURIER_RUN_IDEMPOTENCY.arrived,
@@ -748,7 +761,7 @@ export class CourierLinkPublicController {
   @Header(...PUBLIC_HEADERS.referrer)
   @HttpCode(200)
   @Post(':token/stops/:deliveryId/delivered')
-  delivered(
+  async delivered(
     @CurrentCourierRun() run: CourierRunContext,
     @Param('deliveryId') deliveryId: string,
     @Body() body: CourierDeliveredDeclarationDto,
@@ -757,6 +770,9 @@ export class CourierLinkPublicController {
     const declaration = declarationOf(body);
     const identity = identityOf(body);
     const door = doorCommandOf(body, key);
+    if (isLegacyEnvelope(identity)) {
+      await this.links.assertLegacyStopCommandAllowed(run, deliveryId);
+    }
     return this.command(
       run,
       COURIER_RUN_IDEMPOTENCY.delivered,
@@ -877,13 +893,16 @@ export class CourierLinkPublicController {
   @Header(...PUBLIC_HEADERS.referrer)
   @HttpCode(200)
   @Post(':token/stops/:deliveryId/code')
-  code(
+  async code(
     @CurrentCourierRun() run: CourierRunContext,
     @Param('deliveryId') deliveryId: string,
     @Body() body: CourierDeliveryCodeDto,
     @Headers('idempotency-key') key?: string,
   ): Promise<CourierPortalCommandView> {
     const identity = identityOf(body);
+    if (isLegacyEnvelope(identity)) {
+      await this.links.assertLegacyStopCommandAllowed(run, deliveryId);
+    }
     return this.command(
       run,
       COURIER_RUN_IDEMPOTENCY.code,
@@ -1073,13 +1092,18 @@ export class CourierLinkPublicController {
   @Header(...PUBLIC_HEADERS.referrer)
   @HttpCode(200)
   @Post(':token/return')
-  returned(
+  async returned(
     @CurrentCourierRun() run: CourierRunContext,
     @Headers('idempotency-key') key?: string,
     // Depois da chave, como no "Cheguei": `(run, chave)` continua valendo.
     @Body() body?: CourierReturnDto,
   ): Promise<CourierPortalCommandView> {
     const scope = identityOf({ runId: body?.runId });
+    // O "Voltei" antigo repete a chave da volta anterior quando a mesma
+    // entrega sai de novo como ultima parada: recusa antes do recibo velho.
+    if (isLegacyEnvelope(scope)) {
+      await this.links.assertLegacyReturnAllowed(run);
+    }
     return this.command(
       run,
       COURIER_RUN_IDEMPOTENCY.return,
