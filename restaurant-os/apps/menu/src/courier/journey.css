@@ -414,6 +414,63 @@
     font-weight: 600;
   }
 
+  /*
+   * O ACOMPANHAMENTO DA OCORRENCIA (Entregas V3 4.7): uma faixa dentro do
+   * cartao, no ambar suave de atencao da pilula (a sonda de contraste ja o
+   * mede), com a instrucao da loja em destaque e o "Entendi" logo abaixo.
+   */
+  .crun-inc {
+    display: grid;
+    gap: var(--store-space-2);
+    margin-top: var(--store-space-3);
+    padding: var(--store-space-3);
+    border-radius: var(--store-radius-sm);
+    background: var(--crun-warning-soft);
+    color: var(--store-text);
+    line-height: 1.35;
+  }
+
+  .crun-inc p {
+    margin: 0;
+  }
+
+  .crun-inc__say {
+    font-weight: 700;
+  }
+
+  /* "Tive um problema": a mesma superficie de escolha da porta v2. */
+  .crun-report[open] {
+    padding: var(--store-space-3);
+    border-radius: var(--store-radius-md);
+    background: var(--store-chip);
+  }
+
+  .crun-report .crun-btn {
+    margin-top: var(--store-space-3);
+  }
+
+  /* A comida que volta e o acerto pendente: listas de codigo, sem cliente. */
+  .crun-ret__goods,
+  .crun-stl ul {
+    display: grid;
+    gap: var(--store-space-1);
+    margin: var(--store-space-2) 0 0;
+    padding-inline-start: var(--store-space-5);
+    font-weight: 600;
+  }
+
+  .crun-stl {
+    background: var(--crun-warning-soft);
+  }
+
+  .crun-stl :is(h2, p) {
+    margin: 0 0 var(--store-space-2);
+  }
+
+  .crun-stl h2 {
+    font-size: var(--store-text-label);
+  }
+
   .crun-route-section > span {
     display: grid;
     place-items: center;

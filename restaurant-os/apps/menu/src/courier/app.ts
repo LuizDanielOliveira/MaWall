@@ -35,6 +35,7 @@ import {
   fetchRun,
   fetchJourney,
   newIntentId,
+  postCommand,
   setTracking,
   reportArrived,
   reportDelivered,
@@ -109,6 +110,7 @@ export type CourierAppDeps = Readonly<{
     setTracking?: typeof setTracking;
     fetchChanges?: typeof fetchChanges;
     stampPlan?: typeof stampPlan;
+    postCommand?: typeof postCommand;
   }>;
   store?: MemoryStore | null;
   geolocation?: GeolocationLike | null;
@@ -153,6 +155,7 @@ export function mountCourierApp(
     setTracking,
     fetchChanges,
     stampPlan,
+    postCommand,
   };
   const store = deps.store === undefined ? defaultStore() : deps.store;
   const geolocation =
@@ -689,7 +692,21 @@ export function mountCourierApp(
                 (envelope.body as Readonly<{ code: string }>).code,
                 deps,
               )
-            : api.reportReturn(token, id, deps));
+            : kind === "return"
+              ? api.reportReturn(token, id, deps)
+              : /*
+                 * OS COMANDOS DO 4.7: o relato (da parada ou da corrida), o
+                 * "Entendi" (alvo = a ocorrencia) e a correcao da declaracao.
+                 */
+                (api.postCommand ?? postCommand)(
+                  token,
+                  kind === "ack"
+                    ? `/incidents/${encodeURIComponent(id)}/ack`
+                    : id === "run"
+                      ? "/incidents"
+                      : `/stops/${encodeURIComponent(id)}/${kind === "payment" ? "payment" : "incidents"}`,
+                  deps,
+                ));
       if (destroyed || generation !== state.sync.generation) return "done";
       const shown = withTracking(view, revision);
       dispatch({
@@ -992,7 +1009,8 @@ export function mountCourierApp(
       case "arrive":
         startCommand("arrive", id);
         return;
-      case "deliver": {
+      case "deliver":
+      case "payment": {
         /*
          * O CORPO DO TOQUE NASCE DO PLANO E DO RASCUNHO (`declarationRequest`):
          * sem seletor, ou sem escolha, o POST sobe sem corpo como sempre. O
@@ -1007,7 +1025,7 @@ export function mountCourierApp(
         const stop = state.view?.run.stops.find(
           (entry) => entry.deliveryId === id,
         );
-        if (stop && state.view?.doorV2) {
+        if (stop && (state.view?.doorV2 || action === "payment")) {
           /*
            * A PORTA v2 (4.3): o corpo leva a base vista no toque e o
            * pagamento que o botao DIZ. A base mudou entre encostar e soltar,
@@ -1029,7 +1047,8 @@ export function mountCourierApp(
             dispatch({ type: "declare-invalid", stopId: id, text: refusal });
             return;
           }
-          startCommand("deliver", id, {
+          // A correcao (4.7) e o mesmo gesto: outro comando, mesma base.
+          startCommand(action, id, {
             paymentBasis: JSON.parse(basis) as unknown,
             ...(choice.payment ? { payment: choice.payment } : {}),
           });
@@ -1045,14 +1064,42 @@ export function mountCourierApp(
         startCommand("deliver", id, request.declaration);
         return;
       }
-      case "pay": {
-        // A porta v2: o campo e o valor vem do proprio botao, e so os campos
-        // de escolha — o DOM nao e fonte de chave livre.
+      case "pay":
+      case "inc": {
+        // A porta v2 e "Tive um problema" (4.7): o campo e o valor vem do
+        // proprio botao, e so os campos de escolha de cada painel — o DOM nao
+        // e fonte de chave livre.
         const [field, value] = (control.getAttribute("data-method") ?? "").split(
           ":",
         );
-        if (value && /^(method2?|mode|reason)$/.test(field ?? ""))
-          dispatch({ type: "pay", stopId: id, field: field!, value });
+        if (
+          value &&
+          (action === "pay" ? /^(method2?|mode|reason)$/ : /^(kind|reason)$/).test(
+            field ?? "",
+          )
+        )
+          dispatch({ type: action, stopId: id, field: field!, value });
+        return;
+      }
+      case "report": {
+        // "Enviar a loja": o corpo nasce do rascunho da parada (ou da corrida)
+        // e fica congelado no envelope. Sem tipo, nada sai.
+        const draft = state.incident?.stopId === id ? state.incident : null;
+        if (draft?.kind)
+          startCommand("incident", id, {
+            kind: draft.kind,
+            ...(draft.reason ? { reasonCode: draft.reason } : {}),
+            ...(draft.note?.trim() ? { note: draft.note.trim() } : {}),
+          });
+        return;
+      }
+      case "ack": {
+        // "Entendi": a instrucao que a tela mostra (o numero entra no CAS).
+        const said = [
+          ...(state.view?.run.incidents ?? []),
+          ...(state.view?.run.stops ?? []).flatMap((stop) => stop.incidents ?? []),
+        ].find((entry) => entry.id === id)?.instruction;
+        if (said) startCommand("ack", id, { instructionSeq: said.seq });
         return;
       }
       case "declare": {
@@ -1124,6 +1171,16 @@ export function mountCourierApp(
         type: "pay",
         stopId: target.getAttribute("data-id") ?? "",
         field: "amount",
+        value: target.value,
+      });
+      return;
+    }
+    if (target.getAttribute("data-action") === "inc-note") {
+      // A observacao da ocorrencia (4.7): so o rascunho, sem redesenhar.
+      quietly({
+        type: "inc",
+        stopId: target.getAttribute("data-id") ?? "",
+        field: "note",
         value: target.value,
       });
       return;
@@ -1254,7 +1311,9 @@ export function mountCourierApp(
   const onPointerDown = (event: Event) => {
     const control =
       event.target instanceof Element
-        ? event.target.closest<HTMLElement>('[data-action="deliver"]')
+        ? event.target.closest<HTMLElement>(
+            '[data-action="deliver"],[data-action="payment"]',
+          )
         : null;
     const id = control?.getAttribute("data-id") ?? "";
     armed = control ? { id, basis: basisOf(id) } : null;

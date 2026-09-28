@@ -20,10 +20,17 @@ import type {
   CourierStop,
   CourierStopPayment,
   CourierTotals,
+  DoorDeclaration,
 } from "./api.ts";
 import { ct } from "./strings.ts";
 
-export type StopState = "reported" | "arrived" | "active" | "next" | "closed";
+export type StopState =
+  | "reported"
+  | "arrived"
+  | "active"
+  | "next"
+  | "closed"
+  | "returning";
 
 export type Period = "today" | "days7" | "days30";
 
@@ -63,13 +70,15 @@ export function isOpen(stop: CourierStop): boolean {
  * A ativa e a PRIMEIRA aberta: quem ja chegou na porta continua sendo a ativa
  * (com o carimbo), a seguinte e "proxima". Relatada colapsa. Um status que a
  * tela nao conhece (cancelada, por exemplo) fica "encerrada" — sem botao,
- * sem endereco.
+ * sem endereco. A parada cuja tentativa a loja encerrou (4.5) volta com a
+ * mercadoria: nem ativa nem proxima.
  */
 export function stopStates(stops: readonly CourierStop[]): StopState[] {
   let activeFound = false;
   return stops.map((stop) => {
     if (isReported(stop)) return "reported";
     if (!OPEN_STATUS.has(stop.status)) return "closed";
+    if (stop.returningGoods) return "returning";
     if (activeFound) return "next";
     activeFound = true;
     return stop.arrivedAt !== null ? "arrived" : "active";
@@ -87,6 +96,9 @@ export function stopStates(stops: readonly CourierStop[]): StopState[] {
  * mexe no status: o elemento mais alto e mais legivel da tela ficava imovel a
  * rota inteira. `routeCounts` separa o total nas duas metades que de fato se
  * movem, e o pill diz as duas (`ct.header.onRoute`).
+ *
+ * A PARADA CUJA COMIDA VOLTA (4.5, `returningGoods`) nao e "a entregar" —
+ * o `remaining` do servidor tambem a tira — nem entregue.
  */
 export function routeStops(view: CourierRunView): number {
   return view.run.stops.filter((stop) => ON_ROUTE_STATUS.has(stop.status))
@@ -106,11 +118,13 @@ export function routeCounts(view: CourierRunView): RouteCounts {
   const onRoute = view.run.stops.filter((stop) =>
     ON_ROUTE_STATUS.has(stop.status),
   );
-  const toDeliver = onRoute.filter((stop) => !isReported(stop)).length;
+  const awaiting = onRoute.filter(isReported).length;
   return {
     total: onRoute.length,
-    toDeliver,
-    awaiting: onRoute.length - toDeliver,
+    toDeliver: onRoute.filter(
+      (stop) => !isReported(stop) && !stop.returningGoods,
+    ).length,
+    awaiting,
   };
 }
 
@@ -798,4 +812,18 @@ export function payChoice(
     part.tenderedCents = tendered.cents;
   }
   return choice;
+}
+
+/**
+ * O QUE ELE JA INFORMOU nesta porta (a revisao atual da declaracao, 4.3), em
+ * palavras: as partes como o servidor as gravou, ou o desfecho sem partes.
+ */
+export function toldText(declaration: DoorDeclaration): string {
+  return declaration.parts.length
+    ? declaration.parts
+        .map((part) => `${formatMoney(part.amountCents)} em ${word(part.method)}`)
+        .join(" + ")
+    : (ct.pay.modes[
+        declaration.outcome === "NOT_RECEIVED" ? "none" : "unknown"
+      ] ?? "");
 }

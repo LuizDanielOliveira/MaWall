@@ -104,11 +104,15 @@ test("DELIVERED confirmado pelo restaurante tambem e relatada (colapsa)", () => 
 test("o pill do cabecalho: em rota conta a rota inteira, inclusive a relatada", () => {
   // A rota inteira continua sendo 3 — a relatada so sai da conta quando o
   // restaurante baixa. O que o pill DIZ e o recorte que se mexe a cada toque.
+  // V3-UX08 (4.7): a relatada e dita "entregue" — o toque dele marca a
+  // entrega, e "aguardando o restaurante" ressuscitava uma confirmacao de
+  // entrega que nao existe (o que espera a loja e o dinheiro). Os numeros
+  // nao mudaram.
   assert.equal(routeStops(view), 3);
   assert.deepEqual(routeCounts(view), { total: 3, toDeliver: 2, awaiting: 1 });
   assert.deepEqual(headerPill(view), {
     tone: "neutral",
-    text: "Em rota · 2 a entregar · 1 aguardando o restaurante",
+    text: "Em rota · 2 a entregar · 1 entregue",
   });
 });
 
@@ -125,7 +129,7 @@ test("o pill se mexe a CADA relato: e o elemento mais legivel da tela", () => {
   });
   assert.equal(
     headerPill(entregou).text,
-    "Em rota · 1 a entregar · 2 aguardando o restaurante",
+    "Em rota · 1 a entregar · 2 entregues",
   );
   // Sem nada relatado, o pill nao inventa a segunda metade.
   const nenhuma = withStops(view, (stop) => ({
@@ -144,7 +148,7 @@ test("o pill se mexe a CADA relato: e o elemento mais legivel da tela", () => {
       ...allReported,
       courier: { ...allReported.courier, status: "ON_ROUTE" },
     }).text,
-    "Em rota · 0 a entregar · 3 aguardando o restaurante",
+    "Em rota · 0 a entregar · 3 entregues",
   );
 });
 
@@ -160,7 +164,9 @@ test("retorno relatado aguarda a loja sem indicar rota ativa ou atraso do motobo
           canReturn: false,
         },
       }),
-      { tone: "neutral", text: "Retorno relatado · aguardando a loja" },
+      // V3-UX08 (4.7): presenca e dinheiro separados — o retorno foi
+      // informado; o que falta e o recolhimento, na loja.
+      { tone: "neutral", text: "Retorno informado · aguardando recolhimento" },
     );
   }
   assert.deepEqual(

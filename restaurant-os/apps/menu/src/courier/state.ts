@@ -174,6 +174,9 @@ export type CommandBody =
   | Readonly<{ paymentBasis: unknown; payment?: unknown }>
   | Readonly<{ code: string; runId?: string; attempt?: number }>
   | Readonly<{ runId?: string; attempt?: number }>
+  /** O relato da ocorrencia e o "Entendi" (4.7). */
+  | Readonly<{ kind: string; reasonCode?: string; note?: string }>
+  | Readonly<{ instructionSeq: number }>
   | null;
 
 /**
@@ -278,6 +281,18 @@ export type AppState = Readonly<{
    * proximo toque e so o "Concluir", nunca outra tentativa de codigo.
    */
   codeOk: Readonly<{ stopId: string }> | null;
+  /**
+   * O RASCUNHO DE "TIVE UM PROBLEMA" (4.7) — da parada, ou da corrida
+   * (`stopId: "run"`): o tipo, o sub-motivo e a observacao. Mora no estado
+   * pela razao do rascunho do codigo: o redesenho vem do estado, e a leitura
+   * que chega enquanto ele escreve nao pode apagar nada.
+   */
+  incident: Readonly<{
+    stopId: string;
+    kind?: string | null;
+    reason?: string | null;
+    note?: string | null;
+  }> | null;
 }>;
 
 export type Action =
@@ -349,6 +364,8 @@ export type Action =
   | Readonly<{ type: "declare-invalid"; stopId: string; text: string }>
   /** A porta v2 (4.3): um campo do rascunho (`mode`, `method`, `amount`...). */
   | Readonly<{ type: "pay"; stopId: string; field: string; value: string }>
+  /** "Tive um problema" (4.7): um campo do rascunho (`kind`, `reason`, `note`). */
+  | Readonly<{ type: "inc"; stopId: string; field: string; value: string }>
   | Readonly<{ type: "notice"; notice: Notice }>
   | Readonly<{ type: "position-consent"; consent: boolean }>
   | Readonly<{ type: "position-status"; status: PositionStatus; at?: number }>;
@@ -393,6 +410,7 @@ export function initialState(
     declarationDraft: null,
     declarationError: null,
     codeOk: null,
+    incident: null,
   };
 }
 
@@ -628,6 +646,7 @@ export function reduce(state: AppState, action: Action): AppState {
         declarationDraft: null,
         declarationError: null,
         codeOk: null,
+        incident: null,
         position: { ...state.position, status: "off" },
       };
     case "connection":
@@ -732,6 +751,15 @@ export function reduce(state: AppState, action: Action): AppState {
           cmd.envelope.kind === "code"
             ? { stopId: cmd.envelope.target.deliveryId ?? "" }
             : next.codeOk,
+        // O relato aceito sai do rascunho: o cartao passa a acompanhar a
+        // ocorrencia, e um segundo "Enviar" seria outro relato.
+        incident: cmd.envelope.kind === "incident" ? null : next.incident,
+        // A porta concluida (ou corrigida) tambem: a parada relatada guarda
+        // rascunho so para a PROXIMA correcao (4.7), que comeca do zero.
+        declarationDraft:
+          cmd.envelope.kind === "deliver" || cmd.envelope.kind === "payment"
+            ? null
+            : next.declarationDraft,
       };
     }
     case "command-reconcile":
@@ -967,6 +995,28 @@ export function reduce(state: AppState, action: Action): AppState {
             : state.declarationError,
       };
     }
+    case "inc": {
+      /*
+       * "TIVE UM PROBLEMA" (4.7): a mesma regra da porta v2 — tocar de novo a
+       * mesma escolha a desfaz; trocar o tipo zera o sub-motivo (ele era do
+       * outro tipo); a observacao so muda de texto.
+       */
+      const own: Record<string, unknown> =
+        state.incident?.stopId === action.stopId
+          ? state.incident
+          : { stopId: action.stopId };
+      return {
+        ...state,
+        incident: {
+          ...own,
+          ...(action.field === "kind" ? { reason: null } : {}),
+          [action.field]:
+            action.field === "note" || own[action.field] !== action.value
+              ? action.value
+              : null,
+        } as AppState["incident"],
+      };
+    }
     case "notice":
       return { ...state, notice: action.notice };
     case "position-consent":
@@ -1108,10 +1158,12 @@ function applyView(
     declarationDraft: keep(state.declarationDraft, needsDeclaration),
     declarationError: keep(state.declarationError, needsDeclaration),
     codeOk: keep(state.codeOk, (stop) => stop.canDeliver && !stop.requiresCode),
+    incident: otherRun ? null : state.incident,
     /*
      * O ERRO DO TOQUE NAO E APAGADO POR UMA LEITURA (15.1): fica enquanto o
-     * alvo ainda pede aquele toque — a parada que ainda chega/entrega, a
-     * volta que ainda pode ser relatada.
+     * alvo ainda pede aquele toque — a parada que ainda chega/entrega (ou
+     * cuja declaracao ainda se corrige, 4.7), a volta que ainda pode ser
+     * relatada.
      */
     cardError:
       state.cardError &&
@@ -1121,7 +1173,9 @@ function applyView(
         : view.run.stops.some(
             (stop) =>
               stop.deliveryId === state.cardError?.stopId &&
-              (stop.canArrive || stop.canDeliver),
+              (stop.canArrive ||
+                stop.canDeliver ||
+                stop.payment?.declaration?.correctable),
           ))
         ? state.cardError
         : null,
@@ -1158,8 +1212,9 @@ const requiresCode = (stop: CourierStop) => stop.requiresCode;
 const needsDeclaration = (stop: CourierStop) =>
   stop.payment?.needsDeclaration === true ||
   // A porta v2 (4.3): toda porta com dinheiro guarda o rascunho enquanto a
-  // parada ainda pode ser concluida.
-  (doorDue(stop) !== null && stop.canDeliver);
+  // parada ainda pode ser concluida — ou, relatada, ainda se corrige (4.7).
+  (doorDue(stop) !== null &&
+    (stop.canDeliver || stop.payment?.declaration?.correctable === true));
 
 /** A frase do toque que deu certo — do alvo que foi tocado. */
 function successText(
@@ -1173,6 +1228,12 @@ function successText(
       return ct.code.ok;
     case "return":
       return ct.status.returnOk;
+    case "incident":
+      return ct.inc.sent;
+    case "ack":
+      return ct.inc.ackOk;
+    case "payment":
+      return ct.pay.fixed;
     default: {
       // "Próxima" e a seta para onde ir, lida da tela que ficou; a entrega
       // anunciada e sempre a do envelope.
@@ -1288,23 +1349,34 @@ export function buildEnvelope(
   input: Readonly<{ kind: CommandKind; deliveryId: string; body: CommandBody }>,
   intentId: string,
 ): CommandEnvelope {
-  const identity = commandIdentity(state.view, input.kind, input.deliveryId);
-  // A porta v2 (4.3): a intencao vai no corpo tambem — e o ultimo pedaco da
-  // chave, e o servidor confere os dois.
+  const { kind } = input;
+  /*
+   * OS COMANDOS DO 4.7 SO EXISTEM NO ENVELOPE v2. O relato da corrida
+   * (`deliveryId: "run"`) e o "Entendi" (alvo = a ocorrencia) nao tem
+   * tentativa de parada: valem a corrida da tela e a tentativa 0 — a chave
+   * `courier.v2.incident.<corrida>.run.0.<gesto>` que o servidor confere. O
+   * corpo do "Entendi" e so dele (intencao e numero da instrucao).
+   */
+  const identity =
+    commandIdentity(state.view, kind, input.deliveryId) ??
+    (kind === "incident" || kind === "ack"
+      ? { runId: state.view?.run.id ?? null, attempt: 0 }
+      : null);
+  // A porta v2 (4.3) e os comandos do 4.7: a intencao vai no corpo tambem —
+  // e o ultimo pedaco da chave, e o servidor confere os dois.
   const body = commandBody(
-    input.kind,
-    identity,
-    input.body && "paymentBasis" in input.body
+    kind,
+    kind === "ack" ? null : identity,
+    input.body &&
+      (kind === "incident" || kind === "ack" || "paymentBasis" in input.body)
       ? { ...input.body, intentId }
       : input.body,
   );
   return Object.freeze({
     intentId,
-    kind: input.kind,
-    target: Object.freeze(
-      commandTarget(state.view, input.kind, input.deliveryId),
-    ),
-    key: commandKey(input.kind, input.deliveryId, intentId, identity),
+    kind,
+    target: Object.freeze(commandTarget(state.view, kind, input.deliveryId)),
+    key: commandKey(kind, input.deliveryId, intentId, identity),
     body: body === null ? null : (Object.freeze({ ...body }) as CommandBody),
     json: body === null ? null : JSON.stringify(body),
     baseRevision: state.sync.revision,
@@ -1331,13 +1403,40 @@ export function observeCommand(
   envelope: CommandEnvelope,
 ): "applied" | "stale" | "unknown" {
   if (!view) return "unknown";
-  const { target } = envelope;
-  if (envelope.kind === "return") {
+  const { target, kind, intentId } = envelope;
+  const sent = envelope.body as Readonly<{
+    instructionSeq?: number;
+    paymentBasis?: Readonly<{ declarationRevision?: number | null }>;
+  }> | null;
+  if (kind === "return") {
     if (view.run.courierReportedReturnAt || view.run.returnedAt)
       return "applied";
     return target.runId !== null && view.run.id && view.run.id !== target.runId
       ? "stale"
       : "unknown";
+  }
+  /*
+   * O "ENTENDI" E O RELATO DA CORRIDA (4.7) nao tem parada: quem decide e a
+   * ocorrencia na vista — a que ja traz a intencao do relato, ou a instrucao
+   * que ele confirmou (outra instrucao no lugar: a intencao nao vale mais).
+   */
+  if (kind === "ack" || target.deliveryId === "run") {
+    const all = [
+      ...(view.run.incidents ?? []),
+      ...view.run.stops.flatMap((stop) => stop.incidents ?? []),
+    ];
+    if (kind === "incident")
+      return all.some((entry) => entry.intentId === intentId)
+        ? "applied"
+        : view.run.id !== target.runId
+          ? "stale"
+          : "unknown";
+    const said = all.find((entry) => entry.id === target.deliveryId)?.instruction;
+    return said?.seq !== sent?.instructionSeq
+      ? "stale"
+      : said?.acked
+        ? "applied"
+        : "unknown";
   }
   const stop = view.run.stops.find(
     (entry) => entry.deliveryId === target.deliveryId,
@@ -1352,10 +1451,16 @@ export function observeCommand(
   )
     return "stale";
   const done =
-    envelope.kind === "arrive"
+    kind === "arrive"
       ? stop.arrivedAt !== null
-      : envelope.kind === "code"
+      : kind === "code"
         ? !stop.requiresCode
-        : stop.courierReportedDeliveredAt !== null;
+        : kind === "incident"
+          ? stop.incidents?.some((entry) => entry.intentId === intentId)
+          : kind === "payment"
+            ? // A correcao gravada e uma revisao ACIMA da que ele via.
+              (stop.payment?.declaration?.revision ?? 0) >
+              (sent?.paymentBasis?.declarationRevision ?? 0)
+            : stop.courierReportedDeliveredAt !== null;
   return done ? "applied" : "unknown";
 }
