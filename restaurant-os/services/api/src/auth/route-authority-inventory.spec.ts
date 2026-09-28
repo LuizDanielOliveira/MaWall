@@ -471,6 +471,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // 28/09/2026 — o canal de mudancas do mesmo portal (Entregas V3 3.6): os
   // MESMOS dois guards, e o corpo e so `{ revision, serverNow }`.
   'GET /public/v1/run/:token/changes | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  // 28/09/2026 — o recibo da corrida no portal (Entregas V3 6.6, FIN06): os
+  // MESMOS dois guards; o servico filtra pelo entregador do token (a corrida
+  // de outro e 404) e devolve a reducao do entregador (`toCourierView`).
+  'GET /public/v1/run/:token/runs | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'GET /public/v1/run/:token/runs/:runId/receipt | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'GET /public/v1/run/:token/stops/:deliveryId/journey | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'GET /public/v1/s/:storeSlug | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/menu | PUBLIC | PublicStoreGuard',

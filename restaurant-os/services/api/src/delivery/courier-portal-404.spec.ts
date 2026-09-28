@@ -137,6 +137,27 @@ describe('o 404 do portal do entregador e um so', () => {
     expect(enabled.body).toEqual(vista.body);
   });
 
+  it('o recibo e as corridas do portal (6.6) respondem o mesmo 404 que a vista', async () => {
+    const vista = await request(ligado.getHttpServer() as Server).get(
+      `/public/v1/run/${TOKEN}`,
+    );
+    for (const caminho of [
+      `/public/v1/run/${TOKEN}/runs`,
+      `/public/v1/run/${TOKEN}/runs/qualquer/receipt`,
+    ]) {
+      const enabled = await request(ligado.getHttpServer() as Server).get(
+        caminho,
+      );
+      const disabled = await request(desligado.getHttpServer() as Server).get(
+        caminho,
+      );
+      expect(enabled.status).toBe(404);
+      expect(disabled.status).toBe(404);
+      expect(enabled.body).toEqual(disabled.body);
+      expect(enabled.body).toEqual(vista.body);
+    }
+  });
+
   it('o mapa privado nao distingue token invalido de portal desligado', async () => {
     const path = `/public/v1/run/${TOKEN}/stops/qualquer/journey`;
     const enabled = await request(ligado.getHttpServer() as Server).get(path);

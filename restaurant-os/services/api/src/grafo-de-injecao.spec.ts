@@ -22,6 +22,7 @@ import { PublicOrderInboxService } from './public-store/public-order-inbox.servi
 import { CouponsService } from './coupons/coupons.service';
 import { OpaqueCursorCodec } from './common/pagination/cursor-page';
 import { DeliveryController } from './delivery/delivery.controller';
+import { CourierLinkPublicController } from './delivery/courier-link-public.controller';
 import { DeliveryRunReceiptCorrectionService } from './delivery/delivery-run-receipt-correction.service';
 import { DeliveryRunReplanService } from './delivery/delivery-run-replan.service';
 import { DeliveryRunReceiptService } from './delivery/delivery-run-receipt.service';
@@ -275,6 +276,15 @@ describe('o grafo de injecao monta', () => {
     expect(
       (runs as unknown as { incidents?: unknown }).incidents,
     ).toBeInstanceOf(DeliveryIncidentService);
+    /*
+     * E O RECIBO DA CORRIDA CHEGOU AO PORTAL (Entregas V3 6.6). `receipts` e
+     * o ultimo `@Optional()` do controller publico; sem ele as duas rotas do
+     * recibo responderiam 503 — com o boot verde.
+     */
+    const portal = modulo.get(CourierLinkPublicController, { strict: false });
+    expect(
+      (portal as unknown as { receipts?: unknown }).receipts,
+    ).toBeInstanceOf(DeliveryRunReceiptService);
     await modulo.close();
   }, 120_000);
 

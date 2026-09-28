@@ -37,6 +37,7 @@ import {
   CourierIncidentDto,
   CourierPlanStampDto,
   CourierReturnDto,
+  CourierRunsQueryDto,
   type CourierCommandIdentityDto,
   type CourierDoorPaymentDto,
   type CourierPaymentBasisDto,
@@ -65,6 +66,11 @@ import { CourierPositionDto, CourierTrackingDto } from './delivery.dto';
 import type { DoorCommand } from './door-declaration-write';
 import { courierIncidentKeyMismatch } from './delivery-incident';
 import type { DoorPaymentInput } from './door-payment';
+import {
+  DeliveryRunReceiptService,
+  type CourierRunHistoryPage,
+} from './delivery-run-receipt.service';
+import type { CourierRunReceiptView } from './delivery-run-receipt-projection';
 import type {
   CourierJourneyView,
   CourierTrackingView,
@@ -467,6 +473,12 @@ export class CourierLinkPublicController {
     private readonly links: CourierLinkService,
     @Optional() private readonly idempotency?: IdempotencyService,
     @Optional() private readonly changesChannel?: CourierPortalChanges,
+    /*
+     * O RECIBO DA CORRIDA (Entregas V3 6.6). `@Optional()` no fim, pelo
+     * contrato de sempre (specs constroem por posicao); sem ele as duas rotas
+     * do recibo respondem 503 legivel e o resto do portal segue.
+     */
+    @Optional() private readonly receipts?: DeliveryRunReceiptService,
   ) {}
 
   /**
@@ -557,6 +569,63 @@ export class CourierLinkPublicController {
     @Param('deliveryId') deliveryId: string,
   ): Promise<CourierJourneyView> {
     return this.links.readJourney(run, deliveryId);
+  }
+
+  /**
+   * O RECIBO DA CORRIDA, VISTO PELO ENTREGADOR (Entregas V3 6.6, FIN06): a
+   * MESMA projecao da doca e do caixa, reduzida (`toCourierView`) — sem
+   * operador, sem o texto do motivo, sem referencia do razao. Antes do
+   * recolhimento, a parte pre-recolhimento dela: o que ele apresenta na volta.
+   * Corrida de outro entregador, legada ou inexistente: 404. Leitura sob
+   * demanda, fora da vista: a tela nao calcula nada, so mostra.
+   */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @Get(':token/runs/:runId/receipt')
+  runReceipt(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Param('runId') runId: string,
+  ): Promise<CourierRunReceiptView> {
+    return this.receiptService().courierReceipt(
+      run.tenantId,
+      run.branchId,
+      run.courierId,
+      runId,
+    );
+  }
+
+  /**
+   * AS CORRIDAS DO PROPRIO ENTREGADOR (Entregas V3 6.6, P8): recolhidas ou
+   * fechadas, ultimos 30 dias, pagina por cursor assinado. Uma linha por
+   * corrida, sem parada e sem dado de cliente.
+   */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @Get(':token/runs')
+  runs(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Query() query: CourierRunsQueryDto,
+  ): Promise<CourierRunHistoryPage> {
+    return this.receiptService().courierRuns(
+      run.tenantId,
+      run.branchId,
+      run.courierId,
+      query.cursor,
+    );
+  }
+
+  private receiptService(): DeliveryRunReceiptService {
+    if (!this.receipts) {
+      throw new ServiceUnavailableException({
+        code: 'COURIER_RECEIPT_UNAVAILABLE',
+        message: 'O recibo da corrida esta indisponivel agora.',
+      });
+    }
+    return this.receipts;
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })

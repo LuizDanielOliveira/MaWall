@@ -1033,6 +1033,107 @@ describe('o recibo da corrida, revisao a revisao (integracao)', () => {
   );
 
   ti(
+    'FIN06 (6.6): o portal le a MESMA projecao — antes do recolhimento o esperado de GET runs/:id, depois o contado da equipe; a corrida de outro entregador e 404 e fica fora da lista dele',
+    async () => {
+      const f = await seedRun(prisma, tenantId, { cashRegister: false });
+      const { runs, receipts } = buildServices(prisma);
+
+      // ANTES: o bloco `collect` da doca (`GET /delivery/runs/:id`) e o
+      // recibo do portal sao a mesma conta.
+      const antes = await runs.readRun(tenantId, f.branchId, f.runId);
+      const portalAntes = await receipts.courierReceipt(
+        tenantId,
+        f.branchId,
+        f.courierId,
+        f.runId,
+      );
+      expect(portalAntes.current.source).toBe('LIVE');
+      expect(portalAntes.state.financial).toBe('NOT_COLLECTED');
+      expect(portalAntes.current.custody.expectedCashCents).toBe(
+        antes.collect.expectedCashCents,
+      );
+      expect(portalAntes.current.custody.cashSalesCents).toBe(
+        antes.collect.cashSalesCents,
+      );
+      expect(portalAntes.current.custody.changeFundCents).toBe(FUNDO);
+      expect(portalAntes.current.custody.count).toBeNull();
+
+      // DEPOIS: caixa fechado, 90 contados de 100, com motivo.
+      await runs.collect(
+        tenantId,
+        f.branchId,
+        f.runId,
+        corpo(antes, {
+          receivedCashCents: 9_000,
+          note: 'Faltou uma nota de 10',
+        }),
+        actor(f),
+        `k1-${randomUUID()}`,
+        0,
+      );
+      const equipe = await receipts.receipt(
+        tenantId,
+        f.branchId,
+        f.runId,
+        STAFF_RECEIPT_SCOPE,
+      );
+      const portal = await receipts.courierReceipt(
+        tenantId,
+        f.branchId,
+        f.courierId,
+        f.runId,
+      );
+      expect(portal.current.source).toBe('REVISION');
+      expect(portal.state).toEqual(equipe.state);
+      expect(portal.current.custody).toEqual({
+        expectedCashCents: equipe.current.custody.expectedCashCents,
+        cashSalesCents: equipe.current.custody.cashSalesCents,
+        changeFundCents: equipe.current.custody.changeFundCents,
+        changeFundReturnedCents: equipe.current.custody.changeFundReturnedCents,
+        count: {
+          kind: equipe.current.custody.count?.kind,
+          countedCashCents: 9_000,
+          differenceCents: -1_000,
+          hasReason: true,
+          fromSeq: equipe.current.custody.count?.fromSeq,
+          fromReceiptId: equipe.current.custody.count?.fromReceiptId,
+        },
+      });
+      // O ganho e irmao da custodia, e e o mesmo da equipe.
+      expect(portal.remuneration).toEqual(equipe.remuneration);
+      expect(JSON.stringify(portal)).not.toContain('Faltou uma nota de 10');
+
+      // A corrida de outro entregador nao existe para ele.
+      await expect(
+        receipts.courierReceipt(tenantId, f.branchId, randomUUID(), f.runId),
+      ).rejects.toThrow('Corrida não encontrada');
+      const minhas = await receipts.courierRuns(
+        tenantId,
+        f.branchId,
+        f.courierId,
+        undefined,
+      );
+      expect(minhas.items).toEqual([
+        expect.objectContaining({
+          runId: f.runId,
+          financialState: 'PENDING_REGISTER_CLOSED',
+          expectedCashCents: equipe.current.custody.expectedCashCents,
+          countedCashCents: 9_000,
+          differenceCents: -1_000,
+        }),
+      ]);
+      expect(minhas.items[0]).not.toHaveProperty('courier');
+      const alheias = await receipts.courierRuns(
+        tenantId,
+        f.branchId,
+        randomUUID(),
+        undefined,
+      );
+      expect(alheias.items).toEqual([]);
+    },
+  );
+
+  ti(
     'FIN02: a corrida recolhida ANTES da tabela (so o JSON v1) e lida pelo adaptador — legacy, revisoes parciais, no recibo e no historico',
     async () => {
       const f = await seedRun(prisma, tenantId);

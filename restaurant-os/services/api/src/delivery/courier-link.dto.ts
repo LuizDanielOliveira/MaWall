@@ -178,6 +178,17 @@ export class CourierDoorPaymentCorrectionDto extends CourierCommandIdentityDto {
   payment!: CourierDoorPaymentDto;
 }
 
+/**
+ * O HISTORICO DE CORRIDAS DO PORTAL (Entregas V3 6.6): so o cursor assinado.
+ * O entregador e a janela sao do servidor — nenhum filtro vem do celular.
+ */
+export class CourierRunsQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(4096)
+  cursor?: string;
+}
+
 /** O corpo opcional do "Cheguei": so a tentativa, quando o portal a sabe. */
 export class CourierArrivedDto extends CourierCommandIdentityDto {}
 
