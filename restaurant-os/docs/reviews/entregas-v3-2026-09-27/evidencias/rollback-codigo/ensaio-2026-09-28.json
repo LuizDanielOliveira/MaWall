@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "capability": "V3-MIG04",
+  "evidence": "rollback de CODIGO para antes da V3 com o schema da V3 e fatos da V3 ja gravados",
+  "generatedAt": "2026-09-28T20:10:19.175Z",
+  "command": "node scripts/drill-delivery-v3-code-rollback.mjs --workdir=<fora do repo> --report=<arquivo>",
+  "headSha": "52dc13724c26e6f445f3e7111423eb95db5be23d",
+  "targetSha": "93616ec7542291905e9e0717e3a6e98a7b27d605",
+  "targetSchemaPrismaSha256": "8974f07756f5fa3541ee032366a0c49465da16c755b3f64adb90ea7741399735",
+  "scenario": {
+    "path": "scripts/rollback/n1-com-fatos-v3.rollback.ts",
+    "sha256": "70f282d37e900b1e8f827c5b8f6b8b30300eabbfdfea894c1cbb3998b425a2fc"
+  },
+  "migrations": {
+    "target": 260,
+    "current": 276,
+    "applied": 276,
+    "overlaid": [
+      "20260927180000_courier_portal_revision",
+      "20260927180100_courier_portal_revision_triggers",
+      "20260927200000_recibo_da_corrida",
+      "20260927200100_recibo_da_corrida_codigo_da_parada",
+      "20260928090000_courier_portal_notify",
+      "20260928100000_plano_da_corrida",
+      "20260928120000_declaracao_da_porta",
+      "20260928120000_sinapse_chegada_config_da_filial",
+      "20260928120100_sinapse_chegada_chave_do_tenant",
+      "20260928130000_sinapse_chegada_capacidade",
+      "20260928140000_ocorrencias_da_entrega",
+      "20260928140000_revisao_do_plano_no_portal",
+      "20260928140000_sinapse_chegada_qualidade",
+      "20260928150000_sinapse_chegada_roteirizador",
+      "20260928160000_sinapse_chegada_plano_aplicado",
+      "20260928170000_sinapse_chegada_resultado"
+    ]
+  },
+  "database": "banco descartavel mawall_test_* criado e apagado pelo runner do alvo (URL fora do relatorio)",
+  "runs": [
+    {
+      "name": "cenario-n1-com-fatos-v3",
+      "why": "o codigo N-1 le, entrega e recolhe uma corrida da V3 sem dobrar estoque nem dinheiro e sem apagar fato da V3",
+      "command": "cd services/api && pnpm test:integration src/delivery/n1-com-fatos-v3",
+      "exitCode": 0,
+      "durationMs": 17771,
+      "suites": {
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "todo": 0,
+        "total": 1
+      },
+      "tests": {
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "todo": 0,
+        "total": 1
+      },
+      "log": "logs/cenario-n1-com-fatos-v3.log"
+    },
+    {
+      "name": "entregas-do-n1",
+      "why": "a suite de integracao de entregas do N-1 inteira, sobre o schema N (gatilhos, colunas e tabelas novas presentes)",
+      "command": "cd services/api && pnpm test:integration src/delivery/",
+      "exitCode": 0,
+      "durationMs": 41956,
+      "suites": {
+        "passed": 10,
+        "failed": 0,
+        "skipped": 0,
+        "todo": 0,
+        "total": 10
+      },
+      "tests": {
+        "passed": 66,
+        "failed": 0,
+        "skipped": 0,
+        "todo": 0,
+        "total": 66
+      },
+      "log": "logs/entregas-do-n1.log"
+    },
+    {
+      "name": "chegada-do-n1",
+      "why": "a chegada do N-1 sobre as colunas e tabelas novas da Sinapse de chegada",
+      "command": "cd services/api && pnpm test:integration src/core-ai/arrival/",
+      "exitCode": 0,
+      "durationMs": 17057,
+      "suites": {
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "todo": 0,
+        "total": 1
+      },
+      "tests": {
+        "passed": 12,
+        "failed": 0,
+        "skipped": 0,
+        "todo": 0,
+        "total": 12
+      },
+      "log": "logs/chegada-do-n1.log"
+    }
+  ],
+  "verdict": "CODIGO_N1_COMPATIVEL_COM_SCHEMA_N"
+}

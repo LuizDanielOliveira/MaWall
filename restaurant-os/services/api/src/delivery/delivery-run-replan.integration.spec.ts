@@ -5,7 +5,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { BillsService } from '../bills/bills.service';
-import type { CashWalletService } from '../cash-registers/cash-wallet.service';
+import { CashWalletService } from '../cash-registers/cash-wallet.service';
 import { lockDeliveryForUpdate } from '../database/transaction-locks';
 import { PrismaService } from '../database/prisma.service';
 import type { TenantContextService } from '../database/tenant-context.service';
@@ -14,6 +14,7 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import { RefundIntentService } from '../payments/refund-intent.service';
 import { purgeDeliveryRunReceiptRevisionsForTest } from '../testing/delivery-run-receipt-revisions';
 import {
   defineTenantIntegrationTest,
@@ -112,7 +113,20 @@ describe('replanejamento da corrida (integracao, Entregas V3 5.5)', () => {
       // ocorrencia saem antes dela (juncao do inc. 5 com o 4.5).
       await prisma.deliveryIncidentEntry.deleteMany({ where: { tenantId } });
       await prisma.deliveryIncident.deleteMany({ where: { tenantId } });
+      // V2-C05 (incremento 9): o estorno aponta para a cobranca (RESTRICT) e a
+      // parada para o pedido; a conta e o pedido saem depois da parada.
+      await prisma.refundIntent.deleteMany({ where: { tenantId } });
+      await prisma.paymentReversal.deleteMany({ where: { tenantId } });
+      await prisma.cashMovement.deleteMany({ where: { tenantId } });
+      await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
+      await prisma.paymentCharge.deleteMany({ where: { tenantId } });
+      await prisma.cashRegister.deleteMany({ where: { tenantId } });
+      await prisma.outboxEvent.deleteMany({ where: { tenantId } });
+      await prisma.eventStoreEntry.deleteMany({ where: { tenantId } });
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+      await prisma.billItem.deleteMany({ where: { tenantId } });
+      await prisma.bill.deleteMany({ where: { tenantId } });
+      await prisma.order.deleteMany({ where: { tenantId } });
       await prisma.deliveryRunPlanRevision.deleteMany({ where: { tenantId } });
       await prisma.deliveryRun.deleteMany({ where: { tenantId } });
       await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
@@ -530,6 +544,121 @@ describe('replanejamento da corrida (integracao, Entregas V3 5.5)', () => {
   );
 
   // =======================================================================
+  // V2-C05 (incremento 9): o estorno no dominio certo, em Postgres
+  // =======================================================================
+
+  ti(
+    'V2-C05: cancelar C (conta paga por Pix integrado) na rua gera UM estorno pelo cancelDelivery; repetir o cancelamento e replanejar nao geram nenhum; o journal executa o estorno uma vez',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const pix = pixProvider();
+      const s = build(
+        prisma,
+        router(w),
+        (bills) => new RefundIntentService(prisma, pix as never, bills),
+      );
+      relogio('20:00');
+      const { a, b, c, runId } = await despachaABC(s.delivery, w);
+      const pago = await pagaPorPixIntegrado(prisma, s.bills, w, c);
+      expect(
+        await prisma.bill.findFirstOrThrow({
+          where: { id: pago.billId, tenantId, branchId: w.branchId },
+          select: { paidCents: true },
+        }),
+      ).toEqual({ paidCents: pago.totalCents });
+      const run = await courierRun(s.links, w);
+      relogio('20:07');
+      await s.portal.delivered(run, a, {}, `courier.delivered.${a}`);
+
+      // A LOJA CANCELA C NA RUA: o cancelamento abre o estorno da cobranca
+      // paga — no journal de estorno, e nao no caixa nem na entrega.
+      relogio('20:09');
+      await s.controller.cancel(actor(w), c, { reason: 'Cliente desistiu' });
+      const estornos = () =>
+        prisma.refundIntent.findMany({
+          where: { tenantId, branchId: w.branchId },
+          orderBy: { createdAt: 'asc' },
+        });
+      const [estorno] = await estornos();
+      expect(await estornos()).toHaveLength(1);
+      expect(estorno).toMatchObject({
+        paymentChargeId: pago.chargeId,
+        deliveryOrderId: c,
+        amountCents: pago.totalCents,
+        provider: 'pagseguro',
+        status: 'PENDING',
+        reason: 'Cliente desistiu',
+        createdBy: 'operador-integration',
+      });
+      const pedidosDeEstorno = () =>
+        prisma.outboxEvent.count({
+          where: {
+            tenantId,
+            aggregateType: 'RefundIntent',
+            eventType: 'payment.refund.requested',
+          },
+        });
+      expect(await pedidosDeEstorno()).toBe(1);
+      expect((await linha(prisma, w, c)).status).toBe('CANCELLED');
+
+      // O MESMO cancelamento de novo (outro toque, outro tablet): nada novo.
+      relogio('20:10');
+      await s.controller.cancel(actor(w), c, { reason: 'Cliente desistiu' });
+      expect(await estornos()).toHaveLength(1);
+      expect(await pedidosDeEstorno()).toBe(1);
+
+      // O REPLANEJAMENTO do restante (so B e a volta) nao escreve dinheiro:
+      // nenhuma conta, cobranca, estorno, recebimento, reversao ou caixa nasce
+      // ou muda entre o retrato de antes da previa e o de depois da aplicacao.
+      const registros = await registrosDeDinheiro(prisma, w);
+      const previa = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'STOP_CANCELLED' },
+        `replan.preview.${runId}.c05`,
+      );
+      expect(previa.keep.map((item) => item.deliveryId)).toEqual([b]);
+      expect(previa.remove.map((item) => item.deliveryId)).toEqual([c]);
+      const aplicado = await s.controller.replanApply(
+        actor(w),
+        runId,
+        { previewId: previa.previewId, basisHash: previa.basisHash },
+        `replan.apply.${previa.previewId}`,
+        '"1"',
+      );
+      expect(aplicado).toMatchObject({ revision: 2, keep: [b], remove: [c] });
+      expect(await registrosDeDinheiro(prisma, w)).toEqual(registros);
+      expect(await pedidosDeEstorno()).toBe(1);
+
+      // O JOURNAL executa o estorno: duas passadas, UMA chamada ao PSP, com a
+      // chave do intent e o valor pago. (O relogio da suite so anda para a
+      // frente: o intent nasceu as 20:09 do dia do roteiro.)
+      relogio('20:12');
+      const [primeira, segunda] = [
+        await s.refunds!.processDue(5),
+        await s.refunds!.processDue(5),
+      ];
+      // A falha, quando houver, mostra o codigo do journal.
+      expect({
+        primeira,
+        erro: (await estornos())[0]?.lastErrorCode ?? null,
+      }).toMatchObject({ primeira: { claimed: 1, succeeded: 1 }, erro: null });
+      expect(segunda).toMatchObject({ claimed: 0, succeeded: 0 });
+      expect(pix.refundPixCharge).toHaveBeenCalledTimes(1);
+      const pedidoAoPsp = pix.refundPixCharge.mock.calls[0]?.[0];
+      expect(pedidoAoPsp?.amountCents).toBe(pago.totalCents);
+      expect(pedidoAoPsp?.idempotencyKey).toBe(`refund-intent:${estorno.id}`);
+      const [executado] = await estornos();
+      expect(executado).toMatchObject({
+        id: estorno.id,
+        status: 'SUCCEEDED',
+        providerRefundedCents: pago.totalCents,
+      });
+      expect(await estornos()).toHaveLength(1);
+    },
+  );
+
+  // =======================================================================
   // V3-RUN08
   // =======================================================================
 
@@ -784,6 +913,81 @@ describe('replanejamento da corrida (integracao, Entregas V3 5.5)', () => {
       expect(relato.status).toBe('fulfilled');
       expect((await cabeca(prisma, w, runId)).planRevision).toBe(2);
       expect((await linha(prisma, w, c)).status).toBe('DELIVERED');
+    },
+  );
+
+  /*
+   * V3-PER11 (Entregas V3, incremento 7): ROTEIRIZADOR EM CARGA E PLANO
+   * OBSOLETO VOLTANDO TARDE. A previa mede as pernas no roteirizador depois
+   * de ler a corrida; em carga ele demora. Enquanto ele calcula, nenhuma
+   * transacao fica aberta e o "Entreguei" do entregador conclui; quando o
+   * roteirizador responde, a previa volta com a base de ANTES do relato — e
+   * aplica-la e 409 STALE, sem escrita nenhuma.
+   */
+  ti(
+    'V3-PER11: roteirizador em carga — a previa espera sem transacao aberta, o "Entreguei" conclui no meio, e a previa que volta tarde e recusada sem escrita',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const rota = router(w);
+      const s = build(prisma, rota);
+      relogio('20:00');
+      const { a, runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      relogio('20:02');
+
+      // Daqui em diante toda perna pedida ao roteirizador espera o freio.
+      let solta!: () => void;
+      const freio = new Promise<void>((resolve) => (solta = resolve));
+      const responde = rota.routes.getMockImplementation()!;
+      const pedidasAntes = rota.routes.mock.calls.length;
+      rota.routes.mockImplementation((de: Ponto, para: Ponto) =>
+        freio.then(() => responde(de, para)),
+      );
+      const previa = s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'OPERATOR' },
+        `replan.preview.${runId}.carga`,
+      );
+      await esperaAte(() => rota.routes.mock.calls.length > pedidasAntes);
+      expect(await transacoesAbertas()).toBe(0);
+
+      // O comando do entregador nao espera o roteirizador. (Um minuto: a
+      // previa segue valida, e a recusa abaixo e pela BASE, nao pelo prazo.)
+      relogio('20:03');
+      await s.portal.delivered(run, a, {}, `courier.delivered.${a}`);
+      expect((await linha(prisma, w, a)).status).toBe('DELIVERED');
+
+      // O roteirizador responde: a previa volta TARDE, com a base de antes.
+      solta();
+      const velha = await previa;
+      expect(velha.baseRevision).toBe(1);
+      const antes = await retrato(prisma, w, runId);
+      const portalAntes = await revisaoDoPortal(prisma, w);
+      const erro = await s.controller
+        .replanApply(
+          actor(w),
+          runId,
+          { previewId: velha.previewId, basisHash: velha.basisHash },
+          `replan.apply.${velha.previewId}`,
+          '"1"',
+        )
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+      expect(erro).toMatchObject({
+        response: { code: 'DELIVERY_RUN_REPLAN_STALE', retry: 'PREVIEW_AGAIN' },
+      });
+      const changes = (
+        erro as { response: { changes: Array<{ label: string }> } }
+      ).response.changes;
+      expect(changes.map((change) => change.label).join(' ')).toMatch(
+        /foi entregue\./,
+      );
+      expect(await retrato(prisma, w, runId)).toEqual(antes);
+      expect(await revisaoDoPortal(prisma, w)).toBe(portalAntes);
+      expect((await cabeca(prisma, w, runId)).planRevision).toBe(1);
     },
   );
 
@@ -1637,7 +1841,15 @@ function router(w: World) {
   };
 }
 
-function build(prisma: PrismaService, routing: ReturnType<typeof router>) {
+function build(
+  prisma: PrismaService,
+  routing: ReturnType<typeof router>,
+  /**
+   * O journal de estorno (V2-C05, incremento 9): sem ele, cancelar uma parada
+   * de conta paga e `REFUND_SAGA_UNAVAILABLE`. Os outros casos nao o pedem.
+   */
+  refundsFor?: (bills: BillsService) => RefundIntentService,
+) {
   let falhar = false;
   const trilha: Array<{ action: string }> = [];
   const audit = {
@@ -1661,7 +1873,25 @@ function build(prisma: PrismaService, routing: ReturnType<typeof router>) {
       autoMarkProductUnavailableWithoutStock: false,
       stockConsumptionTiming: 'ON_ITEM_DELIVERED',
       lowStockAlertEnabled: true,
+      // A liquidacao do Pix integrado na conta (V2-C05) passa pelas regras
+      // reais de `registerPayment`.
+      requireOpenCashRegisterForPayments: false,
+      allowPartialPayments: true,
+      allowOverpayment: false,
+      allowCourtesy: false,
+      requireCourtesyReason: true,
+      serviceFeePercent: 0,
     }),
+    // O estorno executado pelo journal (V2-C05) reverte o pagamento na conta.
+    getRegionalization: jest.fn((user: JwtPayload) =>
+      Promise.resolve({
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        timeZone: 'America/Sao_Paulo',
+        currency: 'BRL',
+        locale: 'pt-BR',
+      }),
+    ),
   } as unknown as SettingsService;
   const rt = realtime as unknown as RealtimeService;
   const stock = new StockService(prisma, audit, rt, settings);
@@ -1671,11 +1901,14 @@ function build(prisma: PrismaService, routing: ReturnType<typeof router>) {
     rt,
     settings,
     stock,
-    { holdWithin: jest.fn() } as unknown as CashWalletService,
+    // A carteira REAL (V2-C05, incremento 9): o estorno executado pelo journal
+    // tranca a entrada da carteira na mesma transacao (`lockEntryForCompensation`).
+    new CashWalletService(prisma, audit, rt),
     NOOP_DOMAIN_EVENTS,
     new IdempotencyService(prisma),
   );
   const idempotency = new IdempotencyService(prisma);
+  const refunds = refundsFor?.(bills);
   const delivery = new DeliveryService(
     prisma,
     routing as never,
@@ -1686,7 +1919,7 @@ function build(prisma: PrismaService, routing: ReturnType<typeof router>) {
     rt,
     bills,
     idempotency,
-    undefined,
+    refunds,
     undefined,
     stock,
     NOOP_DOMAIN_EVENTS,
@@ -1734,6 +1967,8 @@ function build(prisma: PrismaService, routing: ReturnType<typeof router>) {
     portal,
     controller,
     realtime,
+    refunds,
+    bills,
     falhaNaTrilha: (value: boolean) => {
       falhar = value;
     },
@@ -1856,6 +2091,156 @@ async function registrosDeDinheiro(prisma: PrismaService, w: World) {
   return { bills, charges, refunds, external, reversals, cash };
 }
 
+/**
+ * V2-C05: a parada ganha pedido e conta QUITADA por um Pix integrado, pelo
+ * MESMO caminho da liquidacao de producao (`PaymentChargesService`): a cobranca
+ * PAID do PSP ligada a conta e o `registerPayment` real com a chave
+ * `payment-charge:<id>`, no caixa aberto. E o unico pagamento que o
+ * cancelamento estorna sozinho; dinheiro na porta e estorno do caixa.
+ */
+async function pagaPorPixIntegrado(
+  prisma: PrismaService,
+  bills: BillsService,
+  w: World,
+  deliveryId: string,
+) {
+  const parada = await linha(prisma, w, deliveryId);
+  const totalCents = parada.totalCents;
+  const orderId = randomUUID();
+  await prisma.order.create({
+    data: {
+      id: orderId,
+      tenantId: w.tenantId,
+      branchId: w.branchId,
+      code: `DLV-${randomUUID().slice(0, 8)}`,
+      channel: 'DELIVERY',
+      origin: 'PUBLIC_LINK',
+      status: 'READY',
+      createdBy: 'integration-actor',
+      subtotalCents: totalCents,
+      totalCents,
+    },
+  });
+  const bill = await prisma.bill.create({
+    data: {
+      tenantId: w.tenantId,
+      branchId: w.branchId,
+      orderId,
+      channel: 'DELIVERY',
+      status: 'PAYMENT_REQUESTED',
+      subtotalCents: totalCents,
+      totalCents,
+      paidCents: 0,
+      items: {
+        create: {
+          nameSnapshot: 'Pedido da parada',
+          quantity: 1,
+          unitPriceCents: totalCents,
+          totalCents,
+        },
+      },
+    },
+    select: { id: true },
+  });
+  const chargeId = randomUUID();
+  await prisma.paymentCharge.create({
+    data: {
+      id: chargeId,
+      tenantId: w.tenantId,
+      branchId: w.branchId,
+      billId: bill.id,
+      provider: 'pagseguro',
+      providerChargeId: `ORDE_${randomUUID().replaceAll('-', '')}`,
+      environment: 'sandbox',
+      amountCents: totalCents,
+      status: 'PAID',
+      paidAt: new Date(),
+      createdBy: 'integration-actor',
+    },
+  });
+  await prisma.cashRegister.create({
+    data: {
+      tenantId: w.tenantId,
+      branchId: w.branchId,
+      name: 'Caixa 1',
+      status: 'OPEN',
+      openedAt: new Date(),
+      openedBy: 'integration-actor',
+    },
+  });
+  // A liquidacao: o ator do sistema, o metodo do trilho e a chave da cobranca.
+  await bills.registerPayment(
+    {
+      sub: 'pagseguro-settlement',
+      tenantId: w.tenantId,
+      branchId: w.branchId,
+      email: 'payments@system',
+      authVersion: 1,
+    },
+    bill.id,
+    {
+      method: 'PIX_ONLINE',
+      amountCents: totalCents,
+      note: 'Pix online PagSeguro (fixture)',
+    } as never,
+    `payment-charge:${chargeId}`,
+  );
+  await prisma.paymentCharge.updateMany({
+    where: { id: chargeId, tenantId: w.tenantId, branchId: w.branchId },
+    data: { status: 'SETTLED', settledAt: new Date() },
+  });
+  await prisma.deliveryOrder.updateMany({
+    where: { id: deliveryId, tenantId: w.tenantId, branchId: w.branchId },
+    data: { orderId },
+  });
+  return { orderId, billId: bill.id, chargeId, totalCents };
+}
+
+/**
+ * O PSP do Pix, dublado com estado (o molde de `refund-delivery-cas`): pago
+ * ate o estorno, cancelado depois. Registra cada chamada de estorno.
+ */
+function pixProvider() {
+  let refunded = false;
+  return {
+    enabled: () => true,
+    consultCharge: jest.fn(() =>
+      Promise.resolve(
+        refunded
+          ? {
+              paid: false,
+              providerStatus: 'CANCELED',
+              paidChargeId: null,
+              canceledChargeId: 'CANC_C05',
+              refundedCents: 3_000,
+            }
+          : {
+              paid: true,
+              providerStatus: 'PAID',
+              paidChargeId: 'PAID_C05',
+              canceledChargeId: null,
+              refundedCents: 0,
+            },
+      ),
+    ),
+    refundPixCharge: jest.fn<
+      Promise<{
+        providerRefundId: string;
+        refundedCents: number;
+        status: string;
+      }>,
+      [{ amountCents?: number; idempotencyKey?: string }]
+    >(() => {
+      refunded = true;
+      return Promise.resolve({
+        providerRefundId: 'CANC_C05',
+        refundedCents: 3_000,
+        status: 'CANCELED',
+      });
+    }),
+  };
+}
+
 /** O retrato inteiro das paradas e da corrida (para "banco identico"). */
 async function retrato(prisma: PrismaService, w: World, runId: string) {
   const [stops, run, revisions] = await Promise.all([
@@ -1895,6 +2280,36 @@ async function esperaTravados(n: number) {
   } finally {
     await observer.end();
   }
+}
+
+/**
+ * Quantas sessoes DESTE banco estao dentro de uma transacao agora (fora a
+ * que pergunta). O teste roda em serie (`--runInBand`): o banco e so dele.
+ */
+async function transacoesAbertas(): Promise<number> {
+  const observer = new Client({ connectionString: process.env.DATABASE_URL });
+  await observer.connect();
+  try {
+    const rows = await observer.query<{ open: string }>(`
+      SELECT count(*)::text AS open
+      FROM pg_stat_activity
+      WHERE datname = current_database()
+        AND pid <> pg_backend_pid()
+        AND xact_start IS NOT NULL
+    `);
+    return Number(rows.rows[0]?.open ?? 0);
+  } finally {
+    await observer.end();
+  }
+}
+
+/** Espera a condicao valer sem depender do relogio (o `Date` e falso). */
+async function esperaAte(condicao: () => boolean) {
+  for (let i = 0; i < 2_000; i += 1) {
+    if (condicao()) return;
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  throw new Error('a condicao nao chegou');
 }
 
 /** A derivacao pos-commit, observada: a promessa de cada chamada. */

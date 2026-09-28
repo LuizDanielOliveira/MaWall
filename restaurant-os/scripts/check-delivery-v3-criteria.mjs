@@ -34,6 +34,91 @@ const VOCABULARY = {
   acceptance: ["not_evaluated", "approved", "rejected"],
 };
 
+/**
+ * ONDE UMA EVIDENCIA RODOU (opcional em cada evidencia; Entregas V3 inc. 9,
+ * V3-MIG06). Vocabulario fechado: `mock` e o duble declarado; `local` e o
+ * laboratorio desta casa (banco descartavel, navegador sem GPU); os quatro
+ * ultimos sao o mundo de fora.
+ */
+export const EVIDENCE_ENVIRONMENTS = [
+  "unit",
+  "integration",
+  "e2e",
+  "browser",
+  "local",
+  "mock",
+  "sandbox",
+  "provider",
+  "device",
+  "production",
+];
+
+/**
+ * AS FONTES EXTERNAS QUE ESTE ESCOPO PRECISA E NAO TEM AQUI (V3-MIG06).
+ *
+ * Um requisito que declara `external: { source }` so pode ser APROVADO (e so
+ * pode ter a verificacao APROVADA) com ao menos uma evidencia completa que
+ * rodou no ambiente que a fonte exige. Evidencia contra duble (`mock`), no
+ * laboratorio ou sem ambiente declarado nunca conta: o transporte roteirizado
+ * prova o adaptador, nao o provedor. Sem a fonte, o requisito fica
+ * `blocked`, com o motivo, e o `--gate` imprime o que falta e como destravar.
+ */
+export const EXTERNAL_SOURCES = {
+  "mapbox-matrix": {
+    environment: "provider",
+    label: "Mapbox Matrix de verdade (conta, perfil, taxa e cobranca)",
+    unblock:
+      "token de desenvolvimento no ambiente de teste, SINAPSE_MATRIX_MAX_ELEMENTS_PER_MINUTE > 0 e a filial de teste em MAPBOX; roteiro em sinapse-chegada-v3.md §10",
+  },
+  "mapbox-gl-gpu": {
+    environment: "device",
+    label: "Mapa com motor real e GPU numa maquina de referencia",
+    unblock:
+      "node scripts/bench-delivery-dock.mjs --profiles=operacao,pico,estresse --runs=5 --warmup=1 --out=<dir> numa maquina ociosa com GPU e token do Mapbox",
+  },
+  "ifood-sob-demanda-sandbox": {
+    environment: "sandbox",
+    label: "Sandbox do iFood Sob Demanda (pedido de entregador e eventos)",
+    unblock:
+      "credencial de sandbox do iFood Sob Demanda na conexao de teste; pedir entregador, perder a resposta de proposito e conferir REQUEST_DRIVER_* no polling",
+  },
+  "aparelho-fisico": {
+    environment: "device",
+    label:
+      "Aparelho real (GPS, segundo plano, teclado virtual, leitor de tela)",
+    unblock:
+      "abrir o portal num celular Android e num iPhone de teste com o link emitido pela Central; roteiro de aparelho em performance.md",
+  },
+};
+
+function externalProblems(item, complete) {
+  const problems = [];
+  const id = item?.id ?? "(sem id)";
+  if (item.external === undefined) return problems;
+  const source =
+    item.external && typeof item.external === "object"
+      ? EXTERNAL_SOURCES[item.external.source]
+      : undefined;
+  if (!source) {
+    problems.push(
+      `${id}: external.source fora das fontes conhecidas (${Object.keys(EXTERNAL_SOURCES).join(", ")})`,
+    );
+    return problems;
+  }
+  const real = complete.filter(
+    (entry) => entry.environment === source.environment,
+  );
+  if (
+    (item.verification === "passed" || item.acceptance === "approved") &&
+    real.length === 0
+  ) {
+    problems.push(
+      `${id}: depende de ${item.external.source} e nao tem evidencia em "${source.environment}" — duble, laboratorio ou ambiente nao declarado nao aprovam`,
+    );
+  }
+  return problems;
+}
+
 export const TRACE_PATH = resolve(
   root,
   "docs/reviews/entregas-v3-2026-09-27/rastreabilidade.md",
@@ -94,6 +179,18 @@ export function criteriaProblems(doc) {
     if (complete.length !== evidence.length) {
       problems.push(`${id}: evidencia sem comando, sha ou resultado`);
     }
+    if (
+      evidence.some(
+        (entry) =>
+          entry?.environment !== undefined &&
+          !EVIDENCE_ENVIRONMENTS.includes(entry.environment),
+      )
+    ) {
+      problems.push(
+        `${id}: evidence.environment fora do vocabulario (${EVIDENCE_ENVIRONMENTS.join(", ")})`,
+      );
+    }
+    problems.push(...externalProblems(item, complete));
     if (item.verification === "passed" && complete.length === 0) {
       problems.push(`${id}: verification=passed sem evidencia`);
     }
@@ -140,6 +237,9 @@ export function criteriaSummary(doc) {
     );
   }
   const notApproved = { rejected: [], failed: [], blocked: [], pending: [] };
+  // O MOTIVO DE CADA BLOQUEIO, e o que destrava a fonte externa (V3-MIG06):
+  // o gate nao pinta bloqueio de verde nem o esconde num numero.
+  const blockedDetails = [];
   for (const item of doc.requirements) {
     for (const field of Object.keys(VOCABULARY)) {
       if (item[field] in counts[field]) counts[field][item[field]] += 1;
@@ -147,10 +247,23 @@ export function criteriaSummary(doc) {
     if (item.acceptance === "approved") continue;
     if (item.acceptance === "rejected") notApproved.rejected.push(item.id);
     else if (item.verification === "failed") notApproved.failed.push(item.id);
-    else if (item.verification === "blocked") notApproved.blocked.push(item.id);
-    else notApproved.pending.push(item.id);
+    else if (item.verification === "blocked") {
+      notApproved.blocked.push(item.id);
+      const source = EXTERNAL_SOURCES[item.external?.source];
+      blockedDetails.push({
+        id: item.id,
+        reason: item.blockingReason ?? null,
+        source: source ? item.external.source : null,
+        unblock: source ? source.unblock : null,
+      });
+    } else notApproved.pending.push(item.id);
   }
-  return { total: doc.requirements.length, counts, notApproved };
+  return {
+    total: doc.requirements.length,
+    counts,
+    notApproved,
+    blockedDetails,
+  };
 }
 
 const cell = (value) =>
@@ -234,6 +347,9 @@ export function traceMarkdown(doc) {
       ].join("; ");
       const notes = [
         item.blockingReason ? `bloqueio: ${item.blockingReason}` : "",
+        item.external
+          ? `fonte externa: ${item.external.source} (${EXTERNAL_SOURCES[item.external.source]?.environment ?? "?"})`
+          : "",
         item.notes ?? "",
       ]
         .filter(Boolean)
@@ -289,9 +405,24 @@ function main() {
       `  rejeitados (${rejected.length}): ${rejected.join(" ") || "-"}\n` +
       `  verificacao reprovada (${failed.length}): ${failed.join(" ") || "-"}\n` +
       `  bloqueados (${blocked.length}): ${blocked.join(" ") || "-"}\n` +
+      blockedLines(summary.blockedDetails) +
       `  nao executados/avaliados (${pending.length})\n`,
   );
   process.exitCode = 1;
+}
+
+/** Uma linha por bloqueio: o motivo e, na fonte externa, como destravar. */
+export function blockedLines(details) {
+  return details
+    .map(
+      (entry) =>
+        `    ${entry.id}: ${entry.reason ?? "(sem motivo)"}` +
+        (entry.source
+          ? `\n      fonte externa ${entry.source} — destravar: ${entry.unblock}`
+          : "") +
+        "\n",
+    )
+    .join("");
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main();

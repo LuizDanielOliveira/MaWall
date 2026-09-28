@@ -1,6 +1,8 @@
 import {
   memo,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -138,6 +140,19 @@ function moneyOpenCents(
   if (incident.kind === "PAYMENT_PARTIAL")
     return collect.partial?.find((line) => line.deliveryId === id)?.openCents ?? null;
   return collect.custody?.find((line) => line.deliveryId === id)?.amountCents ?? null;
+}
+
+/**
+ * O BOTAO FOCADO QUE SAI DEVOLVE O FOCO AO CARTAO (V2-M06). "Recolher" some
+ * quando o servidor confirma (vira "Corrida recolhida"): sem isto o foco caia
+ * no `body` ainda com o cartao na tela. A limpeza do ref roda antes de o no
+ * sair do documento; identidade fixa, entao so roda quando o botao sai.
+ */
+function holdFocusInCard(button: HTMLButtonElement | null) {
+  return () => {
+    if (button && document.activeElement === button)
+      button.closest<HTMLElement>(".rd-run-card")?.focus();
+  };
 }
 
 /** Iniciais como na ficha e no marcador do mapa (geo-sim.ts). */
@@ -283,6 +298,30 @@ export const RunCard = memo(function RunCard({
     dock.phase === "CLOSED" ||
     dock.returnedAt !== null;
 
+  /*
+   * O FOCO QUANDO O CARTAO SAI (V2-M06, Entregas V3 incremento 7).
+   * Recolhida e acertada, a corrida sai da faixa no refetch, e o cartao
+   * levava o foco junto: teclado e leitor de tela caiam no `body` e
+   * recomecavam do topo. A limpeza de layout roda ANTES de o no sair do
+   * documento: se o foco estava dentro dele, vai para o cartao vizinho da
+   * mesma lista (o seguinte, senao o anterior) ou, com a faixa vazia, para a
+   * aba ativa.
+   */
+  const rootRef = useRef<HTMLElement>(null);
+  useLayoutEffect(
+    () => () => {
+      const root = rootRef.current;
+      if (!root?.contains(document.activeElement)) return;
+      const next = [root.nextElementSibling, root.previousElementSibling].find(
+        (element) => element?.classList.contains("rd-row"),
+      ) as HTMLElement | undefined;
+      (
+        next ?? document.querySelector<HTMLElement>('.rd-tab[aria-pressed="true"]')
+      )?.focus();
+    },
+    [],
+  );
+
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" || event.key === " ") {
@@ -298,6 +337,7 @@ export const RunCard = memo(function RunCard({
 
   return (
     <article
+      ref={rootRef}
       className={`rd-row rd-run-card${inspectorOpen ? " is-sel" : ""}`}
       data-run-id={dock.id}
       data-phase={phase}
@@ -1172,6 +1212,7 @@ function CollectSection({
               </button>
             )}
             <button
+              ref={holdFocusInCard}
               type="button"
               className="rd-btn rd-btn-primary rd-collect-cta"
               onPointerDown={emberPointerDown}

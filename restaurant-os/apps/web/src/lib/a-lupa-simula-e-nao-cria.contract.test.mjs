@@ -224,14 +224,16 @@ test("a busca acontece enquanto se digita, e os resultados ficam FORA da pilula"
     /enabled: Boolean\(token && canQuote && pareceEndereco\(queryAtrasada\)\)/,
   );
   /*
-   * A GUARDA QUE ECONOMIZA A CHAMADA MAIS COMUM: um codigo de pedido e so
-   * digitos, e geocodificar "98765" e dinheiro jogado fora em toda busca por
-   * numero de pedido — que e o uso mais frequente deste campo.
+   * A GUARDA QUE ECONOMIZA A CHAMADA MAIS COMUM: geocodificar um codigo de
+   * pedido e dinheiro jogado fora em toda busca por pedido — o uso mais
+   * frequente deste campo. O codigo NAO e so digitos: e `#D-1042`, com uma
+   * letra (Entregas V3, incremento 7, V2-U23). A guarda recusa numero,
+   * o que comeca com `#` e uma ou duas letras mais numero; a prova de
+   * comportamento e `digitar-na-busca-nao-mexe-no-mapa.behavior`.
    */
-  assert.match(
-    rotas,
-    /return texto\.length >= SIM_MIN_CHARS && \/\\p\{L\}\/u\.test\(texto\);/,
-  );
+  assert.match(rotas, /texto\.length >= SIM_MIN_CHARS &&/);
+  assert.match(rotas, /\/\\p\{L\}\/u\.test\(texto\) &&/);
+  assert.match(rotas, /!\/\^#\|\^\\p\{L\}\{0,2\}\\s\*-\?\\s\*\\d\+\$\/u\.test\(texto\)/);
 });
 
 test("o filtro da lista continua com os dois donos que sempre teve", () => {

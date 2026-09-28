@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
+import type { ExecutionContext } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import {
   IntegrationAuthorityMode,
@@ -9,6 +10,7 @@ import {
 } from '@prisma/client';
 import { Client } from 'pg';
 import type { AuditLogService } from '../audit/audit.service';
+import type { JwtPayload } from '../auth/auth.types';
 import type { BillsService } from '../bills/bills.service';
 import { PrismaService } from '../database/prisma.service';
 import type { RealtimeService } from '../realtime/realtime.service';
@@ -17,6 +19,9 @@ import {
   TenantIntegrationHarness,
   type TenantScopedFixture,
 } from '../testing/tenant-integration-harness';
+import { COURIER_TRACKING_CONSENT_VERSION } from './courier-journey';
+import { CourierLinkGuard, type CourierRunRequest } from './courier-link.guard';
+import { CourierLinkService } from './courier-link.service';
 import { DeliveryService } from './delivery.service';
 
 jest.setTimeout(120_000);
@@ -125,6 +130,9 @@ describe('P34: leitura do instantaneo de entregas em carga (integracao)', () => 
   afterAll(async () => {
     queries?.mockRestore();
     await harness.runInTenant(tenantId, async () => {
+      // A trilha e o link da batida de GPS (V2-P34, incremento 7).
+      await prisma.courierDeliveryTrace.deleteMany({ where: { tenantId } });
+      await prisma.courierRunToken.deleteMany({ where: { tenantId } });
       await prisma.kitchenTicket.deleteMany({ where: { tenantId } });
       await prisma.kitchenStation.deleteMany({ where: { tenantId } });
       await prisma.channelOrderLink.deleteMany({ where: { tenantId } });
@@ -206,6 +214,132 @@ describe('P34: leitura do instantaneo de entregas em carga (integracao)', () => 
         expect(grande.count).toBe(pequeno.count);
       }
       process.stdout.write(`\n[P34] ${linhas.join('\n[P34] ')}\n`);
+    },
+  );
+
+  /*
+   * V2-P34 — O TRABALHO POR EVENTO DE GPS (Entregas V3, incremento 7).
+   *
+   * A leitura acima e o custo de CADA releitura do painel; o evento mais
+   * frequente da operacao e outro: a batida de GPS do portal, duas por minuto
+   * por entregador. O que ela faz no servidor tem de ser do tamanho do
+   * entregador, nunca da filial: resolver o link, gravar a ultima posicao, a
+   * trilha consentida da perna dele e UM aviso `courier.position` — sem reler
+   * o instantaneo, sem tocar corrida, pedido, conta, comanda, ticket ou vinculo
+   * do canal, e sem aviso `delivery.*` (que faria todo tablet reler o
+   * instantaneo inteiro). Com a trilha LIGADA (o caminho mais caro), a
+   * contagem de statements da batida — guard mais `reportPosition` — tem de
+   * ser a MESMA com 10 e com 60 entregas. Relogio de mentira: cada batida
+   * anda 30 s e ~110 m. Nada de tempo e medido aqui (o custo de CPU em carga
+   * fica para a maquina ociosa).
+   */
+  ti(
+    'V2-P34: a batida de GPS emite o MESMO numero de statements com 10 e com 60 entregas, nao rele a filial e so avisa `courier.position`',
+    async () => {
+      const PROIBIDAS = [
+        '"DeliveryRun"',
+        '"Order"',
+        '"Bill"',
+        '"KitchenTicket"',
+        '"PublicOrderTicket"',
+        '"ChannelOrderLink"',
+      ];
+      const linhas: string[] = [];
+      const porTamanho = new Map<number, string[]>();
+      for (const size of SIZES) {
+        const semeada = branches.get(size)!;
+        const { links, realtime } = buildLinks(prisma);
+        const courier = await prisma.courier.findFirstOrThrow({
+          where: { tenantId, branchId: semeada.branchId, name: 'Entregador 0' },
+        });
+        const operador: JwtPayload = {
+          sub: 'operador-carga',
+          tenantId,
+          branchId: semeada.branchId,
+          email: 'operador@mawall.invalid',
+          authVersion: 1,
+        };
+        const issued = await links.issue(operador, courier.id);
+        const token = issued.href.slice(issued.href.lastIndexOf('/') + 1);
+        const guard = new CourierLinkGuard(prisma, harness.tenantContext);
+        await links.setTracking(await resolveRun(guard, token), {
+          enabled: true,
+          consentVersion: COURIER_TRACKING_CONSENT_VERSION,
+        });
+        let batida = 0;
+        const inicio = Date.now() + 1_000;
+        const bater = async () => {
+          const now = new Date(inicio + batida * 30_000);
+          const lat = -23.55 + batida * 0.001;
+          batida += 1;
+          const run = await resolveRun(guard, token);
+          await links.reportPosition(
+            run,
+            {
+              lat,
+              lng: -46.63,
+              accuracyMeters: 10,
+              recordedAt: now.toISOString(),
+            },
+            now,
+          );
+        };
+        // Aquecimento: a primeira batida CRIA a trilha; a contada a ESTENDE.
+        await bater();
+        realtime.emitToBranch.mockClear();
+        queries.mockClear();
+        await bater();
+        const statements = queries.mock.calls.map(([arg]) => sqlText(arg));
+        porTamanho.set(size, statements);
+
+        // So o aviso da posicao, para a filial certa, com o ponto novo.
+        expect(realtime.emitToBranch.mock.calls.map((call) => call[2])).toEqual(
+          ['courier.position'],
+        );
+        expect(realtime.emitToBranch.mock.calls[0][1]).toBe(semeada.branchId);
+        // A trilha andou de verdade (o caminho caro foi exercido).
+        const trilha = await prisma.courierDeliveryTrace.findFirstOrThrow({
+          where: {
+            tenantId,
+            branchId: semeada.branchId,
+            courierId: courier.id,
+          },
+          select: { outbound: true },
+        });
+        expect((trilha.outbound as { points: unknown[] }).points).toHaveLength(
+          2,
+        );
+        // Nada do instantaneo: nenhuma tabela da leitura da filial.
+        const relidas = statements.filter((sql) =>
+          PROIBIDAS.some((tabela) => sql.includes(tabela)),
+        );
+        expect(relidas).toEqual([]);
+        // As paradas lidas sao as DESTE entregador (a perna da trilha).
+        const paradas = statements.filter((sql) =>
+          sql.includes('"DeliveryOrder"'),
+        );
+        expect(paradas).toHaveLength(1);
+        expect(paradas[0]).toMatch(/"courierId"/);
+        linhas.push(`GPS: N=${size} -> ${statements.length} statements`);
+        if (process.env.P34_STATEMENTS === '1') {
+          linhas.push(
+            ...statements.map(
+              (sql, i) => `  GPS #${i + 1}: ${sql.slice(0, 160)}`,
+            ),
+          );
+        }
+      }
+      const pequeno = porTamanho.get(SIZES[0])!;
+      const grande = porTamanho.get(SIZES[1])!;
+      if (grande.length !== pequeno.length) {
+        throw new Error(
+          `GPS: ${pequeno.length} statements com N=${SIZES[0]} e ${grande.length} com N=${SIZES[1]}\n` +
+            `N=${SIZES[0]}:\n${pequeno.join('\n')}\n` +
+            `N=${SIZES[1]}:\n${grande.join('\n')}`,
+        );
+      }
+      expect(grande.length).toBe(pequeno.length);
+      process.stdout.write(`\n[V2-P34] ${linhas.join('\n[V2-P34] ')}\n`);
     },
   );
 
@@ -325,6 +459,39 @@ function buildDelivery(prisma: PrismaService) {
     } as unknown as RealtimeService,
     {} as unknown as BillsService,
   );
+}
+
+/** O portal do entregador sobre o mesmo banco, com o realtime contado. */
+function buildLinks(prisma: PrismaService) {
+  const audit = {
+    create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
+  };
+  const realtime = {
+    emitToBranch: jest.fn<void, [string, string, string, unknown]>(),
+    emitToSession: jest.fn(),
+  };
+  const links = new CourierLinkService(
+    prisma,
+    configService(process.env.DATABASE_URL ?? '', {
+      PUBLIC_STORE_ORIGIN: 'https://pedir.mawall.test',
+      PUBLIC_STORE_TOKEN_SECRET: 'segredo-de-teste-da-carga-do-gps',
+    }),
+    audit as unknown as AuditLogService,
+    realtime as unknown as RealtimeService,
+    buildDelivery(prisma),
+  );
+  return { links, realtime };
+}
+
+/** O guard de verdade, como a rota do portal o roda antes de cada batida. */
+async function resolveRun(guard: CourierLinkGuard, token: string) {
+  const request = { params: { token } } as unknown as CourierRunRequest;
+  const context = {
+    switchToHttp: () => ({ getRequest: () => request }),
+  } as unknown as ExecutionContext;
+  await guard.canActivate(context);
+  return request.courierRun!;
 }
 
 /**
@@ -582,12 +749,16 @@ async function seedBranch(
   };
 }
 
-function configService(databaseUrl: string): ConfigService {
+function configService(
+  databaseUrl: string,
+  extra: Record<string, unknown> = {},
+): ConfigService {
   return {
     get: jest.fn((key: string, fallback?: unknown) => {
       if (key === 'DATABASE_URL') return databaseUrl;
       if (key === 'DATABASE_POOL_SIZE') return 4;
       if (key === 'NODE_ENV') return 'test';
+      if (key in extra) return extra[key];
       return fallback;
     }),
     getOrThrow: jest.fn((key: string) => {

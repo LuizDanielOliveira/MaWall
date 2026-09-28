@@ -490,13 +490,7 @@ export function assertCurrentAttempt(
   const attempt = command.attempt ?? null;
   const runId = command.runId ?? null;
   if (attempt === null && runId === null) {
-    if (delivery.attemptNo > 1) {
-      throw new ConflictException({
-        code: 'COURIER_CLIENT_OUTDATED',
-        message:
-          'Esta tela está desatualizada para esta entrega. Recarregue a página.',
-      });
-    }
+    if (delivery.attemptNo > 1) throw clientOutdated();
     return;
   }
   if (
@@ -510,13 +504,19 @@ export function assertCurrentAttempt(
       current: { runId: delivery.runId, attempt: delivery.attemptNo },
     });
   }
-  if (attempt === null && delivery.attemptNo > 1) {
-    throw new ConflictException({
-      code: 'COURIER_CLIENT_OUTDATED',
-      message:
-        'Esta tela está desatualizada para esta entrega. Recarregue a página.',
-    });
-  }
+  if (attempt === null && delivery.attemptNo > 1) throw clientOutdated();
+}
+
+/**
+ * A RECUSA DO PORTAL ANTIGO numa saida seguinte: recuperavel (recarregar a
+ * pagina traz o portal que conhece a tentativa), sempre com o mesmo corpo.
+ */
+function clientOutdated(): ConflictException {
+  return new ConflictException({
+    code: 'COURIER_CLIENT_OUTDATED',
+    message:
+      'Esta tela está desatualizada para esta entrega. Recarregue a página.',
+  });
 }
 
 /**
@@ -3537,6 +3537,65 @@ export class CourierLinkService {
   }
 
   /** So entregas DO ENTREGADOR e da filial da corrida; o resto e 404. */
+  /**
+   * O PORTAL ANTIGO ANTES DO RECIBO (Entregas V3, incremento 9, V3-MIG01).
+   *
+   * O envelope de antes da V3 nao diz corrida nem tentativa, e a chave dele e
+   * DETERMINISTICA por acao e entrega (`courier.arrived.<entrega>`). Quando a
+   * entrega volta para a loja e sai de novo (tentativa 2), o toque antigo
+   * chega com a MESMA chave da primeira saida — e o kernel, que confere chave
+   * e corpo, devolvia o recibo daquela saida (`replayed`, 200) sem rodar o
+   * handler: nada era gravado, mas o aparelho ouvia "feito" para um gesto
+   * feito na tela da tentativa nova, e o "Cheguei" antigo nunca mais valia
+   * nela.
+   *
+   * `assertCurrentAttempt` ja recusa o toque sem tentativa numa saida
+   * seguinte (`attemptNo > 1`), mas so quando o handler roda. Esta guarda faz
+   * a MESMA pergunta ANTES do kernel, e so para o envelope antigo: a recusa
+   * recuperavel (409 `COURIER_CLIENT_OUTDATED`, "recarregue a pagina") sai no
+   * lugar do recibo velho, e nada e gravado. Linha legada (0) e primeira saida
+   * (1) continuam valendo sem o campo, como sempre; entrega de outro
+   * entregador segue para o 404 de sempre, dentro do handler.
+   */
+  async assertLegacyStopCommandAllowed(
+    run: CourierRunContext,
+    deliveryId: string,
+  ): Promise<void> {
+    const delivery = await this.prisma.deliveryOrder.findFirst({
+      where: {
+        id: deliveryId,
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        courierId: run.courierId,
+      },
+      select: { attemptNo: true },
+    });
+    if (delivery && delivery.attemptNo > 1) throw clientOutdated();
+  }
+
+  /**
+   * O "VOLTEI" ANTIGO, pela mesma razao: a chave dele e a da ULTIMA parada
+   * (`courier.return.<entrega>`), e a entrega que saiu de novo como ultima
+   * parada repete a chave da volta anterior. Sem corrida no corpo, o "Voltei"
+   * antigo vale para todas as paradas do entregador ainda sem volta
+   * confirmada; se alguma delas ja e uma saida seguinte, o toque e de uma
+   * tela que nao conhece aquela tentativa — mesma recusa recuperavel, antes
+   * do kernel.
+   */
+  async assertLegacyReturnAllowed(run: CourierRunContext): Promise<void> {
+    const reentered = await this.prisma.deliveryOrder.count({
+      where: {
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        courierId: run.courierId,
+        status: { in: ['DISPATCHED', 'DELIVERED'] },
+        returnedAt: null,
+        attemptNo: { gt: 1 },
+      },
+    });
+    if (reentered > 0) throw clientOutdated();
+  }
+
   private async findOwnDelivery(run: CourierRunContext, deliveryId: string) {
     const delivery = await this.prisma.deliveryOrder.findFirst({
       where: {

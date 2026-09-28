@@ -772,3 +772,128 @@ fontes de `172dd0d8` restauradas sobre a árvore.
 - **O ruído de ±0,05 KiB** entre builds da mesma árvore (o nome dos chunks
   dentro do brotli, ver 4.8) explica as quedas de 0,03 a 0,07 KiB em pedidos,
   caixa, salão e vendas no `8257ab60`.
+
+## Incremento 7: provas funcionais
+
+Base `172dd0d8` (main), worktree próprio. Seção 19 e Anexo A do roteiro:
+V3-PER02, 05, 06, 07, 08, 10 e 11; herdados da V2: P08, P23, P27, P34 e a
+parte funcional de P03, P21, P29, P39 e U23; depois, por ampliação da
+coordenação, os de movimento e mapa: M01, M02, M03, M06, M07, M09, M12, M14,
+M15 e M16.
+
+**Nenhum tempo foi medido.** A máquina estava ocupada por outras frentes. Tudo
+abaixo é contagem: requisições, vértices lidos, nós do DOM escritos, renders
+por commit, statements SQL, listeners, timers, bytes. As provas rodam no
+`node --test` com jsdom e relógio falso. O `RoutesDeliveries.tsx` é o de
+verdade, com os dois motores de verdade: Mapbox sobre um SDK dublado que conta
+e o Leaflet de verdade. O servidor é o Postgres local, em banco descartável. O
+Chromium entrou uma vez, no M16, para comparar bytes de captura, não tempo.
+
+Os instrumentos ficam em `apps/web/src/lib/testing/` e nenhum entra no bundle:
+- `fake-mapbox-gl.mjs`: `Map`, `Marker` e fontes que contam;
+- `dom-writes.mjs`: toda escrita de DOM, com o nó dono;
+- `counted-geometry.mjs`: vértices de rota lidos;
+- `render-counter.mjs`: quais componentes executaram render em cada commit,
+  pelo gancho do DevTools;
+- `central-engines-harness.mjs`: a Central com os dois motores, com
+  listeners, timers, quadros, observadores, workers e contextos de canvas
+  contados.
+
+### O que foi medido
+
+| Requisito | Estado | Medida | Onde |
+| --- | --- | --- | --- |
+| V3-PER02 rajada de GPS | **corrigido com prova** | Perfil pico, 40 entregadores × 3 batidas: antes 3 releituras de `/delivery/map-snapshot` e 272.580 vértices lidos, depois 0 e 0; a batida vira ajuste do cache. Por rodada no Mapbox: 771 vértices e 19 nós fora das motos ao vivo antes, 0 e 0 depois. No Leaflet: 12 a 20 nós fora e 1 laço reerguido antes, 0 e 0 depois (78 escritas, só nos 6 marcadores ao vivo) | `a-rajada-de-gps-nao-refaz-o-mapa`, `o-gps-no-mapa-toca-so-a-moto`, `o-gps-no-leaflet-toca-so-a-moto` |
+| V3-PER05 20 ciclos e troca de motor | **provado** | 20 ciclos abrir/fechar Central e inspetor, com troca de motor nos pares: 50 Maps do Mapbox e 10 Leaflets criados. Depois de cada ciclo: 0 Map vivo, 0 Leaflet, 0 marcador, 0 canvas, 0 timer, 0 quadro, 0 observador, 0 Worker, 0 listener de `matchMedia`. Os listeners da janela ficam na linha de base do ciclo 1 (5, os que o React e o Leaflet registram uma vez por documento) | `vinte-ciclos-sem-sobra` |
+| V3-PER06 teto menor que as paradas | **corrigido com prova** | Corrida curva, 12 paradas, teto 8: antes 5 paradas fora do traço nos dois motores, sem aviso; depois 0. Distância financeira, zonas e propriedades das fontes iguais com e sem teto | `teto-menor-que-as-paradas`; B6 de `geometria-progressiva` |
+| V3-PER07 hover, tema, contador, dinheiro | **corrigido com prova** | Antes: todo reconcile e a troca de tema reescreviam o rumo de 7 motos ao vivo. Depois, em cada caso 1 Map e 0 escrita na fonte de rotas. Hover: 0 escrita, 0 requisição. Tema: 0 marcador reescrito. Pedido novo: só a linha nova, as abas e os contadores. Dinheiro no Recolher: só o cartão da corrida | `zero-recriacao-do-mapa` |
+| V3-PER08 mapa indisponível | **corrigido com prova** | Sem WebGL, `new Map` lançava; a Central ia a "Mapa indisponível" sem tentar o Leaflet. Agora o Leaflet assume uma vez (1 construção, nenhuma tentativa sozinha; "Tentar mapa completo" é uma tentativa). Sem os dois mapas, o selo "Mapa simplificado" sumiu e a fila textual segue | `sem-mapa-completo-o-simples-assume`, `sem-nenhum-mapa-a-central-continua` |
+| V3-PER10 aba oculta 5 min | **provado** | Relógio falso, 10 batidas do intervalo de 30 s ocultas: 0 releitura, 0 quadro, 0 escrita no mapa. Na volta: 1 releitura. Quem parou de mandar GPS volta como estimativa ("há 5 min"); quem continuou volta ao vivo no ponto novo | `aba-oculta-cinco-minutos` |
+| V3-PER11 roteirizador em carga | **corrigido com prova** (tela); **provado** (servidor) | Tela: a prévia obsoleta que voltava tarde ficava publicável; agora é descartada, e só o painel fica `aria-busy` enquanto as abas trocam e a busca filtra. Servidor: com o roteirizador segurado, 0 transação aberta; o "Entreguei" conclui no meio; a aplicação atrasada volta `DELIVERY_RUN_REPLAN_STALE` sem escrita | `roteirizador-em-carga`; `delivery-run-replan.integration` (V3-PER11) |
+| V2-P08 re-render por tique | **provado** | 3 tiques de 1 min: 0 render de `RoutesDeliveries` e de `MapboxDeliveryMap`, 0 `setData`, 0 escrita no mapa. Renderizam só as folhas do tempo (linhas, fichas, frescor); um controle prova que o contador vê a página | `o-tique-so-renderiza-as-folhas` |
+| V2-P23 geometria em todo instantâneo | **medido e decidido** | Ver "Bytes do instantâneo", abaixo | `o-instantaneo-em-bytes` |
+| V2-P27 três modos do mapa | **provado** | Automático, completo e leve dão a mesma doca nas três abas (texto e 50, 49 e 96 botões com estado) e o mesmo desenho (27 marcadores, 13 rotas, 48 pinos leves) | `tres-modos-mesmos-dados` |
+| V2-P34 CPU do servidor em carga (parte por contagem) | **provado**; o tempo **precisa de medição** | Statements por leitura, iguais com 10 e com 60 entregas: `map-snapshot` 36, com histórico 42, `overview` 27. A batida de GPS com trilha ligada (guard + `reportPosition`) custa 10 statements com 10 e com 60. Não toca corrida, pedido, conta, comanda, ticket nem vínculo do canal, e só avisa `courier.position` | `delivery-snapshot-load.integration` |
+| V2-P03 e V2-U23 busca (parte funcional) | **corrigido com prova** | O código `#D-1042` ia ao geocodificador pago 320 ms depois (a guarda só olhava dígitos). Agora vai 0 vez. Por tecla: 0 render do motor, 0 nó do mapa escrito, a fila filtra no mesmo commit | `digitar-na-busca-nao-mexe-no-mapa` |
+| V2-P21 inspetor repetido (parte funcional) | **provado** | 5 aberturas: do segundo ciclo em diante o conteúdo nasce no mesmo commit do toque. 1 Map, 0 `resize`, 2 leituras de layout por abertura e 2 por fechamento, sem crescer | `inspetor-repetido-sem-tela-branca` |
+| V2-P29 aba oculta (parte funcional) | **provado** pelo V3-PER10 | Idem V3-PER10 | `aba-oculta-cinco-minutos` |
+| V2-P39 telemetria (parte funcional) | **provado** | Diagnóstico ligado e instantâneo cheio de dado pessoal: 0 nome, endereço, bairro, telefone, placa ou código no objeto exposto. 20 quadros com 0 chamada de `console` e 0 evento anotado. Buffer em 8 de 64 | `diagnostico-do-mapa-sem-pii` |
+| V2-M01 refetch sem mudança | **provado** | 3 releituras iguais (3 GET): 0 classe de movimento; os 7 cartões são os mesmos nós; 0 escrita na doca, nas abas e no mapa (as 3 escritas da janela são o atributo `value` da busca); 0 fonte reescrita; 0 marcador trocado. O controle, com uma corrida nova, toca o anel | `refetch-igual-nada-se-mexe` |
+| V2-M02 perna B durante o efeito de A | **provado** | Motor montado: o burst de chegada de A aceso; o fato chega 1 min depois da previsão; 3 min depois a moto é o mesmo marcador, na metade de B. Com o fato na hora do instantâneo, o teste reprova (controle de sensibilidade) | `o-mapa-mostra-agora` (M02) |
+| V2-M03 animação interrompida no comando | **corrigido com prova** | Com a transição de vista pulada no meio e os efeitos do mapa com `animationcancel`: 1 POST de recolher e a corrida sai pela resposta. 0 `animationend`/`transitionend` disparado; 0 listener de `transitionend` do app. Defeito achado: a transição pulada apagava o `data-vt` da transição em curso | `animacao-interrompida-no-comando` |
+| V2-M06 foco quando o cartão sai | **corrigido com prova** | Antes o foco caía no `<body>`; agora vai ao cartão vizinho ou, com a faixa vazia, à aba ativa | `delivery-run-dock.behavior` (V2-M06) |
+| V2-M07 movimento reduzido montado | **provado** | O mesmo roteiro com e sem a preferência dá doca e desenho idênticos. Reduzido: câmera com duração 0, 0 classe de movimento, tracejado parado. Completo: câmera 760 ms e as classes aparecem | `movimento-reduzido-mesmas-acoes` |
+| V2-M09 fresco→velho→novo no Leaflet | **provado** | Sempre 1 veículo; o ao vivo nasce no ponto novo; 0 posição intermediária escrita; nenhuma polilinha pelas observações. Com uma mutação de controle (manter o ao vivo velho), reprova | `o-mapa-leaflet-mostra-agora` (M09) |
+| V2-M12 sem roubo de gesto | **corrigido com prova** | Com o operador arrastando, abrir/fechar o inspetor dava 4 `panTo` no Mapbox e 1 no Leaflet por baixo do dedo; agora 0, e o fim do gesto não reencena. Sem gesto continua reenquadrando; a animação do próprio painel não conta como gesto | `inspetor-sem-roubo-de-gesto` |
+| V2-M14 evento duplicado | **provado** | `delivery.run.updated` duas vezes depois de publicar a rota: 1 toast, 1 linha no cartão, 0 região `role=status` reescrita, 0 POST além do toque, 1 releitura; o motor recebe o mesmo `data` | `evento-duplicado-um-aviso` |
+| V2-M15 wrapper do SDK | **provado** | 84 escritas de `transform` do SDK dublado e 0 do app nas propriedades de posição do wrapper; o `transform` dos 27 marcadores é o do SDK; os 38 rótulos ficam dentro de um wrapper vivo | `o-wrapper-do-sdk-intacto` |
+| V2-M16 captura × prova temporal | **corrigido com prova** | Antes: 2 de 2 capturas com bytes diferentes em duas execuções seguidas. Depois: relógio da página parado no instante do instantâneo, fuso da loja e movimento reduzido em todo caso, e os dois JPEG iguais byte a byte | `scripts/tests/delivery-evidence-clock.test.mjs`; `capture-delivery-evidence.mjs` |
+
+### Bytes do instantâneo (V2-P23)
+
+Fixtures no formato de `GET /delivery/map-snapshot`, com coordenadas de 6
+casas, como o roteirizador grava. Compressão como o `compression()` da API:
+gzip no nível padrão e brotli q4.
+
+| Perfil | Entregas | Vértices | Cru | gzip | brotli q4 | Geometria (gzip) | Parte da geometria |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| pequeno | 10 | 2.341 | 76.023 B | 17.066 B | 16.616 B | 13.747 B | 80,6% |
+| operação | 60 | 16.181 | 506.106 B | 105.609 B | 108.316 B | 93.936 B | 88,9% |
+| pico | 250 | 68.272 | 2.119.785 B | 436.714 B | 452.941 B | 396.571 B | 90,8% |
+
+- A geometria é estável: duas releituras com 30 s de diferença trazem as
+  mesmas pernas, byte a byte.
+- O histórico só entra com `includeReturned`: 17.041 B sem ele e 1.263.781 B
+  com as 10.000 retornadas. A retornada não traz geometria.
+- Com o poll de 30 s e nenhum evento: cerca de 12 MiB por hora por tablet na
+  operação e 50 MiB no pico.
+
+**Decisão:** o instantâneo continua inteiro neste incremento. Depois do
+V3-PER02, a batida de GPS não relê o instantâneo; a geometria só viaja na
+releitura por evento de entrega e no poll. Separar a geometria seria mudar o
+contrato da API e dos dois motores: chave por hash e recurso imutável no
+cache. O chunk da Central está a 2,8 KiB do teto, então fica como próximo
+passo, com a tabela acima como gatilho. O teste fixa um teto por releitura
+(20, 116 e 470 KiB): se o contrato engordar, ele reprova e a decisão volta à
+mesa.
+
+### Peso do build
+
+`pnpm --filter @restaurant-os/web build && node scripts/check-web-bundle-budget.mjs`
+(brotli q9 + 300 B por resposta). Nenhum teto subiu.
+
+| Superfície | Base (`172dd0d8`) | Depois do PER02 (`0262e68f`) | Depois do M12 (`5cd1889f`) | Final (`8f049483`) | Limite |
+| --- | --- | --- | --- | --- | --- |
+| Rota `/app/delivery` | ~396,7 KiB (o número do roteiro) | 397,02 KiB | 397,20 KiB | **397,13 KiB, 110 respostas** | 400,00 KiB |
+| JS de entrada | não medido (162,48 KiB na última junção registrada) | 162,79 KiB | 162,79 KiB | 162,78 KiB | 165,00 KiB |
+
+O incremento custou cerca de +0,4 KiB na rota. A maior parte é o ajuste da
+posição no cache (PER02) e a guarda do gesto nos dois motores (M12); o
+Leaflet está no fecho estático. A diferença de ±0,07 KiB entre builds da
+mesma árvore é o hash dos chunks dentro do brotli.
+
+- O `RunCard` (M06) é sob demanda e fica fora do fecho estático da rota.
+- O `apps/menu` não mudou; o teto de 155.648 B do JS do menu não foi tocado.
+- Os instrumentos de teste não entram no bundle: moram em `src/lib/testing/`
+  e em `scripts/`.
+
+### O que precisa de medição de tempo (máquina ociosa)
+
+Cada linha é o comando exato. Nenhum rodou aqui.
+
+| Requisito | O que falta | Comando |
+| --- | --- | --- |
+| V3-PER02 | Quadro e long task durante uma rajada de GPS no navegador. O `bench-delivery-scenarios.mjs` não tem cenário de GPS; o mais perto é o custo por instantâneo no bench da doca | `node scripts/bench-delivery-dock.mjs --profiles=operacao,pico --runs=5 --warmup=1 --out=<dir>` |
+| V3-PER05 | Heap e nós DOM depois de 20 ciclos, e 30 min de uso | `node scripts/bench-delivery-scenarios.mjs --scenarios=inspetor --runs=3 --out=<dir>` e `node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=30 --out=<dir>` |
+| V3-PER07, V3-PER11 (tela) | Toque→quadro e "em andamento" com o servidor lento | `node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0,800,3000 --runs=3 --out=<dir>` |
+| V3-PER10, V2-P29 | Retomada com a aba oculta de verdade (rAF parado): primeiro quadro, salto das motos, releitura | `node scripts/bench-delivery-scenarios.mjs --scenarios=aba-oculta --hidden-min=5 --out=<dir>` |
+| V3-PER11 (servidor), V2-P34 | Mediana de CPU das leituras e da batida com 10 e 60 entregas (o spec imprime a mediana; aqui só a contagem vale) | `cd services/api && P34_STATEMENTS=1 pnpm test:integration --verbose delivery-snapshot-load.integration delivery-run-replan.integration` |
+| V2-P08, V2-P03 | FPS e digitação com o mapa em movimento | `node scripts/bench-delivery-dock.mjs --profiles=operacao,pico --runs=5 --warmup=1 --out=<dir>` |
+| V2-P21 | Custo das leituras de layout e tela branca no navegador | `node scripts/bench-delivery-scenarios.mjs --scenarios=inspetor --runs=3 --out=<dir>` |
+| V2-P27 | Quadros e long tasks nos três modos | `node scripts/bench-delivery-scenarios.mjs --scenarios=qualidade --runs=3 --out=<dir>` |
+| V2-P39 | Overhead do diagnóstico ligado × desligado. O bench liga o diagnóstico sempre (`storagePinScript`) e não há chave para desligar. A comparação é rodar o bench duas vezes, a segunda sem a linha `mawall.mapDiag` do `storagePinScript` | `node scripts/bench-delivery-dock.mjs --profiles=operacao,pico --runs=5 --warmup=1 --out=<dir>` (×2) |
+
+A repetição das capturas do M16 não é tempo e já rodou aqui: o comando abaixo,
+duas vezes, com `sha256sum` dos JPEG, deu os mesmos bytes.
+
+`node scripts/capture-delivery-evidence.mjs --only=saidas-desktop-claro,na-rua-corridas --out=<dir>`

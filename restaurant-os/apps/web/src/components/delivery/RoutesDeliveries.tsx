@@ -193,6 +193,8 @@ class MapEngineBoundary extends Component<
   {
     children: ReactNode;
     renderFailure: (retry: () => void, failures: number) => ReactNode;
+    /** Sem motor nenhum na tela (V3-PER08): o selo "simplificado" cala. */
+    onDown: (down: boolean) => void;
   },
   { failed: boolean; attempt: number; failures: number }
 > {
@@ -203,6 +205,7 @@ class MapEngineBoundary extends Component<
   componentDidCatch(error: unknown, _info: ErrorInfo) {
     reportClientError(error, "delivery-map");
     this.setState((state) => ({ failures: state.failures + 1 }));
+    this.props.onDown(true);
   }
   /*
    * A nova tentativa recria o `lazy`, e isso basta onde o navegador nao guarda
@@ -213,6 +216,7 @@ class MapEngineBoundary extends Component<
    */
   private retry = () => {
     reloadMapEngines();
+    this.props.onDown(false);
     this.setState((state) => ({ failed: false, attempt: state.attempt + 1 }));
   };
   render() {
@@ -663,6 +667,12 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * selo degradado — nunca por refetch.
    */
   const [mapboxFailed, setMapboxFailed] = useState(false);
+  /*
+   * NENHUM MOTOR NA TELA (Entregas V3, incremento 7 — V3-PER08): o Mapbox
+   * desistiu E o Leaflet nao carregou. O lugar do mapa ja diz "indisponivel";
+   * o selo "Mapa simplificado" afirmaria um mapa que nao existe.
+   */
+  const [mapDown, setMapDown] = useState(false);
   // Tipo de mapa funcional (operacional/foco/satelite), lembrado por operador.
   const [mapKind, setMapKind] = useState<MapKind>(() => {
     try {
@@ -2225,6 +2235,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           <div className="rd-map-empty">{t("delivery.routes.noOrigin")}</div>
         )}
         <MapEngineBoundary
+          onDown={setMapDown}
           renderFailure={(retry, failures) => (
             <div className="rd-map" data-map-unavailable="true">
               <div className="rd-map-empty" role="alert">
@@ -2313,7 +2324,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           {/* F13(a): degradado com SELO, nunca em silencio. O operador precisa
               saber que esta vendo o mapa simples antes de decidir por ele — e a
               volta ao motor completo e este botao, nunca um refetch por baixo. */}
-          {mapboxFailed && (
+          {mapboxFailed && !mapDown && (
             <p className="rd-map-degraded" role="status">
               <TriangleAlert size={13} aria-hidden="true" />{" "}
               {t("delivery.routes.mapDegraded")}{" "}
@@ -3609,6 +3620,14 @@ type ViewTransitionDocument = Document & {
   };
 };
 
+/*
+ * A TRANSICAO EM CURSO DE CADA PAINEL (V2-M03, incremento 7). Uma transicao
+ * nova PULA a anterior, e o `finished` da pulada resolve depois de a nova ja
+ * ter marcado o painel: limpar sem conferir apagava `data-vt` da transicao
+ * em curso, e o navegador fotografava a lista sem os nomes (corte seco).
+ */
+const panelTransitions = new WeakMap<HTMLElement, object>();
+
 function withQueueTransition(panel: HTMLElement | null, update: () => void) {
   const doc = globalThis.document as ViewTransitionDocument | undefined;
   const reduced = globalThis.matchMedia?.(
@@ -3619,7 +3638,11 @@ function withQueueTransition(panel: HTMLElement | null, update: () => void) {
     return;
   }
   panel.setAttribute("data-vt", "on");
-  const clear = () => panel.removeAttribute("data-vt");
+  const mine = {};
+  panelTransitions.set(panel, mine);
+  const clear = () => {
+    if (panelTransitions.get(panel) === mine) panel.removeAttribute("data-vt");
+  };
   try {
     const transition = doc.startViewTransition(() => flushSync(update));
     const finished = transition?.finished;
@@ -3683,9 +3706,14 @@ const SIM_MIN_CHARS = 3;
  * por chamada antes do cache). O placeholder convida os tres: "pedido,
  * cliente ou bairro".
  *
- * "Pedido" e a unica das tres que NUNCA e endereco: um codigo e so digitos.
- * Recusar esse caso custa uma linha e economiza a chamada inteira toda vez
- * que o operador procura o pedido 98765 — que e o uso mais comum da busca.
+ * "Pedido" e a unica das tres que NUNCA e endereco. Recusar esse caso custa
+ * uma linha e economiza a chamada inteira toda vez que o operador procura um
+ * pedido — que e o uso mais comum da busca. O codigo da entrega NAO e so
+ * digitos: e `#D-1042` (`delivery.dto.ts`), com uma letra. Ate o incremento
+ * 7 da V3 ele passava por endereco e ia ao geocodificador pago 320 ms depois
+ * de digitado (V2-U23, `digitar-na-busca-nao-mexe-no-mapa.behavior`). Agora
+ * o que comeca com `#` e o que e uma ou duas letras mais numero (`D-1042`)
+ * ficam na fila: endereco nenhum comeca assim.
  *
  * Nome de cliente ainda passa, e passa de proposito: nao ha como distinguir
  * "Maria Silva" de "Vila Silva" sem adivinhar, e adivinhar errado esconderia
@@ -3693,7 +3721,11 @@ const SIM_MIN_CHARS = 3;
  * consulta em cache; para o outro lado, e a tela nao responder.
  */
 function pareceEndereco(texto: string): boolean {
-  return texto.length >= SIM_MIN_CHARS && /\p{L}/u.test(texto);
+  return (
+    texto.length >= SIM_MIN_CHARS &&
+    /\p{L}/u.test(texto) &&
+    !/^#|^\p{L}{0,2}\s*-?\s*\d+$/u.test(texto)
+  );
 }
 
 function readMapFrame(): MapFrame {

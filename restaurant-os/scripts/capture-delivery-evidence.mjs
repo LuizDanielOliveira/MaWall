@@ -75,6 +75,10 @@ import {
   parseFlags,
   parseList,
 } from "./lib/bench-report.mjs";
+import { EVIDENCE_NOW, prepareVisualCapture } from "./lib/evidence-clock.mjs";
+
+/** O instante das fotos (V2-M16): o mesmo para o instantaneo e a pagina. */
+const EVIDENCE_NOW_MS = Date.parse(EVIDENCE_NOW);
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const DEFAULT_OUT = "docs/reviews/entregas-v2-2026-09-26/evidencias";
@@ -246,7 +250,7 @@ function overrideScript({ sinapse = null, collect = null, refusal = null, courie
 function assistPayload(snapshot, { applicable = false } = {}) {
   const queue = snapshot.deliveries.filter((delivery) => delivery.status === "ASSIGNED").slice(0, 2);
   const courier = snapshot.couriers.find((item) => item.id === queue[0]?.courierId) ?? snapshot.couriers[0];
-  const now = Date.now();
+  const now = EVIDENCE_NOW_MS;
   const iso = (offsetMin) => new Date(now + offsetMin * 60_000).toISOString();
   return {
     mode: "ASSIST",
@@ -309,7 +313,7 @@ function assistPayload(snapshot, { applicable = false } = {}) {
  */
 function receiptEvidence(snapshot) {
   const couriers = snapshot.couriers.slice(0, 4).map(({ id, name }) => ({ id, name }));
-  const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const minutesAgo = (minutes) => new Date(EVIDENCE_NOW_MS - minutes * 60_000).toISOString();
   const operatorOf = () => ({ kind: "USER", id: "evid-operator", name: "Operadora de caixa (duble)" });
   const custodyOf = (count, over = {}) => ({
     expectedCashCents: 12350,
@@ -1792,7 +1796,7 @@ async function collectOnce(page) {
 async function capture(context, testCase, outDir, index) {
   const { browserCdp, port, previewUrl } = context;
   const viewport = testCase.viewport ?? DESKTOP;
-  const snapshot = generateDeliverySnapshot(testCase.profile, 1, { now: new Date().toISOString() });
+  const snapshot = generateDeliverySnapshot(testCase.profile, 1, { now: EVIDENCE_NOW });
   // O caso pode reescrever o instantaneo (o replanejamento, 5.8) e dizer as
   // respostas do duble para a previa e a publicacao.
   const replan = testCase.replan ? testCase.replan(snapshot) : null;
@@ -1813,14 +1817,12 @@ async function capture(context, testCase, outDir, index) {
     if (viewport.mobile) {
       await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
     }
-    // Captura de ESTADO, nao de movimento (V2-M16): o caso pede movimento
-    // reduzido e a tela para em repouso; a prova de movimento ligado e dos
-    // testes de tempo (o-mapa-*-mostra-agora), nunca destas imagens.
-    if (testCase.reducedMotion) {
-      await page.send("Emulation.setEmulatedMedia", {
-        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
-      });
-    }
+    // Captura de ESTADO, nao de movimento (V2-M16): TODO caso roda com
+    // movimento reduzido, o fuso da loja e o relogio parado em
+    // EVIDENCE_NOW (o mesmo do instantaneo) — a foto se repete byte a byte.
+    // A prova de movimento ligado e dos testes de tempo
+    // (o-mapa-*-mostra-agora), nunca destas imagens.
+    await prepareVisualCapture(page, { now: EVIDENCE_NOW });
     if (testCase.blockMap) {
       await page.send("Network.setBlockedURLs", { urls: ["*LeafletDeliveryMap-*", "*MapboxDeliveryMap-*"] });
     }

@@ -46,6 +46,7 @@
     "dlq:drain": "tsx src/background-jobs/dead-letter-drain.cli.ts",
     "delivery:physical-repair": "tsx src/delivery/physical-completion-repair.cli.ts",
     "delivery:legacy-runs": "tsx src/delivery/legacy-runs-inventory.cli.ts",
+    "delivery:rollback-census": "tsx src/delivery/rollback-census.cli.ts",
     "secrets:rewrap": "tsx src/secrets/secret-rewrap.cli.ts",
     "reset:operational": "tsx prisma/reset-operational-data.ts",
     "rbac:segregate-cash": "tsx prisma/segregate-cash-duty.ts",

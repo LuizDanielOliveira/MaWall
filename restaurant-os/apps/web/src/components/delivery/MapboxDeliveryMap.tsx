@@ -631,6 +631,19 @@ function circleRing(
   return ring;
 }
 
+/** Um numero por OBJETO (identidade), para assinar geometria sem le-la. */
+const objectIds = new WeakMap<object, number>();
+let lastObjectId = 0;
+function objectId(value: object): number {
+  let id = objectIds.get(value);
+  if (id === undefined) {
+    lastObjectId += 1;
+    id = lastObjectId;
+    objectIds.set(value, id);
+  }
+  return id;
+}
+
 function readThemeAttribute(): "dark" | "light" {
   if (typeof document === "undefined") return "light";
   return document.documentElement.getAttribute("data-theme") === "dark"
@@ -804,6 +817,8 @@ function createMarker(
     options.keepVisible || withinViewport(lng, lat, options.bounds ?? null);
   let moving = false;
   let parked = false;
+  let selected = false;
+  let bearing = "";
   const marker = new gl.Marker({
     element: root,
     anchor: options.anchor,
@@ -895,9 +910,21 @@ function createMarker(
     setHtml: (html) => {
       renderTrustedMarkup(content, html);
       vehicleEl = content.querySelector<HTMLElement>(".rd-veh");
+      bearing = "";
+      // O markup novo nasce sem a classe: a selecao vigente volta com ele.
+      if (selected)
+        content.querySelector(".rd-pin-drop")?.classList.add("rd-pin-sel");
     },
+    // So escreve rumo NOVO (V3-PER07, incremento 7): o reconcile de um
+    // pagamento ou de um tema reaplica a pose de toda moto ao vivo
+    // (`gpsMotion.refresh`), e o mesmo `--bearing` reescrito era estilo
+    // tocado em todas elas por um evento que nao era delas. O markup novo
+    // (`setHtml`) zera o valor lembrado: o elemento novo recebe o rumo.
     setBearing: (deg) => {
-      vehicleEl?.style.setProperty("--bearing", `${deg}deg`);
+      const value = `${deg}deg`;
+      if (value === bearing) return;
+      bearing = value;
+      vehicleEl?.style.setProperty("--bearing", value);
     },
     setLabel: (label) => {
       root.setAttribute("aria-label", label);
@@ -906,7 +933,12 @@ function createMarker(
     setTip,
     setTipOpen: (open) => tip?.classList.toggle("is-open", open),
     flash,
-    setSelected: (selected) => {
+    // So a TRANSICAO escreve (como `setMoving`): o reconcile de cada batida
+    // de GPS passa por todos os pinos ricos, e uma consulta ao DOM mais um
+    // `toggle` por pino, sem nada mudar, e trabalho que nao aparece na tela.
+    setSelected: (nextSelected) => {
+      if (selected === nextSelected) return;
+      selected = nextSelected;
       content
         .querySelector(".rd-pin-drop")
         ?.classList.toggle("rd-pin-sel", selected);
@@ -1168,6 +1200,13 @@ export const MapboxDeliveryMap = memo(
        * meio do arraste; `moveend` acorda.
        */
       const cameraMoving = useRef(false);
+      /**
+       * O GESTO DO OPERADOR (V2-M12): o SDK marca arraste, pinca e roda com
+       * `originalEvent`; a animacao do proprio painel vem sem ele. Enquanto
+       * ele dura, a moldura nova (inspetor abrindo/fechando) nao move a
+       * camera por baixo do dedo.
+       */
+      const userGesture = useRef(false);
       /** Escreve `data-map-busy` na raiz `.rd-page` (ver lib/map-busy.ts). */
       const busyFlag = useRef<MapBusyFlag | null>(null);
       const selectedIdRef = useRef(selectedId);
@@ -1375,21 +1414,38 @@ export const MapboxDeliveryMap = memo(
         // anterior estava: a camera e do operador, nao da recriacao.
         const resumed = recoveryCamera.current;
         recoveryCamera.current = null;
-        const created = new gl.Map({
-          container: canvas,
-          style: activeStyleRef.current,
-          center: resumed?.center ?? [originLng, originLat],
-          zoom: resumed?.zoom ?? 13,
-          pitch:
-            resumed?.pitch ?? (perspectiveRef.current === "tilted" ? 48 : 0),
-          bearing: resumed?.bearing ?? 0,
-          projection: "globe",
-          attributionControl: { compact: true },
-          antialias: true,
-          logoPosition: "bottom-right",
-          // Cross-fade curto dos tiles: percebido como carregamento mais rapido.
-          fadeDuration: 150,
-        });
+        /*
+         * SEM WEBGL, O MAPA SIMPLES (Entregas V3, incremento 7 — V3-PER08).
+         * O GL JS lanca no construtor quando nao ha contexto ("Failed to
+         * initialize WebGL": GPU bloqueada, driver na lista negra, aceleracao
+         * desligada). A excecao subia do efeito ate a fronteira do motor, e a
+         * Central mostrava "Mapa indisponivel" — o Leaflet, que nao precisa de
+         * WebGL, nunca era tentado. Agora e a mesma desistencia de um SDK que
+         * nao carrega: UMA vez, e a volta e do operador.
+         */
+        let created: MapboxMap;
+        try {
+          created = new gl.Map({
+            container: canvas,
+            style: activeStyleRef.current,
+            center: resumed?.center ?? [originLng, originLat],
+            zoom: resumed?.zoom ?? 13,
+            pitch:
+              resumed?.pitch ?? (perspectiveRef.current === "tilted" ? 48 : 0),
+            bearing: resumed?.bearing ?? 0,
+            projection: "globe",
+            attributionControl: { compact: true },
+            antialias: true,
+            logoPosition: "bottom-right",
+            // Cross-fade curto dos tiles: percebido como carregamento mais rapido.
+            fadeDuration: 150,
+          });
+        } catch {
+          canvas.remove();
+          diag.note("map:construct-failed");
+          giveUp();
+          return;
+        }
         diag.count("mapCreated");
         diag.note(resumed ? "map:recreated-after-context-loss" : "map:created");
         // O enquadramento inicial ja aconteceu na vida anterior deste mapa.
@@ -1763,8 +1819,13 @@ export const MapboxDeliveryMap = memo(
             focused,
           );
         }
-        // A moto e da CORRIDA; selecionada e a parada da vez dela.
+        // A moto e da CORRIDA; selecionada e a parada da vez dela. A moto
+        // SIMULADA de quem tem posicao real fica fora da tela (o laco a
+        // esconde): devolve-la aqui a punha de volta no DOM a cada reconcile
+        // e a cada `moveend`, para o laco tirar de novo no passo seguinte —
+        // duas motos da mesma pessoa entre um e outro (V3-PER02, inc. 7).
         for (const entry of vehicles.current.values()) {
+          if (entry.live) continue;
           entry.marker.syncVisibility(
             viewportBounds.current,
             entry.leadId === selectedIdRef.current,
@@ -1948,9 +2009,13 @@ export const MapboxDeliveryMap = memo(
         const refreshRichPins = () => reconcileRichPins("moveend");
         map.on("moveend", refreshRichPins);
         const syncCamera = (event?: unknown) => {
-          const type = (event as { type?: string } | undefined)?.type;
+          const { type, originalEvent } =
+            (event as { type?: string; originalEvent?: unknown } | undefined) ??
+            {};
           if (liveMapRef.current !== map) return;
           const moving = type === "idle" ? false : map.isMoving();
+          if (type === "movestart" && originalEvent) userGesture.current = true;
+          if (!moving) userGesture.current = false;
           if (cameraMoving.current === moving) return;
           cameraMoving.current = moving;
           busy.set("camera", moving);
@@ -1970,6 +2035,7 @@ export const MapboxDeliveryMap = memo(
           map.off("resize", refreshMarkerVisibility);
           for (const type of CAMERA_EVENTS) map.off(type, syncCamera);
           cameraMoving.current = false;
+          userGesture.current = false;
           busy.clear();
           if (busyFlag.current === busy) busyFlag.current = null;
         };
@@ -2030,34 +2096,32 @@ export const MapboxDeliveryMap = memo(
 
         // --- ZONAS (raio + taxa) como um unico source GeoJSON, cor por feature.
         // A assinatura (raio + taxa + cor da paleta, que muda com o tema) evita
-        // reescrever o source quando um refetch traz as mesmas zonas.
-        const sortedZones = [...zones].sort((a, b) => b.maxKm - a.maxKm);
-        const zoneFeatures: GeoFeature[] = [];
+        // reescrever o source quando um refetch traz as mesmas zonas — e os
+        // aneis so sao calculados quando ela muda (V3-PER02: uma batida de GPS
+        // reconcilia, e nao ha geometria de zona a refazer por isso).
+        const sortedZones = showZones
+          ? [...zones].sort((a, b) => b.maxKm - a.maxKm)
+          : [];
+        const zoneColor = (index: number) =>
+          palette.zones[(sortedZones.length - 1 - index) % palette.zones.length];
         let zonesSignature = `${originLng}:${originLat}|`;
-        if (showZones) {
-          sortedZones.forEach((zone, index) => {
-            const color =
-              palette.zones[
-                (sortedZones.length - 1 - index) % palette.zones.length
-              ];
-            zonesSignature += `${zone.maxKm}:${zone.feeCents}:${color}|`;
-            zoneFeatures.push({
-              type: "Feature",
-              geometry: {
-                type: "Polygon",
-                coordinates: [circleRing(originLng, originLat, zone.maxKm)],
-              },
-              properties: { color },
-            });
-          });
-        }
+        sortedZones.forEach((zone, index) => {
+          zonesSignature += `${zone.maxKm}:${zone.feeCents}:${zoneColor(index)}|`;
+        });
         ensureZoneLayers(map);
         const zonesSource = map.getSource(ZONES_SOURCE);
         if (zonesSource && lastZonesSignature.current !== zonesSignature) {
           lastZonesSignature.current = zonesSignature;
           zonesSource.setData({
             type: "FeatureCollection",
-            features: zoneFeatures,
+            features: sortedZones.map((zone, index) => ({
+              type: "Feature",
+              geometry: {
+                type: "Polygon",
+                coordinates: [circleRing(originLng, originLat, zone.maxKm)],
+              },
+              properties: { color: zoneColor(index) },
+            })),
           });
           diag.count("setDataCalls");
         }
@@ -2066,13 +2130,21 @@ export const MapboxDeliveryMap = memo(
         // contorno para o menor, porque desenhar o de 30 min por cima do de 10
         // esconderia justamente a area que da para atender rapido. A cor sai da
         // MESMA paleta de zonas para o operador nao ler duas linguagens de cor.
+        //
+        // A GEOMETRIA ENTRA NA ASSINATURA PELA IDENTIDADE, NAO PELO TEXTO
+        // (Entregas V3, incremento 7 — V3-PER02). Era `JSON.stringify` de cada
+        // contorno a CADA reconcile — inclusive o de uma batida de GPS: 771
+        // vertices lidos por rodada com tres contornos de 257 pontos
+        // (`o-gps-no-mapa-toca-so-a-moto.behavior`). O pai entrega os
+        // contornos memoizados, e o structural sharing do TanStack mantem a
+        // referencia quando a resposta vem igual.
         ensureReachLayers(map);
         const reachFeatures: GeoFeature[] = [];
         let reachSignature = "";
         (reachability ?? []).forEach((feature, index) => {
           const minutes = feature.properties?.contour ?? 0;
           const color = palette.zones[index % palette.zones.length];
-          reachSignature += `${minutes}:${color}:${JSON.stringify(feature.geometry)}|`;
+          reachSignature += `${minutes}:${color}:${objectId(feature.geometry)}|`;
           reachFeatures.push({
             type: "Feature",
             geometry: feature.geometry,
@@ -2935,7 +3007,9 @@ export const MapboxDeliveryMap = memo(
                 : undefined;
             const entry =
               runEntry && runEntry.leadId === selectedId ? runEntry : undefined;
-            if (!visible) {
+            // Com o dedo no mapa a vista e do operador: nada agora e nada
+            // guardado para o fim do gesto (V2-M12).
+            if (!visible && !userGesture.current) {
               if (entry) {
                 map.fitBounds(
                   [

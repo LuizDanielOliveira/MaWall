@@ -3719,3 +3719,88 @@ test("V3-UX10: na folha fechada da janela estreita, tocar numa etapa abre a list
   await view.click(view.$('.rd-dock-header .rd-tab[data-tone="delivered"]'));
   assert.equal(page.dataset.dock, "open");
 });
+
+/*
+ * V2-M06 — PARA ONDE VAI O FOCO QUANDO O CARTAO SAI (Entregas V3, incremento
+ * 7). O U06 prova o toast depois do commit e o recibo acessivel; faltava o
+ * foco. Recolhida e acertada, a corrida sai de "Recolher" no refetch — com o
+ * foco do teclado DENTRO do cartao (no botao "Recolher"). Medido em 172dd0d8:
+ * o foco caia no `<body>`, e o leitor de tela e o teclado recomecavam do topo
+ * da pagina. Agora ele vai para o cartao vizinho da mesma faixa; com a faixa
+ * vazia, para a aba ativa. Nunca para o `body`.
+ */
+function closedRunA() {
+  return runA({
+    version: 4,
+    phase: "CLOSED",
+    collectedAt: iso(0),
+    returnedAt: iso(0),
+    closedAt: iso(0),
+    collectionReceiptId: "rcpt_000000DONE01",
+  });
+}
+
+test("V2-M06: recolhida, a corrida sai de 'Recolher' e o foco vai para o cartao vizinho — nunca para o body", async (t) => {
+  const view = await mount(t);
+  view.handlers.deliveryRunCollect = async () => {
+    view.state.data = { ...view.state.data, runs: [closedRunA(), runB(), runC()] };
+    return settledResult(RUN_A, "rcpt_000000DONE01");
+  };
+  await view.tab("collect");
+  assert.deepEqual(
+    view.$$(".rd-run-card").map((card) => card.getAttribute("data-run-id")),
+    [RUN_A, RUN_C],
+  );
+  const cta = view.$(`[data-run-id="${RUN_A}"] .rd-collect-cta`);
+  await React.act(async () => cta.focus());
+  assert.equal(view.document.activeElement === cta, true);
+  await view.click(cta);
+  await view.flush();
+  await view.flush();
+  assert.equal(view.$(`[data-run-id="${RUN_A}"]`), null, "a corrida fechada sai de Recolher");
+  const active = view.document.activeElement;
+  assert.notEqual(active?.tagName, "BODY", "o foco caiu no body");
+  assert.equal(
+    active?.getAttribute("data-run-id"),
+    RUN_C,
+    `o foco foi para ${active?.tagName}.${active?.className}`,
+  );
+  // O feedback continua um so, depois do commit.
+  assert.deepEqual(view.toasts, [
+    { tone: "success", message: "Corrida de Ana recolhida · recibo DONE01" },
+  ]);
+});
+
+test("V2-M06: a ultima corrida de 'Recolher' sai e o foco vai para a aba ativa", async (t) => {
+  // Sem a corrida da Carla (e a parada dela): a de Ana e a unica a recolher.
+  const base = snapshot();
+  const view = await mount(t, {
+    data: {
+      ...base,
+      runs: [runA(), runB()],
+      deliveries: base.deliveries.filter((delivery) => delivery.id !== "s4"),
+    },
+  });
+  view.handlers.deliveryRunCollect = async () => {
+    view.state.data = { ...view.state.data, runs: [closedRunA(), runB()] };
+    return settledResult(RUN_A, "rcpt_000000DONE01");
+  };
+  await view.tab("collect");
+  assert.deepEqual(
+    view.$$(".rd-run-card").map((card) => card.getAttribute("data-run-id")),
+    [RUN_A],
+  );
+  const cta = view.$(`[data-run-id="${RUN_A}"] .rd-collect-cta`);
+  await React.act(async () => cta.focus());
+  await view.click(cta);
+  await view.flush();
+  await view.flush();
+  assert.equal(view.$(`[data-run-id="${RUN_A}"]`), null);
+  const active = view.document.activeElement;
+  assert.notEqual(active?.tagName, "BODY", "o foco caiu no body");
+  assert.equal(
+    active === view.$('.rd-tab[data-tone="collect"]'),
+    true,
+    `o foco foi para ${active?.tagName}.${active?.className}`,
+  );
+});
