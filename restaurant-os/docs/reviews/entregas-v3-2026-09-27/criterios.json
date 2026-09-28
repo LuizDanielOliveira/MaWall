@@ -2584,7 +2584,7 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd services/api && pnpm test:integration arrival-matrix.integration",
@@ -2605,6 +2605,16 @@
           "command": "pnpm gate:local -- --required --fail-fast",
           "sha": "7a68f16",
           "result": "passed — 53 etapas verdes em 32,3 min (required), integracao 126 suites e 979 testes"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b17226d6",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 981/981; web 3662/3662"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "b17226d6",
+          "result": "11 suites, 34/34"
         }
       ],
       "blockingReason": null,
@@ -2626,7 +2636,7 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd services/api && npx jest --config ./test/jest-unit.json arrival-matrix-provider quota-window.store arrival-boundaries",
@@ -2647,6 +2657,16 @@
           "command": "pnpm gate:local -- --required --fail-fast",
           "sha": "7a68f16",
           "result": "passed — 53 etapas verdes em 32,3 min (required), integracao 126 suites e 979 testes"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b17226d6",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 981/981; web 3662/3662"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "b17226d6",
+          "result": "11 suites, 34/34"
         }
       ],
       "blockingReason": null,
@@ -2667,7 +2687,7 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd services/api && pnpm test:integration arrival.integration",
@@ -2688,6 +2708,16 @@
           "command": "pnpm gate:local -- --required --fail-fast",
           "sha": "37f1d7a",
           "result": "passed — 53 etapas verdes em 25,7 min (required)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b17226d6",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 981/981; web 3662/3662"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "b17226d6",
+          "result": "11 suites, 34/34"
         }
       ],
       "blockingReason": null,
@@ -2704,10 +2734,10 @@
       "source": "V3 Anexo A",
       "scenario": "Previsão de pronto vencida e motoboy ainda na rua",
       "requirement": "Não oferecer despacho como se prontidão/presença tivessem sido observadas.",
-      "implementation": "partial",
-      "integration": "partial",
+      "implementation": "implemented",
+      "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd services/api && npx jest --config ./test/jest-unit.json arrival-data.service (spec de e2d8de7 sobre o arrival-data.service.ts de 21cddfa)",
@@ -2728,14 +2758,29 @@
           "command": "pnpm gate:local -- --required --fail-fast",
           "sha": "c1da120",
           "result": "passed — 53 etapas verdes em 25,0 min (required), inclusive integracao 926/926 e orcamento de peso (delivery 398,25 KiB)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b17226d6",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 981/981; web 3662/3662"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "b17226d6",
+          "result": "11 suites, 34/34"
         }
       ],
       "blockingReason": null,
-      "notes": "8.1: DEPART_NOW exige pronto observado (77a9f83). 8.2 (e2d8de7): predicado unico departureEligibility no despacho e na Sinapse, presenca returned, forecastExpired do retrato no DTO, blockedBy na dica da cozinha e 'previsao vencida, ainda em preparo' no cartao. Falta a aplicacao do plano com 409 SINAPSE_NOT_APPLICABLE (8.7) e a trava de presenca no despacho (5.1)",
+      "notes": "8.1: DEPART_NOW exige pronto observado (77a9f83). 8.2 (e2d8de7): predicado unico departureEligibility no despacho e na Sinapse, presenca returned, forecastExpired do retrato no DTO, blockedBy na dica da cozinha e 'previsao vencida, ainda em preparo' no cartao. A aplicacao do plano (8.7) e a trava de presenca no despacho (5.1) estao na main.",
       "paths": [
         "services/api/src/core-ai/arrival/arrival.service.ts",
         "services/api/src/core-ai/arrival/arrival-data.service.ts",
         "services/api/src/delivery/delivery-kitchen-schedule.ts"
+      ],
+      "tests": [
+        "arrival.integration: DEPART_NOW exige pronto observado; previsao vencida nao vira pronto",
+        "sinapse-plan-dispatch.integration: AI08/PD3 parada nao pronta na aplicacao, 409 tudo ou nada",
+        "delivery-run-state.spec / dispatch: 409 DELIVERY_COURIER_RUN_ACTIVE e DELIVERY_COURIER_PRESENCE_REQUIRED (5.1)"
       ]
     },
     {
@@ -2747,7 +2792,7 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd services/api && pnpm test:integration arrival.integration",
@@ -2773,6 +2818,16 @@
           "command": "pnpm gate:local -- --required --fail-fast",
           "sha": "6c2ff43",
           "result": "passed — 53 etapas verdes em 27,9 min (required), integracao 125 suites e 975 testes"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b17226d6",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 981/981; web 3662/3662"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "b17226d6",
+          "result": "11 suites, 34/34"
         }
       ],
       "blockingReason": null,
@@ -2794,7 +2849,7 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd services/api && npx jest --config ./test/jest-unit.json arrival.service",
@@ -2820,6 +2875,16 @@
           "command": "pnpm gate:local -- --required --fail-fast",
           "sha": "6c2ff43",
           "result": "passed — 53 etapas verdes em 27,9 min (required), integracao 125 suites e 975 testes"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b17226d6",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 981/981; web 3662/3662"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "b17226d6",
+          "result": "11 suites, 34/34"
         }
       ],
       "blockingReason": null,
@@ -2837,13 +2902,33 @@
       "source": "V3 Anexo A",
       "scenario": "Aplicar sugestão versus atribuição manual concorrente",
       "requirement": "Mesmas invariantes de reserva/saída; sem meia composição aplicada.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b17226d6",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 981/981; web 3662/3662"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "b17226d6",
+          "result": "11 suites, 34/34"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "8.7: 'Despachar esta corrida' pelo nucleo canonico do despacho; trava do entregador FOR NO KEY UPDATE (com FOR UPDATE houve 13 deadlocks em 50 rodadas)",
+      "tests": [
+        "sinapse-plan-dispatch.integration: AI07 (a) a atribuicao manual commita primeiro e a aplicacao recusa sem mudar nada; (b) o inverso",
+        "sinapse-plan-dispatch.integration: AI07 (c) duas aplicacoes simultaneas da mesma decisao, exatamente uma sai",
+        "sinapse-plan-dispatch.integration: AI07 (e) 50 rodadas de aplicacao contra despacho manual das mesmas paradas, uma corrida por rodada, nenhum 40P01"
+      ],
+      "paths": [
+        "services/api/src/delivery/sinapse-plan-dispatch.service.ts",
+        "services/api/src/core-ai/arrival/arrival-plan-application.ts"
+      ]
     },
     {
       "id": "V3-AI08",
@@ -2851,13 +2936,33 @@
       "source": "V3 Anexo A",
       "scenario": "Prévia aceita e corrida efetivamente despachada",
       "requirement": "IDs, ordem, entregador, plano e geometria correspondem ao aprovado, não só registro ACCEPTED.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b17226d6",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 981/981; web 3662/3662"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "b17226d6",
+          "result": "11 suites, 34/34"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "sinapse-plan-dispatch.integration: AI08 a corrida aplicada e a aprovada (entregador, ordem, plano e geometria); sem otimizador, sem estoque; o portal ve a mesma ordem",
+        "sinapse-plan-dispatch.integration: AI08 ACCEPTED pela rota antiga nao despacha nada; pedido diferente do aprovado e recusado",
+        "sinapse-plan-dispatch.integration: AI08/PD3 parada que deixou de estar pronta, 409 tudo ou nada",
+        "sinapse-plan-dispatch.integration: AI08 a mesma chave devolve a mesma resposta e UMA corrida"
+      ],
+      "paths": [
+        "services/api/src/delivery/sinapse-plan-dispatch.service.ts"
+      ]
     },
     {
       "id": "V3-AI09",
@@ -2868,7 +2973,7 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd services/api && pnpm test:integration arrival.integration",
@@ -2889,6 +2994,16 @@
           "command": "pnpm gate:local -- --required --fail-fast",
           "sha": "8faca27",
           "result": "passed — 53 etapas verdes em 24,9 min (required)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b17226d6",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 981/981; web 3662/3662"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "b17226d6",
+          "result": "11 suites, 34/34"
         }
       ],
       "blockingReason": null,
@@ -2905,13 +3020,35 @@
       "source": "V3 Anexo A",
       "scenario": "Corrida termina ou é cancelada",
       "requirement": "Outcome idempotente liga decisão a fatos/ausências corretos e horário físico, não recolhimento.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "b17226d6",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 981/981; web 3662/3662"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "b17226d6",
+          "result": "11 suites, 34/34"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "arrival-outcome.integration: AI10 aplicada, seguida e ausente ligadas ao fato fisico do Entreguei, nunca a baixa nem o Recolher",
+        "arrival-outcome.integration: AI10 a baixa legada sem relato fica PHYSICAL_TIME_UNKNOWN",
+        "arrival-outcome.integration: AI10 (escopo) em OBSERVE so a decisao em vigor no despacho manual entra",
+        "arrival-outcome.integration: AI10 (leitura) o resumo da filial e so agregado"
+      ],
+      "paths": [
+        "services/api/src/core-ai/arrival/arrival-outcome.service.ts",
+        "services/api/src/core-ai/arrival/arrival-outcome.ts",
+        "apps/web/src/components/settings/SinapseOutcomeSection.tsx"
+      ]
     },
     {
       "id": "V3-MIG01",

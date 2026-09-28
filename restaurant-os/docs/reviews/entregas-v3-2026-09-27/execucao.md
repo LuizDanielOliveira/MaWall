@@ -4789,3 +4789,47 @@ Só documentos: nenhum código, nenhuma migração. Commit logo depois do
   worktree.
 - Os links relativos entre os dois documentos, `execucao.md` e o projeto
   foram conferidos no disco.
+
+### Integração da Sinapse (8.7, 8.8 e 8.9) na branch
+
+Os cinco commits da frente entraram por cherry-pick sobre o `172dd0d8`, que
+já tinha a Central (4.8 e 4.6).
+
+**Conflitos com a Central:**
+- **`scripts/capture-delivery-evidence.mjs`:** os dois lados acrescentaram
+  parâmetros no `overrideScript`, cenas na lista, um bloco de fatos lidos na
+  página e um trecho na linha de fatos do índice. Ficaram todos. O trecho da
+  Sinapse (`sinapseDispatch` e depois `sinapseResults`) foi inserido antes de
+  `collectDone`, como no ramo dela. `node --check` passa.
+- **`scripts/check-web-bundle-budget.mjs`:** os chunks sob demanda das duas
+  frentes.
+- **`http-idempotency-route-inventory.spec.ts`:** cada frente somou uma rota a
+  314, com a correção do destino no 4.6 e "Despachar esta corrida" no 8.7.
+  Juntas dão 316 rotas e 266 obrigatórias; o hash foi o que o próprio teste
+  pediu.
+- **Documentos:** as duas seções ficaram.
+
+**Gate:** `pnpm gate:local -- --required --fail-fast` no `b17226d6`, OK, 53
+etapas verdes em 24,5 min.
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários | 671 suítes, 9.331 testes |
+| Integração | 136 suítes, 1.059 testes |
+| Menu | 981/981 |
+| Web | 3.662/3.662 |
+| `pnpm test:e2e` | 11 suítes, 34/34 |
+| `/app/delivery` | 396,80 KiB de 400 |
+| Configurações | 391,91 KiB de 400 |
+
+O fecho "só sob demanda" passou com 21 chunks.
+
+**Matriz: 164 aprovados.**
+- **Aprovados pela primeira vez:** V3-AI07, AI08 e AI10.
+- **V3-AI04:** a nota dizia que faltavam a aplicação do plano (8.7) e a trava
+  de presença no despacho (5.1); as duas estão na main.
+- **V3-AI01, AI02, AI03, AI05, AI06 e AI09:** estavam verificados desde as
+  sessões do inc. 8 e foram aprovados com o gate integrado.
+- **AI01 e AI02:** a conferência com o Mapbox Matrix real segue bloqueada sem
+  credencial; o que foi provado é contra o transporte roteirizado na fronteira
+  HTTP do adaptador.
