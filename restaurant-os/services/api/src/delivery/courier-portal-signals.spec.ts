@@ -49,7 +49,7 @@ class FakeClient extends EventEmitter {
 
 const config = {
   get: jest.fn((key: string) =>
-    key === 'DATABASE_URL' ? 'postgresql://x:y@127.0.0.1:5432/db' : undefined,
+    key === 'DATABASE_URL' ? 'postgresql://app@127.0.0.1:5432/db' : undefined,
   ),
 } as unknown as ConfigService;
 
