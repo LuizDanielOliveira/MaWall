@@ -20,6 +20,7 @@ const {
   courierCapacityDraft,
   draftFromConfig,
   effectiveModeKey,
+  matrixStatusKey,
   modeSelectable,
   normalizeQualityTag,
   packagingDraft,
@@ -316,4 +317,54 @@ test("8.5 textos da qualidade: regra da loja, nunca temperatura nem percentual",
     JSON.stringify(ptBRSinapseConfig.settings.sinapseArrival.policies);
   assert.doesNotMatch(texts, /°|temperatura|%/u);
   assert.match(texts, /depois de pronto/u);
+});
+
+test("8.6 roteirizador: MAPBOX sem orcamento nao sai; com orcamento, o PUT leva o que mudou; servidor anterior vale OFF e 0", () => {
+  const legacy = dto();
+  const draft = draftFromConfig(legacy);
+  assert.equal(draft.matrixProvider, "OFF");
+  assert.equal(draft.matrixBudget, "0");
+  assert.deepEqual(buildArrivalBody(legacy, draft), { body: null, problems: [] });
+  assert.deepEqual(
+    buildArrivalBody(legacy, { ...draft, matrixProvider: "MAPBOX" }).problems,
+    [{ field: "matrixBudget", kind: "requiredForProvider" }],
+  );
+  assert.deepEqual(
+    buildArrivalBody(legacy, { ...draft, matrixBudget: "100001" }).problems,
+    [{ field: "matrixBudget", kind: "range" }],
+  );
+  assert.deepEqual(
+    buildArrivalBody(legacy, {
+      ...draft,
+      matrixProvider: "MAPBOX",
+      matrixBudget: "500",
+    }).body,
+    { matrixDailyElementBudget: 500, matrixProvider: "MAPBOX" },
+  );
+});
+
+test("8.6 roteirizador: a frase diz qual trava segura, sem prometer tempo medido", () => {
+  const status = (over) => ({
+    status: "DISABLED",
+    disabledBy: "BRANCH",
+    until: null,
+    envElementsPerMinute: 0,
+    tokenConfigured: false,
+    usedToday: 0,
+    profile: "driving",
+    ...over,
+  });
+  const say = (matrix) => i18n.t(matrixStatusKey(matrix));
+  assert.equal(say(null), "Sem informação do roteirizador neste servidor.");
+  assert.equal(say(status({})), "Desligado nesta filial: a matriz é estimada.");
+  assert.match(say(status({ disabledBy: "ENV" })), /teto por minuto zero/u);
+  assert.match(say(status({ disabledBy: "TOKEN" })), /credencial/u);
+  assert.match(
+    say(status({ status: "QUOTA_EXHAUSTED", disabledBy: null })),
+    /Orçamento do dia esgotado/u,
+  );
+  assert.equal(
+    i18n.t("settings.sinapseArrival.router.usage", { used: 9, budget: 500 }),
+    "Usados hoje: 9 de 500 elementos.",
+  );
 });

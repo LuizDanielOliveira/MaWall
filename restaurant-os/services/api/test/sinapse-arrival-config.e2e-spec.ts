@@ -401,6 +401,56 @@ describe('Configuracao da Sinapse Chegada (e2e HTTP)', () => {
     expect(await qualityRows()).toEqual({ packaging: 1, rules: 1 });
   });
 
+  it('8.6 roteirizador: MAPBOX sem orcamento e 400; com orcamento grava, e a leitura diz que o AMBIENTE ainda segura (teto por minuto 0, sem token)', async () => {
+    const current = await read(viewer).expect(200);
+    const revision = (current.body as { revision: number }).revision;
+    const noBudget = await put(manager, `"${revision}"`, {
+      matrixProvider: 'MAPBOX',
+    });
+    expect(noBudget.status).toBe(400);
+    expect(noBudget.body).toMatchObject({
+      code: 'SINAPSE_MATRIX_BUDGET_REQUIRED',
+    });
+    expect(
+      (
+        await put(manager, `"${revision}"`, {
+          matrixProvider: 'MAPBOX',
+          matrixDailyElementBudget: 100_001,
+        })
+      ).status,
+    ).toBe(400);
+    const saved = await put(manager, `"${revision}"`, {
+      matrixProvider: 'MAPBOX',
+      matrixDailyElementBudget: 500,
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({
+      revision: revision + 1,
+      rules: { matrixProvider: 'MAPBOX', matrixDailyElementBudget: 500 },
+      matrix: {
+        status: 'DISABLED',
+        disabledBy: 'ENV',
+        envElementsPerMinute: 0,
+        usedToday: 0,
+        profile: 'driving',
+      },
+    });
+    // A doca continua respondendo, com a matriz de sempre e o motivo.
+    const departures = await request(app.getHttpServer())
+      .get('/api/delivery/sinapse/departures')
+      .set('Authorization', viewer.authorization)
+      .expect(200);
+    const plan = (
+      departures.body as {
+        plan: { dataQuality: { matrixProvider?: unknown } } | null;
+      }
+    ).plan;
+    expect(plan?.dataQuality.matrixProvider).toMatchObject({
+      status: 'DISABLED',
+      disabledBy: 'ENV',
+    });
+  });
+
   function quality(
     method: 'post' | 'put',
     path: string,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -195,8 +196,12 @@ export const SINAPSE_DECISION_NOT_SHOWN = 'SINAPSE_DECISION_NOT_SHOWN';
  * registrada (`returned`) entra como `now`.
  * v3 (8.5): as paradas levam os perfis de qualidade efetivos (`quality`, os
  * ids de conteudo), e as politicas de qualidade entram com as regras.
+ * v4 (8.6): a matriz entra pelo digest das celulas (`matrix`) e pelo estado
+ * do roteirizador (`matrixProvider`): quando as celulas chegam, ou o
+ * provedor cai, a pergunta muda e uma decisao nova e gravada; o roteirizador
+ * da filial entra com as regras.
  */
-const INPUTS_VERSION = 'sinapse.arrival.run-plan.v3';
+const INPUTS_VERSION = 'sinapse.arrival.run-plan.v4';
 
 /** O plano como fica no registro: sem `alternatives` (elas vao a parte). */
 type StoredPlan = Omit<RunPlan, 'alternatives'>;
@@ -631,6 +636,52 @@ export function withQualityWarnings<P extends StoredPlan>(
   };
 }
 
+/**
+ * O DIGEST DA MATRIZ ROTULADA (8.6): tempos e rotulo de cada celula. So a
+ * matriz com rotulo por celula (a que passou pelo roteirizador) o tem; a de
+ * antes devolve `null`, e a pergunta continua a mesma de sempre para ela.
+ */
+export function matrixDigestOf(matrix: DirectionalMatrix): string | null {
+  if (!matrix.cellSource) return null;
+  return createHash('sha256')
+    .update(JSON.stringify([matrix.durationsSec, matrix.cellSource]))
+    .digest('hex');
+}
+
+/**
+ * A QUALIDADE DA MATRIZ NO PLANO (8.6): os arcos por fonte (do rotulo) e o
+ * estado do roteirizador, para a tela dizer POR QUE a matriz saiu estimada
+ * (desligado, cota, circuito, provedor fora).
+ */
+export function withMatrixQuality<P extends StoredPlan>(
+  plan: P,
+  snapshot: Pick<ArrivalBranchSnapshot, 'matrix' | 'matrixProvider'>,
+): P {
+  const matrix = snapshot.matrix;
+  const counts = { providerArcs: 0, estimatedArcs: 0, unreachableArcs: 0 };
+  for (const row of matrix?.cellSource ?? []) {
+    for (const label of row) {
+      if (label === 'provider') counts.providerArcs += 1;
+      else if (label === 'estimate') counts.estimatedArcs += 1;
+      else if (label === 'unreachable') counts.unreachableArcs += 1;
+    }
+  }
+  const state = snapshot.matrixProvider;
+  return {
+    ...plan,
+    dataQuality: {
+      ...plan.dataQuality,
+      ...(matrix?.cellSource ? counts : {}),
+      matrixProvider: {
+        status: state.status,
+        disabledBy: state.disabledBy,
+        until: state.until,
+        oldestCellAgeSec: state.oldestCellAgeSec,
+      },
+    },
+  };
+}
+
 /** ISO normalizado (`toISOString`), para o mesmo instante dar o mesmo codigo. */
 function normalizeIso(value: string): string {
   const ms = Date.parse(value);
@@ -864,6 +915,13 @@ const EMPTY_SNAPSHOT: ArrivalBranchSnapshot = {
   couriers: [],
   matrix: null,
   qualityProfiles: [],
+  matrixProvider: {
+    status: 'DISABLED',
+    disabledBy: null,
+    until: null,
+    oldestCellAgeSec: null,
+    profile: 'driving',
+  },
   missing: [],
   notes: [],
 };
@@ -1297,6 +1355,14 @@ export class ArrivalService {
         maxStops: k.maxStops,
       })),
       matrixSource: snapshot.matrix.source,
+      // As celulas e o rotulo delas (8.6): tempos que chegaram do
+      // roteirizador mudam a resposta. Matriz sem rotulo (a de antes) nao
+      // tem digest proprio: coordenadas e fonte ja estao na pergunta.
+      matrix: matrixDigestOf(snapshot.matrix),
+      // O ESTADO do roteirizador tambem (PARTIAL, UNAVAILABLE, cota...): ele
+      // vai no `dataQuality` do plano, e o registro reutilizado e a resposta
+      // — sem ele na pergunta, a doca diria "buscando" com o provedor fora.
+      matrixProvider: snapshot.matrixProvider.status,
       // As regras da filial (8.3) mudam a resposta: entram na pergunta.
       config: {
         timeBudgetMs: PLAN_TIME_BUDGET_MS,
@@ -1355,14 +1421,17 @@ export class ArrivalService {
     });
     // ARC_ESTIMATED por corrida, do rotulo por celula (8.1). A matriz de hoje
     // nao tem rotulo, e o plano volta como veio.
-    const plan = withQualityWarnings(
-      withArcProvenance(
-        planned,
-        snapshot.matrix,
-        snapshot.stops.map((s) => s.id),
+    const plan = withMatrixQuality(
+      withQualityWarnings(
+        withArcProvenance(
+          planned,
+          snapshot.matrix,
+          snapshot.stops.map((s) => s.id),
+        ),
+        snapshot.stops,
+        rules,
       ),
-      snapshot.stops,
-      rules,
+      snapshot,
     );
     const suggestion = deriveSuggestion(
       plan,

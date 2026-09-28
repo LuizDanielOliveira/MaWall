@@ -42,6 +42,10 @@ import {
   type ArrivalModeLimit,
   type SinapseArrivalBranchConfigRow,
 } from './arrival-mode';
+import {
+  ArrivalMatrixProvider,
+  type MatrixProviderState,
+} from './arrival-matrix-provider';
 
 /**
  * AS REGRAS DE ESPERA DA SINAPSE CHEGADA POR FILIAL (Entregas V3 8.3).
@@ -63,6 +67,10 @@ export const SINAPSE_QUALITY_POLICIES = ['WARN', 'ENFORCE'] as const;
 export const SINAPSE_LOAD_POLICIES = ['WARN', 'SEPARATE'] as const;
 export type SinapseQualityPolicy = (typeof SINAPSE_QUALITY_POLICIES)[number];
 export type SinapseLoadPolicy = (typeof SINAPSE_LOAD_POLICIES)[number];
+/** Roteirizador (8.6, PD7): desligado por padrao; MAPBOX exige orcamento. */
+export const SINAPSE_MATRIX_PROVIDERS = ['OFF', 'MAPBOX'] as const;
+export type SinapseMatrixProviderName =
+  (typeof SINAPSE_MATRIX_PROVIDERS)[number];
 
 export interface ArrivalRules {
   waitAtStoreForReadyMaxSec: number;
@@ -79,6 +87,9 @@ export interface ArrivalRules {
   qualityLimitPolicy: SinapseQualityPolicy;
   /** Carga incompativel na mesma corrida: avisa (WARN) ou separa (SEPARATE). */
   loadCompatibilityPolicy: SinapseLoadPolicy;
+  /** A matriz dirigida do roteirizador (8.6) e o orcamento diario, em elementos. */
+  matrixProvider: SinapseMatrixProviderName;
+  matrixDailyElementBudget: number;
 }
 
 /** Os numeros de antes de 8.3, das mesmas constantes que o nucleo ja usava. */
@@ -94,6 +105,8 @@ export const DEFAULT_ARRIVAL_RULES: Readonly<ArrivalRules> = Object.freeze({
   defaultMaxStops: COURIER_MAX_STOPS_DEFAULT,
   qualityLimitPolicy: 'WARN',
   loadCompatibilityPolicy: 'WARN',
+  matrixProvider: 'OFF',
+  matrixDailyElementBudget: 0,
 });
 
 /** As faixas: as mesmas CHECKs da migration. */
@@ -106,6 +119,7 @@ export const ARRIVAL_RULE_RANGES = Object.freeze({
   estimateSpeedKmh: [5, 80],
   defaultCapacityUnits: [1, 50],
   defaultMaxStops: [1, 10],
+  matrixDailyElementBudget: [0, 100_000],
 } as const);
 
 const RULE_KEYS = Object.keys(DEFAULT_ARRIVAL_RULES) as Array<
@@ -132,6 +146,8 @@ function pickRules(source: ArrivalRules): ArrivalRules {
     defaultMaxStops: source.defaultMaxStops,
     qualityLimitPolicy: source.qualityLimitPolicy,
     loadCompatibilityPolicy: source.loadCompatibilityPolicy,
+    matrixProvider: source.matrixProvider,
+    matrixDailyElementBudget: source.matrixDailyElementBudget,
   };
 }
 
@@ -220,6 +236,16 @@ export class UpdateSinapseArrivalConfigDto {
   @IsOptional()
   @IsIn(SINAPSE_LOAD_POLICIES)
   loadCompatibilityPolicy?: SinapseLoadPolicy;
+
+  @IsOptional()
+  @IsIn(SINAPSE_MATRIX_PROVIDERS)
+  matrixProvider?: SinapseMatrixProviderName;
+
+  @IsOptional()
+  @IsInt()
+  @Min(ARRIVAL_RULE_RANGES.matrixDailyElementBudget[0])
+  @Max(ARRIVAL_RULE_RANGES.matrixDailyElementBudget[1])
+  matrixDailyElementBudget?: number;
 }
 
 export interface SinapseArrivalConfigDto {
@@ -239,6 +265,20 @@ export interface SinapseArrivalConfigDto {
   };
   rules: ArrivalRules;
   defaults: ArrivalRules;
+  /**
+   * O roteirizador agora (8.6): o estado do adaptador, o teto do ambiente,
+   * se ha token e o uso do dia da filial (so leitura). `null` quando o
+   * adaptador nao esta no modulo.
+   */
+  matrix: {
+    status: MatrixProviderState['status'];
+    disabledBy: MatrixProviderState['disabledBy'];
+    until: string | null;
+    envElementsPerMinute: number;
+    tokenConfigured: boolean;
+    usedToday: number;
+    profile: 'driving';
+  } | null;
   updatedAt: string | null;
 }
 
@@ -250,6 +290,8 @@ export interface SinapseArrivalConfigUpdateResponse extends SinapseArrivalConfig
 export const SINAPSE_MODE_ABOVE_CEILING = 'SINAPSE_MODE_ABOVE_CEILING';
 /** 412: a revisao do `If-Match` nao e a atual. */
 export const SINAPSE_CONFIG_STALE = 'SINAPSE_CONFIG_STALE';
+/** 400: MAPBOX sem orcamento diario seria chamada paga sem teto. */
+export const SINAPSE_MATRIX_BUDGET_REQUIRED = 'SINAPSE_MATRIX_BUDGET_REQUIRED';
 
 /**
  * `If-Match` da configuracao: ETag forte `"<revisao>"` (ou o numero cru).
@@ -277,6 +319,7 @@ export class ArrivalConfigService {
     private readonly config: ConfigService,
     private readonly audit: AuditLogService,
     @Optional() private readonly realtime?: RealtimeService,
+    @Optional() private readonly matrixProvider?: ArrivalMatrixProvider,
   ) {}
 
   async read(
@@ -302,7 +345,12 @@ export class ArrivalConfigService {
       loaded.layers.env === 'OFF'
         ? await this.tenantAssist(tenantId)
         : loaded.layers.tenantAssist;
-    return this.toDto(row, loaded.layers.env, tenantAssist);
+    return this.toDto(
+      row,
+      loaded.layers.env,
+      tenantAssist,
+      await this.matrixState(tenantId, branchId, arrivalRulesOf(row)),
+    );
   }
 
   async update(
@@ -351,6 +399,16 @@ export class ArrivalConfigService {
         ...beforeRules,
         ...definedRules(dto),
       };
+      if (
+        nextRules.matrixProvider === 'MAPBOX' &&
+        nextRules.matrixDailyElementBudget <= 0
+      ) {
+        throw new BadRequestException({
+          code: SINAPSE_MATRIX_BUDGET_REQUIRED,
+          message:
+            'Ligar o roteirizador exige um orcamento diario de elementos maior que zero.',
+        });
+      }
       const changedKeys: string[] = [];
       if (nextMode !== beforeMode) changedKeys.push('mode');
       for (const key of RULE_KEYS) {
@@ -452,8 +510,38 @@ export class ArrivalConfigService {
       );
     }
     return {
-      ...this.toDto(result.row, env, result.tenantAssist),
+      ...this.toDto(
+        result.row,
+        env,
+        result.tenantAssist,
+        await this.matrixState(tenantId, branchId, arrivalRulesOf(result.row)),
+      ),
       changed: result.changed,
+    };
+  }
+
+  /** O roteirizador como a tela o mostra (8.6): so leitura, sem rede. */
+  private async matrixState(
+    tenantId: string,
+    branchId: string,
+    rules: ArrivalRules,
+  ): Promise<SinapseArrivalConfigDto['matrix']> {
+    const provider = this.matrixProvider;
+    if (!provider) return null;
+    const settings = {
+      provider: rules.matrixProvider,
+      dailyElementBudget: rules.matrixDailyElementBudget,
+    };
+    const state = provider.status(tenantId, branchId, settings);
+    const usage = await provider.usageToday(tenantId, branchId);
+    return {
+      status: state.status,
+      disabledBy: state.disabledBy,
+      until: state.until,
+      envElementsPerMinute: provider.perMinuteCeiling(),
+      tokenConfigured: provider.tokenConfigured(),
+      usedToday: usage.used,
+      profile: 'driving',
     };
   }
 
@@ -461,6 +549,7 @@ export class ArrivalConfigService {
     row: SinapseArrivalBranchConfigRow | null,
     env: ArrivalMode,
     tenantAssist: boolean,
+    matrix: SinapseArrivalConfigDto['matrix'],
   ): SinapseArrivalConfigDto {
     const branch: ArrivalMode = row?.mode ?? 'OBSERVE';
     const resolved = resolveArrivalMode({
@@ -483,6 +572,7 @@ export class ArrivalConfigService {
       },
       rules: arrivalRulesOf(row),
       defaults: { ...DEFAULT_ARRIVAL_RULES },
+      matrix,
       updatedAt: row?.updatedAt.toISOString() ?? null,
     };
   }

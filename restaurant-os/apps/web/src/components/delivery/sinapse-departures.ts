@@ -76,6 +76,13 @@ export type DepartureDataQuality = {
   missingArcs: number;
   stopsWithoutReadyAt: number;
   stopsWithoutPromise: number;
+  /**
+   * Trechos que o roteirizador mediu (8.6): so com eles a tela diz "perfil
+   * carro; para a moto e estimativa". `null` em servidor anterior.
+   */
+  providerArcs: number | null;
+  /** O roteirizador ainda buscando os tempos (PARTIAL) — a matriz e estimada por ora. */
+  providerPending: boolean;
 };
 
 /**
@@ -359,7 +366,17 @@ export function departureCard(
           limitSource: planRun.capacity.limitSource,
         }
       : null,
-    dataQuality: dto.plan ? { ...dto.plan.dataQuality } : null,
+    dataQuality: dto.plan
+      ? {
+          matrixSource: dto.plan.dataQuality.matrixSource,
+          missingArcs: dto.plan.dataQuality.missingArcs,
+          stopsWithoutReadyAt: dto.plan.dataQuality.stopsWithoutReadyAt,
+          stopsWithoutPromise: dto.plan.dataQuality.stopsWithoutPromise,
+          providerArcs: countParam(dto.plan.dataQuality.providerArcs),
+          providerPending:
+            dto.plan.dataQuality.matrixProvider?.status === "PARTIAL",
+        }
+      : null,
     missing: [...dto.missing],
     basedOnNow: dto.basedOnNow,
     expiresAt: dto.expiresAt,
@@ -496,6 +513,22 @@ export function newerDepartures(
 }
 
 const MISSING_STOPS = /^stops:(truncated|scheduled|partner-logistics):(\d+)$/;
+const MISSING_MATRIX =
+  /^matrix:provider:(unavailable|quota_exhausted|circuit_open)$/;
+const MISSING_QUALITY_TARGET = /^quality:rule:[^:]+:target-missing$/;
+
+/**
+ * O QUE FALTOU E TEM FRASE, SEM CONTAGEM (8.5/8.6): o roteirizador fora, sem
+ * cota ou com o circuito aberto (a matriz saiu estimada, e o motivo e dito) e
+ * a regra de qualidade cujo alvo sumiu. `null` = a entrada segue como veio.
+ */
+export function missingReasonKey(entry: string): string | null {
+  const matrix = MISSING_MATRIX.exec(entry);
+  if (matrix) return `delivery.sinapse.missingMatrix.${matrix[1]}`;
+  if (MISSING_QUALITY_TARGET.test(entry))
+    return "delivery.sinapse.missingQualityTarget";
+  return null;
+}
 
 /**
  * AS PARADAS QUE FICARAM FORA DA CONTA, CONTADAS (27/09/2026). O servidor

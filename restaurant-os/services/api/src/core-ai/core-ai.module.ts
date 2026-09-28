@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AuthModule } from '../auth/auth.module';
 import { KitchenModule } from '../kitchen/kitchen.module';
 import { TablesModule } from '../tables/tables.module';
@@ -65,6 +66,11 @@ import { ArrivalController } from './arrival/arrival.controller';
 import { ArrivalDataService } from './arrival/arrival-data.service';
 import { ArrivalConfigService } from './arrival/arrival-config';
 import { ArrivalQualityConfigService } from './arrival/arrival-quality-config';
+import {
+  ArrivalMatrixProvider,
+  SINAPSE_MATRIX_QUOTA_STORE,
+} from './arrival/arrival-matrix-provider';
+import { createQuoteQuotaStore } from '../common/quota-window.store';
 import { ArrivalService } from './arrival/arrival.service';
 
 /**
@@ -108,6 +114,14 @@ import { ArrivalService } from './arrival/arrival.service';
     ArrivalService,
     ArrivalConfigService,
     ArrivalQualityConfigService,
+    // 8.6: a matriz do roteirizador, com o MESMO contador atomico da cota de
+    // cotacao (Redis do parque; memoria sem REDIS_URL). Desligada por padrao.
+    ArrivalMatrixProvider,
+    {
+      provide: SINAPSE_MATRIX_QUOTA_STORE,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => createQuoteQuotaStore(config),
+    },
     LeaderLockService,
     CostGuardService,
     AiUsageQuotaService,

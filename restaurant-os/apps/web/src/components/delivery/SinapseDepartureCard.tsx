@@ -23,6 +23,7 @@ import {
   departureState,
   lateMinutes,
   matrixSourceKey,
+  missingReasonKey,
   missingStopsKey,
   newerDepartures,
   overrideReasonKey,
@@ -294,6 +295,13 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
   const dataParts: string[] = [];
   if (card.dataQuality) {
     dataParts.push(t(matrixSourceKey(card.dataQuality.matrixSource)));
+    // 8.6: tempos do roteirizador sao de CARRO; buscando, a matriz e estimada.
+    if ((card.dataQuality.providerArcs ?? 0) > 0) {
+      dataParts.push(t("delivery.sinapse.matrixProfile"));
+    }
+    if (card.dataQuality.providerPending) {
+      dataParts.push(t("delivery.sinapse.matrixPending"));
+    }
     dataParts.push(
       t("delivery.sinapse.withoutReadyAt", {
         count: card.dataQuality.stopsWithoutReadyAt,
@@ -371,7 +379,9 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
   // ganham frase; o resto segue como o servidor mandou.
   const missingText = card.missing.map((entry) => {
     const counted = missingStopsKey(entry);
-    return counted ? t(counted.key, { count: counted.count }) : entry;
+    if (counted) return t(counted.key, { count: counted.count });
+    const reason = missingReasonKey(entry);
+    return reason ? t(reason) : entry;
   });
   const reasons = card.reasonCodes
     ? card.reasonCodes.map(reasonText)

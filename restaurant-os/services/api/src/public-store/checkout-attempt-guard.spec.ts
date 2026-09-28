@@ -5,7 +5,7 @@ import {
   PublicCheckoutAttemptsExceededException,
   type CheckoutScope,
 } from './checkout-attempt-guard.service';
-import { MemoryQuoteQuotaStore } from './quote-quota.store';
+import { MemoryQuoteQuotaStore } from '../common/quota-window.store';
 
 /**
  * ANTIFRAUDE DO PAGAMENTO NO LINK PÚBLICO — o teto por origem e o detector de

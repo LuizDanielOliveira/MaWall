@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { departureEligibility } from '../../delivery/delivery-kitchen-schedule';
@@ -7,11 +7,18 @@ import { readCourierRunStates } from '../../delivery/delivery-run-state-reader';
 import { resolveScheduledPreparationStart } from '../../integrations/channel-order-materializer';
 import {
   fromHaversineEstimate,
+  mergeProviderBlocks,
   mergeWithEstimates,
   type DirectionalMatrix,
+  type ProviderMatrixBlock,
 } from '../routing/directional-matrix';
 import type { LatLng } from '../routing/route-optimizer';
 import { resolveTimeZone } from '../routing/run-planner';
+import {
+  ArrivalMatrixProvider,
+  type MatrixProviderName,
+  type MatrixProviderState,
+} from './arrival-matrix-provider';
 import {
   buildQualityIndex,
   hasQualityRules,
@@ -125,6 +132,9 @@ export interface SnapshotRules {
    * ou `SYSTEM` (sem linha: os numeros de sempre).
    */
   defaultsSource: 'BRANCH' | 'SYSTEM';
+  /** Roteirizador da filial (8.6): OFF por padrao, orcamento diario 0. */
+  matrixProvider: MatrixProviderName;
+  matrixDailyElementBudget: number;
 }
 
 export const DEFAULT_SNAPSHOT_RULES: Readonly<SnapshotRules> = Object.freeze({
@@ -134,7 +144,28 @@ export const DEFAULT_SNAPSHOT_RULES: Readonly<SnapshotRules> = Object.freeze({
   defaultCapacityUnits: COURIER_CAPACITY_UNITS_DEFAULT,
   defaultMaxStops: COURIER_MAX_STOPS_DEFAULT,
   defaultsSource: 'SYSTEM',
+  matrixProvider: 'OFF',
+  matrixDailyElementBudget: 0,
 });
+
+/** Os estados do roteirizador que viram `missing` (8.6). */
+const PROVIDER_TROUBLE = new Set<MatrixProviderState['status']>([
+  'UNAVAILABLE',
+  'QUOTA_EXHAUSTED',
+  'CIRCUIT_OPEN',
+]);
+
+function matrixDisabled(
+  disabledBy: MatrixProviderState['disabledBy'],
+): MatrixProviderState {
+  return {
+    status: 'DISABLED',
+    disabledBy,
+    until: null,
+    oldestCellAgeSec: null,
+    profile: 'driving',
+  };
+}
 
 /** De onde veio a capacidade de um entregador (8.4). */
 export type CapacitySource = 'COURIER' | 'BRANCH' | 'SYSTEM';
@@ -231,6 +262,12 @@ export interface ArrivalBranchSnapshot {
   matrix: DirectionalMatrix | null;
   /** Os perfis de qualidade efetivos das paradas, sem repeticao (8.5). */
   qualityProfiles: EffectiveQualityProfile[];
+  /**
+   * O estado do roteirizador para esta filial (8.6): DISABLED quando ninguem
+   * pediu; o motivo (cota, circuito, provedor fora) quando pediram e a
+   * matriz saiu estimada.
+   */
+  matrixProvider: MatrixProviderState;
   /** Nomes do que faltou, estaveis para a tela e para o registro. */
   missing: string[];
   /** Regras configuradas e decisoes de leitura que o leitor precisa saber. */
@@ -448,7 +485,14 @@ export class ArrivalDataService {
   /** Amostras e medias por filial (chave tenantId + branchId), com TTL. */
   private readonly prepStatsCache = new Map<string, PrepStatsCacheEntry>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    /**
+     * O adaptador da matriz do roteirizador (8.6). Ausente (testes, ou quem
+     * so le o retrato), a matriz e a de sempre e o estado e DISABLED.
+     */
+    @Optional() private readonly matrixProvider?: ArrivalMatrixProvider,
+  ) {}
 
   async loadBranchSnapshot(
     tenantId: string,
@@ -530,17 +574,22 @@ export class ArrivalDataService {
       a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
     );
 
-    const matrix = origin
-      ? this.buildMatrix(origin, stops, now, notes, rules)
+    const built = origin
+      ? this.buildMatrix(tenantId, branchId, origin, stops, now, notes, rules)
       : null;
+    const matrixProvider = built?.provider ?? matrixDisabled('BRANCH');
+    if (PROVIDER_TROUBLE.has(matrixProvider.status)) {
+      missing.push(`matrix:provider:${matrixProvider.status.toLowerCase()}`);
+    }
 
     return {
       origin,
       timeZone,
       stops,
       couriers,
-      matrix,
+      matrix: built?.matrix ?? null,
       qualityProfiles,
+      matrixProvider,
       missing,
       notes,
     };
@@ -1352,27 +1401,74 @@ export class ArrivalDataService {
 
   // ----------------------------------------------------------------- matriz
 
+  /**
+   * A MATRIZ DO RETRATO. Com o roteirizador ligado (8.6), as celulas que o
+   * cache do adaptador ja tem entram rotuladas (`mergeProviderBlocks`: o
+   * `null` do provedor fica sem rota), as pernas loja->parada gravadas entram
+   * por baixo delas e o resto e estimativa ROTULADA. O adaptador atualiza o
+   * cache em segundo plano; esta leitura nunca espera a rede.
+   */
   private buildMatrix(
+    tenantId: string,
+    branchId: string,
     origin: LatLng,
     stops: ArrivalStopSnapshot[],
     now: Date,
     notes: string[],
     rules: SnapshotRules,
-  ): DirectionalMatrix {
+  ): { matrix: DirectionalMatrix; provider: MatrixProviderState } {
     const points = [origin, ...stops.map((s) => s.position)];
     const estimate = fromHaversineEstimate(points, {
       speedKmh: rules.estimateSpeedKmh,
       detourFactor: MATRIX_ESTIMATE_DETOUR_FACTOR,
       computedAt: now.toISOString(),
     });
+    const view = this.matrixProvider?.view(tenantId, branchId, points, {
+      provider: rules.matrixProvider,
+      dailyElementBudget: rules.matrixDailyElementBudget,
+    }) ?? { blocks: [], state: matrixDisabled('BRANCH') };
+    if (view.state.status !== 'DISABLED') {
+      const legBlocks: ProviderMatrixBlock[] = [];
+      stops.forEach((stop, index) => {
+        if (!stop.providerLeg) return;
+        legBlocks.push({
+          sources: [0],
+          destinations: [index + 1],
+          durations: [[stop.providerLeg.durationSec]],
+          distances: [[stop.providerLeg.meters]],
+        });
+      });
+      const matrix = mergeProviderBlocks(estimate, [
+        ...legBlocks,
+        ...view.blocks,
+      ]);
+      notes.push(
+        `matriz: roteirizador ${view.state.status} (perfil carro; para a moto e estimativa); ${matrix.quality.estimatedArcs} arco(s) estimado(s) em linha reta (${rules.estimateSpeedKmh} km/h x ${MATRIX_ESTIMATE_DETOUR_FACTOR}), ${matrix.quality.unreachableArcs ?? 0} sem rota`,
+      );
+      return { matrix, provider: view.state };
+    }
+    return {
+      matrix: this.legacyMatrix(estimate, stops, now, notes, rules),
+      provider: view.state,
+    };
+  }
+
+  /** A matriz de antes de 8.6: estimativa com as pernas loja->parada gravadas. */
+  private legacyMatrix(
+    estimate: DirectionalMatrix,
+    stops: ArrivalStopSnapshot[],
+    now: Date,
+    notes: string[],
+    rules: SnapshotRules,
+  ): DirectionalMatrix {
     const withLeg = stops.filter((s) => s.providerLeg !== null);
     if (withLeg.length === 0) {
       notes.push(
-        `matriz: estimativa geodesica (${rules.estimateSpeedKmh} km/h x ${MATRIX_ESTIMATE_DETOUR_FACTOR}); sem API de matriz no provedor`,
+        `matriz: estimativa geodesica (${rules.estimateSpeedKmh} km/h x ${MATRIX_ESTIMATE_DETOUR_FACTOR}); roteirizador desligado nesta filial`,
       );
       return estimate;
     }
-    const size = points.length;
+    const size = estimate.size;
     const durationsSec: (number | null)[][] = [];
     const metersByArc: (number | null)[][] = [];
     for (let i = 0; i < size; i++) {

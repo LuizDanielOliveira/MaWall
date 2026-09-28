@@ -108,6 +108,16 @@ export interface SinapsePlanDto {
     missingArcs: number;
     stopsWithoutReadyAt: number;
     stopsWithoutPromise: number;
+    /** Arcos por fonte e o roteirizador (8.6); ausentes em plano anterior. */
+    providerArcs?: number;
+    estimatedArcs?: number;
+    unreachableArcs?: number;
+    matrixProvider?: {
+      status: string;
+      disabledBy: string | null;
+      until: string | null;
+      oldestCellAgeSec: number | null;
+    };
   };
 }
 

@@ -39,6 +39,27 @@ describe('fronteira da Sinapse Chegada', () => {
     expect(files.length).toBeGreaterThan(10);
   });
 
+  /*
+   * O ROTEIRIZADOR DA SINAPSE NAO ESTA NO CAMINHO DO DESPACHO (8.6). O
+   * adaptador da matriz paga (`arrival-matrix-provider`) so e lido pelo
+   * retrato e pela configuracao da Sinapse; o despacho manual, a atribuicao e
+   * a aplicacao usam o roteirizador de sempre (Directions, com a linha reta
+   * rotulada). Provedor fora, cota esgotada ou circuito aberto nunca param
+   * uma entrega.
+   */
+  it('nenhum arquivo de entrega importa o adaptador da matriz da Sinapse', () => {
+    const deliveryDir = join(__dirname, '..', '..', 'delivery');
+    const offenders = readdirSync(deliveryDir, { recursive: true })
+      .map(String)
+      .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
+      .filter((name) =>
+        /arrival-matrix-provider/.test(
+          readFileSync(join(deliveryDir, name), 'utf8'),
+        ),
+      );
+    expect(offenders).toEqual([]);
+  });
+
   it.each(files)('%s nao importa pagamento, canal ou loja publica', (file) => {
     const imports = readFileSync(file, 'utf8')
       .split('\n')

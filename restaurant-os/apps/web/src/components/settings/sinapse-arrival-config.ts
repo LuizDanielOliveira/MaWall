@@ -26,6 +26,13 @@ export const SINAPSE_LOAD_POLICIES: readonly SinapseLoadPolicy[] = [
   "WARN",
   "SEPARATE",
 ];
+/** Roteirizador (8.6, PD7): desligado por padrao; MAPBOX exige orcamento. */
+export type SinapseMatrixProvider = "OFF" | "MAPBOX";
+export const SINAPSE_MATRIX_PROVIDERS: readonly SinapseMatrixProvider[] = [
+  "OFF",
+  "MAPBOX",
+];
+export const MATRIX_BUDGET_RANGE = { min: 0, max: 100_000 } as const;
 
 export type SinapseArrivalRules = {
   waitAtStoreForReadyMaxSec: number;
@@ -41,6 +48,26 @@ export type SinapseArrivalRules = {
   /** 8.5: ausentes num servidor anterior (valem WARN). */
   qualityLimitPolicy?: SinapseQualityPolicy;
   loadCompatibilityPolicy?: SinapseLoadPolicy;
+  /** 8.6: ausentes num servidor anterior (valem OFF e 0). */
+  matrixProvider?: SinapseMatrixProvider;
+  matrixDailyElementBudget?: number;
+};
+
+/** O roteirizador agora (8.6): so leitura, do servidor. */
+export type SinapseMatrixStatusDto = {
+  status:
+    | "DISABLED"
+    | "OK"
+    | "PARTIAL"
+    | "UNAVAILABLE"
+    | "QUOTA_EXHAUSTED"
+    | "CIRCUIT_OPEN";
+  disabledBy: "BRANCH" | "ENV" | "TOKEN" | null;
+  until: string | null;
+  envElementsPerMinute: number;
+  tokenConfigured: boolean;
+  usedToday: number;
+  profile: "driving";
 };
 
 export type SinapseArrivalConfigDto = {
@@ -57,6 +84,8 @@ export type SinapseArrivalConfigDto = {
   };
   rules: SinapseArrivalRules;
   defaults: SinapseArrivalRules;
+  /** 8.6: `null` sem o adaptador; ausente em servidor anterior. */
+  matrix?: SinapseMatrixStatusDto | null;
   updatedAt: string | null;
 };
 
@@ -94,6 +123,9 @@ export type SinapseArrivalDraft = {
   numbers: Record<SinapseNumberRuleKey, string>;
   qualityLimitPolicy: SinapseQualityPolicy;
   loadCompatibilityPolicy: SinapseLoadPolicy;
+  matrixProvider: SinapseMatrixProvider;
+  /** Elementos por dia, como texto (campo livre). */
+  matrixBudget: string;
 };
 
 const RANK: Record<SinapseArrivalMode, number> = {
@@ -121,6 +153,8 @@ export function draftFromConfig(
     numbers,
     qualityLimitPolicy: dto.rules.qualityLimitPolicy ?? "WARN",
     loadCompatibilityPolicy: dto.rules.loadCompatibilityPolicy ?? "WARN",
+    matrixProvider: dto.rules.matrixProvider ?? "OFF",
+    matrixBudget: String(dto.rules.matrixDailyElementBudget ?? 0),
   };
 }
 
@@ -141,7 +175,8 @@ export type SinapseDraftProblem =
       max: number;
     }
   | { field: "reason"; kind: "required" }
-  | { field: "mode"; kind: "aboveCeiling" };
+  | { field: "mode"; kind: "aboveCeiling" }
+  | { field: "matrixBudget"; kind: "range" | "requiredForProvider" };
 
 export type SinapseArrivalBody = Partial<SinapseArrivalRules> & {
   mode?: SinapseArrivalMode;
@@ -193,6 +228,26 @@ export function buildArrivalBody(
     (dto.rules.loadCompatibilityPolicy ?? "WARN")
   ) {
     body.loadCompatibilityPolicy = draft.loadCompatibilityPolicy;
+  }
+  // Roteirizador (8.6): MAPBOX sem orcamento seria chamada paga sem teto.
+  const budgetText = draft.matrixBudget.trim();
+  const budget = budgetText === "" ? 0 : Number(budgetText);
+  if (
+    !Number.isInteger(budget) ||
+    budget < MATRIX_BUDGET_RANGE.min ||
+    budget > MATRIX_BUDGET_RANGE.max
+  ) {
+    problems.push({ field: "matrixBudget", kind: "range" });
+  } else {
+    if (draft.matrixProvider === "MAPBOX" && budget <= 0) {
+      problems.push({ field: "matrixBudget", kind: "requiredForProvider" });
+    }
+    if (budget !== (dto.rules.matrixDailyElementBudget ?? 0)) {
+      body.matrixDailyElementBudget = budget;
+    }
+  }
+  if (draft.matrixProvider !== (dto.rules.matrixProvider ?? "OFF")) {
+    body.matrixProvider = draft.matrixProvider;
   }
   if (draft.mode !== dto.mode.branch) {
     if (!modeSelectable(dto, draft.mode)) {
@@ -537,4 +592,26 @@ export function buildRuleBody(
 /** `If-Match` da linha (embalagem ou regra): ETag forte da revisao lida. */
 export function qualityRowIfMatch(row: { revision: number }): string {
   return `"${row.revision}"`;
+}
+
+/**
+ * A FRASE DO ROTEIRIZADOR (8.6): qual trava segura (filial, ambiente, token)
+ * ou em que estado ele esta. Chave de `settings.sinapseArrival.router.status`.
+ */
+export function matrixStatusKey(
+  matrix: SinapseMatrixStatusDto | null | undefined,
+): string {
+  const base = "settings.sinapseArrival.router.status";
+  if (!matrix) return `${base}.unknown`;
+  if (matrix.status === "DISABLED") {
+    switch (matrix.disabledBy) {
+      case "ENV":
+        return `${base}.disabledEnv`;
+      case "TOKEN":
+        return `${base}.disabledToken`;
+      default:
+        return `${base}.disabledBranch`;
+    }
+  }
+  return `${base}.${matrix.status}`;
 }

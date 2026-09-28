@@ -14,7 +14,7 @@ import {
 import type { ResolvedStore } from './public-store-resolver.service';
 import { PublicStoreController } from './public-store.controller';
 import { QuoteQuotaService } from './quote-quota.service';
-import { MemoryQuoteQuotaStore } from './quote-quota.store';
+import { MemoryQuoteQuotaStore } from '../common/quota-window.store';
 import { MetricsService } from '../observability/metrics.service';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 

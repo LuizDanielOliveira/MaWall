@@ -138,6 +138,18 @@ const ptBRSinapse = {
         LOAD_INCOMPATIBLE_WARN:
           "{{code}} e {{other}} na mesma corrida: carga incompatível ({{tags}})",
       },
+      // 8.6: o roteirizador (tempos de carro) e o que faltou dele.
+      matrixProfile: "perfil carro; para a moto é estimativa",
+      matrixPending: "roteirizador buscando os tempos",
+      missingMatrix: {
+        unavailable: "roteirizador fora: tempos estimados em linha reta",
+        quota_exhausted:
+          "cota do roteirizador esgotada: tempos estimados em linha reta",
+        circuit_open:
+          "roteirizador em pausa depois de falhas: tempos estimados em linha reta",
+      },
+      missingQualityTarget:
+        "regra de qualidade com a categoria ou o produto removido (ignorada)",
       missingStops: {
         truncated_one: "{{count}} parada acima do teto do cálculo",
         truncated_other: "{{count}} paradas acima do teto do cálculo",

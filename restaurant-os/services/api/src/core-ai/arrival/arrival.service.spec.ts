@@ -112,6 +112,13 @@ function snapshot(
         })
       : null,
     qualityProfiles: [],
+    matrixProvider: {
+      status: 'DISABLED',
+      disabledBy: 'BRANCH',
+      until: null,
+      oldestCellAgeSec: null,
+      profile: 'driving',
+    },
     missing: [],
     notes: ['nota de teste'],
     ...partial,
@@ -2217,7 +2224,7 @@ describe('ArrivalService — 8.5 qualidade na chegada (V3-AI05 / V3-AI06)', () =
       incompatibleTags: [],
     });
     const record = rows[0].decisionData as DecisionRecord;
-    expect(record.inputsVersion).toBe('sinapse.arrival.run-plan.v3');
+    expect(record.inputsVersion).toBe('sinapse.arrival.run-plan.v4');
     expect(record.dataQuality).toMatchObject({
       quality: {
         profiles: 0,

@@ -15,6 +15,7 @@ import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
  */
 registerTsxHooks();
 
+const sinapse = await import("../components/delivery/sinapse-departures.ts");
 const {
   OVERRIDE_REASONS,
   departureCard,
@@ -205,6 +206,9 @@ test("DEPART_NOW: nomes e codigos do instantaneo, paradas na ordem do plano, ver
     missingArcs: 1,
     stopsWithoutReadyAt: 1,
     stopsWithoutPromise: 0,
+    // Servidor anterior a 8.6: sem arcos por fonte, sem roteirizador.
+    providerArcs: null,
+    providerPending: false,
   });
   assert.deepEqual(card.missing, ["prontidao de s2"]);
   assert.deepEqual(card.reasons, ["dois pedidos prontos no mesmo bairro"]);
@@ -634,4 +638,72 @@ test("8.5: a parada leva o limite da loja e os minutos depois de pronto do servi
   const s2 = card.stops.find((stop) => stop.id === "s2");
   assert.equal(s2.qualityLimitMinutes, null);
   assert.equal(s2.minutesAfterReady, null);
+});
+
+test("8.6: o motivo da matriz estimada tem frase; a regra de qualidade sem alvo tambem; o resto segue como veio", () => {
+  const { missingReasonKey } = sinapse;
+  assert.equal(
+    i18n.t(missingReasonKey("matrix:provider:quota_exhausted")),
+    "cota do roteirizador esgotada: tempos estimados em linha reta",
+  );
+  assert.equal(
+    i18n.t(missingReasonKey("matrix:provider:unavailable")),
+    "roteirizador fora: tempos estimados em linha reta",
+  );
+  assert.equal(
+    i18n.t(missingReasonKey("matrix:provider:circuit_open")),
+    "roteirizador em pausa depois de falhas: tempos estimados em linha reta",
+  );
+  assert.equal(
+    i18n.t(missingReasonKey("quality:rule:r-1:target-missing")),
+    "regra de qualidade com a categoria ou o produto removido (ignorada)",
+  );
+  assert.equal(missingReasonKey("origin"), null);
+  assert.equal(missingReasonKey("matrix:provider:ok"), null);
+});
+
+test("8.6: com trechos do roteirizador o cartao diz o perfil (carro); buscando, diz que ainda busca", () => {
+  const base = dto();
+  const withProvider = {
+    ...base,
+    plan: {
+      ...base.plan,
+      dataQuality: {
+        ...base.plan.dataQuality,
+        matrixSource: "provider",
+        providerArcs: 6,
+        estimatedArcs: 0,
+        unreachableArcs: 0,
+        matrixProvider: {
+          status: "OK",
+          disabledBy: null,
+          until: null,
+          oldestCellAgeSec: 30,
+        },
+      },
+    },
+  };
+  const card = departureCard(withProvider, snapshot, NOW);
+  assert.equal(card.dataQuality.providerArcs, 6);
+  assert.equal(card.dataQuality.providerPending, false);
+  assert.equal(
+    i18n.t("delivery.sinapse.matrixProfile"),
+    "perfil carro; para a moto é estimativa",
+  );
+  const pending = departureCard(
+    {
+      ...withProvider,
+      plan: {
+        ...withProvider.plan,
+        dataQuality: {
+          ...withProvider.plan.dataQuality,
+          providerArcs: 0,
+          matrixProvider: { status: "PARTIAL", disabledBy: null, until: null, oldestCellAgeSec: null },
+        },
+      },
+    },
+    snapshot,
+    NOW,
+  );
+  assert.equal(pending.dataQuality.providerPending, true);
 });

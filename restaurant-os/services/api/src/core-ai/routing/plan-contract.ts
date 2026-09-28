@@ -224,6 +224,21 @@ export interface PlanDataQuality {
   missingArcs: number;
   stopsWithoutReadyAt: number;
   stopsWithoutPromise: number;
+  /*
+   * PROVENIENCIA E ROTEIRIZADOR (8.6). O PLANEJADOR nao os preenche: o
+   * servico da Sinapse acrescenta depois de planejar, lendo o rotulo por
+   * celula da matriz e o estado do adaptador. Opcionais: plano de antes, ou
+   * matriz sem rotulo, nao os tem.
+   */
+  providerArcs?: number;
+  estimatedArcs?: number;
+  unreachableArcs?: number;
+  matrixProvider?: {
+    status: string;
+    disabledBy: string | null;
+    until: string | null;
+    oldestCellAgeSec: number | null;
+  };
 }
 
 export interface RunPlan {

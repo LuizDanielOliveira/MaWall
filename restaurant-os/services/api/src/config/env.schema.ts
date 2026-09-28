@@ -217,6 +217,20 @@ export const envSchema = z
     ),
 
     /*
+     * SINAPSE CHEGADA — TETO GLOBAL DA MATRIZ PAGA (Entregas V3 8.6). Elementos
+     * (origem x destino) do Mapbox Matrix por minuto, para o parque inteiro.
+     * Ausente ou 0 = nenhuma chamada, mesmo com a filial pedindo MAPBOX: o
+     * ambiente, a filial (orcamento diario) e o `MAPBOX_TOKEN` precisam
+     * deixar. Nada aqui liga despacho, preco ou promessa.
+     */
+    SINAPSE_MATRIX_MAX_ELEMENTS_PER_MINUTE: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(100_000)
+      .optional(),
+
+    /*
      * CAPTCHA DO CHECKOUT PÚBLICO — as cinco são opcionais e o captcha fica
      * DESLIGADO sem elas, pelo mesmo desenho das chaves VAPID acima: um
      * servidor sem chave não deve fingir que se defende.

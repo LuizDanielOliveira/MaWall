@@ -118,6 +118,16 @@ const enUSSinapse = {
         LOAD_INCOMPATIBLE_WARN:
           "{{code}} and {{other}} in the same run: incompatible load ({{tags}})",
       },
+      matrixProfile: "car profile; for motorcycles it is an estimate",
+      matrixPending: "router fetching travel times",
+      missingMatrix: {
+        unavailable: "router down: straight-line estimated times",
+        quota_exhausted: "router quota used up: straight-line estimated times",
+        circuit_open:
+          "router paused after failures: straight-line estimated times",
+      },
+      missingQualityTarget:
+        "quality rule whose category or product was removed (ignored)",
       missingStops: {
         truncated_one: "{{count}} stop over the calculation cap",
         truncated_other: "{{count}} stops over the calculation cap",

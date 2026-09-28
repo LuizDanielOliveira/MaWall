@@ -80,12 +80,14 @@ const MIGRATIONS = {
   sinapseFlag: "20260928120100_sinapse_chegada_chave_do_tenant",
   sinapseCapacity: "20260928130000_sinapse_chegada_capacidade",
   sinapseQuality: "20260928140000_sinapse_chegada_qualidade",
+  sinapseMatrix: "20260928150000_sinapse_chegada_roteirizador",
 };
 const SINAPSE_KEYS = [
   "sinapseConfig",
   "sinapseFlag",
   "sinapseCapacity",
   "sinapseQuality",
+  "sinapseMatrix",
 ];
 const ENTREGAS_V3_KEYS = [
   "courierPortal",
@@ -360,7 +362,7 @@ async function main() {
     proof.sinapsePolicyEvaluation.verifierSha256 =
       proof.policyEvaluation.verifierSha256;
     proof.sinapsePolicyEvaluation.boundary =
-      "Branch base before the Sinapse Chegada migrations (8.3 config and flag, 8.4 capacity, 8.5 quality), selected by name; committed SQL with current working verifier; not full release preflight or promotion";
+      "Branch base before the Sinapse Chegada migrations (8.3 config and flag, 8.4 capacity, 8.5 quality, 8.6 router), selected by name; committed SQL with current working verifier; not full release preflight or promotion";
     directory = await mkdtemp(join(tmpdir(), PREFIX));
     if (process.platform === "win32") {
       const sid = (
@@ -4752,6 +4754,95 @@ async function main() {
             rerunSqlstate: "42710",
             cascadesWithBranch: true,
             fksValidated: validated.length,
+          };
+        } finally {
+          await release([client]);
+        }
+      },
+    );
+    await check(
+      "sinapse-chegada-router-columns-off-by-default-budget-checks",
+      async () => {
+        const [client] = await freshN1("sinapse_router", 1);
+        try {
+          await applyPortal(client);
+          await client.query(sql.receipt);
+          await client.query(sql.receiptCodeIndex);
+          await client.query(sql.sinapseConfig);
+          await client.query(sql.sinapseCapacity);
+          await client.query(sql.sinapseQuality);
+          // A branch config written BEFORE 8.6 stays OFF with budget 0.
+          await client.query(
+            `INSERT INTO "SinapseArrivalBranchConfig" (id, "tenantId", "branchId", "updatedAt") VALUES ('cfg-r', 'tenant-a', 'branch-a', now())`,
+          );
+          await client.query(sql.sinapseMatrix);
+          assert.deepEqual(
+            (
+              await client.query(
+                `SELECT "matrixProvider"::text AS provider, "matrixDailyElementBudget" AS budget FROM "SinapseArrivalBranchConfig" WHERE id='cfg-r'`,
+              )
+            ).rows[0],
+            { provider: "OFF", budget: 0 },
+          );
+          const refused = {};
+          for (const [label, statement, constraint] of [
+            [
+              "mapboxWithoutBudget",
+              `UPDATE "SinapseArrivalBranchConfig" SET "matrixProvider"='MAPBOX' WHERE id='cfg-r'`,
+              "SinapseArrivalBranchConfig_matrix_provider_budget_check",
+            ],
+            [
+              "budgetAbove100000",
+              `UPDATE "SinapseArrivalBranchConfig" SET "matrixDailyElementBudget"=100001 WHERE id='cfg-r'`,
+              "SinapseArrivalBranchConfig_matrix_budget_check",
+            ],
+            [
+              "negativeBudget",
+              `UPDATE "SinapseArrivalBranchConfig" SET "matrixDailyElementBudget"=-1 WHERE id='cfg-r'`,
+              "SinapseArrivalBranchConfig_matrix_budget_check",
+            ],
+          ]) {
+            await assert.rejects(
+              client.query(statement),
+              (error) =>
+                error.code === "23514" && error.constraint === constraint,
+            );
+            refused[label] = constraint;
+          }
+          await client.query(
+            `UPDATE "SinapseArrivalBranchConfig" SET "matrixProvider"='MAPBOX', "matrixDailyElementBudget"=500 WHERE id='cfg-r'`,
+          );
+          await rejectsSql(
+            client,
+            `UPDATE "SinapseArrivalBranchConfig" SET "matrixProvider"='WAZE' WHERE id='cfg-r'`,
+            "22P02",
+          );
+          await rejectsSql(client, sql.sinapseMatrix, "42710");
+          await client.query("ROLLBACK");
+          assert.deepEqual(
+            (
+              await client.query(
+                `SELECT conname AS name, convalidated AS valid FROM pg_constraint WHERE conname IN ('SinapseArrivalBranchConfig_matrix_budget_check','SinapseArrivalBranchConfig_matrix_provider_budget_check') ORDER BY conname`,
+              )
+            ).rows,
+            [
+              {
+                name: "SinapseArrivalBranchConfig_matrix_budget_check",
+                valid: true,
+              },
+              {
+                name: "SinapseArrivalBranchConfig_matrix_provider_budget_check",
+                valid: true,
+              },
+            ],
+          );
+          sinapse.router = {
+            existingConfigStaysOffWithZeroBudget: true,
+            refusedByNamedCheck: refused,
+            mapboxWithBudgetAccepted: true,
+            unknownProviderSqlstate: "22P02",
+            rerunSqlstate: "42710",
+            checksValidated: 2,
           };
         } finally {
           await release([client]);

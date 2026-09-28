@@ -7,6 +7,7 @@ import { serverErrorCode } from "../../lib/operator-error";
 import { SinapseQualitySection } from "./SinapseQualitySection";
 import {
   SINAPSE_LOAD_POLICIES,
+  SINAPSE_MATRIX_PROVIDERS,
   SINAPSE_MODES,
   SINAPSE_NUMBER_RULES,
   SINAPSE_QUALITY_POLICIES,
@@ -18,6 +19,7 @@ import {
   type CourierCapacityRow,
   draftFromConfig,
   effectiveModeKey,
+  matrixStatusKey,
   modeSelectable,
   type SinapseArrivalBody,
   type SinapseArrivalConfigDto,
@@ -38,7 +40,10 @@ import {
  *    da cozinha, fallback de preparo e velocidade da estimativa — os numeros
  *    que o planejador usa, com o padrao ao lado;
  *  - QUALIDADE (8.5): as politicas (so avisar, ou mudar o plano) salvas com
- *    as regras, e o cadastro de embalagens e regras por categoria/produto.
+ *    as regras, e o cadastro de embalagens e regras por categoria/produto;
+ *  - ROTEIRIZADOR (8.6): pedir a matriz dirigida (perfil carro) com
+ *    orcamento diario, e ver qual trava segura (filial, ambiente, token) e
+ *    o uso do dia.
  *
  * SALVAR e um PUT com `If-Match` da revisao lida e uma chave de idempotencia
  * por GESTO (a mesma num reenvio da rede, outra no proximo salvar). Revisao
@@ -315,6 +320,55 @@ export function SinapseArrivalPanel({ token }: Props) {
           </label>
         ))}
       </fieldset>
+
+      <h3>{t("settings.sinapseArrival.router.title")}</h3>
+      <p>{t("settings.sinapseArrival.router.intro")}</p>
+      <fieldset>
+        <legend>{t("settings.sinapseArrival.router.provider")}</legend>
+        {SINAPSE_MATRIX_PROVIDERS.map((provider) => (
+          <label key={provider}>
+            <input
+              type="radio"
+              name={`${reasonId}-matrix-provider`}
+              value={provider}
+              checked={draft.matrixProvider === provider}
+              disabled={save.isPending}
+              onChange={() => setDraft({ ...draft, matrixProvider: provider })}
+            />
+            {t(`settings.sinapseArrival.router.providers.${provider}`)}
+          </label>
+        ))}
+      </fieldset>
+      <label htmlFor={`${reasonId}-matrix-budget`}>
+        {t("settings.sinapseArrival.router.budget")}
+        <input
+          id={`${reasonId}-matrix-budget`}
+          inputMode="numeric"
+          value={draft.matrixBudget}
+          aria-invalid={problemFor("matrixBudget") ? true : undefined}
+          onChange={(event) =>
+            setDraft({ ...draft, matrixBudget: event.target.value })
+          }
+        />
+        {problemFor("matrixBudget") && (
+          <span role="alert">
+            {t(
+              problemFor("matrixBudget")?.kind === "requiredForProvider"
+                ? "settings.sinapseArrival.router.budgetRequired"
+                : "settings.sinapseArrival.router.budgetRange",
+            )}
+          </span>
+        )}
+      </label>
+      <p role="status">{t(matrixStatusKey(dto.matrix))}</p>
+      {dto.matrix && (
+        <p>
+          {t("settings.sinapseArrival.router.usage", {
+            used: dto.matrix.usedToday,
+            budget: dto.rules.matrixDailyElementBudget ?? 0,
+          })}
+        </p>
+      )}
 
       <button
         type="button"

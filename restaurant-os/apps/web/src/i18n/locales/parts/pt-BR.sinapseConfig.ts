@@ -100,6 +100,37 @@ const ptBRSinapseConfig = {
         ENFORCE: "tirar a parada do plano",
         SEPARATE: "separar em corridas diferentes",
       },
+      // 8.6: o roteirizador. Tempos de carro; para a moto e estimativa.
+      router: {
+        title: "Roteirizador",
+        intro:
+          "Com o roteirizador ligado, a Sinapse usa os tempos de ida e de volta de cada trecho (rua de mão única conta), medidos pelo perfil de carro; para a moto é estimativa. Cada consulta gasta elementos do orçamento do dia; sem orçamento, nada é chamado.",
+        provider: "Matriz de tempos",
+        providers: {
+          OFF: "estimativa em linha reta (sem custo)",
+          MAPBOX: "roteirizador Mapbox (perfil carro, pago por elemento)",
+        },
+        budget: "Orçamento diário (elementos)",
+        budgetRequired:
+          "Ligar o roteirizador exige um orçamento maior que zero.",
+        budgetRange: "Use um número inteiro de 0 a 100000.",
+        usage: "Usados hoje: {{used}} de {{budget}} elementos.",
+        status: {
+          unknown: "Sem informação do roteirizador neste servidor.",
+          disabledBranch: "Desligado nesta filial: a matriz é estimada.",
+          disabledEnv:
+            "O servidor ainda não permite o roteirizador (teto por minuto zero): a matriz é estimada.",
+          disabledToken:
+            "O servidor não tem a credencial do roteirizador: a matriz é estimada.",
+          OK: "Ligado: os tempos vêm do roteirizador.",
+          PARTIAL: "Ligado: buscando os tempos; por ora a matriz é estimada.",
+          UNAVAILABLE: "Roteirizador fora do ar: a matriz é estimada.",
+          QUOTA_EXHAUSTED:
+            "Orçamento do dia esgotado: a matriz é estimada até a cota reabrir.",
+          CIRCUIT_OPEN:
+            "Roteirizador em pausa depois de falhas: a matriz é estimada por enquanto.",
+        },
+      },
       quality: {
         title: "Embalagens e regras",
         intro:

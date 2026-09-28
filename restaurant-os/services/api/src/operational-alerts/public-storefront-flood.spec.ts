@@ -6,7 +6,7 @@ import {
   DeliveryQuoteQuotaExceededException,
   QuoteQuotaService,
 } from '../public-store/quote-quota.service';
-import { MemoryQuoteQuotaStore } from '../public-store/quote-quota.store';
+import { MemoryQuoteQuotaStore } from '../common/quota-window.store';
 import type { AlertInput } from './operational-alerts.service';
 import { PublicStorefrontFloodService } from './public-storefront-flood.service';
 

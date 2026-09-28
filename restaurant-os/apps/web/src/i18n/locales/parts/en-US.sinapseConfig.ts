@@ -92,6 +92,35 @@ const enUSSinapseConfig = {
         ENFORCE: "leave the stop out of the plan",
         SEPARATE: "split them into different runs",
       },
+      router: {
+        title: "Router",
+        intro:
+          "With the router on, Sinapse uses the outbound and return time of each leg (one-way streets count), measured with the car profile; for motorcycles it is an estimate. Each lookup spends elements of the daily budget; without a budget nothing is called.",
+        provider: "Travel-time matrix",
+        providers: {
+          OFF: "straight-line estimate (no cost)",
+          MAPBOX: "Mapbox router (car profile, billed per element)",
+        },
+        budget: "Daily budget (elements)",
+        budgetRequired: "Turning the router on needs a budget above zero.",
+        budgetRange: "Use a whole number from 0 to 100000.",
+        usage: "Used today: {{used}} of {{budget}} elements.",
+        status: {
+          unknown: "No router information on this server.",
+          disabledBranch: "Off for this branch: the matrix is estimated.",
+          disabledEnv:
+            "The server does not allow the router yet (per-minute ceiling zero): the matrix is estimated.",
+          disabledToken:
+            "The server has no router credential: the matrix is estimated.",
+          OK: "On: travel times come from the router.",
+          PARTIAL: "On: fetching travel times; the matrix is estimated for now.",
+          UNAVAILABLE: "Router down: the matrix is estimated.",
+          QUOTA_EXHAUSTED:
+            "Daily budget used up: the matrix is estimated until the quota reopens.",
+          CIRCUIT_OPEN:
+            "Router paused after failures: the matrix is estimated for now.",
+        },
+      },
       quality: {
         title: "Packaging and rules",
         intro:

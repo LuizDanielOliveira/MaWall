@@ -631,7 +631,7 @@ describe('Sinapse Chegada — integracao', () => {
         tenantId,
         branchId: seed.branchId,
         operatorAction: null,
-        inputsVersion: 'sinapse.arrival.run-plan.v3',
+        inputsVersion: 'sinapse.arrival.run-plan.v4',
       });
       const keys = new Set<string>();
       collectKeys(record, keys);
@@ -1575,7 +1575,7 @@ describe('Sinapse Chegada — integracao', () => {
           where: { tenantId, branchId: seed.branchId, id: after.decisionId! },
         })
       ).decisionData as unknown as DecisionRecord;
-      expect(record.inputsVersion).toBe('sinapse.arrival.run-plan.v3');
+      expect(record.inputsVersion).toBe('sinapse.arrival.run-plan.v4');
       expect(record.dataQuality).toMatchObject({
         quality: {
           profiles: 1,

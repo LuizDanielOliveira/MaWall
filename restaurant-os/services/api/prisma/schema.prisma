@@ -3130,6 +3130,11 @@ model SinapseArrivalBranchConfig {
   /// do plano (ENFORCE); carga incompativel avisa ou separa (SEPARATE).
   qualityLimitPolicy        SinapseQualityPolicy @default(WARN)
   loadCompatibilityPolicy   SinapseLoadPolicy    @default(WARN)
+  /// Roteirizador (8.6): a matriz dirigida do provedor (Mapbox, perfil de
+  /// carro), desligada por padrao, com orcamento diario de ELEMENTOS. MAPBOX
+  /// exige orcamento > 0 (CHECK).
+  matrixProvider            SinapseMatrixProvider @default(OFF)
+  matrixDailyElementBudget  Int                   @default(0)
   updatedBy                 String?
   createdAt                 DateTime           @default(now())
   updatedAt                 DateTime           @updatedAt
@@ -3137,6 +3142,11 @@ model SinapseArrivalBranchConfig {
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "SinapseArrivalBranchConfig_tenantId_branchId_fkey")
 
   @@unique([tenantId, branchId])
+}
+
+enum SinapseMatrixProvider {
+  OFF
+  MAPBOX
 }
 
 enum SinapseQualityTarget {
