@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-09-22.v10';
+export const RETENTION_POLICY_VERSION = '2026-09-28.v11';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -39,9 +39,17 @@ const NO_MONEY_ATTACHED_TICKET =
   'NOT EXISTS (SELECT 1 FROM "PaymentCharge" pc WHERE pc."tenantId" = t."tenantId" AND pc."publicOrderTicketId" = t."id")' +
   ' AND NOT EXISTS (SELECT 1 FROM "RefundIntent" ri WHERE ri."tenantId" = t."tenantId" AND ri."publicOrderTicketId" = t."id")';
 
-/** O mesmo, do lado da entrega: `RefundIntent` restringe `DeliveryOrder`. */
+/**
+ * O mesmo, do lado da entrega: `RefundIntent` restringe `DeliveryOrder`. Desde
+ * Entregas V3 4.1 a DECLARACAO DA PORTA tambem restringe: ela e o que o
+ * motoboy disse sobre o dinheiro daquela porta, e a entrega com declaracao e
+ * evidencia financeira como a com estorno — a purga do dado pessoal passa por
+ * cima dela (a anonimizacao continua valendo), e o `DELETE` nunca tropeca na
+ * chave estrangeira.
+ */
 const NO_MONEY_ATTACHED_DELIVERY =
-  'NOT EXISTS (SELECT 1 FROM "RefundIntent" ri WHERE ri."tenantId" = t."tenantId" AND ri."deliveryOrderId" = t."id")';
+  'NOT EXISTS (SELECT 1 FROM "RefundIntent" ri WHERE ri."tenantId" = t."tenantId" AND ri."deliveryOrderId" = t."id")' +
+  ' AND NOT EXISTS (SELECT 1 FROM "DeliveryDoorDeclaration" dd WHERE dd."tenantId" = t."tenantId" AND dd."branchId" = t."branchId" AND dd."deliveryId" = t."id")';
 
 /**
  * O mesmo, visto do PEDIDO DE ENTREGADOR — 30/08/2026.
@@ -306,6 +314,29 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     containsPotentialPersonalData: true,
     rationale:
       'Recibo da corrida, so de acrescimo: contagem, diferenca e motivo em texto livre (pode nomear o entregador), a mesma classe da nota de delivery.run.difference na trilha de auditoria.',
+  },
+  {
+    /*
+     * A DECLARACAO DA PORTA (Entregas V3 4.1). A mesma classe e o mesmo prazo
+     * do recibo que a consome: e o que o motoboy afirmou sobre dinheiro numa
+     * porta, com revisao e autor, e e dela que nasce o acerto pendente.
+     *
+     * Sem texto livre (a nota vive na ocorrencia, 4.5). O dado pessoal e so a
+     * identidade de quem declarou (`courierId`, `actor`), e por isso a
+     * marcacao de dado pessoal potencial. ARCHIVE_ONLY: a entrega com
+     * declaracao sai da purga dela pelo predicado de dinheiro.
+     */
+    key: 'delivery-door-declaration',
+    dataClass: 'AUDIT',
+    model: 'DeliveryDoorDeclaration',
+    table: 'DeliveryDoorDeclaration',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Declaracao do motoboy sobre o pagamento na porta, revisao a revisao: evidencia do acerto do Recolher, sem texto livre; identifica so quem declarou.',
   },
   {
     key: 'event-store-entry',
