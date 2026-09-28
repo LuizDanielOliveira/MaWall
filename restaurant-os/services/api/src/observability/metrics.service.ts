@@ -556,6 +556,8 @@ export class MetricsService {
   private rateLimitDependencyDenied = 0;
   private quotesWithoutCartSession = 0;
   private deliveryRunCollectLegacyNullExpected = 0;
+  /** `null` ate o primeiro instantaneo do painel neste processo. */
+  private deliveryLegacyRunGroups: number | null = null;
   private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
   private outbox: OutboxMetricSnapshot | null = null;
   private integrations: IntegrationMetricSnapshot | null = null;
@@ -905,6 +907,18 @@ export class MetricsService {
     this.deliveryRunCollectLegacyNullExpected += 1;
   }
 
+  /**
+   * Grupos LEGADOS (paradas sem `DeliveryRun`, agrupadas por entregador +
+   * saida) que o ultimo instantaneo do painel montou (Entregas V3, 5.0). Gauge
+   * sem rotulo, de proposito: nada de tenant nem filial na serie. Enquanto for
+   * maior que zero em algum lugar, o adaptador legado nao pode sair; a conta
+   * exata por tenant e filial e do CLI `delivery:legacy-runs --dry-run`.
+   */
+  setDeliveryLegacyRunGroups(groups: number) {
+    if (!Number.isFinite(groups) || groups < 0) return;
+    this.deliveryLegacyRunGroups = Math.floor(groups);
+  }
+
   observeInboxDelivery(
     consumer: string,
     outcome: InboxDeliveryOutcome,
@@ -1249,6 +1263,15 @@ export class MetricsService {
       '# TYPE restaurant_os_delivery_run_collect_legacy_null_expected_total counter',
       `restaurant_os_delivery_run_collect_legacy_null_expected_total ${this.deliveryRunCollectLegacyNullExpected}`,
     );
+    // So depois do primeiro instantaneo: um zero antes dele afirmaria "sem
+    // legado" sem ninguem ter olhado.
+    if (this.deliveryLegacyRunGroups !== null) {
+      lines.push(
+        '# HELP restaurant_os_delivery_legacy_run_groups Grupos de paradas sem DeliveryRun (adaptador legado) no ultimo instantaneo do painel de entregas; o adaptador so sai quando isto e o CLI delivery:legacy-runs ficarem em zero.',
+        '# TYPE restaurant_os_delivery_legacy_run_groups gauge',
+        `restaurant_os_delivery_legacy_run_groups ${this.deliveryLegacyRunGroups}`,
+      );
+    }
   }
 
   private renderRateLimit(lines: string[]) {

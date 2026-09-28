@@ -27,6 +27,7 @@ import { DeliveryService } from './delivery/delivery.service';
 import { DomainEventsService } from './domain-events/domain-events.service';
 import { StockService } from './inventory/stock.service';
 import { OperationalAlertsService } from './operational-alerts/operational-alerts.service';
+import { MetricsService } from './observability/metrics.service';
 
 /**
  * O TESTE QUE FALTAVA, e o dia em que a falta apareceu.
@@ -216,6 +217,15 @@ describe('o grafo de injecao monta', () => {
     expect(
       (receipts as { cursors?: unknown } | undefined)?.cursors,
     ).toBeInstanceOf(OpaqueCursorCodec);
+    /*
+     * E O GAUGE DO LEGADO DA CORRIDA (Entregas V3, 5.0). `metrics` e
+     * `@Optional()` no fim do construtor pelo motivo de sempre; sem ele o
+     * instantaneo continua certo e o `/metrics` nunca diz quanto legado resta
+     * — a regra de retirada do adaptador ficaria sem o numero que a decide.
+     */
+    expect(
+      (delivery as unknown as { metrics?: unknown }).metrics,
+    ).toBeInstanceOf(MetricsService);
     await modulo.close();
   }, 120_000);
 

@@ -1014,6 +1014,19 @@ const ptBRDelivery = {
       },
     },
   },
+  /*
+   * Recusas do DESPACHO que so a Central ve (Entregas V3, 5.1, V2-C07). A
+   * fusao deep do i18next junta este ramo a `operatorErrors.codes` do
+   * nucleo; mora aqui porque so a rota de entregas despacha.
+   */
+  operatorErrors: {
+    codes: {
+      DELIVERY_COURIER_RUN_ACTIVE:
+        "O entregador ainda está na rua com outra corrida. Conclua ou cancele as paradas dela antes de sair de novo.",
+      DELIVERY_COURIER_PRESENCE_REQUIRED:
+        "O entregador ainda não voltou da corrida anterior. Registre a volta no Recolher e despache de novo.",
+    },
+  },
 } as const;
 
 export default ptBRDelivery;

@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { isPartnerLogistics as isChannelPartnerLogistics } from '../../delivery/delivery-kitchen-schedule';
+import { activeRunOf } from '../../delivery/delivery-run-state';
+import { readCourierRunStates } from '../../delivery/delivery-run-state-reader';
 import { resolveScheduledPreparationStart } from '../../integrations/channel-order-materializer';
 import {
   fromHaversineEstimate,
@@ -601,20 +603,30 @@ export class ArrivalDataService {
 
     const runDue = new Map<string, Date | null>();
     if (onRoute.length > 0) {
-      const runs = await this.prisma.deliveryRun.findMany({
-        where: {
-          tenantId,
-          branchId,
-          closedAt: null,
-          courierId: { in: onRoute },
-        },
-        select: { courierId: true, returnDueAt: true },
-        orderBy: { dispatchedAt: 'desc' },
-      });
-      // A corrida mais recente de cada entregador e a atual.
-      for (const run of runs) {
-        if (!runDue.has(run.courierId))
-          runDue.set(run.courierId, run.returnDueAt);
+      /*
+       * A CORRIDA ATUAL E A FISICAMENTE ATIVA (Entregas V3, 5.1, A1), e nao
+       * "a aberta mais recente". Aberta nao e na rua: a corrida recolhida com
+       * o acerto pendente, ou cujo motoboy ja disse "Voltei", fica sem
+       * `closedAt` e emprestava a volta prevista dela a uma pessoa que esta
+       * em outra saida (legado de duas corridas) ou na loja. A regra e a
+       * MESMA do despacho e da liberacao do entregador (`activeRunOf`).
+       */
+      const states = await readCourierRunStates(
+        this.prisma,
+        tenantId,
+        branchId,
+        onRoute,
+      );
+      const byId = new Map(states.runs.map((run) => [run.id, run]));
+      for (const courierId of onRoute) {
+        const active = activeRunOf(
+          courierId,
+          states.runs,
+          states.latestDispatchedAt,
+        );
+        if (active) {
+          runDue.set(courierId, byId.get(active.runId)?.returnDueAt ?? null);
+        }
       }
     }
     const unresolved = onRoute.filter((id) => !runDue.get(id));

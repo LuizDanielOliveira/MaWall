@@ -110,6 +110,9 @@ function fixture(includeReturned = false, historyCount = 2) {
     // O link do entregador (18/09/2026): a lista de entregadores do overview
     // passou a carregar `linkActive`/`position`; sem link vivo, tudo fechado.
     courierRunToken: { findMany: readMock<unknown[]>([]) },
+    // As corridas saem no MESMO retrato das entregas (Entregas V3, 5.1):
+    // nenhuma corrida persistida nem cancelada na rua nesta filial.
+    deliveryRun: { findMany: readMock<unknown[]>([]) },
     deliveryOrder: {
       findMany: readMock<unknown[]>([])
         .mockResolvedValueOnce(current)

@@ -796,6 +796,37 @@ function latest(values: readonly (Date | null)[]): Date | null {
 }
 
 /**
+ * A PRESENCA QUE A CORRIDA TEM, com a regra de `readReturnState`: a da linha
+ * da corrida quando ela existe; senao, o relato e a presenca so falam pela
+ * corrida quando TODA parada entregue os tem (o mais recente vale). Uma regra
+ * so para o DTO (`buildDeliveryRunDto`) e para o estado fisico
+ * (`delivery-run-state.ts`): se as duas divergissem, o cartao diria "na loja"
+ * e o despacho recusaria a mesma pessoa por "voltando".
+ */
+export function derivedRunPresence(
+  head: Pick<RunHeadInput, 'returnedAt' | 'courierReportedReturnAt'>,
+  stops: readonly {
+    status: DeliveryStatus;
+    returnedAt: Date | null;
+    courierReportedReturnAt: Date | null;
+  }[],
+): { returnedAt: Date | null; courierReportedReturnAt: Date | null } {
+  const delivered = stops.filter((stop) => stop.status === 'DELIVERED');
+  const allDeliveredHave = (
+    pick: (stop: (typeof delivered)[number]) => Date | null,
+  ) =>
+    delivered.length > 0 && delivered.every((stop) => pick(stop) !== null)
+      ? latest(delivered.map(pick))
+      : null;
+  return {
+    returnedAt: head.returnedAt ?? allDeliveredHave((stop) => stop.returnedAt),
+    courierReportedReturnAt:
+      head.courierReportedReturnAt ??
+      allDeliveredHave((stop) => stop.courierReportedReturnAt),
+  };
+}
+
+/**
  * O DTO DA CORRIDA, para o painel e para a leitura por id.
  *
  * Na corrida PERSISTIDA os fatos da corrida vem da linha dela; o que ela nao
@@ -809,22 +840,16 @@ export function buildDeliveryRunDto(
   stops: readonly RunStopInput[],
 ): DeliveryRunDto {
   const ordered = [...stops].sort(compareRunStops);
-  const delivered = ordered.filter((stop) => stop.status === 'DELIVERED');
-  const allDeliveredHave = (pick: (stop: RunStopInput) => Date | null) =>
-    delivered.length > 0 && delivered.every((stop) => pick(stop) !== null)
-      ? latest(delivered.map(pick))
-      : null;
   const { collect } = buildCollectSummary(ordered, head);
   // Os carimbos que o DTO publica sao os MESMOS que decidem a fase: no grupo
   // legado a cabeca e sintetica (tudo nulo) e o relato/a presenca vem das
   // paradas — derivar a fase da cabeca crua devolvia RETURNING para uma corrida
   // cujo motoboy ja disse que voltou (assimetria apontada pelo benchmark,
   // 26/09/2026).
-  const courierReportedReturnAt =
-    head.courierReportedReturnAt ??
-    allDeliveredHave((stop) => stop.courierReportedReturnAt);
-  const returnedAt =
-    head.returnedAt ?? allDeliveredHave((stop) => stop.returnedAt);
+  const { courierReportedReturnAt, returnedAt } = derivedRunPresence(
+    head,
+    ordered,
+  );
   return {
     id: head.id ?? legacyRunKey(head.courierId, head.dispatchedAt),
     legacy: head.id === null,

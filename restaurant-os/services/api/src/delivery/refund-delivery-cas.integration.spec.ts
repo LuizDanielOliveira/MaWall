@@ -282,7 +282,11 @@ describe('PX-02 + DL-01 durable refund and delivery CAS', () => {
         where: { id: fixture.deliveryId },
       });
       expect(delivery.status).toBe('ASSIGNED');
-      expect(delivery.version).toBe(1);
+      // O vencedor escreve DUAS vezes e o perdedor nenhuma: o CAS do assign
+      // (+1) e a fila renumerada pelo otimizador, que desde as Entregas V3
+      // (5.1) sobe a versao da linha que reordena (+1). O perdedor cai no CAS
+      // antes de otimizar qualquer coisa — um 3 aqui seria ele escrevendo.
+      expect(delivery.version).toBe(2);
       expect([fixture.courierAId, fixture.courierBId]).toContain(
         delivery.courierId,
       );
@@ -296,7 +300,7 @@ describe('PX-02 + DL-01 durable refund and delivery CAS', () => {
       tenantIds.add(fixture.tenantId);
       const built = deliveryService(prismaA);
 
-      await built.service.assign(
+      const atribuida = await built.service.assign(
         fixture.tenantId,
         fixture.branchId,
         fixture.deliveryId,
@@ -304,21 +308,26 @@ describe('PX-02 + DL-01 durable refund and delivery CAS', () => {
         'operator-a',
         0,
       );
-      await built.service.reassign(
+      // A versao que o assign devolve e a da linha DEPOIS da fila
+      // renumerada (Entregas V3, 5.1): assign +1, otimizador +1.
+      expect(atribuida.version).toBe(2);
+      const trocada = await built.service.reassign(
         fixture.tenantId,
         fixture.branchId,
         fixture.deliveryId,
         fixture.courierBId,
         'Moto do primeiro entregador quebrou',
         'operator-a',
-        1,
+        atribuida.version,
       );
 
       const delivery = await prismaControl.deliveryOrder.findUniqueOrThrow({
         where: { id: fixture.deliveryId },
       });
       expect(delivery.courierId).toBe(fixture.courierBId);
-      expect(delivery.version).toBe(2);
+      // A troca (+1) e a fila do entregador novo renumerada (+1).
+      expect(delivery.version).toBe(4);
+      expect(trocada.version).toBe(delivery.version);
       // O assign do setup e a chamada 0; o reassign sob prova e a ULTIMA.
       const auditPayload = built.audit.createWithin.mock.calls.at(-1)?.at(1);
       expect(auditPayload?.action).toBe('delivery.reassigned');
@@ -326,8 +335,22 @@ describe('PX-02 + DL-01 durable refund and delivery CAS', () => {
         fromCourierId: fixture.courierAId,
         toCourierId: fixture.courierBId,
         reason: 'Moto do primeiro entregador quebrou',
-        previousVersion: 1,
-        version: 2,
+        previousVersion: 2,
+        version: 3,
+      });
+      // A versao VELHA continua recusada: o CAS da troca nao ficou frouxo.
+      await expect(
+        built.service.reassign(
+          fixture.tenantId,
+          fixture.branchId,
+          fixture.deliveryId,
+          fixture.courierAId,
+          'Voltou a moto',
+          'operator-a',
+          atribuida.version,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'DELIVERY_VERSION_MISMATCH', currentVersion: 4 },
       });
     },
   );

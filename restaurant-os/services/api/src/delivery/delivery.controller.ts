@@ -516,6 +516,8 @@ export class DeliveryController {
       user.sub,
       // Ausente e nulo: a loja nao registrou fundo. Nunca vira zero aqui.
       body.changeFundCents ?? null,
+      // So `true` declara presenca (V2-C07); ausente nunca vira sim.
+      { courierPresent: body.courierPresent === true },
     );
   }
 

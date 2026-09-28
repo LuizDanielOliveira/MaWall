@@ -3099,8 +3099,10 @@ model DeliveryRun {
   returnedAt   DateTime?
   returnedBy   String?
   /// `COLLECT` (o operador recolheu), `LEGACY_STOP` (confirmacao antiga por
-  /// parada) ou `COURIER_REPORT_ACCEPTED` (o relato do motoboy aceito pelo
-  /// recolhimento). Quem disse, e nao so quando.
+  /// parada), `COURIER_REPORT_ACCEPTED` (o relato do motoboy aceito pelo
+  /// recolhimento) ou `DISPATCH_ATTESTED` (presenca declarada ao despachar a
+  /// saida seguinte; so presenca, nada de dinheiro). Quem disse, e nao so
+  /// quando.
   returnSource String?
 
   /// ===== O RECOLHIMENTO =====

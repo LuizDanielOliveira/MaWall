@@ -891,6 +891,14 @@ const enUSDelivery = {
       },
     },
   },
+  operatorErrors: {
+    codes: {
+      DELIVERY_COURIER_RUN_ACTIVE:
+        "The courier is still out on another run. Finish or cancel its stops before leaving again.",
+      DELIVERY_COURIER_PRESENCE_REQUIRED:
+        "The courier has not returned from the previous run. Record the return in Collect and dispatch again.",
+    },
+  },
 } as const;
 
 export default enUSDelivery;

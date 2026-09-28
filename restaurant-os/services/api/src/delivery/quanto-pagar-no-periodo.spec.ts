@@ -118,6 +118,8 @@ type PrismaFalso = {
   deliveryOrder: { findMany: jest.Mock };
   externalPaymentRecord: { findMany: jest.Mock };
   courierRunToken: { findMany: jest.Mock };
+  deliveryRun: { findMany: jest.Mock };
+  $transaction: jest.Mock;
 };
 
 function buildService(prisma: PrismaFalso) {
@@ -137,7 +139,7 @@ function prismaFalso(
   couriers: readonly Entregador[],
   deliveries: readonly ReturnType<typeof entrega>[],
 ): PrismaFalso {
-  return {
+  const prisma: PrismaFalso = {
     branch: {
       findFirst: jest.fn().mockResolvedValue({
         name: 'Filial',
@@ -160,7 +162,15 @@ function prismaFalso(
         ),
     },
     courierRunToken: { findMany: jest.fn().mockResolvedValue([]) },
+    // O overview le entregas e corridas no MESMO retrato (Entregas V3, 5.1):
+    // uma transacao de leitura, sem corrida nenhuma nesta filial.
+    deliveryRun: { findMany: jest.fn().mockResolvedValue([]) },
+    $transaction: jest.fn(
+      (read: (tx: PrismaFalso) => Promise<unknown>): Promise<unknown> =>
+        read(prisma),
+    ),
   };
+  return prisma;
 }
 
 /**
