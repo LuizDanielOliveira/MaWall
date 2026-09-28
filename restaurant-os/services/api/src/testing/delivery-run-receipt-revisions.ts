@@ -12,6 +12,9 @@ import { Client } from 'pg';
  * nenhuma outra sessao ve o gatilho desligado, e as suites paralelas que
  * provam a recusa continuam provando.
  *
+ * Leva junto o plano da corrida (`DeliveryRunPlanRevision`, Entregas V3
+ * 5.2), que tambem restringe a exclusao da corrida.
+ *
  * Recusa rodar fora do banco descartavel do runner (`mawall_test_*`): este
  * atalho nao pode existir em nenhum outro lugar.
  */
@@ -49,6 +52,15 @@ export async function purgeDeliveryRunReceiptRevisionsForTest(
     );
     await client.query(
       `ALTER TABLE "DeliveryRunReceiptRevision" ENABLE TRIGGER "DeliveryRunReceiptRevision_append_only"`,
+    );
+    /*
+     * O PLANO DA CORRIDA (Entregas V3 5.2) tambem aponta para `DeliveryRun`
+     * com RESTRICT, e nasce em todo despacho. Nao ha gatilho: um DELETE comum,
+     * na mesma transacao, para a limpeza da corrida passar depois.
+     */
+    await client.query(
+      `DELETE FROM "DeliveryRunPlanRevision" WHERE "tenantId" = $1`,
+      [tenantId],
     );
     await client.query('COMMIT');
   } catch (error) {

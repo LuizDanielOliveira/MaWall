@@ -256,6 +256,20 @@ export class CourierIncidentAckDto {
 }
 
 /**
+ * O RECEBIDO E A CIENCIA DO PLANO (Entregas V3 5.7): a corrida e a revisao que
+ * a tela MOSTROU. Outra corrida ou outra revisao em vigor: 409
+ * `COURIER_PLAN_STALE`, e a tela rele a vista.
+ */
+export class CourierPlanStampDto {
+  @IsUUID()
+  runId!: string;
+
+  @IsInt()
+  @Min(2)
+  revision!: number;
+}
+
+/**
  * O CORPO OPCIONAL DO "ENTREGUEI" (26/09/2026): o que o motoboy declara na
  * porta sobre como o cliente pagou.
  *

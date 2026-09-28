@@ -61,10 +61,20 @@ describe('a distancia cobrada e a de planejamento sao campos diferentes', () => 
   });
 
   it('o planejamento escreve na coluna de planejamento, nunca na cobrada', () => {
-    const otimizador = delivery.slice(
+    /*
+     * O OTIMIZADOR EM DOIS TEMPOS (Entregas V3 5.2): o metodo le e delega a
+     * `planQueueOrder` (puro) e a `persistQueueOrder` (a escrita), que moram
+     * em `courier-queue-order.ts`. A pergunta e a mesma sobre o conjunto: o
+     * metodo mais o modulo que ele chama.
+     */
+    const metodo = delivery.slice(
       delivery.indexOf('async optimizeCourierRoute'),
       delivery.indexOf('async location'),
     );
+    expect(metodo).toContain('planQueueOrder(');
+    expect(metodo).toContain('persistQueueOrder(');
+    const otimizador =
+      metodo + ler(join('src', 'delivery', 'courier-queue-order.ts'));
     // Guarda contra fatia vazia: sem o metodo, os `not.toMatch` passariam a
     // aprovar um arquivo que nem contem o codigo em questao.
     expect(otimizador).toContain('optimizeRoute(');

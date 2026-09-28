@@ -753,6 +753,15 @@ const ptBRDelivery = {
       cancel: "Cancelar",
       dispatching: "Despachando…",
       confirm: "Confirmar saída nesta rota",
+      // A composicao da saida (Entregas V3 5.6, V2-U05).
+      leaves_one: "Sai nesta corrida ({{count}} entrega)",
+      leaves_other: "Saem nesta corrida ({{count}} entregas)",
+      stays: "Ficam na bancada",
+      stayReason: {
+        ORDER_NOT_READY: "pedido ainda não está pronto",
+        PARTNER_LOGISTICS: "a entrega é do parceiro",
+        SCHEDULED_NOT_DUE: "agendado, ainda fora da janela",
+      },
     },
     /*
      * O ENSAIO DE ROTA — a lupa que o dono pediu.

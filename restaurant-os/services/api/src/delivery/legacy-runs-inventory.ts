@@ -26,8 +26,9 @@ import type { PrismaService } from '../database/prisma.service';
  * seletor da conclusao fisica); "aberta" vira uma soma de indicadores com
  * `CASE`. Nada e escrito: nem transacao de simulacao, nem sequencia gasta.
  *
- * A MATERIALIZACAO (`--apply`) NAO MORA AQUI: e o subpasso 5.8, com dry-run
- * antes e autorizacao para producao.
+ * A MATERIALIZACAO (`--apply`, subpasso 5.8) NAO MORA AQUI: e
+ * `legacy-runs-materialize.ts`, com o plano no dry-run e autorizacao para
+ * producao.
  */
 
 export type LegacyRunsBranchReport = {

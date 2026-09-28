@@ -6,6 +6,7 @@ import {
   loadComponent,
   mount,
 } from "./test-support/component-harness.mjs";
+import { serverRunsOf } from "./testing/server-runs.mjs";
 
 /**
  * O MAPA MOSTRA AGORA (27/09/2026) — o motor Mapbox MONTADO, sobre um SDK de
@@ -458,7 +459,7 @@ const courierTwo = () =>
   courier({ id: "c-2", name: "Bruno Lima", vehicle: "BIKE" });
 
 function baseProps(over = {}) {
-  return {
+  const props = {
     token: "pk.fixture",
     origin: ORIGIN,
     zones: [],
@@ -485,6 +486,10 @@ function baseProps(over = {}) {
     reachability: null,
     ...over,
   };
+  // Desde o 5.4 (Entregas V3) o motor recebe as corridas do SERVIDOR
+  // (`runs[]`): as destas paradas saem da mesma funcao dele, a cada render —
+  // como um refetch de verdade, com objetos novos e o mesmo conteudo.
+  return { runs: serverRunsOf(props.deliveries), ...props };
 }
 
 async function mountMap(props) {
@@ -591,14 +596,18 @@ test("M09 (roteiro): GPS fresco -> velho -> novo — sempre UM veiculo da entreg
       deliveries: fleet({ at, ana }),
       couriers: [courier({ position, lastPositionAt }), courierTwo()],
     });
+  // A moto e da CORRIDA (V2-A03): a camada do percorrido leva o id dela.
+  const anaRun = serverRunsOf(fleet({ at })).find(
+    (run) => run.courierId === "c-1",
+  ).id;
+  const traveledOfAna = `rd-veh-${anaRun}-traveled`;
   const trimOfAna = () =>
     map.paints
       .filter(
-        ([id, name]) =>
-          id === "rd-veh-d-1-traveled" && name === "line-trim-offset",
+        ([id, name]) => id === traveledOfAna && name === "line-trim-offset",
       )
       .at(-1)?.[2] ??
-    map.getLayer("rd-veh-d-1-traveled")?.paint["line-trim-offset"];
+    map.getLayer(traveledOfAna)?.paint["line-trim-offset"];
   const { app, map } = await mountMap(withGps(P1, minutesAgo(0.2)));
   try {
     // FRESCA: o marcador ao vivo esta no ponto real; a moto simulada cala.

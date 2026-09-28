@@ -1587,8 +1587,13 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // inteiro e a prova PG18 do aviso so depois do COMMIT.
   // 47 -> 49 (28/09/2026): Entregas V3 4.4 — a funcao e o bloco dos dois
   // gatilhos adiados da revisao do portal na tabela NOVA das ocorrencias
-  // (20260928140000), presos ao arquivo inteiro e a prova PG18.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 49);
+  // (20260928140000_ocorrencias_da_entrega), presos ao arquivo inteiro e a
+  // prova PG18.
+  // 49 -> 50 (28/09/2026, juncao com o 5.5): o bloco dos dois gatilhos da
+  // revisao do plano (20260928140000_revisao_do_plano_no_portal), preso ao
+  // arquivo inteiro e a prova PG18 de uma subida por replanejamento e de
+  // nenhuma pelas linhas do plano.
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 50);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

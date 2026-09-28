@@ -125,6 +125,52 @@ test("P18: a parada de uma corrida mantida que chegou com versao MAIOR continua 
   );
 });
 
+test("V3 5.4: a fusao e SIMETRICA — a parada mantida do cache leva a corrida dela (mesma era do `progress`)", () => {
+  /*
+   * O relato de A sobe a versao da PARADA (v3); a corrida pode nao subir
+   * (v2), mas o `progress` dela ja diz "proxima: B". Uma replica atrasada
+   * devolve A v2 (na rua) e a corrida v2 com "proxima: A". Sem a regra
+   * simetrica, A ficava a do cache (entregue) e a corrida a que chegou
+   * (proxima A): a moto voltaria para uma casa ja entregue.
+   */
+  const cached = snap(
+    [run("a", 2, { progress: { next: { kind: "STOP", deliveryId: "a-s2" } } })],
+    [
+      delivery("a-s1", 3, { status: "DELIVERED" }),
+      delivery("a-s2", 1, { status: "DISPATCHED" }),
+    ],
+  );
+  const late = snap(
+    [run("a", 2, { progress: { next: { kind: "STOP", deliveryId: "a-s1" } } })],
+    [
+      delivery("a-s1", 2, { status: "DISPATCHED" }),
+      delivery("a-s2", 1, { status: "DISPATCHED", code: "igual" }),
+    ],
+  );
+  const merged = monotonicSnapshot(cached, late);
+  assert.equal(merged.deliveries[0], cached.deliveries[0], "v3 > v2: a do cache");
+  assert.equal(
+    merged.runs[0],
+    cached.runs[0],
+    "a parada mantida do cache leva a corrida da mesma era",
+  );
+  assert.equal(merged.runs[0].progress.next.deliveryId, "a-s2");
+  // E a corrida mantida leva as paradas dela no empate, como sempre.
+  assert.equal(merged.deliveries[1], cached.deliveries[1]);
+
+  // A corrida que chegou ESTRITAMENTE mais nova nunca regride por isso.
+  const nova = snap(
+    [run("a", 3, { progress: { next: { kind: "RETURN" } } })],
+    [
+      delivery("a-s1", 2, { status: "DISPATCHED" }),
+      delivery("a-s2", 1, { status: "DISPATCHED" }),
+    ],
+  );
+  const fundida = monotonicSnapshot(cached, nova);
+  assert.equal(fundida.runs[0], nova.runs[0], "corrida v3 > v2: a que chegou");
+  assert.equal(fundida.deliveries[0], cached.deliveries[0]);
+});
+
 test("P18: entrega sem corrida tambem nao regride por versao; empate segue o servidor", () => {
   const cached = snap(
     [],

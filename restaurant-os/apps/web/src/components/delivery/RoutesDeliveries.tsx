@@ -37,13 +37,11 @@ import {
 } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
-  Banknote,
   BarChart3,
   Bike,
   CheckCircle2,
   ChevronDown,
   Clock3,
-  CreditCard,
   Crosshair,
   Eye,
   EyeOff,
@@ -66,7 +64,6 @@ import {
   Truck,
   UserMinus,
   UserPlus,
-  WalletCards,
   X,
   XCircle,
 } from "lucide-react";
@@ -78,6 +75,7 @@ import {
   type DeliveryCourier,
   type DeliveryDto,
   type DeliveryOverview,
+  type DeliveryDispatchComposition,
   type DeliveryRouteOption,
   type DeliveryRunCollectBody,
   type DeliveryRunDto,
@@ -85,17 +83,12 @@ import {
 } from "../../lib/api";
 import { RealtimeConnectionContext } from "../../realtime/use-realtime";
 import type { InspectorView } from "./RunInspector";
+import type { ReplanApplied } from "./run-replan-api";
 import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { emberPointerDown } from "../../ui/press-ember";
-import { applyPressOrigin } from "../../ui/press-origin";
 import { RollingNumber } from "../../ui/components/RollingNumber";
-import {
-  MAX_MONEY_INPUT_CENTS,
-  formatTime,
-  moneyInputErrorKey,
-  parseMoneyInput,
-} from "../../ui/formatters";
+import { formatTime } from "../../ui/formatters";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { withLocalePart } from "../../i18n";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
@@ -251,13 +244,18 @@ const IfoodDriverModal = retryableLazyComponent(
  * primeira troca para "Na rua"/"Recolher" — com o esqueleto da lista no lugar,
  * nunca uma lista vazia fingindo "nenhuma corrida".
  */
-const RunCard = retryableLazyComponent(() =>
-  import("./RunCard").then((module) => ({ default: module.RunCard })),
+// O texto do replanejamento (`deliveryRun`, Entregas V3 5.6) chega com o
+// cartao e com o inspetor: o chip, o "Revisar a corrida" e a linha "Rota
+// publicada" moram neles.
+const RunCard = retryableLazyComponent(
+  withLocalePart("deliveryRun", () =>
+    import("./RunCard").then((module) => ({ default: module.RunCard })),
+  ),
 );
 // O recibo e o historico de corridas (Entregas V3 6.3) chegam com o
 // inspetor, junto com o texto deles (`runReceipt`).
 const RunInspector = retryableLazyComponent(
-  withLocalePart("runReceipt", () =>
+  withLocalePart(["runReceipt", "deliveryRun"], () =>
     import("./RunInspector").then((module) => ({
       default: module.RunInspector,
     })),
@@ -284,6 +282,13 @@ const SinapseDepartureCard = retryableLazyComponent(() =>
  * desativado com a mesma classe, o mesmo icone e o mesmo rotulo — a faixa nao
  * muda de tamanho quando o chunk chega.
  */
+// O acerto na porta (baixa de excecao) chega no clique: fora do fecho estatico
+// da rota (Entregas V3 5.4).
+const DeliverySettlementModal = retryableLazyComponent(() =>
+  import("./DeliverySettlementModal").then((module) => ({
+    default: module.DeliverySettlementModal,
+  })),
+);
 const CourierLinkSendButton = retryableLazyComponent(() =>
   import("./CourierLinkActions").then((module) => ({
     default: module.CourierLinkSendButton,
@@ -424,6 +429,14 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   /** A recusa do ultimo despacho: o MESMO pedido (entrega e rota) e a tela. */
   const [dispatchRefusal, setDispatchRefusal] =
     useState<DispatchRefusal | null>(null);
+  /**
+   * A composicao mudou entre a tela e o clique (5.6, V2-U05): a frase do
+   * servidor fica no planejador ate o proximo gesto, com a lista ja relida.
+   */
+  const [compositionNotice, setCompositionNotice] = useState<{
+    id: string;
+    text: string;
+  } | null>(null);
   const [settlementId, setSettlementId] = useState<string | null>(null);
   const [ifoodDriverId, setIfoodDriverId] = useState<string | null>(null);
   /**
@@ -1171,10 +1184,13 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     mutationFn: (value: DispatchIntent) => {
       requireCurrentPermission("delivery.dispatch");
       // Presenca so no gesto de confirmar: o despacho de sempre manda o corpo
-      // de sempre, e cada chamada sorteia a propria chave (`apiFetch`).
-      return value.courierPresent
+      // de sempre, e cada chamada sorteia a propria chave (`apiFetch`). A
+      // composicao conferida (V2-U05) viaja nos dois.
+      setCompositionNotice(null);
+      return value.courierPresent || value.expectedStopIds
         ? api.deliveryDispatch(token as string, value.id, value.routeIndex, {
-            courierPresent: true,
+            courierPresent: value.courierPresent,
+            expectedStopIds: value.expectedStopIds,
           })
         : api.deliveryDispatch(token as string, value.id, value.routeIndex);
     },
@@ -1196,6 +1212,19 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     },
     onError: (error, value) => {
       const fail = () => failed("delivery.routes.dispatchError")(error);
+      /*
+       * A SAIDA MUDOU DESDE A CONFERENCIA (5.6, V2-U05): nada foi escrito. O
+       * planejador rele a composicao e mostra a frase do servidor; despachar
+       * de novo e outro gesto, sobre a lista nova.
+       */
+      if (serverErrorCode(error) === "DELIVERY_DISPATCH_COMPOSITION_CHANGED") {
+        setCompositionNotice({
+          id: value.id,
+          text: operatorErrorMessage(error, t, t("delivery.routes.dispatchError")),
+        });
+        void routeOptionsQuery.refetch();
+        return;
+      }
       if (!DISPATCH_REFUSAL.test(serverErrorCode(error) ?? "")) return fail();
       loadDispatchPresence().then(
         ({ DispatchPresenceConfirm: View }) =>
@@ -1545,7 +1574,8 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   /*
    * AS CORRIDAS DA DOCA, UMA PROJECAO SO (26/09/2026). `runs[]` do servidor
    * manda; um servidor anterior a esta frente nao o manda (`?? EMPTY_RUNS`) e
-   * as paradas na rua viram corridas sem resumo — nunca com zero. Contadores,
+   * cada parada na rua vira um solo sem resumo — nunca com zero, nunca
+   * reagrupada (D10). Contadores,
    * cartoes e a selecao do mapa leem DAQUI; nao ha segunda definicao de
    * corrida nesta tela.
    */
@@ -1557,13 +1587,13 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   const runByStop = useMemo(() => runOfStopIndex(dockRuns), [dockRuns]);
   const couriersById = useMemo(() => courierIndex(couriers), [couriers]);
   /*
-   * O POSTO DE CADA PARADA NA CORRIDA (`indexRunStops`, a MESMA regra do
-   * mapa), para a linha de parada do inspetor e do historico dizer "2/3" com
-   * o entregador. Uma parada sozinha na corrida nao ganha pilula: "1/1" nao
-   * responde nada.
+   * O POSTO DE CADA PARADA NA CORRIDA (`indexRunStops`, das corridas DO
+   * SERVIDOR e da MESMA parada da vez que o mapa desenha), para a linha de
+   * parada do inspetor e do historico dizer "2/3" com o entregador. Uma
+   * parada sozinha na corrida nao ganha pilula: "1/1" nao responde nada.
    */
   const runStopSlots = useMemo(() => {
-    const posts = indexRunStops(allDeliveries);
+    const posts = indexRunStops(serverRuns, allDeliveries);
     const slots = new Map<string, RunStopSlot>();
     for (const delivery of allDeliveries) {
       const post = posts.get(delivery.id);
@@ -1576,7 +1606,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       });
     }
     return slots;
-  }, [allDeliveries]);
+  }, [allDeliveries, serverRuns]);
   /*
    * A API ESTA FORA DO AR COM DADO VELHO NA TELA: a ultima consulta falhou.
    * A doca continua mostrando o que tem (com a idade dita), mas o cartao nao
@@ -1646,9 +1676,11 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             deliveryConfig,
             deliveries: allDeliveries,
             couriers,
+            // A corrida e a referencia operacional sao do servidor (5.4).
+            runs: serverRuns,
           }
         : null,
-    [origin, deliveryConfig, allDeliveries, couriers],
+    [origin, deliveryConfig, allDeliveries, couriers, serverRuns],
   );
   const assignBatch = async (ids: string[], courierId: string | null) => {
     if (!courierId) return;
@@ -1912,6 +1944,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     setSelectedRouteIndex(0);
     setDockOpen(true);
     setDispatchRefusal(null);
+    setCompositionNotice(null);
     setRoutePlanningId(id);
   }, []);
   const confirmReturn = useCallback(
@@ -1948,6 +1981,11 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     [openInspector],
   );
   const closeInspector = useCallback(() => setInspector(null), []);
+  // O "Revisar a corrida" do cartao abre a previa no inspetor (5.6).
+  const openReplan = useCallback(
+    (runId: string) => openInspector(() => ({ mode: "replan", runId })),
+    [openInspector],
+  );
   // Estavel: uma seta por ficha no render renderizava TODAS as fichas
   // (memo) a cada render da Central (60 no perfil pico).
   const toggleCourierFilter = useCallback((courierId: string) => {
@@ -2021,8 +2059,20 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * vazio sem saber por que.
    */
   useEffect(() => {
-    if (inspector?.mode === "run" && !inspectorDock) setInspector(null);
+    if ((inspector?.mode === "run" || inspector?.mode === "replan") && !inspectorDock)
+      setInspector(null);
   }, [inspector, inspectorDock]);
+  // Plano novo publicado (5.6): o instantaneo e relido; o aviso do servidor
+  // (`delivery.run.updated`) chega tambem, e a releitura e idempotente.
+  const replanned = useCallback(
+    (result: ReplanApplied) => {
+      toast.success(
+        t("deliveryRun.panel.applied", { time: formatTime(result.appliedAt) }),
+      );
+      void invalidate();
+    },
+    [invalidate, t, toast],
+  );
   /*
    * A LINHA DE CADA PARADA DENTRO DO INSPETOR e a `ActiveRow` de sempre, com
    * os mesmos handlers: "Acertar so esta parada" e "Registrar retorno desta
@@ -2161,6 +2211,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               zones={data.deliveryConfig?.zones ?? EMPTY_ZONES}
               maxKm={data.deliveryConfig?.maxKm ?? null}
               deliveries={data.deliveries}
+              runs={serverRuns}
               couriers={data.couriers}
               courierColor={courierColor}
               selectedId={selectedId}
@@ -2330,11 +2381,21 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             error={routeOptionsQuery.isError}
             selectedIndex={selectedRouteIndex}
             busy={dispatchMut.isPending}
+            composition={routeOptionsQuery.data?.composition ?? null}
+            refreshing={routeOptionsQuery.isFetching}
+            notice={
+              compositionNotice?.id === routePlanningId
+                ? compositionNotice.text
+                : null
+            }
             onSelect={setSelectedRouteIndex}
             onConfirm={() =>
               dispatchMut.mutate({
                 id: routePlanningId,
                 routeIndex: selectedRouteIndex,
+                expectedStopIds: routeOptionsQuery.data?.composition?.stops.map(
+                  (stop) => stop.id,
+                ),
               })
             }
             onClose={() => {
@@ -2367,6 +2428,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               selectedStopId={selectedId}
               reportTextFor={reportTextFor}
               renderStop={renderInspectorStop}
+              canReplan={canDispatch}
+              onReplanned={replanned}
+              onRunChanged={invalidate}
               onClose={closeInspector}
               onNavigate={setInspector}
               returnFocusRef={inspectorTriggerRef}
@@ -2847,6 +2911,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               onConfirmAgain={confirmAgain}
               onOpenReceipt={openReceipt}
               onOpenHistory={openHistory}
+              onReplan={openReplan}
               onAssign={assign}
               onCancel={giveUp}
               onWaiveCode={waiveCode}
@@ -3261,23 +3326,27 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         </Suspense>
       )}
       {canDeliver && settlementDelivery && (
-        <DeliverySettlementModal
-          delivery={settlementDelivery}
-          busy={deliverMut.isPending}
-          error={
-            deliverMut.error
-              ? operatorErrorMessage(
-                  deliverMut.error,
-                  t,
-                  t("delivery.settlement.error"),
-                )
-              : null
-          }
-          onClose={closeSettlement}
-          onConfirm={(body) =>
-            deliverMut.mutate({ id: settlementDelivery.id, body })
-          }
-        />
+        <Suspense
+          fallback={<DeliveryDialogLoading onClose={closeSettlement} />}
+        >
+          <DeliverySettlementModal
+            delivery={settlementDelivery}
+            busy={deliverMut.isPending}
+            error={
+              deliverMut.error
+                ? operatorErrorMessage(
+                    deliverMut.error,
+                    t,
+                    t("delivery.settlement.error"),
+                  )
+                : null
+            }
+            onClose={closeSettlement}
+            onConfirm={(body) =>
+              deliverMut.mutate({ id: settlementDelivery.id, body })
+            }
+          />
+        </Suspense>
       )}
     </div>
   );
@@ -4032,9 +4101,9 @@ function localDayStartMs(): number {
  * historico de "Entregues" — e e la que "acertar so esta parada" e "registrar
  * o retorno desta parada" vivem, atras de "Mais", como excecao.
  *
- * `clusterRuns`/`RunHead` sairam com a pilha. A definicao de corrida continua
- * sendo UMA (`groupRuns`/`runKeyOf`, geo-sim.ts) e e a que `projectDockRuns`
- * usa quando o servidor nao manda `runs`.
+ * `clusterRuns`/`RunHead` sairam com a pilha. A definicao de corrida e UMA e
+ * e do servidor (`runs[]`); o agrupamento por entregador no cliente foi
+ * apagado no 5.4 (Entregas V3).
  */
 
 /**
@@ -4047,7 +4116,7 @@ interface RunStopSlot {
   /** Posicao na CADEIA — `routeSeq` asc, contra o total da corrida inteira. */
   index: number;
   total: number;
-  /** A parada que a moto faz AGORA: `leadIndexOf`, a mesma regra do mapa. */
+  /** A parada que a moto faz AGORA: `leadStopId`, a mesma regra do mapa. */
   lead: boolean;
   courierName: string;
 }
@@ -4188,6 +4257,7 @@ interface DeliveryListsProps {
   onOpenReceipt: (runId: string, receiptId: string) => void;
   /** Abre (ou fecha) o historico de corridas no inspetor. */
   onOpenHistory: () => void;
+  onReplan: (runId: string) => void;
   onAssign: (id: string, courierId: string) => void;
   onCancel: (id: string, reason: string) => void;
   onWaiveCode: (id: string, reason: string) => void;
@@ -4241,6 +4311,7 @@ const DeliveryLists = memo(function DeliveryLists({
   onConfirmAgain,
   onOpenReceipt,
   onOpenHistory,
+  onReplan,
   onAssign,
   onCancel,
   onWaiveCode,
@@ -4478,6 +4549,7 @@ const DeliveryLists = memo(function DeliveryLists({
       }
       inspectorOpen={inspectorRunId === dock.id}
       canCollect={canCollect}
+      canReplan={canDispatch}
       apiUnavailable={apiUnavailable}
       collectState={collectStates[dock.id] ?? IDLE_COLLECT_STATE}
       clock={clock}
@@ -4487,6 +4559,7 @@ const DeliveryLists = memo(function DeliveryLists({
       onCollect={onCollect}
       onConfirmAgain={onConfirmAgain}
       onOpenReceipt={onOpenReceipt}
+      onReplan={onReplan}
     />
   );
   /* As faixas levam `key` por filtro: trocar de aba REMONTA a faixa e os
@@ -4660,6 +4733,9 @@ function RoutePlannerPanel({
   error,
   selectedIndex,
   busy,
+  composition,
+  refreshing,
+  notice,
   onSelect,
   onConfirm,
   onClose,
@@ -4672,6 +4748,12 @@ function RoutePlannerPanel({
   error: boolean;
   selectedIndex: number;
   busy: boolean;
+  /** Quem sai junto e quem fica (5.6, V2-U05), pela conta do despacho. */
+  composition: DeliveryDispatchComposition | null;
+  /** A composicao esta sendo relida: o "Despachar" espera a lista nova. */
+  refreshing: boolean;
+  /** A frase do servidor quando a composicao mudou ate o clique. */
+  notice: string | null;
   onSelect: (index: number) => void;
   onConfirm: () => void;
   onClose: () => void;
@@ -4779,6 +4861,40 @@ function RoutePlannerPanel({
           </div>
         )}
 
+        {notice && (
+          <p className="rd-route-error" role="alert">
+            <TriangleAlert size={16} /> {notice}
+          </p>
+        )}
+        {composition && (
+          <div className="rd-route-composition">
+            <strong>
+              {t("delivery.planner.leaves", {
+                count: composition.stops.length,
+              })}
+            </strong>
+            <ol>
+              {composition.stops.map((stop) => (
+                <li key={stop.id}>
+                  <b>{stop.code}</b> {stop.customerName}
+                </li>
+              ))}
+            </ol>
+            {composition.skipped.length > 0 && (
+              <>
+                <strong>{t("delivery.planner.stays")}</strong>
+                <ul>
+                  {composition.skipped.map((stop) => (
+                    <li key={stop.id}>
+                      <b>{stop.code}</b>{" "}
+                      {t(`delivery.planner.stayReason.${stop.reason}`)}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
         {selected && (
           <div className="rd-route-decision">
             <div>
@@ -4810,7 +4926,7 @@ function RoutePlannerPanel({
           </button>
           <button
             className="is-primary"
-            disabled={!selected || busy}
+            disabled={!selected || busy || refreshing}
             onClick={onConfirm}
           >
             <Truck size={15} />{" "}
@@ -5322,303 +5438,6 @@ const DeliveryRow = memo(function DeliveryRow({
   );
 });
 
-/*
- * O TOM DO METODO E O MESMO DA CONTA. `tone` vira `data-method` no botao e
- * `delivery-v2.css` escolhe `--rd-tone` por ele — dinheiro, Pix e cartao com
- * os MESMOS tokens que pintam a lista de pagamentos da Conta
- * (`billing-v2.css`, `.bil-pay-list li[data-method]`). E so a cor da borda de
- * inicio e do icone: o valor enviado ao servidor continua sendo `value`.
- */
-type SettlementTone = "cash" | "pix" | "card" | "voucher" | "prepaid";
-const SETTLEMENT_METHODS: Array<{
-  value: PaymentMethod | "PREPAID";
-  tone: SettlementTone;
-  labelKey: string;
-  icon: typeof Banknote;
-}> = [
-  {
-    value: "CASH",
-    tone: "cash",
-    labelKey: "delivery.settlement.methodCash",
-    icon: Banknote,
-  },
-  {
-    value: "PIX_EXTERNAL",
-    tone: "pix",
-    labelKey: "delivery.settlement.methodPix",
-    icon: CheckCircle2,
-  },
-  {
-    value: "CREDIT_MACHINE",
-    tone: "card",
-    labelKey: "delivery.settlement.methodCredit",
-    icon: CreditCard,
-  },
-  {
-    value: "DEBIT_MACHINE",
-    tone: "card",
-    labelKey: "delivery.settlement.methodDebit",
-    icon: WalletCards,
-  },
-  {
-    value: "VOUCHER",
-    tone: "voucher",
-    labelKey: "delivery.settlement.methodVoucher",
-    icon: PackageCheck,
-  },
-  {
-    value: "PREPAID",
-    tone: "prepaid",
-    labelKey: "delivery.settlement.methodPrepaid",
-    icon: CheckCircle2,
-  },
-];
-
-function DeliverySettlementModal({
-  delivery,
-  busy,
-  error,
-  onClose,
-  onConfirm,
-}: {
-  delivery: DeliveryDto;
-  busy: boolean;
-  error: string | null;
-  onClose: () => void;
-  onConfirm: (body: {
-    paymentMethod?: PaymentMethod;
-    tenderedCents?: number;
-    proofNote?: string;
-  }) => void;
-}) {
-  const { t } = useTranslation();
-  /*
-   * A BAIXA COBRA O QUE FALTA, NAO O TOTAL DO PEDIDO.
-   *
-   * Ate 17/09/2026 este modal nascia com `delivery.totalCents` — o total BRUTO
-   * — e travava o botao de confirmar enquanto o valor digitado fosse menor que
-   * ele. Numa conta de R$ 120,00 com R$ 50,00 ja pagos no Pix, o operador
-   * mandava o motoboy cobrar R$ 120,00; o servidor, que rele a conta sob trava,
-   * registrava R$ 70,00 e devolvia R$ 50,00 de "troco". A gaveta espera
-   * `abertura + soma dos pagamentos` e nunca subtrai troco — entao o caixa
-   * fechava com R$ 50,00 de sobra inexplicada, e o unico registro que explicava
-   * a sobra era um troco que ninguem devolveu. Quem ficou no prejuizo foi o
-   * CLIENTE, que pagou 50 + 120 contra uma conta de 120.
-   *
-   * O `?? delivery.totalCents` cobre a entrega SEM conta vinculada, que e o
-   * unico caso em que o total do pedido e a melhor resposta disponivel. Nao e
-   * fallback de erro: e a mesma pergunta com uma fonte a menos.
-   */
-  const dueCents = delivery.bill?.remainingCents ?? delivery.totalCents;
-  const alreadyPaidCents = delivery.bill?.paidCents ?? 0;
-  const [method, setMethod] = useState<PaymentMethod | "PREPAID">("CASH");
-  const [tendered, setTendered] = useState(() => brl(dueCents));
-  const [proofNote, setProofNote] = useState("");
-  const dialogRef = useRef<HTMLFormElement>(null);
-  useDialogLifecycle(dialogRef, onClose);
-  // ORIGEM (Movimento Brasa): antes do primeiro quadro, o acerto descobre
-  // onde foi o toque em "Entregue" e escala a partir dali (a folha le
-  // `--ros-origin-x/y`; sem toque recente, nasce do centro).
-  useLayoutEffect(() => {
-    if (dialogRef.current) applyPressOrigin(dialogRef.current);
-  }, []);
-  const tenderedResult = parseMoneyInput(tendered, {
-    minCents: 0,
-    maxCents: MAX_MONEY_INPUT_CENTS,
-  });
-  const tenderedCents = tenderedResult.ok ? tenderedResult.cents : null;
-  const changeCents =
-    method === "CASH" && tenderedCents !== null
-      ? Math.max(0, tenderedCents - dueCents)
-      : null;
-
-  return createPortal(
-    <div
-      className="rd-modal-backdrop rd-settlement-backdrop"
-      data-ui-version="2"
-      data-ui-scope="portal"
-      role="presentation"
-      onMouseDown={onClose}
-    >
-      <form
-        ref={dialogRef}
-        className="rd-settlement"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="rd-settlement-title"
-        aria-describedby="rd-settlement-description"
-        tabIndex={-1}
-        onMouseDown={(event) => event.stopPropagation()}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (method === "PREPAID") {
-            onConfirm({ proofNote });
-            return;
-          }
-          if (method === "CASH") {
-            if (!tenderedResult.ok) return;
-            onConfirm({
-              paymentMethod: method,
-              tenderedCents: tenderedResult.cents,
-              proofNote,
-            });
-            return;
-          }
-          onConfirm({
-            paymentMethod: method,
-            tenderedCents: dueCents,
-            proofNote,
-          });
-        }}
-      >
-        <header>
-          <div>
-            <span>{t("delivery.settlement.kicker")}</span>
-            <h2 id="rd-settlement-title">
-              {delivery.code} · {delivery.customerName}
-            </h2>
-            <p id="rd-settlement-description">{delivery.addressLine}</p>
-          </div>
-          <button
-            type="button"
-            aria-label={t("delivery.settlement.closeAria")}
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
-        </header>
-
-        <div className="rd-settlement-body">
-          {/*
-            OS TRES NUMEROS FECHAM ENTRE SI quando ha conta: total da conta,
-            quanto ja entrou e quanto cobrar. O numero GRANDE e o que o motoboy
-            tem de pedir — era ali que estava o total cheio.
-          */}
-          <div className="rd-settlement-total">
-            <span>{t("delivery.settlement.due")}</span>
-            <strong>{brl(dueCents)}</strong>
-            {alreadyPaidCents > 0 && delivery.bill ? (
-              <small className="rd-settlement-paid">
-                {t("delivery.settlement.alreadyPaid", {
-                  total: brl(delivery.bill.totalCents),
-                  paid: brl(alreadyPaidCents),
-                })}
-              </small>
-            ) : (
-              <small>
-                {t("delivery.settlement.includesFee", {
-                  fee: brl(delivery.deliveryFeeCents ?? 0),
-                })}
-              </small>
-            )}
-          </div>
-
-          <fieldset>
-            <legend>{t("delivery.settlement.howPaid")}</legend>
-            <div className="rd-payment-grid">
-              {SETTLEMENT_METHODS.map((option) => {
-                const Icon = option.icon;
-                const selected = method === option.value;
-                return (
-                  <button
-                    type="button"
-                    key={option.value}
-                    className={`rd-settlement-method${selected ? " is-selected" : ""}`}
-                    data-method={option.tone}
-                    aria-pressed={selected}
-                    onPointerDown={emberPointerDown}
-                    onClick={() => setMethod(option.value)}
-                  >
-                    <Icon size={17} />
-                    <span>{t(option.labelKey)}</span>
-                    {method === option.value && <CheckCircle2 size={14} />}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-
-          {method === "CASH" && (
-            <div className="rd-cash-received">
-              <label>
-                {t("delivery.settlement.tendered")}
-                <input
-                  autoFocus
-                  data-autofocus
-                  inputMode="decimal"
-                  value={tendered}
-                  aria-invalid={!tenderedResult.ok}
-                  onChange={(event) =>
-                    setTendered(event.target.value.slice(0, 128))
-                  }
-                />
-                {!tenderedResult.ok && (
-                  <small role="alert">
-                    {t(moneyInputErrorKey(tenderedResult.code))}
-                  </small>
-                )}
-              </label>
-              <div>
-                <span>{t("delivery.settlement.change")}</span>
-                <strong>{changeCents === null ? "—" : brl(changeCents)}</strong>
-              </div>
-            </div>
-          )}
-          <label className="rd-proof-note">
-            {t("delivery.settlement.proofNote")}
-            <textarea
-              rows={2}
-              maxLength={300}
-              placeholder={t("delivery.settlement.proofPlaceholder")}
-              value={proofNote}
-              onChange={(event) => setProofNote(event.target.value)}
-            />
-          </label>
-          {error && (
-            <div className="rd-settlement-error">
-              <TriangleAlert size={15} /> {error}
-            </div>
-          )}
-
-          <div className="rd-settlement-rule">
-            <Sparkles size={15} />
-            <p>
-              <strong>{t("delivery.settlement.ruleTitle")}</strong>
-              <span>{t("delivery.settlement.ruleText")}</span>
-            </p>
-          </div>
-        </div>
-        <footer>
-          <button
-            type="button"
-            className="rd-settlement-action"
-            onPointerDown={emberPointerDown}
-            onClick={onClose}
-          >
-            {t("delivery.settlement.cancel")}
-          </button>
-          <button
-            className="rd-settlement-action is-primary"
-            onPointerDown={emberPointerDown}
-            disabled={
-              busy ||
-              (method === "CASH" &&
-                (tenderedCents === null || tenderedCents < dueCents))
-            }
-            type="submit"
-          >
-            <PackageCheck size={16} />{" "}
-            {busy
-              ? t("delivery.settlement.settling")
-              : t("delivery.settlement.confirm")}
-          </button>
-        </footer>
-      </form>
-    </div>,
-    document.body,
-  );
-}
-
 /**
  * OS MOTIVOS DO CODIGO QUE A DOCA SABE DIZER — e o silencio quando nao sabe.
  *
@@ -6049,7 +5868,7 @@ const ActiveRow = memo(function ActiveRow({
             nunca soube ler) numa resposta a "o que falta": ele diz o tamanho
             da IDA INTEIRA, mesmo quando a faixa so desenha duas linhas.
             `data-lead` marca a parada que a moto faz AGORA — a MESMA
-            `leadIndexOf` que poe a moto no mapa, para o cartao marcado e o
+            `leadStopId` que poe a moto no mapa, para o cartao marcado e o
             veiculo desenhado nunca apontarem casas diferentes. O sinal dela e
             o PREENCHIMENTO, nao a cor: cor sozinha nao e sinal.
             O "2/3" e `aria-hidden` e a frase inteira vem ao lado, porque

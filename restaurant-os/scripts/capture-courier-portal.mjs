@@ -167,7 +167,89 @@ const CASES = [
     post: { drop: true },
     run: tapDelivered,
   },
+  // A ROTA ATUALIZADA PELA LOJA (Entregas V3 5.7), capturada no 5.8.
+  {
+    id: "rota-atualizada",
+    title:
+      "Rota atualizada pela loja: o banner, a parada cancelada com a sacola a bordo e 'Entendi' (5.7)",
+    view: routeUpdated,
+    widths: [PHONE, SMALL],
+  },
+  {
+    id: "parada-cancelada",
+    title:
+      "Parada cancelada na rua ANTES de a loja replanejar: 'nao va ate la', sem banner de rota nem 'Entendi'",
+    view: (base) => {
+      base.run.id = CAPTURE_RUN;
+      base.run.removedStops = [removedStop()];
+      return base;
+    },
+  },
+  {
+    id: "reserva-proxima-saida",
+    title:
+      "Proxima saida ja atribuida (3.4): o bloco da reserva, fora da corrida atual",
+    view: (base) => {
+      base.reservation = {
+        stops: [
+          {
+            deliveryId: "del-1050",
+            code: "#D-1050",
+            neighborhood: "Pinheiros",
+            items: [
+              { name: "Pizza grande", quantity: 1 },
+              { name: "Refrigerante 2 L", quantity: 2 },
+            ],
+          },
+        ],
+      };
+      return base;
+    },
+    // O bloco vem depois das paradas: a captura rola ate ele.
+    run: async (page) => {
+      await evaluate(
+        page,
+        `document.querySelector('[data-key="rsv"]')?.scrollIntoView({ block: "center" })`,
+      );
+      await delay(400);
+    },
+  },
 ];
+
+/** A corrida da captura da rota atualizada (5.7): so o id, sintetico. */
+const CAPTURE_RUN = "run-captura-5-7";
+
+/** A parada que a loja tirou na rua: so codigo e bairro, como o servidor. */
+function removedStop(goodsOnBoard = true) {
+  return {
+    deliveryId: "del-1043",
+    code: "#D-1043",
+    neighborhood: "Pinheiros",
+    status: "CANCELLED",
+    removedByStore: true,
+    visited: false,
+    goodsOnBoard,
+  };
+}
+
+/**
+ * A revisao 2 publicada ha dois minutos, ainda sem carimbo: a tela manda o
+ * "recebido" sozinho (o duble responde 200) e o anunciador diz a frase.
+ */
+function routeUpdated(base) {
+  base.run.id = CAPTURE_RUN;
+  base.run.removedStops = [removedStop()];
+  base.planUpdate = {
+    runId: CAPTURE_RUN,
+    revision: 2,
+    appliedAt: new Date(Date.parse(base.serverNow) - 2 * 60_000).toISOString(),
+    reason: "STOP_CANCELLED",
+    ackRequired: true,
+    receivedAt: null,
+    acknowledgedAt: null,
+  };
+  return base;
+}
 
 function atTheDoor(base) {
   stop(base, "del-1042").arrivedAt = base.serverNow;
@@ -292,6 +374,9 @@ async function capture(context, testCase, theme, viewport, outDir, index) {
           stops: document.querySelectorAll("[data-stop], .crun-stop").length,
           actions: [...document.querySelectorAll("button[data-action]")].filter((b) => !b.disabled).map((b) => b.dataset.action).slice(0, 8),
           notice: (document.querySelector("[role=alert], [role=status]")?.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 140),
+          // A rota atualizada (5.7): o banner e o anunciador.
+          plan: (document.querySelector(".crun-plan")?.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 200),
+          announce: (document.querySelector('[data-key="announce"]')?.textContent ?? "").trim(),
           horizontalOverflowPx: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
           documentHeightPx: document.documentElement.scrollHeight,
           errors: globalThis.__capturaErros.length,
@@ -448,7 +533,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- |",
     ...results.map((item, position) => {
       const facts = item.facts
-        ? `paradas ${item.facts.stops}, acoes habilitadas [${item.facts.actions.join(", ")}]${item.facts.notice ? `, aviso: "${item.facts.notice}"` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, altura ${item.facts.documentHeightPx} px, erros de runtime ${item.facts.errors}`
+        ? `paradas ${item.facts.stops}, acoes habilitadas [${item.facts.actions.join(", ")}]${item.facts.notice ? `, aviso: "${item.facts.notice}"` : ""}${item.facts.plan ? `, banner: "${item.facts.plan}"` : ""}${item.facts.announce ? `, anunciador: "${item.facts.announce}"` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, altura ${item.facts.documentHeightPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
       return `| ${position + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.theme === "dark" ? "escuro" : "claro"} | ${item.viewport.width}x${item.viewport.height} @${item.viewport.scale}x | ${facts} |`;
     }),

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
+import { serverRunsOf } from "./testing/server-runs.mjs";
 
 registerTsxHooks();
 
@@ -170,6 +171,9 @@ test("simSpeed 0 para o laco do Leaflet (sem rAF, sem razao routes); 1 o mantem 
         },
       ],
       deliveries: [delivery],
+      // Desde o 5.4 a corrida e a referencia sao do SERVIDOR (`runs[]`),
+      // calculadas aqui pela mesma funcao dele.
+      runs: serverRunsOf([delivery]),
     },
     courierColor: new Map([["c-1", "rgb(36, 88, 184)"]]),
     selectedId: null,

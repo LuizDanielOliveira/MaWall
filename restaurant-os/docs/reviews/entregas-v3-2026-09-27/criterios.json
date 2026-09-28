@@ -338,6 +338,11 @@
           "command": "pnpm --filter @restaurant-os/menu test",
           "sha": "31eeb67b",
           "result": "936/936"
+        },
+        {
+          "command": "pnpm test:integration legacy-runs",
+          "sha": "89f409f2",
+          "result": "6/6 (5.8: a materializacao deixa o grupo ambiguo de fora e nunca junta um par ja ligado a outra corrida; dois applies concorrentes, uma corrida por grupo)"
         }
       ],
       "blockingReason": null,
@@ -422,13 +427,55 @@
       "source": "V3 Anexo A",
       "scenario": "A entregue antes/depois do plano",
       "requirement": "B inicia pelo fato aceito, sem espera artificial, salto ao fim ou dependência do caixa.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm test:integration delivery-run-progress",
+          "sha": "08cf7bab",
+          "result": "5/5 (RUN04 20:07 e 20:18)"
+        },
+        {
+          "command": "npx jest src/delivery/run-progress.spec.ts",
+          "sha": "08cf7bab",
+          "result": "23/23"
+        },
+        {
+          "command": "node --test apps/web/src/lib/a-perna-seguinte-nasce-do-fato.test.mjs apps/web/src/lib/a-corrida-do-servidor-no-mapa.test.mjs",
+          "sha": "cf5f16ef",
+          "result": "12/12 e 7/7 (moto de B no fato de A, 20:07 e 20:18, nos recortes dos dois motores; fixtures de paridade)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/a-doca-reconstroi-do-servidor.behavior.test.mjs",
+          "sha": "cf5f16ef",
+          "result": "7/7 (jsdom: B ativa logo depois de A, mesma perna e posicao depois do F5)"
+        },
+        {
+          "command": "npx jest --config ./test/jest-unit.json src/delivery/run-progress.fixtures.spec.ts",
+          "sha": "cf5f16ef",
+          "result": "6/6 (tabela 20:07, 20:18, volta 20:34)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "cf5f16ef",
+          "result": "OK, 53 etapas (integracao 123 suites / 947 testes; unitarios 653 / 9.063)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Servidor (5.3) e mapa (5.4): a perna B nasce do fato aceito de A, sem espera, sem salto e sem dinheiro; mesma referencia no painel, nos dois motores e nas fixtures de paridade.",
+      "paths": [
+        "services/api/src/delivery/run-progress.ts",
+        "services/api/src/delivery/courier-link.service.ts",
+        "apps/web/src/components/delivery/geo-sim.ts"
+      ],
+      "tests": [
+        "delivery-run-progress.integration: RUN04 20:07 e 20:18",
+        "run-progress.fixtures: tabela do roteiro",
+        "a-perna-seguinte-nasce-do-fato: a perna B nasce do fato de A"
+      ],
+      "decision": "a referencia operacional e so do servidor (run-progress); o mapa anima so a perna que ela autoriza"
     },
     {
       "id": "V3-RUN05",
@@ -436,13 +483,41 @@
       "source": "V3 Anexo A",
       "scenario": "B entregue antes de A",
       "requirement": "Próxima ação e retorno usam execução/origem corretas; maior timestamp sozinho não aprova geometria.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm test:integration delivery-run-progress",
+          "sha": "08cf7bab",
+          "result": "5/5 (RUN05 roteado e linha reta)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/a-perna-seguinte-nasce-do-fato.test.mjs apps/web/src/lib/a-corrida-do-servidor-no-mapa.test.mjs",
+          "sha": "cf5f16ef",
+          "result": "12/12 e 7/7 (sem moto em loja->A depois de B; volta de B nunca desenhada; volta de A as 20:35)"
+        },
+        {
+          "command": "node --test apps/menu/src/courier/rota-atualizada.test.ts",
+          "sha": "cf48a78c",
+          "result": "8/8 (V3-RUN05 no portal: com B relatada antes de A, o \"Cheguei\" e de A (del-1042), nunca de B; depois de A, a volta diz \"12 min da ultima parada (Vila Madalena) ate a loja\", nunca Pinheiros)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "cf48a78c",
+          "result": "OK, 53 etapas em 25,5 min (unitarios 658 / 9.135, integracao 128 / 985, web 3.559, vitrine 950, JS do menu 155.582 de 155.648 B)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Servidor (5.3), mapa (5.4) e portal (5.7): a proxima acao segue a ordem do plano, nao o ultimo relato, e a volta sai do ultimo fato (A) no servidor, no mapa e na legenda do portal.",
+      "paths": [
+        "apps/menu/src/courier/model.ts",
+        "apps/menu/src/courier/render.ts"
+      ],
+      "tests": [
+        "rota-atualizada.test.ts: V3-RUN05"
+      ]
     },
     {
       "id": "V3-RUN06",
@@ -450,13 +525,59 @@
       "source": "V3 Anexo A",
       "scenario": "Cancelar B em loja→A→B→C",
       "requirement": "Plano revisado liga o restante ao ponto operacional correto, sem linha residual partindo de B.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/a-corrida-do-servidor-no-mapa.test.mjs",
+          "sha": "cf5f16ef",
+          "result": "7/7 (nenhum vertice de B->C no traco, nenhuma moto partindo de B, trecho ate C saindo de A)"
+        },
+        {
+          "command": "npx jest --config ./test/jest-unit.json src/delivery/run-progress.fixtures.spec.ts",
+          "sha": "cf5f16ef",
+          "result": "6/6 (cancelar B: referencia A, proxima C, B->C recusada, STOP_REMOVED)"
+        },
+        {
+          "command": "pnpm test:integration delivery-run-replan",
+          "sha": "b56734f1",
+          "result": "9/9 (RUN06 sem GPS: revisao 2 com C saindo de A, incerta desde a aplicacao 20:10, C 20:17, volta 20:26; B segue na corrida cancelada; revisao 1 guarda B->C; dinheiro e promessa intactos; portal sobe uma vez. RUN06 com GPS fresco: perna de C do ponto observado, no plano desde 20:09:50)"
+        },
+        {
+          "command": "node scripts/drill-migration-review-local.mjs --postgres-bin /usr/lib/postgresql/18/bin --report docs/releases/evidence/migration-entregas-v3-plano-local-2026-09-28.json",
+          "sha": "b56734f1",
+          "result": "34 grupos PASS em PostgreSQL 18.6: a aplicacao do replanejamento sobe a revisao do portal uma vez; previa, recusa e rollback nao sobem"
+        },
+        {
+          "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
+          "sha": "fd13ec06",
+          "result": "8/8 (Central real, api.ts real: \"Rota a revisar · Uma parada saiu da corrida\" so na corrida acusada; previa com a revisao 1 e STOP_CANCELLED, \"Parte de 1003\", 1007 com a chegada, \"1008 foi cancelada — nao va ate la. Traga o pedido de volta.\", volta, dinheiro intacto; publicar com If-Match \"1\" e a chave da previa, um toque uma publicacao)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "fd13ec06",
+          "result": "OK, 53 etapas em 23,2 min (unitarios 658 / 9.135, integracao 128 / 983, web 3.559, portal 936)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Referencia (5.3), mapa (5.4), API do replanejamento (5.5) e central (5.6): a previa e a publicacao ligam C ao ponto operacional (A ou GPS fresco), sem linha de B no mapa, e o portal acorda pela revisao do plano. O aviso no portal e do 5.7 (RUN05/banner).",
+      "paths": [
+        "services/api/src/delivery/run-progress.ts",
+        "apps/web/src/components/delivery/geo-sim.ts",
+        "services/api/src/delivery/delivery-run-replan.service.ts",
+        "services/api/src/delivery/delivery-run-replan-plan.ts",
+        "services/api/prisma/migrations/20260928140000_revisao_do_plano_no_portal/migration.sql",
+        "apps/web/src/components/delivery/RunReplanPanel.tsx",
+        "apps/web/src/components/delivery/RunPlanLine.tsx"
+      ],
+      "tests": [
+        "a-corrida-do-servidor-no-mapa: RUN06 sem vertice de B->C e sem moto de B",
+        "delivery-run-replan.integration: RUN06 sem GPS e com GPS fresco",
+        "replanejar-a-corrida.behavior: RUN06 na central"
+      ],
+      "decision": "o plano novo e so do servidor (previa + aplicacao com If-Match); a central mostra e publica, nunca compoe"
     },
     {
       "id": "V3-RUN07",
@@ -468,9 +589,40 @@
       "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "pnpm test:integration delivery-run-replan",
+          "sha": "b56734f1",
+          "result": "9/9 (RUN07a: volta sai de B, incerta desde o cancelamento 20:16, C nao visitada, entregador ON_ROUTE, aplicacao sem parada mantida sobe o portal; RUN07b: tudo cancelado na rua, corrida RETURNING com as tres tiradas e a mercadoria a bordo, nenhuma volta inventada, presenca no despacho seguinte fecha o laco)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
+          "sha": "fd13ec06",
+          "result": "8/8 (a previa diz \"1008 foi cancelada — nao va ate la. Traga o pedido de volta.\" e, sem parada mantida, \"so a volta a loja\")"
+        },
+        {
+          "command": "node --test apps/menu/src/courier/rota-atualizada.test.ts",
+          "sha": "cf48a78c",
+          "result": "8/8 (o portal diz \"#D-1043 foi cancelada — nao va ate la. Traga o pedido de volta.\" com a sacola a bordo e so a primeira frase sem ela, mesmo antes de a loja replanejar; so o codigo, nenhum nome ou endereco)"
+        },
+        {
+          "command": "pnpm test:integration delivery-run-replan",
+          "sha": "cf48a78c",
+          "result": "11/11 (5.7: planUpdate com ackRequired pela sacola a bordo; recebido e ciencia pelo portal, primeiro carimbo vence, replay com a mesma chave, sem subir a revisao do portal nem a versao da corrida; 409 COURIER_PLAN_STALE com revisao ou corrida velha)"
+        }
+      ],
       "blockingReason": null,
-      "notes": "cancelar todas com o entregador na rua mantem ON_ROUTE e a corrida RETURNING em runs[] (5.1, RUN07b); a volta a partir do ponto real e o destino da mercadoria dependem de 5.3/5.5 e da ocorrencia (4.5)"
+      "notes": "Servidor (5.1, 5.3, 5.5), central (5.6) e portal (5.7): a volta sai do ultimo fato sem afirmar visita aos cancelados, a previa diz o que volta, e o portal diz \"nao va ate la\" e \"Traga o pedido de volta\". Falta a ocorrencia e o destino da mercadoria (4.4/4.5, outra frente).",
+      "paths": [
+        "services/api/src/delivery/run-progress.ts",
+        "services/api/src/delivery/delivery-run-replan.service.ts",
+        "apps/menu/src/courier/render.ts",
+        "services/api/src/delivery/courier-link.service.ts"
+      ],
+      "tests": [
+        "delivery-run-replan.integration: RUN07 (a) e (b)",
+        "rota-atualizada.test.ts: paradas tiradas"
+      ]
     },
     {
       "id": "V3-RUN08",
@@ -478,13 +630,52 @@
       "source": "V3 Anexo A",
       "scenario": "Aplicar prévia enquanto muda endereço, prontidão ou vínculo",
       "requirement": "Conflito recuperável; nenhum plano parcialmente aplicado ou composição diferente em silêncio.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm test:integration delivery-run-replan",
+          "sha": "b56734f1",
+          "result": "9/9 (endereco, entregue e desatribuida entre previa e aplicacao: 409 DELIVERY_RUN_REPLAN_STALE com as mudancas em frases, retrato das paradas e da corrida identico, portal quieto, nova previa aplica; mesma chave repete, outra chave na mesma previa conflita, duas aplicacoes concorrentes dao uma revisao; Entreguei concorrente sem deadlock por coordenacao de trava; rollback forcado sem aviso e a mesma chave aplica depois)"
+        },
+        {
+          "command": "npx jest --config ./test/jest-unit.json src/delivery/delivery-run-replan-plan.spec.ts",
+          "sha": "b56734f1",
+          "result": "14/14 (hash da base, mudancas em frases, partida, pernas e sequencia)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
+          "sha": "fd13ec06",
+          "result": "8/8 (409 STALE: as frases do servidor uma vez cada, outra previa com outra chave, nenhuma publicacao sozinha, a nova publica com a chave dela; resposta perdida: \"Confirmar publicacao\" com a MESMA chave; corrida fora da rua: a central rele e o painel fecha)"
+        },
+        {
+          "command": "pnpm test:integration delivery-run-plan",
+          "sha": "fd13ec06",
+          "result": "6/6 (composicao nas opcoes de rota = a do despacho; mudou entre a tela e o clique -> 409 DELIVERY_DISPATCH_COMPOSITION_CHANGED sem escrita; relida, despacha)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "fd13ec06",
+          "result": "OK, 53 etapas em 23,2 min (unitarios 658 / 9.135, integracao 128 / 983, web 3.559, portal 936)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "API (5.5) e central (5.6): conflito recuperavel e legivel, nada aplicado pela metade, a previa so publica com um toque, e o despacho nunca sai com composicao diferente da mostrada (V2-U05).",
+      "paths": [
+        "services/api/src/delivery/delivery-run-replan.service.ts",
+        "services/api/src/delivery/delivery-run-replan-plan.ts",
+        "services/api/src/delivery/delivery.controller.ts",
+        "apps/web/src/components/delivery/RunReplanPanel.tsx",
+        "apps/web/src/components/delivery/run-replan-model.ts"
+      ],
+      "tests": [
+        "delivery-run-replan.integration: RUN08 STALE, chave, corrida de aplicacoes, Entreguei concorrente, rollback",
+        "replanejar-a-corrida.behavior: RUN08 na central",
+        "replanejar-a-corrida: leitura das recusas"
+      ],
+      "decision": "conflito sempre vira nova previa e novo toque; a mesma previa publica uma vez (chave da previa)"
     },
     {
       "id": "V3-RUN09",
@@ -492,13 +683,40 @@
       "source": "V3 Anexo A",
       "scenario": "Filtro oculta parada concluída e mapa faz culling",
       "requirement": "Dados da corrida continuam íntegros; mesma próxima perna após F5 e nos dois motores.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm test:integration delivery-run-progress",
+          "sha": "cf5f16ef",
+          "result": "6/6 (includeReturned verdadeiro/falso com A retornada por parada: mesmo progress e plan)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/a-corrida-do-servidor-no-mapa.test.mjs",
+          "sha": "cf5f16ef",
+          "result": "7/7 (filtro que esconde concluida: mesma perna ativa e motionSignature; F5 identico; os dois motores planejam o instantaneo inteiro com runs[]; fixtures de paridade)"
+        },
+        {
+          "command": "npx jest --config ./test/jest-unit.json src/delivery/run-progress.fixtures.spec.ts",
+          "sha": "cf5f16ef",
+          "result": "6/6 (as mesmas fixtures no servidor)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Retrato unico (5.1), referencia (5.3) e mapa pela corrida do servidor (5.4): filtro, culling e F5 nao mudam a proxima perna; mesma leitura nos dois motores.",
+      "paths": [
+        "services/api/src/delivery/delivery.service.ts",
+        "apps/web/src/components/delivery/geo-sim.ts",
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx"
+      ],
+      "tests": [
+        "delivery-run-progress.integration: RUN09 includeReturned",
+        "a-corrida-do-servidor-no-mapa: filtro, F5, dois motores, fixtures de paridade"
+      ],
+      "decision": "corridas e progress no mesmo retrato, independentes do filtro; o mapa planeja o instantaneo inteiro com runs[]"
     },
     {
       "id": "V3-SYN01",
@@ -2275,13 +2493,37 @@
       "source": "V3 Anexo A",
       "scenario": "Migrations e backfill repetidos",
       "requirement": "Dry-run e execução isolada idempotentes, sem alterar fatos históricos indevidamente.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node scripts/drill-migration-review-local.mjs --postgres-bin /usr/lib/postgresql/18/bin --report docs/releases/evidence/migration-entregas-v3-plano-local-2026-09-28.json",
+          "sha": "b56734f1",
+          "result": "34 grupos PASS em PostgreSQL 18.6, entre eles a reexecucao idempotente das migracoes da V3 com gatilho (courier-portal-revision, courier-portal-notify, plano-no-portal) e o deploy que aplica cada migracao original uma vez"
+        },
+        {
+          "command": "pnpm test:integration legacy-runs",
+          "sha": "89f409f2",
+          "result": "6/6 (5.8: dry-run so le, nada gravado; apply cria uma corrida por grupo aberto e nao ambiguo e carimba o par inteiro, e so runId e updatedAt mudam nas paradas; de novo nada; dois applies concorrentes, uma corrida por grupo; --max; outro tenant intocado)"
+        },
+        {
+          "command": "pnpm --filter api delivery:legacy-runs --tenant=<ensaio> [--dry-run | --apply --confirm-tenant=<ensaio>] (banco descartavel migrado, dados sinteticos; nunca producao)",
+          "sha": "89f409f2",
+          "result": "dry-run: 1 grupo a materializar e 1 ambiguo de fora, nada gravado; apply sem confirmacao: codigo 1; apply: 1 corrida, 2 paradas ligadas, inventario depois so com o ambiguo; apply de novo: nada"
+        }
+      ],
       "blockingReason": null,
-      "notes": "migracoes da V3 reaplicaveis sem efeito (drill PG18) e reparo do legado idempotente (PHY08); falta a materializacao do legado de corridas (5.8)"
+      "notes": "Migracoes da V3 reaplicaveis sem efeito (drill PG18, 5.5), reparo do legado da conclusao fisica idempotente (PHY08) e a materializacao do legado de corridas (5.8): dry-run primeiro e so leitura, apply idempotente grupo a grupo sob trava, sem tocar fato historico alem do runId. Nenhuma execucao contra dados reais.",
+      "paths": [
+        "services/api/src/delivery/legacy-runs-inventory.cli.ts",
+        "services/api/src/delivery/legacy-runs-materialize.ts"
+      ],
+      "tests": [
+        "legacy-runs-materialize.integration (5.8)",
+        "legacy-runs-inventory.cli.spec"
+      ]
     },
     {
       "id": "V3-MIG04",
@@ -2775,7 +3017,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): as asserções de RUN06/RUN07 no servidor, no mapa e na central, e agora nenhuma linha das tabelas de dinheiro do tenant (conta, cobranca, estorno, recebimento, reversao, caixa) nasce ou muda com a previa e a publicacao (delivery-run-replan.integration). Falta um cenario com conta paga: cancelar -> um estorno pelo cancelDelivery e zero pelo replanejamento (hoje o estorno so e testado com dubles em delivery-cancel.spec)."
     },
     {
       "id": "V2-C06",
@@ -3156,13 +3398,47 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Despacho com composição conhecida",
       "requirement": "Mesmos pedidos da prévia; ação contextual sem ritual de modais.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm test:integration delivery-run-plan",
+          "sha": "890fe975",
+          "result": "5/5 (U05: 409 sem escrita e sem roteirizador)"
+        },
+        {
+          "command": "pnpm test:integration delivery-run-plan",
+          "sha": "fd13ec06",
+          "result": "6/6 (U05 de 5.2: composicao diferente recusa sem escrita e sem roteirizador; U05 de 5.6: opcoes de rota trazem quem sai e quem fica com o motivo, a mesma conta do despacho)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
+          "sha": "fd13ec06",
+          "result": "8/8 (V2-U05: \"Sai nesta corrida (1 entrega)\" e \"Ficam na bancada: 1009 pedido ainda nao esta pronto\"; despacho com expectedStopIds da lista; 409 no proprio planejador, sem toast e sem modal, lista relida; o envio seguinte e outro gesto com outra chave)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "fd13ec06",
+          "result": "OK, 53 etapas em 23,2 min (unitarios 658 / 9.135, integracao 128 / 983, web 3.559, portal 936)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
+          "sha": "0421374c",
+          "result": "9/9 (5.8: o mesmo V2-U05 agora afirma nenhum role=dialog/aria-modal no despacho nem na recusa da composicao)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Servidor (5.2 e 5.6) e planejador (5.6): o despacho sai com os pedidos que a tela mostrou, e a mudanca aparece no proprio planejador, sem modal.",
+      "paths": [
+        "services/api/src/delivery/delivery.service.ts",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
+      ],
+      "tests": [
+        "delivery-run-plan.integration: U05 (5.2 e 5.6)",
+        "replanejar-a-corrida.behavior: V2-U05"
+      ]
     },
     {
       "id": "V2-U06",
@@ -3466,7 +3742,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — map-engine-lifecycle 'H2.1' (uma instancia; refetch sem setData nem camera) e delivery-preview-highlight. Falta: 'sem ping' so por regex no codigo e nenhum teste de cartao da doca que nao reentra nem de contador que nao pisca."
     },
     {
       "id": "V2-M02",
@@ -3480,7 +3756,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — a-perna-seguinte-nasce-do-fato (antes/depois do previsto) e delivery-run-progress.integration (RUN04), no nivel de dados. Falta o mapa montado: B comecando durante o efeito de chegada de A com a mesma entidade de veiculo."
     },
     {
       "id": "V2-M03",
@@ -3494,7 +3770,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — o comando com animacao desligada (delivery-run-dock 'U06') e o flash fora do DOM. Falta: animacao ligada e interrompida; nao ha transitionend no codigo (os efeitos usam animationend/animationcancel)."
     },
     {
       "id": "V2-M04",
@@ -3502,13 +3778,24 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Última entrega",
       "requirement": "Volta estimada correta, não antes e não condicionada ao recolhimento.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/a-perna-seguinte-nasce-do-fato.test.mjs",
+          "sha": "0421374c",
+          "result": "12/12 (\"B entregue pelo motoboy (sem settledAt): a volta estimada nasce as 20:25\"; \"a conclusao de uma parada do MEIO nunca inicia a volta\"; B ultima por routeSeq entregue com A na rua: nada volta)"
+        },
+        {
+          "command": "npx jest --config ./test/jest-unit.json src/delivery/run-progress.spec.ts",
+          "sha": "0421374c",
+          "result": "24/24 (\"20:25 B entregue: a volta sai de B e returnDueAt = 20:34\")"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.3/5.4, revalidado no 5.8: a volta nasce do ultimo fato aceito, nunca antes, e nao depende do recolhimento, no servidor e no mapa."
     },
     {
       "id": "V2-M05",
@@ -3516,13 +3803,19 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Falha do recolhimento",
       "requirement": "Nenhum check/arquivo de sucesso falso; mantém contexto e recuperação.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/delivery-run-dock.behavior.test.mjs apps/web/src/lib/run-collect.test.mjs",
+          "sha": "0421374c",
+          "result": "49/49 e 11/11 (\"U07: 409 SUMMARY_CHANGED volta ao mesmo cartao\" sem sucesso falso; \"U10b: timeout sem gravacao devolve o botao com a MESMA chave\"; \"U10g: releitura que diz 'recolhida' SEM recibo\" nao inventa 'Ver recibo'; cada recusa vira um caminho nomeado no cartao)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Revalidado no 5.8: a falha do recolhimento nunca mostra sucesso nem recibo inventado, fica no mesmo cartao e recupera com a mesma chave."
     },
     {
       "id": "V2-M06",
@@ -3536,7 +3829,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — um toast so depois do commit e recibo acessivel ('U06', 'U10h'). Falta afirmar para onde vai o foco quando o cartao sai."
     },
     {
       "id": "V2-M07",
@@ -3550,7 +3843,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — map-animation, courier-gps-motion, delivery-map-camera e motion-language-contract (guarda de movimento reduzido em toda folha com @keyframes). Falta mapa montado sob movimento reduzido e a comparacao reduzido x completo; o painel do replanejamento nao anima."
     },
     {
       "id": "V2-M08",
@@ -3558,13 +3851,19 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Troca rápida de seleção",
       "requirement": "Movimento anterior cancelado; não acumula câmeras/transições.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/o-mapa-mostra-agora.behavior.test.mjs apps/web/src/lib/o-mapa-leaflet-mostra-agora.behavior.test.mjs",
+          "sha": "0421374c",
+          "result": "3/3 e 2/2 (\"M08 (roteiro): 5 selecoes em 100 ms — no maximo UMA animacao de camera ativa, as 4 anteriores canceladas\"; o mesmo no Leaflet)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Revalidado no 5.8 nos dois motores."
     },
     {
       "id": "V2-M09",
@@ -3578,7 +3877,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): Mapbox e ficha cobertos ('M09 (roteiro)' em o-mapa-mostra-agora e a-doca-reconstroi; courier-gps-motion). Falta o M09 no Leaflet."
     },
     {
       "id": "V2-M10",
@@ -3586,13 +3885,19 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Aba suspensa e retomada",
       "requirement": "Mostra agora; não reproduz minutos de movimento/sons atrasados.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/o-mapa-mostra-agora.behavior.test.mjs apps/web/src/lib/o-mapa-leaflet-mostra-agora.behavior.test.mjs",
+          "sha": "0421374c",
+          "result": "3/3 e 2/2 (\"M10 (roteiro): aba oculta por 5 min — o laco dorme; ao voltar a moto vai DIRETO ao agora (um quadro)\"; Leaflet: nenhum quadro escondido, UM quadro no agora)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Revalidado no 5.8 nos dois motores. A central e o portal nao tocam som, entao nao ha som atrasado a provar."
     },
     {
       "id": "V2-M11",
@@ -3600,13 +3905,27 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Card saindo durante interação",
       "requirement": "Não deixa alvo fantasma nem manda ação para outra corrida.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/a-doca-reconstroi-do-servidor.behavior.test.mjs",
+          "sha": "0421374c",
+          "result": "7/7 (\"M11 (roteiro): pointerdown no 'Recolher' de uma corrida, ela sai no refetch (recolhida noutro tablet)\": nenhuma mutacao vai para a vizinha)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
+          "sha": "0421374c",
+          "result": "9/9 (novo no 5.8: \"V2-M11: a corrida sai de runs[] numa releitura comum com a previa aberta\" — o inspetor e o painel fecham com ela, nada publicado, nenhuma previa nova)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Revalidado no 5.8, com o painel do replanejamento: a corrida que sai numa releitura comum leva o inspetor e o painel junto; nenhum alvo fantasma.",
+      "tests": [
+        "replanejar-a-corrida.behavior: V2-M11"
+      ]
     },
     {
       "id": "V2-M12",
@@ -3620,7 +3939,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): o resize do canvas esta provado (map-engine-lifecycle 'M12', leaflet-inspector-resize, map-diagnostics). Falta afirmar 'sem roubo de gesto'."
     },
     {
       "id": "V2-M13",
@@ -3628,13 +3947,27 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Dinheiro atualiza",
       "requirement": "Valor exato e final legível, sem números intermediários no CTA financeiro.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/o-valor-do-recolher-e-final.contract.test.mjs",
+          "sha": "0421374c",
+          "result": "3/3 (novo no 5.8: o cartao de corrida nao importa numero animado; o botao de recolher e o `label` formatado de uma vez com formatCurrency(cta.cents); o numero rolante so na linha de contexto)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/delivery-run-dock.behavior.test.mjs",
+          "sha": "0421374c",
+          "result": "49/49 (\"U05: o botao diz o compromisso e o valor final do servidor\"; \"U07\": o botao passa direto ao valor novo)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8: o CTA financeiro mostra so o valor final do servidor; nada impede o contador de contexto de rolar, e o contrato impede o botao de rolar.",
+      "tests": [
+        "o-valor-do-recolher-e-final.contract"
+      ]
     },
     {
       "id": "V2-M14",
@@ -3648,7 +3981,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — invalidacao coalescida (delivery-query-invalidation), recibo pelo aviso da propria corrida e, no portal, 'carimbada, nada se repete' (5.7). Falta, na central, delivery.run.updated duplicado dando um banner, um anuncio e nenhuma mutacao extra."
     },
     {
       "id": "V2-M15",
@@ -3662,7 +3995,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — a animacao do veiculo e so pintura (delivery-map-performance) e o halo redeclara a caixa. Falta garantir o transform do wrapper do SDK intacto e o rotulo pendente dentro do wrapper."
     },
     {
       "id": "V2-M16",
@@ -3676,7 +4009,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): as capturas do replanejamento (central e portal) emulam movimento reduzido e saem de um script separado dos testes de tempo (o-mapa-*-mostra-agora, com movimento ligado). Falta relogio congelado nas capturas da central (usam o relogio real) e um teste que prove a separacao."
     },
     {
       "id": "V2-P01",

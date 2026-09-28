@@ -3028,6 +3028,31 @@ model DeliveryOrder {
   attemptEndedBy       String?
   attemptEndIncidentId String?
 
+  /// ===== DE ONDE SAI A PERNA QUE CHEGA AQUI (Entregas V3 5.2, 28/09/2026) =====
+  ///
+  /// A PROVENIENCIA de `routeGeometry`: a perna gravada comeca na LOJA
+  /// (`STORE`), na parada anterior (`STOP`, com `legFromDeliveryId`) ou num
+  /// ponto observado (`POINT`, so no replanejamento a partir do GPS).
+  /// `legPlanRevision` e a revisao do plano que gravou a perna, e
+  /// `legTarget*` a coordenada DESTA parada quando a perna foi medida: se o
+  /// endereco for corrigido depois, a perna velha deixa de chegar aqui e a
+  /// leitura (`run-progress.ts`) recusa desenha-la.
+  ///
+  /// NULO QUER DIZER LEGADO: a linha despachada antes desta coluna tem a
+  /// cadeia inferida da ordem da revisao 1. Nenhum backfill.
+  ///
+  /// `legTarget*` e a coordenada da casa do cliente: dado pessoal, redigido
+  /// junto com `latitude`/`longitude` (ver `retention-policy.ts`).
+  legFromKind        String?
+  legFromDeliveryId  String?
+  legPlanRevision    Int?
+  legTargetLatitude  Float?
+  legTargetLongitude Float?
+  /// A ORIGEM DE `returnGeometry`: `mapbox`, `osrm` ou `straight`. Nula quando
+  /// nenhuma volta foi medida (parada do meio, linha legada). Sem ela uma volta
+  /// em linha reta era desenhada como rua.
+  returnRouteSource  String?
+
   branch  Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
   courier Courier? @relation(fields: [courierId], references: [id], onDelete: SetNull)
   order   Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
@@ -3148,12 +3173,31 @@ model DeliveryRun {
   /// acrescenta a revisao; a lista do historico diz "revisado" sem join.
   receiptSeq Int @default(0)
 
+  /// ===== O PLANO DA CORRIDA (Entregas V3 5.2, 28/09/2026) =====
+  ///
+  /// `planRevision` e a revisao do plano em vigor: 1 no despacho, e cada
+  /// replanejamento aplicado soma 1 (CAS). O documento de cada revisao mora em
+  /// `DeliveryRunPlanRevision`; as paradas carregam a projecao (`routeSeq`,
+  /// `routeGeometry`, `leg*`, `returnGeometry`). Default 1 sem backfill: a
+  /// corrida anterior a esta coluna TEVE um plano, o do despacho, mesmo que o
+  /// documento dele nao exista.
+  planRevision   Int       @default(1)
+  /// Quando a revisao em vigor foi aplicada (nulo: a do despacho).
+  planAppliedAt  DateTime?
+  /// O motivo da revisao em vigor (`DISPATCH` implicito quando nulo).
+  planReason     String?
+  /// `ON_PLAN` | `UNCERTAIN`: se a perna ativa comecou num fato que o plano
+  /// antigo ja mandava para o mesmo destino, ou nao.
+  planStartState String?
+
   // RESTRICT nas duas: uma corrida e historico de dinheiro e de presenca.
   branch  Branch  @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "DeliveryRun_tenantId_branchId_fkey")
   courier Courier @relation(fields: [courierId], references: [id], onDelete: Restrict)
   stops   DeliveryOrder[]
   /// O recibo, revisao a revisao (Entregas V3 6.1).
   receiptRevisions DeliveryRunReceiptRevision[]
+  /// O plano, revisao a revisao, e as previas (Entregas V3 5.2).
+  planRevisions DeliveryRunPlanRevision[]
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId, courierId, closedAt])
@@ -3390,6 +3434,72 @@ model DeliveryRunReceiptRevision {
 
   @@unique([tenantId, branchId, runId, seq], map: "DeliveryRunReceiptRevision_run_seq_key")
   @@index([cashRegisterIds], type: Gin, map: "DeliveryRunReceiptRevision_cashRegisterIds_idx")
+}
+
+/// O PLANO DA CORRIDA, REVISAO A REVISAO (Entregas V3 5.2, 28/09/2026).
+///
+/// Uma linha por PLANO: a revisao 1 nasce no despacho (motivo `DISPATCH`,
+/// saida da loja), e cada replanejamento acrescenta uma PREVIA (`revision`
+/// nulo, `validUntil` em 5 minutos) que vira `APPLIED` com o numero seguinte,
+/// ou expira. O documento (sequencia, pernas com a geometria, estimativas,
+/// capacidade, limitacoes e a base que a previa viu) fica aqui para sempre
+/// dizer o que foi publicado ao entregador e quando; as paradas carregam so a
+/// projecao do plano em vigor.
+///
+/// DADO PESSOAL: `startPoint` pode ser uma posicao GPS do entregador e `legs`
+/// traz o tracado ate a porta dos clientes. Mesmo prazo da `DeliveryOrder`
+/// (730 dias); previa nao aplicada sai em 7 dias (ver `retention-policy.ts`).
+model DeliveryRunPlanRevision {
+  id        String @id @default(uuid())
+  tenantId  String
+  branchId  String
+  runId     String
+  courierId String
+
+  /// 1..n quando APPLIED; nulo enquanto PREVIEW ou EXPIRED.
+  revision     Int?
+  /// A revisao sobre a qual a previa foi calculada (0 na do despacho).
+  baseRevision Int
+  /// PREVIEW | APPLIED | EXPIRED.
+  state        String
+  /// DISPATCH | STOP_CANCELLED | ADDRESS_CORRECTED | FAILED_ATTEMPT |
+  /// GOODS_RETURN | ORDER_DIFFERS | OPERATOR.
+  reason       String
+  reasonNote   String?
+
+  /// `{kind: STORE|STOP|POINT, deliveryId?, at, ageSec?, accuracyMeters?}`.
+  startPoint  Json
+  /// `[{deliveryId, code, attemptNo, sequence}]`, na ordem do plano.
+  sequence    Json
+  /// `[{from, to, geometry, geometrySource, durationSec, distanceMeters,
+  /// estimateBasis}]`. A geometria e [lng, lat].
+  legs        Json
+  estimates   Json?
+  capacity    Json?
+  limitations Json?
+  /// O que a previa viu (status, tentativa, coordenada, carimbos por parada;
+  /// revisao e presenca da corrida). A aplicacao rele sob trava e compara.
+  basis       Json?
+  basisHash   String?
+
+  validUntil DateTime?
+  createdBy  String?
+  createdAt  DateTime  @default(now())
+  appliedBy  String?
+  appliedAt  DateTime?
+  /// O comando de aplicacao (journal): a resposta perdida e achada por ele.
+  commandId  String?   @unique
+
+  /// O celular do entregador recebeu esta revisao / o entregador tocou
+  /// "Entendi". Nunca sobem `DeliveryRun.version` nem a revisao do portal.
+  portalReceivedAt     DateTime?
+  portalAcknowledgedAt DateTime?
+  acknowledgedVia      String?
+
+  run DeliveryRun @relation(fields: [tenantId, branchId, runId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryRunPlanRevision_tenantId_branchId_runId_fkey")
+
+  @@unique([tenantId, branchId, runId, revision], map: "DeliveryRunPlanRevision_run_revision_key")
+  @@index([tenantId, branchId, runId, state], map: "DeliveryRunPlanRevision_run_state_idx")
 }
 
 /**

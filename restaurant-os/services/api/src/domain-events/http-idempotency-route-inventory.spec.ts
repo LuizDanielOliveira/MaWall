@@ -392,11 +392,34 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `MONEY_COMMAND_SCOPES`), cujo id e o id da revisao `COUNT_CORRECTION` — e
   // por ela que a resposta perdida volta. Nao e skip: um duplo clique nao pode
   // gravar duas correcoes da mesma contagem.
-  total: 305,
-  required: 255,
+  //
+  // +2 em `total` e `required` (28/09/2026, Entregas V3 5.5):
+  // `POST /delivery/runs/:runId/replan/preview` e `.../replan/apply`, o
+  // REPLANEJAMENTO da corrida. REQUIRED com `execution: 'domain'`
+  // (`delivery.run.replan.preview` / `.apply`): o servico abre o kernel
+  // transacional (`runCriticalBranchCommand`). A previa grava so a linha
+  // PREVIEW e o recibo guarda so o id dela (a geometria e dado pessoal e fica
+  // na linha, com a retencao dela); a aplicacao trava, confere a base e
+  // grava a revisao nova numa transacao so, e um 409 desfaz tudo. Nao e
+  // skip: um duplo clique nao pode aplicar duas revisoes.
+  //
+  // +2 em `total` e `required` (28/09/2026, Entregas V3 5.7):
+  // `POST /public/v1/run/:token/plan/received` e `.../plan/ack`, o recebido
+  // e a ciencia da rota atualizada pela loja, no portal ANONIMO. REQUIRED com
+  // `execution: 'domain'` (`courier-run.plan-received` /
+  // `courier-run.plan-ack`), como as irmas do portal: o controller abre o
+  // kernel publico com o tenant da corrida e o recibo guarda so o desfecho.
+  // A chave e deterministica por corrida e revisao (reenvio e F5 repetem o
+  // recibo); o primeiro carimbo vence. Nao e skip: a ciencia e um fato com
+  // hora, e a retentativa nao pode mudar a hora gravada.
+  //
+  // Juntos (28/09/2026, integracao dos dois ramos): 298 + 7 (4.5 e 6.5) + 4
+  // (5.5 e 5.7) = 309 em `total`, 248 + 7 + 4 = 259 em `required`.
+  total: 309,
+  required: 259,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '245c6eece761ab2fc299f2cf53dbc1b9d29d6a9bb7ce7fa745bc7903f0ce2e84',
+  sha256: 'cc5f774164c33ee8279d5fc4c879294378735e988492aac6baea9d0e61a1a980',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -540,6 +563,13 @@ const CRITICAL_COMMAND_ROUTES = {
   // entrega dentro da transacao ambiente, como a baixa canonica.
   'POST /delivery/:id/physical-effects/apply':
     'delivery.physical-effects.apply',
+  // Entregas V3 5.5: o REPLANEJAMENTO da corrida. A previa mede as pernas no
+  // roteirizador FORA de qualquer transacao (ate 8 s, sem trava) e so entao
+  // grava a linha PREVIEW pelo kernel; embrulhar o handler seguraria a
+  // transacao esperando a rede. A aplicacao roda inteira no kernel do
+  // servico (travas por id, CAS da revisao), sem rede.
+  'POST /delivery/runs/:runId/replan/apply': 'delivery.run.replan.apply',
+  'POST /delivery/runs/:runId/replan/preview': 'delivery.run.replan.preview',
   'POST /orders': 'order.create',
   'POST /orders/:id/items': 'order.item.add',
   'POST /orders/direct': 'order.direct.create',
@@ -561,6 +591,10 @@ const CRITICAL_COMMAND_ROUTES = {
   // EXPECTED_UNSAFE_INVENTORY.
   'POST /public/v1/run/:token/return': 'courier-run.return',
   'POST /public/v1/run/:token/tracking': 'courier-run.tracking',
+  // O recebido e a ciencia da rota atualizada (Entregas V3 5.7): a mesma
+  // abertura do kernel publico das irmas acima.
+  'POST /public/v1/run/:token/plan/ack': 'courier-run.plan-ack',
+  'POST /public/v1/run/:token/plan/received': 'courier-run.plan-received',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived': 'courier-run.arrived',
   // O codigo da porta (19/09/2026) entra pela MESMA razao das irmas acima —
   // sem `user`, o controller abre o kernel com o tenant da corrida. O que ele

@@ -5669,6 +5669,17 @@ export type DeliveryDto = {
    * volta" e uma resposta, desenhar um palpite nao e.
    */
   returnGeometry: [number, number][] | null;
+  /**
+   * De onde sai a perna gravada (`STORE`/`STOP`/`POINT`) e a origem da volta
+   * (`mapbox`/`osrm`/`straight`) — Entregas V3 5.4. Opcionais: o servidor
+   * anterior nao manda, e a linha anterior ao 5.2 vem nula (cadeia inferida
+   * pela ordem).
+   */
+  legFromKind?: string | null;
+  legFromDeliveryId?: string | null;
+  returnRouteSource?: string | null;
+  /** A tentativa desta saida (0 = legado). Opcional para o servidor antigo. */
+  attemptNo?: number;
   arrivedAt: string | null;
   settledAt: string | null;
   returnedAt: string | null;
@@ -6291,7 +6302,22 @@ export type DeliveryRouteOption = {
 export type DeliveryRouteOptions = {
   deliveryId: string;
   computedAt: string;
+  /**
+   * A COMPOSICAO DA SAIDA (Entregas V3 5.6, V2-U05), pela mesma conta do
+   * despacho: as sacolas que saem junto e as que ficam, com o motivo. `null`
+   * sem entregador. Os ids voltam em `expectedStopIds` no despacho.
+   */
+  composition?: DeliveryDispatchComposition | null;
   options: DeliveryRouteOption[];
+};
+export type DeliveryDispatchComposition = {
+  stops: Array<{ id: string; code: string; customerName: string }>;
+  skipped: Array<{
+    id: string;
+    code: string;
+    customerName: string;
+    reason: "ORDER_NOT_READY" | "PARTNER_LOGISTICS" | "SCHEDULED_NOT_DUE";
+  }>;
 };
 export type DeliveryLate = { id: string; overdueMin: number; code: string };
 export type DeliveryLocation = {
@@ -6435,6 +6461,68 @@ export type DeliveryRunDto = {
   closedAt: string | null;
   phase: DeliveryRunPhase;
   collect: DeliveryRunCollectSummary;
+  /** O plano em vigor (Entregas V3 5.3). Ausente no grupo legado. */
+  plan?: DeliveryRunPlanDto;
+  /**
+   * A REFERENCIA OPERACIONAL (Entregas V3 5.3): a mesma do servidor para o
+   * mapa, o portal e a previsao de volta. Ausente = "sem moto" no mapa.
+   */
+  progress?: DeliveryRunProgressDto;
+};
+
+export type DeliveryRunPlanDto = {
+  revision: number;
+  appliedAt: string | null;
+  reason: string;
+  receivedAt: string | null;
+  acknowledgedAt: string | null;
+  ackRequired: boolean;
+  limitations: string[];
+};
+
+export type DeliveryRunProgressAnchor = {
+  kind: "STORE" | "STOP" | "POINT";
+  deliveryId?: string;
+};
+
+export type DeliveryRunProgressDto = {
+  planRevision: number;
+  reference: {
+    kind: "STORE_DEPARTURE" | "STOP_COMPLETED" | "REPLAN_START";
+    deliveryId?: string;
+    at: string;
+  };
+  next: { kind: "STOP"; deliveryId: string } | { kind: "RETURN" } | null;
+  activeLeg: null | {
+    kind: "TO_STOP" | "RETURN";
+    toDeliveryId: string | null;
+    from: DeliveryRunProgressAnchor;
+    startsAt: string | null;
+    startsAtBasis:
+      | "DEPARTURE"
+      | "STOP_COMPLETED"
+      | "REPLAN_APPLIED"
+      | "GPS_OBSERVED"
+      | "PLAN_CHANGED"
+      | null;
+    geometry: { deliveryId: string; column: "route" | "return" } | null;
+    geometryQuality: "ROUTED" | "STRAIGHT" | "NONE";
+    durationSec: number | null;
+    positionState: "ON_PLAN" | "UNCERTAIN";
+  };
+  removed: Array<{
+    deliveryId: string;
+    reason: "CANCELLED" | "UNASSIGNED";
+    visited: boolean;
+    goodsOnBoard: boolean;
+  }>;
+  divergence: string[];
+  needsReview: boolean;
+  returnEstimate: {
+    fromDeliveryId: string | null;
+    dueAt: string | null;
+    basis: "ROUTER" | "PENDING" | "UNKNOWN_ORIGIN";
+  } | null;
 };
 
 /** A forma que o operador escolhe ao resolver uma parada de metodo desconhecido. */
@@ -10193,6 +10281,10 @@ export const api = {
    * corrida anterior so que a pessoa esta na loja — nenhum dinheiro, o acerto
    * continua no Recolher. Ausente, o corpo e o de sempre (`{ routeIndex }`).
    *
+   * `expectedStopIds` E A COMPOSICAO QUE O PLANEJADOR MOSTROU (Entregas V3
+   * 5.6, V2-U05): se ela mudou ate o clique, 409
+   * `DELIVERY_DISPATCH_COMPOSITION_CHANGED` sem escrita nenhuma.
+   *
    * A CHAVE CONTINUA SORTEADA POR ENVIO (`apiFetch`). O kernel fecha a
    * impressao digital sobre o CORPO: repetir a chave do envio recusado com
    * `courierPresent` seria `CONFLICT_FINGERPRINT`. Por isso a confirmacao e um
@@ -10202,12 +10294,16 @@ export const api = {
     token: string,
     id: string,
     routeIndex = 0,
-    options: { courierPresent?: boolean } = {},
+    options: { courierPresent?: boolean; expectedStopIds?: string[] } = {},
   ) {
     return apiFetch<DeliveryDispatchResult>(`/delivery/${id}/dispatch`, {
       token,
       method: "POST",
-      body: { routeIndex, courierPresent: options.courierPresent },
+      body: {
+        routeIndex,
+        courierPresent: options.courierPresent,
+        expectedStopIds: options.expectedStopIds,
+      },
     });
   },
   deliveryDeliver(

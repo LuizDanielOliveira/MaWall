@@ -740,6 +740,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // caixa — corrigir o que foi CONTADO na volta do motoboy e a mesma coisa.
   // Nao move dinheiro: acrescenta uma revisao ao recibo e sobe a versao.
   'POST /delivery/runs/:runId/receipt/corrections | delivery.deliver+cash_register.adjust | ReleaseCapabilityGuard',
+  // 28/09/2026 — Entregas V3 5.5: REPLANEJAR a corrida na rua (previa e
+  // aplicacao) e `delivery.dispatch` (D12): quem monta a saida e quem
+  // reordena o que falta dela. Nao move dinheiro nem troca parada.
+  'POST /delivery/runs/:runId/replan/apply | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /delivery/runs/:runId/replan/preview | delivery.dispatch | ReleaseCapabilityGuard',
   // 26/09/2026 — SINAPSE CHEGADA: dizer o que fez com a sugestao (aceitou,
   // sobrepos, ignorou) e `delivery.dispatch` — quem pode despachar e quem
   // responde pela decisao de sair ou esperar. Nao move entrega nenhuma.
@@ -862,6 +867,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // da ocorrencia, na entrega/corrida do proprio entregador.
   'POST /public/v1/run/:token/incidents | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/incidents/:incidentId/ack | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  // Entregas V3 5.7: o recebido e a ciencia da rota atualizada pela loja —
+  // mesma dupla de guards; carimbos na revisao do plano da corrida ATIVA do
+  // proprio entregador, nunca dinheiro nem status.
+  'POST /public/v1/run/:token/plan/ack | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/plan/received | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/position | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/return | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',

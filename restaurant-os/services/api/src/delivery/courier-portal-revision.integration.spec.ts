@@ -109,6 +109,8 @@ describe('a revisao do portal do entregador (integracao)', () => {
       await prisma.tableSession.deleteMany({ where: { tenantId } });
       await prisma.restaurantTable.deleteMany({ where: { tenantId } });
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+      // O plano da corrida (Entregas V3 5.2) restringe a exclusao da corrida.
+      await prisma.deliveryRunPlanRevision.deleteMany({ where: { tenantId } });
       await prisma.deliveryRun.deleteMany({ where: { tenantId } });
       await prisma.courier.deleteMany({ where: { tenantId } });
       // O kernel de idempotencia e o nucleo da conclusao fisica deixam
@@ -785,16 +787,24 @@ describe('a revisao do portal do entregador (integracao)', () => {
         // Estado da parada que decide comando antes de decidir tela: o
         // cancelamento com hora, o motivo do codigo e as tentativas gastas
         // (validacao de tentativa 3.3, retry do incremento 4).
+        // (`cancelledAt` saiu daqui no 5.3: a vista passou a le-lo nas
+        // paradas tiradas da corrida na rua.)
+        // A revisao do plano de cada perna (5.5): o replanejamento aplicado
+        // carimba a revisao nova em toda parada que fica, e e isso que acorda
+        // o portal mesmo quando nenhuma outra coluna observada muda. A vista
+        // passa a le-la com o aviso de rota atualizada (5.7).
         DeliveryOrder: [
-          'cancelledAt',
           'deliveryCodeAttempts',
           'deliveryCodeReason',
+          'legPlanRevision',
         ],
-        // O dinheiro e a previsao da corrida: o recolhimento e o painel leem;
-        // a fase (fechada, volta, recolhida) a vista ja le desde o 3.4, e o
-        // motivo do acerto pendente (`settlementPendingReason`) desde o 4.5
-        // (INC07, `run.settlement`) — saiu daqui sozinho, como o contrato diz.
-        DeliveryRun: ['changeFundCents', 'returnDueAt'],
+        // O dinheiro da corrida: o recolhimento e o painel leem. A fase
+        // (fechada, volta, recolhida) a vista le desde o 3.4, a previsao de
+        // volta desde o 5.3, o motivo do acerto pendente
+        // (`settlementPendingReason`) desde o 4.5 (INC07, `run.settlement`) e
+        // a revisao do plano (o aviso de rota atualizada) desde o 5.7 — as
+        // duas sairam daqui sozinhas, como o contrato diz.
+        DeliveryRun: ['changeFundCents'],
         // A conta fechada/cancelada muda o que a porta cobra junto com o total.
         Bill: ['status'],
         PublicOrderTicket: [],
@@ -896,8 +906,26 @@ describe('a revisao do portal do entregador (integracao)', () => {
             AND c.relnamespace = to_regnamespace(current_schema())::oid
           ORDER BY t.tgname`,
       );
-      // 10 ate o 3.1; +2 da ocorrencia (Entregas V3 4.4).
-      expect(shape.rows).toHaveLength(12);
+      // Os dez do 3.1 (INSERT e UPDATE em cinco tabelas), os dois da
+      // ocorrencia (Entregas V3 4.4, na tabela nova) e os dois da revisao do
+      // plano (5.5, `20260928140000_revisao_do_plano_no_portal`), que observam
+      // `legPlanRevision` e `planRevision` e chamam as mesmas funcoes.
+      expect(shape.rows.map((row) => row.name).sort()).toEqual([
+        'Bill_courier_portal_insert',
+        'Bill_courier_portal_update',
+        'Courier_courier_portal_insert',
+        'Courier_courier_portal_update',
+        'DeliveryIncident_courier_portal_insert',
+        'DeliveryIncident_courier_portal_update',
+        'DeliveryOrder_courier_portal_insert',
+        'DeliveryOrder_courier_portal_plan_update',
+        'DeliveryOrder_courier_portal_update',
+        'DeliveryRun_courier_portal_insert',
+        'DeliveryRun_courier_portal_plan_update',
+        'DeliveryRun_courier_portal_update',
+        'PublicOrderTicket_courier_portal_insert',
+        'PublicOrderTicket_courier_portal_update',
+      ]);
       for (const row of shape.rows) {
         expect(row).toEqual({
           name: row.name,
@@ -1680,8 +1708,11 @@ async function seedScope(
 }
 
 /**
- * As colunas que o gatilho de UPDATE de cada tabela observa, lidas do
- * catalogo (`pg_trigger.tgattr`) — e nao de uma copia da migration.
+ * As colunas que os gatilhos de UPDATE de cada tabela observam, lidas do
+ * catalogo (`pg_trigger.tgattr`) — e nao de uma copia da migration. Desde o
+ * 5.5 uma tabela pode ter mais de um (`<Tabela>_courier_portal_update`, do
+ * 3.1, e `<Tabela>_courier_portal_plan_update`, da revisao do plano): a lista
+ * da tabela e a uniao, e todos chamam a funcao de revisao do portal.
  */
 async function triggerColumns(
   client: Client,
@@ -1689,15 +1720,22 @@ async function triggerColumns(
   const result = await client.query<{ table: string; columns: string[] }>(
     `SELECT c.relname AS "table",
             array(
-              SELECT a.attname::text FROM unnest(t.tgattr::int2[]) AS k(attnum)
-              JOIN pg_attribute a
-                ON a.attrelid = t.tgrelid AND a.attnum = k.attnum
-              ORDER BY a.attname
+              SELECT DISTINCT a.attname::text
+                FROM pg_trigger t
+                CROSS JOIN LATERAL unnest(t.tgattr::int2[]) AS k(attnum)
+                JOIN pg_attribute a
+                  ON a.attrelid = t.tgrelid AND a.attnum = k.attnum
+               WHERE t.tgrelid = c.oid
+                 AND t.tgname LIKE '%\\_courier\\_portal\\_%update'
+               ORDER BY 1
             ) AS columns
-       FROM pg_trigger t
-       JOIN pg_class c ON c.oid = t.tgrelid
-      WHERE t.tgname LIKE '%\\_courier\\_portal\\_update'
-        AND c.relnamespace = to_regnamespace(current_schema())::oid`,
+       FROM pg_class c
+      WHERE c.relnamespace = to_regnamespace(current_schema())::oid
+        AND EXISTS (
+          SELECT 1 FROM pg_trigger t
+           WHERE t.tgrelid = c.oid
+             AND t.tgname LIKE '%\\_courier\\_portal\\_%update'
+        )`,
   );
   return Object.fromEntries(result.rows.map((row) => [row.table, row.columns]));
 }

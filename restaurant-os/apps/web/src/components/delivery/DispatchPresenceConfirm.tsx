@@ -43,6 +43,8 @@ export type DispatchIntent = {
   id: string;
   routeIndex: number;
   courierPresent?: true;
+  /** A composicao que o planejador mostrou (5.6, V2-U05). */
+  expectedStopIds?: string[];
 };
 
 /** A recusa guardada pela Central: o pedido recusado, o erro e esta tela. */

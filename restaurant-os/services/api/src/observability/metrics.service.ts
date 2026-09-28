@@ -558,6 +558,8 @@ export class MetricsService {
   private deliveryRunCollectLegacyNullExpected = 0;
   /** `null` ate o primeiro instantaneo do painel neste processo. */
   private deliveryLegacyRunGroups: number | null = null;
+  /** Voltas que a derivacao pos-commit desistiu de medir (Entregas V3 5.3). */
+  private deliveryReturnLegFailures = 0;
   private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
   private outbox: OutboxMetricSnapshot | null = null;
   private integrations: IntegrationMetricSnapshot | null = null;
@@ -914,6 +916,15 @@ export class MetricsService {
    * maior que zero em algum lugar, o adaptador legado nao pode sair; a conta
    * exata por tenant e filial e do CLI `delivery:legacy-runs --dry-run`.
    */
+  /**
+   * A volta derivada da parada onde a corrida terminou (Entregas V3 5.3)
+   * falhou duas vezes e desistiu: a corrida fica com a volta "pendente" ate
+   * um replanejamento explicito. Contador sem rotulo.
+   */
+  incDeliveryReturnLegFailure() {
+    this.deliveryReturnLegFailures += 1;
+  }
+
   setDeliveryLegacyRunGroups(groups: number) {
     if (!Number.isFinite(groups) || groups < 0) return;
     this.deliveryLegacyRunGroups = Math.floor(groups);
@@ -1265,6 +1276,11 @@ export class MetricsService {
     );
     // So depois do primeiro instantaneo: um zero antes dele afirmaria "sem
     // legado" sem ninguem ter olhado.
+    lines.push(
+      '# HELP restaurant_os_delivery_return_leg_failures_total Voltas de corrida que a derivacao pos-commit (a partir da parada onde a execucao terminou) desistiu de medir depois de duas tentativas; a volta fica pendente ate o replanejamento.',
+      '# TYPE restaurant_os_delivery_return_leg_failures_total counter',
+      `restaurant_os_delivery_return_leg_failures_total ${this.deliveryReturnLegFailures}`,
+    );
     if (this.deliveryLegacyRunGroups !== null) {
       lines.push(
         '# HELP restaurant_os_delivery_legacy_run_groups Grupos de paradas sem DeliveryRun (adaptador legado) no ultimo instantaneo do painel de entregas; o adaptador so sai quando isto e o CLI delivery:legacy-runs ficarem em zero.',

@@ -40,6 +40,7 @@ import {
   reportDelivered,
   reportReturn,
   sendPosition,
+  stampPlan,
   verifyDeliveryCode,
   type CommandKind,
   type CourierDeclaredMethod,
@@ -107,6 +108,7 @@ export type CourierAppDeps = Readonly<{
     fetchJourney?: typeof fetchJourney;
     setTracking?: typeof setTracking;
     fetchChanges?: typeof fetchChanges;
+    stampPlan?: typeof stampPlan;
   }>;
   store?: MemoryStore | null;
   geolocation?: GeolocationLike | null;
@@ -150,6 +152,7 @@ export function mountCourierApp(
     fetchJourney,
     setTracking,
     fetchChanges,
+    stampPlan,
   };
   const store = deps.store === undefined ? defaultStore() : deps.store;
   const geolocation =
@@ -418,6 +421,14 @@ export function mountCourierApp(
    */
   function admitted(view: CourierRunView): void {
     if (state.view !== view) return;
+    /*
+     * A ROTA ATUALIZADA PELA LOJA (Entregas V3 5.7): a vista com uma revisao
+     * ainda sem carimbo manda o "recebido" sozinho. A chave e da revisao:
+     * repetir so repete o recibo, e a falha volta na proxima leitura. A frase
+     * ao leitor de tela sai do anunciador (`renderNotice`) ate o carimbo.
+     */
+    if (view.planUpdate?.receivedAt === null)
+      api.stampPlan?.(token, "received", view.planUpdate).catch(() => {});
     writeBranchCache(store, {
       name: view.branch.name,
       phone: view.branch.phone,
@@ -1069,6 +1080,16 @@ export function mountCourierApp(
         // O botao se apaga enquanto a leitura viaja (`sync.loadingSnapshot`).
         void readSnapshot();
         return;
+      case "plan-ack": {
+        // "Entendi" (5.7): a chave e da revisao, entao o toque repetido so
+        // repete o recibo; a leitura seguinte tira o botao.
+        const plan = state.view?.planUpdate;
+        if (plan)
+          void api
+            .stampPlan?.(token, "ack", plan)
+            .then(readSnapshot, readSnapshot);
+        return;
+      }
       case "reconcile":
         // "Conferir envio": o `data-id` e a intencao, nunca um alvo novo.
         void reconcile(id);

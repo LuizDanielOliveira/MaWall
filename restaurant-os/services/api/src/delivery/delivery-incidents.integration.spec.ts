@@ -989,6 +989,133 @@ describe('as ocorrencias da entrega (integracao, Entregas V3 4.5)', () => {
   );
 
   ti(
+    'juncao 4.5 x 5.3: a parada com a tentativa encerrada nao segura a volta — o "Entreguei" da outra carimba a previsao pela referencia da corrida',
+    async () => {
+      const w = await seedWorld(prismaB, tenantId);
+      const a = await seedStop(prismaB, w, { routeSeq: 1 });
+      const b = await seedStop(prismaB, w, {
+        courierId: a.courierId,
+        runId: a.runId,
+        routeSeq: 2,
+      });
+      await openCashRegister(prismaB, w);
+      // O plano do despacho (5.2): loja -> A -> B, e a volta medida em B.
+      const VOLTA_SEC = 540;
+      await prismaB.deliveryOrder.update({
+        where: { id: a.deliveryId },
+        data: {
+          legFromKind: 'STORE',
+          legPlanRevision: 1,
+          routeSource: 'osrm',
+          routeDurationSec: 600,
+          routeGeometry: [
+            [-46.6, -23.5],
+            [-46.63, -23.52],
+          ],
+        },
+      });
+      await prismaB.deliveryOrder.update({
+        where: { id: b.deliveryId },
+        data: {
+          legFromKind: 'STOP',
+          legFromDeliveryId: a.deliveryId,
+          legPlanRevision: 1,
+          routeSource: 'osrm',
+          routeDurationSec: 360,
+          routeGeometry: [
+            [-46.63, -23.52],
+            [-46.63, -23.52],
+          ],
+          returnRouteSource: 'osrm',
+          returnRouteDurationSec: VOLTA_SEC,
+          returnGeometry: [
+            [-46.63, -23.52],
+            [-46.6, -23.5],
+          ],
+        },
+      });
+      const services = buildServices(prismaB);
+      const run = await linkOf(services, w, a);
+
+      // A: cliente ausente, e a loja manda a comida voltar (4.5).
+      const relato = await relatar(services, run, a, {
+        kind: 'CUSTOMER_ABSENT',
+      });
+      const incidentId = relato.command.incidentId!;
+      const { version } = await prismaB.deliveryIncident.findFirstOrThrow({
+        where: { tenantId, id: incidentId },
+      });
+      await services.incidents.resolve(actor(w), scopeOf(w), incidentId, {
+        action: 'RETURN_TO_STORE',
+        expectedVersion: version,
+      });
+      expect((await stopRow(a.deliveryId)).attemptEndedAt).not.toBeNull();
+
+      // O portal (5.3/5.7): a proxima e B, nunca a que volta com a comida.
+      const antes = await services.portal.read(run);
+      expect(antes.run.next).toEqual({
+        kind: 'STOP',
+        deliveryId: b.deliveryId,
+      });
+      expect(stopOf(antes, a.deliveryId)).toMatchObject({
+        returningGoods: true,
+      });
+
+      // B: entregue pelo portal. Ninguem mais PARA ENTREGAR na rua: a
+      // referencia da corrida diz "volta", e a previsao nasce da volta
+      // medida em B — o efeito do 4.5 ("a parada cuja comida volta nao e
+      // ainda na rua") dentro da regra do 5.3 (a volta sai da referencia).
+      const porta = stopOf(antes, b.deliveryId).payment;
+      const intent = newIntent();
+      await services.portal.delivered(
+        run,
+        b.deliveryId,
+        {
+          ...identity(b),
+          intentId: intent,
+          paymentBasis: porta.basis,
+          payment: {
+            outcome: 'RECEIVED',
+            parts: [{ method: 'CASH', amountCents: TOTAL }],
+          },
+        } as never,
+        v2Key('deliver', b, intent),
+      );
+      const entregue = await prismaB.deliveryOrder.findFirstOrThrow({
+        where: { tenantId, id: b.deliveryId },
+        select: {
+          deliveredAt: true,
+          courierReportedDeliveredAt: true,
+          returnDueAt: true,
+        },
+      });
+      const fato = Math.min(
+        entregue.deliveredAt!.getTime(),
+        entregue.courierReportedDeliveredAt!.getTime(),
+      );
+      const esperado = new Date(fato + VOLTA_SEC * 1_000);
+      expect(entregue.returnDueAt).toEqual(esperado);
+      const corrida = await prismaB.deliveryRun.findFirstOrThrow({
+        where: { tenantId, id: a.runId },
+        select: { returnDueAt: true },
+      });
+      expect(corrida.returnDueAt).toEqual(esperado);
+      // A de A continua de pe: DISPATCHED, com a comida, sem entregar.
+      expect(await stopRow(a.deliveryId)).toMatchObject({
+        status: 'DISPATCHED',
+        deliveredAt: null,
+      });
+      const depois = await services.portal.read(run);
+      expect(depois.run.next).toEqual({ kind: 'RETURN' });
+      expect(depois.run.returnInfo).toMatchObject({
+        fromDeliveryId: b.deliveryId,
+        dueAt: esperado.toISOString(),
+        basis: 'ROUTER',
+      });
+    },
+  );
+
+  ti(
     'V3-INC03 (concorrencia): "Entreguei" x volta autorizada na mesma parada — sem 40P01, um fato so, e nenhuma custodia sobra',
     async () => {
       const w = await seedWorld(prismaB, tenantId);

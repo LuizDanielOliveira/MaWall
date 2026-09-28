@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
  *
  * Cada no e um BOTAO de 44px (alvo de toque) que seleciona a parada — a
  * mesma selecao do mapa (`selectedId`): clicar no no acende o pino, clicar no
- * pino acende o no (`aria-pressed`). A parada da vez e `leadIndexOf`, a MESMA
+ * pino acende o no (`aria-pressed`). A parada da vez e `leadStopId`, a MESMA
  * regra que poe a moto no mapa, para o cartao e o mapa nunca apontarem casas
  * diferentes.
  */
