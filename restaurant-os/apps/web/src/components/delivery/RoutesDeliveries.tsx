@@ -3620,6 +3620,14 @@ type ViewTransitionDocument = Document & {
   };
 };
 
+/*
+ * A TRANSICAO EM CURSO DE CADA PAINEL (V2-M03, incremento 7). Uma transicao
+ * nova PULA a anterior, e o `finished` da pulada resolve depois de a nova ja
+ * ter marcado o painel: limpar sem conferir apagava `data-vt` da transicao
+ * em curso, e o navegador fotografava a lista sem os nomes (corte seco).
+ */
+const panelTransitions = new WeakMap<HTMLElement, object>();
+
 function withQueueTransition(panel: HTMLElement | null, update: () => void) {
   const doc = globalThis.document as ViewTransitionDocument | undefined;
   const reduced = globalThis.matchMedia?.(
@@ -3630,7 +3638,11 @@ function withQueueTransition(panel: HTMLElement | null, update: () => void) {
     return;
   }
   panel.setAttribute("data-vt", "on");
-  const clear = () => panel.removeAttribute("data-vt");
+  const mine = {};
+  panelTransitions.set(panel, mine);
+  const clear = () => {
+    if (panelTransitions.get(panel) === mine) panel.removeAttribute("data-vt");
+  };
   try {
     const transition = doc.startViewTransition(() => flushSync(update));
     const finished = transition?.finished;
