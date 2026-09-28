@@ -2212,13 +2212,46 @@
       "source": "V3 Anexo A",
       "scenario": "Perfil de embalagem/qualidade cadastrado",
       "requirement": "Entrada chega ao planejador e muda a avaliação aplicável; sem arrays vazios permanentes.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration arrival.integration",
+          "sha": "e037512",
+          "result": "passed — 25/25; regra de 10 min na categoria com a parada pronta ha 17: de UNKNOWN para HIGH pela regra, QUALITY_LIMIT_WARN na corrida, outra decisao (digest); retrato com perfis e packagingIds nao vazios; a regra do PRODUTO (90 min) vence a da CATEGORIA (10); ENFORCE tira a parada do plano com STOP_UNPLACED QUALITY_LIMIT limitMinutes 10; QUENTE e CONGELADO: WARN anota LOAD_INCOMPATIBLE_WARN, SEPARATE deixa uma de fora com LOAD_INCOMPATIBLE; alvo sumido vira quality:rule:<id>:target-missing e alvo de outra filial e recusado"
+        },
+        {
+          "command": "cd services/api && pnpm test:e2e sinapse-arrival-config",
+          "sha": "e037512",
+          "result": "passed — 5/5; CRUD de qualidade pela porta HTTP com login real: GET com delivery.view, 403 sem delivery.config.manage, 400 sem Idempotency-Key, marca invalida e campo a mais recusados, replay igual (201), 428 sem If-Match, 412 revisao velha, alvo de outra filial e regra vazia recusados, 409 alvo repetido"
+        },
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json arrival-quality-profile arrival.service arrival-data.service",
+          "sha": "e037512",
+          "result": "passed — resolucao pura (produto vence categoria, menor limite, uniao de marcas, id pelo conteudo, incompatibleWith); planRuns recebe limite e marcas e as travas so com ENFORCE/SEPARATE; withQualityWarnings puro; o digest muda quando a regra muda"
+        },
+        {
+          "command": "node scripts/drill-migration-review-local.mjs --postgres-bin <pg18> --report docs/releases/evidence/migration-sinapse-chegada-local-2026-09-28-qualidade.json",
+          "sha": "e037512",
+          "result": "passed — PostgreSQL 18.4, 35 grupos PASS; janela da Sinapse (4 arquivos, por nome) com 0 findings; CHECKs nomeadas, FK composta da regra para a embalagem da mesma filial, RESTRICT 23001, cascata com a filial"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "6c2ff43",
+          "result": "passed — 53 etapas verdes em 27,9 min (required), integracao 125 suites e 975 testes"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "8.5 (e037512): embalagens e regras por categoria/produto com CRUD (If-Match, auditoria, idempotencia), perfil efetivo resolvido no retrato a cada calculo, riskIndicator e planejador alimentados; WARN anota, ENFORCE/SEPARATE restringem. Sem DELETE (desativar). A observacao de ocorrencias (PD10) fica bloqueada: nao ha fonte nesta base",
+      "paths": [
+        "services/api/src/core-ai/arrival/arrival-quality-profile.ts",
+        "services/api/src/core-ai/arrival/arrival-quality-config.ts",
+        "services/api/src/core-ai/arrival/arrival-data.service.ts",
+        "services/api/src/core-ai/arrival/arrival.service.ts",
+        "services/api/prisma/migrations/20260928140000_sinapse_chegada_qualidade/migration.sql"
+      ]
     },
     {
       "id": "V3-AI06",
@@ -2226,13 +2259,45 @@
       "source": "V3 Anexo A",
       "scenario": "Sem amostra de qualidade",
       "requirement": "UNKNOWN/regra configurada e limites explícitos, sem temperatura ou percentual inventados.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json arrival.service",
+          "sha": "e037512",
+          "result": "passed — sem regra: qualityDetail {level UNKNOWN, source NONE, confidence INSUFFICIENT, limitMinutes null, sampleSize 0, minSamples 20, observedIssueRate null}; com regra e sem amostra: nivel pela regra (CONFIG/RULE) e taxa nula"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration arrival.integration",
+          "sha": "e037512",
+          "result": "passed — 25/25; a mesma parada sai de UNKNOWN (NONE) para HIGH (CONFIG, limite 10) quando a loja cadastra a regra, sem taxa observada"
+        },
+        {
+          "command": "cd apps/web && node --test ./src/lib/sinapse-departures.test.mjs ./src/lib/sinapse-departure-card.behavior.test.mjs ./src/lib/sinapse-arrival-config.test.mjs",
+          "sha": "e037512",
+          "result": "passed — o cartao diz 'risco na chegada: alto' (nunca 'confianca'), 'limite da loja: 10 min depois de pronto · chegaria ~18 min depois'; nenhum texto de qualidade tem °, temperatura ou %"
+        },
+        {
+          "command": "node scripts/check-scientific-language.mjs",
+          "sha": "e037512",
+          "result": "passed — 3 escopos e 4 partes de locale da Sinapse; uma mutacao com 60°C, 12% e temperatura deu FAIL nas tres regras"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "6c2ff43",
+          "result": "passed — 53 etapas verdes em 27,9 min (required), integracao 125 suites e 975 testes"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "8.5 (e037512): UNKNOWN sem regra, nivel pela regra com o limite e os minutos depois de pronto explicitos, sem taxa sem amostra; rotulo corrigido para risco na chegada; linguagem sem temperatura nem percentual nas partes da Sinapse. A taxa observada so existira com fonte de ocorrencias (PD10, bloqueado nesta base)",
+      "paths": [
+        "services/api/src/core-ai/arrival/arrival.service.ts",
+        "services/api/src/core-ai/arrival/arrival.dto.ts",
+        "apps/web/src/components/delivery/sinapse-departures.ts",
+        "scripts/check-scientific-language.mjs"
+      ]
     },
     {
       "id": "V3-AI07",

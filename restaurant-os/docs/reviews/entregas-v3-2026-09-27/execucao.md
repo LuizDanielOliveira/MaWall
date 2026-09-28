@@ -1596,3 +1596,175 @@ Commit `37f1d7a`.
   painel lê `delivery.courier.manage` do usuário; a API é quem barra.
 - O motivo CAPACITY diz o MAIOR limite da frota que entrou no plano, não o de
   cada entregador: a pergunta do operador é "alguém leva isso?".
+
+## Incremento 8, subpasso 8.5: qualidade na chegada (AI05 e AI06)
+
+Commits `e037512` (código, testes e drill), `635fecf` (prova PG18) e
+`6c2ff43` (um acento de comentário que a adoção de i18n contava), sobre o
+merge da base `f825e74`.
+
+**Merge da base no meio do subpasso.** A `permis/gracious-albattani-ej9gob`
+avançou (portal 3.4/3.6, recibo 6.3/6.4, porta 4.1–4.3, 5.1 e 5.6). O merge
+`f825e74` resolveu treze conflitos juntando os dois lados:
+- partes de locale `sinapse`/`sinapseConfig` e `deliveryOnDemand`/`runReceipt`;
+- `apiFetch` exportado pelos dois motivos;
+- exceções de migração: as três do aviso do portal e a da chave do tenant
+  (48 no total, 23 presas ao arquivo inteiro);
+- inventário de idempotência: correção da porta e configuração da Sinapse
+  (299 rotas, 249 REQUIRED);
+- no retrato da Sinapse ficam as duas regras: a volta prevista vem da corrida
+  fisicamente ativa (`activeRunOf`, 5.1), e a presença registrada continua
+  na base `returned` (8.2). Elas não se contradizem: a corrida recolhida não
+  é ativa, e a presença exige `returnedAt`, não o relato do motoboy.
+- A primeira resolução do `i18n/index.ts` perdeu a abertura de um
+  comentário. Os testes da web pegaram (33 arquivos sem carregar), e a
+  correção foi para o próprio merge antes de qualquer push.
+
+**O que mudou**
+- **Migração aditiva** `20260928140000_sinapse_chegada_qualidade`, sem
+  finding:
+  - `SinapsePackagingProfile`: nome, limite de 1 a 240 min depois de pronto
+    (ou nenhum), até 8 marcas e até 8 marcas incompatíveis, ativa, revisão;
+  - `SinapseQualityRule`: alvo CATEGORY ou PRODUCT (um por filial), limite,
+    embalagem, marcas, ativa, revisão; a CHECK `says_something` recusa regra
+    que não diz nada (inclusive com `tags` NULL);
+  - FK composta da regra para a embalagem **da mesma filial**, com RESTRICT:
+    a embalagem não some debaixo de uma regra;
+  - `qualityLimitPolicy` (WARN) e `loadCompatibilityPolicy` (WARN) na
+    configuração da filial.
+- **Perfil efetivo, puro** (`arrival-quality-profile.ts`):
+  - a regra do produto vence a da categoria;
+  - o limite é o menor entre o da regra e o da embalagem;
+  - as marcas são a união das duas; as incompatíveis vêm da embalagem;
+  - o id é o conteúdo (`profile:<hash>`), então o digest muda quando, e só
+    quando, a regra efetiva muda.
+- **Retrato.**
+  - Lê regras e embalagens ativas a cada cálculo, sem cache.
+  - A regra cujo alvo sumiu é ignorada e aparece como
+    `quality:rule:<id>:target-missing`.
+  - Cada parada leva `quality` (ids, menor limite, marcas).
+  - Sem regra, diz em nota que o nível é UNKNOWN.
+- **Indicador e plano.**
+  - `riskIndicator` recebe `profiles` e `packagingIds` de verdade (antes era
+    `[]` para sempre).
+  - O planejador recebe limite e marcas por parada. ENFORCE liga
+    `enforceQualityLimit`, e SEPARATE liga `separateIncompatibleLoads` (as
+    travas do 8.1).
+  - Com WARN, o padrão, o serviço anota a corrida sem mudar o plano:
+    `QUALITY_LIMIT_WARN {stopId, minutesAfterReady, limitMinutes}` e
+    `LOAD_INCOMPATIBLE_WARN {stopId, otherStopId, tags}`.
+  - `STOP_UNPLACED` de QUALITY_LIMIT leva `limitMinutes`.
+  - Entradas `v3`; o registro ganha `dataQuality.quality` (perfis, paradas com
+    perfil, políticas).
+- **`qualityDetail` no DTO da parada**:
+  `{level, source, confidence, limitMinutes, minutesAfterReady, sampleSize, minSamples, observedIssueRate, incompatibleTags}`.
+  - Sem regra: `UNKNOWN`, `NONE`, limite nulo, taxa nula, `minSamples` 20.
+  - Não há fonte de ocorrências nesta base, então a taxa é sempre nula e a
+    amostra, 0. Nada é inventado.
+- **CRUD** (`GET /delivery/sinapse/quality`; `POST` e `PUT /:id` de
+  `packaging` e de `rules`):
+  - ler é `delivery.view`; escrever é `delivery.config.manage`;
+  - o PUT exige `If-Match` da revisão da linha (428 sem ele, 412 velho);
+  - idempotência REQUIRED com `execution: 'http'`;
+  - marcas normalizadas (sem acento, maiúscula, `_`); marca inválida é 400
+    nomeado;
+  - o alvo tem de existir **na mesma filial** (400 nomeado); a embalagem da
+    regra tem de existir e estar ativa;
+  - nome repetido e alvo repetido são 409 nomeados;
+  - trilha `sinapse.quality.*.changed` na mesma transação;
+    `delivery.sinapse.quality.changed {kind, id, revision}` só depois do
+    commit;
+  - não há DELETE: desativar é o caminho.
+- **Web.**
+  - O rótulo virou "risco na chegada: baixo/atenção/alto/sem dado". Antes era
+    "confiança da previsão: baixa", o que invertia o sentido de um risco
+    baixo.
+  - O cartão mostra "limite da loja: N min depois de pronto · chegaria ~M min
+    depois" quando o servidor manda.
+  - Os motivos novos são traduzidos; parâmetro faltando cai para o texto do
+    servidor, como sempre.
+  - No painel lazy das Configurações entram as duas políticas nas Regras e a
+    seção "Embalagens e regras" (criar, editar, desativar; `If-Match` e uma
+    chave por gesto; 412 relê).
+- **`check-scientific-language`** passa a ler as partes de locale `sinapse` e
+  `sinapseConfig`. Proíbe `°`, "temperatura/temperature" e `%` no texto
+  (linhas de comentário ficam de fora). Uma mutação com "60°C, 12%,
+  temperatura" deu FAIL nas três regras.
+- **Drill PG18.**
+  - A janela da Sinapse agora é escolhida por nome (`_sinapse_chegada_`): a
+    4.1 da base (`20260928120000_declaracao_da_porta`) divide o carimbo da
+    primeira migração da Sinapse.
+  - A janela V3 exclui, nomeada, essa migração de outro incremento; o
+    deploy do histórico inteiro continua cobrindo todas.
+  - Cheque novo `sinapse-chegada-quality-tables-checks-composite-fk-restrict`.
+
+**Vermelho → verde**
+- Antes do 8.5 não havia tabela nem leitura de perfil. Os testes de
+  integração de "regra de 10 min vira ALTO", "produto vence categoria",
+  ENFORCE, QUENTE/CONGELADO e alvo sumido não têm como passar no código
+  antigo: o vermelho é estrutural.
+- A regressão de rótulo tinha teste prendendo o texto errado ("confiança da
+  previsão: alta"). O teste agora exige "risco na chegada: alto" e que
+  "confiança" não apareça no plano.
+
+**O que rodou**
+- API:
+  - unitários: 658 suítes, 9.147 testes;
+  - integração: 125 suítes, 975 testes (no gate). Na minha rodada completa
+    anterior, `journey-matrix` não carregou: o build da web, que eu rodava em
+    paralelo, limpou e refez o `dist` do `@restaurant-os/offline-sync` no
+    meio. Sozinha, ela passou (9/9); o gate refez a integração inteira.
+    Os cenários novos da Sinapse (`arrival.integration`, 25/25):
+    - regra de 10 min vira ALTO, com trilha e aviso depois do commit;
+    - perfis e `packagingIds` não vazios com regra; produto vence categoria;
+    - ENFORCE tira a parada do plano;
+    - QUENTE/CONGELADO: WARN anota, SEPARATE deixa uma de fora;
+    - alvo sumido e alvo de outra filial;
+  - e2e: 7 suítes, 24 testes (novo: CRUD de qualidade pela porta HTTP com
+    login real — 403, 400 sem `Idempotency-Key`, marca e campo inválidos,
+    replay 201, 428, 412, alvo de outra filial, regra vazia, 409);
+  - tipos OK; lint 897 (igual).
+- Web: 3.553 testes; typecheck OK.
+- Isolamento de tenant OK (171 modelos, 69 relações críticas, 132
+  constraints validadas); escopo de tenant OK.
+- `check-scientific-language` PASS (3 escopos, 4 partes da Sinapse).
+- Drill PG18 no `e037512`
+  ([evidência](../../releases/evidence/migration-sinapse-chegada-local-2026-09-28-qualidade.json)):
+  - PostgreSQL 18.4, 35 grupos PASS;
+  - janela da Sinapse com os 4 arquivos e 0 findings; janela V3 com os 5.
+  - O cheque novo pegou uma diferença do PG18: violar `ON DELETE RESTRICT`
+    agora é `23001` (restrict_violation), não `23503`. No PG16 local era
+    `23503`. A aplicação não apaga embalagem (não há DELETE), então nada
+    muda no código; o cheque prende o código do PG18.
+- `gate:local --required --fail-fast` no `6c2ff43`: **OK, 53 etapas verdes
+  em 27,9 min**, com a integração inteira (125 suítes, 975 testes). A
+  primeira rodada, no `635fecf`, parou na etapa 41 (adoção de i18n) por um
+  acento num comentário do arquivo TSX novo; corrigido no `6c2ff43`.
+
+**Peso**
+| Rota | 8.4 | merge da base + 8.5 |
+| --- | --- | --- |
+| `/app/delivery` | 398,23 KiB | 397,94 KiB |
+| Configurações | 390,60 KiB | 390,65 KiB |
+| Entrada | 162,27 KiB | 162,36 KiB |
+| Cozinha | 359,28 KiB | 359,33 KiB |
+
+O 8.5 só acrescenta código nos chunks sob demanda (cartão, painel e parte
+`sinapseConfig`); `lib/api.ts` ganhou só tipos. A diferença contra o 8.4 vem
+do merge da base (as duas partes novas de locale custam um carregador cada no
+chunk de entrada). Não medi o bundle no commit do merge isolado.
+
+**Desvios do projeto**
+- **Sem `qualityObservation`.** O desenho previa a coluna com OFF. Esta base
+  não tem fonte de ocorrências (4.4/4.5 não chegaram), e uma chave que nunca
+  entra no cálculo é o formulário de enfeite que o roteiro proíbe. A
+  observação (PD10) fica **bloqueada** até existir a fonte.
+- **Uma leitura só.** `GET /delivery/sinapse/quality` devolve embalagens,
+  regras e os alvos da filial (nomes de categorias e produtos, teto de 2.000)
+  para o seletor. O desenho previa uma leitura por recurso.
+- **Sem DELETE.** Desativar é o caminho (a FK é RESTRICT).
+- **O aviso WARN é do serviço**, como o `ARC_ESTIMATED`: o planejador não
+  muda; ENFORCE e SEPARATE usam as travas que o 8.1 já tinha.
+- `STOP_UNPLACED` de LOAD_INCOMPATIBLE não leva as marcas: a violação do
+  planejador não diz qual par colidiu, e a frase fala de "outra parada da
+  corrida".
