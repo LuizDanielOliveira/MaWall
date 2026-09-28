@@ -13,7 +13,7 @@ import {
   QUOTE_QUOTA_WINDOW_MS,
   QuoteQuotaService,
 } from './quote-quota.service';
-import { MemoryQuoteQuotaStore } from './quote-quota.store';
+import { MemoryQuoteQuotaStore } from '../common/quota-window.store';
 
 /**
  * O TETO AGREGADO DA COTACAO (item 13 do veredito pre-W2).

@@ -2318,16 +2318,40 @@
       "source": "V3 Anexo A",
       "scenario": "Matriz com mão única e trechos inacessíveis",
       "requirement": "Custos direcionais respeitados; nulo não vira zero; oráculo pequeno confere viabilidade.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration arrival-matrix.integration",
+          "sha": "d327f83",
+          "result": "passed — 4/4; provedor roteirizado por coordenada: a primeira leitura nao espera (PARTIAL, matriz estimada); quando as celulas chegam a ordem segue a mao unica (A,B) e a transposta inverte (B,A), o trecho e o tempo do provedor exato (60 s) e a decisao e outra (digest); loja->parada sem rota deixa a parada de fora com MISSING_ARC e unreachableArcs 1, nunca estimativa"
+        },
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json run-planner.directed-oracle arrival-matrix-provider directional-matrix",
+          "sha": "d327f83",
+          "result": "passed — oraculo dirigido de 40 instancias com celulas nulas (8.1); o adaptador guarda o null do provedor como sem rota e nunca envia fallback_speed; acima de 25 pontos so linha e coluna da loja em pedidos dentro do limite"
+        },
+        {
+          "command": "node scripts/drill-migration-review-local.mjs --postgres-bin <pg18> --report docs/releases/evidence/migration-sinapse-chegada-local-2026-09-28-roteirizador.json",
+          "sha": "d327f83",
+          "result": "passed — PostgreSQL 18.4, 36 grupos PASS; janela da Sinapse (5 arquivos) com 0 findings; roteirizador OFF com orcamento 0 por padrao, MAPBOX sem orcamento recusado por CHECK nomeada"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "7a68f16",
+          "result": "passed — 53 etapas verdes em 32,3 min (required), integracao 126 suites e 979 testes"
+        }
+      ],
       "blockingReason": null,
-      "notes": "nucleo puro pronto: mergeProviderBlocks separa sem rota de desconhecido, nulo nunca vira zero, oraculo dirigido 40 instancias (run-planner.directed-oracle.spec.ts, 77a9f83); falta matriz do provedor em producao (8.6)",
+      "notes": "8.6 (d327f83): matriz dirigida do Mapbox (perfil carro) fora do caminho do GET, cache por celula e filial, digest da matriz e do estado do roteirizador nas entradas v4, dataQuality com arcos por fonte. Verificacao com o Mapbox Matrix real BLOQUEADA nesta execucao (sem credencial): perfil driving x driving-traffic, limite de coordenadas por pedido, taxa, cobranca por elemento e termos de cache nao conferidos; tudo acima e contra o transporte roteirizado na fronteira HTTP do adaptador",
       "paths": [
+        "services/api/src/core-ai/arrival/arrival-matrix-provider.ts",
+        "services/api/src/core-ai/arrival/arrival-data.service.ts",
         "services/api/src/core-ai/routing/directional-matrix.ts",
-        "services/api/src/core-ai/routing/run-planner.ts"
+        "services/api/src/core-ai/routing/run-planner.ts",
+        "services/api/prisma/migrations/20260928150000_sinapse_chegada_roteirizador/migration.sql"
       ]
     },
     {
@@ -2336,13 +2360,40 @@
       "source": "V3 Anexo A",
       "scenario": "Roteador indisponível/cota esgotada",
       "requirement": "Fallback rotulado e operação manual preservada; nenhum retry ilimitado.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json arrival-matrix-provider quota-window.store arrival-boundaries",
+          "sha": "d327f83",
+          "result": "passed — 429 com Retry-After abre o circuito (preso entre 60 s e 15 min) e nenhuma chamada ate reabrir; 503 repetido uma vez com espera de 250-750 ms; prazo e 4xx nao repetem; tres falhas abrem por 60 s e a sonda que falha dobra; orcamento do dia ou teto por minuto esgotados = zero chamadas e QUOTA_EXHAUSTED; corpo malformado e UNAVAILABLE sem lancar; 100 leituras simultaneas = 1 fetch; nenhum arquivo de delivery/ importa o adaptador"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration arrival-matrix.integration",
+          "sha": "d327f83",
+          "result": "passed — roteirizador fora (503 duas vezes): a doca responde 200 com a matriz estimada rotulada, missing matrix:provider:unavailable e dataQuality.matrixProvider UNAVAILABLE, com uma retentativa; filial desligada: nenhuma chamada"
+        },
+        {
+          "command": "cd services/api && pnpm test:e2e sinapse-arrival-config && pnpm test:quote-quota:redis",
+          "sha": "d327f83",
+          "result": "passed — e2e 6/6: MAPBOX sem orcamento 400 SINAPSE_MATRIX_BUDGET_REQUIRED, fora da faixa 400, com orcamento grava e a leitura e a doca dizem que o ambiente segura (teto 0); Redis real 3/3 com a reserva de N elementos inteira ou nada entre duas instancias"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "7a68f16",
+          "result": "passed — 53 etapas verdes em 32,3 min (required), integracao 126 suites e 979 testes"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "8.6 (d327f83): orcamento de elementos reservado antes da chamada (teto global por minuto e dia da filial), retentativa unica, circuito com Retry-After, estado dito na doca e nas Configuracoes; despacho manual nao passa pelo adaptador. Verificacao com o Mapbox Matrix real BLOQUEADA nesta execucao (sem credencial): perfil driving x driving-traffic, limite de coordenadas por pedido, taxa, cobranca por elemento e termos de cache nao conferidos; tudo acima e contra o transporte roteirizado na fronteira HTTP do adaptador",
+      "paths": [
+        "services/api/src/core-ai/arrival/arrival-matrix-provider.ts",
+        "services/api/src/common/quota-window.store.ts",
+        "services/api/src/core-ai/arrival/arrival-config.ts",
+        "apps/web/src/components/settings/SinapseArrivalPanel.tsx"
+      ]
     },
     {
       "id": "V3-AI03",
@@ -2350,13 +2401,39 @@
       "source": "V3 Anexo A",
       "scenario": "Configurar capacidades distintas por entregador",
       "requirement": "Cadastro realmente altera o plano e aparece com unidade/limite compreensíveis.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration arrival.integration",
+          "sha": "37f1d7a",
+          "result": "passed — 20/20; entregadores com 2 e 8 itens (aprox.): a parada de 5 vai para o de 8 e a corrida traz capacity {ITEMS_APPROX, load 5, limit 8, COURIER, stops 1, maxStops 3}; sem o grande, STOP_UNPLACED diz 5 itens e limite 2"
+        },
+        {
+          "command": "cd services/api && pnpm test:e2e sinapse-arrival-config",
+          "sha": "37f1d7a",
+          "result": "passed — 4/4; PATCH /delivery/couriers/:id 403 sem delivery.courier.manage e 400 fora da faixa; remuneracao igual; trilha metadata.changed = [capacityUnits, maxStops]; o plano le 8 (COURIER) e, depois do null, 6 (BRANCH)"
+        },
+        {
+          "command": "cd apps/web && node --test ./src/lib/sinapse-departures.test.mjs ./src/lib/sinapse-arrival-config.test.mjs",
+          "sha": "37f1d7a",
+          "result": "passed — o cartao diz '5 de 8 itens (aprox.) · 1 de 4 paradas'; o painel manda so o que mudou (null herda)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "37f1d7a",
+          "result": "passed — 53 etapas verdes em 25,7 min (required)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "8.4 (37f1d7a): capacidade por entregador (NULL herda) e padrao da filial, fonte de cada numero, carga no DTO e no cartao, unidade 'itens (aprox.)' dita; nada toca remuneracao",
+      "paths": [
+        "services/api/src/core-ai/arrival/arrival-data.service.ts",
+        "services/api/src/delivery/delivery.service.ts",
+        "services/api/prisma/migrations/20260928130000_sinapse_chegada_capacidade/migration.sql"
+      ]
     },
     {
       "id": "V3-AI04",
@@ -2366,13 +2443,36 @@
       "requirement": "Não oferecer despacho como se prontidão/presença tivessem sido observadas.",
       "implementation": "partial",
       "integration": "partial",
-      "verification": "not_run",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json arrival-data.service (spec de e2d8de7 sobre o arrival-data.service.ts de 21cddfa)",
+          "sha": "21cddfa",
+          "result": "failed (vermelho esperado) — 7 falhas: presenca returned, pronto pelo predicado do despacho, forecastExpired do retrato, rotulo ticket-duration-approx e a contagem de consultas escopadas"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration arrival.integration (spec de e2d8de7 sobre o codigo de 21cddfa)",
+          "sha": "21cddfa",
+          "result": "failed (vermelho esperado) — 4 falhas: comanda pronta com pedido IN_PREPARATION virava observado; previsao vencida fora da virada do minuto sem KITCHEN_FORECAST_EXPIRED e sem blockedBy COURIER; entregador recolhido com parada ATRIBUIDA fora do plano; versao das entradas"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration arrival.integration && npx jest --config ./test/jest-unit.json src/core-ai/arrival src/delivery/departure-eligibility",
+          "sha": "e2d8de7",
+          "result": "passed — integracao 15/15 (WAIT com [KITCHEN_FORECAST_EXPIRED, COURIER_RETURN_OVERDUE] e dica blockedBy COURIER; recolhido com parada atribuida vira DEPART_NOW aplicavel); unitarios 171/171 (tabela de blockedBy, presenca returned, predicado unico)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "c1da120",
+          "result": "passed — 53 etapas verdes em 25,0 min (required), inclusive integracao 926/926 e orcamento de peso (delivery 398,25 KiB)"
+        }
+      ],
       "blockingReason": null,
-      "notes": "DEPART_NOW exige pronto observado (arrival.service.spec: previsao presa exatamente em agora NUNCA e DEPART_NOW, 77a9f83); falta presenca returned, forecastExpired dos dados e blockedBy na cozinha (8.2)",
+      "notes": "8.1: DEPART_NOW exige pronto observado (77a9f83). 8.2 (e2d8de7): predicado unico departureEligibility no despacho e na Sinapse, presenca returned, forecastExpired do retrato no DTO, blockedBy na dica da cozinha e 'previsao vencida, ainda em preparo' no cartao. Falta a aplicacao do plano com 409 SINAPSE_NOT_APPLICABLE (8.7) e a trava de presenca no despacho (5.1)",
       "paths": [
-        "services/api/src/core-ai/arrival/arrival.service.ts"
+        "services/api/src/core-ai/arrival/arrival.service.ts",
+        "services/api/src/core-ai/arrival/arrival-data.service.ts",
+        "services/api/src/delivery/delivery-kitchen-schedule.ts"
       ]
     },
     {
@@ -2381,13 +2481,46 @@
       "source": "V3 Anexo A",
       "scenario": "Perfil de embalagem/qualidade cadastrado",
       "requirement": "Entrada chega ao planejador e muda a avaliação aplicável; sem arrays vazios permanentes.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration arrival.integration",
+          "sha": "e037512",
+          "result": "passed — 25/25; regra de 10 min na categoria com a parada pronta ha 17: de UNKNOWN para HIGH pela regra, QUALITY_LIMIT_WARN na corrida, outra decisao (digest); retrato com perfis e packagingIds nao vazios; a regra do PRODUTO (90 min) vence a da CATEGORIA (10); ENFORCE tira a parada do plano com STOP_UNPLACED QUALITY_LIMIT limitMinutes 10; QUENTE e CONGELADO: WARN anota LOAD_INCOMPATIBLE_WARN, SEPARATE deixa uma de fora com LOAD_INCOMPATIBLE; alvo sumido vira quality:rule:<id>:target-missing e alvo de outra filial e recusado"
+        },
+        {
+          "command": "cd services/api && pnpm test:e2e sinapse-arrival-config",
+          "sha": "e037512",
+          "result": "passed — 5/5; CRUD de qualidade pela porta HTTP com login real: GET com delivery.view, 403 sem delivery.config.manage, 400 sem Idempotency-Key, marca invalida e campo a mais recusados, replay igual (201), 428 sem If-Match, 412 revisao velha, alvo de outra filial e regra vazia recusados, 409 alvo repetido"
+        },
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json arrival-quality-profile arrival.service arrival-data.service",
+          "sha": "e037512",
+          "result": "passed — resolucao pura (produto vence categoria, menor limite, uniao de marcas, id pelo conteudo, incompatibleWith); planRuns recebe limite e marcas e as travas so com ENFORCE/SEPARATE; withQualityWarnings puro; o digest muda quando a regra muda"
+        },
+        {
+          "command": "node scripts/drill-migration-review-local.mjs --postgres-bin <pg18> --report docs/releases/evidence/migration-sinapse-chegada-local-2026-09-28-qualidade.json",
+          "sha": "e037512",
+          "result": "passed — PostgreSQL 18.4, 35 grupos PASS; janela da Sinapse (4 arquivos, por nome) com 0 findings; CHECKs nomeadas, FK composta da regra para a embalagem da mesma filial, RESTRICT 23001, cascata com a filial"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "6c2ff43",
+          "result": "passed — 53 etapas verdes em 27,9 min (required), integracao 125 suites e 975 testes"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "8.5 (e037512): embalagens e regras por categoria/produto com CRUD (If-Match, auditoria, idempotencia), perfil efetivo resolvido no retrato a cada calculo, riskIndicator e planejador alimentados; WARN anota, ENFORCE/SEPARATE restringem. Sem DELETE (desativar). A observacao de ocorrencias (PD10) fica bloqueada: nao ha fonte nesta base",
+      "paths": [
+        "services/api/src/core-ai/arrival/arrival-quality-profile.ts",
+        "services/api/src/core-ai/arrival/arrival-quality-config.ts",
+        "services/api/src/core-ai/arrival/arrival-data.service.ts",
+        "services/api/src/core-ai/arrival/arrival.service.ts",
+        "services/api/prisma/migrations/20260928140000_sinapse_chegada_qualidade/migration.sql"
+      ]
     },
     {
       "id": "V3-AI06",
@@ -2395,13 +2528,45 @@
       "source": "V3 Anexo A",
       "scenario": "Sem amostra de qualidade",
       "requirement": "UNKNOWN/regra configurada e limites explícitos, sem temperatura ou percentual inventados.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json arrival.service",
+          "sha": "e037512",
+          "result": "passed — sem regra: qualityDetail {level UNKNOWN, source NONE, confidence INSUFFICIENT, limitMinutes null, sampleSize 0, minSamples 20, observedIssueRate null}; com regra e sem amostra: nivel pela regra (CONFIG/RULE) e taxa nula"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration arrival.integration",
+          "sha": "e037512",
+          "result": "passed — 25/25; a mesma parada sai de UNKNOWN (NONE) para HIGH (CONFIG, limite 10) quando a loja cadastra a regra, sem taxa observada"
+        },
+        {
+          "command": "cd apps/web && node --test ./src/lib/sinapse-departures.test.mjs ./src/lib/sinapse-departure-card.behavior.test.mjs ./src/lib/sinapse-arrival-config.test.mjs",
+          "sha": "e037512",
+          "result": "passed — o cartao diz 'risco na chegada: alto' (nunca 'confianca'), 'limite da loja: 10 min depois de pronto · chegaria ~18 min depois'; nenhum texto de qualidade tem °, temperatura ou %"
+        },
+        {
+          "command": "node scripts/check-scientific-language.mjs",
+          "sha": "e037512",
+          "result": "passed — 3 escopos e 4 partes de locale da Sinapse; uma mutacao com 60°C, 12% e temperatura deu FAIL nas tres regras"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "6c2ff43",
+          "result": "passed — 53 etapas verdes em 27,9 min (required), integracao 125 suites e 975 testes"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "8.5 (e037512): UNKNOWN sem regra, nivel pela regra com o limite e os minutos depois de pronto explicitos, sem taxa sem amostra; rotulo corrigido para risco na chegada; linguagem sem temperatura nem percentual nas partes da Sinapse. A taxa observada so existira com fonte de ocorrencias (PD10, bloqueado nesta base)",
+      "paths": [
+        "services/api/src/core-ai/arrival/arrival.service.ts",
+        "services/api/src/core-ai/arrival/arrival.dto.ts",
+        "apps/web/src/components/delivery/sinapse-departures.ts",
+        "scripts/check-scientific-language.mjs"
+      ]
     },
     {
       "id": "V3-AI07",
@@ -2437,13 +2602,39 @@
       "source": "V3 Anexo A",
       "scenario": "Duas filiais com modos diferentes e kill switch global",
       "requirement": "Configuração isolada; nenhuma automação comercial/financeira ligada por acidente.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration arrival.integration",
+          "sha": "fd4c574",
+          "result": "passed — 19/19; duas filiais (ASSIST e OBSERVE) com sugestao e dica so na ASSIST e 409 SINAPSE_DECISION_NOT_SHOWN na OBSERVE; ambiente OFF grava zero AiDecisionLog e /action e 409 SINAPSE_MODE_OFF; configuracao com revisao, 412, motivo, ASSIST acima do teto 400, auditoria e aviso depois do commit; ligar o ASSIST e rodar a doca nao muda filial, BranchSettings, pedido, entrega, pagamentos nem pedidos ao parceiro"
+        },
+        {
+          "command": "cd services/api && pnpm test:e2e sinapse-arrival-config && npx jest --config ./test/jest-unit.json arrival-mode",
+          "sha": "fd4c574",
+          "result": "passed — e2e 3/3 pela porta HTTP com login real (403 sem delivery.config.manage, 428 sem If-Match, 400 sem Idempotency-Key, replay igual, 412, 400 ASSIST acima do teto do tenant); tabela-verdade das 18 combinacoes de resolveArrivalMode"
+        },
+        {
+          "command": "node scripts/drill-migration-review-local.mjs --postgres-bin <pg18> --report docs/releases/evidence/migration-sinapse-chegada-local-2026-09-28.json",
+          "sha": "fd4c574",
+          "result": "passed — PostgreSQL 18.4, 32 grupos PASS; janela da Sinapse com 0 findings depois da excecao exata do ADD VALUE; leitor e escritor N-1 do livro de flags provados"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "8faca27",
+          "result": "passed — 53 etapas verdes em 24,9 min (required)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "8.3 (fd4c574): modo em tres camadas (ambiente x chave do tenant x filial), OFF sem leitura nem escrita, /action so em decisao ASSIST, configuracao da filial com If-Match, auditoria e realtime, painel lazy nas Configuracoes. Aceite pendente: a recusa da APLICACAO em filial nao-ASSIST e 8.7, e o spec de arquitetura (core-ai/arrival sem import de pagamentos, integracoes ou precos) entra no 8.4",
+      "paths": [
+        "services/api/src/core-ai/arrival/arrival-mode.ts",
+        "services/api/src/core-ai/arrival/arrival-config.ts",
+        "services/api/prisma/migrations/20260928120000_sinapse_chegada_config_da_filial/migration.sql"
+      ]
     },
     {
       "id": "V3-AI10",

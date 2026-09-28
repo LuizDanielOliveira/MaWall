@@ -91,6 +91,20 @@ export const LOCALE_PARTS = [
    */
   "ifoodDriver",
   /*
+   * "sinapse" e o texto do cartao "A Sinapse sugere" da doca (28/09/2026,
+   * Entregas V3 8.2). O cartao ja era um chunk proprio, e agora a doca so o
+   * monta em ASSIST; na parte `delivery` o texto viajava com toda abertura
+   * de `/app/delivery`, inclusive nas filiais em OBSERVE, que nunca o veem.
+   */
+  "sinapse",
+  /*
+   * "sinapseConfig" e o painel "Sinapse Chegada" das Configuracoes (8.3),
+   * buscado por `import()` quando a aba abre. Parte propria, e nao a
+   * `sinapse` do cartao da doca: quem abre a doca nao baixa o painel, e quem
+   * abre o painel nao baixa o cartao.
+   */
+  "sinapseConfig",
+  /*
    * "deliveryOnDemand" e o texto dos dois paineis da Central que so existem
    * sob demanda (Entregas V3, 5.6): o ensaio de rota, que abre com um
    * endereco escolhido na busca, e a recusa do despacho pela corrida anterior,
@@ -138,6 +152,8 @@ const partLoaders: Record<
     salonStudio: () => import("./locales/parts/pt-BR.salonStudio"),
     delivery: () => import("./locales/parts/pt-BR.delivery"),
     ifoodDriver: () => import("./locales/parts/pt-BR.ifoodDriver"),
+    sinapse: () => import("./locales/parts/pt-BR.sinapse"),
+    sinapseConfig: () => import("./locales/parts/pt-BR.sinapseConfig"),
     deliveryOnDemand: () => import("./locales/parts/pt-BR.deliveryOnDemand"),
     runReceipt: () => import("./locales/parts/pt-BR.runReceipt"),
     deliveryRun: () => import("./locales/parts/pt-BR.deliveryRun"),
@@ -159,6 +175,8 @@ const partLoaders: Record<
     salonStudio: () => import("./locales/parts/en-US.salonStudio"),
     delivery: () => import("./locales/parts/en-US.delivery"),
     ifoodDriver: () => import("./locales/parts/en-US.ifoodDriver"),
+    sinapse: () => import("./locales/parts/en-US.sinapse"),
+    sinapseConfig: () => import("./locales/parts/en-US.sinapseConfig"),
     deliveryOnDemand: () => import("./locales/parts/en-US.deliveryOnDemand"),
     runReceipt: () => import("./locales/parts/en-US.runReceipt"),
     deliveryRun: () => import("./locales/parts/en-US.deliveryRun"),

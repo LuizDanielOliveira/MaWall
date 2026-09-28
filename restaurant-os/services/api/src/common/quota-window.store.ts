@@ -1,4 +1,12 @@
 import { Logger, type OnModuleDestroy } from '@nestjs/common';
+/*
+ * O CONTADOR DE JANELA ATOMICO, NEUTRO (Entregas V3 8.6). Nasceu para a cota
+ * de cotacao da loja publica (`public-store/quote-quota.service.ts`) e mora
+ * aqui para a Sinapse usar o MESMO script, o mesmo fallback degradado e a
+ * mesma memoizacao de conexao sem importar a loja publica (a fronteira da
+ * Sinapse proibe). `reserve` ganhou `amount`: a Sinapse reserva ELEMENTOS da
+ * matriz de uma vez; a cotacao continua reservando 1.
+ */
 import type { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 
@@ -41,10 +49,15 @@ export type QuotaSnapshot = {
  * LEITURA de painel e nunca decide nada.
  */
 export interface QuoteQuotaStore {
+  /**
+   * Reserva `amount` unidades (padrao 1) se couberem inteiras: nunca uma
+   * parte. Recusada, nada e somado.
+   */
   reserve(
     key: string,
     limit: number,
     windowMs: number,
+    amount?: number,
   ): Promise<QuotaReservation>;
   peek(key: string): Promise<QuotaSnapshot>;
   close(): Promise<void>;
@@ -81,6 +94,7 @@ export class MemoryQuoteQuotaStore implements QuoteQuotaStore {
     key: string,
     limit: number,
     windowMs: number,
+    amount = 1,
   ): Promise<QuotaReservation> {
     const now = Date.now();
     this.sweep(now);
@@ -88,12 +102,15 @@ export class MemoryQuoteQuotaStore implements QuoteQuotaStore {
     const current = this.windows.get(key);
     const open = current && current.expiresAtMs > now ? current : null;
 
-    if (open && open.used >= limit) {
+    // `amount` inteiro ou nada: com 1 (a cotacao) e o `used >= limit` de
+    // sempre; com N (os elementos da matriz) a reserva que nao cabe inteira e
+    // recusada, inclusive na janela vazia.
+    if ((open?.used ?? 0) + amount > limit) {
       return Promise.resolve({
         allowed: false,
-        used: open.used,
+        used: open?.used ?? 0,
         limit,
-        resetInMs: open.expiresAtMs - now,
+        resetInMs: open ? open.expiresAtMs - now : windowMs,
         degraded: false,
       });
     }
@@ -102,7 +119,7 @@ export class MemoryQuoteQuotaStore implements QuoteQuotaStore {
     // Janelas alinhadas para todas as filiais concentrariam o reinicio no mesmo
     // instante em todo o parque; ancorar no primeiro uso espalha.
     const window = open ?? { used: 0, expiresAtMs: now + windowMs };
-    window.used += 1;
+    window.used += amount;
     this.windows.set(key, window);
 
     return Promise.resolve({
@@ -165,20 +182,21 @@ const RESERVE_SCRIPT = `
 local key = KEYS[1]
 local limit = tonumber(ARGV[1])
 local windowMs = tonumber(ARGV[2])
+local amount = tonumber(ARGV[3]) or 1
 -- GET devolve false quando a chave nao existe, e tonumber(false) e nil.
 -- O "or 0" fica FORA do tonumber de proposito: assim um valor nao numerico na
 -- chave (que so apareceria se algo de fora escrevesse neste namespace) vira
 -- zero em vez de estourar o script e fechar a cotacao da loja.
 local used = tonumber(redis.call('get', key)) or 0
 
-if used >= limit then
+if used + amount > limit then
   local blocked = redis.call('pttl', key)
   if blocked < 0 then blocked = windowMs end
   return { 0, used, blocked }
 end
 
-used = redis.call('incr', key)
-if used == 1 then
+used = redis.call('incrby', key, amount)
+if used == amount then
   redis.call('pexpire', key, windowMs)
 end
 
@@ -207,6 +225,7 @@ export class RedisQuoteQuotaStore implements QuoteQuotaStore, OnModuleDestroy {
     key: string,
     limit: number,
     windowMs: number,
+    amount = 1,
   ): Promise<QuotaReservation> {
     try {
       await this.connected();
@@ -216,6 +235,7 @@ export class RedisQuoteQuotaStore implements QuoteQuotaStore, OnModuleDestroy {
         key,
         limit,
         windowMs,
+        amount,
       )) as [number, number, number];
 
       return {
@@ -231,7 +251,7 @@ export class RedisQuoteQuotaStore implements QuoteQuotaStore, OnModuleDestroy {
       // fechado tiraria a entrega de todos os storefronts da plataforma por
       // causa de uma dependencia de contagem.
       this.warnOnce(error);
-      const local = await this.fallback.reserve(key, limit, windowMs);
+      const local = await this.fallback.reserve(key, limit, windowMs, amount);
       return { ...local, degraded: true };
     }
   }

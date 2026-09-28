@@ -1,5 +1,6 @@
 import {
   ArrivalDataService,
+  PREP_SAMPLE_SOURCE,
   COURIER_CAPACITY_UNITS_DEFAULT,
   COURIER_MAX_STOPS_DEFAULT,
   MAX_CANDIDATE_STOPS,
@@ -41,6 +42,8 @@ interface Seed {
       returnedAt?: Date | null;
     }>;
   }>;
+  /** A corrida MAIS RECENTE de cada entregador (base `returned`, 8.2). */
+  latestRuns?: Array<{ courierId: string; returnedAt: Date | null }>;
   dispatched?: Array<{ courierId: string; returnDueAt: Date | null }>;
   stations?: Array<{ id: string }>;
   activeTickets?: Array<{
@@ -50,6 +53,12 @@ interface Seed {
   }>;
   finishedTickets?: unknown[];
   publicTickets?: Array<{ orderId: string; scheduledFor: Date | null }>;
+  /** Regras e embalagens de qualidade ATIVAS da filial (8.5). */
+  qualityRules?: unknown[];
+  packaging?: unknown[];
+  /** Produtos e categorias que existem na filial (alvo das regras). */
+  products?: Array<{ id: string }>;
+  categories?: Array<{ id: string }>;
 }
 
 /**
@@ -129,8 +138,24 @@ function fakePrisma(seed: Seed) {
             })),
           ),
         ),
+        findFirst: jest.fn((args: { where: Record<string, unknown> }) => {
+          wheres.push(args.where);
+          return Promise.resolve(
+            (seed.latestRuns ?? []).find(
+              (run) => run.courierId === args.where.courierId,
+            ) ?? null,
+          );
+        }),
       },
       kitchenStation: { findMany: jest.fn(remember(seed.stations ?? [])) },
+      sinapseQualityRule: {
+        findMany: jest.fn(remember(seed.qualityRules ?? [])),
+      },
+      sinapsePackagingProfile: {
+        findMany: jest.fn(remember(seed.packaging ?? [])),
+      },
+      product: { findMany: jest.fn(remember(seed.products ?? [])) },
+      category: { findMany: jest.fn(remember(seed.categories ?? [])) },
       kitchenTicket: {
         findMany: jest.fn((args: { where: Record<string, unknown> }) => {
           wheres.push(args.where);
@@ -179,11 +204,13 @@ function item(
     stationId?: string | null;
     categoryId?: string | null;
     prepMinutes?: number | null;
+    productId?: string;
   } = {},
 ) {
   return {
     id,
     quantity: partial.quantity ?? 1,
+    productId: partial.productId ?? `prod-${id}`,
     kitchenStationId: partial.stationId ?? null,
     product: {
       categoryId:
@@ -220,6 +247,8 @@ function deliveryRow(
   id: string,
   partial: Record<string, unknown> = {},
   order: {
+    /** `Order.status`; ausente = a leitura nao trouxe (leniencia do despacho). */
+    status?: string;
     items?: unknown[];
     kitchenTickets?: unknown[];
     channelLink?: unknown;
@@ -635,9 +664,12 @@ describe('ArrivalDataService — matriz e recorte', () => {
       stops: [deliveryRow('a')],
     });
     // branch, deliveryOrder (paradas), courier, deliveryRun, deliveryOrder
-    // (fallback), kitchenStation, kitchenTicket x2 e, desde 27/09/2026
-    // (C02), publicOrderTicket (agendamento do link publico).
-    expect(wheres).toHaveLength(9);
+    // (fallback), kitchenStation, kitchenTicket x2, desde 27/09/2026
+    // (C02) publicOrderTicket (agendamento do link publico) e, desde 8.2, a
+    // presenca de quem voltou: a ultima corrida por entregador em rota e as
+    // paradas dele ainda DISPATCHED; desde 8.5, as regras e as embalagens de
+    // qualidade ativas da filial (os alvos so sao lidos quando ha regra).
+    expect(wheres).toHaveLength(13);
     for (const where of wheres) {
       expect(where.tenantId).toBe(TENANT);
       expect(where.branchId ?? where.id).toBe(BRANCH);
@@ -955,5 +987,351 @@ describe('ArrivalDataService — C08 logistica do parceiro fora do plano (27/09/
     });
     expect(snapshot.missing.join(' ')).not.toContain('partner-logistics');
     expect(snapshot.notes.join(' ')).not.toContain('logistica do parceiro');
+  });
+});
+
+describe('ArrivalDataService — 8.2 prontidao pelo predicado do despacho (V3-AI04)', () => {
+  const prontas = () => [
+    ticket('READY', { readyAt: at(-8) }),
+    ticket('DELIVERED', { readyAt: at(-3), deliveredAt: at(-1) }),
+  ];
+
+  it('comandas prontas e pedido READY: observado, com a hora das comandas', async () => {
+    const { snapshot } = await load({
+      stops: [
+        deliveryRow(
+          'a',
+          {},
+          { status: 'READY', items: [item('a-i1')], kitchenTickets: prontas() },
+        ),
+      ],
+    });
+    expect(snapshot.stops[0]).toMatchObject({
+      readyAt: at(-3).toISOString(),
+      readyBasis: 'observed',
+      forecastExpired: false,
+    });
+  });
+
+  it('comandas prontas mas pedido ainda IN_PREPARATION (o despacho recusaria): NAO e observado — previsao, com nota', async () => {
+    const { snapshot } = await load({
+      stops: [
+        deliveryRow(
+          'a',
+          {},
+          {
+            status: 'IN_PREPARATION',
+            items: [item('a-i1')],
+            kitchenTickets: prontas(),
+          },
+        ),
+      ],
+    });
+    const stop = snapshot.stops[0];
+    expect(stop.readyBasis).toBe('forecast');
+    expect(Date.parse(stop.readyAt!)).toBeGreaterThanOrEqual(NOW.getTime());
+    expect(stop.notes).toContain(
+      'comandas prontas, mas o pedido ainda nao esta PRONTO para o despacho (Order.status): previsao, nao fato',
+    );
+  });
+
+  it('pedido READY com comanda ainda aberta: pronto sem hora nao vira "agora" — desconhecido, dito', async () => {
+    const { snapshot } = await load({
+      stops: [
+        deliveryRow(
+          'a',
+          {},
+          {
+            status: 'READY',
+            items: [item('a-i1')],
+            kitchenTickets: [ticket('OPEN')],
+          },
+        ),
+      ],
+    });
+    expect(snapshot.stops[0]).toMatchObject({
+      readyAt: null,
+      readyBasis: 'unknown',
+      forecastExpired: false,
+    });
+    expect(snapshot.stops[0].notes).toContain(
+      'pedido PRONTO para o despacho sem hora de comanda: prontidao sem hora',
+    );
+    expect(snapshot.missing).toContain('stop:a:readyAt');
+  });
+
+  it('forecastExpired: previsao vencida com a comanda em preparo e true; previsao futura e fato sao false', async () => {
+    const emPreparo = (startedAt: Date) => ({
+      status: 'IN_PREPARATION',
+      items: [item('x-i1', { stationId: 'st-forno', prepMinutes: 10 })],
+      kitchenTickets: [
+        ticket('IN_PREPARATION', { stationId: 'st-forno', startedAt }),
+      ],
+    });
+    const { snapshot } = await load({
+      stations: [{ id: 'st-forno' }],
+      stops: [
+        deliveryRow('vencida', {}, emPreparo(at(-25))),
+        deliveryRow('futura', {}, emPreparo(at(-4))),
+        deliveryRow(
+          'pronta',
+          {},
+          {
+            status: 'READY',
+            items: [item('p-i1')],
+            kitchenTickets: prontas(),
+          },
+        ),
+      ],
+    });
+    const byId = new Map(snapshot.stops.map((s) => [s.id, s]));
+    expect(byId.get('vencida')).toMatchObject({
+      readyBasis: 'forecast',
+      forecastExpired: true,
+    });
+    // A hora continua presa em "agora" (arredondada): so o sinal diz que venceu.
+    expect(Date.parse(byId.get('vencida')!.readyAt!)).toBeGreaterThanOrEqual(
+      NOW.getTime(),
+    );
+    expect(byId.get('futura')).toMatchObject({
+      readyBasis: 'forecast',
+      forecastExpired: false,
+    });
+    expect(byId.get('pronta')?.forecastExpired).toBe(false);
+  });
+
+  it('20.3: a fonte das amostras de preparo e rotulada como aproximacao (ticket-duration-approx)', async () => {
+    const { snapshot } = await load({ stops: [deliveryRow('a')] });
+    expect(PREP_SAMPLE_SOURCE).toBe('ticket-duration-approx');
+    expect(snapshot.notes.join(' ')).toContain(
+      'preparo: amostra ticket-duration-approx',
+    );
+  });
+});
+
+describe('ArrivalDataService — 8.2 presenca de quem voltou (V3-AI04)', () => {
+  it('ON_ROUTE com a ultima corrida recolhida (returnedAt) e nenhuma parada DISPATCHED: presente, base returned, agora', async () => {
+    const { snapshot } = await load({
+      couriers: [{ id: 'k-voltou', status: 'ON_ROUTE' }],
+      latestRuns: [{ courierId: 'k-voltou', returnedAt: at(-2) }],
+      runs: [],
+      dispatched: [],
+    });
+    expect(snapshot.couriers[0]).toMatchObject({
+      id: 'k-voltou',
+      status: 'ON_ROUTE',
+      availableAt: NOW.toISOString(),
+      availableBasis: 'returned',
+    });
+    expect(snapshot.missing).not.toContain('courier:k-voltou:availableAt');
+  });
+
+  it('volta registrada mas outra parada dele ainda DISPATCHED: nao e presenca — segue a previsao', async () => {
+    const { snapshot } = await load({
+      couriers: [{ id: 'k-rua', status: 'ON_ROUTE' }],
+      latestRuns: [{ courierId: 'k-rua', returnedAt: at(-2) }],
+      runs: [{ courierId: 'k-rua', returnDueAt: at(12) }],
+      dispatched: [{ courierId: 'k-rua', returnDueAt: at(12) }],
+    });
+    expect(snapshot.couriers[0]).toMatchObject({
+      availableAt: at(12).toISOString(),
+      availableBasis: 'run.returnDueAt',
+    });
+  });
+
+  it('ultima corrida sem returnedAt (so relato ou nada): nao e presenca', async () => {
+    const { snapshot } = await load({
+      couriers: [{ id: 'k-rua', status: 'ON_ROUTE' }],
+      latestRuns: [{ courierId: 'k-rua', returnedAt: null }],
+      runs: [{ courierId: 'k-rua', returnDueAt: at(-5) }],
+      dispatched: [],
+    });
+    expect(snapshot.couriers[0]).toMatchObject({
+      availableAt: at(-5).toISOString(),
+      availableBasis: 'run.returnDueAt',
+    });
+  });
+});
+
+describe('ArrivalDataService — 8.4 capacidade por entregador (V3-AI03)', () => {
+  it('o cadastro do entregador vence o padrao da filial, que vence o do sistema; cada numero diz de onde veio', async () => {
+    const fake = fakePrisma({
+      couriers: [
+        { id: 'k-proprio', status: 'AVAILABLE' },
+        { id: 'k-meio', status: 'AVAILABLE' },
+        { id: 'k-herda', status: 'AVAILABLE' },
+      ],
+    });
+    // O falso devolve o que a semente diz; aqui com as colunas de 8.4.
+    fake.prisma.courier.findMany = jest.fn(() =>
+      Promise.resolve([
+        { id: 'k-proprio', status: 'AVAILABLE', capacityUnits: 8, maxStops: 2 },
+        { id: 'k-meio', status: 'AVAILABLE', capacityUnits: null, maxStops: 3 },
+        {
+          id: 'k-herda',
+          status: 'AVAILABLE',
+          capacityUnits: null,
+          maxStops: null,
+        },
+      ]),
+    ) as never;
+    const service = new ArrivalDataService(fake.prisma as never);
+    const filial = await service.loadBranchSnapshot(TENANT, BRANCH, NOW, {
+      stationParallelism: 2,
+      prepFallbackMinutes: 15,
+      estimateSpeedKmh: 25,
+      defaultCapacityUnits: 5,
+      defaultMaxStops: 6,
+      defaultsSource: 'BRANCH',
+    });
+    const byId = new Map(filial.couriers.map((c) => [c.id, c]));
+    expect(byId.get('k-proprio')).toMatchObject({
+      capacityUnits: 8,
+      capacitySource: 'COURIER',
+      maxStops: 2,
+      maxStopsSource: 'COURIER',
+    });
+    expect(byId.get('k-meio')).toMatchObject({
+      capacityUnits: 5,
+      capacitySource: 'BRANCH',
+      maxStops: 3,
+      maxStopsSource: 'COURIER',
+    });
+    expect(byId.get('k-herda')).toMatchObject({
+      capacityUnits: 5,
+      capacitySource: 'BRANCH',
+      maxStops: 6,
+      maxStopsSource: 'BRANCH',
+    });
+    expect(filial.notes.join(' ')).toContain('itens (aprox.');
+
+    // Sem linha da filial: os numeros de sempre, ditos como do sistema.
+    const sistema = await service.loadBranchSnapshot(TENANT, BRANCH, NOW);
+    expect(sistema.couriers.find((c) => c.id === 'k-herda')).toMatchObject({
+      capacityUnits: COURIER_CAPACITY_UNITS_DEFAULT,
+      capacitySource: 'SYSTEM',
+      maxStops: COURIER_MAX_STOPS_DEFAULT,
+      maxStopsSource: 'SYSTEM',
+    });
+  });
+});
+
+describe('ArrivalDataService — 8.5 qualidade: perfis da filial chegam a parada (V3-AI05)', () => {
+  const hotBox = {
+    id: 'pack-hot',
+    name: 'Caixa termica',
+    maxMinutesAfterReady: 20,
+    tags: ['QUENTE'],
+    incompatibleTags: ['CONGELADO'],
+    isActive: true,
+  };
+  const categoryRule = {
+    id: 'rule-cat',
+    targetType: 'CATEGORY',
+    targetId: 'cat-pizza',
+    packagingProfileId: 'pack-hot',
+    maxMinutesAfterReady: 10,
+    tags: [],
+    isActive: true,
+  };
+
+  it('sem regra: parada sem perfil, nota de UNKNOWN, e os alvos nem sao lidos', async () => {
+    const fake = await load({ stops: [deliveryRow('a')] });
+    expect(fake.snapshot.stops[0].quality).toEqual({
+      packagingIds: [],
+      qualityLimitSec: null,
+      loadTags: [],
+      incompatibleLoadTags: [],
+      incompatibleInStop: [],
+    });
+    expect(fake.snapshot.qualityProfiles).toEqual([]);
+    expect(fake.snapshot.notes).toContain(
+      'qualidade: nenhuma regra ativa na filial; nivel na chegada desconhecido (UNKNOWN), sem numero inventado',
+    );
+    expect(fake.prisma.product.findMany).not.toHaveBeenCalled();
+    expect(fake.prisma.category.findMany).not.toHaveBeenCalled();
+  });
+
+  it('regra da categoria com embalagem: limite = o menor (10), marcas e ids nao vazios; so regras e embalagens ATIVAS, recortadas', async () => {
+    const fake = await load({
+      stops: [deliveryRow('a')],
+      qualityRules: [categoryRule],
+      packaging: [hotBox],
+      categories: [{ id: 'cat-pizza' }],
+    });
+    const quality = fake.snapshot.stops[0].quality;
+    expect(quality.qualityLimitSec).toBe(600);
+    expect(quality.loadTags).toEqual(['QUENTE']);
+    expect(quality.incompatibleLoadTags).toEqual(['CONGELADO']);
+    expect(quality.packagingIds).toHaveLength(1);
+    expect(fake.snapshot.qualityProfiles.map((p) => p.id)).toEqual(
+      quality.packagingIds,
+    );
+    for (const mock of [
+      fake.prisma.sinapseQualityRule.findMany,
+      fake.prisma.sinapsePackagingProfile.findMany,
+    ]) {
+      expect(mock.mock.calls[0][0].where).toEqual({
+        tenantId: TENANT,
+        branchId: BRANCH,
+        isActive: true,
+      });
+    }
+    expect(fake.prisma.category.findMany.mock.calls[0][0].where).toEqual({
+      tenantId: TENANT,
+      branchId: BRANCH,
+      id: { in: ['cat-pizza'] },
+    });
+  });
+
+  it('a regra do PRODUTO vence a da CATEGORIA', async () => {
+    const fake = await load({
+      stops: [
+        deliveryRow(
+          'a',
+          {},
+          {
+            items: [item('a-i1', { productId: 'prod-marg' })],
+            kitchenTickets: [],
+          },
+        ),
+      ],
+      qualityRules: [
+        categoryRule,
+        {
+          id: 'rule-prod',
+          targetType: 'PRODUCT',
+          targetId: 'prod-marg',
+          packagingProfileId: null,
+          maxMinutesAfterReady: 30,
+          tags: ['FRITO'],
+          isActive: true,
+        },
+      ],
+      packaging: [hotBox],
+      categories: [{ id: 'cat-pizza' }],
+      products: [{ id: 'prod-marg' }],
+    });
+    expect(fake.snapshot.stops[0].quality).toMatchObject({
+      qualityLimitSec: 1800,
+      loadTags: ['FRITO'],
+      incompatibleLoadTags: [],
+    });
+  });
+
+  it('regra cujo alvo sumiu da filial e ignorada e dita: quality:rule:<id>:target-missing', async () => {
+    const fake = await load({
+      stops: [deliveryRow('a')],
+      qualityRules: [categoryRule],
+      packaging: [hotBox],
+      categories: [],
+    });
+    expect(fake.snapshot.missing).toContain(
+      'quality:rule:rule-cat:target-missing',
+    );
+    expect(fake.snapshot.stops[0].quality.packagingIds).toEqual([]);
+    expect(fake.snapshot.notes).toContain(
+      'qualidade: nenhuma regra ativa com alvo existente; nivel na chegada desconhecido (UNKNOWN)',
+    );
   });
 });

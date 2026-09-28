@@ -1308,6 +1308,90 @@ Continuam parciais, com o motivo na matriz:
 - V3-PAY03 e PAY04: a ocorrência e a baixa parcial são do 4.4/4.5;
 - V3-FIN03: a correção da contagem é do 6.5.
 
+## Incremento 8, subpasso 8.2: fiação de dados do AI04
+
+Commit `e2d8de7` (código e testes), sobre `21cddfa`; depois o merge da base
+`4700860` (revisão PG18 das migrações V3 e PR #381) em `c1da120`. Nenhuma
+migração, nenhuma rota nova.
+
+**O que mudou**
+- **Predicado único `departureEligibility`** (`delivery-kitchen-schedule.ts`):
+  parceiro, agenda e pedido PRONTO (`Order.status` READY/DELIVERED), nessa
+  ordem. O despacho manual usa no clique (recusa) e nas outras paradas
+  (`skipped` com o motivo). A Sinapse usa para tirar do plano as de parceiro
+  e as agendadas antes da janela, e para chamar de "observado": pronto
+  observado agora exige o pedido PRONTO para o despacho **e** a hora das
+  comandas.
+  - Comandas prontas com o pedido ainda não PRONTO: previsão, com nota.
+  - Pedido PRONTO sem hora de comanda: desconhecido, com nota. Pronto sem
+    hora não vira "agora".
+  - Entrega sem pedido continua desconhecida na Sinapse. O despacho a
+    libera, mas a Sinapse não afirma "pronto" sem ter visto.
+- **Presença pela corrida devolvida** (`availableBasis: 'returned'`): quem
+  está ON_ROUTE, tem a última corrida com `returnedAt` (o Recolher) e nenhuma
+  parada DISPATCHED está na loja. Uma leitura por entregador em rota, pelo
+  índice; `distinct` do Prisma leria o histórico inteiro.
+- **`forecastExpired` vindo dos dados**: o retrato marca a previsão vencida.
+  Fora da virada do minuto ela aparecia como o minuto seguinte e passava por
+  previsão futura. O sinal vai no DTO da parada.
+- **`blockedBy` na dica da cozinha** (`KITCHEN` | `COURIER` | `UNKNOWN`). O
+  KDS diz "a corrida espera o entregador" quando é ele quem segura. O entregador
+  ausente com volta vencida ou sem hora segura a saída, mesmo com previsão
+  vencida na cozinha (caso do desenho).
+- **Textos do cartão na parte `sinapse`** (`pt-BR.sinapse.ts`,
+  `en-US.sinapse.ts`), carregada com o chunk do cartão. As chaves continuam
+  `delivery.sinapse.*`. Frase nova: "previsão vencida, ainda em preparo".
+- **O cartão só monta em ASSIST**: o instantaneo do mapa leva
+  `sinapse: { mode }` (a mesma regra do serviço, `arrival-mode.ts`, pura) e a
+  doca só monta o cartão quando é ASSIST. Em OBSERVE nem o chunk nem a
+  consulta saem.
+- Amostras de preparo rotuladas `ticket-duration-approx` (20.3).
+- `INPUTS_VERSION` v2: a entrada digerida leva `forecastExpired`, e a volta
+  registrada entra como `now`.
+
+**Vermelho → verde**
+- `arrival-data.service.spec.ts` contra o serviço antigo: 7 falhas (presença
+  `returned`, as quatro de prontidão pelo predicado, `forecastExpired` e o
+  rótulo 20.3, mais a contagem de consultas escopadas). Verde depois.
+- `arrival.integration.spec.ts` contra o código antigo: 4 falhas (predicado,
+  previsão vencida com volta vencida fora da virada do minuto, entregador
+  recolhido com parada atribuída, versão v2). Verde depois.
+- Web: `catalog-core-parts-contract` (parte `sinapse` e gate por modo),
+  `sinapse-departures` (previsão vencida) e `kds-departure-hints`
+  (`blockedBy`).
+
+**O que rodou** (Node 22.23.2, Postgres 16 e Redis locais)
+- API: unitários 648 suítes, 9.020 testes; integração 119 suítes, 926
+  testes; e2e 5 suítes, 17 testes; tipos OK; orçamento de lint 897 (igual).
+- Web: `node --test ./src/lib/*.test.mjs` 3.496 testes; typecheck OK; build
+  e orçamento de peso.
+- `check-tenant-query-scoping` OK. `gate:local --required --fail-fast`:
+  53 etapas verdes em 25,0 min no `c1da120` (o merge da base sobre `e2d8de7`).
+
+**Peso**
+| Rota | Antes | Depois |
+| --- | --- | --- |
+| `/app/delivery` | 399,17 KiB | 398,25 KiB (−0,92) |
+| Configurações | 389,95 KiB | 390,11 KiB (+0,16) |
+| Cozinha | 359,10 KiB | 359,30 KiB (+0,20) |
+| Entrada | 162,15 KiB | 162,20 KiB (+0,05) |
+
+As subidas vêm do núcleo do catálogo (uma frase do KDS em cada idioma) e dos
+dois loaders da parte nova no `i18n/index.ts`; nenhuma UI nova em rota.
+
+**Desvios do projeto**
+- Entrega sem pedido continua `unknown` na Sinapse (o desenho não fala dela).
+- `blockedBy: 'UNKNOWN'` quando o entregador volta numa hora prevista e a
+  cozinha não tem hora comparável.
+- A base `reported` (relato "Voltei" sozinho) não entrou: o relato continua
+  fora da presença, como era.
+- O `SINAPSE_ARRIVAL_MODE` continua lido do ambiente como antes (ASSIST ou
+  OBSERVE). As três camadas são o 8.3.
+
+**Ambiente**: o `gate:local` exige `shellcheck` (instalado pelo apt) e
+histórico completo do git (o clone raso não tem os commits que os contratos de
+convergência leem; `git fetch --unshallow`).
+
 ## Incremento 5, subpasso 5.2: o plano da corrida e a revisão 1 no despacho
 
 Branch `entregas-v3-inc5-mapa`, a partir de `ff35f43`
@@ -1513,6 +1597,126 @@ Mesma branch, sobre o 5.2 (`890fe975`). Nenhuma migração.
 | `pnpm check:production-observability` | OK |
 | `pnpm test:e2e` | 5 suítes, 17 testes |
 | `pnpm gate:local -- --required --fail-fast` | **OK, 53 etapas em 21,2 min**; unitários 652 suítes / 9.057 testes; integração 123 suítes / 946 testes |
+
+## Incremento 8, subpasso 8.3: modo em três camadas e configuração da filial (AI09)
+
+Commits `fd4c574` (código, testes, drill e exceção) e `8faca27` (evidência
+PG18).
+
+**AVISO DE IMPLANTAÇÃO (PD6), agora efetivo.** O modo da Sinapse é o menor
+entre três camadas: o teto do ambiente (`SINAPSE_ARRIVAL_MODE`), a chave do
+tenant (`SINAPSE_ARRIVAL_ASSIST_ENABLED`, padrão desligada) e o modo da filial
+(`SinapseArrivalBranchConfig.mode`, padrão OBSERVE).
+- Um ambiente que hoje define `SINAPSE_ARRIVAL_MODE=ASSIST` **cai para
+  OBSERVE**. Volta a ASSIST quando a chave do tenant for ligada (Configurações ›
+  Usuários › Recursos da conta, com `tenant.manage`) e a filial pedir ASSIST
+  (Configurações › Sinapse Chegada, com `delivery.config.manage`).
+- `SINAPSE_ARRIVAL_MODE` agora é validado no boot: `OFF`, `OBSERVE` ou
+  `ASSIST`, sem distinguir maiúsculas. Ausente vale OBSERVE. Qualquer outro
+  valor **recusa o boot** em vez de virar OBSERVE em silêncio.
+
+**O que mudou**
+- **Migrações aditivas.**
+  - `20260928120000_sinapse_chegada_config_da_filial`: tipo
+    `SinapseArrivalMode`, tabela com o modo e as regras de espera, CHECKs das
+    faixas e FK composta com a filial (CASCADE). Sem backfill e sem finding.
+  - `20260928120100_sinapse_chegada_chave_do_tenant`: sozinha, o valor
+    `SINAPSE_ARRIVAL_ASSIST_ENABLED` em `TenantFeatureFlagKey`. Uma finding
+    `alter-type-add-value`, com exceção exata em `release-candidate.mjs` depois
+    da prova PG18.
+- **`resolveArrivalMode`** puro (`arrival-mode.ts`): o menor das três camadas
+  e qual delas o segura (`limitedBy`). O carregador lê a chave do tenant e a
+  linha da filial a cada computação, sem cache. Com o ambiente em OFF não lê
+  nada.
+- **OFF não lê nem grava.** `departures` devolve `mode: 'OFF'` com
+  `missing: ['sinapse:off']`, sem retrato, plano ou registro, e as dicas da
+  cozinha voltam vazias.
+- **`/action`**:
+  - com a Sinapse em OFF: 409 `SINAPSE_MODE_OFF`;
+  - decisão registrada fora do ASSIST: 409 `SINAPSE_DECISION_NOT_SHOWN`, para
+    ACCEPTED, OVERRIDDEN e IGNORED. Antes, uma decisão OBSERVE podia ser
+    aceita e reservar paradas.
+- **Rotas de configuração** (`GET`/`PUT /delivery/sinapse/config`):
+  - leitura com `delivery.view`; escrita com `delivery.config.manage`;
+  - `If-Match` da revisão (428 sem ele, 412 revisão velha), e `"0"` cria a
+    linha;
+  - idempotência REQUIRED (`sinapse.arrival.config`);
+  - motivo obrigatório ao mudar o modo;
+  - ASSIST acima do teto é 400 `SINAPSE_MODE_ABOVE_CEILING`, nomeando ENV ou
+    TENANT;
+  - auditoria `sinapse.arrival.config.changed` com antes e depois na mesma
+    transação;
+  - aviso realtime `delivery.sinapse.config.changed {revision}` só depois do
+    commit.
+- **As regras entram no cálculo.**
+  - Espera na loja, atendimento e volta vão para `planRuns`.
+  - A folga de coleta vai para a dica da cozinha.
+  - Paralelismo, fallback de preparo e velocidade da estimativa vão para o
+    retrato.
+  - As regras entram no digest da decisão.
+- **A chave do tenant** entra no livro de flags existente. Só pode ser ligada
+  com o teto do ambiente em ASSIST (`globalmentePermitida`), e não com
+  `AI_MODE`.
+- **O instantâneo do mapa** usa as três camadas quando o ambiente está em
+  ASSIST. Com o teto abaixo, ele diz o teto sem ler o banco a cada poll.
+- **Web.**
+  - A aba "Sinapse Chegada" nas Configurações aparece com
+    `delivery.config.manage`.
+  - O painel é buscado por `import()` e tem a parte de locale própria
+    `sinapseConfig`.
+  - Seções Modo (três camadas, modo efetivo, quem segura, motivo) e Regras
+    (seis números com o padrão ao lado, mais a volta).
+  - O PUT usa `If-Match` e uma chave por gesto; o 412 relê.
+  - A chave do tenant aparece em Recursos da conta.
+  - `apiFetch` foi exportado para a chamada morar no chunk lazy.
+
+**Vermelho → verde**
+- Antes do 8.3 não existia OFF, nem camada de tenant ou filial, nem rota de
+  configuração. Os testes novos de modo, rotas e migração não têm como rodar
+  no código antigo (módulos, tabela e rotas não existiam), então o vermelho é
+  estrutural.
+- A regressão de comportamento que o 8.3 fecha: uma decisão OBSERVE podia
+  receber ACCEPTED. Hoje isso dá 409 no spec unitário, na integração e no
+  controller.
+
+**O que rodou**
+- API:
+  - unitários: 649 suítes, 9.030 testes;
+  - integração: 119 suítes, 930 testes (4 cenários novos do 8.3: duas filiais
+    com modos diferentes, interruptor global com zero registros, configuração
+    completa e "ligar o ASSIST não muda nada comercial nem financeiro");
+  - e2e: 6 suítes, 20 testes (novo `sinapse-arrival-config.e2e-spec.ts`: 403,
+    428, chave de idempotência ausente, faixa, replay, 412, ASSIST acima do
+    teto do tenant);
+  - tipos OK; lint 897 (igual).
+- Tabela-verdade das 18 combinações (`arrival-mode.spec.ts`).
+- Web: 3.502 testes; typecheck OK; lint de hooks 37/39.
+- `check-tenant-isolation`: 168 modelos, 65 relações críticas, 121
+  constraints validadas.
+- Revisão PG18
+  ([registro](../../releases/evidence/migration-sinapse-chegada-review-2026-09-28.md)):
+  32 grupos PASS no `fd4c574`, com o runner final.
+- `gate:local --required --fail-fast`: 53 etapas verdes em 24,9 min no `8faca27`.
+
+**Peso**
+| Rota | 8.2 | 8.3 |
+| --- | --- | --- |
+| `/app/delivery` | 398,25 KiB | 398,24 KiB |
+| Configurações | 390,11 KiB | 390,62 KiB (+0,51: botão da aba, loader lazy, rótulo da chave do tenant) |
+| Entrada | 162,20 KiB | 162,26 KiB |
+
+**Desvios do projeto**
+- O painel usa a parte `sinapseConfig`, e não a `sinapse` do cartão da doca:
+  quem abre a doca não baixa o painel, e quem abre o painel não baixa o
+  cartão.
+- As colunas de capacidade, qualidade e matriz do desenho §2.1 não entraram
+  nesta tabela. Cada uma chega por migração aditiva no seu subpasso
+  (8.4–8.6).
+- Pedir OBSERVE ou OFF com o teto abaixo é aceito: é preferência da filial
+  para quando o teto subir. Só ASSIST acima do teto é recusado.
+- O instantâneo do mapa não lê a filial quando o ambiente está abaixo de
+  ASSIST. Nesse caso uma filial em OFF com o ambiente em OBSERVE aparece como
+  OBSERVE no instantâneo; o modo exato está em `GET /delivery/sinapse/config`.
 
 ## Incremento 6, subpasso 6.5: correção da contagem do recibo (FIN03, P5)
 
@@ -1724,6 +1928,91 @@ cortado, e o foco está no valor. Os nove casos do 6.3/6.4, recapturados no
 mesmo build, deram os mesmos fatos; essas imagens não entraram no repositório.
 O envio e a revisão nova na linha do tempo não aparecem nas capturas (o dublê
 não muda o recibo); estão no e2e e nos testes de tela.
+
+## Incremento 8, subpasso 8.4: capacidade por entregador (AI03)
+
+Commit `37f1d7a`.
+
+**O que mudou**
+- **Migração aditiva** `20260928130000_sinapse_chegada_capacidade`, sem
+  finding:
+  - `Courier.capacityUnits` e `Courier.maxStops`, anuláveis; NULL herda;
+  - `SinapseArrivalBranchConfig.defaultCapacityUnits` (6) e
+    `defaultMaxStops` (4);
+  - CHECKs 1–50 e 1–10, com `NOT VALID` + `VALIDATE` nas tabelas existentes.
+  - Nenhuma coluna de remuneração é tocada.
+- **A unidade tem nome**: "itens (aprox.)", a soma das quantidades dos itens,
+  não volume nem peso. Vale para o retrato, o DTO, o cartão e as
+  Configurações.
+- **Retrato**: o cadastro do entregador vence o padrão da filial, que vence o
+  do sistema. Cada número diz de onde veio (`capacitySource`,
+  `maxStopsSource`: COURIER, BRANCH ou SYSTEM).
+- **Plano**:
+  - cada corrida traz
+    `capacity {unit: 'ITEMS_APPROX', load, limit, limitSource, stops, maxStops, maxStopsSource}`;
+  - `STOP_UNPLACED` de CAPACITY traz `units` (a parada) e `limit` (o maior
+    limite da frota); o de MAX_STOPS traz `maxStops`.
+- **Cadastro**:
+  - `POST` e `PATCH /delivery/couriers/:id` aceitam `capacityUnits` e
+    `maxStops`; `null` limpa (volta a herdar);
+  - a permissão continua `delivery.courier.manage`;
+  - a trilha `courier.updated` ganha `metadata.changed`, com só os campos que
+    mudaram;
+  - a remuneração fica igual (provado no e2e).
+- **Web**:
+  - o cartão mostra "5 de 8 itens (aprox.) · 1 de 4 paradas", e o motivo
+    CAPACITY diz "10 itens (aprox.), e o maior entregador leva 6";
+  - no painel das Configurações, o padrão da filial entra nas regras e há uma
+    tabela de capacidade por entregador (vazio = herda, com o padrão no
+    placeholder; veículo só leitura). Edita com `delivery.courier.manage`;
+    sem ela, só mostra.
+- **Spec de fronteira** (a pendência do AI09): nenhum arquivo de
+  `core-ai/arrival` ou `core-ai/routing` importa pagamento, cobrança, caixa,
+  canal, integração ou loja pública. A única exceção é a leitura pura da
+  política de agendamento do canal, que já existia.
+- **Drill PG18**: as janelas da V3 e da Sinapse foram separadas pelo prefixo
+  de data (a da V3 continua com exatamente os seus quatro arquivos). A prova
+  foi refeita no `37f1d7a` com a migração nova na janela da Sinapse:
+  - 32 grupos PASS;
+  - política PASS nos três arquivos;
+  - a janela V3 continua PASS.
+  - A evidência do 8.3 continua sendo a do `fd4c574`; a nova está em `docs/releases/evidence/migration-sinapse-chegada-local-2026-09-28-capacidade.json`.
+
+**Vermelho → verde**
+- Antes, todo entregador levava 6 e 4 (constantes), e o plano não tinha como
+  preferir o maior.
+- O teste de integração com capacidades 2 e 8 e uma parada de 5 itens não
+  tinha como passar: não havia coluna nem leitura.
+- O `STOP_UNPLACED` de CAPACITY ganhou números; o teste que prendia o
+  contrato antigo foi atualizado para o contrato novo (asserção mais forte).
+
+**O que rodou**
+- API:
+  - unitários: 651 suítes, 9.050 testes;
+  - integração: 119 suítes, 931 testes (novo: capacidade 2 e 8, e a parada
+    de 5 vai para o de 8 com carga, limite e fonte no DTO; sem o grande, o
+    motivo diz 5 e 2);
+  - e2e: 6 suítes, 21 testes (novo: PATCH 403 sem
+    `delivery.courier.manage`, 400 fora da faixa, remuneração igual, trilha
+    só com a capacidade, o plano lendo 8 do COURIER e, depois do `null`, 6 da
+    BRANCH);
+  - tipos OK; lint 897.
+- Web: 3.505 testes; typecheck OK.
+- Isolamento de tenant OK; escopo de tenant OK.
+- `gate:local --required --fail-fast`: 53 etapas verdes em 25,7 min no `37f1d7a`.
+
+**Peso**
+| Rota | 8.3 | 8.4 |
+| --- | --- | --- |
+| `/app/delivery` | 398,24 KiB | 398,23 KiB |
+| Configurações | 390,62 KiB | 390,60 KiB |
+
+**Desvios do projeto**
+- A seção de capacidade mora no mesmo painel lazy (seções Modo, Regras e
+  Capacidade). Para não passar mais uma prop pela casca das Configurações, o
+  painel lê `delivery.courier.manage` do usuário; a API é quem barra.
+- O motivo CAPACITY diz o MAIOR limite da frota que entrou no plano, não o de
+  cada entregador: a pergunta do operador é "alguém leva isso?".
 
 ## Incremento 5, subpasso 5.4: o mapa lê a corrida do servidor
 
@@ -2193,6 +2482,178 @@ rodaram.
   projetado) e os leitores `ADIADO` do painel no contrato do §10.
 - D12 no menu; `inc-5`: o replanejamento das pernas.
 
+## Incremento 8, subpasso 8.5: qualidade na chegada (AI05 e AI06)
+
+Commits `e037512` (código, testes e drill), `635fecf` (prova PG18) e
+`6c2ff43` (um acento de comentário que a adoção de i18n contava), sobre o
+merge da base `f825e74`.
+
+**Merge da base no meio do subpasso.** A `permis/gracious-albattani-ej9gob`
+avançou (portal 3.4/3.6, recibo 6.3/6.4, porta 4.1–4.3, 5.1 e 5.6). O merge
+`f825e74` resolveu treze conflitos juntando os dois lados:
+- partes de locale `sinapse`/`sinapseConfig` e `deliveryOnDemand`/`runReceipt`;
+- `apiFetch` exportado pelos dois motivos;
+- exceções de migração: as três do aviso do portal e a da chave do tenant
+  (48 no total, 23 presas ao arquivo inteiro);
+- inventário de idempotência: correção da porta e configuração da Sinapse
+  (299 rotas, 249 REQUIRED);
+- no retrato da Sinapse ficam as duas regras: a volta prevista vem da corrida
+  fisicamente ativa (`activeRunOf`, 5.1), e a presença registrada continua
+  na base `returned` (8.2). Elas não se contradizem: a corrida recolhida não
+  é ativa, e a presença exige `returnedAt`, não o relato do motoboy.
+- A primeira resolução do `i18n/index.ts` perdeu a abertura de um
+  comentário. Os testes da web pegaram (33 arquivos sem carregar), e a
+  correção foi para o próprio merge antes de qualquer push.
+
+**O que mudou**
+- **Migração aditiva** `20260928140000_sinapse_chegada_qualidade`, sem
+  finding:
+  - `SinapsePackagingProfile`: nome, limite de 1 a 240 min depois de pronto
+    (ou nenhum), até 8 marcas e até 8 marcas incompatíveis, ativa, revisão;
+  - `SinapseQualityRule`: alvo CATEGORY ou PRODUCT (um por filial), limite,
+    embalagem, marcas, ativa, revisão; a CHECK `says_something` recusa regra
+    que não diz nada (inclusive com `tags` NULL);
+  - FK composta da regra para a embalagem **da mesma filial**, com RESTRICT:
+    a embalagem não some debaixo de uma regra;
+  - `qualityLimitPolicy` (WARN) e `loadCompatibilityPolicy` (WARN) na
+    configuração da filial.
+- **Perfil efetivo, puro** (`arrival-quality-profile.ts`):
+  - a regra do produto vence a da categoria;
+  - o limite é o menor entre o da regra e o da embalagem;
+  - as marcas são a união das duas; as incompatíveis vêm da embalagem;
+  - o id é o conteúdo (`profile:<hash>`), então o digest muda quando, e só
+    quando, a regra efetiva muda.
+- **Retrato.**
+  - Lê regras e embalagens ativas a cada cálculo, sem cache.
+  - A regra cujo alvo sumiu é ignorada e aparece como
+    `quality:rule:<id>:target-missing`.
+  - Cada parada leva `quality` (ids, menor limite, marcas).
+  - Sem regra, diz em nota que o nível é UNKNOWN.
+- **Indicador e plano.**
+  - `riskIndicator` recebe `profiles` e `packagingIds` de verdade (antes era
+    `[]` para sempre).
+  - O planejador recebe limite e marcas por parada. ENFORCE liga
+    `enforceQualityLimit`, e SEPARATE liga `separateIncompatibleLoads` (as
+    travas do 8.1).
+  - Com WARN, o padrão, o serviço anota a corrida sem mudar o plano:
+    `QUALITY_LIMIT_WARN {stopId, minutesAfterReady, limitMinutes}` e
+    `LOAD_INCOMPATIBLE_WARN {stopId, otherStopId, tags}`.
+  - `STOP_UNPLACED` de QUALITY_LIMIT leva `limitMinutes`.
+  - Entradas `v3`; o registro ganha `dataQuality.quality` (perfis, paradas com
+    perfil, políticas).
+- **`qualityDetail` no DTO da parada**:
+  `{level, source, confidence, limitMinutes, minutesAfterReady, sampleSize, minSamples, observedIssueRate, incompatibleTags}`.
+  - Sem regra: `UNKNOWN`, `NONE`, limite nulo, taxa nula, `minSamples` 20.
+  - Não há fonte de ocorrências nesta base, então a taxa é sempre nula e a
+    amostra, 0. Nada é inventado.
+- **CRUD** (`GET /delivery/sinapse/quality`; `POST` e `PUT /:id` de
+  `packaging` e de `rules`):
+  - ler é `delivery.view`; escrever é `delivery.config.manage`;
+  - o PUT exige `If-Match` da revisão da linha (428 sem ele, 412 velho);
+  - idempotência REQUIRED com `execution: 'http'`;
+  - marcas normalizadas (sem acento, maiúscula, `_`); marca inválida é 400
+    nomeado;
+  - o alvo tem de existir **na mesma filial** (400 nomeado); a embalagem da
+    regra tem de existir e estar ativa;
+  - nome repetido e alvo repetido são 409 nomeados;
+  - trilha `sinapse.quality.*.changed` na mesma transação;
+    `delivery.sinapse.quality.changed {kind, id, revision}` só depois do
+    commit;
+  - não há DELETE: desativar é o caminho.
+- **Web.**
+  - O rótulo virou "risco na chegada: baixo/atenção/alto/sem dado". Antes era
+    "confiança da previsão: baixa", o que invertia o sentido de um risco
+    baixo.
+  - O cartão mostra "limite da loja: N min depois de pronto · chegaria ~M min
+    depois" quando o servidor manda.
+  - Os motivos novos são traduzidos; parâmetro faltando cai para o texto do
+    servidor, como sempre.
+  - No painel lazy das Configurações entram as duas políticas nas Regras e a
+    seção "Embalagens e regras" (criar, editar, desativar; `If-Match` e uma
+    chave por gesto; 412 relê).
+- **`check-scientific-language`** passa a ler as partes de locale `sinapse` e
+  `sinapseConfig`. Proíbe `°`, "temperatura/temperature" e `%` no texto
+  (linhas de comentário ficam de fora). Uma mutação com "60°C, 12%,
+  temperatura" deu FAIL nas três regras.
+- **Drill PG18.**
+  - A janela da Sinapse agora é escolhida por nome (`_sinapse_chegada_`): a
+    4.1 da base (`20260928120000_declaracao_da_porta`) divide o carimbo da
+    primeira migração da Sinapse.
+  - A janela V3 exclui, nomeada, essa migração de outro incremento; o
+    deploy do histórico inteiro continua cobrindo todas.
+  - Cheque novo `sinapse-chegada-quality-tables-checks-composite-fk-restrict`.
+
+**Vermelho → verde**
+- Antes do 8.5 não havia tabela nem leitura de perfil. Os testes de
+  integração de "regra de 10 min vira ALTO", "produto vence categoria",
+  ENFORCE, QUENTE/CONGELADO e alvo sumido não têm como passar no código
+  antigo: o vermelho é estrutural.
+- A regressão de rótulo tinha teste prendendo o texto errado ("confiança da
+  previsão: alta"). O teste agora exige "risco na chegada: alto" e que
+  "confiança" não apareça no plano.
+
+**O que rodou**
+- API:
+  - unitários: 658 suítes, 9.147 testes;
+  - integração: 125 suítes, 975 testes (no gate). Na minha rodada completa
+    anterior, `journey-matrix` não carregou: o build da web, que eu rodava em
+    paralelo, limpou e refez o `dist` do `@restaurant-os/offline-sync` no
+    meio. Sozinha, ela passou (9/9); o gate refez a integração inteira.
+    Os cenários novos da Sinapse (`arrival.integration`, 25/25):
+    - regra de 10 min vira ALTO, com trilha e aviso depois do commit;
+    - perfis e `packagingIds` não vazios com regra; produto vence categoria;
+    - ENFORCE tira a parada do plano;
+    - QUENTE/CONGELADO: WARN anota, SEPARATE deixa uma de fora;
+    - alvo sumido e alvo de outra filial;
+  - e2e: 7 suítes, 24 testes (novo: CRUD de qualidade pela porta HTTP com
+    login real — 403, 400 sem `Idempotency-Key`, marca e campo inválidos,
+    replay 201, 428, 412, alvo de outra filial, regra vazia, 409);
+  - tipos OK; lint 897 (igual).
+- Web: 3.553 testes; typecheck OK.
+- Isolamento de tenant OK (171 modelos, 69 relações críticas, 132
+  constraints validadas); escopo de tenant OK.
+- `check-scientific-language` PASS (3 escopos, 4 partes da Sinapse).
+- Drill PG18 no `e037512`
+  ([evidência](../../releases/evidence/migration-sinapse-chegada-local-2026-09-28-qualidade.json)):
+  - PostgreSQL 18.4, 35 grupos PASS;
+  - janela da Sinapse com os 4 arquivos e 0 findings; janela V3 com os 5.
+  - O cheque novo pegou uma diferença do PG18: violar `ON DELETE RESTRICT`
+    agora é `23001` (restrict_violation), não `23503`. No PG16 local era
+    `23503`. A aplicação não apaga embalagem (não há DELETE), então nada
+    muda no código; o cheque prende o código do PG18.
+- `gate:local --required --fail-fast` no `6c2ff43`: **OK, 53 etapas verdes
+  em 27,9 min**, com a integração inteira (125 suítes, 975 testes). A
+  primeira rodada, no `635fecf`, parou na etapa 41 (adoção de i18n) por um
+  acento num comentário do arquivo TSX novo; corrigido no `6c2ff43`.
+
+**Peso**
+| Rota | 8.4 | merge da base + 8.5 |
+| --- | --- | --- |
+| `/app/delivery` | 398,23 KiB | 397,94 KiB |
+| Configurações | 390,60 KiB | 390,65 KiB |
+| Entrada | 162,27 KiB | 162,36 KiB |
+| Cozinha | 359,28 KiB | 359,33 KiB |
+
+O 8.5 só acrescenta código nos chunks sob demanda (cartão, painel e parte
+`sinapseConfig`); `lib/api.ts` ganhou só tipos. A diferença contra o 8.4 vem
+do merge da base (as duas partes novas de locale custam um carregador cada no
+chunk de entrada). Não medi o bundle no commit do merge isolado.
+
+**Desvios do projeto**
+- **Sem `qualityObservation`.** O desenho previa a coluna com OFF. Esta base
+  não tem fonte de ocorrências (4.4/4.5 não chegaram), e uma chave que nunca
+  entra no cálculo é o formulário de enfeite que o roteiro proíbe. A
+  observação (PD10) fica **bloqueada** até existir a fonte.
+- **Uma leitura só.** `GET /delivery/sinapse/quality` devolve embalagens,
+  regras e os alvos da filial (nomes de categorias e produtos, teto de 2.000)
+  para o seletor. O desenho previa uma leitura por recurso.
+- **Sem DELETE.** Desativar é o caminho (a FK é RESTRICT).
+- **O aviso WARN é do serviço**, como o `ARC_ESTIMATED`: o planejador não
+  muda; ENFORCE e SEPARATE usam as travas que o 8.1 já tinha.
+- `STOP_UNPLACED` de LOAD_INCOMPATIBLE não leva as marcas: a violação do
+  planejador não diz qual par colidiu, e a frase fala de "outra parada da
+  corrida".
+
 ## Incremento 5, subpasso 5.5: a API do replanejamento
 
 Mesma branch, sobre a junção (`9f91237b`). Uma migração nova, só de gatilhos
@@ -2430,6 +2891,135 @@ presença no despacho (V2-C07) é da sessão coordenadora e não entrou aqui.
 
 Mapbox com GPU real e aparelho físico seguem bloqueados neste ambiente. Os
 motores do mapa não mudaram no 5.6.
+
+## Incremento 8, subpasso 8.6: matriz dirigida do roteirizador (AI01 e AI02)
+
+Commits `d327f83` (código, testes e drill) e `7a68f16` (prova PG18).
+
+**O que mudou**
+- **Migração aditiva** `20260928150000_sinapse_chegada_roteirizador`, sem
+  finding:
+  - tipo `SinapseMatrixProvider` (`OFF`, `MAPBOX`);
+  - `matrixProvider` (OFF) e `matrixDailyElementBudget` (0) na configuração
+    da filial;
+  - CHECK de 0 a 100.000, e `MAPBOX` só com orçamento maior que zero.
+- **O contador atômico da cota** foi para `common/quota-window.store.ts`. A
+  fronteira da Sinapse proíbe importar a loja pública, e o script Lua, o
+  fallback degradado e a memoização da conexão são os mesmos.
+  - `reserve` ganhou `amount`: N elementos, inteiros ou nada, também na
+    janela vazia. A cotação continua com 1 e o comportamento dela não muda
+    (nenhum chamador usa limite 0).
+- **`ArrivalMatrixProvider`** (Mapbox Matrix, perfil `driving` de carro):
+  - A leitura nunca espera a rede. `view()` devolve o que o cache já tem e
+    dispara a busca em segundo plano; a próxima consulta vê as células.
+  - Cache por célula dirigida e por filial (coordenadas com 4 casas), 60 min.
+  - `fallback_speed` nunca é enviado; o `null` do provedor fica sem rota.
+  - Até 25 pontos, a matriz inteira. Acima disso, só a linha e a coluna da
+    loja, em pedidos dentro do limite.
+  - Antes de cada chamada, reserva **atômica** dos elementos: primeiro o teto
+    global por minuto (`SINAPSE_MATRIX_MAX_ELEMENTS_PER_MINUTE`, padrão 0 =
+    nenhuma chamada), depois o orçamento do dia da filial.
+  - Retentativa: uma só, para rede e 5xx, com espera sorteada de 250 a
+    750 ms. Prazo estourado (6 s) e 4xx não repetem.
+  - 429 abre o circuito pelo `Retry-After`, preso entre 60 s e 15 min.
+  - Três falhas seguidas abrem por 60 s, dobrando até 15 min. O meio-aberto
+    deixa passar uma sonda.
+  - Um voo por filial e dois no processo. Corpo malformado é UNAVAILABLE e
+    nunca lança. O log não leva a URL (o token viaja nela).
+- **Retrato e plano.**
+  - Com o roteirizador pedido, as células do cache entram por
+    `mergeProviderBlocks`, as pernas loja→parada gravadas entram por baixo e
+    o resto é estimativa rotulada.
+  - Desligado, a matriz é a de sempre.
+  - `missing` ganha `matrix:provider:<estado>` quando o provedor está fora,
+    sem cota ou com o circuito aberto.
+  - Entradas `v4`: o digest das células e o **estado** do roteirizador
+    entram na pergunta. Quando as células chegam ou o provedor cai, a
+    decisão é outra, e o registro reaproveitado continua sendo a resposta.
+  - `dataQuality` do plano ganha `providerArcs`, `estimatedArcs`,
+    `unreachableArcs` e `matrixProvider {status, disabledBy, until, oldestCellAgeSec}`.
+- **Configuração.**
+  - O `PUT` aceita `matrixProvider` e `matrixDailyElementBudget`; `MAPBOX`
+    sem orçamento é 400 `SINAPSE_MATRIX_BUDGET_REQUIRED`.
+  - A leitura traz `matrix`: estado, qual trava segura (filial, ambiente ou
+    token), o teto do ambiente, se há token e o uso do dia.
+- **Web.**
+  - Seção "Roteirizador" no painel lazy: escolher, orçamento, a frase da
+    trava e "Usados hoje: N de M elementos".
+  - O cartão diz "perfil carro; para a moto é estimativa" quando há trecho
+    do roteirizador, e o motivo da matriz estimada (fora, sem cota, em
+    pausa).
+  - A regra de qualidade com alvo removido (8.5) também ganhou frase.
+- **Despacho manual fora do alcance**: uma prova estática garante que nenhum
+  arquivo de `delivery/` importa o adaptador.
+- **Drill PG18.** A migração entrou na janela da Sinapse (cinco arquivos,
+  por nome). Cheque novo `sinapse-chegada-router-columns-off-by-default-budget-checks`.
+
+**Vermelho → verde**
+- Antes do 8.6 não havia adaptador, contador de elementos nem colunas: os
+  testes do adaptador, da integração e da configuração não têm como rodar
+  no código antigo. O vermelho é estrutural.
+- Achado no caminho: a integração do "provedor fora" pegou o plano do
+  registro reaproveitado dizendo PARTIAL enquanto o `missing` já dizia
+  UNAVAILABLE. O estado do roteirizador passou a entrar no digest, e o teste
+  prende isso.
+
+**O que rodou**
+- API:
+  - unitários: 660 suítes, 9.171 testes (adaptador: 19 cenários; cota com
+    `amount`: 3);
+  - cota com Redis real (`test:quote-quota:redis`): 3/3, com a reserva de N
+    entre duas instâncias;
+  - integração: 126 suítes, 979 testes, no gate (nova `arrival-matrix.integration`, 4
+    cenários: mão única e a transposta invertendo a ordem, com a decisão
+    trocando quando as células chegam; sem rota vira MISSING_ARC e
+    `unreachableArcs` 1; 503 duas vezes: 200 com matriz estimada, o motivo em
+    `missing` e uma retentativa; filial desligada sem nenhuma chamada);
+  - e2e: 7 suítes, 25 testes (novo: MAPBOX sem orçamento 400, fora da faixa 400, com
+    orçamento grava, e a leitura e a doca dizem que o ambiente ainda segura);
+  - tipos OK; lint 897 (igual).
+- Web: 3.557 testes; typecheck OK.
+- Isolamento de tenant, escopo de tenant e isolamento da loja pública OK.
+- Drill PG18 no `d327f83`
+  ([evidência](../../releases/evidence/migration-sinapse-chegada-local-2026-09-28-roteirizador.json)):
+  36 grupos PASS; janela da Sinapse com 5 arquivos e 0 findings.
+- `gate:local --required --fail-fast` no `7a68f16`: **OK, 53 etapas verdes
+  em 32,3 min**, com a integração inteira.
+
+**Não rodou, e por quê**
+- **Mapbox Matrix de verdade: BLOQUEADO.** Não há credencial nesta
+  execução, e o teste não finge. Ficam sem conferência: o perfil
+  (`driving` x `driving-traffic`), o limite de coordenadas por pedido
+  (documentado como 25), a taxa de requisições, a cobrança por elemento e os
+  termos de cache e armazenamento. Tudo o que o 8.6 prova é contra o
+  transporte roteirizado, na fronteira HTTP do adaptador.
+
+**Peso**
+| Rota | 8.5 | 8.6 |
+| --- | --- | --- |
+| `/app/delivery` | 397,94 KiB | 397,97 KiB |
+| Configurações | 390,65 KiB | 390,68 KiB |
+| Entrada | 162,36 KiB | 162,37 KiB |
+| Cozinha | 359,33 KiB | 359,37 KiB |
+
+O código novo da web mora só nos chunks sob demanda (cartão, painel e partes
+`sinapse`/`sinapseConfig`). Os +0,03 KiB vêm da lista de dependências dos
+chunks sob demanda que o Vite embute no código estático. Os tetos não
+mudaram, e `/app/delivery` continua abaixo do valor de partida do incremento
+(399,17 KiB).
+
+**Desvios do projeto**
+- **Cache por processo.** O orçamento é compartilhado (Redis), mas o cache
+  das células e o voo único são por instância, como o desenho previa. Um
+  cache de células no Redis fica como passo seguinte.
+- **Sem cache de 10 min para trânsito**: o perfil é `driving`, sem
+  trânsito, então vale só o TTL de 60 min.
+- **Reserva nos dois contadores sem estorno**: se o teto global aceita e o
+  orçamento do dia recusa, os elementos do minuto ficam gastos sem chamada.
+  O teto por minuto é uma janela curta, e o custo real só existe com
+  chamada.
+- **O estado do roteirizador entra no digest** (o desenho só previa o
+  digest da matriz), pelo achado acima.
 
 ## Incremento 5, subpasso 5.7: a rota atualizada no portal
 

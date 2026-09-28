@@ -161,9 +161,16 @@ import {
 } from './delivery-run-state-reader';
 import type { RunReceiptRevised } from './delivery-run-receipt-revisions';
 import {
+  SINAPSE_ARRIVAL_MODE_ENV,
+  arrivalModeFromEnv,
+  loadArrivalMode,
+} from '../core-ai/arrival/arrival-mode';
+import {
+  departureEligibility,
   dispatchNotBeforeOf,
   isPartnerLogistics,
   kitchenReadinessOf,
+  type DepartureBlockReason,
   scheduledForOf,
   type ChannelScheduleFact,
   type KitchenState,
@@ -775,6 +782,36 @@ function scheduledNotDueConflict(
   });
 }
 
+/** Os campos editaveis do cadastro do entregador, na ordem da trilha. */
+const COURIER_EDITABLE_FIELDS = [
+  'name',
+  'phone',
+  'vehicle',
+  'plate',
+  'document',
+  'notes',
+  'photoUrl',
+  'isActive',
+  'status',
+  'payModel',
+  'payFixedCents',
+  'payPerKmCents',
+  'payPercentBps',
+  'payZoneCents',
+  'capacityUnits',
+  'maxStops',
+] as const;
+
+/** Os campos que mudaram entre dois retratos do entregador (so os nomes). */
+export function changedCourierFields(
+  before: Partial<Record<(typeof COURIER_EDITABLE_FIELDS)[number], unknown>>,
+  after: Partial<Record<(typeof COURIER_EDITABLE_FIELDS)[number], unknown>>,
+): string[] {
+  return COURIER_EDITABLE_FIELDS.filter(
+    (field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]),
+  );
+}
+
 /**
  * V2-C07 (Entregas V3, 5.1): uma saida fisica por vez. A corrida anterior do
  * entregador ainda tem parada na rua — ele nao pode estar saindo da loja. O
@@ -1133,6 +1170,22 @@ export class DeliveryService {
     return this.readOverview(tenantId, branchId, now);
   }
 
+  /**
+   * O modo da Sinapse que o instantaneo leva (8.2/8.3). A doca so pergunta
+   * "e ASSIST?", e ASSIST exige as tres camadas; com o teto do ambiente abaixo
+   * dele o instantaneo diz o teto (OFF ou OBSERVE) sem ler o banco a cada
+   * poll. O modo efetivo exato, com a camada que o limita, e
+   * `GET /delivery/sinapse/config`.
+   */
+  private async sinapseModeForSnapshot(tenantId: string, branchId: string) {
+    const env = arrivalModeFromEnv(
+      this.config.get<string>(SINAPSE_ARRIVAL_MODE_ENV),
+    );
+    if (env !== 'ASSIST') return { mode: env };
+    const loaded = await loadArrivalMode(this.prisma, tenantId, branchId, env);
+    return { mode: loaded.mode };
+  }
+
   /** The map reads current work; completed pins are an explicit opt-in. */
   async mapSnapshot(
     tenantId: string,
@@ -1169,7 +1222,7 @@ export class DeliveryService {
       now,
     });
 
-    const [couriers, deliveryResult] = await Promise.all([
+    const [couriers, deliveryResult, sinapse] = await Promise.all([
       this.prisma.courier.findMany({
         where: { tenantId, branchId, isActive: true },
         orderBy: { name: 'asc' },
@@ -1233,6 +1286,7 @@ export class DeliveryService {
               isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
             },
           ),
+      this.sinapseModeForSnapshot(tenantId, branchId),
     ]);
     const { deliveries, history, countedInHistory, runSources } =
       deliveryResult;
@@ -1663,6 +1717,14 @@ export class DeliveryService {
       runs,
       stats,
       intel,
+      /*
+       * O MODO DA SINAPSE CHEGADA (8.2): a doca so monta o cartao de saida
+       * quando o modo e ASSIST — em OBSERVE o chunk do cartao e a consulta
+       * dele nem saem. A regra e a mesma que decide a sugestao (as tres
+       * camadas de `loadArrivalMode`, 8.3); o instantaneo nao le decisao
+       * nenhuma.
+       */
+      sinapse: { mode: sinapse.mode },
     };
   }
 
@@ -2371,6 +2433,9 @@ export class DeliveryService {
           ? { payPercentBps: input.payPercentBps }
           : {}),
         ...(input.payZoneCents ? { payZoneCents: input.payZoneCents } : {}),
+        // Sinapse (8.4): sem valor, herda o padrao da filial.
+        capacityUnits: input.capacityUnits ?? null,
+        maxStops: input.maxStops ?? null,
       },
     });
     await this.audit.create({
@@ -2450,6 +2515,12 @@ export class DeliveryService {
         ...(input.payZoneCents !== undefined
           ? { payZoneCents: input.payZoneCents }
           : {}),
+        // Sinapse (8.4): `null` limpa (volta a herdar o padrao da filial);
+        // omitido mantem.
+        ...(input.capacityUnits !== undefined
+          ? { capacityUnits: input.capacityUnits }
+          : {}),
+        ...(input.maxStops !== undefined ? { maxStops: input.maxStops } : {}),
       },
     });
     await this.audit.create({
@@ -2463,6 +2534,9 @@ export class DeliveryService {
       // antiga gravada para sempre, e o sintoma seria zero.
       before: this.courierAuditSnapshot(before),
       after: this.courierAuditSnapshot(courier),
+      // O que ESTA edicao mudou, pelo nome: mexer so na capacidade nao pode
+      // parecer mexida na remuneracao (8.4).
+      metadata: { changed: changedCourierFields(before, courier) },
     });
     return courier;
   }
@@ -3591,27 +3665,40 @@ export class DeliveryService {
        * quando a saida e liberada.
        */
       if (order) {
-        if (isPartnerLogistics(order.channelLink)) {
-          throw partnerLogisticsConflict(deliveryId);
-        }
-        const [agenda] = await this.scheduleFactsByOrder(
-          tenantId,
-          branchId,
-          [{ orderId: delivery.orderId, ...order }],
+        // As tres perguntas vem do predicado UNICO (`departureEligibility`,
+        // 8.2): o mesmo que as outras paradas desta corrida e a Sinapse leem.
+        const [agenda] = isPartnerLogistics(order.channelLink)
+          ? [{ scheduledFor: null, notBefore: null }]
+          : await this.scheduleFactsByOrder(
+              tenantId,
+              branchId,
+              [{ orderId: delivery.orderId, ...order }],
+              agoraDoDespacho,
+            );
+        const bloqueio = departureEligibility(
+          {
+            orderId: delivery.orderId,
+            orderStatus: order.status,
+            channelLink: order.channelLink,
+            notBefore: agenda.notBefore,
+          },
           agoraDoDespacho,
         );
-        if (agenda.notBefore && agenda.notBefore > agoraDoDespacho) {
+        if (bloqueio === 'PARTNER_LOGISTICS') {
+          throw partnerLogisticsConflict(deliveryId);
+        }
+        if (bloqueio === 'SCHEDULED_NOT_DUE' && agenda.notBefore) {
           throw scheduledNotDueConflict(
             deliveryId,
             agenda.scheduledFor,
             agenda.notBefore,
           );
         }
-      }
-      if (order && order.status !== 'READY' && order.status !== 'DELIVERED') {
-        throw new BadRequestException(
-          'O pedido precisa estar pronto antes de sair para entrega',
-        );
+        if (bloqueio === 'ORDER_NOT_READY') {
+          throw new BadRequestException(
+            'O pedido precisa estar pronto antes de sair para entrega',
+          );
+        }
       }
     }
 
@@ -4516,10 +4603,8 @@ export class DeliveryService {
      * causa de um agendado de amanha seria segurar na bancada o que esta
      * pronto para agora.
      */
-    const logisticaDoParceiro = new Set(
-      pedidos
-        .filter((pedido) => isPartnerLogistics(pedido.channelLink))
-        .map((pedido) => pedido.id),
+    const vinculoDoPedido = new Map(
+      pedidos.map((pedido) => [pedido.id, pedido.channelLink] as const),
     );
     const agendaDoPedido = new Map(
       (
@@ -4531,23 +4616,23 @@ export class DeliveryService {
         )
       ).map((agenda) => [agenda.orderId, agenda]),
     );
-    type MotivoParaFicar =
-      'ORDER_NOT_READY' | 'PARTNER_LOGISTICS' | 'SCHEDULED_NOT_DUE';
+    // O predicado UNICO do despacho e da Sinapse (8.2), com a consequencia
+    // das outras paradas: o motivo nomeia quem fica. Na juncao com o 5.6 ele
+    // mora aqui, na composicao que o despacho E o planejador leem.
     const motivoParaFicar = (
       parada: (typeof paradas)[number],
-    ): MotivoParaFicar | null => {
+    ): DepartureBlockReason | null => {
       if (parada.id === deliveryId) return null;
       if (!parada.orderId) return null;
-      if (logisticaDoParceiro.has(parada.orderId)) return 'PARTNER_LOGISTICS';
-      const agenda = agendaDoPedido.get(parada.orderId);
-      if (agenda?.notBefore && agenda.notBefore > agoraDoDespacho) {
-        return 'SCHEDULED_NOT_DUE';
-      }
-      const status = statusDoPedido.get(parada.orderId);
-      if (status === undefined) return null;
-      return status === 'READY' || status === 'DELIVERED'
-        ? null
-        : 'ORDER_NOT_READY';
+      return departureEligibility(
+        {
+          orderId: parada.orderId,
+          orderStatus: statusDoPedido.get(parada.orderId),
+          channelLink: vinculoDoPedido.get(parada.orderId) ?? null,
+          notBefore: agendaDoPedido.get(parada.orderId)?.notBefore ?? null,
+        },
+        agoraDoDespacho,
+      );
     };
     const prontaParaSair = (parada: (typeof paradas)[number]) =>
       motivoParaFicar(parada) === null;

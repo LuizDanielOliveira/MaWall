@@ -1593,7 +1593,11 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // revisao do plano (20260928140000_revisao_do_plano_no_portal), preso ao
   // arquivo inteiro e a prova PG18 de uma subida por replanejamento e de
   // nenhuma pelas linhas do plano.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 50);
+  // 50 -> 51 (28/09/2026, juncao com o 8.3): o valor de enum da chave de
+  // tenant da Sinapse Chegada (SINAPSE_ARRIVAL_ASSIST_ENABLED), sozinho no
+  // proprio arquivo, sem padrao nem backfill, provado em PG18 contra leitor e
+  // escritor N-1 do livro de flags.
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 51);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

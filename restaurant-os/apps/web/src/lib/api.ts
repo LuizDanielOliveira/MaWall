@@ -214,10 +214,11 @@ function tryRefresh(): Promise<boolean> {
   return refreshPromise;
 }
 
-/*
- * Exportado (Entregas V3 6.3) para modulos SOB DEMANDA fazerem as proprias
- * leituras sem crescer o objeto `api`, que viaja no fecho estatico de toda
- * rota do painel (ver `components/delivery/run-receipt/run-receipt-api.ts`).
+/**
+ * Exportada para os modulos SOB DEMANDA fazerem as proprias leituras sem
+ * crescer o objeto `api`, que viaja no fecho estatico de toda rota do painel:
+ * o recibo da corrida (Entregas V3 6.3, `run-receipt-api.ts`) e os paineis
+ * da Sinapse buscados por `import()` (8.3).
  */
 export async function apiFetch<T>(
   path: string,
@@ -6373,6 +6374,13 @@ export type DeliveryOverview = {
    * trata a ausencia como "resumo indisponivel" — nunca como zero.
    */
   runs: DeliveryRunDto[];
+  /**
+   * O modo da Sinapse Chegada nesta filial (Entregas V3 8.2). A doca so monta
+   * o cartao de saida em ASSIST; ausente (servidor anterior) conta como "nao
+   * monta" — o cartao nao aparece em OBSERVE mesmo, e nao se baixa um chunk
+   * para descobrir isso.
+   */
+  sinapse?: { mode: SinapseDeparturesMode };
 };
 
 /** A fase FISICA da corrida, decidida pelo servidor a partir dos carimbos. */
@@ -6587,7 +6595,8 @@ export type DeliveryRunCollectResult = {
  * a sugestao como atual. `dataQuality` e `missing` dizem de onde veio a conta
  * (matriz do roteirizador ou estimada) e o que faltou — nunca se escondem.
  */
-export type SinapseDeparturesMode = "OBSERVE" | "ASSIST";
+/** OFF desde 8.3: desligada pelo servidor ou pela filial; nada calculado. */
+export type SinapseDeparturesMode = "OFF" | "OBSERVE" | "ASSIST";
 
 export type SinapseStopQuality = "LOW" | "ATTENTION" | "HIGH" | "UNKNOWN";
 
@@ -6626,6 +6635,19 @@ export type SinapsePlanRunDto = {
   totalTravelSec: number;
   totalLateSec: number;
   loadUnits: number;
+  /**
+   * A carga contra o limite do entregador, em itens (aprox.) e paradas, com
+   * a fonte de cada limite (8.4). Ausente em servidor anterior.
+   */
+  capacity?: {
+    unit: "ITEMS_APPROX";
+    load: number;
+    limit: number;
+    limitSource: "COURIER" | "BRANCH" | "SYSTEM";
+    stops: number;
+    maxStops: number;
+    maxStopsSource: "COURIER" | "BRANCH" | "SYSTEM";
+  } | null;
   reasons: string[];
   /** Paralelo a `reasons` (mesmo tamanho e ordem) quando existe. */
   reasonCodes?: SinapseReasonCodeDto[];
@@ -6648,6 +6670,16 @@ export type SinapsePlanDto = {
     missingArcs: number;
     stopsWithoutReadyAt: number;
     stopsWithoutPromise: number;
+    /** Arcos por fonte e o roteirizador (8.6); ausentes em servidor anterior. */
+    providerArcs?: number;
+    estimatedArcs?: number;
+    unreachableArcs?: number;
+    matrixProvider?: {
+      status: string;
+      disabledBy: string | null;
+      until: string | null;
+      oldestCellAgeSec: number | null;
+    };
   };
 };
 
@@ -6671,8 +6703,32 @@ export type SinapseDepartureStopDto = {
   id: string;
   readyAt: string | null;
   readyBasis: "observed" | "forecast" | "unknown";
+  /**
+   * A previsao de prontidao ja venceu e o pedido segue em preparo (8.2):
+   * `readyAt` fica preso em "agora" e a tela diz "previsao vencida, ainda em
+   * preparo", nunca "pronto ~HH:MM". Ausente em servidor anterior.
+   */
+  forecastExpired?: boolean;
   promisedAt: string | null;
+  /** O nivel de RISCO na chegada (8.5), nao de confianca. */
   quality: SinapseStopQuality;
+  /**
+   * De onde o risco veio (8.5): `source` NONE (sem regra da loja), CONFIG
+   * (regra) ou OBSERVED (amostra). `observedIssueRate` so com `minSamples`
+   * observacoes, e a tela a diria como "N de M", nunca percentual. Ausente em
+   * servidor anterior.
+   */
+  qualityDetail?: {
+    level: SinapseStopQuality;
+    source: "CONFIG" | "OBSERVED" | "NONE";
+    confidence: "INSUFFICIENT" | "RULE" | "OBSERVED";
+    limitMinutes: number | null;
+    minutesAfterReady: number | null;
+    sampleSize: number;
+    minSamples: number;
+    observedIssueRate: number | null;
+    incompatibleTags: string[];
+  };
 };
 
 export type SinapseDeparturesDto = {
@@ -6720,6 +6776,11 @@ export type KitchenDepartureHintDto = {
   readyBy: string;
   runStopCount: number;
   blocking: boolean;
+  /**
+   * Quem segura a saida da corrida agora (8.2): o entregador, a cozinha, ou
+   * sem hora comparavel. Ausente em servidor anterior.
+   */
+  blockedBy?: "KITCHEN" | "COURIER" | "UNKNOWN";
 };
 
 export type KitchenDepartureHintsDto = {

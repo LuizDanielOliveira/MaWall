@@ -14,7 +14,10 @@ import {
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import { opaqueOperationalRef } from '../observability/safe-log';
 import type { ResolvedStore } from './public-store-resolver.service';
-import type { QuotaReservation, QuoteQuotaStore } from './quote-quota.store';
+import type {
+  QuotaReservation,
+  QuoteQuotaStore,
+} from '../common/quota-window.store';
 
 /** Toda decisao deste servico precisa das duas chaves de escopo, e so delas. */
 type StoreScope = Pick<ResolvedStore, 'tenantId' | 'branchId'>;

@@ -415,11 +415,31 @@ const EXPECTED_UNSAFE_INVENTORY = {
   //
   // Juntos (28/09/2026, integracao dos dois ramos): 298 + 7 (4.5 e 6.5) + 4
   // (5.5 e 5.7) = 309 em `total`, 248 + 7 + 4 = 259 em `required`.
-  total: 309,
-  required: 259,
+  //
+  // +1 em `total` e `required` (28/09/2026, Entregas V3 8.3):
+  // `PUT /delivery/sinapse/config`, o modo e as regras de espera da Sinapse
+  // Chegada por filial. REQUIRED com `execution: 'http'`
+  // (`sinapse.arrival.config`): escreve so no nosso banco (a linha de
+  // configuracao e a trilha, na mesma transacao), sem rede, com `If-Match` da
+  // revisao. Nao e skip: um duplo clique nao pode gravar duas trilhas nem
+  // subir duas revisoes. Nao liga entrega, preco, promessa ou dinheiro.
+  //
+  // +4 em `total` e `required` (28/09/2026, Entregas V3 8.5): criar e mudar
+  // embalagem e regra de qualidade da Sinapse
+  // (`POST|PUT /delivery/sinapse/quality/packaging[/:id]` e
+  // `POST|PUT /delivery/sinapse/quality/rules[/:id]`). REQUIRED com
+  // `execution: 'http'`: escrevem so no nosso banco (a linha e a trilha, na
+  // mesma transacao), sem rede; o PUT com `If-Match` da revisao. Nao e skip:
+  // um duplo clique nao pode criar duas embalagens (o nome e unico, mas a
+  // segunda resposta seria 409 em vez da primeira) nem gravar duas trilhas.
+  //
+  // Com a Sinapse (28/09/2026, juncao do inc. 8): 309 + 5 (8.3 e 8.5) = 314
+  // em `total`, 259 + 5 = 264 em `required`.
+  total: 314,
+  required: 264,
   explicitSkip: 50,
   legacy: 0,
-  sha256: 'cc5f774164c33ee8279d5fc4c879294378735e988492aac6baea9d0e61a1a980',
+  sha256: 'ccb0a23f2b5278fab358d7b403ae5f4feb50bbcca364f019a7cc55e2f78203c6',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

@@ -9,6 +9,8 @@ export const EFFECTIVE_FEATURE_FLAG_KEYS = Object.freeze([
   "AI_CONTEXTUAL_DRAWER_ENABLED",
   "INTEGRATION_HUB_V2_ENABLED",
   "HELP_CENTER_ENABLED",
+  // Entregas V3 8.3: o tenant libera o ASSIST da Sinapse Chegada.
+  "SINAPSE_ARRIVAL_ASSIST_ENABLED",
 ]);
 
 export const CLOSED_EFFECTIVE_FEATURE_FLAGS = Object.freeze(

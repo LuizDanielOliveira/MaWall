@@ -673,6 +673,7 @@ const ptBR = {
       aria: "Dica de saída da entrega",
       line: "Sai às {{departAt}} · pronto até {{readyBy}}",
       blocking: "a corrida espera este pedido",
+      waitingCourier: "a corrida espera o entregador",
       run_one: "corrida de {{count}} parada",
       run_other: "corrida de {{count}} paradas",
     },

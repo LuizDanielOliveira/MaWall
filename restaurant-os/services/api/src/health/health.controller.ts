@@ -103,7 +103,7 @@ export class HealthController {
    * requisicao usa o producer de jobs (`enqueueCritical` nao tem chamador fora
    * dos testes; `BackgroundJobsService` so e injetado nas sondas de health), a
    * protecao de taxa degrada para memoria com metrica propria
-   * (redis-throttler.storage.ts), a cota de cotacao idem (quote-quota.store.ts)
+   * (redis-throttler.storage.ts), a cota de cotacao idem (common/quota-window.store.ts)
    * e o realtime falha suave. A API grava pedido com Redis mudo, e
    * `producer.state` oscila com ele (`client.on('close')` -> down). O que fica
    * e a TOPOLOGIA deste processo — mode=queue, role=api, producer ligado —,
