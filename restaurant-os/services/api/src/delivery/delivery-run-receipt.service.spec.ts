@@ -745,7 +745,7 @@ describe('o recibo e as corridas no portal (Entregas V3 6.6, FIN06)', () => {
     expect(pagina.items).toEqual([
       {
         runId: 'run-b',
-        code: expect.any(String),
+        code: expect.any(String) as unknown,
         dispatchedAt: '2026-09-27T10:00:00.000Z',
         returnedAt: null,
         collectedAt: '2026-09-27T10:30:00.000Z',
