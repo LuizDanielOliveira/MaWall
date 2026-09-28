@@ -219,6 +219,16 @@ function run(command, args, options = {}) {
   return { status: result.status, output, durationMs: Date.now() - started };
 }
 
+/** Os diretorios de uma listagem `git ls-tree <sha>:<caminho>`. */
+export function treeEntries(lsTreeOutput) {
+  return lsTreeOutput
+    .split("\n")
+    .map((line) => /^\d+ tree [0-9a-f]+\t(.+)$/u.exec(line.trim()))
+    .filter((match) => match !== null)
+    .map((match) => match[1])
+    .sort();
+}
+
 function migrationNames(directory) {
   return readdirSync(directory, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -291,13 +301,14 @@ async function main() {
     step(`reaproveitando a arvore de ${targetSha.slice(0, 8)} ja instalada`);
   }
 
-  // O schema N sobre o codigo N-1. O schema.prisma do alvo NAO muda: o client
-  // gerado continua o antigo.
-  const targetSchema = readFileSync(
-    join(tree, "services/api/prisma/schema.prisma"),
+  // O schema N sobre o codigo N-1. A lista do alvo vem do GIT (o commit), nunca
+  // do diretorio de trabalho: numa arvore reaproveitada as migracoes da V3 ja
+  // estao la, e contar o diretorio diria "nada sobreposto".
+  const targetMigrations = treeEntries(
+    git(["ls-tree", `${targetSha}:restaurant-os/${MIGRATIONS}`]),
   );
   const overlaid = migrationOverlay(
-    migrationNames(join(tree, MIGRATIONS)),
+    targetMigrations,
     migrationNames(join(ROOT, MIGRATIONS)),
   );
   for (const name of overlaid) {
@@ -305,7 +316,27 @@ async function main() {
       recursive: true,
     });
   }
+  const present = migrationNames(join(tree, MIGRATIONS));
+  const expected = [...targetMigrations, ...overlaid].sort();
+  if (JSON.stringify(present) !== JSON.stringify(expected)) {
+    throw new Error(
+      "A arvore do alvo tem migracao que nao e do alvo nem daqui; apague o --workdir e rode sem --reuse.",
+    );
+  }
   step(`${overlaid.length} migracao(oes) do schema N sobrepostas`);
+  // O schema.prisma do alvo NAO muda: o client gerado continua o antigo, e e
+  // ele que fala com o schema novo — exatamente o rollback de artefato.
+  const targetSchema = readFileSync(
+    join(tree, "services/api/prisma/schema.prisma"),
+  );
+  const pristineSchema = run(
+    "git",
+    ["show", `${targetSha}:restaurant-os/services/api/prisma/schema.prisma`],
+    { cwd: REPO },
+  ).output;
+  if (sha256(targetSchema) !== sha256(Buffer.from(pristineSchema, "utf8"))) {
+    throw new Error("O schema.prisma da arvore do alvo foi alterado.");
+  }
 
   const scenarioBytes = readFileSync(join(ROOT, SCENARIO));
   writeFileSync(join(tree, SCENARIO_DEST), scenarioBytes);
@@ -351,8 +382,9 @@ async function main() {
     targetSchemaPrismaSha256: sha256(targetSchema),
     scenario: { path: SCENARIO, sha256: sha256(scenarioBytes) },
     migrations: {
-      target: migrationNames(join(tree, MIGRATIONS)).length - overlaid.length,
+      target: targetMigrations.length,
       current: migrationNames(join(ROOT, MIGRATIONS)).length,
+      applied: present.length,
       overlaid,
     },
     database:

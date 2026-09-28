@@ -11,6 +11,7 @@ import {
   migrationOverlay,
   parseOptions,
   registerScenario,
+  treeEntries,
   verdictOf,
 } from "../drill-delivery-v3-code-rollback.mjs";
 
@@ -70,6 +71,19 @@ test("sobreposicao: so as migracoes que faltam no alvo, e historia divergente e 
     () => migrationOverlay(["001_a", "002_so_no_alvo"], ["001_a", "003_c"]),
     /historia divergente.*002_so_no_alvo/,
   );
+});
+
+test("a lista do alvo vem do git: so os diretorios de `ls-tree`, nunca o arquivo de trava", () => {
+  const output = [
+    "040000 tree 1111111111111111111111111111111111111111\t20260926160000_b",
+    "100644 blob 2222222222222222222222222222222222222222\tmigration_lock.toml",
+    "040000 tree 3333333333333333333333333333333333333333\t20260101000000_a",
+    "",
+  ].join("\n");
+  assert.deepEqual(treeEntries(output), [
+    "20260101000000_a",
+    "20260926160000_b",
+  ]);
 });
 
 test("registro do cenario: entra uma vez so, e a lista precisa existir", () => {
