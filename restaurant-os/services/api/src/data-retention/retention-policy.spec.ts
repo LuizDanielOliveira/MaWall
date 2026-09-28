@@ -109,6 +109,10 @@ describe('retention policy', () => {
       // aparecia em NENHUMA linha desta politica.
       'PublicOrderTicket',
       'DeliveryOrder',
+      // 28/09/2026 (Entregas V3 5.2) — o plano da corrida: o aplicado em 730
+      // dias e a previa nao aplicada em 7, a mesma tabela em dois recursos.
+      'DeliveryRunPlanRevision',
+      'DeliveryRunPlanRevision',
       'DeliveryProofPhoto',
       'CourierRunToken',
       'CourierDeliveryTrace',
@@ -746,7 +750,8 @@ describe('retention policy', () => {
     // que pararam.
     expect(classesPurgaveis()).toContain('PERSONAL_INTAKE');
     expect(classesPurgaveis()).toContain('TECHNICAL_TRANSIENT');
-    expect(resourcesForClass('PERSONAL_INTAKE')).toHaveLength(9);
+    // 11 desde 28/09/2026: o plano da corrida e a previa (Entregas V3 5.2).
+    expect(resourcesForClass('PERSONAL_INTAKE')).toHaveLength(11);
     expect(
       resourcesForClass('PERSONAL_INTAKE').every(
         ({ disposition }) => disposition === 'DELETE',

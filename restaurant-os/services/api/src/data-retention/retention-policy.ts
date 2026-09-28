@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-09-22.v10';
+export const RETENTION_POLICY_VERSION = '2026-09-28.v11';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -763,6 +763,47 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'A entrega guarda nome, telefone, endereco, a coordenada da casa e a GEOMETRIA da rota ate a porta. Dois anos e o horizonte em que o restaurante ainda compara desempenho de entrega ano a ano; a NOTA e a conta continuam no Order/Bill, que esta purga nao toca (DeliveryOrder aponta para Order, e nao o contrario). Entrega com estorno vinculado fica de fora pelo predicado.',
   },
   {
+    /*
+     * O PLANO DA CORRIDA (Entregas V3 5.2). O documento de cada revisao guarda
+     * o tracado ate a porta dos clientes (`legs`) e, no replanejamento, pode
+     * guardar a posicao GPS do entregador (`startPoint`). Mesmo prazo e mesma
+     * classe da `DeliveryOrder` de onde as pernas saem: dois anos. A purga do
+     * plano nunca esbarra em chave estrangeira — nenhuma tabela aponta para a
+     * revisao; ela aponta para a corrida (RESTRICT), que fica.
+     */
+    key: 'delivery-run-plan-revision',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'DeliveryRunPlanRevision',
+    table: 'DeliveryRunPlanRevision',
+    timestampColumn: 'createdAt',
+    retentionDays: 730,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Plano publicado de cada corrida: tracado ate a porta dos clientes e, no replanejamento, a posicao do entregador. Mesmo horizonte da DeliveryOrder (730 dias), de onde as pernas saem.',
+  },
+  {
+    /*
+     * A PREVIA QUE NINGUEM APLICOU. Ela e calculada para o operador decidir,
+     * vale 5 minutos e carrega o mesmo tracado e a mesma posicao do plano
+     * aplicado. Nao publicada, ela nao e historico de nada: sai em 7 dias
+     * (margem para investigar um conflito de replanejamento no mesmo turno).
+     */
+    key: 'delivery-run-plan-preview',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'DeliveryRunPlanRevision',
+    table: 'DeliveryRunPlanRevision',
+    timestampColumn: 'createdAt',
+    retentionDays: 7,
+    disposition: 'DELETE',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    extraPredicate: `t."state" <> 'APPLIED'`,
+    rationale:
+      'Previa de replanejamento nao aplicada: tracado e posicao do entregador calculados para uma decisao que nao foi tomada. Sete dias cobrem a investigacao do conflito no mesmo turno.',
+  },
+  {
     key: 'delivery-proof-photo',
     dataClass: 'PERSONAL_INTAKE',
     model: 'DeliveryProofPhoto',
@@ -1244,10 +1285,19 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       'arrivedLongitude',
       'routeGeometry',
       'returnGeometry',
+      'legTargetLatitude',
+      'legTargetLongitude',
       'deliveryProofNote',
     ],
     retentionKey: 'delivery-order',
     note: 'Art. 7 V. 730 dias; entrega com estorno vinculado fica pela obrigacao fiscal. `deliveryProofNote` entrou em 02/09/2026 pela varredura de schema: a prova de entrega em texto livre nomeia quem recebeu — as vezes um terceiro que nunca comprou nada — e ficava fora do REDACT enquanto o endereco e a coordenada da mesma linha saiam. `returnGeometry` entrou em 19/09/2026 no MESMO commit que criou a coluna: o tracado da volta SAI DA PORTA DO CLIENTE e reidentifica a casa exatamente como o da ida — nenhum radical de nome de coluna ("geometry") o denunciaria na varredura, entao a declaracao teve de ser deliberada.',
+  },
+  {
+    model: 'DeliveryRunPlanRevision',
+    subject: 'CUSTOMER',
+    fields: ['startPoint', 'legs', 'reasonNote'],
+    retentionKey: 'delivery-run-plan-revision',
+    note: 'Art. 7 V. 730 dias, o prazo da DeliveryOrder de onde as pernas saem; previa nao aplicada sai em 7 dias (delivery-run-plan-preview). `legs` e o tracado ate a porta dos clientes; `startPoint` pode ser a posicao GPS do entregador no replanejamento (Entregas V3 5.2).',
   },
   {
     model: 'DeliveryProofPhoto',

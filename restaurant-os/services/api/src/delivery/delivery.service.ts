@@ -34,10 +34,7 @@ import {
 } from '../database/transaction-locks';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { normalizeIdempotencyKey } from '../domain-events/idempotency-key';
-import {
-  haversineMeters,
-  optimizeRoute,
-} from '../core-ai/routing/route-optimizer';
+import { haversineMeters } from '../core-ai/routing/route-optimizer';
 import { lateDeliveries } from '../core-ai/routing/delivery-intel';
 import { DeliveryMapIntel } from './delivery-map-intel';
 import {
@@ -126,6 +123,8 @@ import {
   registerStopReturnWithin,
 } from './delivery-run-return';
 import { physicalPhaseOf, type ActiveRun } from './delivery-run-state';
+import { persistQueueOrder, planQueueOrder } from './courier-queue-order';
+import { buildDispatchPlanDocument } from './delivery-run-plan';
 import {
   readActiveRun,
   RUN_STATE_STOP_SELECT,
@@ -702,6 +701,24 @@ function courierPresenceRequired(run: ActiveRun) {
       'O entregador ainda não voltou da corrida anterior. Registre a volta no Recolher e despache de novo.',
     runId: run.runId,
     phase: run.phase,
+  });
+}
+
+/**
+ * A composicao que sairia agora nao e a que o operador viu (Entregas V3 5.2,
+ * V2-U05). Nada foi escrito; a resposta leva a composicao atual e as paradas
+ * que ficariam, para a tela mostrar antes de o operador confirmar de novo.
+ */
+function dispatchCompositionChanged(
+  current: readonly string[],
+  skipped: ReadonlyArray<{ id: string; reason: string }>,
+) {
+  return new ConflictException({
+    code: 'DELIVERY_DISPATCH_COMPOSITION_CHANGED',
+    message:
+      'As entregas desta saída mudaram desde que você conferiu. Confira de novo e despache.',
+    current,
+    skipped: skipped.map((item) => ({ id: item.id, reason: item.reason })),
   });
 }
 
@@ -3309,7 +3326,15 @@ export class DeliveryService {
      * ainda esta VOLTANDO; ai ela registra a presenca naquela corrida
      * (`returnSource = DISPATCH_ATTESTED`) e mais nada — nenhum dinheiro.
      */
-    options: { courierPresent?: boolean } = {},
+    options: {
+      courierPresent?: boolean;
+      /**
+       * A composicao que o operador viu no planejador (Entregas V3 5.2,
+       * V2-U05). Diferente da que sairia agora: 409
+       * `DELIVERY_DISPATCH_COMPOSITION_CHANGED`, sem escrita nenhuma.
+       */
+      expectedStopIds?: readonly string[];
+    } = {},
   ) {
     const delivery = await this.find(tenantId, branchId, deliveryId);
     if (delivery.status !== 'ASSIGNED') {
@@ -3420,13 +3445,40 @@ export class DeliveryService {
     }
 
     /*
-     * A ORDEM FRESCA VEM PRIMEIRO. `optimizeCourierRoute` e quem sabe encaixar
-     * uma entrega atribuida ha dez segundos na fila deste entregador; despachar
+     * A ORDEM FRESCA VEM PRIMEIRO. O otimizador e quem sabe encaixar uma
+     * entrega atribuida ha dez segundos na fila deste entregador; despachar
      * sobre uma `routeSeq` velha encadearia as pernas na ordem de ontem.
+     *
+     * PLANEJADA, E NAO GRAVADA (Entregas V3 5.2). Ate aqui o despacho chamava
+     * `optimizeCourierRoute`, que ESCREVIA a fila dentro da transacao ambiente
+     * da idempotencia e deixava as linhas ASSIGNED travadas enquanto o
+     * roteirizador respondia (segundos). Agora a fila e so planejada aqui
+     * (`planQueueOrder`, puro), a roteirizacao corre sem trava nenhuma, e a
+     * escrita da fila entra na transacao da saida, junto com o resto.
      */
-    if (delivery.courierId) {
-      await this.optimizeCourierRoute(tenantId, branchId, delivery.courierId);
-    }
+    const planoDaFila = delivery.courierId
+      ? planQueueOrder(
+          origin,
+          await this.prisma.deliveryOrder.findMany({
+            where: {
+              tenantId,
+              branchId,
+              courierId: delivery.courierId,
+              status: { in: ['ASSIGNED', 'DISPATCHED'] },
+            },
+            select: {
+              id: true,
+              latitude: true,
+              longitude: true,
+              status: true,
+              routeSeq: true,
+            },
+          }),
+        )
+      : null;
+    const seqPlanejada = new Map(
+      (planoDaFila?.writes ?? []).map((w) => [w.id, w.routeSeq] as const),
+    );
 
     /*
      * A CORRIDA E O CONJUNTO ASSIGNED DESTE ENTREGADOR, na ordem da fila.
@@ -3440,7 +3492,7 @@ export class DeliveryService {
      * (`courier-run.ts`). Duas verdades sobre "qual e a proxima parada" seriam
      * o mesmo defeito por outro caminho.
      */
-    const corrida = delivery.courierId
+    const lidas = delivery.courierId
       ? await this.prisma.deliveryOrder.findMany({
           where: {
             tenantId,
@@ -3461,9 +3513,28 @@ export class DeliveryService {
             paymentStatus: true,
             paymentMethod: true,
             routeSeq: true,
+            attemptNo: true,
           },
         })
       : [];
+    /*
+     * NA ORDEM DO PLANO DA FILA, e nao na do banco: a fila planejada ainda nao
+     * foi gravada. A parada que o plano nao conhece (atribuida entre as duas
+     * leituras) vai para o fim, na ordem de antes — e o CAS da fila, na
+     * transacao, nao a toca.
+     */
+    const corrida = lidas
+      .map((parada) => ({
+        ...parada,
+        routeSeq: seqPlanejada.get(parada.id) ?? parada.routeSeq,
+      }))
+      .sort(
+        (a, b) =>
+          (seqPlanejada.has(a.id) ? 0 : 1) - (seqPlanejada.has(b.id) ? 0 : 1) ||
+          (a.routeSeq ?? Number.MAX_SAFE_INTEGER) -
+            (b.routeSeq ?? Number.MAX_SAFE_INTEGER) ||
+          a.id.localeCompare(b.id),
+      );
     /*
      * ENTREGA SEM ENTREGADOR NA COLUNA nao deveria existir em ASSIGNED, mas se
      * existir ela ainda pode sair: vira uma corrida de uma parada so, com a
@@ -3485,6 +3556,7 @@ export class DeliveryService {
               paymentStatus: delivery.paymentStatus,
               paymentMethod: delivery.paymentMethod,
               routeSeq: delivery.routeSeq,
+              attemptNo: delivery.attemptNo,
             },
           ];
     if (!paradas.some((parada) => parada.id === deliveryId)) {
@@ -3596,6 +3668,26 @@ export class DeliveryService {
         },
       ];
     });
+
+    /*
+     * A COMPOSICAO QUE O OPERADOR VIU (Entregas V3 5.2, V2-U05). O planejador
+     * mostra quais sacolas vao sair; se entre a tela e o clique uma parada
+     * ficou pronta, deixou de ficar, entrou ou saiu da fila, a corrida que
+     * sairia nao e a que ele aprovou. Com `expectedStopIds`, a diferenca
+     * recusa ANTES de qualquer escrita e de qualquer chamada ao roteirizador,
+     * com a composicao atual para a tela mostrar. Sem ele, o comportamento de
+     * sempre (o painel antigo nao manda).
+     */
+    if (options.expectedStopIds) {
+      const esperadas = new Set(options.expectedStopIds);
+      const atuais = embarcam.map((parada) => parada.id);
+      const igual =
+        esperadas.size === atuais.length &&
+        atuais.every((id) => esperadas.has(id));
+      if (!igual) {
+        throw dispatchCompositionChanged(atuais, skipped);
+      }
+    }
 
     const pontos = embarcam.map((parada) => ({
       lat: parada.latitude,
@@ -3821,11 +3913,37 @@ export class DeliveryService {
             totalTravelMeters: null,
           };
       const codigo = codigos[indice];
+      /*
+       * A PROVENIENCIA DA PERNA (Entregas V3 5.2): de onde ela sai (a loja ou
+       * a parada anterior DESTA corrida), qual revisao do plano a gravou e a
+       * coordenada da casa quando foi medida. E isso que deixa a leitura
+       * recusar desenhar uma perna que comeca numa parada que saiu da corrida.
+       */
+      const anteriorNaCorrida = indice > 0 ? embarcam[indice - 1] : null;
+      const proveniencia = {
+        legFromKind: anteriorNaCorrida ? 'STOP' : 'STORE',
+        legFromDeliveryId: anteriorNaCorrida?.id ?? null,
+        legPlanRevision: 1,
+        legTargetLatitude: parada.latitude,
+        legTargetLongitude: parada.longitude,
+        // A origem da volta: rua (mapbox/osrm) ou linha reta. Nula onde
+        // nenhuma volta foi medida (parada do meio, ou sem resposta).
+        returnRouteSource: ultima && volta ? volta.source : null,
+      };
       return {
         id: parada.id,
         code: parada.code,
         customerName: parada.customerName,
         routeSeq: parada.routeSeq,
+        attemptNo: parada.attemptNo,
+        latitude: parada.latitude,
+        longitude: parada.longitude,
+        leg: {
+          geometry: perna.geometry,
+          source: perna.source,
+          durationSec: perna.durationSec,
+          distanceMeters: perna.distanceMeters,
+        },
         etaMinutes: etaCumulativo,
         legMeters: perna.distanceMeters,
         legSource: perna.source,
@@ -3865,6 +3983,9 @@ export class DeliveryService {
           routeCongestion: perna.congestion,
           routeComputedAt: agora,
           ...retorno,
+          ...proveniencia,
+          // A posicao na corrida vem do plano da fila (ainda nao gravado).
+          routeSeq: parada.routeSeq,
         } satisfies Prisma.DeliveryOrderUpdateInput,
       };
     });
@@ -3912,8 +4033,59 @@ export class DeliveryService {
             dispatchedAt: agora,
             dispatchedBy: actorId ?? null,
             changeFundCents: changeFundCents ?? null,
+            planRevision: 1,
           },
         });
+        /*
+         * A REVISAO 1 DO PLANO (Entregas V3 5.2), na mesma transacao que cria
+         * a corrida: o que foi publicado ao entregador na saida — sequencia,
+         * pernas medidas agora e a volta. E contra ela que o replanejamento
+         * (5.5) compara e numera.
+         */
+        const documento = buildDispatchPlanDocument({
+          departedAt: agora,
+          stops: escritas.map((escrita) => ({
+            id: escrita.id,
+            code: escrita.code,
+            attemptNo: escrita.attemptNo + 1,
+            leg: escrita.leg,
+          })),
+          returnLeg: volta,
+        });
+        await tx.deliveryRunPlanRevision.create({
+          data: {
+            tenantId,
+            branchId,
+            runId,
+            courierId: delivery.courierId,
+            revision: documento.revision,
+            baseRevision: documento.baseRevision,
+            state: documento.state,
+            reason: documento.reason,
+            startPoint:
+              documento.startPoint as unknown as Prisma.InputJsonValue,
+            sequence: documento.sequence as unknown as Prisma.InputJsonValue,
+            legs: documento.legs as unknown as Prisma.InputJsonValue,
+            createdBy: actorId ?? null,
+            createdAt: agora,
+            appliedBy: actorId ?? null,
+            appliedAt: agora,
+          },
+        });
+      }
+      /*
+       * A FILA PLANEJADA ANTES DA ROTEIRIZACAO e gravada so agora, sob a mesma
+       * transacao da saida (CAS da fila: so linha que continua ASSIGNED para
+       * este entregador). As paradas que embarcam ganham `DISPATCHED` logo
+       * abaixo, com a mesma `routeSeq`; a que fica na bancada guarda a posicao
+       * planejada.
+       */
+      if (delivery.courierId && planoDaFila && planoDaFila.writes.length > 0) {
+        await persistQueueOrder(
+          tx,
+          { tenantId, branchId, courierId: delivery.courierId },
+          planoDaFila.writes,
+        );
       }
       for (const escrita of escritas) {
         const gravada = await tx.deliveryOrder.updateMany({
@@ -6059,146 +6231,48 @@ export class DeliveryService {
      * (`courier-run.ts`): `routeSeq` manda, sem sequencia vai para o fim, e o
      * id desempata — duas verdades diferentes sobre "qual e a proxima parada"
      * seriam o mesmo defeito por outro caminho.
-     */
-    const jaNaRua = stops
-      .filter((s) => s.status === 'DISPATCHED')
-      .sort(
-        (a, b) =>
-          (a.routeSeq ?? Number.MAX_SAFE_INTEGER) -
-            (b.routeSeq ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id),
-      );
-    const naFila = stops.filter((s) => s.status !== 'DISPATCHED');
-
-    /*
-     * A FILA SAI DA LOJA, e nao da ultima parada dele.
      *
-     * `ASSIGNED` quer dizer "atribuida e AINDA NA LOJA": a comida esta no
-     * balcao, o motoboy nao a pegou. Ele vai busca-la quando voltar, entao a
-     * origem dessas paradas e a filial — medir a partir de onde ele esta agora
-     * daria um numero que nunca vai acontecer.
-     */
-    if (naFila.length === 0) {
-      return {
-        courierId,
-        order: jaNaRua.map((s) => s.id),
-        legs: [],
-        totalMeters: 0,
-        totalMinutes: 0,
-        rewrittenStopIds: [] as string[],
-      };
-    }
-
-    const route = optimizeRoute(
-      origin,
-      naFila.map((s) => ({ id: s.id, lat: s.latitude, lng: s.longitude })),
-    );
-
-    /*
-     * PLANEJAMENTO GRAVA EM COLUNA DE PLANEJAMENTO.
+     * Essa regra, a fila saindo da LOJA e a numeracao depois do maior
+     * `routeSeq` de quem ja saiu moram em `planQueueOrder`, puro, desde o 5.2 —
+     * o despacho planeja com ela SEM gravar e so grava a fila na transacao da
+     * saida, depois de roteirizar.
      *
-     * Isto aqui gravava `distanceMeters` e `etaMinutes` — as colunas do que foi
-     * COBRADO e do que foi MEDIDO no despacho — com haversine puro, sem
-     * condicao nenhuma sobre o valor anterior. O pedido do link publico chega
-     * com a distancia da rota real congelada na criacao (foi ela que sustentou
-     * a taxa que o cliente pagou), e o primeiro clique de "atribuir" a
-     * substituia por uma linha reta. A prova do preco morria em silencio, e o
-     * resumo do entregador passava a somar a linha reta como quilometragem
-     * rodada.
+     * PLANEJAMENTO GRAVA EM COLUNA DE PLANEJAMENTO: nunca `distanceMeters`
+     * (a distancia COBRADA, congelada na criacao) nem `etaMinutes` (a medicao
+     * do despacho). Ver `delivery-charged-distance.spec.ts`.
      *
-     * Por que o otimizador nao preenche `distanceMeters` nem quando ela esta
-     * nula: quem mede de verdade e o despacho (rota de rua, com o provedor).
-     * Deixar a haversine entrar primeiro congelaria o numero PIOR para sempre,
-     * porque depois de preenchida a coluna nao aceita mais escrita.
-     */
-    /*
      * FORMA DE CALLBACK, E NAO DE ARRAY — e isto e o conserto de "nao consigo
-     * atribuir nenhuma entrega".
+     * atribuir nenhuma entrega". `$transaction([...])` (lote) e INCOMPATIVEL
+     * com a transacao ambiente que a camada de idempotencia abre em volta de
+     * toda mutacao HTTP: o proxy do `PrismaService` lanca
+     * `IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK`, o `assign` estourava
+     * com 500 e a entrega VOLTAVA a pendente. A forma de callback funciona nos
+     * DOIS mundos: com ambiente reusa o `tx`, sem ambiente abre um proprio.
      *
-     * `$transaction([...])` (lote) e INCOMPATIVEL com a transacao ambiente que
-     * a camada de idempotencia abre em volta de toda mutacao HTTP. O proxy do
-     * `PrismaService` intercepta `$transaction` quando ha ambiente e, se o
-     * argumento nao for funcao, lanca `Error`
-     * ('IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK').
-     *
-     * Como `optimizeCourierRoute` roda dentro do `assign`, todo POST
-     * `/delivery/:id/assign` estourava: 500 no cliente, e a entrega VOLTAVA a
-     * pendente, porque o erro derruba a transacao ambiente inteira — inclusive
-     * o `updateMany` que ja tinha marcado ASSIGNED. O sintoma era "clico em
-     * atribuir e nao acontece nada", cinco vezes seguidas.
-     *
-     * Os testes unitarios nao pegavam porque chamam o servico direto, sem o
-     * interceptor de idempotencia — logo, sem transacao ambiente. A forma de
-     * callback funciona nos DOIS mundos: com ambiente ela reusa o `tx` que ja
-     * existe, sem ambiente ela abre um proprio.
+     * A ESCRITA E UM CAS, COM ESCOPO LITERAL E VERSAO (Entregas V3, 5.1): ver
+     * `persistQueueOrder`.
      */
-    /*
-     * A NUMERACAO DA FILA COMECA DEPOIS DE QUEM JA SAIU. Nenhuma linha
-     * DISPATCHED entra neste laco: o `update` so alcanca `route.legs`, que
-     * vem de `naFila`.
-     *
-     * "DEPOIS" E O MAIOR NUMERO DELES, E NAO QUANTOS SAO (19/09/2026).
-     * `routeSeq` de quem ja saiu nao e uma faixa continua: o despacho parcial
-     * deixa vao de proposito — sai a parada 1 e a 3, a 2 fica na bancada porque
-     * o pedido dela nao ficou pronto (`skipped`) — e quem cancela ou e retirado
-     * abre outro. Contar as linhas daria base 2 com a parada 3 na rua, e a
-     * primeira da fila nasceria com `routeSeq` 3, EMPATADA com ela. O empate
-     * nao e cosmetico: a ordenacao da corrida e `routeSeq` e o id desempata,
-     * entao a fila poderia se intrometer no meio de quem ja esta na rua, e a
-     * proxima cadeia de pernas sairia da casa errada.
-     *
-     * O `Math.max` com a contagem segura o caso das sequencias nulas: linha
-     * DISPATCHED sem `routeSeq` (legado) vale por uma posicao, e nao por zero.
-     */
-    const ultimoNaRua = jaNaRua.reduce(
-      (maior, parada) => Math.max(maior, parada.routeSeq ?? 0),
-      0,
-    );
-    const jaNaRuaCount = Math.max(jaNaRua.length, ultimoNaRua);
-    /*
-     * A ESCRITA E UM CAS, COM ESCOPO LITERAL E VERSAO (Entregas V3, 5.1).
-     *
-     * Era `update({where:{id}})`: sem tenant nem filial no WHERE, sem
-     * `version`, e sem perguntar se a linha ainda era da fila. Entre a leitura
-     * la em cima e esta escrita outro tablet pode ter cancelado, despachado ou
-     * trocado o entregador da parada — e a escrita devolvia `routeSeq` e
-     * planejamento a uma linha cancelada, ou renumerava uma parada que ja
-     * tinha saido (a rota de quem ja saiu mudando debaixo da moto). Agora so
-     * a linha que CONTINUA ASSIGNED para ESTE entregador e reescrita; a que
-     * saiu da fila fica como o outro gesto a deixou. `version` sobe porque a
-     * ordem da parada mudou: o If-Match do painel tem de envelhecer junto.
-     */
-    const rewrittenStopIds = await this.prisma.$transaction(async (tx) => {
-      const escritas: string[] = [];
-      for (const [index, leg] of route.legs.entries()) {
-        const escrita = await tx.deliveryOrder.updateMany({
-          where: {
-            id: leg.id,
-            tenantId,
-            branchId,
-            courierId,
-            status: 'ASSIGNED',
-          },
-          data: {
-            routeSeq: jaNaRuaCount + index + 1,
-            plannedLegMeters: leg.legMeters,
-            plannedEtaMinutes: leg.etaMinutes,
-            version: { increment: 1 },
-          },
-        });
-        if (escrita.count === 1) escritas.push(leg.id);
-      }
-      return escritas;
-    });
+    const plano = planQueueOrder(origin, stops);
+    const rewrittenStopIds =
+      plano.writes.length === 0
+        ? []
+        : await this.prisma.$transaction((tx) =>
+            persistQueueOrder(
+              tx,
+              { tenantId, branchId, courierId },
+              plano.writes,
+            ),
+          );
 
     return {
       courierId,
       // A corrida INTEIRA na ordem que o motoboy vai cumprir: quem ja esta na
       // rua primeiro, e a fila otimizada atras. Devolver so a fila faria a
       // tela achar que a corrida encolheu.
-      order: [...jaNaRua.map((s) => s.id), ...route.order],
-      legs: route.legs,
-      totalMeters: route.totalMeters,
-      totalMinutes: route.totalMinutes,
+      order: plano.order,
+      legs: plano.route.legs,
+      totalMeters: plano.route.totalMeters,
+      totalMinutes: plano.route.totalMinutes,
       // As linhas que esta escrita reescreveu (e cuja `version` subiu): quem
       // devolve a versao de uma delas ao painel soma a escrita daqui.
       rewrittenStopIds,

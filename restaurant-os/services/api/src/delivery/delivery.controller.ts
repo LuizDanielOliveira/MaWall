@@ -517,7 +517,14 @@ export class DeliveryController {
       // Ausente e nulo: a loja nao registrou fundo. Nunca vira zero aqui.
       body.changeFundCents ?? null,
       // So `true` declara presenca (V2-C07); ausente nunca vira sim.
-      { courierPresent: body.courierPresent === true },
+      {
+        courierPresent: body.courierPresent === true,
+        // A composicao que o planejador mostrou (V2-U05). Ausente: sem
+        // conferencia, como o painel antigo.
+        ...(body.expectedStopIds
+          ? { expectedStopIds: body.expectedStopIds }
+          : {}),
+      },
     );
   }
 

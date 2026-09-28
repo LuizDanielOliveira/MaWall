@@ -106,6 +106,8 @@ describe('a revisao do portal do entregador (integracao)', () => {
       await prisma.tableSession.deleteMany({ where: { tenantId } });
       await prisma.restaurantTable.deleteMany({ where: { tenantId } });
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+      // O plano da corrida (Entregas V3 5.2) restringe a exclusao da corrida.
+      await prisma.deliveryRunPlanRevision.deleteMany({ where: { tenantId } });
       await prisma.deliveryRun.deleteMany({ where: { tenantId } });
       await prisma.courier.deleteMany({ where: { tenantId } });
       // O kernel de idempotencia e o nucleo da conclusao fisica deixam

@@ -930,3 +930,114 @@ e `check-delivery-v3-criteria`.
   sete dias com o CLI em zero.
 - `courier-link` (3.3/3.4): o portal por corrida ativa e o "Voltei" para a
   corrida só com paradas canceladas.
+
+## Incremento 5, subpasso 5.2: o plano da corrida e a revisão 1 no despacho
+
+Branch `entregas-v3-inc5-mapa`, a partir de `ff35f43`
+(`permis/gracious-albattani-ej9gob`), sessão paralela. Node 22.23.2,
+Postgres 16 e Redis locais.
+
+### O que mudou
+
+- **Migração aditiva `20260928100000_plano_da_corrida`** (sem função, gatilho
+  ou bloco `DO`; `lock_timeout` de 5 s):
+  - `DeliveryRun.planRevision` (padrão 1, sem backfill), `planAppliedAt`,
+    `planReason`, `planStartState`, com CHECK (`planRevision >= 1`, estado
+    `ON_PLAN`/`UNCERTAIN` ou nulo).
+  - `DeliveryOrder.legFromKind`, `legFromDeliveryId`, `legPlanRevision`,
+    `legTargetLatitude`, `legTargetLongitude`, `returnRouteSource`. Sem CHECK
+    na tabela quente, pelo critério de `20260927180000` (a validação varreria a
+    tabela sob a trava do `ADD COLUMN`).
+  - Tabela `DeliveryRunPlanRevision` com FK composta para a corrida (RESTRICT),
+    únicos `(tenant, filial, corrida, revisão)` e `commandId`, e três CHECKs
+    escritas sem passagem por NULL: estado × número × hora de aplicação ×
+    validade; motivo nomeado com `DISPATCH` se e só se base 0; documento em
+    lista, ciência só depois de recebido e sempre com canal.
+  - A política de release (`migrationPolicyFindings`) dá **0 achados** para o
+    arquivo: não há instrução que peça exceção nem drill PG18.
+- **Retenção e LGPD.** Recursos `delivery-run-plan-revision` (730 dias, o
+  prazo da `DeliveryOrder`) e `delivery-run-plan-preview` (prévia não aplicada,
+  7 dias, predicado `state <> 'APPLIED'`), ambos `PERSONAL_INTAKE`/`DELETE`.
+  Modelo declarado em `PERSONAL_DATA_MODELS` (`startPoint`, `legs`,
+  `reasonNote`), no plano de encerramento (DELETE) e na anonimização de conta;
+  `legTarget*` entram nas colunas redigidas da `DeliveryOrder`. Versão da
+  política `2026-09-28.v11`. Inventário LGPD, contrato de isolamento
+  (relação crítica e FK validada) atualizados.
+- **Despacho grava a revisão 1** na mesma transação da corrida: sequência
+  (id, código, tentativa desta saída), pernas loja→A→B e a volta, com
+  `geometrySource` e `estimateBasis`. Linha reta do roteirizador não vira
+  geometria no plano (`STRAIGHT_LINE_ESTIMATE`). Cada parada ganha a
+  proveniência da perna e a origem da volta (`returnRouteSource`, que marca
+  `straight` quando a volta é linha reta). Módulo puro `delivery-run-plan.ts`
+  com os tipos do documento (geometria `[lng, lat]` tipada).
+- **`expectedStopIds` opcional no despacho** (V2-U05, servidor): composição
+  diferente da conferida dá 409 `DELIVERY_DISPATCH_COMPOSITION_CHANGED
+  {current, skipped}` antes de qualquer escrita e de qualquer chamada ao
+  roteirizador. A comparação é de conjunto (a ordem é do otimizador).
+- **Otimizador em dois tempos.** `planQueueOrder` (puro) e
+  `persistQueueOrder` (CAS de 5.1) em `courier-queue-order.ts`.
+  `optimizeCourierRoute` continua igual para quem o chama; o despacho só
+  planeja a fila antes de roteirizar e grava a fila na transação da saída.
+  Nenhuma linha fica travada durante a roteirização, mesmo dentro da
+  transação ambiente da idempotência.
+- **`ROUTE_LEG_RESET`** (cancelar e desatribuir) limpa também a proveniência e
+  `returnRouteSource`: origem de um traçado que não existe mais.
+- **Gatilhos do portal: não mudaram.** A revisão do portal já sobe pelo
+  `routeSeq`, `status` e demais colunas do despacho. A inclusão de
+  `planRevision`/`legPlanRevision` fica para quando o portal ler o plano
+  (5.5/5.7), com a decisão registrada lá.
+
+### Vermelho antes da correção
+
+`delivery-run-plan.integration.spec.ts` contra o `delivery.service.ts`
+anterior (schema novo aplicado): `Tests: 4 failed, 4 total`.
+- Revisão 1: `Expected length: 1` / `Received length: 0` (nenhuma revisão).
+- Volta em linha reta: `Expected: "straight"` / `Received: null`.
+- U05: `esperava recusa` (o despacho saiu com a composição mudada).
+- Trava durante a roteirização: `Raw query failed. Code: 55P03. could not
+  obtain lock on row in relation "DeliveryOrder"` — a fila escrita pelo
+  otimizador ficava travada enquanto o roteirizador respondia.
+
+### Testes que mudaram de expectativa, e por quê
+
+- Dublês unitários do despacho (`delivery-charged-distance`,
+  `a-volta-que-nao-aconteceu`, `o-despacho-respeita-agenda-e-parceiro`,
+  `delivery-realtime`) ganharam `deliveryRunPlanRevision.create`. Nenhuma
+  asserção mudou.
+- `delivery-cancel.spec`: o `toEqual` exato do reset ganhou as seis colunas
+  novas (continua exato).
+- `charged-distance-lives-on-the-ticket.spec`: a varredura do otimizador lê o
+  método mais `courier-queue-order.ts` e exige que o método delegue às duas
+  funções; as mesmas asserções (`optimizeRoute(`, `plannedLegMeters`, nunca
+  `distanceMeters:` nem `etaMinutes:`).
+- Inventários fechados de retenção e encerramento: listas explícitas ganharam
+  o modelo novo (PERSONAL_INTAKE 9 → 11 recursos; plano de encerramento 22 →
+  23 modelos).
+- Limpeza das suítes de integração: o helper
+  `purgeDeliveryRunReceiptRevisionsForTest` apaga também o plano da corrida;
+  quatro suítes sem o helper apagam o plano antes da corrida.
+
+### Validação
+
+| Comando | Resultado |
+| --- | --- |
+| `pnpm test:integration` | 121 suítes, 936 testes; 1 falha de limpeza (`courier-portal-revision`, FK do plano) corrigida e reexecutada: 3 suítes, 21 testes verdes |
+| `pnpm test:integration delivery-run-plan` | 5/5 (inclui as 11 formas proibidas recusadas pela CHECK que as nomeia) |
+| `pnpm test:e2e` | 5 suítes, 17 testes |
+| `npx tsc --noEmit -p tsconfig.build.json` | sem erro |
+| `node --max-old-space-size=4096 ./scripts/lint-budget.mjs` | PASS, dívida 897 (igual à base) |
+| `node scripts/check-tenant-query-scoping.mjs` | OK, nenhuma query nova sem tenant |
+| `node scripts/check-tenant-isolation.mjs` | OK, 168 modelos, 65 relações compostas, 121 FKs validadas |
+| `node scripts/check-recovery-readiness.mjs --coverage-only` | schema coberto por inteiro |
+
+Painel e portal: sem mudança de código neste subpasso (a frase do 409 novo
+entra com a UI do planejador no 5.6).
+
+Gate: `pnpm gate:local -- --required --fail-fast` (Node 22.23.2): **OK, 53
+etapas verdes em 20,0 min**: unitários da API 651 suítes / 9.032 testes,
+integração 122 suítes / 941 testes com Postgres real, conta nova, peso do painel e o corpus de migrações. Duas
+correções de ambiente e uma do texto antes disso: `shellcheck` e `actionlint`
+1.7.12 (pinado, SHA-256 conferido) instalados na máquina; histórico completo
+buscado (`git fetch --unshallow`) para a prova de convergência; o comentário da
+migração dizia "ADD COLUMN", e o corpus conta o texto bruto (11 contra 10
+`DROP COLUMN` derivados) — reescrito sem mudar SQL nenhum.

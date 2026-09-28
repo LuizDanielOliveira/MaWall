@@ -194,10 +194,19 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
       'arrivedLongitude',
       'routeGeometry',
       'returnGeometry',
+      'legTargetLatitude',
+      'legTargetLongitude',
       'deliveryProofNote',
     ],
     rationale:
       'Mesma trava: RefundIntent restringe DeliveryOrder. A GEOMETRIA DA ROTA sai junto com o endereco — o tracado ate a porta reidentifica a casa mesmo sem o texto do endereco, e deixa-lo seria anonimizar a etiqueta e guardar o mapa. `returnGeometry` (19/09/2026) sai pelo MESMO motivo e no mesmo gesto: ele COMECA na porta do cliente, entao guardar so a volta seria apagar a ida e manter o mapa do mesmo endereco.',
+  },
+  {
+    model: 'DeliveryRunPlanRevision',
+    disposition: 'DELETE',
+    fields: ['startPoint', 'legs', 'reasonNote'],
+    rationale:
+      'O plano de cada corrida guarda o tracado ate a porta dos clientes e pode guardar a posicao do entregador (Entregas V3 5.2). Nenhuma tabela aponta para ele e nenhum dinheiro depende dele: a corrida, as paradas e o recibo ficam; o documento do plano sai inteiro.',
   },
   {
     model: 'DeliveryProofPhoto',

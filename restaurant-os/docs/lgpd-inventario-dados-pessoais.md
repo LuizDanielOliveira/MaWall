@@ -33,7 +33,7 @@ do relógio de retenção. A execução em produção continua condicionada às 
 de retenção e aos bloqueios legais existentes.
 
 > **Versão 2 — 30/08/2026.** Política de retenção executável correspondente:
-> `2026-09-22.v10` (`services/api/src/data-retention/retention-policy.ts`),
+> `2026-09-28.v11` (`services/api/src/data-retention/retention-policy.ts`),
 > com o incremento de trajetos descrito acima.
 >
 > A versão 1 (29/08) deixou **catorze** modelos sem prazo nenhum. A versão 2
@@ -127,11 +127,24 @@ vinculado fica fora da purga. Evidência financeira vence minimização.
 | `latitude`, `longitude`, `arrivedLatitude`, `arrivedLongitude` | Art. 7, V | 730 dias | idem |
 | `routeGeometry` (Json) — o traçado até a porta | Art. 7, V | 730 dias | idem |
 | `returnGeometry` (Json) — o traçado **a partir da** porta (última parada → filial) | Art. 7, V | 730 dias | idem |
+| `legTargetLatitude`, `legTargetLongitude` — a coordenada da casa quando a perna foi medida (Entregas V3 5.2) | Art. 7, V | 730 dias | idem |
 | `deliveryProofNote` — a prova de entrega em texto livre, que às vezes **nomeia quem recebeu** | Art. 7, IX | 730 dias | idem |
 
 A nota e a conta continuam no `Order`/`Bill`, que esta purga **não** toca:
 `DeliveryOrder` aponta para `Order`, e não o contrário. Entrega com estorno
 vinculado fica pela obrigação fiscal.
+
+### `DeliveryRunPlanRevision` — o plano da corrida (Entregas V3 5.2)
+
+| Campo | Base legal | Prazo | Quem acessa |
+| --- | --- | --- | --- |
+| `legs` (Json) — o traçado de cada perna até a porta dos clientes | Art. 7, V | **730 dias** (DELETE automático), o prazo da `DeliveryOrder` | `delivery.view` / `delivery.dispatch` |
+| `startPoint` (Json) — de onde o plano parte; no replanejamento pode ser a posição GPS do entregador | Art. 7, V | 730 dias; prévia não aplicada sai em **7 dias** | idem |
+| `reasonNote` — o motivo do replanejamento em texto livre do operador; pode nomear alguém | Art. 7, IX | 730 dias | idem |
+
+A revisão 1 nasce no despacho; cada replanejamento aplicado acrescenta uma.
+Nenhuma tabela aponta para a revisão e nenhum dinheiro depende dela: a purga e
+a anonimização de conta apagam a linha inteira, e a corrida e as paradas ficam.
 
 ### `DeliveryProofPhoto` — a foto da entrega
 

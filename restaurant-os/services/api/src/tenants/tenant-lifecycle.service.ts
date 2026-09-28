@@ -417,6 +417,10 @@ const REDACT_DELIVERY_ORDER = {
   // a ida e deixar a volta seria anonimizar metade do caminho. `Prisma.DbNull`
   // como o vizinho — coluna Json nao aceita `null` de JS aqui.
   returnGeometry: Prisma.DbNull,
+  // A coordenada da casa no momento em que a perna foi medida (Entregas V3
+  // 5.2): a mesma casa de `latitude`/`longitude`, redigida junto.
+  legTargetLatitude: null,
+  legTargetLongitude: null,
   // "entregue ao porteiro Joao": a prova de entrega em texto livre nomeia quem
   // recebeu — as vezes um terceiro que nunca comprou nada. Mesma varredura de
   // 02/09/2026.
@@ -508,6 +512,7 @@ export const TENANT_ANONYMIZATION_COLUMNS: Record<string, readonly string[]> = {
   DeliveryProofPhoto: ['bytes', 'latitude', 'longitude'],
   CourierRunToken: ['lastLatitude', 'lastLongitude', 'tokenHash'],
   CourierDeliveryTrace: ['outbound', 'returning'],
+  DeliveryRunPlanRevision: ['startPoint', 'legs', 'reasonNote'],
   Reservation: Object.keys(REDACT_RESERVATION),
   WaitlistEntry: Object.keys(REDACT_WAITLIST),
   Order: Object.keys(REDACT_ORDER),
@@ -928,6 +933,9 @@ export class TenantLifecycleService {
     ).count;
     rows.CourierDeliveryTrace = (
       await tx.courierDeliveryTrace.deleteMany({ where: { tenantId } })
+    ).count;
+    rows.DeliveryRunPlanRevision = (
+      await tx.deliveryRunPlanRevision.deleteMany({ where: { tenantId } })
     ).count;
 
     rows.Customer = (

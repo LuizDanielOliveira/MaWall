@@ -218,6 +218,20 @@ export class DispatchDeliveryDto {
   @IsOptional()
   @IsBoolean()
   courierPresent?: boolean;
+
+  /**
+   * A COMPOSICAO QUE O OPERADOR VIU (Entregas V3 5.2, V2-U05): os ids das
+   * paradas que o planejador mostrou saindo nesta corrida. Se a composicao
+   * atual for outra (uma parada ficou pronta, deixou de ficar, entrou ou saiu
+   * da fila), o despacho recusa com 409 `DELIVERY_DISPATCH_COMPOSITION_CHANGED`
+   * e nao escreve nada. Ausente: sem conferencia, como sempre.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  expectedStopIds?: string[];
 }
 
 /**

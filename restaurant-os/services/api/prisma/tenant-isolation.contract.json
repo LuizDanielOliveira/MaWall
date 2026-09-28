@@ -80,6 +80,7 @@
       "DeliveryOrder",
       "DeliveryProofPhoto",
       "DeliveryRun",
+      "DeliveryRunPlanRevision",
       "DeliveryRunReceiptRevision",
       "ExternalPaymentRecord",
       "FiscalDocumentMirror",
@@ -313,6 +314,22 @@
         "id"
       ],
       "constraint": "DeliveryOrder_tenantId_branchId_runId_fkey"
+    },
+    {
+      "model": "DeliveryRunPlanRevision",
+      "field": "run",
+      "target": "DeliveryRun",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "runId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryRunPlanRevision_tenantId_branchId_runId_fkey"
     },
     {
       "model": "DeliveryRunReceiptRevision",
@@ -1224,6 +1241,7 @@
   "requiredValidatedConstraints": [
     "DeliveryOrder_tenantId_branchId_runId_fkey",
     "DeliveryRun_tenantId_branchId_fkey",
+    "DeliveryRunPlanRevision_tenantId_branchId_runId_fkey",
     "DeliveryRunReceiptRevision_tenantId_branchId_runId_fkey",
     "IntegrationProductionGrant_scope_fkey",
     "OperationalMetricCaptureCheckpoint_tenantId_branchId_fkey",

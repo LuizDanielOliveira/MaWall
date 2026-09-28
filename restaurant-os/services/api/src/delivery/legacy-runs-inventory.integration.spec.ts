@@ -70,6 +70,10 @@ describe('delivery:legacy-runs --dry-run (integracao, Entregas V3 5.0)', () => {
     for (const id of [tenantId, otherTenantId]) {
       await harness.runInTenant(id, async () => {
         await prisma.deliveryOrder.deleteMany({ where: { tenantId: id } });
+        // O plano da corrida (Entregas V3 5.2) restringe a exclusao da corrida.
+        await prisma.deliveryRunPlanRevision.deleteMany({
+          where: { tenantId: id },
+        });
         await prisma.deliveryRun.deleteMany({ where: { tenantId: id } });
         await prisma.courier.deleteMany({ where: { tenantId: id } });
         await prisma.tenant.deleteMany({ where: { id } });
