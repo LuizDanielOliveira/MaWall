@@ -11,6 +11,7 @@ import { DeliveryAccountGate } from './delivery-account-gate';
 import { DeliveryController } from './delivery.controller';
 import { DeliveryIncidentService } from './delivery-incident.service';
 import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
+import { DeliveryRunReceiptCorrectionService } from './delivery-run-receipt-correction.service';
 import { DeliveryRunReceiptService } from './delivery-run-receipt.service';
 import { DeliveryRunService } from './delivery-run.service';
 import { DeliveryService } from './delivery.service';
@@ -106,6 +107,11 @@ import { OperationalAlertsModule } from '../operational-alerts/operational-alert
      * como la (ele depende so do `ConfigService`, global).
      */
     DeliveryRunReceiptService,
+    /*
+     * A CORRECAO DA CONTAGEM DO RECIBO (Entregas V3 6.5): comando proprio,
+     * que le o recibo atual pela leitura unica acima para o 409.
+     */
+    DeliveryRunReceiptCorrectionService,
     OpaqueCursorCodec,
     /*
      * AS OCORRENCIAS DA ENTREGA (Entregas V3 4.4/4.5): o relato do motoboy, a

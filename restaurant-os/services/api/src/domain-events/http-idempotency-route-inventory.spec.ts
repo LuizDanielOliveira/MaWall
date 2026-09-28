@@ -383,11 +383,20 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // HTTP transacional da classe (`@RequireTransactionalMutations('delivery')`)
   // e respondem so id, estado e versao. Nenhuma e skip: um duplo clique nao
   // pode instruir duas vezes nem abrir dois relatos da mesma intencao.
-  total: 304,
-  required: 254,
+  // E +1 em `total` e `required` (28/09/2026, Entregas V3 6.5):
+  // `POST /delivery/runs/:runId/receipt/corrections`, a CORRECAO DA CONTAGEM
+  // do recibo da corrida. Herda o recibo `http` do
+  // `@RequireTransactionalMutations('delivery')` da classe, EXATAMENTE como o
+  // Recolher ao lado: por dentro o servico abre o journal de DOMINIO
+  // `delivery.run.receipt.correct` (`IdempotencyService.run`, em
+  // `MONEY_COMMAND_SCOPES`), cujo id e o id da revisao `COUNT_CORRECTION` — e
+  // por ela que a resposta perdida volta. Nao e skip: um duplo clique nao pode
+  // gravar duas correcoes da mesma contagem.
+  total: 305,
+  required: 255,
   explicitSkip: 50,
   legacy: 0,
-  sha256: 'c9744e3ed3a9a4cd6fcd7a10f6b29203b36f81df6c70d4638d9b7b17740cfb13',
+  sha256: '245c6eece761ab2fc299f2cf53dbc1b9d29d6a9bb7ce7fa745bc7903f0ce2e84',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

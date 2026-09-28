@@ -288,6 +288,7 @@ function row(overrides: Partial<ClosureStopInput> = {}): ClosureStopInput {
         cashRegisterId: 'caixa-1',
       },
     ],
+    declaration: null,
     ...overrides,
   };
 }

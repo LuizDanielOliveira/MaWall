@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
+import { runStopDeclarationOf } from './delivery-run-collect';
+import { LATEST_DOOR_DECLARATION } from './door-payment-read';
 import {
   headFromLegacySummary,
   readRevisionBody,
+  receiptDeclarationRefOf,
   RECEIPT_COUNT_KINDS,
   stopClosureRevision,
   stopSettlementRevision,
@@ -243,7 +246,9 @@ export type RunReceiptRevised = {
 /**
  * As paradas da corrida e os pagamentos da conta de cada uma, numa leitura de
  * quantidade FIXA de comandos (duas), qualquer que seja o tamanho da corrida.
- * Pagamento anterior a saida da parada nao e da porta: fica de fora.
+ * Pagamento anterior a saida da parada nao e da porta: fica de fora. A
+ * declaracao da porta vem pela relacao do mesmo select (a revisao mais
+ * recente) e e escolhida por `runStopDeclarationOf` — o leitor do Recolher.
  */
 async function readClosureStopsWithin(
   tx: Prisma.TransactionClient,
@@ -262,6 +267,8 @@ async function readClosureStopsWithin(
       amountReceivedCents: true,
       changeCents: true,
       totalCents: true,
+      attemptNo: true,
+      doorDeclarations: LATEST_DOOR_DECLARATION,
       order: {
         select: {
           bill: { select: { id: true, totalCents: true, paidCents: true } },
@@ -321,6 +328,7 @@ async function readClosureStopsWithin(
               cashRegisterId: payment.cashRegisterId,
             }))
         : [],
+      declaration: receiptDeclarationRefOf(runStopDeclarationOf(row)),
     };
   });
 }

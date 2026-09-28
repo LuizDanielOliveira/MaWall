@@ -88,6 +88,21 @@ export const MONEY_COMMAND_SCOPES = {
    * dinheiro de rua e exatamente o que alguem vai procurar meses depois.
    */
   collectDeliveryRun: 'delivery.run.collect',
+  /**
+   * Rota HTTP real: POST delivery/runs/:runId/receipt/corrections (Entregas V3
+   * 6.5) — a CORRECAO DA CONTAGEM do recibo da corrida: uma revisao
+   * `COUNT_CORRECTION` so de acrescimo (id = id deste journal), a versao da
+   * corrida sobe e a trilha guarda antes e depois. Nao move centavo: nenhum
+   * pagamento, conta, parada ou caixa e tocado.
+   *
+   * ENTRA NESTA LISTA pelo mesmo argumento do redrive acima: a lista responde
+   * "isto e um comando de dinheiro?" para a guarda de RETENCAO, e quem
+   * reescreveu o que foi CONTADO na volta do motoboy e exatamente o que alguem
+   * vai procurar meses depois. Journal de DOMINIO pelo caminho legado, como o
+   * recolhimento: permanente, e a recuperacao da resposta perdida le a
+   * revisao pelo id do comando.
+   */
+  correctDeliveryRunReceipt: 'delivery.run.receipt.correct',
 } as const;
 
 export const MONEY_COMMAND_SCOPE_NAMES = Object.freeze(

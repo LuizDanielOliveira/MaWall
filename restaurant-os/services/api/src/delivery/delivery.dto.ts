@@ -464,6 +464,34 @@ export class CollectDeliveryRunDto {
   note?: string;
 }
 
+/**
+ * A CORRECAO DA CONTAGEM DO RECIBO (Entregas V3 6.5, FIN03) —
+ * `POST /delivery/runs/:runId/receipt/corrections`.
+ *
+ * So a contagem: o valor que devia ter sido contado, o motivo (obrigatorio,
+ * como o da diferenca no Recolher; 3 a 300 caracteres, que e o que a CHECK da
+ * revisao aceita) e a revisao que o operador viu (`baseReceiptId`, o recibo
+ * atual da tela). A diferenca NAO vem do cliente: o servidor a mede contra o
+ * esperado da revisao cabeca. Sem `@Type(() => Number)`, como no Recolher: o
+ * corpo e JSON, e uma conversao silenciosa transformaria lixo em zero.
+ */
+export class CorrectRunCountDto {
+  @IsInt()
+  @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  countedCashCents!: number;
+
+  // O comprimento sem os espacos das pontas (o que vai para a revisao) e
+  // conferido de novo no servico: "   a" passa aqui e nao la.
+  @IsString()
+  @MinLength(3)
+  @MaxLength(300)
+  reason!: string;
+
+  @IsUUID()
+  baseReceiptId!: string;
+}
+
 export class DeliveryZoneDto {
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 1 })

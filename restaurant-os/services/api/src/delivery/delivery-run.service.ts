@@ -41,6 +41,7 @@ import {
   collectCountOf,
   collectResultFromRevision,
   headFromLegacySummary,
+  receiptDeclarationRefOf,
   type CollectRunResult,
   type ReceiptHead,
   type ReceiptRevisionStop,
@@ -838,6 +839,11 @@ export class DeliveryRunService {
               : null;
 
       const stopById = new Map(stops.map((stop) => [stop.id, stop]));
+      // A entrada do plano de cada parada: e dela (e nao de outra leitura) que
+      // o recibo tira a declaracao da porta que o plano usou.
+      const inputById = new Map(
+        inputs.map((input) => [input.deliveryId, input]),
+      );
 
       /*
        * (d2) O ESTOQUE DA CORRIDA INTEIRA, TRAVADO UMA VEZ E EM ORDEM GLOBAL
@@ -1249,7 +1255,9 @@ export class DeliveryRunService {
           changeCents: settledRow.changeCents,
           paymentIds: [...paymentIds],
           cashRegisterId: stopCashRegisterId,
-          declaration: null,
+          declaration: receiptDeclarationRefOf(
+            inputById.get(stop.id)?.declaration,
+          ),
         });
       }
 

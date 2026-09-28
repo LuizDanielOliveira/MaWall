@@ -455,7 +455,190 @@ describe('Recibo da corrida (e2e HTTP)', () => {
     }
   });
 
+  /*
+   * 6.5 — A CORRECAO DA CONTAGEM PELA PORTA HTTP DE VERDADE (FIN03, P5).
+   *
+   * Papeis minimos com login real: quem so baixa entrega (sem
+   * `cash_register.adjust`) e barrado no guard; quem tem as duas corrige. O
+   * contrato e o do Recolher: chave obrigatoria (400), `If-Match` obrigatorio
+   * (428), versao velha e 409 com o recibo ATUAL, e a mesma chave devolve a
+   * mesma resposta. O R1 continua na linha do tempo como foi gravado.
+   */
+  it('V3-FIN03 (6.5): sem cash_register.adjust 403; sem chave 400; sem If-Match 428; If-Match velho 409 com o recibo atual; a correcao vira R2 e a mesma chave repete a resposta', async () => {
+    const f = await seedRun();
+    const shown = await readRun(f.runId);
+    const projected =
+      shown.collect.cashSalesCents +
+      shown.collect.changeFundCents +
+      (shown.collect.unknown[0]?.remainingCents ?? 0);
+    // R1: contou R$ 10 a menos, com motivo.
+    const collected = await collect(f.runId, shown.version, {
+      summaryVersion: shown.collect.summaryVersion,
+      expectedCashCents: projected,
+      receivedCashCents: projected - 1_000,
+      note: 'Faltou uma nota de 10',
+      resolutions: [
+        {
+          deliveryId: f.deliveryB,
+          paymentMethod: 'CASH',
+          tenderedCents: B_TOTAL,
+        },
+      ],
+    });
+    expect(outcome(collected)).toMatchObject({
+      status: 201,
+      body: { differenceCents: -1_000, settlement: 'SETTLED' },
+    });
+    const r1 = (collected.body as { receiptId: string }).receiptId;
+    const before = await request(app.getHttpServer())
+      .get(`/api/delivery/runs/${f.runId}/receipt`)
+      .set('Authorization', session.authorization)
+      .expect(200);
+    const version = (before.body as { run: { version: number } }).run.version;
+    expect(before.body).toMatchObject({ current: { receiptId: r1, seq: 1 } });
+
+    const body = {
+      countedCashCents: projected,
+      reason: 'A nota de 10 estava no bolso do motoboy',
+      baseReceiptId: r1,
+    };
+    const soBaixa = await seedRoleUser(tenantId, branchId, [
+      'delivery.view',
+      'delivery.deliver',
+    ]);
+    const corretor = await seedRoleUser(tenantId, branchId, [
+      'delivery.view',
+      'delivery.deliver',
+      'cash_register.adjust',
+    ]);
+
+    // Sem a autoridade de ajuste de caixa: o guard barra, nada e gravado.
+    const barrado = await correct(soBaixa, f.runId, body, {
+      version,
+      key: correctionKey(f.runId),
+    });
+    expect(outcome(barrado)).toMatchObject({ status: 403 });
+    // Sem chave: 400 legivel. Sem If-Match: 428.
+    const semChave = await correct(corretor, f.runId, body, {
+      version,
+      key: null,
+    });
+    expect(semChave.status).toBe(400);
+    const semVersao = await correct(corretor, f.runId, body, {
+      version: null,
+      key: correctionKey(f.runId),
+    });
+    expect(semVersao.status).toBe(428);
+    // Versao velha: 409 com o recibo ATUAL (a tela redesenha com ele).
+    const velha = await correct(corretor, f.runId, body, {
+      version: version - 1,
+      key: correctionKey(f.runId),
+    });
+    expect(outcome(velha)).toMatchObject({
+      status: 409,
+      body: {
+        code: 'DELIVERY_RUN_VERSION_CONFLICT',
+        current: { run: { id: f.runId, version }, current: { receiptId: r1 } },
+      },
+    });
+
+    // A correcao: R2, contada de novo, medida contra o esperado da cabeca.
+    const key = correctionKey(f.runId);
+    const aceita = await correct(corretor, f.runId, body, { version, key });
+    expect(outcome(aceita)).toMatchObject({
+      status: 201,
+      body: {
+        ok: true,
+        runId: f.runId,
+        seq: 2,
+        supersedesId: r1,
+        expectedCashCents: projected,
+        countedCashCents: projected,
+        differenceCents: 0,
+      },
+    });
+    // A mesma chave: a mesma resposta, nenhuma revisao a mais.
+    const repetida = await correct(corretor, f.runId, body, { version, key });
+    expect(outcome(repetida)).toMatchObject({
+      status: 201,
+      body: aceita.body as Record<string, unknown>,
+    });
+
+    const after = await request(app.getHttpServer())
+      .get(`/api/delivery/runs/${f.runId}/receipt`)
+      .set('Authorization', session.authorization)
+      .expect(200);
+    const receipt = after.body as {
+      run: { version: number };
+      current: { receiptId: string; custody: { count: unknown } };
+      revisions: Array<{
+        seq: number;
+        kind: string;
+        actor: unknown;
+        custody: { count: unknown };
+      }>;
+    };
+    expect(receipt.run.version).toBe(version + 1);
+    expect(receipt.current.receiptId).toBe(
+      (aceita.body as { receiptId: string }).receiptId,
+    );
+    expect(receipt.revisions.map((r) => [r.seq, r.kind])).toEqual([
+      [1, 'COLLECT'],
+      [2, 'COUNT_CORRECTION'],
+    ]);
+    // O R1 como foi gravado; o R2 com o nome de quem corrigiu.
+    expect(receipt.revisions[0].custody.count).toMatchObject({
+      kind: 'COUNTED',
+      countedCashCents: projected - 1_000,
+      differenceCents: -1_000,
+      reason: 'Faltou uma nota de 10',
+    });
+    expect(receipt.revisions[1]).toMatchObject({
+      actor: {
+        kind: 'USER',
+        name: 'Papel delivery.view + delivery.deliver + cash_register.adjust',
+      },
+      custody: {
+        count: {
+          kind: 'CORRECTED',
+          countedCashCents: projected,
+          differenceCents: 0,
+          reason: 'A nota de 10 estava no bolso do motoboy',
+        },
+      },
+    });
+    await tenantContext.runWithTenant(tenantId, async () => {
+      await expect(
+        prisma.deliveryRunReceiptRevision.count({
+          where: { tenantId, branchId, runId: f.runId },
+        }),
+      ).resolves.toBe(2);
+    });
+  });
+
   // -----------------------------------------------------------------------
+
+  function correctionKey(runId: string): string {
+    return `delivery.run.receipt.correct.${runId}.${randomUUID()}`;
+  }
+
+  /** O POST da correcao como o painel o faz (chave do gesto, `If-Match`). */
+  function correct(
+    who: Session,
+    runId: string,
+    body: Record<string, unknown>,
+    headers: { version: number | null; key: string | null },
+  ): Promise<Response> {
+    let call = request(app.getHttpServer())
+      .post(`/api/delivery/runs/${runId}/receipt/corrections`)
+      .set('Authorization', who.authorization)
+      .set('Origin', ORIGIN);
+    if (headers.key !== null) call = call.set('Idempotency-Key', headers.key);
+    if (headers.version !== null) {
+      call = call.set('If-Match', `"${headers.version}"`);
+    }
+    return call.send(body);
+  }
 
   async function readRun(runId: string): Promise<RunDto> {
     const response = await request(app.getHttpServer())

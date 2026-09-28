@@ -34,6 +34,7 @@ import {
   DeliveryAccountGate,
   OPEN_DELIVERY_ACCOUNT_GATE,
 } from './delivery-account-gate';
+import { DeliveryRunReceiptCorrectionService } from './delivery-run-receipt-correction.service';
 import {
   DeliveryRunReceiptService,
   STAFF_RECEIPT_SCOPE,
@@ -48,6 +49,7 @@ import {
   CollectDeliveryRunDto,
   CompleteDeliveryDto,
   ConfirmCourierReturnDto,
+  CorrectRunCountDto,
   CourierSummaryQueryDto,
   CreateCourierDto,
   CreateDeliveryDto,
@@ -138,6 +140,12 @@ export class DeliveryController {
      * `grafo-de-injecao.spec.ts` confere a injecao.
      */
     @Optional() private readonly incidents?: DeliveryIncidentService,
+    /**
+     * A CORRECAO DA CONTAGEM DO RECIBO (Entregas V3 6.5). No FIM da lista,
+     * pelo mesmo contrato; `grafo-de-injecao.spec.ts` confere a injecao real.
+     */
+    @Optional()
+    private readonly receiptCorrections?: DeliveryRunReceiptCorrectionService,
   ) {}
 
   /*
@@ -678,6 +686,43 @@ export class DeliveryController {
   }
 
   /**
+   * CORRIGIR A CONTAGEM DO RECIBO (Entregas V3 6.5, FIN03, P5). Exige as DUAS
+   * autoridades (`PermissionGuard` e E logico): `delivery.deliver`, de quem
+   * mexe no dinheiro da porta, e `cash_register.adjust`, de quem pode
+   * reescrever o saldo esperado do caixa — corrigir o que foi CONTADO e a
+   * mesma autoridade. Uma revisao nova, so de acrescimo; nada de dinheiro se
+   * move. Mesmo contrato do Recolher: `Idempotency-Key` obrigatorio (400
+   * legivel), `If-Match` com a versao da corrida entre aspas (428 sem ele),
+   * journal de dominio proprio (`delivery.run.receipt.correct`) e o recibo
+   * HTTP herdado de `@RequireTransactionalMutations('delivery')`.
+   */
+  @RequirePermissions('delivery.deliver', 'cash_register.adjust')
+  @Post('runs/:runId/receipt/corrections')
+  correctRunCount(
+    @CurrentUser() user: JwtPayload,
+    @Param('runId') runId: string,
+    @Body() body: CorrectRunCountDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    const key = normalizeIdempotencyKey(idempotencyKey);
+    if (!key) {
+      throw new BadRequestException(
+        'Envie Idempotency-Key (8 a 200 caracteres) para corrigir a contagem.',
+      );
+    }
+    return this.runReceiptCorrections().correct(
+      user.tenantId,
+      this.branch(user),
+      runId,
+      body,
+      user,
+      key,
+      this.deliveryVersion(ifMatch, true, 'corrida')!,
+    );
+  }
+
+  /**
    * RECOLHER. Journal de dominio proprio (`delivery.run.collect`), como a
    * baixa unitaria; `Idempotency-Key` e obrigatorio e recusado com 400 legivel
    * antes de tocar o servico — o interceptor HTTP ja o exige, e esta linha e
@@ -843,6 +888,16 @@ export class DeliveryController {
       throw new ServiceUnavailableException('Recibo da corrida indisponível');
     }
     return this.receipts;
+  }
+
+  /** Falha alto se alguem construiu o controller sem a correcao do recibo. */
+  private runReceiptCorrections(): DeliveryRunReceiptCorrectionService {
+    if (!this.receiptCorrections) {
+      throw new ServiceUnavailableException(
+        'Correção do recibo da corrida indisponível',
+      );
+    }
+    return this.receiptCorrections;
   }
 
   /**

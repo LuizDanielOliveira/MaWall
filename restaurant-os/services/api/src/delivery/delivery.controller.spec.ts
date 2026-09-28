@@ -1,3 +1,4 @@
+import { BadRequestException, type HttpException } from '@nestjs/common';
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { requiredPermissions } from '../testing/controller-metadata';
 import { DeliveryController } from './delivery.controller';
@@ -75,6 +76,98 @@ describe('DeliveryController permissions', () => {
     ]);
   });
 
+  /**
+   * CORRIGIR A CONTAGEM DO RECIBO (Entregas V3 6.5, P5) exige as DUAS
+   * autoridades: `delivery.deliver` e `cash_register.adjust`. Quem so baixa
+   * entrega nao reescreve o que foi contado; quem so ajusta caixa nao mexe
+   * no recibo da corrida.
+   */
+  it('correctRunCount requires delivery.deliver AND cash_register.adjust', () => {
+    expect([...(permissionFor('correctRunCount') ?? [])].sort()).toEqual([
+      'cash_register.adjust',
+      'delivery.deliver',
+    ]);
+  });
+
+  describe('correctRunCount: o contrato HTTP antes do servico', () => {
+    const user = {
+      sub: 'operador',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      email: 'operador@mawall.invalid',
+      authVersion: 1,
+    };
+    const body = {
+      countedCashCents: 9_500,
+      reason: 'Recontado',
+      baseReceiptId: '8a3c9a4e-7d1b-4f0e-9c2a-1b2c3d4e5f60',
+    };
+    const build = () => {
+      const correct = jest.fn().mockResolvedValue({ ok: true });
+      const controller = new DeliveryController(
+        {} as never,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { correct } as never,
+      );
+      return { controller, correct };
+    };
+
+    it('sem Idempotency-Key: 400 antes do servico', () => {
+      const { controller, correct } = build();
+      expect(() =>
+        controller.correctRunCount(user, 'run-1', body, undefined, '"3"'),
+      ).toThrow(BadRequestException);
+      expect(correct).not.toHaveBeenCalled();
+    });
+
+    it('sem If-Match: 428; If-Match fraco ou torto: 400', () => {
+      const { controller, correct } = build();
+      const status = (ifMatch: string | undefined) => {
+        try {
+          void controller.correctRunCount(
+            user,
+            'run-1',
+            body,
+            'delivery.run.receipt.correct.run-1.k1',
+            ifMatch,
+          );
+        } catch (error) {
+          return (error as HttpException).getStatus();
+        }
+        return 0;
+      };
+      expect(status(undefined)).toBe(428);
+      expect(status('W/"3"')).toBe(400);
+      expect(status('"tres"')).toBe(400);
+      expect(correct).not.toHaveBeenCalled();
+    });
+
+    it('com chave e versao, o servico recebe a versao numerica e a chave normalizada', async () => {
+      const { controller, correct } = build();
+      await controller.correctRunCount(
+        user,
+        'run-1',
+        body,
+        'delivery.run.receipt.correct.run-1.k1',
+        '"3"',
+      );
+      expect(correct).toHaveBeenCalledWith(
+        'tenant-1',
+        'branch-1',
+        'run-1',
+        body,
+        user,
+        'delivery.run.receipt.correct.run-1.k1',
+        3,
+      );
+    });
+  });
+
   it('does not grant delivery commands through generic order/report permissions', () => {
     const forbiddenAliases = new Set(['order.create', 'report.view']);
     const methods = Object.getOwnPropertyNames(DeliveryController.prototype)
@@ -89,7 +182,8 @@ describe('DeliveryController permissions', () => {
           name !== 'deliveryRuns' &&
           name !== 'runReceipts' &&
           name !== 'scope' &&
-          name !== 'deliveryIncidents',
+          name !== 'deliveryIncidents' &&
+          name !== 'runReceiptCorrections',
       )
       .map((name) => name as keyof DeliveryController);
 

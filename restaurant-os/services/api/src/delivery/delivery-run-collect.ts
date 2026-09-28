@@ -1596,8 +1596,15 @@ export function toRunStopInput(
  * A declaracao da porta da TENTATIVA ATUAL, como o plano a le — ou nula (sem
  * declaracao, de outra tentativa, ou uma linha que esta casa nao escreveu: a
  * CHECK do banco garante as tres coisas que se conferem aqui).
+ *
+ * E o UNICO leitor da declaracao para o dinheiro da corrida: o plano do
+ * Recolher e o recibo (inclusive a revisao do fechamento pelo caminho
+ * unitario, `delivery-run-receipt-revisions.ts`) passam por aqui, com a
+ * relacao `LATEST_DOOR_DECLARATION` no select.
  */
-function runStopDeclarationOf(row: RunStopRow): RunStopDeclarationInput | null {
+export function runStopDeclarationOf(
+  row: Pick<RunStopRow, 'attemptNo' | 'doorDeclarations'>,
+): RunStopDeclarationInput | null {
   const latest = declarationOfAttempt(row.doorDeclarations, row.attemptNo ?? 0);
   if (!latest || !isDoorPaymentOutcome(latest.outcome)) return null;
   const parts = readDoorPaymentParts(latest.parts);

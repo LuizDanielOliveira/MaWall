@@ -14,6 +14,7 @@ import {
   DeliveryAccountGate,
 } from './delivery-account-gate';
 import type { CourierLinkService } from './courier-link.service';
+import type { DeliveryRunReceiptCorrectionService } from './delivery-run-receipt-correction.service';
 import type { DeliveryRunReceiptService } from './delivery-run-receipt.service';
 import type { DeliveryRunService } from './delivery-run.service';
 import type { DeliveryIncidentService } from './delivery-incident.service';
@@ -59,13 +60,14 @@ import type { DeliveryService } from './delivery.service';
  * 26/09/2026 a corrida somou tres (vinte e nove), e a assercao foi o que
  * mandou corrigir esta frase. Em 27/09/2026 a V3 somou a recuperacao dos
  * efeitos fisicos (trinta) e, no 6.2, o historico e o recibo pelo caixa
- * (trinta e tres).
+ * (trinta e tres). No 6.5, a correcao da contagem do recibo (trinta e
+ * quatro).
  *
  * O risco nao e teorico e esta escrito no repositorio:
  * `TenantLifecycleService.liveWorkWarnings` avisa a quem vai cortar uma conta
  * que "existe entrega ja PAGA que ainda nao chegou na porta (...) aqui NAO ha
  * rede automatica: nenhum processo conclui, cancela ou estorna entrega
- * sozinho". Fechar aquelas trinta e tres rotas congelaria dinheiro de consumidor para
+ * sozinho". Fechar aquelas trinta e quatro rotas congelaria dinheiro de consumidor para
  * sempre — e a conta em `BILLING_BLOCKED`, ao contrario da suspensa, mantem
  * toda sessao viva justamente para que alguem ainda possa termina-las.
  */
@@ -447,6 +449,25 @@ const INVOCACOES: Invocacao[] = [
         ),
       ),
   },
+  // Entregas V3 6.5: corrigir a contagem de uma corrida JA recolhida termina
+  // trabalho — e o registro do dinheiro que ja voltou. Fora do portao.
+  {
+    metodo: 'correctRunCount',
+    chamar: (c) =>
+      Promise.resolve(
+        c.correctRunCount(
+          USER,
+          'run-1',
+          {
+            countedCashCents: 9_500,
+            reason: 'Recontado',
+            baseReceiptId: '8a3c9a4e-7d1b-4f0e-9c2a-1b2c3d4e5f60',
+          },
+          'chave-correcao-1',
+          '"1"',
+        ),
+      ),
+  },
   // V3 (27/09/2026): reaplicar os efeitos fisicos de uma entrega que JA
   // aconteceu termina trabalho — comida entregue, estoque a baixar. Fora do
   // portao, como as vizinhas.
@@ -555,6 +576,8 @@ function servicoFalso() {
     instruction: metodo('incidentInstruction'),
     resolve: metodo('resolveIncident'),
   };
+  // E a correcao da contagem (Entregas V3 6.5), a mesma lente.
+  const corrections = { correct: metodo('correctRunCount') };
   // O kernel de comandos criticos (a rota de reaplicar os efeitos fisicos o
   // exige): so roda o handler — o que se mede aqui e SE o servico e alcancado.
   const kernel = {
@@ -568,6 +591,7 @@ function servicoFalso() {
     kernel: kernel as unknown as IdempotencyService,
     receipts: receipts as unknown as DeliveryRunReceiptService,
     incidents: incidents as unknown as DeliveryIncidentService,
+    corrections: corrections as unknown as DeliveryRunReceiptCorrectionService,
     chamadas,
   };
 }
@@ -595,8 +619,16 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
   it.each(['create', 'quote', 'searchAddress'] as const)(
     '%s recusa ANTES de tocar o DeliveryService',
     async (metodo) => {
-      const { service, links, runs, kernel, receipts, chamadas } =
-        servicoFalso();
+      const {
+        service,
+        links,
+        runs,
+        kernel,
+        receipts,
+        incidents,
+        corrections,
+        chamadas,
+      } = servicoFalso();
       const controller = new DeliveryController(
         service,
         portaoQueRecusaTudo(),
@@ -604,6 +636,8 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
         runs,
         kernel,
         receipts,
+        incidents,
+        corrections,
       );
       const invocacao = INVOCACOES.find((i) => i.metodo === metodo);
 
@@ -615,7 +649,8 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
   );
 
   it('as tres rotas nomeiam a operacao que estavam comecando', async () => {
-    const { service, links, runs, kernel, receipts } = servicoFalso();
+    const { service, links, runs, kernel, receipts, incidents, corrections } =
+      servicoFalso();
     const { gate, assertCanStartDelivery } = portaoQueAceitaTudo();
     const controller = new DeliveryController(
       service,
@@ -624,6 +659,8 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       runs,
       kernel,
       receipts,
+      incidents,
+      corrections,
     );
 
     for (const metodo of ['create', 'quote', 'searchAddress'] as const) {
@@ -647,8 +684,16 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
    */
   it('nenhuma outra rota e alcancada pela recusa, nem mesmo com o portao fechado', async () => {
     const comPortao = new Set(['create', 'quote', 'searchAddress']);
-    const { service, links, runs, kernel, receipts, incidents, chamadas } =
-      servicoFalso();
+    const {
+      service,
+      links,
+      runs,
+      kernel,
+      receipts,
+      incidents,
+      corrections,
+      chamadas,
+    } = servicoFalso();
     const controller = new DeliveryController(
       service,
       portaoQueRecusaTudo(),
@@ -657,6 +702,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       kernel,
       receipts,
       incidents,
+      corrections,
     );
 
     for (const invocacao of INVOCACOES) {
@@ -668,8 +714,9 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
     // so vivia na prosa, e prosa nao quebra quando alguem soma uma rota: o
     // cabecalho dizia "vinte" com a tabela ja em vinte e seis. Quem somar a
     // proxima vai ver esta assercao vermelha e subir para corrigir a frase.
-    // 33 -> 38 (Entregas V3 4.5): as cinco rotas das ocorrencias.
-    expect(INVOCACOES.length - comPortao.size).toBe(38);
+    // 33 -> 38 (Entregas V3 4.5): as cinco rotas das ocorrencias; -> 39
+    // (Entregas V3 6.5): a correcao da contagem do recibo.
+    expect(INVOCACOES.length - comPortao.size).toBe(39);
     expect(chamadas).toHaveLength(INVOCACOES.length - comPortao.size);
   });
 
@@ -683,7 +730,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
    * tambem.
    */
   it('o portao cobre exatamente as rotas de `delivery.create`, nem mais nem menos', async () => {
-    const { service, links, runs, kernel, receipts, incidents } =
+    const { service, links, runs, kernel, receipts, incidents, corrections } =
       servicoFalso();
     const controller = new DeliveryController(
       service,
@@ -693,6 +740,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       kernel,
       receipts,
       incidents,
+      corrections,
     );
 
     const recusadas: string[] = [];
@@ -737,7 +785,8 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
         nome !== 'deliveryRuns' &&
         nome !== 'runReceipts' &&
         nome !== 'scope' &&
-        nome !== 'deliveryIncidents',
+        nome !== 'deliveryIncidents' &&
+        nome !== 'runReceiptCorrections',
     );
     expect(rotas.filter((nome) => !cobertas.has(nome))).toEqual([]);
   });

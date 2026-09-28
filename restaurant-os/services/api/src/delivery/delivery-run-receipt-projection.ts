@@ -14,10 +14,12 @@ import {
   countOriginsOf,
   custodyOf,
   financialStateOf,
+  receiptDeclarationRefOf,
   receiptRevisionsOf,
   shortCodeOf,
   type ReceiptCountView,
   type ReceiptCustody,
+  type ReceiptDeclarationRef,
   type ReceiptPart,
   type ReceiptRevisionKind,
   type ReceiptRevisionRecord,
@@ -104,6 +106,11 @@ export type ReceiptStopView = {
   /** TODAS as referencias desta parada, de todas as revisoes. */
   paymentIds: string[];
   cashRegisterId: string | null;
+  /**
+   * A declaracao da porta (identidade da revisao) que valia no fato — ou, antes
+   * do recolhimento, a que o plano le agora. Referencia interna (equipe).
+   */
+  declaration: ReceiptDeclarationRef | null;
 };
 
 export type ReceiptElectronicView = {
@@ -479,6 +486,7 @@ function currentFromRevision(
       changeCents: stop.changeCents,
       paymentIds: [...(paymentsByStop.get(stop.deliveryId) ?? [])],
       cashRegisterId: stop.cashRegisterId,
+      declaration: stop.declaration ? { ...stop.declaration } : null,
     })),
     ledgerRefs: {
       paymentIds: [...paymentsByStop.values()].flat(),
@@ -557,6 +565,7 @@ function liveCurrent(
         changeCents: row?.changeCents ?? 0,
         paymentIds: [],
         cashRegisterId: null,
+        declaration: receiptDeclarationRefOf(row?.declaration),
       };
     }),
     ledgerRefs: { paymentIds: [], cashRegisterIds: [], commandId: null },
@@ -663,7 +672,9 @@ export type CourierRunReceiptView = {
     prepaid: ReceiptCurrent['prepaid'];
     notReceived: ReceiptCurrent['notReceived'];
     unknown: ReceiptCurrent['unknown'];
-    stops: Array<Omit<ReceiptStopView, 'paymentIds' | 'cashRegisterId'>>;
+    stops: Array<
+      Omit<ReceiptStopView, 'paymentIds' | 'cashRegisterId' | 'declaration'>
+    >;
   };
   revisions: Array<{
     receiptId: string;
@@ -688,8 +699,9 @@ export type CourierRunReceiptView = {
  * so COPIA ou OMITE campos — nenhum numero e recalculado aqui, entao todo
  * numero que o entregador ve e identico ao da equipe. Fica de fora: quem
  * operou (id e nome; so o tipo do ator fica), o texto do motivo (so
- * `hasReason`), as referencias do razao (pagamentos, caixas, comando) e o
- * nome do proprio entregador. A lista e de INCLUSAO: um campo novo na
+ * `hasReason`), as referencias do razao (pagamentos, caixas, comando), a
+ * identidade interna da declaracao da porta e o nome do proprio entregador.
+ * A lista e de INCLUSAO: um campo novo na
  * projecao da equipe nao chega aqui sem alguem decidir.
  */
 export function toCourierView(

@@ -43,6 +43,11 @@ import {
   CourierLinkService,
   type CourierPortalView,
 } from './courier-link.service';
+import { readRevisionBody } from './delivery-run-receipt';
+import {
+  DeliveryRunReceiptService,
+  STAFF_RECEIPT_SCOPE,
+} from './delivery-run-receipt.service';
 import { DeliveryRunService } from './delivery-run.service';
 import { DeliveryService } from './delivery.service';
 
@@ -493,6 +498,192 @@ describe('o pagamento da porta pelos comandos do portal (integracao, Entregas V3
           reason: 'COLLECTED',
         },
       });
+    },
+  );
+
+  // =======================================================================
+  // A DECLARACAO NO RECIBO DA CORRIDA (Entregas V3 6.5 sobre 4.1-4.3)
+  // =======================================================================
+
+  ti(
+    'recibo: a revisao do Recolher carrega a declaracao da porta que valia (a CORRIGIDA, por id e revisao); declarar e corrigir pelo /payment nao cria revisao do recibo, e a correcao depois do Recolher e recusada sem revisao nova',
+    async () => {
+      const w = await seedWorld(prismaB, tenantId);
+      const s = await seedStop(prismaB, w, {
+        intent: 'CASH_ON_DELIVERY',
+        changeFundCents: FUNDO,
+      });
+      await openCashRegister(prismaB, w);
+      const { portal, links, runs, delivery } = buildServices(prismaB);
+      const run = await courierRun(links, w, s.courierId);
+      const porta = stopOf(await portal.read(run), s.deliveryId).payment;
+
+      const intentId = newIntent();
+      await portal.delivered(
+        run,
+        s.deliveryId,
+        body({
+          ...identity(s),
+          intentId,
+          paymentBasis: porta.basis,
+          payment: {
+            outcome: 'RECEIVED',
+            parts: [
+              { method: 'CASH', amountCents: TOTAL, tenderedCents: 10_000 },
+            ],
+          },
+        }),
+        v2Key('deliver', s, intentId),
+      );
+      // A correcao do motoboy (D2) pelo endpoint do 4.3: revisao 2.
+      const fix = newIntent();
+      await portal.payment(
+        run,
+        s.deliveryId,
+        correction(s, fix, 1, [
+          { method: 'CASH', amountCents: TOTAL, tenderedCents: 8_000 },
+        ]),
+        v2Key('payment', s, fix),
+      );
+      const lidas = await declarations(prismaB, tenantId, s.deliveryId);
+      expect(lidas.map((d) => d.revision)).toEqual([1, 2]);
+
+      // Declarar e corrigir a declaracao nao sao fatos de dinheiro: o recibo
+      // so nasce no Recolher (secao 2.2), e nao ha revisao nenhuma ainda.
+      expect(await receiptRevisions(prismaB, tenantId, s.runId)).toEqual([]);
+      expect(
+        (
+          await prismaB.deliveryRun.findFirstOrThrow({
+            where: { id: s.runId, tenantId },
+            select: { receiptSeq: true },
+          })
+        ).receiptSeq,
+      ).toBe(0);
+
+      const visto = await runs.readRun(tenantId, w.branchId, s.runId);
+      const recolhido = await runs.collect(
+        tenantId,
+        w.branchId,
+        s.runId,
+        corpo(visto),
+        actor(w),
+        `recolhe-${randomUUID()}`,
+        visto.version,
+      );
+      const [r1] = await receiptRevisions(prismaB, tenantId, s.runId);
+      expect(r1.id).toBe(recolhido.receiptId);
+      // A identidade da declaracao que o plano LEU (a revisao 2), no corpo.
+      expect(readRevisionBody(r1.body)?.stops).toEqual([
+        expect.objectContaining({
+          deliveryId: s.deliveryId,
+          declared: true,
+          declaration: { id: lidas[1].id, revision: 2 },
+        }),
+      ]);
+
+      // A projecao da equipe mostra a mesma identidade; a do entregador nao.
+      const receipts = new DeliveryRunReceiptService(prismaB, delivery);
+      const equipe = await receipts.receipt(
+        tenantId,
+        w.branchId,
+        s.runId,
+        STAFF_RECEIPT_SCOPE,
+      );
+      expect(equipe.current.stops).toEqual([
+        expect.objectContaining({
+          deliveryId: s.deliveryId,
+          declaration: { id: lidas[1].id, revision: 2 },
+        }),
+      ]);
+      const doEntregador = await receipts.receipt(
+        tenantId,
+        w.branchId,
+        s.runId,
+        {
+          kind: 'COURIER',
+          courierId: s.courierId,
+        },
+      );
+      expect(doEntregador.current.stops[0]).not.toHaveProperty('declaration');
+
+      // Depois do Recolher a correcao e da loja: recusada, sem revisao nova.
+      const tarde = newIntent();
+      await expect(
+        refusalOf(
+          call(() =>
+            portal.payment(
+              run,
+              s.deliveryId,
+              correction(s, tarde, 2, [{ method: 'CASH', amountCents: TOTAL }]),
+              v2Key('payment', s, tarde),
+            ),
+          ),
+        ),
+      ).resolves.toMatchObject({
+        status: 409,
+        body: { code: 'COURIER_DECLARATION_NOT_CORRECTABLE' },
+      });
+      expect(await receiptRevisions(prismaB, tenantId, s.runId)).toHaveLength(
+        1,
+      );
+      expect(await declarations(prismaB, tenantId, s.deliveryId)).toHaveLength(
+        2,
+      );
+    },
+  );
+
+  ti(
+    'recibo: o fechamento pelo caminho unitario (STOP_CLOSURE) carrega a declaracao relida pelo MESMO leitor do Recolher',
+    async () => {
+      const w = await seedWorld(prismaB, tenantId);
+      const s = await seedStop(prismaB, w, { intent: 'CASH_ON_DELIVERY' });
+      await openCashRegister(prismaB, w);
+      const { portal, links, delivery } = buildServices(prismaB);
+      const run = await courierRun(links, w, s.courierId);
+      const porta = stopOf(await portal.read(run), s.deliveryId).payment;
+      const intentId = newIntent();
+      await portal.delivered(
+        run,
+        s.deliveryId,
+        body({
+          ...identity(s),
+          intentId,
+          paymentBasis: porta.basis,
+          payment: {
+            outcome: 'RECEIVED',
+            parts: [
+              { method: 'CASH', amountCents: TOTAL, tenderedCents: 10_000 },
+            ],
+          },
+        }),
+        v2Key('deliver', s, intentId),
+      );
+      const [declaracao] = await declarations(prismaB, tenantId, s.deliveryId);
+
+      // A volta e a baixa pela unidade: a corrida fecha sem Recolher.
+      await delivery.confirmReturn(
+        tenantId,
+        w.branchId,
+        s.deliveryId,
+        {},
+        'operador-integration',
+      );
+      await delivery.completeDelivery(
+        tenantId,
+        w.branchId,
+        s.deliveryId,
+        { paymentMethod: 'CASH', tenderedCents: 10_000 },
+        actor(w),
+        `baixa-${randomUUID()}`,
+      );
+      const [fechamento] = await receiptRevisions(prismaB, tenantId, s.runId);
+      expect(fechamento).toMatchObject({ seq: 1, kind: 'STOP_CLOSURE' });
+      expect(readRevisionBody(fechamento.body)?.stops).toEqual([
+        expect.objectContaining({
+          deliveryId: s.deliveryId,
+          declaration: { id: declaracao.id, revision: 1 },
+        }),
+      ]);
     },
   );
 
@@ -1614,6 +1805,18 @@ function declarations(
   });
 }
 
+/** As revisoes do recibo da corrida, na ordem. */
+function receiptRevisions(
+  prisma: PrismaService,
+  tenantId: string,
+  runId: string,
+) {
+  return prisma.deliveryRunReceiptRevision.findMany({
+    where: { tenantId, runId },
+    orderBy: { seq: 'asc' },
+  });
+}
+
 /** Um movimento de consumo por item concluido — e nenhum a mais. */
 async function expectMovements(
   prisma: PrismaService,
@@ -1837,6 +2040,7 @@ function buildServices(
     runs,
     bills,
     realtime,
+    delivery,
   };
 }
 

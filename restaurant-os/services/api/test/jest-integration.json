@@ -58,6 +58,7 @@
     "<rootDir>/delivery/delivery-run-history-load.integration.spec.ts",
     "<rootDir>/delivery/delivery-run-identity.integration.spec.ts",
     "<rootDir>/delivery/delivery-run-receipt.integration.spec.ts",
+    "<rootDir>/delivery/delivery-run-receipt-correction.integration.spec.ts",
     "<rootDir>/delivery/delivery-run-stock-lock.integration.spec.ts",
     "<rootDir>/delivery/delivery-settlement-concurrency.integration.spec.ts",
     "<rootDir>/delivery/delivery-snapshot-load.integration.spec.ts",

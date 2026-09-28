@@ -1,5 +1,6 @@
 import { PaymentMethod, type Prisma } from '@prisma/client';
 import type { StopPlanKind } from './delivery-run-collect';
+import type { RunStopDeclarationInput } from './delivery-run-collect-plan';
 
 /**
  * O RECIBO DA CORRIDA, REVISAO A REVISAO — modulo PURO (Entregas V3 6.1).
@@ -36,7 +37,7 @@ export type ReceiptRevisionKind = (typeof RECEIPT_REVISION_KINDS)[number];
  *   nunca imprime "Contado R$ 0,00".
  * - `CARRIED`: acerto (ou fechamento pela parada) sem contagem nova; o contado
  *   e o de antes, com o mesmo motivo.
- * - `CORRECTED`: correcao da contagem (6.5).
+ * - `CORRECTED`: correcao da contagem (6.5, `countCorrectionRevision`).
  * - `NONE`: fechada por baixas individuais, sem recolhimento.
  */
 export const RECEIPT_COUNT_KINDS = [
@@ -73,9 +74,31 @@ export type ReceiptRevisionStop = {
   /** TODAS as parcelas gravadas desta parada (D-D), nao so a primeira. */
   paymentIds: string[];
   cashRegisterId: string | null;
-  /** A declaracao do entregador com identidade (incremento 4). */
-  declaration: null;
+  /**
+   * A DECLARACAO DA PORTA que valia quando esta revisao foi escrita (Entregas
+   * V3 4.x): a revisao mais recente da tentativa atual, por identidade — o
+   * conteudo mora em `DeliveryDoorDeclaration`, so de acrescimo. Nula sem
+   * declaracao (portal antigo, porta que nao pedia pagamento) e no legado.
+   */
+  declaration: ReceiptDeclarationRef | null;
 };
+
+/** A identidade de uma revisao da declaracao da porta. Sem PII, sem dinheiro. */
+export type ReceiptDeclarationRef = { id: string; revision: number };
+
+/**
+ * A declaracao no recibo: SO a identidade da que o plano leu. Quem decide qual
+ * vale (a tentativa atual, a revisao mais alta) e `runStopDeclarationOf`, o
+ * mesmo caminho do Recolher — nunca uma segunda leitura da tabela.
+ */
+export function receiptDeclarationRefOf(
+  declaration:
+    Pick<RunStopDeclarationInput, 'id' | 'revision'> | null | undefined,
+): ReceiptDeclarationRef | null {
+  return declaration
+    ? { id: declaration.id, revision: declaration.revision }
+    : null;
+}
 
 /** A composicao gravada em `body` (schema 2). */
 export type ReceiptRevisionBody = {
@@ -317,8 +340,16 @@ export function readRevisionBody(
 ): ReceiptRevisionBody | null {
   if (!isRecord(value) || value.schema !== 2) return null;
   if (!Array.isArray(value.stops)) return null;
-  const stops = only(value.stops, isRevisionStop);
-  if (stops.length !== value.stops.length) return null;
+  const read = only(value.stops, isRevisionStop);
+  if (read.length !== value.stops.length) return null;
+  // A declaracao e so identidade; qualquer outra forma (ou a chave ausente)
+  // le como "sem declaracao" — nunca uma identidade inventada.
+  const stops = read.map((stop) => ({
+    ...stop,
+    declaration: declarationRefFrom(
+      (stop as { declaration?: unknown }).declaration,
+    ),
+  }));
   return {
     schema: 2,
     collectedAt: stringOrNull(value.collectedAt),
@@ -368,6 +399,8 @@ export type ClosureStopInput = {
     changeCents: number;
     cashRegisterId: string | null;
   }>;
+  /** A declaracao da porta da tentativa atual, relida na mesma transacao. */
+  declaration: ReceiptDeclarationRef | null;
 };
 
 /**
@@ -513,7 +546,7 @@ export function stopClosureRevision(input: {
       changeCents: row.changeCents,
       paymentIds: refs.paymentIds,
       cashRegisterId: refs.cashRegisterId,
-      declaration: null,
+      declaration: row.declaration ? { ...row.declaration } : null,
     });
   }
   const electronicCents = electronic.reduce((sum, e) => sum + e.cents, 0);
@@ -578,6 +611,7 @@ export function stopSettlementRevision(input: {
       return {
         ...previous,
         parts: previous.parts.map((part) => ({ ...part })),
+        declaration: previous.declaration ? { ...previous.declaration } : null,
       };
     }
     stopsChanged.push(row.deliveryId);
@@ -591,6 +625,8 @@ export function stopSettlementRevision(input: {
       changeCents: row.changeCents,
       paymentIds: refs.paymentIds,
       cashRegisterId: refs.cashRegisterId,
+      // A parada acertada AGORA leva a declaracao relida nesta transacao.
+      declaration: row.declaration ? { ...row.declaration } : null,
     };
   });
   const stillOwed = new Set(
@@ -650,6 +686,165 @@ export function stopSettlementRevision(input: {
           ? input.head.body.supersedesLegacyReceiptId
           : null,
     },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// A CORRECAO DA CONTAGEM (Entregas V3 6.5, FIN03)
+// ---------------------------------------------------------------------------
+
+/**
+ * POR QUE A CORRECAO E RECUSADA (409), depois da versao da corrida (If-Match,
+ * conferida por quem chama). Os codigos sao os do projeto (secao 6); a
+ * ordem aqui poe primeiro o que nenhuma tela nova resolve:
+ *
+ * - `DELIVERY_RUN_NOT_COLLECTED`: nao ha contagem registrada para corrigir
+ *   (corrida nao recolhida, fechada pelas baixas, ou nada em especie).
+ * - `DELIVERY_RUN_RECEIPT_REVISION_CONFLICT`: a revisao que o operador viu
+ *   (`baseReceiptId`) nao e mais a cabeca — outro acerto, fechamento ou
+ *   correcao entrou no meio. Corrigir por cima de uma revisao nao vista
+ *   desfaria um fato sem ve-lo.
+ * - `DELIVERY_RUN_COUNT_NO_CHANGE`: o valor e o mesmo da contagem atual. Uma
+ *   revisao que nao muda nada seria so ruido na linha do tempo.
+ */
+export type CountCorrectionRefusal =
+  | 'DELIVERY_RUN_RECEIPT_REVISION_CONFLICT'
+  | 'DELIVERY_RUN_NOT_COLLECTED'
+  | 'DELIVERY_RUN_COUNT_NO_CHANGE';
+
+export function countCorrectionRefusal(input: {
+  /** A cabeca lida SOB A TRAVA da corrida (tabela, ou o v1 do legado). */
+  head: ReceiptHead | null;
+  /** O id que a tela mostra como recibo atual (a revisao, ou o recibo v1). */
+  headReceiptId: string | null;
+  baseReceiptId: string;
+  countedCashCents: number;
+}): CountCorrectionRefusal | null {
+  if (!input.head || input.head.countedCashCents === null) {
+    return 'DELIVERY_RUN_NOT_COLLECTED';
+  }
+  if (input.headReceiptId !== input.baseReceiptId) {
+    return 'DELIVERY_RUN_RECEIPT_REVISION_CONFLICT';
+  }
+  if (input.countedCashCents === input.head.countedCashCents) {
+    return 'DELIVERY_RUN_COUNT_NO_CHANGE';
+  }
+  return null;
+}
+
+/**
+ * COUNT_CORRECTION: a contagem registrada estava errada (a nota de 5 estava
+ * na mochila, o contador errou uma pilha). A correcao e um FATO NOVO, nunca
+ * uma reescrita: a revisao anterior fica como foi gravada e esta a sucede.
+ *
+ * - A COMPOSICAO e a da cabeca, copiada: vendas em especie, fundo, pre-pago,
+ *   eletronico, paradas e referencias. Nada de dinheiro se move — nenhum
+ *   pagamento, conta, parada, caixa, `settledAt` ou `closedAt` e tocado por
+ *   quem chama, e por isso a revisao nao cita caixa nenhum.
+ * - A CONTAGEM e a nova (`CORRECTED`), com a diferenca contra o esperado DA
+ *   CABECA — registrada, nunca ajustada — e o motivo, obrigatorio.
+ * - O ACERTO e o da corrida agora (`settlement`/`settlementPendingReason` da
+ *   linha travada): corrigir nao acerta nem reabre nada.
+ */
+export function countCorrectionRevision(input: {
+  head: ReceiptHead;
+  countedCashCents: number;
+  reason: string;
+  settlement: 'SETTLED' | 'PENDING';
+  settlementPendingReason: string | null;
+}): ReceiptRevisionColumns {
+  const { head } = input;
+  if (head.expectedCashCents === null) {
+    // Contagem sem esperado nao existe (CHECK da tabela): uma cabeca assim e
+    // corrupcao, e a correcao falha fechada em vez de medir contra o nada.
+    throw new Error(
+      'Recibo da corrida sem esperado: a contagem nao pode ser corrigida',
+    );
+  }
+  const countReason = input.reason.trim();
+  return {
+    settlement: input.settlement,
+    settlementPendingReason: input.settlementPendingReason,
+    expectedCashCents: head.expectedCashCents,
+    countKind: 'CORRECTED',
+    countedCashCents: input.countedCashCents,
+    differenceCents: input.countedCashCents - head.expectedCashCents,
+    countReason,
+    cashSalesCents: head.cashSalesCents,
+    changeFundCents: head.changeFundCents,
+    prepaidCents: head.prepaidCents,
+    electronicCents: head.electronicCents,
+    notReceivedCents: head.body.notReceived.reduce(
+      (sum, item) => sum + item.remainingCents,
+      0,
+    ),
+    cashRegisterIds: [],
+    body: {
+      ...head.body,
+      electronic: head.body.electronic.map((entry) => ({ ...entry })),
+      notReceived: head.body.notReceived.map((entry) => ({ ...entry })),
+      stops: head.body.stops.map((stop) => ({
+        ...stop,
+        parts: stop.parts.map((part) => ({ ...part })),
+        paymentIds: [...stop.paymentIds],
+        declaration: stop.declaration ? { ...stop.declaration } : null,
+      })),
+      stopsChanged: [],
+      resolvedPendingReason: null,
+      closedByStopId: null,
+      legacyMaterialized: false,
+      // Cabeca sem linha = o recibo v1 (so JSON): esta revisao o sucede.
+      supersedesLegacyReceiptId:
+        head.id === null ? head.body.supersedesLegacyReceiptId : null,
+    },
+  };
+}
+
+/** A resposta de `POST /delivery/runs/:runId/receipt/corrections`. */
+export type CountCorrectionResult = {
+  ok: true;
+  runId: string;
+  receiptId: string;
+  seq: number;
+  supersedesId: string | null;
+  expectedCashCents: number;
+  countedCashCents: number;
+  differenceCents: number;
+};
+
+/**
+ * A RESPOSTA DA CORRECAO, DA REVISAO DELA (a resposta perdida depois do
+ * commit). Tudo o que ela diz esta na linha: ids e numeros, nunca o motivo
+ * (texto livre fica no recibo, para quem pode le-lo). `null` quando a linha
+ * nao e uma correcao.
+ */
+export function countCorrectionResultFromRevision(revision: {
+  id: string;
+  runId: string;
+  seq: number;
+  kind: string;
+  supersedesId: string | null;
+  expectedCashCents: number | null;
+  countedCashCents: number | null;
+  differenceCents: number | null;
+}): CountCorrectionResult | null {
+  if (
+    revision.kind !== 'COUNT_CORRECTION' ||
+    revision.expectedCashCents === null ||
+    revision.countedCashCents === null ||
+    revision.differenceCents === null
+  ) {
+    return null;
+  }
+  return {
+    ok: true,
+    runId: revision.runId,
+    receiptId: revision.id,
+    seq: revision.seq,
+    supersedesId: revision.supersedesId,
+    expectedCashCents: revision.expectedCashCents,
+    countedCashCents: revision.countedCashCents,
+    differenceCents: revision.differenceCents,
   };
 }
 
@@ -1335,6 +1530,16 @@ function isNotReceivedEntry(
     typeof value.deliveryId === 'string' &&
     typeof value.remainingCents === 'number'
   );
+}
+
+function declarationRefFrom(value: unknown): ReceiptDeclarationRef | null {
+  return isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.revision === 'number' &&
+    Number.isInteger(value.revision) &&
+    value.revision >= 1
+    ? { id: value.id, revision: value.revision }
+    : null;
 }
 
 function isRevisionStop(value: unknown): value is ReceiptRevisionStop {
