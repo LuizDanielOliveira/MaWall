@@ -649,15 +649,31 @@ export function menuViteConfig(document: MenuDocument) {
        * apagar nada: o artefato da loja sai byte a byte igual ao de antes.
        */
       emptyOutDir: document === 'store',
-      ...(document === 'courier'
-        ? {
-            rolldownOptions: {
+      rolldownOptions: {
+        /*
+         * CONSTANTE IMPORTADA VAI INLINE ONDE E USADA (28/09/2026).
+         *
+         * O padrao do Rolldown (`smart`) so troca a referencia pelo valor em
+         * condicao de `if`, ternario e `&&`/`||`/`??`. Com `all`, toda
+         * `export const X = <literal>` importada vira o literal no uso, e a
+         * declaracao some quando nao sobra ninguem lendo. Medido: loja
+         * -143 B brotli (entrada -111), portal sem diferenca. Nao muda
+         * comportamento: so literais primitivos entram, e `const` nao troca de
+         * valor.
+         */
+        optimization: { inlineConst: { mode: 'all' } },
+        ...(document === 'courier'
+          ? {
               input: {
                 courier: fileURLToPath(
                   new URL(`./${COURIER_DOCUMENT}`, import.meta.url),
                 ),
               },
-            },
+            }
+          : {}),
+      },
+      ...(document === 'courier'
+        ? {
             /*
              * SEM O POLYFILL DE `modulepreload` NO PORTAL (28/09/2026).
              *
