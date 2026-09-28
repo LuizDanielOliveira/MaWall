@@ -35,7 +35,7 @@ import { PublicOrderInboxService } from '../public-store/public-order-inbox.serv
 import { PublicOrderService } from '../public-store/public-order.service';
 import { PublicStoreResolverService } from '../public-store/public-store-resolver.service';
 import { QuoteQuotaService } from '../public-store/quote-quota.service';
-import { MemoryQuoteQuotaStore } from '../public-store/quote-quota.store';
+import { MemoryQuoteQuotaStore } from '../common/quota-window.store';
 import { StorefrontAdminService } from '../public-store/storefront-admin.service';
 import { StorefrontFunnelService } from '../public-store/storefront-funnel.service';
 import { MetricsService } from '../observability/metrics.service';

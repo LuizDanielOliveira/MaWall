@@ -166,3 +166,57 @@ export function isPartnerLogistics(
 ): boolean {
   return link?.deliveredBy === 'IFOOD';
 }
+
+/** O pedido saiu da cozinha para o despacho: `Order.status` READY ou DELIVERED. */
+export function isOrderReadyToLeave(
+  status: string | null | undefined,
+): boolean {
+  return status === 'READY' || status === 'DELIVERED';
+}
+
+/** Por que a parada nao sai agora, na ordem em que o despacho pergunta. */
+export type DepartureBlockReason =
+  'PARTNER_LOGISTICS' | 'SCHEDULED_NOT_DUE' | 'ORDER_NOT_READY';
+
+export type DepartureFacts = {
+  /** `null` = parada sem pedido (balcao, telefone): nao ha forno nem agenda. */
+  orderId: string | null;
+  /**
+   * `Order.status`. `undefined` = o pedido nao apareceu na leitura: a MESMA
+   * leniencia do despacho (quem nao existe nao segura ninguem).
+   */
+  orderStatus?: string | null;
+  channelLink?: { deliveredBy?: string | null } | null;
+  /** `dispatchNotBeforeOf` (ou a mesma politica); `null` = pedido imediato. */
+  notBefore: Date | null;
+};
+
+/**
+ * A PARADA PODE SAIR AGORA? — o predicado UNICO (Entregas V3 8.2, V3-AI04
+ * item 3 do desenho da Sinapse).
+ *
+ * Ate aqui havia duas respostas para "esta pronto": o despacho perguntava ao
+ * `Order.status` (READY/DELIVERED) e a Sinapse as comandas (todas
+ * READY/DELIVERED). Elas podiam discordar, e a sugestao "sair agora" nascia
+ * de uma resposta que o despacho recusava. Agora os dois leem daqui:
+ *
+ *  1. logistica do parceiro (C08) — a frota da casa nao leva;
+ *  2. agendado antes da janela (C02) — `notBefore` no futuro;
+ *  3. pedido que ainda nao esta PRONTO — `Order.status` fora de READY/DELIVERED.
+ *
+ * Devolve o PRIMEIRO motivo nessa ordem (a mesma do guard do clique e das
+ * paradas que ficam em `skipped`), ou `null` quando a parada pode sair. O
+ * que cada chamador faz com o motivo e dele: o clique recusa, as outras
+ * paradas do despacho manual ficam nomeadas, e a Sinapse so chama de
+ * "pronto observado" o que este predicado libera.
+ */
+export function departureEligibility(
+  facts: DepartureFacts,
+  now: Date,
+): DepartureBlockReason | null {
+  if (facts.orderId === null) return null;
+  if (isPartnerLogistics(facts.channelLink)) return 'PARTNER_LOGISTICS';
+  if (facts.notBefore && facts.notBefore > now) return 'SCHEDULED_NOT_DUE';
+  if (facts.orderStatus === undefined) return null;
+  return isOrderReadyToLeave(facts.orderStatus) ? null : 'ORDER_NOT_READY';
+}

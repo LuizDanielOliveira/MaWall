@@ -214,10 +214,11 @@ function tryRefresh(): Promise<boolean> {
   return refreshPromise;
 }
 
-/*
- * Exportado (Entregas V3 6.3) para modulos SOB DEMANDA fazerem as proprias
- * leituras sem crescer o objeto `api`, que viaja no fecho estatico de toda
- * rota do painel (ver `components/delivery/run-receipt/run-receipt-api.ts`).
+/**
+ * Exportada para os modulos SOB DEMANDA fazerem as proprias leituras sem
+ * crescer o objeto `api`, que viaja no fecho estatico de toda rota do painel:
+ * o recibo da corrida (Entregas V3 6.3, `run-receipt-api.ts`) e os paineis
+ * da Sinapse buscados por `import()` (8.3).
  */
 export async function apiFetch<T>(
   path: string,
@@ -5669,6 +5670,17 @@ export type DeliveryDto = {
    * volta" e uma resposta, desenhar um palpite nao e.
    */
   returnGeometry: [number, number][] | null;
+  /**
+   * De onde sai a perna gravada (`STORE`/`STOP`/`POINT`) e a origem da volta
+   * (`mapbox`/`osrm`/`straight`) — Entregas V3 5.4. Opcionais: o servidor
+   * anterior nao manda, e a linha anterior ao 5.2 vem nula (cadeia inferida
+   * pela ordem).
+   */
+  legFromKind?: string | null;
+  legFromDeliveryId?: string | null;
+  returnRouteSource?: string | null;
+  /** A tentativa desta saida (0 = legado). Opcional para o servidor antigo. */
+  attemptNo?: number;
   arrivedAt: string | null;
   settledAt: string | null;
   returnedAt: string | null;
@@ -6291,7 +6303,22 @@ export type DeliveryRouteOption = {
 export type DeliveryRouteOptions = {
   deliveryId: string;
   computedAt: string;
+  /**
+   * A COMPOSICAO DA SAIDA (Entregas V3 5.6, V2-U05), pela mesma conta do
+   * despacho: as sacolas que saem junto e as que ficam, com o motivo. `null`
+   * sem entregador. Os ids voltam em `expectedStopIds` no despacho.
+   */
+  composition?: DeliveryDispatchComposition | null;
   options: DeliveryRouteOption[];
+};
+export type DeliveryDispatchComposition = {
+  stops: Array<{ id: string; code: string; customerName: string }>;
+  skipped: Array<{
+    id: string;
+    code: string;
+    customerName: string;
+    reason: "ORDER_NOT_READY" | "PARTNER_LOGISTICS" | "SCHEDULED_NOT_DUE";
+  }>;
 };
 export type DeliveryLate = { id: string; overdueMin: number; code: string };
 export type DeliveryLocation = {
@@ -6347,6 +6374,13 @@ export type DeliveryOverview = {
    * trata a ausencia como "resumo indisponivel" — nunca como zero.
    */
   runs: DeliveryRunDto[];
+  /**
+   * O modo da Sinapse Chegada nesta filial (Entregas V3 8.2). A doca so monta
+   * o cartao de saida em ASSIST; ausente (servidor anterior) conta como "nao
+   * monta" — o cartao nao aparece em OBSERVE mesmo, e nao se baixa um chunk
+   * para descobrir isso.
+   */
+  sinapse?: { mode: SinapseDeparturesMode };
 };
 
 /** A fase FISICA da corrida, decidida pelo servidor a partir dos carimbos. */
@@ -6435,6 +6469,68 @@ export type DeliveryRunDto = {
   closedAt: string | null;
   phase: DeliveryRunPhase;
   collect: DeliveryRunCollectSummary;
+  /** O plano em vigor (Entregas V3 5.3). Ausente no grupo legado. */
+  plan?: DeliveryRunPlanDto;
+  /**
+   * A REFERENCIA OPERACIONAL (Entregas V3 5.3): a mesma do servidor para o
+   * mapa, o portal e a previsao de volta. Ausente = "sem moto" no mapa.
+   */
+  progress?: DeliveryRunProgressDto;
+};
+
+export type DeliveryRunPlanDto = {
+  revision: number;
+  appliedAt: string | null;
+  reason: string;
+  receivedAt: string | null;
+  acknowledgedAt: string | null;
+  ackRequired: boolean;
+  limitations: string[];
+};
+
+export type DeliveryRunProgressAnchor = {
+  kind: "STORE" | "STOP" | "POINT";
+  deliveryId?: string;
+};
+
+export type DeliveryRunProgressDto = {
+  planRevision: number;
+  reference: {
+    kind: "STORE_DEPARTURE" | "STOP_COMPLETED" | "REPLAN_START";
+    deliveryId?: string;
+    at: string;
+  };
+  next: { kind: "STOP"; deliveryId: string } | { kind: "RETURN" } | null;
+  activeLeg: null | {
+    kind: "TO_STOP" | "RETURN";
+    toDeliveryId: string | null;
+    from: DeliveryRunProgressAnchor;
+    startsAt: string | null;
+    startsAtBasis:
+      | "DEPARTURE"
+      | "STOP_COMPLETED"
+      | "REPLAN_APPLIED"
+      | "GPS_OBSERVED"
+      | "PLAN_CHANGED"
+      | null;
+    geometry: { deliveryId: string; column: "route" | "return" } | null;
+    geometryQuality: "ROUTED" | "STRAIGHT" | "NONE";
+    durationSec: number | null;
+    positionState: "ON_PLAN" | "UNCERTAIN";
+  };
+  removed: Array<{
+    deliveryId: string;
+    reason: "CANCELLED" | "UNASSIGNED";
+    visited: boolean;
+    goodsOnBoard: boolean;
+  }>;
+  divergence: string[];
+  needsReview: boolean;
+  returnEstimate: {
+    fromDeliveryId: string | null;
+    dueAt: string | null;
+    basis: "ROUTER" | "PENDING" | "UNKNOWN_ORIGIN";
+  } | null;
 };
 
 /** A forma que o operador escolhe ao resolver uma parada de metodo desconhecido. */
@@ -6499,7 +6595,8 @@ export type DeliveryRunCollectResult = {
  * a sugestao como atual. `dataQuality` e `missing` dizem de onde veio a conta
  * (matriz do roteirizador ou estimada) e o que faltou — nunca se escondem.
  */
-export type SinapseDeparturesMode = "OBSERVE" | "ASSIST";
+/** OFF desde 8.3: desligada pelo servidor ou pela filial; nada calculado. */
+export type SinapseDeparturesMode = "OFF" | "OBSERVE" | "ASSIST";
 
 export type SinapseStopQuality = "LOW" | "ATTENTION" | "HIGH" | "UNKNOWN";
 
@@ -6538,6 +6635,19 @@ export type SinapsePlanRunDto = {
   totalTravelSec: number;
   totalLateSec: number;
   loadUnits: number;
+  /**
+   * A carga contra o limite do entregador, em itens (aprox.) e paradas, com
+   * a fonte de cada limite (8.4). Ausente em servidor anterior.
+   */
+  capacity?: {
+    unit: "ITEMS_APPROX";
+    load: number;
+    limit: number;
+    limitSource: "COURIER" | "BRANCH" | "SYSTEM";
+    stops: number;
+    maxStops: number;
+    maxStopsSource: "COURIER" | "BRANCH" | "SYSTEM";
+  } | null;
   reasons: string[];
   /** Paralelo a `reasons` (mesmo tamanho e ordem) quando existe. */
   reasonCodes?: SinapseReasonCodeDto[];
@@ -6560,6 +6670,16 @@ export type SinapsePlanDto = {
     missingArcs: number;
     stopsWithoutReadyAt: number;
     stopsWithoutPromise: number;
+    /** Arcos por fonte e o roteirizador (8.6); ausentes em servidor anterior. */
+    providerArcs?: number;
+    estimatedArcs?: number;
+    unreachableArcs?: number;
+    matrixProvider?: {
+      status: string;
+      disabledBy: string | null;
+      until: string | null;
+      oldestCellAgeSec: number | null;
+    };
   };
 };
 
@@ -6583,8 +6703,32 @@ export type SinapseDepartureStopDto = {
   id: string;
   readyAt: string | null;
   readyBasis: "observed" | "forecast" | "unknown";
+  /**
+   * A previsao de prontidao ja venceu e o pedido segue em preparo (8.2):
+   * `readyAt` fica preso em "agora" e a tela diz "previsao vencida, ainda em
+   * preparo", nunca "pronto ~HH:MM". Ausente em servidor anterior.
+   */
+  forecastExpired?: boolean;
   promisedAt: string | null;
+  /** O nivel de RISCO na chegada (8.5), nao de confianca. */
   quality: SinapseStopQuality;
+  /**
+   * De onde o risco veio (8.5): `source` NONE (sem regra da loja), CONFIG
+   * (regra) ou OBSERVED (amostra). `observedIssueRate` so com `minSamples`
+   * observacoes, e a tela a diria como "N de M", nunca percentual. Ausente em
+   * servidor anterior.
+   */
+  qualityDetail?: {
+    level: SinapseStopQuality;
+    source: "CONFIG" | "OBSERVED" | "NONE";
+    confidence: "INSUFFICIENT" | "RULE" | "OBSERVED";
+    limitMinutes: number | null;
+    minutesAfterReady: number | null;
+    sampleSize: number;
+    minSamples: number;
+    observedIssueRate: number | null;
+    incompatibleTags: string[];
+  };
 };
 
 export type SinapseDeparturesDto = {
@@ -6632,6 +6776,11 @@ export type KitchenDepartureHintDto = {
   readyBy: string;
   runStopCount: number;
   blocking: boolean;
+  /**
+   * Quem segura a saida da corrida agora (8.2): o entregador, a cozinha, ou
+   * sem hora comparavel. Ausente em servidor anterior.
+   */
+  blockedBy?: "KITCHEN" | "COURIER" | "UNKNOWN";
 };
 
 export type KitchenDepartureHintsDto = {
@@ -10193,6 +10342,10 @@ export const api = {
    * corrida anterior so que a pessoa esta na loja — nenhum dinheiro, o acerto
    * continua no Recolher. Ausente, o corpo e o de sempre (`{ routeIndex }`).
    *
+   * `expectedStopIds` E A COMPOSICAO QUE O PLANEJADOR MOSTROU (Entregas V3
+   * 5.6, V2-U05): se ela mudou ate o clique, 409
+   * `DELIVERY_DISPATCH_COMPOSITION_CHANGED` sem escrita nenhuma.
+   *
    * A CHAVE CONTINUA SORTEADA POR ENVIO (`apiFetch`). O kernel fecha a
    * impressao digital sobre o CORPO: repetir a chave do envio recusado com
    * `courierPresent` seria `CONFLICT_FINGERPRINT`. Por isso a confirmacao e um
@@ -10202,12 +10355,16 @@ export const api = {
     token: string,
     id: string,
     routeIndex = 0,
-    options: { courierPresent?: boolean } = {},
+    options: { courierPresent?: boolean; expectedStopIds?: string[] } = {},
   ) {
     return apiFetch<DeliveryDispatchResult>(`/delivery/${id}/dispatch`, {
       token,
       method: "POST",
-      body: { routeIndex, courierPresent: options.courierPresent },
+      body: {
+        routeIndex,
+        courierPresent: options.courierPresent,
+        expectedStopIds: options.expectedStopIds,
+      },
     });
   },
   deliveryDeliver(

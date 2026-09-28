@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "../../../../scripts/lib/read-contract-source.mjs";
 import test from "node:test";
 import ts from "typescript";
+import { serverRunsOf } from "./testing/server-runs.mjs";
 
 /**
  * DETALHE PROGRESSIVO DA ROTA (geo-sim.ts, 26/09/2026) — executado.
@@ -269,7 +270,9 @@ test("planRuns anota as EMENDAS da corrida (as paradas), e elas sao as ancoras d
   };
   const d1 = { ...base, id: "d-1", routeSeq: 1, lat: P1.lat, lng: P1.lng, routeGeometry: perna(LOJA, P1, 40), routeDurationSec: 600, etaMinutes: 10 };
   const d2 = { ...base, id: "d-2", routeSeq: 2, lat: P2.lat, lng: P2.lng, routeGeometry: perna(P1, P2, 30), routeDurationSec: 300, etaMinutes: 15 };
-  const plano = planRuns([d1, d2], LOJA);
+  // Desde o 5.4 a corrida e a do SERVIDOR (`runs[]`); a desta fixture sai da
+  // mesma funcao do servidor (`testing/server-runs.mjs`).
+  const plano = planRuns([d1, d2], LOJA, serverRunsOf([d1, d2]));
   const run = plano.runs[0];
   // Uma emenda por perna: o fim da perna 1 (indice 39) e o fim da perna 2
   // (a emenda repetida foi absorvida: 39 + 29 = 68).

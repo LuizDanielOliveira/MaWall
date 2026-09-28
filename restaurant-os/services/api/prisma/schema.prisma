@@ -470,6 +470,9 @@ enum TenantFeatureFlagKey {
   AI_CONTEXTUAL_DRAWER_ENABLED
   INTEGRATION_HUB_V2_ENABLED
   HELP_CENTER_ENABLED
+  /// Entregas V3 8.3: o tenant libera o ASSIST da Sinapse Chegada (teto do
+  /// tenant entre o do ambiente e o da filial). Padrao: desligado.
+  SINAPSE_ARRIVAL_ASSIST_ENABLED
 }
 
 enum KafkaInboxAttemptStatus {
@@ -881,6 +884,9 @@ model Branch {
   couriers                Courier[]
   deliveryOrders          DeliveryOrder[]
   deliveryRuns            DeliveryRun[]
+  sinapseArrivalConfig    SinapseArrivalBranchConfig?
+  sinapsePackaging        SinapsePackagingProfile[]
+  sinapseQualityRules     SinapseQualityRule[]
   retentionHolds          DataRetentionHold[]
   retentionRuns           DataRetentionRun[]
   usageEvents             UsageEvent[]
@@ -2548,6 +2554,12 @@ model Courier {
   /// `http://` sumiria em silencio na tela.
   photoUrl String?
 
+  /// Sinapse Chegada (Entregas V3 8.4): quanto esta pessoa leva por corrida,
+  /// em "itens (aprox.)" (soma das quantidades), e quantas paradas. `null` =
+  /// herda o padrao da filial. Nunca toca remuneracao.
+  capacityUnits Int?
+  maxStops      Int?
+
   /// Como esta pessoa ganha. Ver `CourierPayModel`.
   ///
   /// Os valores abaixo são TODOS opcionais de propósito: cada modelo usa um, e
@@ -3028,6 +3040,31 @@ model DeliveryOrder {
   attemptEndedBy       String?
   attemptEndIncidentId String?
 
+  /// ===== DE ONDE SAI A PERNA QUE CHEGA AQUI (Entregas V3 5.2, 28/09/2026) =====
+  ///
+  /// A PROVENIENCIA de `routeGeometry`: a perna gravada comeca na LOJA
+  /// (`STORE`), na parada anterior (`STOP`, com `legFromDeliveryId`) ou num
+  /// ponto observado (`POINT`, so no replanejamento a partir do GPS).
+  /// `legPlanRevision` e a revisao do plano que gravou a perna, e
+  /// `legTarget*` a coordenada DESTA parada quando a perna foi medida: se o
+  /// endereco for corrigido depois, a perna velha deixa de chegar aqui e a
+  /// leitura (`run-progress.ts`) recusa desenha-la.
+  ///
+  /// NULO QUER DIZER LEGADO: a linha despachada antes desta coluna tem a
+  /// cadeia inferida da ordem da revisao 1. Nenhum backfill.
+  ///
+  /// `legTarget*` e a coordenada da casa do cliente: dado pessoal, redigido
+  /// junto com `latitude`/`longitude` (ver `retention-policy.ts`).
+  legFromKind        String?
+  legFromDeliveryId  String?
+  legPlanRevision    Int?
+  legTargetLatitude  Float?
+  legTargetLongitude Float?
+  /// A ORIGEM DE `returnGeometry`: `mapbox`, `osrm` ou `straight`. Nula quando
+  /// nenhuma volta foi medida (parada do meio, linha legada). Sem ela uma volta
+  /// em linha reta era desenhada como rua.
+  returnRouteSource  String?
+
   branch  Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
   courier Courier? @relation(fields: [courierId], references: [id], onDelete: SetNull)
   order   Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
@@ -3090,6 +3127,134 @@ model DeliveryOrder {
 /// nao zero; `settlementPendingReason` preenchido quer dizer que o retorno foi
 /// registrado mas o acerto NAO — caixa fechado, divergencia — e a corrida so
 /// fecha (`closedAt`) quando o acerto acontece ou fica explicitamente pendente.
+/// SINAPSE CHEGADA: o modo em tres camadas (Entregas V3 8.3). OFF nao le nem
+/// grava nada; OBSERVE mede e registra sem mostrar; ASSIST sugere. Nunca AUTO.
+enum SinapseArrivalMode {
+  OFF
+  OBSERVE
+  ASSIST
+}
+
+/// A configuracao da Sinapse Chegada POR FILIAL (Entregas V3 8.3). Sem linha,
+/// valem os padroes (os mesmos das colunas). O modo efetivo e o menor de tres
+/// camadas: `SINAPSE_ARRIVAL_MODE` do ambiente, a chave do tenant
+/// `SINAPSE_ARRIVAL_ASSIST_ENABLED` e `mode` daqui. As regras de espera entram
+/// no calculo (planejador e previsao de preparo); nada daqui muda preco,
+/// promessa, despacho ou dinheiro.
+model SinapseArrivalBranchConfig {
+  id                        String             @id @default(uuid())
+  tenantId                  String
+  branchId                  String
+  /// Trava otimista das rotas de configuracao (`If-Match`).
+  revision                  Int                @default(1)
+  mode                      SinapseArrivalMode @default(OBSERVE)
+  /// Espera maxima na loja por prontidao antes de a parada ficar de fora.
+  waitAtStoreForReadyMaxSec Int                @default(900)
+  /// Segundos parados na casa do cliente (estacionar, entregar, cobrar).
+  serviceSec                Int                @default(180)
+  /// Folga de coleta: a cozinha precisa ter o pedido pronto antes da saida.
+  pickupSlackSec            Int                @default(120)
+  /// O plano conta a volta a loja.
+  returnToStore             Boolean            @default(true)
+  /// Comandas simultaneas por estacao na previsao de preparo.
+  stationParallelism        Int                @default(2)
+  /// Minutos por unidade quando nao ha regra nem amostra de preparo.
+  prepFallbackMinutes       Int                @default(15)
+  /// Velocidade da estimativa em linha reta (km/h, antes da sinuosidade).
+  estimateSpeedKmh          Int                @default(25)
+  /// Padrao da filial para quem nao tem capacidade propria (8.4): itens
+  /// (aprox.) e paradas por corrida.
+  defaultCapacityUnits      Int                @default(6)
+  defaultMaxStops           Int                @default(4)
+  /// Qualidade (8.5): o limite de minutos so AVISA (WARN) ou vira restricao
+  /// do plano (ENFORCE); carga incompativel avisa ou separa (SEPARATE).
+  qualityLimitPolicy        SinapseQualityPolicy @default(WARN)
+  loadCompatibilityPolicy   SinapseLoadPolicy    @default(WARN)
+  /// Roteirizador (8.6): a matriz dirigida do provedor (Mapbox, perfil de
+  /// carro), desligada por padrao, com orcamento diario de ELEMENTOS. MAPBOX
+  /// exige orcamento > 0 (CHECK).
+  matrixProvider            SinapseMatrixProvider @default(OFF)
+  matrixDailyElementBudget  Int                   @default(0)
+  updatedBy                 String?
+  createdAt                 DateTime           @default(now())
+  updatedAt                 DateTime           @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "SinapseArrivalBranchConfig_tenantId_branchId_fkey")
+
+  @@unique([tenantId, branchId])
+}
+
+enum SinapseMatrixProvider {
+  OFF
+  MAPBOX
+}
+
+enum SinapseQualityTarget {
+  CATEGORY
+  PRODUCT
+}
+
+enum SinapseQualityPolicy {
+  WARN
+  ENFORCE
+}
+
+enum SinapseLoadPolicy {
+  WARN
+  SEPARATE
+}
+
+/// Perfil de embalagem da filial (Entregas V3 8.5): limite de minutos depois
+/// de pronto, marcas da carga e marcas com que nao pode viajar. Regra
+/// operacional declarada; nao mede temperatura nem garante seguranca
+/// sanitaria. Desativar (`isActive`) e o caminho; nunca apagar debaixo de
+/// uma regra.
+model SinapsePackagingProfile {
+  id                   String   @id @default(uuid())
+  tenantId             String
+  branchId             String
+  name                 String
+  maxMinutesAfterReady Int?
+  tags                 String[] @default([])
+  incompatibleTags     String[] @default([])
+  isActive             Boolean  @default(true)
+  revision             Int      @default(1)
+  updatedBy            String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  branch Branch               @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "SinapsePackagingProfile_tenantId_branchId_fkey")
+  rules  SinapseQualityRule[]
+
+  @@unique([tenantId, branchId, name])
+  @@unique([tenantId, branchId, id])
+}
+
+/// Regra de qualidade por categoria ou produto (Entregas V3 8.5). A de
+/// produto vence a de categoria; o limite efetivo e o menor entre o da regra
+/// e o do perfil; as marcas sao a uniao.
+model SinapseQualityRule {
+  id                   String               @id @default(uuid())
+  tenantId             String
+  branchId             String
+  targetType           SinapseQualityTarget
+  targetId             String
+  packagingProfileId   String?
+  maxMinutesAfterReady Int?
+  tags                 String[]             @default([])
+  isActive             Boolean              @default(true)
+  revision             Int                  @default(1)
+  updatedBy            String?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  branch    Branch                   @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "SinapseQualityRule_tenantId_branchId_fkey")
+  packaging SinapsePackagingProfile? @relation(fields: [tenantId, branchId, packagingProfileId], references: [tenantId, branchId, id], onDelete: Restrict, map: "SinapseQualityRule_packaging_fkey")
+
+  @@unique([tenantId, branchId, targetType, targetId])
+  @@index([tenantId, branchId, packagingProfileId])
+}
+
 model DeliveryRun {
   id        String @id @default(uuid())
   tenantId  String
@@ -3148,12 +3313,31 @@ model DeliveryRun {
   /// acrescenta a revisao; a lista do historico diz "revisado" sem join.
   receiptSeq Int @default(0)
 
+  /// ===== O PLANO DA CORRIDA (Entregas V3 5.2, 28/09/2026) =====
+  ///
+  /// `planRevision` e a revisao do plano em vigor: 1 no despacho, e cada
+  /// replanejamento aplicado soma 1 (CAS). O documento de cada revisao mora em
+  /// `DeliveryRunPlanRevision`; as paradas carregam a projecao (`routeSeq`,
+  /// `routeGeometry`, `leg*`, `returnGeometry`). Default 1 sem backfill: a
+  /// corrida anterior a esta coluna TEVE um plano, o do despacho, mesmo que o
+  /// documento dele nao exista.
+  planRevision   Int       @default(1)
+  /// Quando a revisao em vigor foi aplicada (nulo: a do despacho).
+  planAppliedAt  DateTime?
+  /// O motivo da revisao em vigor (`DISPATCH` implicito quando nulo).
+  planReason     String?
+  /// `ON_PLAN` | `UNCERTAIN`: se a perna ativa comecou num fato que o plano
+  /// antigo ja mandava para o mesmo destino, ou nao.
+  planStartState String?
+
   // RESTRICT nas duas: uma corrida e historico de dinheiro e de presenca.
   branch  Branch  @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "DeliveryRun_tenantId_branchId_fkey")
   courier Courier @relation(fields: [courierId], references: [id], onDelete: Restrict)
   stops   DeliveryOrder[]
   /// O recibo, revisao a revisao (Entregas V3 6.1).
   receiptRevisions DeliveryRunReceiptRevision[]
+  /// O plano, revisao a revisao, e as previas (Entregas V3 5.2).
+  planRevisions DeliveryRunPlanRevision[]
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId, courierId, closedAt])
@@ -3390,6 +3574,72 @@ model DeliveryRunReceiptRevision {
 
   @@unique([tenantId, branchId, runId, seq], map: "DeliveryRunReceiptRevision_run_seq_key")
   @@index([cashRegisterIds], type: Gin, map: "DeliveryRunReceiptRevision_cashRegisterIds_idx")
+}
+
+/// O PLANO DA CORRIDA, REVISAO A REVISAO (Entregas V3 5.2, 28/09/2026).
+///
+/// Uma linha por PLANO: a revisao 1 nasce no despacho (motivo `DISPATCH`,
+/// saida da loja), e cada replanejamento acrescenta uma PREVIA (`revision`
+/// nulo, `validUntil` em 5 minutos) que vira `APPLIED` com o numero seguinte,
+/// ou expira. O documento (sequencia, pernas com a geometria, estimativas,
+/// capacidade, limitacoes e a base que a previa viu) fica aqui para sempre
+/// dizer o que foi publicado ao entregador e quando; as paradas carregam so a
+/// projecao do plano em vigor.
+///
+/// DADO PESSOAL: `startPoint` pode ser uma posicao GPS do entregador e `legs`
+/// traz o tracado ate a porta dos clientes. Mesmo prazo da `DeliveryOrder`
+/// (730 dias); previa nao aplicada sai em 7 dias (ver `retention-policy.ts`).
+model DeliveryRunPlanRevision {
+  id        String @id @default(uuid())
+  tenantId  String
+  branchId  String
+  runId     String
+  courierId String
+
+  /// 1..n quando APPLIED; nulo enquanto PREVIEW ou EXPIRED.
+  revision     Int?
+  /// A revisao sobre a qual a previa foi calculada (0 na do despacho).
+  baseRevision Int
+  /// PREVIEW | APPLIED | EXPIRED.
+  state        String
+  /// DISPATCH | STOP_CANCELLED | ADDRESS_CORRECTED | FAILED_ATTEMPT |
+  /// GOODS_RETURN | ORDER_DIFFERS | OPERATOR.
+  reason       String
+  reasonNote   String?
+
+  /// `{kind: STORE|STOP|POINT, deliveryId?, at, ageSec?, accuracyMeters?}`.
+  startPoint  Json
+  /// `[{deliveryId, code, attemptNo, sequence}]`, na ordem do plano.
+  sequence    Json
+  /// `[{from, to, geometry, geometrySource, durationSec, distanceMeters,
+  /// estimateBasis}]`. A geometria e [lng, lat].
+  legs        Json
+  estimates   Json?
+  capacity    Json?
+  limitations Json?
+  /// O que a previa viu (status, tentativa, coordenada, carimbos por parada;
+  /// revisao e presenca da corrida). A aplicacao rele sob trava e compara.
+  basis       Json?
+  basisHash   String?
+
+  validUntil DateTime?
+  createdBy  String?
+  createdAt  DateTime  @default(now())
+  appliedBy  String?
+  appliedAt  DateTime?
+  /// O comando de aplicacao (journal): a resposta perdida e achada por ele.
+  commandId  String?   @unique
+
+  /// O celular do entregador recebeu esta revisao / o entregador tocou
+  /// "Entendi". Nunca sobem `DeliveryRun.version` nem a revisao do portal.
+  portalReceivedAt     DateTime?
+  portalAcknowledgedAt DateTime?
+  acknowledgedVia      String?
+
+  run DeliveryRun @relation(fields: [tenantId, branchId, runId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryRunPlanRevision_tenantId_branchId_runId_fkey")
+
+  @@unique([tenantId, branchId, runId, revision], map: "DeliveryRunPlanRevision_run_revision_key")
+  @@index([tenantId, branchId, runId, state], map: "DeliveryRunPlanRevision_run_state_idx")
 }
 
 /**

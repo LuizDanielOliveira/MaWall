@@ -3,6 +3,7 @@ import { performance } from "node:perf_hooks";
 import { readFile } from "../../../../scripts/lib/read-contract-source.mjs";
 import test from "node:test";
 import ts from "typescript";
+import { serverRunsOf } from "./testing/server-runs.mjs";
 
 /**
  * A ASSINATURA DA CORRIDA NAO MENTE (26/09/2026) — executado.
@@ -17,7 +18,9 @@ import ts from "typescript";
  *     das duas coordenadas — muda a assinatura (nao ha amostragem: uma
  *     mudanca perdida deixaria a moto andando num traco velho);
  *  3. um vertice a mais ou a menos, e a ordem trocada, mudam;
- *  4. fonte (`routeSource`) e duracao da perna mudam a assinatura da CORRIDA;
+ *  4. fonte (`routeSource`) muda o TRACO da corrida e a duracao da perna muda
+ *     a MOTO (desde o 5.4 sao duas assinaturas: `pathSignature` para o que a
+ *     linha desenha, `motionSignature` para o que o veiculo faz);
  *  5. a quente (mesma referencia) nao ha recomputo: o `WeakMap` responde;
  *  6. ida e volta continuam separadas, e o vazio continua sendo vazio.
  */
@@ -36,12 +39,20 @@ async function importarTs(source) {
     `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
   );
 }
-const { planRuns, routeGeometrySignature } = await importarTs(
+const geoSim = await importarTs(
   geoSimSource.replace(
     'import { formatCurrency } from "../../ui/formatters";',
     "const formatCurrency = (cents) => String(cents);",
   ),
 );
+const { routeGeometrySignature } = geoSim;
+/*
+ * Desde o 5.4 (Entregas V3) a corrida e a do SERVIDOR (`runs[]`, com a
+ * referencia operacional); o cenario continua descrito por fatos e as
+ * corridas saem da MESMA funcao do servidor (`testing/server-runs.mjs`).
+ */
+const planRuns = (lista, loja) =>
+  geoSim.planRuns(lista, loja, serverRunsOf(lista));
 
 const T0 = Date.parse("2026-09-26T12:00:00.000Z");
 const LOJA = { lat: -23.55, lng: -46.63 };
@@ -83,7 +94,10 @@ function entrega(over = {}) {
     ...over,
   };
 }
-const assinaturaDaCorrida = (d) => planRuns([d], LOJA).runs[0].signature;
+/** O que a LINHA da corrida desenha. */
+const tracoDaCorrida = (d) => planRuns([d], LOJA).runs[0].pathSignature;
+/** O que a MOTO da corrida faz. */
+const motoDaCorrida = (d) => planRuns([d], LOJA).runs[0].motionSignature;
 
 test("a mesma geometria em arrays novos da a mesma assinatura, curta e independente do tamanho", () => {
   const original = perna(400);
@@ -99,10 +113,14 @@ test("a mesma geometria em arrays novos da a mesma assinatura, curta e independe
   // Um hash de 64 bits em hex + contagem, nao a lista de vertices.
   assert.match(a, /^[0-9a-f]{16}:400~$/);
   assert.ok(a.length < 64, `a assinatura tem ${a.length} chars`);
-  // E a assinatura da CORRIDA tambem nao ve diferenca.
+  // E as assinaturas da CORRIDA — traco e moto — tambem nao veem diferenca.
   assert.equal(
-    assinaturaDaCorrida(entrega({ routeGeometry: original })),
-    assinaturaDaCorrida(entrega({ routeGeometry: clonar(original) })),
+    tracoDaCorrida(entrega({ routeGeometry: original })),
+    tracoDaCorrida(entrega({ routeGeometry: clonar(original) })),
+  );
+  assert.equal(
+    motoDaCorrida(entrega({ routeGeometry: original })),
+    motoDaCorrida(entrega({ routeGeometry: clonar(original) })),
   );
   // -0 e 0 ja eram iguais na string de antes ("0"); continuam iguais.
   assert.equal(
@@ -187,26 +205,36 @@ test("um vertice a mais ou a menos, e a ordem trocada, mudam a assinatura", () =
 });
 
 test("fonte e duracao da perna mudam a assinatura da corrida; ida e volta nao se confundem", () => {
-  const base = assinaturaDaCorrida(entrega());
+  // A duracao e o relogio da MOTO: muda o movimento, nao o desenho.
   assert.notEqual(
-    assinaturaDaCorrida(entrega({ routeDurationSec: 900 })),
-    base,
+    motoDaCorrida(entrega({ routeDurationSec: 900 })),
+    motoDaCorrida(entrega()),
     "duracao da perna",
   );
   // Dois pontos com selo "straight" sao um "nao sei" que a corrida redesenha
-  // (reta a partir da loja); os mesmos dois pontos medidos sao a perna.
+  // (pontilhado, a partir da ancora); os mesmos dois pontos medidos sao a
+  // perna de rua. Muda o TRACO e muda a MOTO (a reta nao anda, D5).
   const doisPontos = [
     [-46.63, -23.55],
     [-46.65, -23.565],
   ];
   assert.notEqual(
-    assinaturaDaCorrida(
+    tracoDaCorrida(
       entrega({ routeGeometry: doisPontos, routeSource: "straight" }),
     ),
-    assinaturaDaCorrida(
+    tracoDaCorrida(
       entrega({ routeGeometry: doisPontos, routeSource: "mapbox" }),
     ),
     "fonte",
+  );
+  assert.notEqual(
+    motoDaCorrida(
+      entrega({ routeGeometry: doisPontos, routeSource: "straight" }),
+    ),
+    motoDaCorrida(
+      entrega({ routeGeometry: doisPontos, routeSource: "mapbox" }),
+    ),
+    "fonte na moto",
   );
   // A volta entra na assinatura da entrega, separada da ida.
   const ida = perna(50);
@@ -242,19 +270,19 @@ test("a casa da parada (lat/lng) entra na assinatura da corrida: a perna reta mu
   // `lat`/`lng` da parada. Um endereco corrigido movia a casa e nenhum
   // vertice assinado mudava: o traco e a moto ficavam na casa antiga.
   const reta = entrega({ routeGeometry: null });
-  const base = assinaturaDaCorrida(reta);
+  const base = tracoDaCorrida(reta);
   assert.notEqual(
-    assinaturaDaCorrida(entrega({ routeGeometry: null, lat: -23.566 })),
+    tracoDaCorrida(entrega({ routeGeometry: null, lat: -23.566 })),
     base,
     "lat",
   );
   assert.notEqual(
-    assinaturaDaCorrida(entrega({ routeGeometry: null, lng: -46.651 })),
+    tracoDaCorrida(entrega({ routeGeometry: null, lng: -46.651 })),
     base,
     "lng",
   );
   // A mesma casa em outro objeto: mesma assinatura (nao e a referencia).
-  assert.equal(assinaturaDaCorrida({ ...reta }), base);
+  assert.equal(tracoDaCorrida({ ...reta }), base);
   // Com geometria medida a casa continua entrando — e a perna seguinte, em
   // risco reto, nasce dela.
   const p1 = entrega({ id: "d-1", routeSeq: 1 });
@@ -267,9 +295,9 @@ test("a casa da parada (lat/lng) entra na assinatura da corrida: a perna reta mu
     etaMinutes: 16,
     routeDurationSec: 360,
   });
-  const antes = planRuns([p1, p2], LOJA).runs[0].signature;
+  const antes = planRuns([p1, p2], LOJA).runs[0].pathSignature;
   const depois = planRuns([{ ...p1, lat: -23.5651 }, p2], LOJA).runs[0]
-    .signature;
+    .pathSignature;
   assert.notEqual(antes, depois, "a casa de p1 e a origem da perna reta de p2");
 });
 

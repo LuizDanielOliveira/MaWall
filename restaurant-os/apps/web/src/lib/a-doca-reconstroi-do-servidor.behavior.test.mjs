@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
+import { withServerProgress } from "./testing/server-runs.mjs";
 
 /*
  * A DOCA SE RECONSTROI DO SERVIDOR (27/09/2026) — os cenarios do roteiro de
@@ -71,7 +72,7 @@ const { invalidateOperationalQueries, resyncOperationalQueries } =
   await import("../realtime/realtime-query-router.ts");
 const { monotonicSnapshot } =
   await import("../components/delivery/snapshot-monotonic.ts");
-const { cumulative, movementStart, planRuns, pointAt } =
+const { cumulative, movementPath, movementStart, planRuns, pointAt } =
   await import("../components/delivery/geo-sim.ts");
 const { configureFormatting } = await import("../ui/formatters.ts");
 configureFormatting({
@@ -210,7 +211,16 @@ function run(over = {}) {
  * perna de 10 min comecou no fato); Bruno a caminho da 1003 (saiu ha 8 min
  * para 15); Carla na loja, relatou a volta, esperando o recolhimento.
  */
+/*
+ * Desde o 5.4 (Entregas V3) `runs[]` traz a referencia operacional do
+ * servidor (`progress`), e a moto so anda na perna que ele autoriza. O
+ * instantaneo daqui ganha o `progress` pela MESMA funcao do servidor, e as
+ * paradas na rua dizem a fonte da perna como o servidor diz (`osrm`).
+ */
 function snapshot() {
+  return withServerProgress(operacao());
+}
+function operacao() {
   return {
     serverNow: new Date(X).toISOString(),
     liveTraffic: false,
@@ -253,9 +263,11 @@ function snapshot() {
         totalCents: 4500,
         routeGeometry: [P1, P2],
         routeDurationSec: 600,
+        routeSource: "osrm",
         etaMinutes: 19,
         returnGeometry: [P2, [ORIGIN.lng, ORIGIN.lat]],
         returnRouteDurationSec: 720,
+        returnRouteSource: "osrm",
         bill: { totalCents: 4500, paidCents: 0, remainingCents: 4500 },
       }),
       stop({
@@ -271,9 +283,11 @@ function snapshot() {
         totalCents: 4500,
         routeGeometry: [[ORIGIN.lng, ORIGIN.lat], P3],
         routeDurationSec: 900,
+        routeSource: "osrm",
         etaMinutes: 15,
         returnGeometry: [P3, [ORIGIN.lng, ORIGIN.lat]],
         returnRouteDurationSec: 900,
+        returnRouteSource: "osrm",
         runId: RUN_B,
         bill: { totalCents: 4500, paidCents: 0, remainingCents: 4500 },
       }),
@@ -353,7 +367,7 @@ function snapshot() {
 
 /** O portal registrou "Entreguei" na 1003: a corrida de Bruno volta. */
 function afterPortalDelivered(base = snapshot()) {
-  return {
+  return withServerProgress({
     ...base,
     deliveries: base.deliveries.map((delivery) =>
       delivery.id === "s3"
@@ -384,7 +398,7 @@ function afterPortalDelivered(base = snapshot()) {
           }
         : entry,
     ),
-  };
+  });
 }
 
 /**
@@ -650,15 +664,16 @@ function dockState(dock) {
  */
 function simulatedFleet(props) {
   const serverClock = Date.now() + props.clockOffsetMs;
-  const plan = planRuns(props.deliveries);
+  const plan = planRuns(props.deliveries, props.origin, props.runs);
   const fleet = {};
   for (const delivery of props.deliveries) {
     const placed = plan.byDelivery.get(delivery.id);
     const movement = placed ? movementStart(delivery, placed.stop) : null;
     if (!movement) continue;
-    const path = (
-      movement.returning ? placed.stop.returnLeg : placed.stop.leg
-    ).map(([lng, lat]) => [lat, lng]);
+    const path = movementPath(movement, placed.stop).map(([lng, lat]) => [
+      lat,
+      lng,
+    ]);
     const { cum, total } = cumulative(path);
     const elapsed =
       ((serverClock - Date.parse(movement.startedAt)) / 1000) * props.simSpeed;

@@ -23,6 +23,7 @@ import { CouponsService } from './coupons/coupons.service';
 import { OpaqueCursorCodec } from './common/pagination/cursor-page';
 import { DeliveryController } from './delivery/delivery.controller';
 import { DeliveryRunReceiptCorrectionService } from './delivery/delivery-run-receipt-correction.service';
+import { DeliveryRunReplanService } from './delivery/delivery-run-replan.service';
 import { DeliveryRunReceiptService } from './delivery/delivery-run-receipt.service';
 import { CourierLinkService } from './delivery/courier-link.service';
 import { DeliveryIncidentService } from './delivery/delivery-incident.service';
@@ -237,6 +238,18 @@ describe('o grafo de injecao monta', () => {
     expect(
       (receiptCorrections as { idempotency?: unknown } | undefined)
         ?.idempotency,
+    ).toBeInstanceOf(IdempotencyService);
+    /*
+     * E O REPLANEJAMENTO (Entregas V3 5.5), com o kernel. `replans` e o ultimo
+     * `@Optional()` do controller e `idempotency` o ultimo do servico: sem um,
+     * as duas rotas responderiam 503; sem o outro, 503
+     * `IDEMPOTENCY_KERNEL_UNAVAILABLE` — com o boot verde.
+     */
+    const replans = (deliveryController as unknown as { replans?: unknown })
+      .replans;
+    expect(replans).toBeInstanceOf(DeliveryRunReplanService);
+    expect(
+      (replans as { idempotency?: unknown } | undefined)?.idempotency,
     ).toBeInstanceOf(IdempotencyService);
     /*
      * E O GAUGE DO LEGADO DA CORRIDA (Entregas V3, 5.0). `metrics` e

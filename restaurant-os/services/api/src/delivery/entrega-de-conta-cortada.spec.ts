@@ -16,6 +16,7 @@ import {
 import type { CourierLinkService } from './courier-link.service';
 import type { DeliveryRunReceiptCorrectionService } from './delivery-run-receipt-correction.service';
 import type { DeliveryRunReceiptService } from './delivery-run-receipt.service';
+import type { DeliveryRunReplanService } from './delivery-run-replan.service';
 import type { DeliveryRunService } from './delivery-run.service';
 import type { DeliveryIncidentService } from './delivery-incident.service';
 import { DeliveryController } from './delivery.controller';
@@ -43,8 +44,8 @@ import type { DeliveryService } from './delivery.service';
  *      neutralizado para sempre devolver `null`) ...................... 5 falham
  *   3. Sem a chamada ao `PosCoreGate` (o eixo comercial) .............. 3 falham
  *
- * O QUE NAO FICA VERMELHO EM NENHUM DOS TRES E O PONTO DA SUITE. As TRINTA E
- * TRES rotas que TERMINAM entrega — atribuir, reatribuir, tirar entregador,
+ * O QUE NAO FICA VERMELHO EM NENHUM DOS TRES E O PONTO DA SUITE. As QUARENTA
+ * E UMA rotas que TERMINAM entrega — atribuir, reatribuir, tirar entregador,
  * despachar, dar baixa, cancelar, liberar sem o codigo da porta, confirmar
  * retorno, otimizar rota, o link do entregador, a corrida (ler, recolher, o
  * recibo, o historico — pela operacao e pelo caixa), reaplicar os efeitos
@@ -60,14 +61,15 @@ import type { DeliveryService } from './delivery.service';
  * 26/09/2026 a corrida somou tres (vinte e nove), e a assercao foi o que
  * mandou corrigir esta frase. Em 27/09/2026 a V3 somou a recuperacao dos
  * efeitos fisicos (trinta) e, no 6.2, o historico e o recibo pelo caixa
- * (trinta e tres). No 6.5, a correcao da contagem do recibo (trinta e
- * quatro).
+ * (trinta e tres). No 4.5, as cinco das ocorrencias (trinta e oito); no 6.5,
+ * a correcao da contagem do recibo (trinta e nove); no 5.5, a previa e a
+ * aplicacao do replanejamento (quarenta e uma).
  *
  * O risco nao e teorico e esta escrito no repositorio:
  * `TenantLifecycleService.liveWorkWarnings` avisa a quem vai cortar uma conta
  * que "existe entrega ja PAGA que ainda nao chegou na porta (...) aqui NAO ha
  * rede automatica: nenhum processo conclui, cancela ou estorna entrega
- * sozinho". Fechar aquelas trinta e quatro rotas congelaria dinheiro de consumidor para
+ * sozinho". Fechar aquelas quarenta e uma rotas congelaria dinheiro de consumidor para
  * sempre — e a conta em `BILLING_BLOCKED`, ao contrario da suspensa, mantem
  * toda sessao viva justamente para que alguem ainda possa termina-las.
  */
@@ -510,6 +512,33 @@ const INVOCACOES: Invocacao[] = [
         }),
       ),
   },
+  // O replanejamento (Entregas V3 5.5) reorganiza uma corrida que JA esta na
+  // rua: termina trabalho, como cancelar e recolher. Fora do portao.
+  {
+    metodo: 'replanPreview',
+    chamar: (c) =>
+      Promise.resolve(
+        c.replanPreview(
+          USER,
+          'run-1',
+          { baseRevision: 1, reason: 'STOP_CANCELLED' },
+          'chave-previa-1',
+        ),
+      ),
+  },
+  {
+    metodo: 'replanApply',
+    chamar: (c) =>
+      Promise.resolve(
+        c.replanApply(
+          USER,
+          'run-1',
+          { previewId: 'previa-1', basisHash: 'a'.repeat(64) },
+          'chave-aplicacao-1',
+          '"1"',
+        ),
+      ),
+  },
 ];
 
 /**
@@ -578,6 +607,11 @@ function servicoFalso() {
   };
   // E a correcao da contagem (Entregas V3 6.5), a mesma lente.
   const corrections = { correct: metodo('correctRunCount') };
+  // E o replanejamento da corrida (Entregas V3 5.5).
+  const replans = {
+    preview: metodo('replanPreview'),
+    apply: metodo('replanApply'),
+  };
   // O kernel de comandos criticos (a rota de reaplicar os efeitos fisicos o
   // exige): so roda o handler — o que se mede aqui e SE o servico e alcancado.
   const kernel = {
@@ -592,6 +626,7 @@ function servicoFalso() {
     receipts: receipts as unknown as DeliveryRunReceiptService,
     incidents: incidents as unknown as DeliveryIncidentService,
     corrections: corrections as unknown as DeliveryRunReceiptCorrectionService,
+    replans: replans as unknown as DeliveryRunReplanService,
     chamadas,
   };
 }
@@ -627,6 +662,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
         receipts,
         incidents,
         corrections,
+        replans,
         chamadas,
       } = servicoFalso();
       const controller = new DeliveryController(
@@ -638,6 +674,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
         receipts,
         incidents,
         corrections,
+        replans,
       );
       const invocacao = INVOCACOES.find((i) => i.metodo === metodo);
 
@@ -649,8 +686,16 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
   );
 
   it('as tres rotas nomeiam a operacao que estavam comecando', async () => {
-    const { service, links, runs, kernel, receipts, incidents, corrections } =
-      servicoFalso();
+    const {
+      service,
+      links,
+      runs,
+      kernel,
+      receipts,
+      incidents,
+      corrections,
+      replans,
+    } = servicoFalso();
     const { gate, assertCanStartDelivery } = portaoQueAceitaTudo();
     const controller = new DeliveryController(
       service,
@@ -661,6 +706,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       receipts,
       incidents,
       corrections,
+      replans,
     );
 
     for (const metodo of ['create', 'quote', 'searchAddress'] as const) {
@@ -692,6 +738,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       receipts,
       incidents,
       corrections,
+      replans,
       chamadas,
     } = servicoFalso();
     const controller = new DeliveryController(
@@ -703,6 +750,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       receipts,
       incidents,
       corrections,
+      replans,
     );
 
     for (const invocacao of INVOCACOES) {
@@ -715,8 +763,9 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
     // cabecalho dizia "vinte" com a tabela ja em vinte e seis. Quem somar a
     // proxima vai ver esta assercao vermelha e subir para corrigir a frase.
     // 33 -> 38 (Entregas V3 4.5): as cinco rotas das ocorrencias; -> 39
-    // (Entregas V3 6.5): a correcao da contagem do recibo.
-    expect(INVOCACOES.length - comPortao.size).toBe(39);
+    // (Entregas V3 6.5): a correcao da contagem do recibo; -> 41 (Entregas V3
+    // 5.5, juntado depois): a previa e a aplicacao do replanejamento.
+    expect(INVOCACOES.length - comPortao.size).toBe(41);
     expect(chamadas).toHaveLength(INVOCACOES.length - comPortao.size);
   });
 
@@ -730,8 +779,16 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
    * tambem.
    */
   it('o portao cobre exatamente as rotas de `delivery.create`, nem mais nem menos', async () => {
-    const { service, links, runs, kernel, receipts, incidents, corrections } =
-      servicoFalso();
+    const {
+      service,
+      links,
+      runs,
+      kernel,
+      receipts,
+      incidents,
+      corrections,
+      replans,
+    } = servicoFalso();
     const controller = new DeliveryController(
       service,
       portaoQueRecusaTudo(),
@@ -741,6 +798,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       receipts,
       incidents,
       corrections,
+      replans,
     );
 
     const recusadas: string[] = [];
@@ -779,14 +837,15 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
         nome !== 'constructor' &&
         nome !== 'branch' &&
         nome !== 'deliveryVersion' &&
-        // Ajudantes privados do link do entregador, da corrida, do recibo e
-        // das ocorrencias, nao rotas.
+        // Ajudantes privados do link do entregador, da corrida, do recibo,
+        // das ocorrencias e do replanejamento, nao rotas.
         nome !== 'courierLinks' &&
         nome !== 'deliveryRuns' &&
         nome !== 'runReceipts' &&
         nome !== 'scope' &&
         nome !== 'deliveryIncidents' &&
-        nome !== 'runReceiptCorrections',
+        nome !== 'runReceiptCorrections' &&
+        nome !== 'runReplans',
     );
     expect(rotas.filter((nome) => !cobertas.has(nome))).toEqual([]);
   });

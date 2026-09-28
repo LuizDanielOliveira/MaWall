@@ -4,6 +4,10 @@ import { Prisma } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { RealtimeService } from '../realtime/realtime.service';
+import {
+  SINAPSE_ARRIVAL_MODE_ENV,
+  arrivalModeFromEnv,
+} from '../core-ai/arrival/arrival-mode';
 import { PrismaService } from '../database/prisma.service';
 import {
   BETA_BLOCKED_TENANT_FEATURE_FLAGS,
@@ -64,6 +68,13 @@ export class FeatureFlagsService {
       case 'AI_CONTEXTUAL_DRAWER_ENABLED':
         return (
           release.AI_MODE === 'read-only' || release.AI_MODE === 'autonomous'
+        );
+      // O teto do ambiente da Sinapse Chegada, e nao `AI_MODE` (esse governa
+      // as superficies de LLM; o planejador e deterministico).
+      case 'SINAPSE_ARRIVAL_ASSIST_ENABLED':
+        return (
+          arrivalModeFromEnv(this.config.get(SINAPSE_ARRIVAL_MODE_ENV)) ===
+          'ASSIST'
         );
       default:
         return true;

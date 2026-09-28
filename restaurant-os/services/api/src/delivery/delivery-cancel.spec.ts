@@ -541,6 +541,15 @@ describe('tirar o entregador', () => {
       plannedEtaMinutes: null,
       etaMinutes: null,
       returnRouteDurationSec: null,
+      // A PROVENIENCIA da perna e da volta (Entregas V3 5.2) sai com elas: a
+      // entrega que volta para a fila nao carrega a origem de um tracado que
+      // ela nao tem mais. A revisao do plano guarda o historico.
+      returnRouteSource: null,
+      legFromKind: null,
+      legFromDeliveryId: null,
+      legPlanRevision: null,
+      legTargetLatitude: null,
+      legTargetLongitude: null,
       version: { increment: 1 },
     });
     // A PROVA DO PRECO NAO E PERNA. `distanceMeters` sustentou a taxa que o

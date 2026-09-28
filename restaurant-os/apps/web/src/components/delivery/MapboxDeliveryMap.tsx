@@ -9,7 +9,12 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import type { DeliveryCourier, DeliveryDto, DeliveryZone } from "../../lib/api";
+import type {
+  DeliveryCourier,
+  DeliveryDto,
+  DeliveryRunDto,
+  DeliveryZone,
+} from "../../lib/api";
 import {
   loadMapboxGl,
   type FeatureCollection,
@@ -86,7 +91,7 @@ import {
   routeDetailLevel,
   routeToleranceMeters,
   RUN_LINE_MAX_POINTS,
-  routeGeometrySignature,
+  lineSignature,
   simplifyRoutePath,
   simTargetMarkerHtml,
   unwrapBearing,
@@ -175,6 +180,11 @@ interface MapboxDeliveryMapProps {
   zones: DeliveryZone[];
   maxKm: number | null;
   deliveries: DeliveryDto[];
+  /**
+   * As corridas do SERVIDOR (Entregas V3 5.4): identidade e referencia de
+   * cada uma. Ausente (servidor anterior): sem corrida, sem moto.
+   */
+  runs?: DeliveryRunDto[];
   couriers: DeliveryCourier[];
   courierColor: ReadonlyMap<string, string>;
   selectedId: string | null;
@@ -278,6 +288,8 @@ interface MarkerHandle {
 
 interface VehicleEntry {
   signature: string;
+  /** A parada da vez desta corrida (a moto e da corrida, o toque e dela). */
+  leadId: string;
   geometrySignature: string;
   fullLine: LngLatLike[];
   bounds: ViewportBounds;
@@ -339,6 +351,8 @@ interface VehicleEntry {
 interface RunLine {
   color: string;
   lineAt(level: number): LngLatLike[];
+  /** Os trechos em linha reta, pontilhados e sem moto (Entregas V3 5.4). */
+  straight: LngLatLike[][];
 }
 
 /**
@@ -362,8 +376,12 @@ function runLineFor(
   const anchorLat = run.path[0]?.[1] ?? 0;
   return {
     color,
+    // Ja em [lng, lat] (`LngLat` do geo-sim), a ordem do GL.
+    straight: run.straight.map((segment) =>
+      segment.map(([lng, lat]) => [lng, lat] as LngLatLike),
+    ),
     lineAt(level) {
-      const key = `${run.signature}#${level}`;
+      const key = `${run.pathSignature}#${level}`;
       const cached = cache.get(key);
       if (cached) return cached;
       onRebuild();
@@ -489,6 +507,7 @@ const ROUTES_SOURCE = "rd-routes-base";
 const ROUTES_CASING = "rd-routes-casing";
 const ROUTES_REMAINING = "rd-routes-remaining";
 const ROUTES_FLOW = "rd-routes-flow";
+const ROUTES_STRAIGHT = "rd-routes-straight";
 /*
  * O TRECHO QUE FALTA ESCORRE NO SENTIDO DA ENTREGA.
  *
@@ -959,13 +978,21 @@ function routesCollection(
     // A selecionada em detalhe CHEIO; as outras no nivel do zoom. A poda e
     // do desenho: o plano (`planRuns`) continua inteiro, com todas as paradas.
     const level = id === focusRunId ? ROUTE_DETAIL_FULL : runs.level;
-    features.push(
-      lineFeature(run.lineAt(level), {
-        color: run.color,
-        selected: id === focusRunId ? 1 : 0,
-        muted: focusRunId !== null && id !== focusRunId ? 1 : 0,
-      }),
-    );
+    const line = run.lineAt(level);
+    if (line.length >= 2) {
+      features.push(
+        lineFeature(line, {
+          color: run.color,
+          selected: id === focusRunId ? 1 : 0,
+          muted: focusRunId !== null && id !== focusRunId ? 1 : 0,
+        }),
+      );
+    }
+    // O trecho em linha reta vai para a MESMA fonte, marcado: as camadas de
+    // rua o filtram fora e a camada pontilhada so desenha ele (D5).
+    for (const segment of run.straight) {
+      features.push(lineFeature(segment, { color: run.color, straight: 1 }));
+    }
   }
   return { type: "FeatureCollection", features };
 }
@@ -996,6 +1023,7 @@ export const MapboxDeliveryMap = memo(
         zones,
         maxKm,
         deliveries,
+        runs,
         couriers,
         courierColor,
         selectedId,
@@ -1238,8 +1266,8 @@ export const MapboxDeliveryMap = memo(
        * anterior (nas demais).
        */
       const runPlan = useMemo(
-        () => planRuns(deliveries, { lat: originLat, lng: originLng }),
-        [deliveries, originLat, originLng],
+        () => planRuns(deliveries, { lat: originLat, lng: originLng }, runs),
+        [deliveries, originLat, originLng, runs],
       );
 
       // Carrega o script/CSS do CDN uma unica vez (Promise cacheada no loader).
@@ -1735,10 +1763,11 @@ export const MapboxDeliveryMap = memo(
             focused,
           );
         }
-        for (const [id, entry] of vehicles.current) {
+        // A moto e da CORRIDA; selecionada e a parada da vez dela.
+        for (const entry of vehicles.current.values()) {
           entry.marker.syncVisibility(
             viewportBounds.current,
-            id === selectedIdRef.current,
+            entry.leadId === selectedIdRef.current,
             focused,
           );
         }
@@ -1996,6 +2025,7 @@ export const MapboxDeliveryMap = memo(
       useEffect(() => {
         if (!map || !gl || !styleReady || liveMapRef.current !== map) return;
         diag.count("reconciles");
+        diag.gauge("uncoveredStops", runPlan.uncovered);
         const palette = deliveryPalette();
 
         // --- ZONAS (raio + taxa) como um unico source GeoJSON, cor por feature.
@@ -2196,7 +2226,7 @@ export const MapboxDeliveryMap = memo(
         const rebuilt = () => diag.count("sourceGeometryRebuilds");
         let routeSignature = "";
         for (const run of runPlan.runs) {
-          if (run.path.length < 2) continue;
+          if (run.path.length < 2 && run.straight.length === 0) continue;
           const color = run.courierId
             ? (courierColor.get(run.courierId) ?? STATUS_META.ASSIGNED.color)
             : STATUS_META.DISPATCHED.color;
@@ -2204,7 +2234,7 @@ export const MapboxDeliveryMap = memo(
             run.id,
             runLineFor(run, color, routeCache.current, rebuilt),
           );
-          routeSignature += `${run.signature}#${color}|`;
+          routeSignature += `${run.pathSignature}#${color}|`;
         }
         // Os destinos deste snapshot, do zero: quem e rico e quem e leve e
         // decisao de `reconcileRichPins`, ao fim.
@@ -2300,7 +2330,9 @@ export const MapboxDeliveryMap = memo(
           const movement = placed ? movementStart(d, placed.stop) : null;
           const live = Boolean(d.courierId && liveCourierIds.has(d.courierId));
           if (movement && placed) {
-            desiredVehicleIds.add(deliveryId);
+            // UMA moto por CORRIDA (V2-A03): a chave, o source e a camada sao
+            // da corrida; a troca da parada da vez so faz `setData`.
+            desiredVehicleIds.add(placed.run.id);
             const color = d.courierId
               ? (courierColor.get(d.courierId) ?? STATUS_META.ASSIGNED.color)
               : STATUS_META.DISPATCHED.color;
@@ -2316,8 +2348,7 @@ export const MapboxDeliveryMap = memo(
             const path = movementPath(movement, placed.stop);
             const geometrySignature = [
               movement.returning ? "volta" : "ida",
-              routeGeometrySignature(d),
-              placed.stop.legStraight ? `reta:${path[0]?.join(",") ?? ""}` : "",
+              lineSignature(path),
             ].join(":");
             // O cracha da moto parada diz o que o motoboy ja relatou; andando,
             // diz o rumo de sempre. Chave i18n, nunca texto cru.
@@ -2331,6 +2362,7 @@ export const MapboxDeliveryMap = memo(
              * conserto passaria no teste e falharia na rua.
              */
             const vehicleSignature = [
+              runId,
               deliveryId,
               movement.returning ? "return" : "delivery",
               movement.startedAt,
@@ -2354,12 +2386,12 @@ export const MapboxDeliveryMap = memo(
                * aqui, o React reusa o movimento de uma corrida que nao existe
                * mais — a moto continua andando na perna de ontem.
                */
-              placed.run.signature,
+              placed.run.motionSignature,
               t("delivery.map.tagReturn"),
               t("delivery.map.tagDelivery"),
             ].join(":");
             const haltMs = movement.haltAt ? Date.parse(movement.haltAt) : null;
-            const currentVehicle = vehicles.current.get(deliveryId);
+            const currentVehicle = vehicles.current.get(runId);
             // O CICLO DE VIDA DO MARCADOR, separado do da ROTA: trocar de
             // simulado para ao vivo (e de volta) so esconde ou devolve o
             // marcador. Fica FORA da assinatura, e antes do `continue`, senao
@@ -2440,6 +2472,7 @@ export const MapboxDeliveryMap = memo(
                 signature: vehicleSignature,
                 geometrySignature,
                 runId,
+                leadId: deliveryId,
                 pts,
                 cum,
                 total,
@@ -2477,8 +2510,8 @@ export const MapboxDeliveryMap = memo(
                 : null;
             const dimmed =
               focusRunAtBirth !== null && focusRunAtBirth !== runId;
-            const baseSourceId = `rd-veh-${deliveryId}-base`;
-            const traveledLayerId = `rd-veh-${deliveryId}-traveled`;
+            const baseSourceId = `rd-veh-${runId}-base`;
+            const traveledLayerId = `rd-veh-${runId}-traveled`;
             // UM source, geometria escrita UMA vez. lineMetrics habilita
             // line-progress; a linha percorrida anima por line-trim-offset
             // (paint-only, resolvido na GPU) — zero re-tesselacao por frame.
@@ -2513,14 +2546,19 @@ export const MapboxDeliveryMap = memo(
               anchor: "center",
               interactive: true,
               label: vehicleLabel,
-              onPress: () => onSelectRef.current(deliveryId),
+              // A parada da vez muda sem recriar a moto: o toque le a atual.
+              onPress: () =>
+                onSelectRef.current(
+                  vehicles.current.get(runId)?.leadId ?? deliveryId,
+                ),
               bounds: viewportBounds.current,
               keepVisible: deliveryId === selectedIdRef.current,
             });
-            vehicles.current.set(deliveryId, {
+            vehicles.current.set(runId, {
               signature: vehicleSignature,
               geometrySignature,
               runId,
+              leadId: deliveryId,
               fullLine,
               bounds,
               pts,
@@ -2889,7 +2927,14 @@ export const MapboxDeliveryMap = memo(
               pin.right <= host.right - padding.right &&
               pin.top >= host.top + padding.top &&
               pin.bottom <= host.bottom - padding.bottom;
-            const entry = vehicles.current.get(selectedId as string);
+            // A moto e da CORRIDA (V2-A03): ela enquadra a selecao so quando
+            // a parada selecionada e a da vez — a perna dela e a da moto.
+            const runEntry =
+              selectedRun !== null
+                ? vehicles.current.get(selectedRun)
+                : undefined;
+            const entry =
+              runEntry && runEntry.leadId === selectedId ? runEntry : undefined;
             if (!visible) {
               if (entry) {
                 map.fitBounds(
@@ -2944,7 +2989,7 @@ export const MapboxDeliveryMap = memo(
               // A corrida manda no relogio da moto: quando a parada da vez
               // troca, o laco tem de renascer, ainda que a entrega em si nao
               // tenha mudado nada.
-              placed.run.signature,
+              placed.run.motionSignature,
               delivery.status,
               delivery.returnedAt ?? "",
               delivery.dispatchedAt ?? "",
@@ -2956,7 +3001,6 @@ export const MapboxDeliveryMap = memo(
               delivery.courierReportedReturnAt ?? "",
               delivery.routeDurationSec ?? "",
               delivery.returnRouteDurationSec ?? "",
-              routeGeometrySignature(delivery),
             ].join(":"),
           );
         }
@@ -3379,11 +3423,28 @@ function ensureLightPinLayers(map: MapboxMap): void {
 function ensureRouteLayers(map: MapboxMap): void {
   if (map.getSource(ROUTES_SOURCE)) return;
   map.addSource(ROUTES_SOURCE, { type: "geojson", data: emptyCollection() });
-  const casing = lineLayer(ROUTES_CASING, ROUTES_SOURCE, "", 9, 0.45);
-  const remaining = lineLayer(ROUTES_REMAINING, ROUTES_SOURCE, "", 4.5, 0.9);
+  // A rua fica fora do trecho em linha reta; ele tem camada propria (D5).
+  const street = ["!=", ["get", "straight"], 1];
+  const casing = lineLayer(ROUTES_CASING, ROUTES_SOURCE, "", 9, 0.45, {
+    filter: street,
+  });
+  const remaining = lineLayer(ROUTES_REMAINING, ROUTES_SOURCE, "", 4.5, 0.9, {
+    filter: street,
+  });
   const flow = lineLayer(ROUTES_FLOW, ROUTES_SOURCE, "", 2, 0.7, {
     dash: [...ROUTE_FLOW_REST],
+    filter: street,
   });
+  // O TRECHO EM LINHA RETA: pontilhado, apagado, sem moto — "sem tracado de
+  // rua", e nao uma rua desenhada (Entregas V3 5.4).
+  const straight = lineLayer(
+    ROUTES_STRAIGHT,
+    ROUTES_SOURCE,
+    casingColorFor(readThemeAttribute()),
+    2.5,
+    0.55,
+    { dash: [0.5, 3], filter: ["==", ["get", "straight"], 1] },
+  );
   /*
    * A ARESTA. Cor do TEMA (nao da rota) e 2,25px de sobra de cada lado do
    * nucleo — o bastante para o olho ler uma borda, pouco o bastante para nao
@@ -3428,6 +3489,7 @@ function ensureRouteLayers(map: MapboxMap): void {
   map.addLayer(casing);
   map.addLayer(remaining);
   map.addLayer(flow);
+  map.addLayer(straight);
 }
 
 function ensureZoneLayers(map: MapboxMap): void {

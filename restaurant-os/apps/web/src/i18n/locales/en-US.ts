@@ -641,6 +641,7 @@ const enUS: TranslationResource = {
       aria: "Delivery departure hint",
       line: "Leaves at {{departAt}} · ready by {{readyBy}}",
       blocking: "the run is waiting for this order",
+      waitingCourier: "the run is waiting for the courier",
       run_one: "run of {{count}} stop",
       run_other: "run of {{count}} stops",
     },

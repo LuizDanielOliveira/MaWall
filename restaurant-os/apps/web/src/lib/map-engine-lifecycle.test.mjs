@@ -7,6 +7,7 @@ import {
   loadComponent,
   mount,
 } from "./test-support/component-harness.mjs";
+import { serverRunsOf } from "./testing/server-runs.mjs";
 
 /**
  * O MOTOR MAPBOX MONTADO DE VERDADE, com um Map de mentira que CONTA
@@ -442,7 +443,7 @@ const courier = (over = {}) => ({
 const courierTwo = () => courier({ id: "c-2", name: "Bruno Lima", vehicle: "BIKE" });
 
 function baseProps(over = {}) {
-  return {
+  const props = {
     token: "pk.fixture",
     origin: ORIGIN,
     zones: [],
@@ -469,6 +470,10 @@ function baseProps(over = {}) {
     reachability: null,
     ...over,
   };
+  // Desde o 5.4 (Entregas V3) o motor recebe as corridas do SERVIDOR
+  // (`runs[]`): as destas paradas saem da mesma funcao dele, a cada render —
+  // como um refetch de verdade, com objetos novos e o mesmo conteudo.
+  return { runs: serverRunsOf(props.deliveries), ...props };
 }
 
 /** Monta, espera o SDK "chegar" e o estilo carregar; devolve o Map vivo. */

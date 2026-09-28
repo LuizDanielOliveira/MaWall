@@ -53,7 +53,7 @@ test("migration drill cleanup checks exact private-directory ownership", () => {
   );
 });
 
-test("twenty-four reviewed findings bind the complete migration including replacement protection", async () => {
+test("twenty-six reviewed findings bind the complete migration including replacement protection", async () => {
   const reviewed = REVIEWED_BETA_MIGRATION_EXCEPTIONS.filter(
     (item) => item.migrationSha256,
   );
@@ -61,7 +61,10 @@ test("twenty-four reviewed findings bind the complete migration including replac
   // migration, bound to its whole file.
   // 22 -> 24 (28/09/2026): the function and the DO block of the Entregas V3
   // 4.4 incident migration, bound to its whole file.
-  assert.equal(reviewed.length, 24);
+  // 24 -> 25 (28/09/2026, joined with 5.5): the Entregas V3 5.5 plan-trigger
+  // block, bound to its whole file.
+  // 25 -> 26 (28/09/2026, joined with 8.3): the Sinapse Chegada tenant key.
+  assert.equal(reviewed.length, 26);
   const mutations = {
     "20260826135000_money01_caixa_zerado": ['"amountCents" <> 0', "true"],
     "20260922121000_retention_personal_classes": [
@@ -99,6 +102,17 @@ test("twenty-four reviewed findings bind the complete migration including replac
     "20260928140000_ocorrencias_da_entrega": [
       '"instructionAt", "instructionAckAt", "resolution", "resolvedAt",',
       '"instructionAt", "instructionFetchedAt", "resolution", "resolvedAt",',
+    ],
+    // The same for the 5.5 plan-trigger block: its statement did not change,
+    // the whole file did.
+    "20260928140000_revisao_do_plano_no_portal": [
+      "SET LOCAL lock_timeout = '5s';",
+      "SET LOCAL lock_timeout = '60s';",
+    ],
+    // Any byte of the reviewed file (here, its comment) reblocks the value.
+    "20260928120100_sinapse_chegada_chave_do_tenant": [
+      "Sem padrao, sem backfill.",
+      "Sem padrao.",
     ],
   };
   for (const [migration, [needle, replacement]] of Object.entries(mutations)) {
@@ -748,6 +762,189 @@ test("Entregas V3 4.4: the incident migration exceptions are exactly the finding
   );
 });
 
+test("Entregas V3 5.5: the plan-trigger migration exception is exactly the finding of the bytes the PG18 proof executed", async () => {
+  const read = async (name) =>
+    JSON.parse(
+      await readFile(
+        join(process.cwd(), `docs/releases/evidence/${name}`),
+        "utf8",
+      ),
+    );
+  const evidence = await read(
+    "migration-entregas-v3-plano-local-2026-09-28.json",
+  );
+  const before = await read(
+    "migration-entregas-v3-plano-local-2026-09-28-attempt-1.json",
+  );
+  for (const proof of [evidence, before]) {
+    assert.equal(proof.schema, "mawall-migration-review/1");
+    assert.equal(proof.status, "LOCAL_MIGRATION_BEHAVIOR_VERIFIED");
+    assert.equal(proof.cleanup, "STOPPED_AND_REMOVED");
+    assert.match(proof.postgres, /PostgreSQL\) 18\./);
+    assert.ok(proof.checks.every((check) => check.status === "PASS"));
+    for (const name of [
+      "entregas-v3-n1-schema-from-committed-migration-history",
+      "courier-portal-notify-only-after-commit-ids-only-never-on-rollback",
+      "courier-portal-revision-split-column-migration-commits-alone-and-lock-timeouts-bound-deploy",
+      "plano-no-portal-plan-revisions-bump-once-and-plan-rows-stay-silent",
+      "plano-no-portal-idempotent-rerun-and-lock-timeout-rollback",
+      "entregas-v3-prisma-deploy-applies-original-migrations-once",
+    ])
+      assert.ok(
+        proof.checks.some((check) => check.name === name),
+        `${name} must be in the proof`,
+      );
+  }
+  // The same committed SQL and the same runner in both executions; only the
+  // verifier changed (the one exception below).
+  assert.equal(evidence.sourceHead, before.sourceHead);
+  assert.equal(evidence.runnerSha256, before.runnerSha256);
+  assert.notEqual(
+    evidence.entregasV3PolicyEvaluation.verifierSha256,
+    before.entregasV3PolicyEvaluation.verifierSha256,
+  );
+  const keys = [
+    "courierPortal",
+    "courierPortalTriggers",
+    "receipt",
+    "receiptCodeIndex",
+    "courierPortalNotify",
+    "planoDaCorrida",
+    "declaracaoDaPorta",
+    "planoNoPortal",
+  ];
+  // Before: the eight-file V3 window blocked by exactly this one finding.
+  assert.equal(before.entregasV3PolicyEvaluation.status, "BLOCKED");
+  assert.deepEqual(
+    before.entregasV3PolicyEvaluation.findings.map(
+      ({ path, rule, statementSha256 }) => ({ path, rule, statementSha256 }),
+    ),
+    before.migrations.planoNoPortal.statementFindingsWithoutExceptions.map(
+      (finding) => ({ path: before.migrations.planoNoPortal.path, ...finding }),
+    ),
+    "the window blocked on the plan-trigger migration alone",
+  );
+  assert.deepEqual(
+    before.entregasV3PolicyEvaluation.findings.map(({ rule }) => rule),
+    ["do-block"],
+  );
+  assert.equal(evidence.entregasV3PolicyEvaluation.status, "PASS");
+  assert.equal(evidence.entregasV3PolicyEvaluation.findings, 0);
+  assert.deepEqual(
+    evidence.entregasV3PolicyEvaluation.filesInspected,
+    keys.map((key) => evidence.migrations[key].path),
+  );
+  // The earlier V3 migrations are the bytes the earlier proofs executed, and
+  // the two new additive ones carry no finding at all.
+  const canal = await read("migration-entregas-v3-canal-local-2026-09-28.json");
+  for (const key of keys.slice(0, 5))
+    assert.equal(
+      evidence.migrations[key].migrationSha256,
+      canal.migrations[key].migrationSha256,
+      key,
+    );
+  for (const key of ["planoDaCorrida", "declaracaoDaPorta"])
+    assert.deepEqual(
+      evidence.migrations[key].statementFindingsWithoutExceptions,
+      [],
+      key,
+    );
+  const proven = evidence.migrations.planoNoPortal;
+  const sql = await readFile(join(process.cwd(), proven.path), "utf8");
+  assert.equal(
+    createHash("sha256")
+      .update(sql.replace(/\r\n/gu, "\n"), "utf8")
+      .digest("hex"),
+    proven.migrationSha256,
+    "committed bytes are the bytes the proof executed",
+  );
+  const raw = migrationPolicyFindings([
+    { path: `${proven.path}#sem-excecao`, sql },
+  ]).map(({ rule, statementSha256 }) => ({ rule, statementSha256 }));
+  assert.equal(raw.length, 1);
+  assert.deepEqual(raw, proven.statementFindingsWithoutExceptions);
+  assert.deepEqual(
+    REVIEWED_BETA_MIGRATION_EXCEPTIONS.filter(
+      (exception) => exception.path === proven.path,
+    ).map(({ rule, statementSha256, migrationSha256 }) => ({
+      rule,
+      statementSha256,
+      migrationSha256,
+    })),
+    raw.map((finding) => ({
+      ...finding,
+      migrationSha256: proven.migrationSha256,
+    })),
+    "one exact exception per finding, never more",
+  );
+  assert.deepEqual(migrationPolicyFindings([{ path: proven.path, sql }]), []);
+  assert.deepEqual(proven.policyFindingsAtExecution, []);
+  // The shape: one BEGIN ... COMMIT with the 5 s lock_timeout and ONE block
+  // that creates the two deferred constraint triggers when absent, calling
+  // the 3.1 functions. No function is created or replaced.
+  const entries = splitSqlStatements(sql).map((statement) =>
+    classifyStatement(statement),
+  );
+  assert.deepEqual(
+    entries.map((entry) => entry.rule),
+    [
+      "transaction-control",
+      "session-setting",
+      "session-setting",
+      "do-block",
+      "transaction-control",
+    ],
+  );
+  assert.equal(entries[1].statement, "SET LOCAL lock_timeout = '5s'");
+  const block = entries[3].statement;
+  assert.match(
+    block,
+    /CREATE CONSTRAINT TRIGGER "DeliveryOrder_courier_portal_plan_update"\s+AFTER UPDATE OF "legPlanRevision"\s+ON "DeliveryOrder"\s+DEFERRABLE INITIALLY DEFERRED\s+FOR EACH ROW/u,
+  );
+  assert.match(
+    block,
+    /CREATE CONSTRAINT TRIGGER "DeliveryRun_courier_portal_plan_update"\s+AFTER UPDATE OF "planRevision"\s+ON "DeliveryRun"\s+DEFERRABLE INITIALLY DEFERRED\s+FOR EACH ROW/u,
+  );
+  assert.match(
+    block,
+    /EXECUTE FUNCTION courier_portal_delivery_order_changed\(\);/u,
+  );
+  assert.match(
+    block,
+    /EXECUTE FUNCTION courier_portal_delivery_run_changed\(\);/u,
+  );
+  // Statements only: the comments name DROP TRIGGER as the manual rollback.
+  assert.doesNotMatch(
+    entries.map((entry) => entry.statement).join("\n"),
+    /CREATE (?:OR REPLACE )?FUNCTION|DROP |pg_notify/u,
+  );
+  // What the proof observed, not only what it executed.
+  const plano = evidence.compatibility.entregasV3.planoNoPortal;
+  assert.equal(plano.migration, "20260928140000_revisao_do_plano_no_portal");
+  assert.equal(plano.planOnlyWriteBeforeMigrationSilent, true);
+  assert.equal(plano.functionsCreatedOrReplaced, 0);
+  assert.equal(plano.installSendsNothingAndBumpsNothing, true);
+  assert.equal(plano.notificationsWhileReplanOpen, 0);
+  assert.equal(plano.replanTransactionNotifications, 1);
+  assert.equal(plano.dispatchBothTriggersSameRowBumpsOnce, true);
+  assert.equal(plano.rolledBackTransactionNotifications, 0);
+  assert.equal(plano.rolledBackSavepointNotifications, 0);
+  assert.ok(
+    plano.silentWrites.includes("portal-received-and-acknowledged-stamps"),
+  );
+  assert.equal(plano.idsOnly, true);
+  assert.equal(plano.rerun.wholeFileAndStatementByStatementRerunsAreNoop, true);
+  assert.equal(plano.failure.sqlstate, "55P03");
+  assert.equal(plano.failure.waitingOn, "DeliveryRun");
+  assert.equal(plano.failure.heldWhileWaiting, "DeliveryOrder");
+  assert.equal(plano.failure.rollbackLeavesNoPlanTrigger, true);
+  assert.equal(plano.failure.retryAfterFailureApplied, true);
+  assert.deepEqual(
+    evidence.compatibility.entregasV3.deploy.appliedByThisDeploy,
+    keys.map((key) => evidence.migrations[key].path.split("/")[4]),
+  );
+});
+
 test("terminal enum exceptions require a production hard-off even when configured true", async () => {
   const req = createRequire(join(process.cwd(), "services/api/package.json"));
   const ts = req("typescript");
@@ -795,4 +992,86 @@ test("backfills with remaining preference, authority or replay concerns stay blo
       migration,
     );
   }
+});
+
+test("Sinapse Chegada 8.3: the one exception is exactly the finding of the bytes the PG18 proof executed", async () => {
+  const evidence = JSON.parse(
+    await readFile(
+      join(
+        process.cwd(),
+        "docs/releases/evidence/migration-sinapse-chegada-local-2026-09-28.json",
+      ),
+      "utf8",
+    ),
+  );
+  assert.equal(evidence.schema, "mawall-migration-review/1");
+  assert.equal(evidence.status, "LOCAL_MIGRATION_BEHAVIOR_VERIFIED");
+  assert.equal(evidence.cleanup, "STOPPED_AND_REMOVED");
+  assert.match(evidence.postgres, /PostgreSQL\) 18\./);
+  assert.ok(evidence.checks.every((check) => check.status === "PASS"));
+  for (const name of [
+    "sinapse-chegada-branch-config-table-checks-fk-cascade",
+    "sinapse-chegada-tenant-flag-enum-value-n1-reader-writer",
+    "entregas-v3-prisma-deploy-applies-original-migrations-once",
+  ])
+    assert.ok(
+      evidence.checks.some((check) => check.name === name),
+      `${name} must be in the proof`,
+    );
+  const keys = ["sinapseConfig", "sinapseFlag"];
+  assert.equal(evidence.sinapsePolicyEvaluation.status, "PASS");
+  assert.equal(evidence.sinapsePolicyEvaluation.findings, 0);
+  assert.deepEqual(
+    evidence.sinapsePolicyEvaluation.filesInspected,
+    keys.map((key) => evidence.migrations[key].path),
+  );
+  const s = evidence.compatibility.sinapseChegada;
+  assert.equal(s.config.noBackfill, true);
+  assert.equal(s.config.crossTenantBranchSqlstate, "23503");
+  assert.equal(s.config.cascadesWithBranch, true);
+  assert.equal(Object.keys(s.config.refusedByNamedCheck).length, 7);
+  assert.equal(s.flag.oldRowsAndKeyedReadsUnchanged, true);
+  assert.equal(s.flag.oldWriterSucceeds, true);
+  assert.equal(s.flag.idempotentRerun, true);
+  assert.ok(s.flag.n1ReadsFilterByKey >= 3);
+  for (const key of keys) {
+    const proven = evidence.migrations[key];
+    const sql = await readFile(join(process.cwd(), proven.path), "utf8");
+    assert.equal(
+      createHash("sha256")
+        .update(sql.replace(/\r\n/gu, "\n"), "utf8")
+        .digest("hex"),
+      proven.migrationSha256,
+      `${key}: committed bytes are the bytes the proof executed`,
+    );
+    const raw = migrationPolicyFindings([
+      { path: `${proven.path}#sem-excecao`, sql },
+    ]).map(({ rule, statementSha256 }) => ({ rule, statementSha256 }));
+    assert.deepEqual(raw, proven.statementFindingsWithoutExceptions);
+    assert.deepEqual(
+      REVIEWED_BETA_MIGRATION_EXCEPTIONS.filter(
+        (exception) => exception.path === proven.path,
+      ).map(({ rule, statementSha256, migrationSha256 }) => ({
+        rule,
+        statementSha256,
+        migrationSha256,
+      })),
+      raw.map((finding) => ({
+        ...finding,
+        migrationSha256: proven.migrationSha256,
+      })),
+      `${key}: one exact exception per finding, never more`,
+    );
+    assert.deepEqual(migrationPolicyFindings([{ path: proven.path, sql }]), []);
+  }
+  assert.deepEqual(
+    evidence.migrations.sinapseConfig.statementFindingsWithoutExceptions,
+    [],
+  );
+  assert.deepEqual(
+    evidence.migrations.sinapseFlag.statementFindingsWithoutExceptions.map(
+      (finding) => finding.rule,
+    ),
+    ["alter-type-add-value"],
+  );
 });

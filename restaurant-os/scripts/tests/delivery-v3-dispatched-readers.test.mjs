@@ -184,6 +184,11 @@ const CLASSIFIED = {
       why: "Cancelar com a comida na moto abre a custodia (STORE_CANCELLED_IN_ROUTE, WITH_COURIER) — so na parada com corrida; a legada segue o 5.1.",
     },
     {
+      line: "runOnTheRoad: delivery.status === 'DISPATCHED' ? delivery.runId : null,",
+      kind: "MERCADORIA_NA_RUA",
+      why: "Juncao com o 5.3: cancelar na rua pede a derivacao da volta da corrida — vale com ou sem tentativa encerrada, porque a parada saiu da cadeia e a volta pode ter mudado de origem.",
+    },
+    {
       line: "delivery.status !== 'DISPATCHED' &&",
       kind: "GUARDA",
       why: "unassign: a leitura de cima so da o 400 rapido; sob a trava a tentativa encerrada recusa com 409 DELIVERY_ATTEMPT_ENDED.",
@@ -194,21 +199,38 @@ const CLASSIFIED = {
       why: "unassign sob a trava: a tentativa encerrada nao volta a fila com a comida na moto (409 DELIVERY_ATTEMPT_ENDED).",
     },
     {
-      line: ".filter((s) => s.status === 'DISPATCHED')",
-      kind: "ADIADO",
-      substep: "inc-5",
-      why: "Otimizar a rota do entregador: a parada voltando fica na ordem da rua; o replanejamento a tira das pernas restantes.",
-    },
-    {
-      line: "const naFila = stops.filter((s) => s.status !== 'DISPATCHED');",
-      kind: "ADIADO",
-      substep: "inc-5",
-      why: "A fila reordenada depois da rua: mesmo motivo da linha irma.",
-    },
-    {
       line: "if (current.status === 'ASSIGNED' || current.status === 'DISPATCHED') {",
       kind: "GUARDA",
       why: "unassignDecision roda depois da recusa da tentativa encerrada, sob a mesma trava.",
+    },
+  ],
+  // O inc. 5 tirou a ordem da fila do `delivery.service.ts` (5.1/5.4) e criou
+  // a referencia da corrida e o replanejamento. Classificados na juncao com o
+  // 4.5 (28/09/2026).
+  [`${API}/courier-queue-order.ts`]: [
+    {
+      line: ".filter((s) => s.status === 'DISPATCHED')",
+      kind: "MERCADORIA_NA_RUA",
+      why: "Otimizar a fila do entregador: quem ja saiu (inclusive voltando com a comida) nao e reordenado; quem tira a parada voltando das pernas restantes e a referencia da corrida, que le a tentativa encerrada.",
+    },
+    {
+      line: "const naFila = stops.filter((s) => s.status !== 'DISPATCHED');",
+      kind: "MERCADORIA_NA_RUA",
+      why: "A fila reordenada depois da rua: a parada voltando continua 'ja na rua', nunca volta a fila por aqui (o Recolher a devolve).",
+    },
+  ],
+  [`${API}/run-progress.ts`]: [
+    {
+      line: "stop.status === 'DISPATCHED' &&",
+      kind: "TENTATIVA",
+      why: "isOpen da referencia da corrida: a tentativa encerrada nao e destino — nao e a proxima, nao segura a volta nem a previsao (o 'sobrou alguem na rua?' do 4.5 no Entreguei).",
+    },
+  ],
+  [`${API}/delivery-run-replan.service.ts`]: [
+    {
+      line: "stop.status === 'DISPATCHED' &&",
+      kind: "TENTATIVA",
+      why: "isOpen do replanejamento: a parada com a tentativa encerrada nunca e mantida num plano novo; a aplicacao recusa (409) se a loja encerrou depois da previa.",
     },
   ],
   [`${WEB}/courier-report.js`]: [
@@ -266,6 +288,13 @@ const CLASSIFIED = {
       why: "Avatar e cronometro de quem esta na rua: continua na rua com a mercadoria.",
     },
   ],
+  [`${WEB}/delivery-dock-views.ts`]: [
+    {
+      line: 'delivery.status === "DISPATCHED" ||',
+      kind: "MERCADORIA_NA_RUA",
+      why: "Corrida solo (reserva) de quem nao veio numa corrida do servidor: a parada voltando com a comida continua na rua ate o Recolher.",
+    },
+  ],
   [`${WEB}/geo-sim.ts`]: [
     {
       line: 'delivery.status === "DISPATCHED" ||',
@@ -278,6 +307,12 @@ const CLASSIFIED = {
       kind: "ADIADO",
       substep: "4.8",
       why: "Perna simulada ate o cliente: mesmo motivo da linha irma.",
+    },
+    {
+      line: '} else if (delivery.status !== "DISPATCHED") return null;',
+      kind: "ADIADO",
+      substep: "4.8",
+      why: "Ida da moto na corrida (5.4): so anda com a perna ativa que o servidor autoriza, e a referencia ja nao aponta para a tentativa encerrada; o campo no DTO do painel entra com a Central nova.",
     },
   ],
 };

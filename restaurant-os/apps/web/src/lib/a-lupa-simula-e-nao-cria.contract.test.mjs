@@ -40,10 +40,21 @@ registerTsxHooks();
  * muito ruim!!!".
  */
 
-const rotas = await readFile(
-  new URL("../components/delivery/RoutesDeliveries.tsx", import.meta.url),
-  "utf8",
-);
+// O painel do ensaio mora no proprio arquivo desde o 5.4 (chunk buscado
+// quando o endereco e escolhido). A tela e o painel sao lidos JUNTOS — o
+// painel primeiro, e depois dele a marca de fim de arquivo, porque ele e o
+// ultimo `function` do proprio arquivo e o recorte vai ate o proximo.
+const rotas = [
+  await readFile(
+    new URL("../components/delivery/RouteSimulationPanel.tsx", import.meta.url),
+    "utf8",
+  ),
+  "function __fimDoArquivoDoPainel() {}",
+  await readFile(
+    new URL("../components/delivery/RoutesDeliveries.tsx", import.meta.url),
+    "utf8",
+  ),
+].join("\n");
 const folha = await readFile(
   new URL("../components/delivery/delivery-v2.css", import.meta.url),
   "utf8",

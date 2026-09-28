@@ -2908,3 +2908,162 @@ test("um aviso do canal rele a vista E confere o comando incerto — com a mesma
     h.close();
   }
 });
+
+/*
+ * A ROTA ATUALIZADA PELA LOJA, MONTADA (Entregas V3 5.7).
+ *
+ * A vista com uma revisao que o aparelho ainda nao carimbou manda o
+ * "recebido" sozinho — sem toque — e o anunciador diz a frase uma vez. O
+ * "Entendi" manda a ciencia e rele a view: o botao sai quando o servidor diz
+ * que a ciencia existe, nunca antes. Nenhum dos dois trava "Cheguei".
+ */
+const PLAN_RUN = "7d1c9e4a-2b3f-4c5d-8e6f-7a8b9c0d1e2f";
+
+function withPlan(
+  view: CourierRunView,
+  stamps: Partial<{ receivedAt: string; acknowledgedAt: string }> = {},
+): CourierRunView {
+  return {
+    ...view,
+    run: {
+      ...view.run,
+      id: PLAN_RUN,
+      removedStops: [{ code: "#D-1043", goodsOnBoard: true }],
+    },
+    planUpdate: {
+      runId: PLAN_RUN,
+      revision: 2,
+      appliedAt: "2026-09-18T23:10:00.000Z",
+      ackRequired: true,
+      receivedAt: stamps.receivedAt ?? null,
+      acknowledgedAt: stamps.acknowledgedAt ?? null,
+    },
+  };
+}
+
+test("5.7: a revisao nova manda o recebido sozinho e e anunciada; carimbada, nada se repete", async () => {
+  let current = withPlan(makeView());
+  const stamps: string[] = [];
+  const h = await mount({
+    view: current,
+    api: {
+      fetchRun: async () => structuredClone(current),
+      stampPlan: async (token, kind, plan) => {
+        stamps.push(`${token}:${kind}:${plan.runId}:${plan.revision}`);
+        current = withPlan(makeView(), { receivedAt: "2026-09-18T23:10:02.000Z" });
+        return structuredClone(current);
+      },
+    },
+  });
+  try {
+    await tick();
+    assert.deepEqual(stamps, [`${TOKEN}:received:${PLAN_RUN}:2`]);
+    assert.equal(
+      h.root.querySelector('[role="status"][data-key="announce"]')?.textContent,
+      "Rota atualizada pela loja.",
+    );
+    assert.ok(h.root.querySelector(`[data-key="plan:${PLAN_RUN}:2"]`));
+    // "Cheguei" continua na parada ativa: a ciencia nunca e condicao.
+    assert.ok(h.root.querySelector('[data-action="arrive"][data-id="del-1042"]'));
+
+    await h.app.refresh();
+    await tick();
+    assert.equal(stamps.length, 1, "carimbada, a leitura seguinte nao manda outro");
+    assert.equal(
+      h.root.querySelector('[role="status"][data-key="announce"]')?.textContent,
+      "",
+    );
+  } finally {
+    h.close();
+  }
+});
+
+test("5.7: o recebido que falhou sai de novo na proxima leitura, com a MESMA revisao", async () => {
+  const view = withPlan(makeView());
+  const stamps: string[] = [];
+  const h = await mount({
+    view,
+    api: {
+      stampPlan: async (_token, kind, plan) => {
+        stamps.push(`${kind}:${plan.revision}`);
+        throw new CourierRunError("network", 0);
+      },
+    },
+  });
+  try {
+    await tick();
+    assert.deepEqual(stamps, ["received:2"]);
+    // A falha nao vira aviso nem trava a tela.
+    assert.equal(h.app.state().notice, null);
+    await h.app.refresh();
+    await tick();
+    assert.deepEqual(stamps, ["received:2", "received:2"]);
+  } finally {
+    h.close();
+  }
+});
+
+test("5.7: Entendi manda a ciencia da revisao e rele; o botao sai com a resposta do servidor", async () => {
+  let current = withPlan(makeView(), { receivedAt: "2026-09-18T23:10:02.000Z" });
+  const stamps: string[] = [];
+  let reads = 0;
+  const h = await mount({
+    view: current,
+    api: {
+      fetchRun: async () => {
+        reads += 1;
+        return structuredClone(current);
+      },
+      stampPlan: async (_token, kind, plan) => {
+        stamps.push(`${kind}:${plan.runId}:${plan.revision}`);
+        current = withPlan(makeView(), {
+          receivedAt: "2026-09-18T23:10:02.000Z",
+          acknowledgedAt: "2026-09-18T23:11:00.000Z",
+        });
+        return structuredClone(current);
+      },
+    },
+  });
+  try {
+    await tick();
+    assert.deepEqual(stamps, [], "ja recebida: nenhum carimbo sozinho");
+    const readsBefore = reads;
+    h.click('[data-action="plan-ack"]');
+    await tick();
+    await tick();
+    assert.deepEqual(stamps, [`ack:${PLAN_RUN}:2`]);
+    assert.equal(reads, readsBefore + 1, "a ciencia e seguida de UMA releitura");
+    assert.equal(h.root.querySelector('[data-action="plan-ack"]'), null);
+    assert.ok(h.root.querySelector(`[data-key="plan:${PLAN_RUN}:2"]`));
+  } finally {
+    h.close();
+  }
+});
+
+test("5.7: Entendi que falhou rele assim mesmo e o botao continua", async () => {
+  const view = withPlan(makeView(), { receivedAt: "2026-09-18T23:10:02.000Z" });
+  let reads = 0;
+  const h = await mount({
+    view,
+    api: {
+      fetchRun: async () => {
+        reads += 1;
+        return structuredClone(view);
+      },
+      stampPlan: async () => {
+        throw new CourierRunError("network", 0);
+      },
+    },
+  });
+  try {
+    await tick();
+    const readsBefore = reads;
+    h.click('[data-action="plan-ack"]');
+    await tick();
+    await tick();
+    assert.equal(reads, readsBefore + 1);
+    assert.ok(h.root.querySelector('[data-action="plan-ack"]'));
+  } finally {
+    h.close();
+  }
+});

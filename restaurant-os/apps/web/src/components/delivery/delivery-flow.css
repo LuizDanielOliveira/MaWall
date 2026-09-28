@@ -136,6 +136,29 @@
   padding: 0 0.875rem 1rem;
 }
 
+/* A composicao da saida (Entregas V3 5.6, V2-U05): quem sai junto e quem
+   fica na bancada, com o motivo, antes do "Despachar". */
+[data-ui-version="2"] .rd-route-composition {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0 0.875rem 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.875rem;
+  background: var(--ros-canvas-soft);
+  font-size: 0.8125rem;
+}
+
+[data-ui-version="2"] .rd-route-composition :is(ol, ul) {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+[data-ui-version="2"] .rd-route-composition ul {
+  color: var(--ros-text-muted);
+}
+
 [data-ui-version="2"] .rd-route-decision > div {
   gap: 0.375rem 0.5rem;
   padding: 0.875rem;

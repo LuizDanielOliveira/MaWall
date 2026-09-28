@@ -81,11 +81,17 @@ test("neither catalog carries a settings.tabs label for a group that no longer e
   // OAuth com um provedor externo, com estados proprios e um segundo fator na
   // frente. Force-la para dentro de `settingGroups` pediria um `SettingField`
   // do tipo "nao e campo", que e a definicao de contrato deformado.
+  //
+  // `sinapseArrival` (28/09/2026, Entregas V3 8.3): o modo e as regras da
+  // Sinapse Chegada moram em `SinapseArrivalBranchConfig`, com `If-Match` e
+  // rota propria (`PUT /delivery/sinapse/config`) — nao sao campos de
+  // `BranchSettings`. O painel e buscado por `import()` quando a aba abre.
   const asideGroups = new Set([
     "storefront",
     "personalization",
     "alertDelivery",
     "paymentAccount",
+    "sinapseArrival",
   ]);
 
   for (const [name, catalog] of catalogs) {

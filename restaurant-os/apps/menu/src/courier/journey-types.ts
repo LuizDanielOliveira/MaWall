@@ -1,3 +1,5 @@
+import { bool, isRecord, str, strOrNull } from "./parse.ts";
+
 export const TRACKING_CONSENT_VERSION = "2026-09-22";
 export type CourierTracking = {
   enabled: boolean;
@@ -45,17 +47,11 @@ export type CourierJourney = {
   };
 };
 function record(raw: unknown): Record<string, unknown> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw))
-    throw new TypeError("journey: object");
-  return raw as Record<string, unknown>;
-}
-function text(raw: unknown): string {
-  if (typeof raw !== "string") throw new TypeError("journey: text");
+  if (!isRecord(raw)) throw new TypeError("journey: object");
   return raw;
 }
-function nullableText(raw: unknown): string | null {
-  return raw == null ? null : text(raw);
-}
+const text = (raw: unknown): string => str(raw, "journey");
+const nullableText = (raw: unknown): string | null => strOrNull(raw, "journey");
 function timestamp(raw: unknown): string | null {
   if (raw == null) return null;
   const value = text(raw);
@@ -63,10 +59,7 @@ function timestamp(raw: unknown): string | null {
     throw new TypeError("journey: timestamp");
   return value;
 }
-function flag(raw: unknown): boolean {
-  if (typeof raw !== "boolean") throw new TypeError("journey: boolean");
-  return raw;
-}
+const flag = (raw: unknown): boolean => bool(raw, "journey");
 function number(raw: unknown): number {
   if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0)
     throw new TypeError("journey: number");

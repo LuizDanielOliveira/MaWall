@@ -23,6 +23,7 @@ import { api } from "../lib/api";
 import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
 import { KdsDepartureHintsContext } from "./kds-departure-hints-context";
+import { departureHintNote } from "./kds-departure-hints";
 import { KdsFuse, KdsStatusRing } from "./KdsFocusBits";
 import { kdsTicketFlipId } from "./kds-motion";
 import { kdsItemPresenceId } from "./kds-exit-presence";
@@ -413,8 +414,11 @@ function KdsTicketCardView({
               readyBy: departureTimes.readyBy,
             })}
           </span>
-          {departureHint.blocking && (
+          {departureHintNote(departureHint) === "blocking" && (
             <small>{t("kds.departureHint.blocking")}</small>
+          )}
+          {departureHintNote(departureHint) === "waitingCourier" && (
+            <small>{t("kds.departureHint.waitingCourier")}</small>
           )}
         </p>
       )}

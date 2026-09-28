@@ -8,7 +8,6 @@ const {
   anchorOrder,
   countRuns,
   dockRunMatches,
-  legacyRunIdOf,
   projectDockRuns,
   runOfStopIndex,
   viewOf,
@@ -111,7 +110,15 @@ test("a corrida do servidor manda: uma por moto, paradas na ordem da rua, tamanh
   assert.equal(run.courierName, "Joao Carlos");
 });
 
-test("parada na rua sem corrida do servidor vira corrida legada SEM resumo — nunca com zero", () => {
+test("parada na rua sem corrida do servidor vira corrida SOLO sem resumo — nunca com zero, nunca reagrupada", () => {
+  /*
+   * DESDE O 5.4 (Entregas V3, decisao D10) o agrupamento de reserva do
+   * navegador (C2) foi apagado: o servidor manda `runs[]` desde o V2, e uma
+   * parada na rua que nenhuma corrida cobre aparece SOZINHA (`solo:<id>`),
+   * com o contador de diagnostico do mapa — nunca juntada pelo entregador.
+   * Juntar aqui seria a doca inventar uma corrida que o servidor nao tem.
+   * O resto do contrato continua: sem resumo e `null`, nunca zero.
+   */
   const deliveries = [
     stop("a"),
     stop("b"),
@@ -119,10 +126,10 @@ test("parada na rua sem corrida do servidor vira corrida legada SEM resumo — n
     stop("p", { status: "PENDING", courierId: null, courierName: null, dispatchedAt: null }),
   ];
   const runs = projectDockRuns(deliveries, undefined);
-  assert.equal(runs.length, 2, "duas motos, duas corridas; a pendente nao e corrida");
-  const joao = runs.find((run) => run.courierId === "c1");
-  assert.equal(joao.id, legacyRunIdOf(deliveries[0]));
-  assert.equal(joao.id, `legacy:c1@${DISPATCHED_AT}`, "o id casa com o legado do servidor");
+  assert.equal(runs.length, 3, "tres paradas na rua sem corrida, tres solos; a pendente nao e corrida");
+  const joao = runs.find((run) => run.id === "solo:a");
+  assert.equal(joao.courierId, "c1");
+  assert.deepEqual(joao.stops.map((s) => s.id), ["a"], "nunca reagrupada com b");
   assert.equal(joao.fallback, true);
   assert.equal(joao.legacy, true);
   assert.equal(joao.version, 0);
@@ -134,8 +141,8 @@ test("parada na rua sem corrida do servidor vira corrida legada SEM resumo — n
     mixed.map((run) => [run.id, run.stops.map((s) => s.id)]),
     [
       ["run_1", ["a"]],
-      [`legacy:c1@${DISPATCHED_AT}`, ["b"]],
-      ["legacy:c2@2026-09-26T10:30:00.000Z", ["z"]],
+      ["solo:b", ["b"]],
+      ["solo:z", ["z"]],
     ],
   );
 });

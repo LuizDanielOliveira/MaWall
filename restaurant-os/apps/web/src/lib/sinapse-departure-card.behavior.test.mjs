@@ -384,7 +384,9 @@ test("DEPART_NOW: titulo com plural do catalogo, verdade sobre a conta, 'Ver pla
   );
   assert.equal(
     text(stops[0].querySelector(".rd-sinapse-quality")),
-    "confiança da previsão: alta",
+    // 8.5 (V3-AI06): o valor e RISCO na chegada. "confianca da previsao:
+    // baixa" leria um risco baixo como previsao ruim — o sentido invertido.
+    "risco na chegada: alto",
   );
   assert.equal(
     text(stops[1].querySelector("strong")),
@@ -397,7 +399,8 @@ test("DEPART_NOW: titulo com plural do catalogo, verdade sobre a conta, 'Ver pla
   // UNKNOWN e "sem dado", nunca "ok"/"alta".
   const unknown = stops[1].querySelector(".rd-sinapse-quality");
   assert.equal(unknown.dataset.quality, "UNKNOWN");
-  assert.equal(text(unknown), "confiança da previsão: sem dado");
+  assert.equal(text(unknown), "risco na chegada: sem dado");
+  assert.doesNotMatch(view.$(".rd-sinapse-plan").textContent, /confiança/u);
   // As duas acoes existem; nenhuma delas despachou nada.
   assert.ok(view.buttonNamed("Preparar despacho"));
   assert.ok(view.buttonNamed("Agora não"));
@@ -1181,11 +1184,15 @@ test("R2-B6 (roteiro, en-US): com codigos, nenhuma frase em portugues nos motivo
   const { default: i18next } = await import("i18next");
   const { default: enUS } = await import("../i18n/locales/en-US.ts");
   i18next.addResourceBundle("en-US", "translation", enUS, true, true);
-  // Como no app: a rota de entregas traz a parte `delivery` no idioma ativo
-  // (`delivery.sinapse` mora nela desde 27/09/2026).
+  // Como no app: a rota de entregas traz a parte `delivery` no idioma ativo,
+  // e o chunk do cartao traz a parte `sinapse` (`delivery.sinapse` mora nela
+  // desde 28/09/2026, Entregas V3 8.2).
   const { default: enUSDelivery } =
     await import("../i18n/locales/parts/en-US.delivery.ts");
   i18next.addResourceBundle("en-US", "translation", enUSDelivery, true, true);
+  const { default: enUSSinapse } =
+    await import("../i18n/locales/parts/en-US.sinapse.ts");
+  i18next.addResourceBundle("en-US", "translation", enUSSinapse, true, true);
   await i18next.changeLanguage("en-US");
   configureFormatting({
     locale: "en-US",

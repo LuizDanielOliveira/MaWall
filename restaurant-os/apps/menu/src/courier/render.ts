@@ -126,6 +126,7 @@ function renderUnsettled(app: AppState, deliveryId: string | null): string {
 import { ct } from "./strings.ts";
 import { navigationLinks, type NavigationPlace } from "./navigation.ts";
 import { renderJourney } from "./journey-view.ts";
+import { esc } from "./html.ts";
 
 export type RenderEnv = Readonly<{
   /** `performance.now()` de agora — para "Passou N min" e "ha N s". */
@@ -140,14 +141,9 @@ export type RenderEnv = Readonly<{
   dark?: boolean;
 }>;
 
-export function esc(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+// O escape mora em `html.ts` (um so para a tela e a viagem); daqui ele
+// segue exportado para quem ja o importava.
+export { esc };
 
 /* ── Ícones: viewBox 24, traço 1,75, pontas redondas, `currentColor` ─────── */
 
@@ -236,7 +232,10 @@ function renderNav(tab: Tab): string {
  * sem reler a lista inteira.
  */
 function renderNotice(state: AppState): string {
-  const announcer = `<p class="crun-sr" role="status" data-key="announce">${esc(state.announce)}</p>`;
+  // A rota nova (5.7) e dita enquanto o aparelho nao a carimbou como
+  // recebida; o desfecho de um toque tem a vez. Carimbada, a frase sai, e a
+  // PROXIMA revisao volta a ser mudanca no anunciador.
+  const announcer = `<p class="crun-sr" role="status" data-key="announce">${esc(state.announce || (state.view?.planUpdate?.receivedAt === null ? ct.plan.announce : ""))}</p>`;
   if (!state.notice) return announcer;
   const role = state.notice.tone === "error" ? "alert" : "status";
   return (
@@ -896,6 +895,35 @@ function renderStops(
 const SAFE_ATTR = /^[A-Za-z0-9_:.-]+$/;
 
 /**
+ * A ROTA ATUALIZADA PELA LOJA E AS PARADAS TIRADAS (Entregas V3 5.7), numa
+ * regiao propria por corrida e revisao (`data-key`): o aviso nao pisca a cada
+ * leitura e uma revisao nova e outra regiao. A proxima parada e o cartao
+ * ativo logo abaixo, com o Maps/Waze dela — o banner nao a repete, e
+ * "Entendi" nunca e condicao para agir. A parada tirada diz para nao ir ate
+ * la; com a sacola a bordo, para traze-la de volta. Nada de nome, telefone
+ * ou endereco: so codigo.
+ */
+function renderPlan(view: CourierRunView, options: FormatOptions): string {
+  const plan = view.planUpdate;
+  const removed = view.run.removedStops ?? [];
+  if (!plan && !removed.length) return "";
+  return `<section class="crun-card crun-plan" data-key="plan:${plan ? esc(`${plan.runId}:${plan.revision}`) : ""}">${
+    plan
+      ? `<h2>${esc(ct.plan.updated(formatTime(plan.appliedAt, options)))}</h2>`
+      : ""
+  }${removed
+    .map(
+      (stop) =>
+        `<p>${esc(ct.plan.removed(stop.code, stop.goodsOnBoard))}</p>`,
+    )
+    .join("")}${
+    plan && !plan.acknowledgedAt
+      ? `<button type="button" class="crun-btn" data-action="plan-ack">${ct.plan.ack}</button>`
+      : ""
+  }</section>`;
+}
+
+/**
  * A PROXIMA SAIDA (Entregas V3 3.4): o que a loja ja atribuiu enquanto ele
  * esta com outra saida na tela. Regiao propria (`data-key="rsv"`), FORA da
  * lista de paradas — nenhuma delas vira "a proxima entrega" desta corrida, e
@@ -1312,7 +1340,7 @@ export function renderApp(state: AppState, env: RenderEnv): string {
   let main = "";
   if (state.tab === "agora") {
     const returnPanel = renderReturn(state, view, env, options);
-    main = `<main class="crun-main" data-key="main:agora">${renderRouteOverview(view)}${returnPanel}${renderStops(state, view, options)}${renderReservation(view)}</main>`;
+    main = `<main class="crun-main" data-key="main:agora">${renderRouteOverview(view)}${renderPlan(view, options)}${returnPanel}${renderStops(state, view, options)}${renderReservation(view)}</main>`;
   } else if (state.tab === "hoje") {
     main =
       `<main class="crun-main" data-key="main:hoje">` +

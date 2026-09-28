@@ -215,12 +215,30 @@ test("uma corrida = mesmo dispatchedAt e courierId; routeSeq 1..n; ETA cumulativ
 
 test("o geo-sim de producao le as mesmas corridas que runs[] declara, sem risco reto", () => {
   const snapshot = generateDeliverySnapshot("operacao", 9);
-  const plan = geoSim.planRuns(snapshot.deliveries, snapshot.origin);
-  // Uma corrida do geo-sim por corrida do servidor: a chave e courierId@dispatchedAt.
-  assert.equal(plan.runs.length, snapshot.runs.length);
-  const serverByKey = new Map(
-    snapshot.runs.map((run) => [`${run.courierId}@${run.dispatchedAt}`, run]),
+  // Desde o 5.4 o geo-sim recebe `runs[]` (identidade e referencia do
+  // servidor) e nao agrupa nada: nenhuma parada fica descoberta.
+  const plan = geoSim.planRuns(
+    snapshot.deliveries,
+    snapshot.origin,
+    snapshot.runs,
   );
+  assert.equal(plan.uncovered, 0, "parada na rua sem corrida do servidor");
+  /*
+   * Uma corrida do geo-sim por corrida FISICAMENTE ATIVA do servidor (na rua
+   * ou voltando: `ON_ROUTE`/`RETURNING`), e a chave e o id dela. A corrida
+   * com a presenca ja relatada (`AT_STORE`, "Voltei") espera o recolhimento
+   * na doca e nao tem mais moto nem perna no mapa (projeto do inc5,
+   * `activeRunOf`); as paradas dela continuam cobertas — nao viram solo.
+   */
+  const ativas = snapshot.runs.filter(
+    (run) => run.phase === "ON_ROUTE" || run.phase === "RETURNING",
+  );
+  assert.equal(plan.runs.length, ativas.length);
+  for (const run of snapshot.runs.filter((r) => r.phase === "AT_STORE")) {
+    for (const id of run.stopIds)
+      assert.equal(plan.byDelivery.has(id), false, `${id}: AT_STORE no mapa`);
+  }
+  const serverByKey = new Map(ativas.map((run) => [run.id, run]));
   for (const run of plan.runs) {
     const server = serverByKey.get(run.id);
     assert.ok(server, `corrida ${run.id} nao existe em runs[]`);
@@ -256,9 +274,22 @@ test("o geo-sim de producao le as mesmas corridas que runs[] declara, sem risco 
   }
   // Retornadas nao entram em corrida nenhuma (historico).
   const historico = generateDeliverySnapshot("historico", 9);
-  const planHist = geoSim.planRuns(historico.deliveries, historico.origin);
-  assert.equal(planHist.runs.length, historico.runs.length);
-  assert.equal(planHist.byDelivery.size, 7, "retornada entrou na corrida");
+  const planHist = geoSim.planRuns(
+    historico.deliveries,
+    historico.origin,
+    historico.runs,
+  );
+  const ativasHist = historico.runs.filter(
+    (run) => run.phase === "ON_ROUTE" || run.phase === "RETURNING",
+  );
+  assert.equal(planHist.runs.length, ativasHist.length);
+  // 3 + 3 paradas das corridas ativas; a do "Voltei" (AT_STORE) espera o
+  // recolhimento fora do mapa, e nenhuma retornada entra.
+  assert.equal(planHist.byDelivery.size, 6, "retornada entrou na corrida");
+  assert.equal(
+    planHist.byDelivery.size,
+    ativasHist.reduce((soma, run) => soma + run.stopIds.length, 0),
+  );
 });
 
 test("stats e o resumo de recolhimento seguem os predicados do servidor", () => {
