@@ -8,6 +8,10 @@ import {
   type RunHeadInput,
 } from './delivery-run-collect';
 import { DeliveryRunService } from './delivery-run.service';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 /**
  * O RECOLHIMENTO COM UM PRISMA DUBLE — a ORQUESTRACAO, nao o dinheiro.
@@ -66,10 +70,12 @@ type TxFake = {
     >;
   };
   /**
-   * As ocorrencias ativas das paradas (Entregas V3 4.4): nenhuma nestes casos,
-   * e por isso nenhuma trava de ocorrencia entra na ordem que eles conferem.
+   * As ocorrencias das paradas (Entregas V3 4.4/4.5): nenhuma nestes casos —
+   * nenhuma trava de ocorrencia entra na ordem que eles conferem, e nenhuma
+   * custodia segura o entregador.
    */
-  deliveryIncident: { findMany: jest.Mock };
+  deliveryIncident: ReturnType<typeof emptyDeliveryIncidentDelegate>;
+  deliveryIncidentEntry: ReturnType<typeof emptyDeliveryIncidentEntryDelegate>;
 };
 
 /** O `DeliveryService` visto pelo recolhimento: so o que ele chama. */
@@ -335,7 +341,8 @@ function cenario(
         Promise.resolve({ id: String(args.data.id) }),
       ),
     },
-    deliveryIncident: { findMany: jest.fn().mockResolvedValue([]) },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
   };
   const located = legacy
     ? null

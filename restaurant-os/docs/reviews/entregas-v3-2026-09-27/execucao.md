@@ -1307,3 +1307,285 @@ verdes em 25,6 min.**
 Continuam parciais, com o motivo na matriz:
 - V3-PAY03 e PAY04: a ocorrência e a baixa parcial são do 4.4/4.5;
 - V3-FIN03: a correção da contagem é do 6.5.
+
+## Incremento 4, subpassos 4.4 e 4.5: conflito e custódia; o núcleo das ocorrências (servidor)
+
+Worktree do agente a partir de `0db8f457`, com `260b47d6` e `31eeb67b`
+trazidos por `cherry-pick` (as duas falhas conhecidas da base, corrigidas na
+principal). Três commits, nenhum push:
+
+- `cb0d0371` — 4.4 (servidor);
+- `a1e0d949` — 4.4 (revisão): exceções exatas da migration com prova em
+  PostgreSQL 18;
+- o commit do 4.5 (servidor), logo depois.
+
+O 4.4 saiu em **dois** commits, como o 3.6: o SQL da migration foi commitado
+primeiro, o drill local rodou sobre esse commit e só então as exceções exatas
+(caminho, regra, hash da instrução e do arquivo) entraram, presas ao SQL já
+provado. Um commit só obrigaria a exceção a citar um hash que ainda não existia.
+
+Uma migração nova, só no 4.4: `20260928140000_ocorrencias_da_entrega`
+(aditiva). O 4.5 não tem migração.
+
+### 4.4 — o que entrou
+
+- **`DOUBLE_PAID` no plano do Recolher.** O pré-pago comprovado com dinheiro
+  declarado na porta, e a soma declarada acima do saldo (a conta foi paga no
+  meio), deixam de ser `UNKNOWN`. O que a parada devia é acertado pelo núcleo
+  de sempre; o que sobra entra no caixa como **custódia** (`CashMovement IN`,
+  motivo `DELIVERY_DOUBLE_PAYMENT_CUSTODY`, escritor único
+  `cash-registers/cash-custody.ts`), nunca como venda. O esperado da gaveta
+  passa a ser vendas + fundo + custódia, os três informados separados.
+- **`PAYMENT_CONFLICT`.** Cada parada assim abre (ou repete) a ocorrência,
+  encaminhada ao caixa (`BILLS`), com o alerta `DELIVERY_PAYMENT_PENDING`
+  crítico e deduplicado por ocorrência. "Já recebi do cliente" com a vista PAGA
+  é aceito como conflito aberto ANTES da declaração, nunca como venda.
+- **Varredura `checkDoorPaymentConflicts`** no motor de alertas: declarada e
+  depois paga online (antes do Recolher) e cobrança PAID presa sem baixa depois
+  da porta (`SETTLE_BLOCKED`), com a trava conta → entrega → ocorrência.
+- **Migration** (tabelas `DeliveryIncident` e `DeliveryIncidentEntry`, CHECKs
+  nomeadas que não deixam NULL escapar, índice único parcial de uma ativa por
+  entrega/tentativa/tipo, chaves compostas RESTRICT, dois gatilhos adiados da
+  revisão do portal e, por último, `attemptEndedAt/By/EndIncidentId` nulos na
+  entrega), retenção v12, inventário LGPD, offboarding, contrato de
+  isolamento, inventário da projeção do portal e o drill PG18 com três grupos
+  novos.
+
+### 4.5 — o que entrou
+
+- **Portal (público, `CourierLinkGuard`, 404 uniforme):**
+  `POST :token/stops/:deliveryId/incidents` (o relato da parada, tentativa
+  obrigatória), `POST :token/incidents` (a da corrida, `COURIER_UNABLE`, escopo
+  de idempotência próprio `courier-run.run-incident`) e
+  `POST :token/incidents/:incidentId/ack` ("Entendi", com `instructionSeq` no
+  CAS). Chave da intenção (`courier.v2.incident.<corrida>.<parada>.<tentativa>.<intenção>`),
+  recibo só `{ outcome, incidentId }`. A vista ganha `stop.incidents`,
+  `stop.returningGoods`, `stop.attemptEndedAt`, `run.incidents`,
+  `run.goodsToReturn`, `run.settlement` e `capabilities.incidents`. A primeira
+  leitura depois de uma instrução carimba `instructionFetchedAt` fora do
+  retrato, com a entrada `INSTRUCTION_FETCHED`; a coluna não é observada pelo
+  gatilho, então a revisão do portal não se move (sem laço).
+- **Central (JWT):** `GET /delivery/incidents` (ativas ou recentes),
+  `GET /delivery/incidents/:id` (a ocorrência e o fio), `POST .../seen`,
+  `POST .../instruction` e `POST .../resolve` (`RETRY_NOW`, `NO_ACTION`,
+  `RETURN_TO_STORE`, `ROUTE`, `CLOSE_WITH_EVIDENCE`). Respostas só com id,
+  estado e versão. `ROUTE` abre o alerta no módulo do dono
+  (`DELIVERY_INCIDENT_ROUTED_BILLS`/`_INVENTORY`/`_ROUTED`) e não executa
+  nada; `CLOSE_WITH_EVIDENCE` só **confere** a prova
+  (`delivery-incident-evidence.ts`: mesma loja, mesma conta, pedido ou
+  entrega, criada depois da ocorrência). Com o recibo HTTP transacional, o
+  aviso da entrega e o alerta do dono esperam o commit.
+- **Cancelar com ocorrência** (`CancelDeliveryDto.incidentId`): a ocorrência
+  tratada fecha com `CANCELLED`, as outras que aceitam também (as de dinheiro
+  ficam), e com a comida na rua alguém carrega a custódia `WITH_COURIER` (a
+  volta já autorizada ou uma `STORE_CANCELLED_IN_ROUTE` nova, já resolvida).
+- **Os consumidores de `attemptEndedAt` (§2.3):** `GOODS_RETURN` no plano (a
+  parada com a tentativa encerrada, ou "mercadoria voltou" sobre ocorrência
+  aberta), `INCIDENT_OPEN` como bloqueio, `outcome` na resolução do Recolher,
+  `deriveRunPhase`, o "Voltei" relaxado, `canArrive`/`canDeliver` (D9),
+  `settleDeliveryWithin` recusando com 409 `DELIVERY_ATTEMPT_ENDED`,
+  `releaseCourierIfIdle` com a custódia, e o Recolher que recebe a comida
+  (custódia `RETURNED_TO_STORE`) e devolve a parada à fila
+  (`detachStopForRetryWithin`: `PENDING`, sem corrida, `COURIER_REPORT_RESET`,
+  `ROUTE_LEG_RESET`, carimbo limpo). O próximo despacho soma a tentativa.
+- **Pendências do 4.3:** `PAYMENT_NOT_RECEIVED`/`PAYMENT_PARTIAL` nascem no
+  "Concluir", antes da declaração (que guarda o id); o `summaryVersion` passa a
+  incluir `attemptEndedAt` e o par `[ocorrência, estado]` de cada parada; e o
+  **PARTIAL vira recebimento em parte** (abaixo).
+- **Aviso e detector:** `delivery.incident.updated` (ids, estado e versão)
+  depois do commit, com `notifiedAt` carimbado e a entrada `NOTIFIED`;
+  `checkDeliveryIncidentsUnattended` reemite o que ficou sem carimbo (30 s),
+  alerta `DELIVERY_INCIDENT_UNATTENDED` a ativa não vista em 2 min, mantém o
+  alerta de encaminhada e fecha o que foi reconferido. A varredura dos
+  conflitos também fecha `PAYMENT_NOT_RECEIVED`/`PAYMENT_PARTIAL` cuja conta
+  zerou (`PAYMENT_SETTLED`).
+- **Contrato do §10** (`scripts/tests/delivery-v3-dispatched-readers.test.mjs`):
+  todo leitor de `.status === 'DISPATCHED'` (e `!==`) em
+  `services/api/src/delivery/` e `apps/web/src/components/delivery/` está
+  classificado — `TENTATIVA`, `MERCADORIA_NA_RUA`, `FATO_FISICO_D9`, `GUARDA`
+  ou `ADIADO` com o subpasso (`4.7`, `4.8`, `inc-5`) — com o motivo. A lista é
+  exata: leitor novo sem classe, ou classe de leitor que sumiu, reprova. Ele
+  já pegou a própria mudança do cancelamento durante o subpasso.
+
+### Mudança de comportamento financeiro: o recebimento em parte (PAY03)
+
+**Até o 4.4**, a porta declarada `PARTIAL` ia para o Recolher como `UNKNOWN`
+/ `UNDERPAID_DECLARED`: o operador só podia dizer "não recebido", e os R$ 30
+que entraram ficavam **fora do razão** até alguém lançar à mão.
+
+**Agora**, a parte dita é recebimento: o Recolher lança cada parte
+(`BillsService.recordDoorPaymentsWithin`, um `ExternalPaymentRecord` por
+parte; o dinheiro soma na venda em espécie, o resto no eletrônico), a conta
+fica `PARTIALLY_PAID` com o que entrou, a parada fica `PARTIAL_AT_DOOR` sem
+`settledAt`, a corrida fica pendente por `STOP_PARTIALLY_RECEIVED` (precedência
+caixa fechado > não recebido > recebido em parte) e a `PAYMENT_PARTIAL` leva o
+resto ao caixa (alerta `DELIVERY_PAYMENT_PENDING`). **Nada de desconto:** o
+resto continua devendo. Quando o resto entra, a baixa unitária fecha a parada
+com `amountReceivedCents` = resto + o que a porta já lançou. A soma parcial
+precisa ser > 0 e < saldo (409 `DOOR_PARTIAL_NOT_PARTIAL`); conta fechada ou
+cancelada é 409 `BILL_NOT_PAYABLE`.
+
+### Vermelho antes do verde
+
+Cada vermelho foi rodado contra o código de **produção do 4.4**: com o WIP do
+4.5 commitado, `git checkout a1e0d949 -- <os 18 arquivos de produção>` e os
+dois módulos novos fora do índice; depois, `git checkout HEAD --
+restaurant-os/services/api/src`. O contrato do §10 rodou numa cópia da árvore
+de `a1e0d949` (`git archive`). Os logs ficaram no scratchpad da sessão
+(`inc45/`), fora do repositório.
+
+| Requisito | Vermelho (base 4.4) | Verde |
+| --- | --- | --- |
+| 4.4 custódia (unitário) | `delivery-run-collect-custody.spec`: 7 de 7 falham (`red-4.4-unit-custody.log`) | 7/7 |
+| PAY07 | `door-payment-conflict.integration`: 5 de 5 falham (`red-4.4-pay07-integration.log`) | 5/5 |
+| Migration 4.4 | drill PG18 tentativa 1 (mesmo commit, antes das exceções): janela bloqueada exatamente pelos dois findings | recibo final: 35 grupos PASS, zero findings |
+| INC01 | integração: `services.portal.incident is not a function`; e2e: `POST .../incidents` → 404 | integração e e2e |
+| INC03 | cancelar na rua: `custodia` indefinida (nenhuma ocorrência); os demais sem a rota; unitário "cancelar NA RUA … NÃO libera" falha | 7 testes de integração (volta autorizada, cancelamento na rua, parada legada, "mercadoria voltou" e duas concorrências) |
+| INC04, INC05 | a rota não existe | integração |
+| INC06 | a rota não existe; e2e 404 | integração e e2e (401 com o token do motoboy) |
+| INC07 | `pendencia` indefinida (nada nasce no "Concluir") | integração |
+| PAY03 | `parcial` indefinida; unitário esperava `PARTIAL`, recebeu `UNKNOWN` | integração e unitário |
+| PAY04 (pendência do 4.3) | a `PAYMENT_NOT_RECEIVED` não existe | `door-payment-commands` |
+| §10 | 2 de 4 falham na árvore do 4.4 | 4/4 |
+| Inventários de rota | 5 falhas (rotas novas não declaradas) | declaradas com motivo |
+
+Comandos do vermelho do 4.5 (`red-4.5-integration.log`: 16 falhas, 32
+passando; `red-4.5-unit.log`: 7 falhas, 79 passando; `red-4.5-e2e.log`: 2 de
+2; `red-4.5-dispatched-readers.log`: 2 de 4):
+
+```
+pnpm test:db-suite ./test/jest-integration.json delivery-incidents.integration door-payment-commands courier-link.integration courier-portal-revision
+npx jest --config ./test/jest-unit.json delivery-cancel.spec delivery-run-collect-door.spec route-authentication-contract route-authority-inventory http-idempotency-route-inventory courier-link.service.spec
+pnpm test:db-suite ./test/jest-e2e.json delivery-incidents
+node --test scripts/tests/delivery-v3-dispatched-readers.test.mjs
+```
+
+### Estoque: nenhum caminho novo baixa
+
+Nem a volta autorizada, nem o Recolher que recebe a comida, nem o
+cancelamento na rua criam movimento de estoque. A prova (integração): na
+parada que volta, zero `StockMovement` do tenant do começo ao fim; na corrida
+com uma entregue e uma cancelada na rua, só o `SALE_CONSUMPTION` da entregue
+(o caminho de sempre), nenhum da cancelada e nenhum movimento de outro tipo.
+O cancelamento da entrega continua sem tocar em pedido e estoque; a
+devolução, quando houver, segue o estorno (`ADJUSTMENT`) de sempre, intocado.
+
+### Decisões do dono (D1–D14) adotadas
+
+- **D1** (formas na porta para balcão/telefone e iFood): inalterada desde o
+  4.2/4.3.
+- **D2** (correção da declaração): inalterada; o Recolher fecha a correção
+  (PAY04 prova `COLLECTED`).
+- **D3** (dinheiro + online): custódia `CashMovement IN` que não é receita,
+  encaminhada ao caixa (4.4).
+- **D4** (Pix online não confirmado): o "não recebido" fecha sozinho quando a
+  conta zera — a varredura (INC07).
+- **D5** ("visto"): `POST /delivery/incidents/:id/seen`, `delivery.view`, a
+  primeira ciência vale; entregar no socket nunca conta (`notifiedAt` ≠
+  `seenAt`). "Aba visível" é da tela (4.8).
+- **D6** (escalonamento): alerta com 2 min sem "Vi"; severidade pelo tipo
+  (`CUSTOMER_ABSENT` WARNING; `PAYMENT_CONFLICT` e `COURIER_UNABLE`
+  CRITICAL).
+- **D7** (liberação com acerto pendente): `RELEASE` — INC07 prova o
+  entregador `AVAILABLE`.
+- **D8** (permissões): `delivery.view` para ler e dar ciência;
+  `delivery.dispatch` para instruir e resolver; `delivery.cancel` para
+  cancelar. Nenhuma permissão nova, nenhum seed de RBAC.
+- **D9** (entregar depois da volta autorizada): permitido — o CAS aceita e
+  limpa `attemptEndedAt`, as abertas da parada fecham como `DELIVERED` e a
+  custódia da volta autorizada sai (nula); a Central é avisada. Prova de
+  concorrência: "Entreguei" × volta autorizada, sem 40P01.
+- **D10** (texto livre): nota e instrução só na linha e no fio; aviso,
+  recibo e respostas sem texto; 90 dias (retenção v12, 4.4).
+- **D11** (gorjeta): inalterada — soma acima do devido é recusada na porta;
+  a soma acima do saldo que aparece DEPOIS (conta paga no meio) é custódia.
+- **D12** (status público `ENTREGA_NAO_CONCLUIDA`): **adiado**, ver desvios.
+- **D13** (foto): fora; as provas são registros (`refundIntent`,
+  `paymentReversal`, `stockMovement`, `cashMovement`, `payment`).
+- **D14** (`COURIER_UNABLE` da corrida): instrução ou voltar com tudo
+  (`RETURN_TO_STORE` na de corrida encerra a tentativa de todas as paradas
+  ainda na rua). Passar a mercadoria a outro motoboy é do incremento 5.
+
+### Desvios e decisões tomadas aqui
+
+- **4.4 em dois commits** (servidor + revisão), pelo motivo acima.
+- **`attemptEndedAt` fora do gatilho da entrega.** A coluna não é observada
+  pelo gatilho da `DeliveryOrder`; o portal deriva a tentativa encerrada da
+  ocorrência (`RESOLVED`/`RETURN_TO_STORE`/`WITH_COURIER`), que é observada.
+  O `stop.attemptEndedAt` da vista é o `resolvedAt` dela.
+- **D12 adiado.** O acompanhamento público do menu valida a resposta por
+  lista fechada (`public-response-schemas.ts`): um status novo quebraria o
+  menu atual. Entra quando o menu aprender o status (junto do portal/4.9).
+  A constante `PUBLIC_TRACKING_ATTEMPT_ENDED` continua do 4.0.
+- **`run.settlement` reduzido.** Leva o motivo e as pendências
+  (`deliveryId`, código, tipo, ocorrência, quanto a conta ainda deve), sem os
+  números da gaveta: eles moram no resumo da corrida, que a projeção do
+  portal não lê.
+- **`STOP_PAYMENT_CONFLICT_OPEN` sem uso.** A parada `DOUBLE_PAID` é acertada
+  (a sobra vira custódia), então a corrida fecha; o conflito vive na
+  ocorrência encaminhada ao caixa.
+- **Custódia sem entrada no fio.** O vocabulário do fio não tem tipo para a
+  mudança de custódia; ela sobe a versão da ocorrência (a revisão do portal
+  acompanha) e fica na trilha (`delivery.run.goods_returned`).
+- **Três recusas que a tabela do §2.3 não listava**, achadas ao classificar os
+  leitores: `unassign` recusa a tentativa encerrada (409
+  `DELIVERY_ATTEMPT_ENDED`: a volta é recebida no Recolher); a volta
+  autorizada recusa a parada legada sem corrida (409
+  `DELIVERY_INCIDENT_RETURN_NEEDS_RUN`: sem Recolher, a custódia ficaria presa
+  para sempre); e o cancelamento na rua da parada legada não abre custódia (a
+  regra do 5.1).
+- **O esperado do Recolher com "mercadoria voltou".** A parada ainda na rua
+  soma o dinheiro dela no resumo; com a resolução `GOODS_RETURNED`, o número do
+  botão é o projetado (6.0, D-A). O `projectedExpectedCashCents` do painel
+  aprende `GOODS_RETURNED` no 4.8.
+- **Rota da corrida com escopo próprio** (`courier-run.run-incident`): um
+  escopo, uma rota, pelo inventário de idempotência.
+
+### Testes que mudaram de expectativa, e por quê
+
+- `delivery-cancel.spec`: "libera o entregador" passou a ser a entrega ainda
+  na loja (`ASSIGNED`); cancelar a despachada abre a custódia e **não** libera
+  (caso novo).
+- `delivery-run-collect-door.spec`: o `PARTIAL` deixou de ser `UNKNOWN` (a
+  mudança financeira acima).
+- `courier-link.integration`: a parada ganhou `incidents`, `returningGoods` e
+  `attemptEndedAt` na forma exata.
+- `door-payment-commands.integration` e `delivery-door-payment.e2e`:
+  `capabilities` anuncia `incidents`.
+- `courier-portal-revision.integration`: `settlementPendingReason` saiu de
+  "só no gatilho" (a vista passou a lê-lo).
+- Cinco specs de integração limpam as ocorrências antes das entregas (chave
+  RESTRICT): `delivery-run-collect`, `-identity`, `-receipt`,
+  `door-payment-commands` e `delivery-charged-distance`.
+- Inventários: +3 rotas públicas, +5 da Central, `total`/`required` 298/248 →
+  304/254, com o motivo de cada uma ao lado.
+
+### Validação
+
+No worktree do agente (Node 22.23.2, Postgres e Redis locais), no commit do
+4.5 (que contém o 4.4):
+
+| Comando | Resultado |
+| --- | --- |
+| `npx jest --config ./test/jest-unit.json` | 655 suítes, 9.086 testes, todos passando |
+| `pnpm test:integration` | 128 suítes, 982 testes, todos passando (inclui `delivery-incidents.integration`, 12 casos) |
+| `pnpm test:e2e` | 7 suítes, 21 testes, todos passando (inclui `delivery-incidents.e2e`, 2 casos) |
+| `npx tsc --noEmit -p tsconfig.build.json` | sem erro |
+| `node --max-old-space-size=4096 ./scripts/lint-budget.mjs` | PASS, dívida 897 (igual à base) |
+| `node scripts/check-tenant-query-scoping.mjs` | OK, nenhuma query nova sem `tenantId` (2.394 → 2.445 analisadas); as 2 melhorias já estavam na base e a catraca não foi apertada |
+| `node --test "scripts/tests/*.test.mjs"` | 754 testes, todos passando (inclui o contrato do §10) |
+
+No 4.4 (antes do 4.5): unitário 655/9.085; `door-payment-conflict` 5/5;
+`delivery-incident-table` + `courier-portal-revision` 16/16;
+`door-payment-commands` 9/9; `node --test` 750/0; drill PG18 35 grupos PASS.
+Menu e web não foram tocados (nenhum cliente mudou), então os testes deles não
+rodaram.
+
+### Fica para os próximos subpassos
+
+- 4.6: a correção do destino (INC02).
+- 4.7: o painel "Tive um problema", a faixa, o "Entendi", a volta com a
+  mercadoria e o bloco de acerto no portal.
+- 4.8: a Central (lista, painel, chips, resoluções no Recolher com o esperado
+  projetado) e os leitores `ADIADO` do painel no contrato do §10.
+- D12 no menu; `inc-5`: o replanejamento das pernas.

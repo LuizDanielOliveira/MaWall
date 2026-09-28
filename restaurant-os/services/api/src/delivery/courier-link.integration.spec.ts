@@ -376,6 +376,11 @@ describe('o link do entregador (integracao)', () => {
         // linha nasceu direto no banco, como uma linha legada — so o despacho
         // soma tentativas.
         attempt: { runId: fixture.runId, no: 0 },
+        // AS OCORRENCIAS (Entregas V3 4.5): as da tentativa atual (nenhuma), e
+        // a volta com a mercadoria que a loja autorizou (nao ha).
+        incidents: [],
+        returningGoods: false,
+        attemptEndedAt: null,
       });
       // A segunda parada e pre-paga: nada a receber, forma sem valor — e
       // nada a declarar.

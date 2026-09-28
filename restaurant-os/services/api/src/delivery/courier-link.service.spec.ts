@@ -5,6 +5,10 @@ import {
   stopPayment,
   type CourierDeliveredDeclaration,
 } from './courier-link.service';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 /**
  * COMO A PARADA PAGA, na linguagem de quem esta na porta (decisao do dono,
@@ -388,8 +392,17 @@ function cenario(options: {
       }),
       // Ninguem mais na rua: o ramo do `returnDueAt` e alcancado.
       count: jest.fn().mockResolvedValue(0),
-      findMany: jest.fn().mockResolvedValue(options.touched ?? []),
+      // O "Voltei" (4.5) le primeiro as paradas ainda na rua (nenhuma aqui);
+      // depois, as que o carimbo tocou.
+      findMany: jest.fn((args?: { where?: { status?: unknown } }) =>
+        Promise.resolve(
+          args?.where?.status === 'DISPATCHED' ? [] : (options.touched ?? []),
+        ),
+      ),
     },
+    // Nenhuma ocorrencia (Entregas V3 4.5): o que se mede aqui e o toque.
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     deliveryRun: {
       updateMany: jest.fn((args: Escrita) => {
         corridas.push(args);

@@ -130,6 +130,10 @@ describe('o pagamento da porta pelos comandos do portal (integracao, Entregas V3
       await prisma.courierDeliveryTrace.deleteMany({ where: { tenantId } });
       await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
       await prisma.cashMovement.deleteMany({ where: { tenantId } });
+      // As ocorrencias (Entregas V3 4.5) apontam para a entrega com chave
+      // RESTRICT: o fio e a ocorrencia saem antes dela.
+      await prisma.deliveryIncidentEntry.deleteMany({ where: { tenantId } });
+      await prisma.deliveryIncident.deleteMany({ where: { tenantId } });
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
       await prisma.deliveryRun.deleteMany({ where: { tenantId } });
       await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
@@ -176,7 +180,11 @@ describe('o pagamento da porta pelos comandos do portal (integracao, Entregas V3
 
       const antes = await portal.read(run);
       const porta = stopOf(antes, s.deliveryId).payment;
-      expect(antes.capabilities).toEqual({ doorPaymentV2: true });
+      // As ocorrencias (Entregas V3 4.5) sao anunciadas ao lado.
+      expect(antes.capabilities).toEqual({
+        doorPaymentV2: true,
+        incidents: true,
+      });
       expect(porta).toMatchObject({
         state: 'DUE',
         dueCents: TOTAL,
@@ -401,8 +409,40 @@ describe('o pagamento da porta pelos comandos do portal (integracao, Entregas V3
       await expectMovements(prismaB, tenantId, s.itemIds);
       // O DINHEIRO NAO: nenhum recebimento, conta em zero.
       await expectNoMoney(prismaB, tenantId, s.billId);
-      // TODO(Entregas V3 4.5): a ocorrencia PAYMENT_NOT_RECEIVED e o alerta de
-      // BILLS nascem aqui.
+      // A PENDENCIA NASCE AQUI (Entregas V3 4.5): a ocorrencia
+      // PAYMENT_NOT_RECEIVED do sistema, na tentativa, ligada a declaracao. O
+      // alerta de BILLS e da varredura (V3-INC07, delivery-incidents spec).
+      const pendencias = await prismaB.deliveryIncident.findMany({
+        where: { tenantId, deliveryId: s.deliveryId },
+        select: {
+          id: true,
+          kind: true,
+          source: true,
+          status: true,
+          reasonCode: true,
+          runId: true,
+          attemptNo: true,
+        },
+      });
+      expect(pendencias).toEqual([
+        {
+          id: expect.any(String) as unknown,
+          kind: 'PAYMENT_NOT_RECEIVED',
+          source: 'SYSTEM',
+          status: 'OPEN',
+          reasonCode: 'CUSTOMER_REFUSED',
+          runId: s.runId,
+          attemptNo: 1,
+        },
+      ]);
+      expect(
+        (
+          await prismaB.deliveryDoorDeclaration.findFirstOrThrow({
+            where: { tenantId, deliveryId: s.deliveryId },
+            select: { incidentId: true },
+          })
+        ).incidentId,
+      ).toBe(pendencias[0].id);
 
       const visto = await runs.readRun(tenantId, w.branchId, s.runId);
       expect(visto.collect).toMatchObject({

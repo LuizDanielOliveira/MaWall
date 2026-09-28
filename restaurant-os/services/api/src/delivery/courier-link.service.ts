@@ -31,6 +31,7 @@ import {
 } from './courier-pay';
 import {
   buildCourierRunView,
+  returnMayCarryGoods,
   COURIER_LINK_TTL_MS,
   COURIER_POSITION_FRESH_MS,
   courierLinkMessage,
@@ -86,11 +87,40 @@ import {
 import { DeliveryService } from './delivery.service';
 import { DeliveryIncidentService } from './delivery-incident.service';
 import {
+  autoResolveStopIncidentsWithin,
+  bumpIncidentWithin,
   incidentNotice,
+  lockIncidentsWithin,
+  lockRunIncidentsWithin,
   openIncidentWithin,
+  setIncidentCustodyWithin,
   type IncidentNotice,
+  type OpenIncidentOutcome,
 } from './delivery-incident-write';
+import {
+  ACTIVE_INCIDENT_STATUSES,
+  incidentReasonAllowed,
+  isCourierIncidentKind,
+  isRunLevelIncidentKind,
+  PAYMENT_INCIDENT_KINDS,
+  type CourierIncidentKind,
+} from './delivery-incident';
 import { routeToBillsWithin } from './door-payment-conflicts';
+import {
+  attemptEndedAtOf,
+  COURIER_PORTAL_GOODS_SELECT,
+  COURIER_PORTAL_INCIDENT_SELECT,
+  COURIER_PORTAL_SETTLEMENT_RUN_SELECT,
+  courierIncidentView,
+  goodsToReturnView,
+  hasOpenGoodsIncident,
+  readPortalIncidentsWithin,
+  settlementView,
+  stampInstructionFetched,
+  type CourierPortalGoodsToReturn,
+  type CourierPortalIncident,
+  type CourierPortalSettlement,
+} from './courier-portal-incidents';
 import type { DeliveryConfig } from './delivery-zones';
 import type { PhysicalEffectsOutcome } from './physical-completion';
 import { CourierJourneyService } from './courier-journey.service';
@@ -247,6 +277,18 @@ export type CourierPortalStop = {
    * nao saiu, ou linha legada sem corrida.
    */
   attempt: CourierPortalStopAttempt;
+  /**
+   * AS OCORRENCIAS DESTA TENTATIVA (Entregas V3 4.5, INC01/INC04): o
+   * acompanhamento — enviada, avisada, em analise, instrucao, resolvida —, nao
+   * um toast. O portal antigo ignora a chave.
+   */
+  incidents: CourierPortalIncident[];
+  /**
+   * A MERCADORIA VOLTA (4.5, §2.3): a loja encerrou a tentativa. A parada
+   * segue DISPATCHED, fora de `remaining`, e "Entreguei" continua valendo (D9).
+   */
+  returningGoods: boolean;
+  attemptEndedAt: string | null;
 };
 
 export type CourierPortalStopAttempt = { runId: string | null; no: number };
@@ -316,7 +358,27 @@ export type CourierPortalReservation = {
  * um recibo sem executar o handler.
  */
 export type CourierCommandOutcome = 'applied' | 'already-applied';
-export type CourierCommandReport = { outcome: CourierCommandOutcome };
+export type CourierCommandReport = {
+  outcome: CourierCommandOutcome;
+  /**
+   * A OCORRENCIA que o relato abriu ou reconheceu (Entregas V3 4.5). Vai no
+   * recibo (so o id, nunca a nota) para a retentativa confirmar a mesma.
+   */
+  incidentId?: string;
+};
+
+/**
+ * O RELATO DE UMA OCORRENCIA pelo portal (Entregas V3 4.5, "Tive um
+ * problema"). `kind` e dos tipos do motoboy; o motivo e opcional e do tipo;
+ * a nota tem teto de 140; `requestedAction` e PEDIDO, nunca efeito.
+ */
+export type CourierIncidentInput = {
+  intentId: string;
+  kind: CourierIncidentKind;
+  reasonCode?: string | null;
+  note?: string | null;
+  requestedAction?: string | null;
+};
 
 /**
  * A TENTATIVA QUE O TOQUE QUIS ATINGIR (Entregas V3 3.3): a corrida e o numero
@@ -399,6 +461,8 @@ export type CourierPortalCommand = {
     runId: string | null;
     attempt: number | null;
   };
+  /** A ocorrencia do relato ou do "Entendi" (4.5); ausente nos outros. */
+  incidentId?: string;
 };
 
 export type CourierPortalHistoryItem = {
@@ -446,6 +510,12 @@ export type CourierPortalView = {
   run: {
     stops: CourierPortalStop[];
     remaining: number;
+    /** As ocorrencias de nivel corrida (`COURIER_UNABLE`) desta saida (4.5). */
+    incidents: CourierPortalIncident[];
+    /** A comida que ele leva de volta: volta autorizada ou parada cancelada. */
+    goodsToReturn: CourierPortalGoodsToReturn[];
+    /** A corrida recolhida com acerto pendente (INC07), ou nula. */
+    settlement: CourierPortalSettlement | null;
   } & CourierReturnState &
     CourierPortalRunIdentity;
   /** A proxima saida ja atribuida, quando ha saida na tela (3.4). */
@@ -456,7 +526,14 @@ export type CourierPortalView = {
   sync: CourierPortalSync;
 };
 
-export type CourierPortalCapabilities = { doorPaymentV2: boolean };
+export type CourierPortalCapabilities = {
+  doorPaymentV2: boolean;
+  /**
+   * "Tive um problema" (Entregas V3 4.5): relatar, acompanhar e "Entendi". O
+   * portal novo so mostra o fluxo quando a API o anuncia.
+   */
+  incidents: boolean;
+};
 
 /** A vista das respostas de POST: a mesma, lida DEPOIS do commit, e o desfecho. */
 export type CourierPortalCommandView = CourierPortalView & {
@@ -603,34 +680,17 @@ export const COURIER_PORTAL_BILL_SELECT = {
 } satisfies Prisma.BillSelect;
 
 /**
- * A OCORRENCIA como o celular do entregador a ve (Entregas V3 4.4/4.5): o
- * tipo, o estado, os carimbos de "a loja viu" e "a loja respondeu", a
- * instrucao, o desfecho e a custodia da mercadoria. Nunca o texto do relato
- * de outro, `seenBy`, `instructionBy`, `resolvedBy` nem `resolutionRef` — e
- * EXATAMENTE a lista de colunas que o gatilho da migration
- * `20260928140000_ocorrencias_da_entrega` observa (o contrato de inventario
- * compara as duas). `instructionFetchedAt` fica fora de proposito: e a propria
- * leitura do portal que o carimba.
+ * A OCORRENCIA como o celular do entregador a ve (Entregas V3 4.4/4.5) mora em
+ * `courier-portal-incidents.ts`, com o resto da leitura das ocorrencias; fica
+ * reexportada aqui, junto das outras projecoes do inventario. E EXATAMENTE a
+ * lista de colunas que o gatilho da migration
+ * `20260928140000_ocorrencias_da_entrega` observa.
  */
-export const COURIER_PORTAL_INCIDENT_SELECT = {
-  id: true,
-  deliveryId: true,
-  runId: true,
-  attemptNo: true,
-  kind: true,
-  intentId: true,
-  status: true,
-  notifiedAt: true,
-  seenAt: true,
-  instruction: true,
-  instructionSeq: true,
-  instructionAt: true,
-  instructionAckAt: true,
-  resolution: true,
-  resolvedAt: true,
-  goodsCustody: true,
-  version: true,
-} satisfies Prisma.DeliveryIncidentSelect;
+export {
+  COURIER_PORTAL_GOODS_SELECT,
+  COURIER_PORTAL_INCIDENT_SELECT,
+  COURIER_PORTAL_SETTLEMENT_RUN_SELECT,
+};
 
 /**
  * A projecao das entregas ENCERRADAS: nunca nome, telefone nem endereco.
@@ -669,12 +729,26 @@ export const COURIER_PORTAL_PROJECTION = {
     filters: [],
   },
   DeliveryOrder: {
-    selects: [COURIER_PORTAL_STOP_SELECT, COURIER_PORTAL_HISTORY_SELECT],
+    selects: [
+      COURIER_PORTAL_STOP_SELECT,
+      COURIER_PORTAL_HISTORY_SELECT,
+      // A comida que volta de parada cancelada e a pendencia de acerto (4.5).
+      COURIER_PORTAL_GOODS_SELECT,
+    ],
     filters: ['courierId', 'status', 'returnedAt', 'settledAt', 'deliveredAt'],
   },
   DeliveryRun: {
-    selects: [COURIER_PORTAL_RUN_SELECT],
-    filters: ['courierId'],
+    selects: [
+      COURIER_PORTAL_RUN_SELECT,
+      // A corrida recolhida com acerto pendente (4.5, INC07).
+      COURIER_PORTAL_SETTLEMENT_RUN_SELECT,
+    ],
+    filters: [
+      'courierId',
+      'collectedAt',
+      'closedAt',
+      'settlementPendingReason',
+    ],
   },
   PublicOrderTicket: {
     selects: [COURIER_PORTAL_TICKET_SELECT],
@@ -688,7 +762,15 @@ export const COURIER_PORTAL_PROJECTION = {
   // corrida/parada e tentativa, e pelo estado.
   DeliveryIncident: {
     selects: [COURIER_PORTAL_INCIDENT_SELECT],
-    filters: ['courierId', 'deliveryId', 'runId', 'attemptNo', 'status'],
+    filters: [
+      'courierId',
+      'deliveryId',
+      'runId',
+      'attemptNo',
+      'status',
+      'kind',
+      'goodsCustody',
+    ],
   },
 } as const;
 
@@ -1086,6 +1168,7 @@ export class CourierLinkService {
       tickets,
       bills,
       door,
+      incidents,
     } = snapshot;
     // Entregador apagado ou desativado depois do envio: o link morre com o
     // mesmo 404 do token inexistente.
@@ -1094,6 +1177,7 @@ export class CourierLinkService {
     }
 
     await this.markSeen(run, now);
+    await this.stampFetchedInstructions(run, incidents, now);
 
     const ticketByOrder = new Map(tickets.map((row) => [row.orderId, row]));
     const billByOrder = new Map(bills.map((row) => [row.orderId, row]));
@@ -1108,10 +1192,19 @@ export class CourierLinkService {
       branch.latitude != null && branch.longitude != null
         ? { latitude: branch.latitude, longitude: branch.longitude }
         : null;
+    // A TENTATIVA ENCERRADA vem da ocorrencia que a autorizou (4.5): e ela que
+    // o gatilho da revisao observa, nao a coluna da entrega.
+    const incidentsOf = (deliveryId: string) =>
+      incidents.byStop.get(deliveryId) ?? [];
+    const withAttempt = split.stops.map((row) => ({
+      ...row,
+      attemptEndedAt: attemptEndedAtOf(incidentsOf(row.id)),
+      openIncident: hasOpenGoodsIncident(incidentsOf(row.id)),
+    }));
     const view = buildCourierRunView({
       courierName: courier.name,
       origin,
-      deliveries: split.stops,
+      deliveries: withAttempt,
     });
     const byId = new Map(split.stops.map((row) => [row.id, row]));
     const stops: CourierPortalStop[] = view.stops.map((stop) => {
@@ -1155,8 +1248,15 @@ export class CourierLinkService {
         canArrive: stop.canArrive,
         canDeliver: stop.canDeliver,
         attempt: { runId: row?.runId ?? null, no: row?.attemptNo ?? 0 },
+        incidents: incidentsOf(stop.deliveryId).map(courierIncidentView),
+        returningGoods: stop.returningGoods,
+        attemptEndedAt: stop.attemptEndedAt,
       };
     });
+    const departureRunId = split.departure?.runId ?? null;
+    const runIncidents = incidents.runLevel.filter(
+      (row) => departureRunId !== null && row.runId === departureRunId,
+    );
 
     const payConfig: PayConfig = {
       payModel: courier.payModel,
@@ -1237,7 +1337,7 @@ export class CourierLinkService {
     return {
       serverNow: now.toISOString(),
       positionFreshMinutes: Math.round(COURIER_POSITION_FRESH_MS / 60_000),
-      capabilities: { doorPaymentV2: true },
+      capabilities: { doorPaymentV2: true, incidents: true },
       courier: { name: courier.name, status: courier.status },
       tracking,
       branch: {
@@ -1251,10 +1351,15 @@ export class CourierLinkService {
       run: {
         stops,
         remaining: view.remaining,
+        incidents: runIncidents.map(courierIncidentView),
+        goodsToReturn: goodsToReturnView(incidents),
+        settlement: settlementView(incidents),
         // A volta e a DESTA saida: com uma na tela, as paradas dela (sempre
-        // ha uma aberta); sem nenhuma, a confirmacao recente da loja.
+        // ha uma aberta); sem nenhuma, a confirmacao recente da loja. O
+        // "Voltei" relaxado (4.5) le a tentativa encerrada e a ocorrencia
+        // aberta de cada parada.
         ...readReturnState(
-          split.departure ? split.stops : [...split.stops, ...justReturned],
+          split.departure ? withAttempt : [...withAttempt, ...justReturned],
           now,
         ),
         ...runIdentityView(split.departure),
@@ -1418,6 +1523,17 @@ export class CourierLinkService {
          * consulta de cobranca da vista, PAY05) e as declaracoes das paradas.
          * As chaves da filial vieram na leitura da filial.
          */
+        // AS OCORRENCIAS (Entregas V3 4.5), no MESMO retrato: as da tentativa
+        // de cada parada, as de nivel corrida, a comida que volta e o acerto
+        // pendente de uma corrida ja recolhida.
+        const incidents = await readPortalIncidentsWithin(tx, run, {
+          stops: active.map((row) => ({
+            id: row.id,
+            attemptNo: row.attemptNo,
+          })),
+          runIds,
+          now,
+        });
         const billOrders = new Set(bills.map((bill) => bill.orderId));
         const door = await readDoorPaymentFacts(tx, run, {
           orderIds,
@@ -1445,6 +1561,7 @@ export class CourierLinkService {
           tickets,
           bills,
           door,
+          incidents,
         };
       },
       {
@@ -1452,6 +1569,36 @@ export class CourierLinkService {
         maxWait: 5_000,
         timeout: 10_000,
       },
+    );
+  }
+
+  /**
+   * "RECEBIDA NO CELULAR" (Entregas V3 4.5, INC04): a instrucao que esta
+   * leitura entregou ganha `instructionFetchedAt`, fora do retrato e so onde
+   * ainda e nulo — a leitura comum nao escreve nada. A Central fica sabendo
+   * pelo aviso; a revisao do portal nao se move (sem laco).
+   */
+  private async stampFetchedInstructions(
+    run: CourierRunContext,
+    incidents: Awaited<ReturnType<typeof readPortalIncidentsWithin>>,
+    now: Date,
+  ) {
+    const withInstruction = [
+      ...[...incidents.byStop.values()].flat(),
+      ...incidents.runLevel,
+    ]
+      .filter((row) => row.instructionAt !== null)
+      .map((row) => row.id);
+    if (withInstruction.length === 0) return;
+    const notices = await stampInstructionFetched(
+      this.prisma,
+      run,
+      withInstruction,
+      now,
+    );
+    await this.incidents?.notify(
+      { tenantId: run.tenantId, branchId: run.branchId },
+      notices,
     );
   }
 
@@ -2123,6 +2270,12 @@ export class CourierLinkService {
           // entrega ou nao nascem — nunca numa segunda escrita que a rede
           // pudesse perder no meio.
           ...declarationData,
+          // D9 (Entregas V3 4.5): a loja tinha autorizado a volta e o cliente
+          // apareceu — o fato fisico vence, e a marca da tentativa encerrada
+          // sai junto (senao o Recolher trataria como mercadoria voltando).
+          attemptEndedAt: null,
+          attemptEndedBy: null,
+          attemptEndIncidentId: null,
           // A VERSAO SOBE PORQUE O ESTADO MUDOU. `confirmReturn` trava por
           // `version`, e uma entrega que muda de estado sem mexer nela
           // deixaria uma leitura velha do painel ganhar uma corrida que
@@ -2205,6 +2358,42 @@ export class CourierLinkService {
           const routed = await routeToBillsWithin(tx, opened.incident, now);
           incidentId = routed.id;
           notices.push(incidentNotice(routed));
+        } else if (
+          doorAccepted.payment.outcome === 'NOT_RECEIVED' ||
+          doorAccepted.payment.outcome === 'PARTIAL'
+        ) {
+          /*
+           * ENTREGUE SEM RECEBER, OU RECEBIDO EM PARTE (Entregas V3 4.5,
+           * PAY03/PAY04): a pendencia de dinheiro nasce como ocorrencia do
+           * sistema, ANTES da declaracao (que guarda o id dela), sob as travas
+           * conta -> entrega que o comando ja segura. A Central ve agora; o
+           * financeiro, depois do recolhimento (alerta `DELIVERY_PAYMENT_PENDING`).
+           */
+          const opened = await openIncidentWithin(tx, {
+            tenantId: run.tenantId,
+            branchId: run.branchId,
+            deliveryId: locked.id,
+            runId: locked.runId,
+            attemptNo: locked.attemptNo,
+            courierId: locked.courierId,
+            kind:
+              doorAccepted.payment.outcome === 'NOT_RECEIVED'
+                ? 'PAYMENT_NOT_RECEIVED'
+                : 'PAYMENT_PARTIAL',
+            reasonCode: doorAccepted.payment.reasonCode,
+            source: 'SYSTEM',
+            reportedBy: actor.sub,
+            intentId: null,
+            data: {
+              detectedBy: 'DOOR_DECLARATION',
+              declarationIntentId: door.intentId,
+              receivedCents: doorAccepted.payment.receivedCents,
+              openCents: doorAccepted.payment.openCents,
+            },
+            now,
+          });
+          incidentId = opened.incident.id;
+          notices.push(incidentNotice(opened.incident));
         }
         await recordDoorDeclarationWithin(tx, {
           tenantId: run.tenantId,
@@ -2238,6 +2427,48 @@ export class CourierLinkService {
           })
         : null;
 
+      /*
+       * AS OCORRENCIAS DA PARADA (Entregas V3 4.5), na trava da entrega que o
+       * comando ja segura: as abertas que "entregue" resolve (cliente
+       * ausente, endereco, acesso... — nunca dinheiro) fecham sozinhas com
+       * `DELIVERED`, e a comida que a loja tinha mandado voltar nao esta mais
+       * com ele (D9). A Central e avisada pelas duas.
+       */
+      if (accepted) {
+        for (const row of await autoResolveStopIncidentsWithin(tx, {
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          deliveryId: locked.id,
+          attemptNo: locked.attemptNo,
+          resolution: 'DELIVERED',
+          actor: actor.sub,
+          now,
+        })) {
+          notices.push(incidentNotice(row));
+        }
+        const carrying = await tx.deliveryIncident.findMany({
+          where: {
+            tenantId: run.tenantId,
+            branchId: run.branchId,
+            deliveryId: locked.id,
+            attemptNo: locked.attemptNo,
+            goodsCustody: 'WITH_COURIER',
+          },
+          select: { id: true },
+        });
+        for (const incident of await lockIncidentsWithin(
+          tx,
+          { tenantId: run.tenantId, branchId: run.branchId },
+          carrying.map((row) => row.id),
+        )) {
+          notices.push(
+            incidentNotice(
+              await setIncidentCustodyWithin(tx, incident, null, now),
+            ),
+          );
+        }
+      }
+
       const stillOut = await tx.deliveryOrder.count({
         where: {
           tenantId: run.tenantId,
@@ -2245,6 +2476,8 @@ export class CourierLinkService {
           courierId: run.courierId,
           status: 'DISPATCHED',
           courierReportedDeliveredAt: null,
+          // A parada cuja comida volta nao e "ainda na rua" (4.5).
+          attemptEndedAt: null,
         },
       });
       if (stillOut === 0) {
@@ -2476,6 +2709,274 @@ export class CourierLinkService {
   }
 
   /**
+   * "TIVE UM PROBLEMA" NUMA PARADA (Entregas V3 4.5, INC01/INC05) —
+   * `POST .../stops/:deliveryId/incidents`.
+   *
+   * So a entrega DELE, na tentativa que a tela mostrava, e em rota — ou
+   * entregue e ainda sem acerto, para o problema do pedido ou do pagamento
+   * visto na porta. Trava SO a entrega (§6: um prefixo da hierarquia) e abre
+   * pelo escritor unico: a mesma intencao devolve a mesma ocorrencia, e um
+   * segundo relato do mesmo tipo vira `REPEATED` na que ja existe (INC05).
+   * Nenhum dinheiro, nenhum estoque: e relato. A Central e avisada depois do
+   * commit, com `notifiedAt` carimbado.
+   */
+  async reportIncident(
+    run: CourierRunContext,
+    deliveryId: string,
+    input: CourierIncidentInput,
+    identity: CourierCommandIdentity = {},
+    now: Date = new Date(),
+  ): Promise<CourierCommandReport> {
+    this.assertCourierIncidentInput(input, false);
+    const delivery = await this.findOwnDelivery(run, deliveryId);
+    assertCurrentAttempt(delivery, identity);
+    const opened = await this.prisma.$transaction(async (tx) => {
+      if (
+        !(await lockDeliveryForUpdate(
+          tx,
+          run.tenantId,
+          run.branchId,
+          delivery.id,
+        ))
+      ) {
+        throw new NotFoundException('Entrega não encontrada');
+      }
+      const locked = await tx.deliveryOrder.findFirst({
+        where: {
+          id: delivery.id,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+        },
+        select: {
+          id: true,
+          status: true,
+          runId: true,
+          attemptNo: true,
+          settledAt: true,
+        },
+      });
+      if (!locked) throw new NotFoundException('Entrega não encontrada');
+      assertCurrentAttempt(locked, identity);
+      const afterDoor =
+        locked.status === 'DELIVERED' &&
+        locked.settledAt === null &&
+        (input.kind === 'ORDER_PROBLEM' || input.kind === 'PAYMENT_PROBLEM');
+      if (locked.status !== 'DISPATCHED' && !afterDoor) {
+        throw new ConflictException({
+          code: 'COURIER_INCIDENT_NOT_ALLOWED',
+          message:
+            'Esta entrega não está mais com você na rua. Fale com a loja pelo telefone.',
+        });
+      }
+      const outcome = await openIncidentWithin(tx, {
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        deliveryId: locked.id,
+        runId: locked.runId,
+        attemptNo: locked.attemptNo,
+        courierId: run.courierId,
+        kind: input.kind,
+        reasonCode: input.reasonCode ?? null,
+        note: normalizedNote(input.note),
+        requestedAction: input.requestedAction ?? null,
+        source: 'COURIER',
+        reportedBy: courierDomainActor(run).sub,
+        intentId: input.intentId,
+        now,
+      });
+      await tx.courierRunToken.updateMany({
+        where: {
+          id: run.linkId,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+        },
+        data: { lastSeenAt: now },
+      });
+      return outcome;
+    });
+    return this.incidentReport(run, opened);
+  }
+
+  /**
+   * "NAO CONSIGO SEGUIR" (Entregas V3 4.5, `COURIER_UNABLE`, D14) —
+   * `POST /public/v1/run/:token/incidents`: a ocorrencia da CORRIDA, sem
+   * parada. A corrida tem de ser dele e estar na rua (nao recolhida nem
+   * fechada). A trava consultiva por corrida serializa dois relatos
+   * simultaneos; a tentativa e 0 (nao ha parada).
+   */
+  async reportRunIncident(
+    run: CourierRunContext,
+    runId: string,
+    input: CourierIncidentInput,
+    now: Date = new Date(),
+  ): Promise<CourierCommandReport> {
+    this.assertCourierIncidentInput(input, true);
+    const opened = await this.prisma.$transaction(async (tx) => {
+      await lockRunIncidentsWithin(tx, {
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        runId,
+      });
+      const target = await tx.deliveryRun.findFirst({
+        where: {
+          id: runId,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+        },
+        select: { id: true, collectedAt: true, closedAt: true },
+      });
+      if (!target) throw new NotFoundException('Corrida não encontrada');
+      if (target.collectedAt || target.closedAt) {
+        throw new ConflictException({
+          code: 'COURIER_INCIDENT_NOT_ALLOWED',
+          message:
+            'Esta corrida já foi recolhida pela loja. Fale com a loja pelo telefone.',
+        });
+      }
+      const outcome = await openIncidentWithin(tx, {
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        deliveryId: null,
+        runId: target.id,
+        attemptNo: 0,
+        courierId: run.courierId,
+        kind: input.kind,
+        reasonCode: null,
+        note: normalizedNote(input.note),
+        requestedAction: input.requestedAction ?? null,
+        source: 'COURIER',
+        reportedBy: courierDomainActor(run).sub,
+        intentId: input.intentId,
+        now,
+      });
+      await tx.courierRunToken.updateMany({
+        where: {
+          id: run.linkId,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+        },
+        data: { lastSeenAt: now },
+      });
+      return outcome;
+    });
+    return this.incidentReport(run, opened);
+  }
+
+  /**
+   * "ENTENDI" (Entregas V3 4.5, INC04) —
+   * `POST /public/v1/run/:token/incidents/:incidentId/ack`.
+   *
+   * Trava SO a ocorrencia (§6). E dele (o entregador congelado no relato),
+   * tem instrucao, e a instrucao e a que a tela mostrava: `instructionSeq`
+   * entra no CAS, e uma instrucao nova enquanto ele lia recusa com 409
+   * `DELIVERY_INCIDENT_INSTRUCTION_CHANGED` (a tela mostra a nova). O
+   * "Entendi" repetido da mesma instrucao nao escreve de novo.
+   */
+  async ackIncident(
+    run: CourierRunContext,
+    incidentId: string,
+    input: { intentId: string; instructionSeq: number },
+    now: Date = new Date(),
+  ): Promise<CourierCommandReport> {
+    const scope = { tenantId: run.tenantId, branchId: run.branchId };
+    const acked = await this.prisma.$transaction(async (tx) => {
+      const [incident] = await lockIncidentsWithin(tx, scope, [incidentId]);
+      // A de outro entregador recebe o mesmo 404 da inexistente.
+      if (!incident || incident.courierId !== run.courierId) {
+        throw new NotFoundException('Ocorrência não encontrada');
+      }
+      if (incident.instruction === null || incident.instructionAt === null) {
+        throw new ConflictException({
+          code: 'DELIVERY_INCIDENT_NO_INSTRUCTION',
+          message: 'A loja ainda não mandou instrução nesta ocorrência.',
+        });
+      }
+      if (incident.instructionSeq !== input.instructionSeq) {
+        throw new ConflictException({
+          code: 'DELIVERY_INCIDENT_INSTRUCTION_CHANGED',
+          message: 'A loja mandou uma instrução nova. Leia antes de confirmar.',
+          current: { instructionSeq: incident.instructionSeq },
+        });
+      }
+      if (
+        incident.instructionAckAt !== null &&
+        incident.instructionAckAt.getTime() >= incident.instructionAt.getTime()
+      ) {
+        return { row: incident, applied: false };
+      }
+      const row = await bumpIncidentWithin(tx, incident, {
+        data: { instructionAckAt: now },
+        entry: {
+          type: 'COURIER_ACK',
+          actor: courierDomainActor(run).sub,
+          data: {
+            instructionSeq: incident.instructionSeq,
+            intentId: input.intentId,
+          },
+        },
+        now,
+      });
+      return { row, applied: true };
+    });
+    if (acked.applied) {
+      await this.incidents?.notify(scope, [incidentNotice(acked.row)]);
+    }
+    return {
+      outcome: acked.applied ? 'applied' : 'already-applied',
+      incidentId: acked.row.id,
+    };
+  }
+
+  /** O desfecho do relato para o recibo, e o aviso a Central. */
+  private async incidentReport(
+    run: CourierRunContext,
+    opened: OpenIncidentOutcome,
+  ): Promise<CourierCommandReport> {
+    if (opened.outcome !== 'replayed') {
+      await this.incidents?.notify(
+        { tenantId: run.tenantId, branchId: run.branchId },
+        [incidentNotice(opened.incident)],
+      );
+    }
+    return {
+      outcome:
+        opened.outcome === 'opened' || opened.outcome === 'reopened'
+          ? 'applied'
+          : 'already-applied',
+      incidentId: opened.incident.id,
+    };
+  }
+
+  /**
+   * O RELATO QUE A LOJA ACEITA: tipo do motoboy (o de corrida so na rota da
+   * corrida, e vice-versa) e motivo do tipo. 400 antes de qualquer leitura.
+   */
+  private assertCourierIncidentInput(
+    input: CourierIncidentInput,
+    runLevel: boolean,
+  ) {
+    if (
+      !isCourierIncidentKind(input.kind) ||
+      isRunLevelIncidentKind(input.kind) !== runLevel
+    ) {
+      throw new BadRequestException({
+        code: 'COURIER_INCIDENT_KIND_INVALID',
+        message: runLevel
+          ? 'Só "Não consigo seguir" vale para a corrida inteira.'
+          : 'Este tipo de problema não vale para uma parada.',
+      });
+    }
+    if (!incidentReasonAllowed(input.kind, input.reasonCode ?? null)) {
+      throw new BadRequestException({
+        code: 'COURIER_INCIDENT_REASON_INVALID',
+        message: 'Este motivo não vale para este tipo de problema.',
+      });
+    }
+  }
+
+  /**
    * "Voltei": carimba `courierReportedReturnAt` em toda entrega do entregador
    * ainda sem `returnedAt` — e, desde 26/09/2026, na `DeliveryRun` de cada
    * corrida dessas paradas que ainda nao o tinha. NAO libera o entregador e
@@ -2503,7 +3004,14 @@ export class CourierLinkService {
     const ofRun = runId === null ? {} : { runId };
     // `tenantId`/`branchId` LITERAIS em cada consulta, e nao num objeto
     // espalhado: o gate de escopo por tenant le o argumento como texto.
-    const unreported = await this.prisma.deliveryOrder.count({
+    /*
+     * O "VOLTEI" RELAXADO (Entregas V3 4.5, §2.3). Segura a volta so a parada
+     * despachada, sem "Entreguei", SEM a tentativa encerrada pela loja e SEM
+     * ocorrencia aberta que nao seja de pagamento: o motoboy que relatou
+     * "cliente ausente" pode voltar com a comida antes de a loja responder, e
+     * o Recolher decide (`INCIDENT_OPEN` -> "mercadoria voltou").
+     */
+    const unreportedRows = await this.prisma.deliveryOrder.findMany({
       where: {
         tenantId: run.tenantId,
         branchId: run.branchId,
@@ -2512,7 +3020,33 @@ export class CourierLinkService {
         courierReportedDeliveredAt: null,
         ...ofRun,
       },
+      select: { id: true, attemptNo: true, attemptEndedAt: true },
     });
+    const openIncidents =
+      unreportedRows.length === 0
+        ? []
+        : await this.prisma.deliveryIncident.findMany({
+            where: {
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              deliveryId: { in: unreportedRows.map((row) => row.id) },
+              status: { in: [...ACTIVE_INCIDENT_STATUSES] },
+            },
+            select: { deliveryId: true, attemptNo: true, kind: true },
+          });
+    const paymentKinds: readonly string[] = PAYMENT_INCIDENT_KINDS;
+    const unreported = unreportedRows.filter(
+      (row) =>
+        !returnMayCarryGoods({
+          attemptEndedAt: row.attemptEndedAt,
+          openIncident: openIncidents.some(
+            (incident) =>
+              incident.deliveryId === row.id &&
+              incident.attemptNo === row.attemptNo &&
+              !paymentKinds.includes(incident.kind),
+          ),
+        }),
+    ).length;
     if (unreported > 0) {
       throw new ConflictException({
         code: 'COURIER_RUN_STOPS_PENDING',
@@ -2805,6 +3339,12 @@ function normalizeDeclaration(
 }
 
 /** Os dois formatos de declaracao no mesmo corpo (Entregas V3 4.3). */
+/** A nota do motoboy: sem espacos nas pontas; vazia vira nula. */
+function normalizedNote(note: string | null | undefined): string | null {
+  const trimmed = note?.trim() ?? '';
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 export function declarationAmbiguous(): BadRequestException {
   return new BadRequestException({
     code: 'COURIER_DECLARATION_AMBIGUOUS',

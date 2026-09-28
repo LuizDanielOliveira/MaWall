@@ -21,6 +21,10 @@ import {
   ChannelOrderReviewService,
 } from './channel-order-review.service';
 import type { IntegrationConnectionsService } from './integration-connections.service';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 /*
  * Tipos locais dos dubles: descrevem exatamente o que ESTA suite grava e le.
@@ -400,6 +404,8 @@ function buildHarness(
       }),
     },
     // Liberacao do entregador quando a corrida cai (cancel-delivery-within).
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: {
       updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
     },

@@ -1,0 +1,400 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+/**
+ * QUEM LE "DISPATCHED" SABE QUE A TENTATIVA PODE TER ACABADO
+ * (Entregas V3 4.5, §10 do projeto do incremento 4).
+ *
+ * Desde o 4.5 uma parada DISPATCHED pode estar com a tentativa ENCERRADA pela
+ * loja (`attemptEndedAt`): a comida continua na moto, o status continua
+ * DISPATCHED, mas ninguem vai mais ao cliente. O maior risco de regressao e o
+ * leitor que olha so o status e continua tratando a parada como "a caminho
+ * do cliente". Este contrato lista TODO leitor de `.status === 'DISPATCHED'`
+ * (e `!==`) do dominio de entregas da API e dos componentes de entrega do
+ * painel, e exige que cada um esteja CLASSIFICADO, com o motivo:
+ *
+ *   - `TENTATIVA`: le a tentativa encerrada (ou a ocorrencia) na MESMA
+ *     decisao — a janela de linhas em volta cita o campo;
+ *   - `MERCADORIA_NA_RUA`: ali DISPATCHED quer dizer "a mercadoria saiu e nao
+ *     voltou", o que continua verdade com a tentativa encerrada;
+ *   - `FATO_FISICO_D9`: relato do fato fisico — o "Entreguei" vence a volta
+ *     autorizada e limpa `attemptEndedAt` (D9);
+ *   - `GUARDA`: guarda de transicao cuja recusa da tentativa encerrada mora no
+ *     mesmo gesto, sob a trava;
+ *   - `ADIADO`: leitura de TELA/geometria cuja mudanca pertence a um subpasso
+ *     nomeado (`4.7` portal, `4.8` Central, `inc-5` replanejamento).
+ *
+ * Leitor novo sem classificacao, ou classificacao de leitor que sumiu,
+ * reprova: a lista e exata, arquivo por arquivo e linha por linha (o texto da
+ * linha, sem espacos nas pontas, com a contagem das repetidas).
+ */
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const SCANNED = [
+  "services/api/src/delivery",
+  "apps/web/src/components/delivery",
+];
+const SOURCE = /\.(ts|tsx|js|mjs)$/;
+const SKIPPED = /(\.spec\.ts|\.test\.(ts|tsx|js|mjs))$/;
+const READER =
+  /\.status\s*[!=]==?\s*(?:(['"])DISPATCHED\1|DeliveryStatus\.DISPATCHED)|(?:(['"])DISPATCHED\2|DeliveryStatus\.DISPATCHED)\s*[!=]==?\s*[\w.?]*\.status\b/;
+const ATTEMPT_WORDS =
+  /attemptEndedAt|returningGoods|returnMayCarryGoods|openGoodsIncidentIds/;
+const CLASSES = new Set([
+  "TENTATIVA",
+  "MERCADORIA_NA_RUA",
+  "FATO_FISICO_D9",
+  "GUARDA",
+  "ADIADO",
+]);
+const SUBSTEPS = new Set(["4.7", "4.8", "inc-5"]);
+
+const API = "services/api/src/delivery";
+const WEB = "apps/web/src/components/delivery";
+
+/** @type {Record<string, Array<{ line: string, count?: number, kind: string, substep?: string, why: string }>>} */
+const CLASSIFIED = {
+  [`${API}/delivery-run-collect.ts`]: [
+    {
+      line: "(stop.status === 'DISPATCHED' && (stop.attemptEndedAt ?? null) !== null)",
+      kind: "TENTATIVA",
+      why: "stopOutOfRoute: a parada com a tentativa encerrada sai da rota e e recebida como GOODS_RETURN.",
+    },
+    {
+      line: "stop.status === 'DISPATCHED' &&",
+      kind: "TENTATIVA",
+      why: "planStop: DISPATCHED com attemptEndedAt, ou com 'mercadoria voltou' sobre ocorrencia aberta, vira GOODS_RETURN — nunca DELIVERED.",
+    },
+    {
+      line: "stop.status === 'DISPATCHED' && (stop.attemptEndedAt ?? null) === null,",
+      kind: "TENTATIVA",
+      why: "deriveRunPhase: ON_ROUTE so com parada na rua SEM tentativa encerrada (§2.3).",
+    },
+  ],
+  [`${API}/courier-run.ts`]: [
+    {
+      line: "delivery.status === 'DISPATCHED' &&",
+      count: 2,
+      kind: "TENTATIVA",
+      why: "returningGoods e canArrive: a volta autorizada vira o estado returning-goods, sem 'Cheguei' (§2.3).",
+    },
+    {
+      line: "canDeliver: delivery.status === 'DISPATCHED' && reported === null,",
+      kind: "FATO_FISICO_D9",
+      why: "D9: a volta autorizada nao tira o 'Entreguei' — se ele entregou, o fato fisico vence.",
+    },
+    {
+      line: "(row.status === 'DISPATCHED' || row.status === 'DELIVERED'),",
+      kind: "MERCADORIA_NA_RUA",
+      why: "readReturnState: quem saiu com a mercadoria deve a volta, com ou sem tentativa encerrada.",
+    },
+    {
+      line: "row.status === 'DISPATCHED' &&",
+      kind: "TENTATIVA",
+      why: "O 'Voltei' relaxado: a parada que pode voltar com a comida (returnMayCarryGoods) nao segura a volta.",
+    },
+  ],
+  [`${API}/delivery-run-state.ts`]: [
+    {
+      line: ".filter((stop) => stop.status === 'DISPATCHED')",
+      kind: "MERCADORIA_NA_RUA",
+      why: "O estado fisico (despacho, liberacao, Sinapse) conta a parada voltando como na rua ate o Recolher: ninguem despacha nem solta quem carrega comida.",
+    },
+  ],
+  [`${API}/delivery-map-intel.ts`]: [
+    {
+      line: "if (d.courierId && (d.status === 'ASSIGNED' || d.status === 'DISPATCHED')) {",
+      kind: "ADIADO",
+      substep: "inc-5",
+      why: "Paradas do entregador para a rota do mapa: a perna da tentativa encerrada e redesenhada no replanejamento.",
+    },
+    {
+      line: ".filter((d) => d.status === 'DISPATCHED' && d.minutesOut != null)",
+      kind: "ADIADO",
+      substep: "4.8",
+      why: "Atraso no mapa da Central: a tela nova troca o atraso da parada voltando pela faixa da ocorrencia.",
+    },
+  ],
+  [`${API}/courier-link.service.ts`]: [
+    {
+      line: "delivery.status === 'DISPATCHED' &&",
+      kind: "FATO_FISICO_D9",
+      why: "'Cheguei' e relato do fato fisico; a vista ja esconde o botao na volta (canArrive falso).",
+    },
+    {
+      line: "delivery.status !== 'DISPATCHED' ||",
+      kind: "FATO_FISICO_D9",
+      why: "'Entreguei': o CAS aceita a tentativa encerrada e limpa attemptEndedAt (D9).",
+    },
+    {
+      line: "if (locked.status !== 'DISPATCHED' && !afterDoor) {",
+      kind: "MERCADORIA_NA_RUA",
+      why: "Relatar problema vale enquanto a mercadoria esta com ele — inclusive voltando com ela.",
+    },
+  ],
+  [`${API}/courier-journey.service.ts`]: [
+    {
+      line: "stop.status === 'DISPATCHED' && !stop.courierReportedDeliveredAt,",
+      kind: "ADIADO",
+      substep: "inc-5",
+      why: "O traco GPS da tentativa encerrada segue como perna de ida ate o Recolher (evidencia, nao dinheiro); as pernas sao redefinidas no replanejamento.",
+    },
+  ],
+  [`${API}/delivery.service.ts`]: [
+    {
+      line: "if (d.status !== 'DISPATCHED' && d.status !== 'DELIVERED') return false;",
+      kind: "MERCADORIA_NA_RUA",
+      why: "Retorno atrasado: quem volta com a comida ainda deve a volta.",
+    },
+    {
+      line: "d.status === 'DISPATCHED' ||",
+      count: 2,
+      kind: "MERCADORIA_NA_RUA",
+      why: "'Na rua' do mapa e a faixa 'Em rota': a parada voltando continua pedindo acao da loja.",
+    },
+    {
+      line: "d.status === 'DISPATCHED'",
+      count: 2,
+      kind: "ADIADO",
+      substep: "4.8",
+      why: "Duracao e origem da perna ao cliente no cartao: a Central nova mostra 'voltando com a mercadoria'.",
+    },
+    {
+      line: "(d.status === 'DISPATCHED' || d.status === 'DELIVERED') &&",
+      kind: "MERCADORIA_NA_RUA",
+      why: "Aguardando acerto: sem acerto ate o Recolher devolver a parada a fila.",
+    },
+    {
+      line: "row.status === 'DISPATCHED' ||",
+      kind: "MERCADORIA_NA_RUA",
+      why: "A corrida fica na tela ate o Recolher receber a mercadoria.",
+    },
+    {
+      line: "(delivery.status === 'DISPATCHED' ||",
+      count: 2,
+      kind: "MERCADORIA_NA_RUA",
+      why: "Fila de acerto do entregador (contagem e centavos) ate o Recolher devolver a parada a fila.",
+    },
+    {
+      line: "goodsOut: delivery.status === 'DISPATCHED' && delivery.runId !== null,",
+      kind: "MERCADORIA_NA_RUA",
+      why: "Cancelar com a comida na moto abre a custodia (STORE_CANCELLED_IN_ROUTE, WITH_COURIER) — so na parada com corrida; a legada segue o 5.1.",
+    },
+    {
+      line: "delivery.status !== 'DISPATCHED' &&",
+      kind: "GUARDA",
+      why: "unassign: a leitura de cima so da o 400 rapido; sob a trava a tentativa encerrada recusa com 409 DELIVERY_ATTEMPT_ENDED.",
+    },
+    {
+      line: "current.status === 'DISPATCHED' &&",
+      kind: "TENTATIVA",
+      why: "unassign sob a trava: a tentativa encerrada nao volta a fila com a comida na moto (409 DELIVERY_ATTEMPT_ENDED).",
+    },
+    {
+      line: ".filter((s) => s.status === 'DISPATCHED')",
+      kind: "ADIADO",
+      substep: "inc-5",
+      why: "Otimizar a rota do entregador: a parada voltando fica na ordem da rua; o replanejamento a tira das pernas restantes.",
+    },
+    {
+      line: "const naFila = stops.filter((s) => s.status !== 'DISPATCHED');",
+      kind: "ADIADO",
+      substep: "inc-5",
+      why: "A fila reordenada depois da rua: mesmo motivo da linha irma.",
+    },
+    {
+      line: "if (current.status === 'ASSIGNED' || current.status === 'DISPATCHED') {",
+      kind: "GUARDA",
+      why: "unassignDecision roda depois da recusa da tentativa encerrada, sob a mesma trava.",
+    },
+  ],
+  [`${WEB}/courier-report.js`]: [
+    {
+      line: '(delivery.status === "DISPATCHED" || delivery.status === "DELIVERED") &&',
+      kind: "FATO_FISICO_D9",
+      why: "'Entregue pelo motoboy · confirmar': o 'Entreguei' limpa a tentativa encerrada no servidor (D9).",
+    },
+    {
+      line: 'if (delivery.status === "DISPATCHED" && isStamp(delivery.arrivedAt)) {',
+      kind: "ADIADO",
+      substep: "4.8",
+      why: "Selo 'Cheguei' no cartao: a Central nova mostra a faixa da ocorrencia na parada voltando.",
+    },
+  ],
+  [`${WEB}/RoutesDeliveries.tsx`]: [
+    {
+      line: 'delivery.status === "DISPATCHED" &&',
+      kind: "ADIADO",
+      substep: "4.8",
+      why: "Aviso ao cliente com previsao: a Central nova nao oferece previsao para a tentativa encerrada.",
+    },
+    {
+      line: 'delivery.status === "DISPATCHED"',
+      kind: "ADIADO",
+      substep: "4.8",
+      why: "Texto 'saiu para entrega' do aviso: mesmo motivo da linha irma.",
+    },
+    {
+      line: 'd.status === "DISPATCHED" ||',
+      kind: "MERCADORIA_NA_RUA",
+      why: "O relogio da linha: a parada voltando continua na rua.",
+    },
+    {
+      line: 'if (d.status === "DISPATCHED" && d.dispatchedAt && countdownSec) {',
+      kind: "ADIADO",
+      substep: "4.8",
+      why: "Contagem ate o cliente: a Central nova troca pela volta com a mercadoria.",
+    },
+    {
+      line: 'if (d.status === "DISPATCHED" && d.dispatchedAt) {',
+      kind: "MERCADORIA_NA_RUA",
+      why: "'Saiu ha N min' continua verdade para quem volta com a comida.",
+    },
+    {
+      line: '(d.status === "DISPATCHED" || d.status === "DELIVERED") &&',
+      kind: "ADIADO",
+      substep: "4.8",
+      why: "Botao 'Baixar': o servidor ja recusa a tentativa encerrada (409 DELIVERY_ATTEMPT_ENDED); a Central nova o esconde.",
+    },
+    {
+      line: '(d.status === "DISPATCHED" ||',
+      count: 2,
+      kind: "MERCADORIA_NA_RUA",
+      why: "Avatar e cronometro de quem esta na rua: continua na rua com a mercadoria.",
+    },
+  ],
+  [`${WEB}/geo-sim.ts`]: [
+    {
+      line: 'delivery.status === "DISPATCHED" ||',
+      kind: "ADIADO",
+      substep: "4.8",
+      why: "onTheRoad/stopDone (§2.3): tratar attemptEndedAt como feito nas pernas restantes exige o campo no DTO do painel — entra com a Central; o replanejamento real e do inc-5.",
+    },
+    {
+      line: 'if (delivery.status !== "DISPATCHED" && !returning) return null;',
+      kind: "ADIADO",
+      substep: "4.8",
+      why: "Perna simulada ate o cliente: mesmo motivo da linha irma.",
+    },
+  ],
+};
+
+function walk(dir, out) {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) {
+      if (name !== "__tests__" && name !== "node_modules") walk(path, out);
+      continue;
+    }
+    if (SOURCE.test(name) && !SKIPPED.test(name)) out.push(path);
+  }
+  return out;
+}
+
+function isComment(trimmed) {
+  return (
+    trimmed.startsWith("*") ||
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("/*") ||
+    trimmed.startsWith("{/*")
+  );
+}
+
+/** { arquivo: { linha: { count, windows[] } } } do codigo de hoje. */
+function scanReaders() {
+  const found = {};
+  for (const base of SCANNED) {
+    for (const path of walk(join(ROOT, base), [])) {
+      const lines = readFileSync(path, "utf8").split("\n");
+      lines.forEach((raw, index) => {
+        const trimmed = raw.trim();
+        if (isComment(trimmed) || !READER.test(trimmed)) return;
+        const file = relative(ROOT, path).split("\\").join("/");
+        found[file] ??= {};
+        found[file][trimmed] ??= { count: 0, windows: [] };
+        found[file][trimmed].count += 1;
+        found[file][trimmed].windows.push(
+          lines.slice(Math.max(0, index - 4), index + 5).join("\n"),
+        );
+      });
+    }
+  }
+  return found;
+}
+
+const found = scanReaders();
+
+test("todo leitor de DISPATCHED esta classificado, e toda classificacao tem leitor", () => {
+  const actual = Object.fromEntries(
+    Object.entries(found)
+      .map(([file, lines]) => [
+        file,
+        Object.fromEntries(
+          Object.entries(lines).map(([line, seen]) => [line, seen.count]),
+        ),
+      ])
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+  const expected = Object.fromEntries(
+    Object.entries(CLASSIFIED)
+      .map(([file, entries]) => [
+        file,
+        Object.fromEntries(
+          entries.map((entry) => [entry.line, entry.count ?? 1]),
+        ),
+      ])
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+  assert.deepEqual(actual, expected);
+});
+
+test("cada classificacao usa o vocabulario fechado e diz o motivo", () => {
+  for (const [file, entries] of Object.entries(CLASSIFIED)) {
+    for (const entry of entries) {
+      const where = `${file}: ${entry.line}`;
+      assert.ok(CLASSES.has(entry.kind), `classe desconhecida em ${where}`);
+      assert.ok(entry.why.length >= 30, `motivo curto demais em ${where}`);
+      if (entry.kind === "ADIADO") {
+        assert.ok(
+          SUBSTEPS.has(entry.substep),
+          `ADIADO sem subpasso em ${where}`,
+        );
+      } else {
+        assert.equal(
+          entry.substep,
+          undefined,
+          `subpasso fora de ADIADO em ${where}`,
+        );
+      }
+    }
+  }
+});
+
+test("TENTATIVA e so de quem le a tentativa encerrada ali mesmo", () => {
+  for (const [file, entries] of Object.entries(CLASSIFIED)) {
+    for (const entry of entries) {
+      if (entry.kind !== "TENTATIVA") continue;
+      const windows = found[file]?.[entry.line]?.windows ?? [];
+      assert.ok(windows.length > 0, `leitor sumiu: ${file}: ${entry.line}`);
+      for (const window of windows) {
+        assert.match(
+          window,
+          ATTEMPT_WORDS,
+          `${file}: "${entry.line}" diz TENTATIVA mas nao le a tentativa encerrada em volta`,
+        );
+      }
+    }
+  }
+});
+
+test("o varredor acha as duas formas (=== e !==) e ignora comentario", () => {
+  assert.ok(READER.test("if (d.status !== 'DISPATCHED') return;"));
+  assert.ok(READER.test('x = delivery.status === "DISPATCHED";'));
+  assert.ok(READER.test("s.status === DeliveryStatus.DISPATCHED"));
+  assert.ok(READER.test("'DISPATCHED' === row.status"));
+  assert.equal(READER.test("statusFilter === 'DISPATCHED'"), false);
+  assert.equal(isComment("* `status === 'DISPATCHED'` e entregue"), true);
+});

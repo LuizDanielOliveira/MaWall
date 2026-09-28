@@ -39,6 +39,7 @@ import {
   STAFF_RECEIPT_SCOPE,
 } from './delivery-run-receipt.service';
 import { DeliveryRunService } from './delivery-run.service';
+import { DeliveryIncidentService } from './delivery-incident.service';
 import { DeliveryService } from './delivery.service';
 import {
   AddressSearchDto,
@@ -53,6 +54,9 @@ import {
   DeliveryAddressDto,
   DeliveryQuoteDto,
   DeliveryConfigDto,
+  DeliveryIncidentInstructionDto,
+  DeliveryIncidentListQueryDto,
+  DeliveryIncidentResolveDto,
   DeliveryMapSnapshotQueryDto,
   DispatchDeliveryDto,
   FinanceRunHistoryQueryDto,
@@ -128,7 +132,79 @@ export class DeliveryController {
      * injeta de verdade.
      */
     @Optional() private readonly receipts?: DeliveryRunReceiptService,
+    /*
+     * AS OCORRENCIAS DA ENTREGA (Entregas V3 4.5): ler, dar ciencia, instruir e
+     * resolver. No FIM pelo mesmo contrato de construcao por posicao;
+     * `grafo-de-injecao.spec.ts` confere a injecao.
+     */
+    @Optional() private readonly incidents?: DeliveryIncidentService,
   ) {}
+
+  /*
+   * AS OCORRENCIAS (Entregas V3 4.5, §3) — D8, as permissoes que ja existem:
+   * LER e DAR CIENCIA e `delivery.view` (quem acompanha a Central); INSTRUIR e
+   * RESOLVER sao `delivery.dispatch` (quem manda na rua). Estorno, ajuste de
+   * estoque e baixa NAO moram aqui: sao do dono, no endpoint do dono, com a
+   * permissao dele — a ocorrencia so e encaminhada e fechada com a prova.
+   * As mutacoes passam pelo recibo HTTP da classe; a resposta e so id, estado e
+   * versao (o texto fica na linha e no fio, nunca no recibo).
+   */
+  @RequirePermissions('delivery.view')
+  @Get('incidents')
+  listIncidents(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: DeliveryIncidentListQueryDto,
+  ) {
+    return this.deliveryIncidents().list(this.scope(user), query);
+  }
+
+  @RequirePermissions('delivery.view')
+  @Get('incidents/:incidentId')
+  incident(
+    @CurrentUser() user: JwtPayload,
+    @Param('incidentId') incidentId: string,
+  ) {
+    return this.deliveryIncidents().detail(this.scope(user), incidentId);
+  }
+
+  @RequirePermissions('delivery.view')
+  @Post('incidents/:incidentId/seen')
+  incidentSeen(
+    @CurrentUser() user: JwtPayload,
+    @Param('incidentId') incidentId: string,
+  ) {
+    return this.deliveryIncidents().seen(user, this.scope(user), incidentId);
+  }
+
+  @RequirePermissions('delivery.dispatch')
+  @Post('incidents/:incidentId/instruction')
+  incidentInstruction(
+    @CurrentUser() user: JwtPayload,
+    @Param('incidentId') incidentId: string,
+    @Body() body: DeliveryIncidentInstructionDto,
+  ) {
+    return this.deliveryIncidents().instruction(
+      user,
+      this.scope(user),
+      incidentId,
+      body,
+    );
+  }
+
+  @RequirePermissions('delivery.dispatch')
+  @Post('incidents/:incidentId/resolve')
+  resolveIncident(
+    @CurrentUser() user: JwtPayload,
+    @Param('incidentId') incidentId: string,
+    @Body() body: DeliveryIncidentResolveDto,
+  ) {
+    return this.deliveryIncidents().resolve(
+      user,
+      this.scope(user),
+      incidentId,
+      body,
+    );
+  }
 
   @RequirePermissions('delivery.view')
   @Get('overview')
@@ -731,6 +807,18 @@ export class DeliveryController {
     if (!user.branchId)
       throw new BadRequestException('Usuário sem filial ativa');
     return user.branchId;
+  }
+
+  private scope(user: JwtPayload) {
+    return { tenantId: user.tenantId, branchId: this.branch(user) };
+  }
+
+  /** Falha alto se alguem construiu o controller sem o servico das ocorrencias. */
+  private deliveryIncidents(): DeliveryIncidentService {
+    if (!this.incidents) {
+      throw new ServiceUnavailableException('Ocorrências indisponíveis');
+    }
+    return this.incidents;
   }
 
   /** Falha alto se alguem construiu o controller sem o servico do link. */

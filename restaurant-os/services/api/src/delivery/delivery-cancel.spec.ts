@@ -1,5 +1,9 @@
 import { DeliveryStatus, Prisma } from '@prisma/client';
 import { DeliveryService } from './delivery.service';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 /**
  * A ENTREGA PRESA GANHA DUAS SAIDAS: cancelar e tirar o entregador.
@@ -98,6 +102,8 @@ function cenario(options: CenarioOpcoes = {}) {
       count: jest.fn().mockResolvedValue(options.outrasAtivas ?? 0),
       findFirst: findFirstNoTx,
     },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: { updateMany: updateManyEntregador },
     channelDriverRequest: {
       findFirst: jest.fn().mockResolvedValue(options.partnerDriver ?? null),
@@ -155,6 +161,8 @@ function cenario(options: CenarioOpcoes = {}) {
       count: jest.fn().mockResolvedValue(options.outrasAtivas ?? 0),
     },
     branch: { findFirst: origemDaFilial },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: { updateMany: updateManyEntregador },
     channelDriverRequest: {
       findFirst: jest.fn().mockResolvedValue(options.partnerDriver ?? null),
@@ -172,6 +180,10 @@ function cenario(options: CenarioOpcoes = {}) {
     $transaction: jest.fn((run: (client: AnyRecord) => Promise<unknown>) =>
       run(tx),
     ),
+    // O aviso das ocorrencias depois do commit (Entregas V3 4.5): sem kernel
+    // aqui, ele sai na hora.
+    hasAmbientTransaction: () => false,
+    deferAfterCommit: jest.fn(),
   };
   const audit: AnyRecord = {
     create: auditCreate,
@@ -215,8 +227,13 @@ function cenario(options: CenarioOpcoes = {}) {
 }
 
 describe('cancelar a corrida', () => {
+  /*
+   * MUDOU NO 4.5 (Entregas V3, §2.3): o caso de liberar o entregador passou a
+   * ser a entrega AINDA NA LOJA (ASSIGNED). Cancelar a despachada — a comida
+   * na garupa — abre a custodia e NAO libera: esse e o caso logo abaixo.
+   */
   it('grava CANCELLED com motivo e autor, e libera o entregador', async () => {
-    const h = cenario();
+    const h = cenario({ status: DeliveryStatus.ASSIGNED });
 
     const resultado = await h.service.cancelDelivery(
       TENANT,
@@ -255,6 +272,35 @@ describe('cancelar a corrida', () => {
       'delivery.updated',
       { deliveryOrderId: DELIVERY_ID, transition: 'cancel' },
     );
+  });
+
+  it('cancelar NA RUA abre a custodia da comida e NAO libera o entregador (Entregas V3 4.5)', async () => {
+    const h = cenario();
+
+    const resultado = await h.service.cancelDelivery(
+      TENANT,
+      BRANCH,
+      DELIVERY_ID,
+      { reason: MOTIVO },
+      'gerente-1',
+    );
+
+    expect(resultado.courierReleased).toBe(false);
+    expect(h.updateManyEntregador).not.toHaveBeenCalled();
+    const incidents = (
+      h.tx.deliveryIncident as { rows: Array<Record<string, unknown>> }
+    ).rows;
+    expect(incidents).toEqual([
+      expect.objectContaining({
+        deliveryId: DELIVERY_ID,
+        courierId: COURIER_ID,
+        kind: 'STORE_CANCELLED_IN_ROUTE',
+        source: 'OPERATOR',
+        status: 'RESOLVED',
+        resolution: 'CANCELLED',
+        goodsCustody: 'WITH_COURIER',
+      }),
+    ]);
   });
 
   it('nao libera o entregador que ainda tem outra entrega na mao', async () => {

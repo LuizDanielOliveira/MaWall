@@ -118,6 +118,12 @@ import {
   type DoorDeclarationRecord,
 } from './door-payment-read';
 import {
+  cancelStopIncidentsWithin,
+  incidentNotice,
+  type IncidentNotice,
+} from './delivery-incident-write';
+import { notifyIncidentsAfterCommit } from './delivery-incident.service';
+import {
   applyDeliveryCancellation,
   cancelDeliveryWithin,
   releaseCourierIfIdle,
@@ -4554,6 +4560,21 @@ export class DeliveryService {
           'Esta entrega ainda espera o código da porta: o entregador não confirmou com o cliente. Se ela precisa seguir assim mesmo, use "Liberar sem o código" e escreva o motivo.',
       });
     }
+    /*
+     * A TENTATIVA ENCERRADA NAO SE BAIXA (Entregas V3 4.5, §2.3). A loja
+     * autorizou a volta da mercadoria: a comida esta na moto, a caminho da
+     * loja, e "baixar" aqui registraria dinheiro e estoque de uma entrega que
+     * nao aconteceu. Se o cliente apareceu e recebeu (D9), quem diz e o
+     * "Entreguei" do motoboy, que limpa a marca; senao o Recolher recebe a
+     * comida de volta.
+     */
+    if (delivery.attemptEndedAt) {
+      throw new ConflictException({
+        code: 'DELIVERY_ATTEMPT_ENDED',
+        message:
+          'A loja encerrou esta tentativa e a mercadoria está voltando. Receba-a no recolhimento; se o cliente recebeu, o entregador conclui pelo portal.',
+      });
+    }
 
     // O CAS continua sendo a prova de um vencedor, mesmo com as linhas
     // travadas: qualquer caminho novo que ignore o lock ainda perde no WHERE.
@@ -4572,6 +4593,9 @@ export class DeliveryService {
         branchId,
         status: { in: ['DISPATCHED', 'DELIVERED'] },
         settledAt: null,
+        // A tentativa encerrada perde aqui tambem, mesmo que o guard acima
+        // tenha lido antes de outra escrita (4.5).
+        attemptEndedAt: null,
       },
       data: {
         status: 'DELIVERED',
@@ -4749,16 +4773,29 @@ export class DeliveryService {
       });
     }
 
+    /*
+     * A PARTE QUE JA ENTROU NA PORTA (Entregas V3 4.5, PAY03). A parada
+     * recebida em parte num recolhimento anterior (`PARTIAL_AT_DOOR`) e
+     * quitada agora — pelo resto na porta ou porque o resto chegou pela conta
+     * — continua sendo dinheiro DA PORTA: `PAID_AT_DOOR`, com o recebido
+     * somando a parte de antes. Rotular como pre-pago apagaria o que o motoboy
+     * recebeu.
+     */
+    const doorPartBefore =
+      delivery.paymentStatus === 'PARTIAL_AT_DOOR'
+        ? (delivery.amountReceivedCents ?? 0)
+        : 0;
     const settled = await tx.deliveryOrder.update({
       where: { id: deliveryId, tenantId, branchId },
       data: {
-        paymentStatus: prepaid ? 'PREPAID' : 'PAID_AT_DOOR',
+        paymentStatus:
+          prepaid && doorPartBefore === 0 ? 'PREPAID' : 'PAID_AT_DOOR',
         // Uma parcela, um metodo. Em pagamento dividido a coluna fica nula de
         // proposito: escolher um dos dois nomearia como forma de pagamento da
         // entrega algo que cobriu metade dela. As parcelas inteiras estao nos
         // `ExternalPaymentRecord`, que e onde o caixa le.
         paymentMethod: parts.length === 1 ? parts[0].method : null,
-        amountReceivedCents: prepaid ? 0 : remainingCents,
+        amountReceivedCents: (prepaid ? 0 : remainingCents) + doorPartBefore,
         changeCents,
         settlementPaymentId: paymentId,
         deliveryProofNote: input.proofNote?.trim() || null,
@@ -5538,6 +5575,7 @@ export class DeliveryService {
           courierId: delivery.courierId,
           bill,
           refundIntentId: null as string | null,
+          incidentNotices: [] as IncidentNotice[],
         };
       }
       // QUEM DECIDE AQUI E O CARIMBO DO DINHEIRO, SOZINHO. A mensagem fala de
@@ -5571,6 +5609,30 @@ export class DeliveryService {
             'Esta entrega tem entregador do iFood em andamento. Cancele o entregador do parceiro antes de cancelar a entrega.',
         });
       }
+
+      /*
+       * AS OCORRENCIAS DA ENTREGA (Entregas V3 4.5, §2.3), sob a trava da
+       * entrega e ANTES do estorno e da liberacao do entregador (conta ->
+       * entrega -> ocorrencia -> estorno -> entregador). A que o operador
+       * estava tratando fecha com `CANCELLED`; as outras que aceitam tambem.
+       * Com a comida na rua, alguem carrega a custodia `WITH_COURIER` — e e
+       * ela que impede `releaseCourierIfIdle` de soltar a pessoa com a
+       * mercadoria na garupa, ate o Recolher receber a comida.
+       */
+      const incidentRows = await cancelStopIncidentsWithin(tx, {
+        tenantId,
+        branchId,
+        deliveryId,
+        runId: delivery.runId,
+        attemptNo: delivery.attemptNo,
+        courierId: delivery.courierId,
+        // A custodia so existe onde ha Recolher para recebe-la: a parada
+        // legada (sem corrida) segue a regra do 5.1 — nao prende ninguem.
+        goodsOut: delivery.status === 'DISPATCHED' && delivery.runId !== null,
+        incidentId: input.incidentId ?? null,
+        actor: actorId ?? 'system:delivery-cancel',
+        now: requestedAt,
+      });
 
       let refundIntentId: string | null = null;
       if (bill && this.refunds) {
@@ -5622,6 +5684,7 @@ export class DeliveryService {
           courierReleased: applied.courierReleased,
           billId: bill?.id ?? null,
           refundIntentId,
+          incidentIds: incidentRows.map((row) => row.id),
         },
       });
       return {
@@ -5631,8 +5694,15 @@ export class DeliveryService {
         courierId: delivery.courierId,
         bill,
         refundIntentId,
+        incidentNotices: incidentRows.map(incidentNotice),
       };
     });
+    // As ocorrencias fechadas ou abertas pelo cancelamento chegam a Central.
+    await notifyIncidentsAfterCommit(
+      { prisma: this.prisma, realtime: this.realtime, logger: this.logger },
+      { tenantId, branchId },
+      outcome.incidentNotices,
+    );
     if (!outcome.replayed) {
       /*
        * A CADEIA E REFEITA PARA QUEM FICOU, pelo mesmo motivo de `unassign`: a
@@ -5925,10 +5995,28 @@ export class DeliveryService {
           deliveredAt: true,
           orderId: true,
           courierId: true,
+          attemptEndedAt: true,
           order: { select: { bill: { select: { id: true } } } },
         },
       });
       if (!current) throw new NotFoundException('Entrega não encontrada');
+      /*
+       * A TENTATIVA QUE A LOJA ENCERROU (Entregas V3 4.5, §2.3): a comida esta
+       * VOLTANDO com o motoboy. Tirar o entregador aqui devolveria a parada a
+       * fila com a mercadoria ainda na moto — e com o carimbo da tentativa
+       * encerrada numa parada que ninguem esta levando. A volta e recebida no
+       * Recolher (`GOODS_RETURN`), que devolve a parada a fila sozinho.
+       */
+      if (
+        current.status === 'DISPATCHED' &&
+        (current.attemptEndedAt ?? null) !== null
+      ) {
+        throw new ConflictException({
+          code: 'DELIVERY_ATTEMPT_ENDED',
+          message:
+            'A loja encerrou esta tentativa e a mercadoria está voltando com o entregador. Receba a volta no Recolher: a parada volta sozinha para a fila.',
+        });
+      }
       // A trava foi tirada na conta que o pedido tinha na leitura. Se ela
       // trocou no meio, a trava protege a conta ERRADA: 409, e o operador tenta
       // de novo com a leitura nova.
@@ -7259,9 +7347,163 @@ export class DeliveryService {
     tenantId: string,
     branchId: string,
     deliveryId: string,
-    transition: 'settle' | 'return',
+    // 'unassign': a mercadoria voltou e a parada foi para a fila (4.5).
+    transition: 'settle' | 'return' | 'unassign',
   ) {
     this.announce(tenantId, branchId, deliveryId, transition);
+  }
+
+  /**
+   * O RECEBIMENTO EM PARTE NA PORTA (Entregas V3 4.5, PAY03), dentro do
+   * recolhimento. PRE-CONDICOES: conta -> entrega travadas e o caixa aberto
+   * travado FOR SHARE pelo chamador.
+   *
+   * As partes ditas entram no razao pela conta (`recordDoorPaymentsWithin`,
+   * que recalcula para `PARTIALLY_PAID`); a parada fica `PARTIAL_AT_DOOR`,
+   * com o recebido e o troco da porta, e SEM `settledAt` — ela continua
+   * devendo o resto. Nada de fechar a conta, nada de estoque (o fato fisico ja
+   * aconteceu no "Entreguei"), nada de desconto. Idempotente: a parada ja
+   * `PARTIAL_AT_DOOR` nao registra de novo.
+   */
+  async settlePartialDoorPaymentWithin(
+    tx: Prisma.TransactionClient,
+    params: {
+      tenantId: string;
+      branchId: string;
+      deliveryId: string;
+      billId: string;
+      actor: JwtPayload;
+      parts: ReadonlyArray<{
+        method: PaymentMethod;
+        amountCents: number;
+        tenderedCents: number;
+        changeCents: number;
+      }>;
+      cashRegisterId: string;
+      idempotencyKeyId: string | null;
+      paymentNote: string;
+    },
+  ): Promise<{
+    paymentIds: string[];
+    row: {
+      id: string;
+      paymentStatus: string;
+      amountReceivedCents: number | null;
+      changeCents: number;
+    };
+  }> {
+    const { tenantId, branchId, deliveryId } = params;
+    const delivery = await tx.deliveryOrder.findFirstOrThrow({
+      where: { id: deliveryId, tenantId, branchId },
+      select: {
+        id: true,
+        status: true,
+        settledAt: true,
+        paymentStatus: true,
+        amountReceivedCents: true,
+        changeCents: true,
+        order: { select: { bill: { select: { id: true } } } },
+      },
+    });
+    if ((delivery.order?.bill?.id ?? null) !== params.billId) {
+      throw new ConflictException({
+        code: 'DELIVERY_BILL_CHANGED',
+        message: 'A conta da entrega mudou. Recarregue antes de recolher.',
+      });
+    }
+    if (delivery.status !== 'DELIVERED' || delivery.settledAt) {
+      throw new ConflictException({
+        code: 'DELIVERY_PARTIAL_NOT_ALLOWED',
+        message:
+          'Só uma entrega concluída e ainda sem acerto recebe pagamento em parte.',
+      });
+    }
+    const current = {
+      id: delivery.id,
+      paymentStatus: delivery.paymentStatus,
+      amountReceivedCents: delivery.amountReceivedCents,
+      changeCents: delivery.changeCents,
+    };
+    if (delivery.paymentStatus === 'PARTIAL_AT_DOOR') {
+      return { paymentIds: [], row: current };
+    }
+    const recorded = await this.bills.recordDoorPaymentsWithin(
+      tx,
+      params.actor,
+      {
+        billId: params.billId,
+        parts: params.parts,
+        cashRegisterId: params.cashRegisterId,
+        note: params.paymentNote,
+        idempotencyKeyId: params.idempotencyKeyId,
+      },
+    );
+    const row = await tx.deliveryOrder.update({
+      where: { id: deliveryId, tenantId, branchId },
+      data: {
+        paymentStatus: 'PARTIAL_AT_DOOR',
+        paymentMethod:
+          params.parts.length === 1 ? params.parts[0].method : null,
+        amountReceivedCents: params.parts.reduce(
+          (sum, part) => sum + part.amountCents,
+          0,
+        ),
+        changeCents: params.parts.reduce(
+          (sum, part) => sum + part.changeCents,
+          0,
+        ),
+        version: { increment: 1 },
+      },
+      select: {
+        id: true,
+        paymentStatus: true,
+        amountReceivedCents: true,
+        changeCents: true,
+      },
+    });
+    return { paymentIds: recorded.paymentIds, row };
+  }
+
+  /**
+   * A MERCADORIA VOLTOU (Entregas V3 4.5, §2.3): a parada cuja tentativa a
+   * loja encerrou sai da corrida e volta para a fila, para uma NOVA tentativa.
+   *
+   * E a transicao do `unassign` sem a liberacao do entregador (quem decide a
+   * liberacao e o Recolher, depois de receber a comida): PENDING, sem
+   * entregador e sem corrida, com os relatos e a perna limpos e a marca da
+   * tentativa encerrada apagada. O proximo despacho soma a tentativa
+   * (`attemptNo`). Nunca DELIVERED, nunca estoque, nunca dinheiro: nada disso
+   * aconteceu. PRE-CONDICAO: a entrega travada pelo chamador.
+   */
+  async detachStopForRetryWithin(
+    tx: Prisma.TransactionClient,
+    params: { tenantId: string; branchId: string; deliveryId: string },
+  ): Promise<boolean> {
+    const detached = await tx.deliveryOrder.updateMany({
+      where: {
+        id: params.deliveryId,
+        tenantId: params.tenantId,
+        branchId: params.branchId,
+        status: 'DISPATCHED',
+        courierReportedDeliveredAt: null,
+        settledAt: null,
+      },
+      data: {
+        status: 'PENDING',
+        courierId: null,
+        assignedAt: null,
+        dispatchedAt: null,
+        routeSeq: null,
+        runId: null,
+        ...COURIER_REPORT_RESET,
+        ...ROUTE_LEG_RESET,
+        attemptEndedAt: null,
+        attemptEndedBy: null,
+        attemptEndIncidentId: null,
+        version: { increment: 1 },
+      },
+    });
+    return detached.count === 1;
   }
 
   /**

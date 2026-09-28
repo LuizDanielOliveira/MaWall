@@ -103,6 +103,18 @@ export type ReceiptRevisionBody = {
     amountCents: number;
     cashMovementId: string;
   }>;
+  /**
+   * RECEBIDO EM PARTE nesta revisao (Entregas V3 4.5, PAY03): o que entrou e
+   * o que continua devendo, com os pagamentos. Ausente nas de antes.
+   */
+  partial?: Array<{
+    deliveryId: string;
+    receivedCents: number;
+    openCents: number;
+    paymentIds: string[];
+  }>;
+  /** A mercadoria que voltou e foi para nova tentativa (4.5). */
+  goodsReturned?: Array<{ deliveryId: string; incidentIds: string[] }>;
   stops: ReceiptRevisionStop[];
   /** As paradas cujo acerto esta revisao descreve pela primeira vez. */
   stopsChanged: string[];

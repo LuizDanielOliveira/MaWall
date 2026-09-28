@@ -16,6 +16,7 @@ import {
 import type { CourierLinkService } from './courier-link.service';
 import type { DeliveryRunReceiptService } from './delivery-run-receipt.service';
 import type { DeliveryRunService } from './delivery-run.service';
+import type { DeliveryIncidentService } from './delivery-incident.service';
 import { DeliveryController } from './delivery.controller';
 import type { DeliveryService } from './delivery.service';
 
@@ -453,6 +454,41 @@ const INVOCACOES: Invocacao[] = [
     metodo: 'applyPhysicalEffects',
     chamar: (c) => c.applyPhysicalEffects(USER, ID, 'chave-reaplicar-1'),
   },
+  // As OCORRENCIAS (Entregas V3 4.5): ler, dar ciencia, instruir e resolver
+  // uma entrega que ja esta na rua e terminar trabalho, nunca comecar — fora
+  // do portao, como as vizinhas.
+  {
+    metodo: 'listIncidents',
+    chamar: (c) => Promise.resolve(c.listIncidents(USER, {})),
+  },
+  {
+    metodo: 'incident',
+    chamar: (c) => Promise.resolve(c.incident(USER, 'ocorrencia-1')),
+  },
+  {
+    metodo: 'incidentSeen',
+    chamar: (c) => Promise.resolve(c.incidentSeen(USER, 'ocorrencia-1')),
+  },
+  {
+    metodo: 'incidentInstruction',
+    chamar: (c) =>
+      Promise.resolve(
+        c.incidentInstruction(USER, 'ocorrencia-1', {
+          text: 'Aguarde na portaria',
+          expectedVersion: 0,
+        }),
+      ),
+  },
+  {
+    metodo: 'resolveIncident',
+    chamar: (c) =>
+      Promise.resolve(
+        c.resolveIncident(USER, 'ocorrencia-1', {
+          action: 'NO_ACTION',
+          expectedVersion: 0,
+        }),
+      ),
+  },
 ];
 
 /**
@@ -511,6 +547,14 @@ function servicoFalso() {
     receipt: metodo('receipt'),
     list: metodo('list'),
   };
+  // E o das ocorrencias (Entregas V3 4.5), a mesma lente.
+  const incidents = {
+    list: metodo('listIncidents'),
+    detail: metodo('incident'),
+    seen: metodo('incidentSeen'),
+    instruction: metodo('incidentInstruction'),
+    resolve: metodo('resolveIncident'),
+  };
   // O kernel de comandos criticos (a rota de reaplicar os efeitos fisicos o
   // exige): so roda o handler — o que se mede aqui e SE o servico e alcancado.
   const kernel = {
@@ -523,6 +567,7 @@ function servicoFalso() {
     runs: runs as unknown as DeliveryRunService,
     kernel: kernel as unknown as IdempotencyService,
     receipts: receipts as unknown as DeliveryRunReceiptService,
+    incidents: incidents as unknown as DeliveryIncidentService,
     chamadas,
   };
 }
@@ -602,7 +647,8 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
    */
   it('nenhuma outra rota e alcancada pela recusa, nem mesmo com o portao fechado', async () => {
     const comPortao = new Set(['create', 'quote', 'searchAddress']);
-    const { service, links, runs, kernel, receipts, chamadas } = servicoFalso();
+    const { service, links, runs, kernel, receipts, incidents, chamadas } =
+      servicoFalso();
     const controller = new DeliveryController(
       service,
       portaoQueRecusaTudo(),
@@ -610,6 +656,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       runs,
       kernel,
       receipts,
+      incidents,
     );
 
     for (const invocacao of INVOCACOES) {
@@ -621,7 +668,8 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
     // so vivia na prosa, e prosa nao quebra quando alguem soma uma rota: o
     // cabecalho dizia "vinte" com a tabela ja em vinte e seis. Quem somar a
     // proxima vai ver esta assercao vermelha e subir para corrigir a frase.
-    expect(INVOCACOES.length - comPortao.size).toBe(33);
+    // 33 -> 38 (Entregas V3 4.5): as cinco rotas das ocorrencias.
+    expect(INVOCACOES.length - comPortao.size).toBe(38);
     expect(chamadas).toHaveLength(INVOCACOES.length - comPortao.size);
   });
 
@@ -635,7 +683,8 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
    * tambem.
    */
   it('o portao cobre exatamente as rotas de `delivery.create`, nem mais nem menos', async () => {
-    const { service, links, runs, kernel, receipts } = servicoFalso();
+    const { service, links, runs, kernel, receipts, incidents } =
+      servicoFalso();
     const controller = new DeliveryController(
       service,
       portaoQueRecusaTudo(),
@@ -643,6 +692,7 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
       runs,
       kernel,
       receipts,
+      incidents,
     );
 
     const recusadas: string[] = [];
@@ -681,11 +731,13 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
         nome !== 'constructor' &&
         nome !== 'branch' &&
         nome !== 'deliveryVersion' &&
-        // Ajudantes privados do link do entregador, da corrida e do recibo,
-        // nao rotas.
+        // Ajudantes privados do link do entregador, da corrida, do recibo e
+        // das ocorrencias, nao rotas.
         nome !== 'courierLinks' &&
         nome !== 'deliveryRuns' &&
-        nome !== 'runReceipts',
+        nome !== 'runReceipts' &&
+        nome !== 'scope' &&
+        nome !== 'deliveryIncidents',
     );
     expect(rotas.filter((nome) => !cobertas.has(nome))).toEqual([]);
   });

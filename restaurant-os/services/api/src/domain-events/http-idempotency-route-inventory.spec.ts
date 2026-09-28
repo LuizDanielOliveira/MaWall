@@ -372,11 +372,22 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // ambiente e grava a revisao nova; o recibo guarda so o desfecho. A chave e
   // da intencao (o ultimo pedaco e o `intentId` do corpo). Nao e skip: uma
   // retentativa nao pode gravar duas revisoes da mesma correcao.
-  total: 298,
-  required: 248,
+  //
+  // +6 em `total` e `required` (28/09/2026, Entregas V3 4.5): as ocorrencias.
+  // TRES do portal, REQUIRED com `execution: 'domain'` como as irmas: o relato
+  // da parada (`courier-run.incident`), o da corrida
+  // (`courier-run.run-incident`, escopo proprio — um escopo, uma rota) e o
+  // "Entendi" da instrucao (`courier-run.incident-ack`). A chave e da intencao
+  // do gesto e o recibo guarda so `{ outcome, incidentId }` — nunca a nota.
+  // TRES da Central (`seen`, `instruction`, `resolve`), que herdam o recibo
+  // HTTP transacional da classe (`@RequireTransactionalMutations('delivery')`)
+  // e respondem so id, estado e versao. Nenhuma e skip: um duplo clique nao
+  // pode instruir duas vezes nem abrir dois relatos da mesma intencao.
+  total: 304,
+  required: 254,
   explicitSkip: 50,
   legacy: 0,
-  sha256: 'ef3226e0389193d74dc1a578092ee8662cf50f99dbb9fb6a8bd8b7d6eab2d824',
+  sha256: 'c9744e3ed3a9a4cd6fcd7a10f6b29203b36f81df6c70d4638d9b7b17740cfb13',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -551,6 +562,12 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /public/v1/run/:token/stops/:deliveryId/delivered':
     'courier-run.delivered',
   'POST /public/v1/run/:token/stops/:deliveryId/payment': 'courier-run.payment',
+  // As ocorrencias do portal (Entregas V3 4.5), pela mesma razao das irmas.
+  'POST /public/v1/run/:token/stops/:deliveryId/incidents':
+    'courier-run.incident',
+  'POST /public/v1/run/:token/incidents': 'courier-run.run-incident',
+  'POST /public/v1/run/:token/incidents/:incidentId/ack':
+    'courier-run.incident-ack',
   'POST /public/v1/s/:storeSlug/orders': 'public-order.create',
   'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel': 'public-order.cancel',
   'POST /stock-movements/adjustment': 'stock.adjustment',

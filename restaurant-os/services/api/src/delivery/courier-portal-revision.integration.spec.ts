@@ -791,12 +791,10 @@ describe('a revisao do portal do entregador (integracao)', () => {
           'deliveryCodeReason',
         ],
         // O dinheiro e a previsao da corrida: o recolhimento e o painel leem;
-        // a fase (fechada, volta, recolhida) a vista ja le desde o 3.4.
-        DeliveryRun: [
-          'changeFundCents',
-          'returnDueAt',
-          'settlementPendingReason',
-        ],
+        // a fase (fechada, volta, recolhida) a vista ja le desde o 3.4, e o
+        // motivo do acerto pendente (`settlementPendingReason`) desde o 4.5
+        // (INC07, `run.settlement`) — saiu daqui sozinho, como o contrato diz.
+        DeliveryRun: ['changeFundCents', 'returnDueAt'],
         // A conta fechada/cancelada muda o que a porta cobra junto com o total.
         Bill: ['status'],
         PublicOrderTicket: [],

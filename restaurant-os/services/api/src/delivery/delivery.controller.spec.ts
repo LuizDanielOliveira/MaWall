@@ -83,11 +83,13 @@ describe('DeliveryController permissions', () => {
           name !== 'constructor' &&
           name !== 'branch' &&
           name !== 'deliveryVersion' &&
-          // Ajudantes privados do link do entregador, da corrida e do recibo,
-          // nao rotas.
+          // Ajudantes privados do link do entregador, da corrida, do recibo e
+          // das ocorrencias, nao rotas.
           name !== 'courierLinks' &&
           name !== 'deliveryRuns' &&
-          name !== 'runReceipts',
+          name !== 'runReceipts' &&
+          name !== 'scope' &&
+          name !== 'deliveryIncidents',
       )
       .map((name) => name as keyof DeliveryController);
 

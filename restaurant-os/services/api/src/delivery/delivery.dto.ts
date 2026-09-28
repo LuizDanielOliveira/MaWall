@@ -25,6 +25,15 @@ import {
   MAX_MONEY_INPUT_CENTS,
   MAX_PUBLIC_ORDER_CENTS,
 } from '@restaurant-os/money-core';
+import { COLLECT_RESOLUTION_OUTCOMES } from './delivery-run-collect-plan';
+import {
+  DELIVERY_INCIDENT_INSTRUCTION_MAX_LENGTH,
+  DELIVERY_INCIDENT_INSTRUCTION_MIN_LENGTH,
+  DELIVERY_INCIDENT_NOTE_MAX_LENGTH,
+  INCIDENT_EVIDENCE_TYPES,
+  INCIDENT_RESOLVE_ACTIONS,
+  INCIDENT_ROUTE_TARGETS,
+} from './delivery-incident';
 
 /** Query strings are validated explicitly: "false" must not become true. */
 export class DeliveryMapSnapshotQueryDto {
@@ -308,6 +317,15 @@ export class CancelDeliveryDto {
   @MinLength(3)
   @MaxLength(200)
   reason!: string;
+
+  /**
+   * A OCORRENCIA que o operador estava tratando (Entregas V3 4.5): resolvida
+   * com `CANCELLED` na MESMA transacao do cancelamento. Com a mercadoria na
+   * rua, e ela que carrega a custodia (`WITH_COURIER`) ate o Recolher.
+   */
+  @IsOptional()
+  @IsUUID()
+  incidentId?: string;
 }
 
 /**
@@ -382,6 +400,16 @@ export class DeliveryRunResolutionDto {
   @ValidateNested({ each: true })
   @Type(() => DeliveryPaymentPartDto)
   payments?: DeliveryPaymentPartDto[];
+
+  /**
+   * O DESFECHO EXPLICITO (Entregas V3 4.5): `GOODS_RETURNED` = a comida
+   * voltou com o motoboy (a parada com ocorrencia aberta vai para nova
+   * tentativa); `NOT_RECEIVED` = nada recebido nesta porta. Ausente, vale o
+   * encoding antigo: resolucao sem forma = nao recebido.
+   */
+  @IsOptional()
+  @IsIn(COLLECT_RESOLUTION_OUTCOMES)
+  outcome?: (typeof COLLECT_RESOLUTION_OUTCOMES)[number];
 }
 
 /**
@@ -829,4 +857,79 @@ export class FinanceRunHistoryQueryDto extends RunHistoryQueryDto {
   @IsOptional()
   @IsUUID()
   cashRegisterId?: string;
+}
+
+// ---------------------------------------------------------------------------
+// AS OCORRENCIAS DA ENTREGA (Entregas V3 4.5) — Central (JWT)
+// ---------------------------------------------------------------------------
+
+/** `GET /delivery/incidents`: ativas (padrao) ou recentes, por corrida/parada. */
+export class DeliveryIncidentListQueryDto {
+  @IsOptional()
+  @IsIn(['active', 'recent'])
+  scope?: 'active' | 'recent';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  runId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  deliveryId?: string;
+}
+
+/** A versao da ocorrencia que a tela mostrava (CAS). */
+export class DeliveryIncidentVersionDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
+  expectedVersion!: number;
+}
+
+/** `POST /delivery/incidents/:id/instruction` — texto de 3 a 280. */
+export class DeliveryIncidentInstructionDto extends DeliveryIncidentVersionDto {
+  @IsString()
+  @MinLength(DELIVERY_INCIDENT_INSTRUCTION_MIN_LENGTH)
+  @MaxLength(DELIVERY_INCIDENT_INSTRUCTION_MAX_LENGTH)
+  text!: string;
+}
+
+/** A prova que fecha a ocorrencia encaminhada (§2.5): so tipo e id. */
+export class DeliveryIncidentEvidenceDto {
+  @IsIn(INCIDENT_EVIDENCE_TYPES)
+  type!: (typeof INCIDENT_EVIDENCE_TYPES)[number];
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  id!: string;
+}
+
+/**
+ * `POST /delivery/incidents/:id/resolve`. `routeTo` so com `ROUTE`; `evidence`
+ * so com `CLOSE_WITH_EVIDENCE`. Nenhuma acao aqui move dinheiro ou estoque:
+ * estorno e ajuste sao do dono, no endpoint do dono (§2.5).
+ */
+export class DeliveryIncidentResolveDto extends DeliveryIncidentVersionDto {
+  @IsIn(INCIDENT_RESOLVE_ACTIONS)
+  action!: (typeof INCIDENT_RESOLVE_ACTIONS)[number];
+
+  @ValidateIf((dto: DeliveryIncidentResolveDto) => dto.action === 'ROUTE')
+  @IsIn(INCIDENT_ROUTE_TARGETS)
+  routeTo?: (typeof INCIDENT_ROUTE_TARGETS)[number];
+
+  @ValidateIf(
+    (dto: DeliveryIncidentResolveDto) => dto.action === 'CLOSE_WITH_EVIDENCE',
+  )
+  @ValidateNested()
+  @Type(() => DeliveryIncidentEvidenceDto)
+  evidence?: DeliveryIncidentEvidenceDto;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(DELIVERY_INCIDENT_NOTE_MAX_LENGTH)
+  note?: string;
 }

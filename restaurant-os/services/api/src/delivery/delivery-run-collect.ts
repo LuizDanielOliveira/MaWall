@@ -10,8 +10,16 @@ import { codigoPendente } from './delivery-door-code';
 import {
   COLLECT_SUMMARY_VERSION_V2,
   type CollectCustodyLine,
+  type CollectGoodsReturnLine,
+  type CollectNotReceivedLine,
+  type CollectPartialLine,
+  type CollectResolutionOutcome,
   type RunStopDeclarationInput,
 } from './delivery-run-collect-plan';
+import {
+  ACTIVE_INCIDENT_STATUSES,
+  PAYMENT_INCIDENT_KINDS,
+} from './delivery-incident';
 import {
   isDoorPaymentOutcome,
   isDoorPaymentReasonCode,
@@ -52,7 +60,17 @@ import {
 export type DeliveryRunPhase = 'ON_ROUTE' | 'RETURNING' | 'AT_STORE' | 'CLOSED';
 
 export type CollectBlockerCode =
-  'STOP_PENDING' | 'CODE_PENDING' | 'ALREADY_COLLECTED' | 'PAYMENT_UNKNOWN';
+  | 'STOP_PENDING'
+  | 'CODE_PENDING'
+  | 'ALREADY_COLLECTED'
+  | 'PAYMENT_UNKNOWN'
+  /**
+   * Parada DESPACHADA com ocorrencia aberta que nao e de pagamento, sem
+   * decisao do operador (Entregas V3 4.5, §1.6). O motoboy pode ter voltado
+   * com a comida antes de a loja responder; o proprio Recolher resolve, com
+   * `outcome: 'GOODS_RETURNED'` na resolucao da parada.
+   */
+  | 'INCIDENT_OPEN';
 
 export type CollectBlocker = {
   code: CollectBlockerCode;
@@ -122,6 +140,17 @@ export type DeliveryRunCollectBlock = {
    */
   custodyCents: number;
   custody: CollectCustodyLine[];
+  /**
+   * RECEBIDO EM PARTE NA PORTA (Entregas V3 4.5, PAY03): o que foi recebido
+   * entra no razao (a especie soma a parte em dinheiro), a conta fica aberta
+   * pelo resto e a parada nao ganha `settledAt`. Nada de desconto nem de
+   * receita inventada pela diferenca.
+   */
+  partial: CollectPartialLine[];
+  /** Nada recebido nesta porta: a do motoboy (declaracao) ou a do operador. */
+  notReceived: CollectNotReceivedLine[];
+  /** A mercadoria que volta para a loja (tentativa encerrada, §2.3). */
+  goodsToReturn: CollectGoodsReturnLine[];
   summaryVersion: string;
 };
 
@@ -181,6 +210,14 @@ export type RunStopInput = {
    * (entradas montadas antes do 4.3).
    */
   declaration?: RunStopDeclarationInput | null;
+  /**
+   * A TENTATIVA ENCERRADA PELA LOJA (Entregas V3 4.5, §2.3): a parada segue
+   * DISPATCHED (a comida esta na moto) e o Recolher a recebe de volta
+   * (`GOODS_RETURN`). Ausente = nula.
+   */
+  attemptEndedAt?: Date | null;
+  /** As ocorrencias ATIVAS da tentativa atual. Ausente = nenhuma. */
+  openIncidents?: ReadonlyArray<{ id: string; kind: string; status: string }>;
 };
 
 /** A LINHA DA CORRIDA. `id` nulo = grupo legado (sem `DeliveryRun`). */
@@ -213,6 +250,12 @@ export type RunHeadInput = {
 export type StopResolutionInput = {
   deliveryId: string;
   kind?: 'NOT_RECEIVED';
+  /**
+   * O `outcome` EXPLICITO da resolucao (Entregas V3 4.5): `GOODS_RETURNED` =
+   * a comida voltou com o motoboy e a parada vai para uma nova tentativa;
+   * `NOT_RECEIVED` = o mesmo `kind` acima, dito por extenso.
+   */
+  outcome?: CollectResolutionOutcome;
   paymentMethod?: RunSettlementMethod;
   tenderedCents?: number;
   payments?: Array<{
@@ -257,7 +300,19 @@ export type StopPlanKind =
    * nao e receita) e a ocorrencia `PAYMENT_CONFLICT` leva o caso ao
    * financeiro. Os dois fatos ficam: a declaracao e o pagamento online.
    */
-  | 'DOUBLE_PAID';
+  | 'DOUBLE_PAID'
+  /**
+   * A MERCADORIA VOLTA (Entregas V3 4.5, §2.3): despachada com a tentativa
+   * encerrada pela loja — ou com ocorrencia aberta e o operador dizendo
+   * `GOODS_RETURNED`. Nenhum dinheiro, nenhum estoque: o Recolher recebe a
+   * comida e a parada volta para a fila como nova tentativa.
+   */
+  | 'GOODS_RETURN'
+  /**
+   * RECEBIDO EM PARTE (Entregas V3 4.5, PAY03): as partes ditas entram no
+   * razao, a conta fica PARTIALLY_PAID e a parada continua sem `settledAt`.
+   */
+  | 'PARTIAL';
 
 /**
  * Por que uma parada e `UNKNOWN`. `UNDERPAID_DECLARED` (26/09/2026): o motoboy
@@ -331,6 +386,41 @@ export function compareRunStops(
 /** Uma parada esta RESOLVIDA quando ja saiu do caminho: entregue ou cancelada. */
 export function stopResolved(status: DeliveryStatus): boolean {
   return status === 'DELIVERED' || status === 'CANCELLED';
+}
+
+/**
+ * FORA DA RUA PARA O RECOLHIMENTO (Entregas V3 4.5, §2.3): entregue,
+ * cancelada ou com a tentativa encerrada pela loja — a comida volta com o
+ * motoboy e o Recolher a recebe (`GOODS_RETURN`). A tentativa encerrada nao e
+ * "entregue": o status continua DISPATCHED ate a comida chegar.
+ */
+export function stopOutOfRoute(
+  stop: Pick<RunStopInput, 'status'> & { attemptEndedAt?: Date | null },
+): boolean {
+  return (
+    stopResolved(stop.status) ||
+    (stop.status === 'DISPATCHED' && (stop.attemptEndedAt ?? null) !== null)
+  );
+}
+
+const ACTIVE_STATUSES: readonly string[] = ACTIVE_INCIDENT_STATUSES;
+const PAYMENT_KINDS: readonly string[] = PAYMENT_INCIDENT_KINDS;
+
+/**
+ * A OCORRENCIA ABERTA QUE SEGURA A PARADA NA RUA (4.5): ativa, desta
+ * tentativa, e que nao e de pagamento. As de pagamento sao dinheiro, nao
+ * mercadoria: nao seguram o Recolher.
+ */
+export function openGoodsIncidentIds(
+  stop: Pick<RunStopInput, 'openIncidents'>,
+): string[] {
+  return (stop.openIncidents ?? [])
+    .filter(
+      (incident) =>
+        ACTIVE_STATUSES.includes(incident.status) &&
+        !PAYMENT_KINDS.includes(incident.kind),
+    )
+    .map((incident) => incident.id);
 }
 
 /**
@@ -577,9 +667,14 @@ function planStop(
   stop: RunStopInput,
   resolution: StopResolutionInput | undefined,
 ): StopPlan {
+  const goodsReturned =
+    stop.status === 'DISPATCHED' &&
+    ((stop.attemptEndedAt ?? null) !== null ||
+      (resolution?.outcome === 'GOODS_RETURNED' &&
+        openGoodsIncidentIds(stop).length > 0));
   const base = {
     deliveryId: stop.deliveryId,
-    pending: !stopResolved(stop.status),
+    pending: !stopOutOfRoute(stop) && !goodsReturned,
     parts: [] as PlannedPart[],
     declared: false,
     unknownReason: null,
@@ -592,6 +687,11 @@ function planStop(
   }
   if (stop.settledAt) {
     return { ...base, kind: 'SETTLED', remainingCents: 0 };
+  }
+  if (goodsReturned) {
+    // A comida volta: nada se cobra e nada se baixa (§2.3). O que a conta
+    // deve continua na conta; a proxima tentativa e outra saida.
+    return { ...base, kind: 'GOODS_RETURN', remainingCents: 0 };
   }
   const remaining = remainingOf(stop);
   if (prepaidProven(stop, remaining)) {
@@ -608,7 +708,10 @@ function planStop(
     return { ...base, kind: 'PREPAID', remainingCents: 0 };
   }
   const resolved = resolveMethod(stop);
-  if (resolution?.kind === 'NOT_RECEIVED') {
+  if (
+    resolution?.kind === 'NOT_RECEIVED' ||
+    resolution?.outcome === 'NOT_RECEIVED'
+  ) {
     // O operador declarou que nada foi recebido nesta porta. Vale com ou sem
     // conta: nao ha o que registrar, e a parada continua devendo. A razao que
     // o sistema tinha fica guardada para a trilha dizer o que levou a decisao.
@@ -783,6 +886,20 @@ function planFromDeclaration(
   });
   if (declaration.outcome === 'METHOD_UNKNOWN') return unknown('NO_METHOD');
   if (
+    declaration.outcome === 'PARTIAL' &&
+    stop.paymentStatus === 'PARTIAL_AT_DOOR'
+  ) {
+    // A parte ja entrou no razao num recolhimento anterior: nada novo a
+    // registrar, e a parada segue devendo o resto (4.5).
+    return {
+      ...base,
+      kind: 'PARTIAL',
+      remainingCents: remaining,
+      declared: true,
+      declaredTenderedCents: declaration.cashTenderedCents,
+    };
+  }
+  if (
     (declaration.outcome !== 'RECEIVED' && declaration.outcome !== 'PARTIAL') ||
     declaration.parts.length === 0
   ) {
@@ -792,6 +909,23 @@ function planFromDeclaration(
   const doorParts = unrecordedDoorParts(stop);
   if (sum > remaining && doorParts) {
     return doublePaid(base, stop, doorParts, remaining);
+  }
+  if (declaration.outcome === 'PARTIAL' && sum > 0 && sum < remaining) {
+    /*
+     * RECEBIDO EM PARTE (Entregas V3 4.5, PAY03). Ate o 4.4 isto era
+     * `UNKNOWN`/`UNDERPAID_DECLARED` e so o operador podia dizer "nao recebido"
+     * — o dinheiro que entrou ficava fora do razao. Agora as partes ditas
+     * viram recebimento parcial da conta; o resto continua devendo, sem
+     * desconto e sem receita inventada.
+     */
+    return {
+      ...base,
+      kind: 'PARTIAL',
+      remainingCents: remaining,
+      parts: plannedFromDoorParts(declaration.parts),
+      declared: true,
+      declaredTenderedCents: declaration.cashTenderedCents,
+    };
   }
   if (sum !== remaining) return unknown('UNDERPAID_DECLARED');
   const parts: PlannedPart[] = declaration.parts.map((part) => {
@@ -814,6 +948,24 @@ function planFromDeclaration(
     declared: true,
     declaredTenderedCents: declaration.cashTenderedCents,
   };
+}
+
+/** As partes da porta como parcelas do razao: troco so da nota dita. */
+function plannedFromDoorParts(
+  parts: readonly DoorPaymentPart[],
+): PlannedPart[] {
+  return parts.map((part) => {
+    const tenderedCents =
+      part.method === 'CASH'
+        ? (part.tenderedCents ?? part.amountCents)
+        : part.amountCents;
+    return {
+      method: part.method,
+      amountCents: part.amountCents,
+      tenderedCents,
+      changeCents: tenderedCents - part.amountCents,
+    };
+  });
 }
 
 /**
@@ -857,6 +1009,12 @@ export function summaryVersionOf(
         stop.declaration
           ? [stop.declaration.id, stop.declaration.revision]
           : null,
+        // 4.5: a tentativa encerrada e as ocorrencias abertas mudam o que o
+        // Recolher faz com a parada — a tela velha recebe o 409.
+        stop.attemptEndedAt?.toISOString() ?? null,
+        [...(stop.openIncidents ?? [])]
+          .map((incident) => [incident.id, incident.status])
+          .sort((a, b) => a[0].localeCompare(b[0])),
       ]),
   };
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
@@ -890,6 +1048,9 @@ export function buildCollectSummary(
   const electronic: DeliveryRunCollectBlock['electronic'] = [];
   const unknown: DeliveryRunCollectBlock['unknown'] = [];
   const custody: DeliveryRunCollectBlock['custody'] = [];
+  const partial: DeliveryRunCollectBlock['partial'] = [];
+  const notReceivedLines: DeliveryRunCollectBlock['notReceived'] = [];
+  const goodsToReturn: DeliveryRunCollectBlock['goodsToReturn'] = [];
   let cashSalesCents = 0;
   let prepaidCents = 0;
   let alreadySettledCents = 0;
@@ -897,7 +1058,14 @@ export function buildCollectSummary(
 
   for (const [index, item] of plan.entries()) {
     const stop = ordered[index];
-    if (!stopResolved(stop.status)) {
+    if (item.pending && openGoodsIncidentIds(stop).length > 0) {
+      blockers.push({
+        code: 'INCIDENT_OPEN',
+        deliveryId: stop.deliveryId,
+        message:
+          'Parada em rota com ocorrência aberta: se a mercadoria voltou, marque "Mercadoria voltou" nesta parada.',
+      });
+    } else if (item.pending) {
       blockers.push({
         code: 'STOP_PENDING',
         deliveryId: stop.deliveryId,
@@ -977,6 +1145,50 @@ export function buildCollectSummary(
         // Nada entrou e nada e inventado: nao soma na especie, nao e
         // eletronico, nao e desconhecido — foi decidido. A corrida fica
         // pendente por esta parada (`STOP_NOT_RECEIVED`), no servico.
+        notReceivedLines.push({
+          deliveryId: stop.deliveryId,
+          openCents: item.remainingCents,
+          source:
+            (options.resolutions ?? []).some(
+              (entry) => entry.deliveryId === stop.deliveryId,
+            ) || !stop.declaration
+              ? 'OPERATOR'
+              : 'DECLARATION',
+          reasonCode: stop.declaration?.reasonCode ?? null,
+        });
+        break;
+      case 'PARTIAL': {
+        // O que entrou soma como sempre (especie e eletronico); o resto fica
+        // devendo, nunca como desconto (4.5, PAY03).
+        let receivedCents = 0;
+        for (const part of item.parts) {
+          receivedCents += part.amountCents;
+          if (part.method === 'CASH') {
+            cashSalesCents += part.amountCents;
+          } else {
+            electronic.push({
+              deliveryId: stop.deliveryId,
+              method: part.method,
+              cents: part.amountCents,
+              declared: true,
+            });
+          }
+        }
+        if (item.parts.length === 0) {
+          receivedCents = stop.amountReceivedCents ?? 0;
+        }
+        partial.push({
+          deliveryId: stop.deliveryId,
+          receivedCents,
+          openCents: Math.max(
+            0,
+            item.remainingCents - (item.parts.length > 0 ? receivedCents : 0),
+          ),
+        });
+        break;
+      }
+      case 'GOODS_RETURN':
+        goodsToReturn.push({ deliveryId: stop.deliveryId, incidentId: null });
         break;
       case 'CANCELLED':
         break;
@@ -1000,6 +1212,7 @@ export function buildCollectSummary(
     eligible: !blockers.some(
       (blocker) =>
         blocker.code === 'STOP_PENDING' ||
+        blocker.code === 'INCIDENT_OPEN' ||
         blocker.code === 'CODE_PENDING' ||
         blocker.code === 'ALREADY_COLLECTED',
     ),
@@ -1018,6 +1231,9 @@ export function buildCollectSummary(
     unknown,
     custodyCents,
     custody,
+    partial,
+    notReceived: notReceivedLines,
+    goodsToReturn,
     summaryVersion: summaryVersionOf(stops, run),
   };
   return { collect, plan };
@@ -1035,10 +1251,21 @@ export function deriveRunPhase(
     RunHeadInput,
     'closedAt' | 'returnedAt' | 'courierReportedReturnAt' | 'collectedAt'
   >,
-  stops: readonly Pick<RunStopInput, 'status'>[],
+  stops: readonly (Pick<RunStopInput, 'status'> & {
+    attemptEndedAt?: Date | null;
+  })[],
 ): DeliveryRunPhase {
   if (run.closedAt) return 'CLOSED';
-  if (stops.some((stop) => stop.status === 'DISPATCHED')) return 'ON_ROUTE';
+  // A parada cuja tentativa a loja encerrou nao e mais "na rua" (4.5): a
+  // comida esta voltando com o motoboy.
+  if (
+    stops.some(
+      (stop) =>
+        stop.status === 'DISPATCHED' && (stop.attemptEndedAt ?? null) === null,
+    )
+  ) {
+    return 'ON_ROUTE';
+  }
   if (run.returnedAt || run.courierReportedReturnAt || run.collectedAt) {
     return 'AT_STORE';
   }
@@ -1214,6 +1441,15 @@ export const RUN_STOP_SELECT = {
   // relacao — nenhuma consulta por parada. Vale so a da tentativa atual.
   attemptNo: true,
   doorDeclarations: LATEST_DOOR_DECLARATION,
+  // A TENTATIVA ENCERRADA e as ocorrencias ativas (Entregas V3 4.5): o que
+  // faz a parada virar `GOODS_RETURN` ou `INCIDENT_OPEN`. Pela relacao
+  // composta (mesmo tenant e filial), nenhuma consulta por parada.
+  attemptEndedAt: true,
+  incidents: {
+    where: { status: { in: [...ACTIVE_INCIDENT_STATUSES] } },
+    select: { id: true, kind: true, status: true, attemptNo: true },
+    orderBy: { id: 'asc' },
+  },
   // O ESTADO do codigo da porta, nunca exibido: vira `requiresCode`.
   deliveryCode: true,
   deliveryCodeVerifiedAt: true,
@@ -1287,6 +1523,13 @@ export type RunStopRow = {
   deliveryCode?: string | null;
   deliveryCodeVerifiedAt?: Date | null;
   deliveryCodeWaivedAt?: Date | null;
+  attemptEndedAt?: Date | null;
+  incidents?: ReadonlyArray<{
+    id: string;
+    kind: string;
+    status: string;
+    attemptNo: number;
+  }>;
   order?: {
     origin?: OrderOrigin;
     bill: { totalCents: number; paidCents: number } | null;
@@ -1335,6 +1578,11 @@ export function toRunStopInput(
       : null,
     requiresCode: codigoPendente(row),
     declaration: runStopDeclarationOf(row),
+    attemptEndedAt: row.attemptEndedAt ?? null,
+    // So as da TENTATIVA ATUAL: a ocorrencia de uma saida anterior e historia.
+    openIncidents: (row.incidents ?? [])
+      .filter((incident) => incident.attemptNo === (row.attemptNo ?? 0))
+      .map(({ id, kind, status }) => ({ id, kind, status })),
     // O MESMO predicado de `settlePartnerPaidDelivery`: pedido do iFood, pago
     // no aplicativo, sem conta aqui. Com conta, quem prova e a conta.
     partnerPrepaid:

@@ -314,6 +314,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // modulo de entregas fecharia o ciclo Delivery -> Bills -> CashRegisters.
   'GET /delivery/finance/runs | cash_register.view | ReleaseCapabilityGuard',
   'GET /delivery/finance/runs/:runId/receipt | cash_register.view | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 4.5) — as OCORRENCIAS na Central. Ler a lista e o
+  // detalhe e `delivery.view`, como o mapa: estado do problema, a conversa
+  // curta e a instrucao — nunca telefone, endereco ou link do portal.
+  'GET /delivery/incidents | delivery.view | ReleaseCapabilityGuard',
+  'GET /delivery/incidents/:incidentId | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/isochrone | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/location | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/map-snapshot | delivery.view | ReleaseCapabilityGuard',
@@ -713,6 +718,14 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // credencial da pessoa, e a mesma autoridade que desativa a ficha.
   'POST /delivery/couriers/:id/link | delivery.dispatch | ReleaseCapabilityGuard',
   'POST /delivery/couriers/:id/link/revoke | delivery.courier.manage | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 4.5) — "Vi" e `delivery.view`: carimba que a
+  // Central olhou, nao decide nada. INSTRUIR o motoboy e RESOLVER a ocorrencia
+  // sao `delivery.dispatch`: quem poe o motoboy na rua e quem responde pelo
+  // que ele faz com a comida. Resolver nao move dinheiro nem estoque —
+  // encaminhar abre alerta; fechar com evidencia so CONFERE o que ja existe.
+  'POST /delivery/incidents/:incidentId/instruction | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /delivery/incidents/:incidentId/resolve | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /delivery/incidents/:incidentId/seen | delivery.view | ReleaseCapabilityGuard',
   'POST /delivery/location | delivery.config.manage | ReleaseCapabilityGuard',
   'POST /delivery/quote | delivery.create | ReleaseCapabilityGuard',
   // 26/09/2026 — RECOLHER a corrida exige as DUAS autoridades (o `+` e E
@@ -837,6 +850,12 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // neste link anonimo faz o restaurante avisar o CANAL EXTERNO (iFood) que o
   // entregador chegou ao cliente. E o que o canal quer saber — e por isso
   // fica, declarado, em vez de acontecer calado.
+  // 28/09/2026 (Entregas V3 4.5) — as OCORRENCIAS do portal: RELATO do
+  // motoboy (da parada ou da corrida) e o "Entendi" da instrucao. Mesma dupla
+  // de guards; relato, nunca baixa, pagamento, estorno ou estoque — so a linha
+  // da ocorrencia, na entrega/corrida do proprio entregador.
+  'POST /public/v1/run/:token/incidents | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/incidents/:incidentId/ack | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/position | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/return | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
@@ -847,6 +866,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // deterministica, e um digito errado prenderia a entrega legitima num 409.
   'POST /public/v1/run/:token/stops/:deliveryId/code | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/delivered | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/stops/:deliveryId/incidents | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   // Entregas V3 4.3 (D2): a CORRECAO da declaracao da porta — mesma dupla de
   // guards do portal; declaracao, nunca recebimento (nada de baixa, pagamento
   // ou conta), so na entrega do proprio entregador, antes do acerto.

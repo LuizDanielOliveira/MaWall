@@ -2,6 +2,10 @@ import { BadRequestException } from '@nestjs/common';
 import { CourierPayModel, DeliveryStatus } from '@prisma/client';
 import { CourierLinkService } from './courier-link.service';
 import { DeliveryService } from './delivery.service';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 /**
  * O BOLSO TEM NOME: O "ENTREGUEI" DO MOTOBOY E A ENTREGA.
@@ -89,6 +93,9 @@ function cenarioToque(options: {
       // Ninguem mais na rua: o ramo do `returnDueAt` e alcancado.
       count: jest.fn().mockResolvedValue(0),
     },
+    // Nenhuma ocorrencia na parada (Entregas V3 4.5).
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courierRunToken: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     // V3: o toque trava a entrega (`FOR UPDATE`) numa transacao e so entao
     // escreve; o duble roda o callback sobre o proprio Prisma dublado.
@@ -323,6 +330,8 @@ function cenarioAcerto(options: {
         locale: 'pt-BR',
       }),
     },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: {
       findMany: jest.fn().mockResolvedValue([
         {
@@ -489,6 +498,8 @@ function cenarioTirarEntregador(delivery: {
       }),
       count: jest.fn().mockResolvedValue(0),
     },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
   };
   const prisma: AnyRecord = {

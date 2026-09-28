@@ -271,6 +271,25 @@ export async function releaseCourierIfIdle(
     },
   });
   if (remaining > 0) return false;
+  /*
+   * A MERCADORIA NA GARUPA (Entregas V3 4.5, §2.3). A ocorrencia que diz que a
+   * comida esta com esta pessoa (`WITH_COURIER`: a volta autorizada, o
+   * cancelamento na rua) segura a liberacao ate o Recolher receber a comida
+   * (`RETURNED_TO_STORE`). Ela cobre o que a pergunta de baixo nao alcanca:
+   * a presenca registrada por OUTRA parada (o retorno unitario da entregue
+   * promove a volta da corrida) enquanto a comida da parada cancelada na rua
+   * ainda nao foi recebida — quem a recebe e o Recolher. Parada legada (sem
+   * corrida) nao ganha custodia: nao ha Recolher para recebe-la (regra do 5.1).
+   */
+  const custody = await tx.deliveryIncident.count({
+    where: {
+      tenantId,
+      branchId,
+      courierId,
+      goodsCustody: 'WITH_COURIER',
+    },
+  });
+  if (custody > 0) return false;
   // Primeiro a pergunta barata: ha parada cancelada NA RUA numa corrida sem
   // presenca? Quase sempre zero — e ai a regra de antes vale inteira. So com
   // candidata a corrida inteira e lida, e quem decide e o estado fisico

@@ -16,6 +16,7 @@ import type { TenantContextService } from '../database/tenant-context.service';
 import { NOOP_DOMAIN_EVENTS } from '../domain-events/domain-events.service';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { StockService } from '../inventory/stock.service';
+import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
 import { CourierLinkPublicController } from '../delivery/courier-link-public.controller';
@@ -373,6 +374,11 @@ export async function openCashRegister(prisma: PrismaService, w: World) {
 export function buildServices(
   prisma: PrismaService,
   kernelPrisma: PrismaService = prisma,
+  /**
+   * O roteador dublado (4.5): so quem DESPACHA de novo precisa dele — a
+   * segunda tentativa de uma parada que voltou para a fila.
+   */
+  options: { routing?: unknown } = {},
 ) {
   const audit = {
     create: jest.fn().mockResolvedValue(undefined),
@@ -384,6 +390,8 @@ export function buildServices(
   } as unknown as RealtimeService;
   const settings = {
     ensureBranchSettings: jest.fn().mockResolvedValue({
+      // O alerta do encaminhamento (4.5) nasce pelo servico de alertas real.
+      enableOperationalAlerts: true,
       allowNegativeStock: true,
       blockSaleWithoutStock: false,
       autoMarkProductUnavailableWithoutStock: false,
@@ -414,7 +422,10 @@ export function buildServices(
   );
   const delivery = new DeliveryService(
     prisma,
-    { hasLiveTraffic: false, publicMapboxToken: null } as never,
+    (options.routing ?? {
+      hasLiveTraffic: false,
+      publicMapboxToken: null,
+    }) as never,
     {} as never,
     {} as never,
     {} as never,
@@ -427,7 +438,18 @@ export function buildServices(
     stock,
     NOOP_DOMAIN_EVENTS,
   );
-  const incidents = new DeliveryIncidentService(prisma, realtime);
+  const alerts = new OperationalAlertsService(
+    prisma,
+    audit,
+    realtime,
+    settings,
+  );
+  const incidents = new DeliveryIncidentService(
+    prisma,
+    realtime,
+    audit,
+    alerts,
+  );
   const links = new CourierLinkService(
     prisma,
     configService(process.env.DATABASE_URL ?? '', {
@@ -458,6 +480,7 @@ export function buildServices(
     bills,
     delivery,
     incidents,
+    alerts,
     realtime,
     audit,
   };
@@ -636,10 +659,11 @@ export async function purgeDoorIncidentWorld(
   await prisma.operationalAlert.deleteMany({ where: { tenantId } });
   await prisma.kitchenTicket.deleteMany({ where: { tenantId } });
   await prisma.courierDeliveryTrace.deleteMany({ where: { tenantId } });
+  // O estorno aponta para a cobranca (RESTRICT): sai antes dela.
+  await prisma.refundIntent.deleteMany({ where: { tenantId } });
   await prisma.paymentCharge.deleteMany({ where: { tenantId } });
   await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
   await prisma.cashMovement.deleteMany({ where: { tenantId } });
-  await prisma.refundIntent.deleteMany({ where: { tenantId } });
   await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
   await prisma.deliveryRun.deleteMany({ where: { tenantId } });
   await prisma.idempotencyKey.deleteMany({ where: { tenantId } });

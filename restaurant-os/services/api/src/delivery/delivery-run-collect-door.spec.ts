@@ -205,7 +205,7 @@ describe('o recolhimento com a declaracao da porta (Entregas V3 4.3)', () => {
     expect(collect.electronic).toEqual([]);
   });
 
-  it('PARTIAL (sem recebimento parcial ainda) e soma curta sao UNDERPAID_DECLARED; METHOD_UNKNOWN e NO_METHOD; soma acima do saldo e DOUBLE_PAID (custodia, 4.4)', () => {
+  it('PARTIAL e recebimento em parte (4.5, PAY03); soma curta de RECEIVED e UNDERPAID_DECLARED; METHOD_UNKNOWN e NO_METHOD; soma acima do saldo e DOUBLE_PAID (custodia, 4.4)', () => {
     const partial = buildCollectSummary(
       [
         parada({
@@ -224,13 +224,33 @@ describe('o recolhimento com a declaracao da porta (Entregas V3 4.3)', () => {
       ],
       FUNDO,
     );
+    /*
+     * MUDOU NO 4.5 (PAY03, mudanca de comportamento financeiro): ate o 4.4 o
+     * PARTIAL era `UNKNOWN`/`UNDERPAID_DECLARED` e so o operador podia dizer
+     * "nao recebido" — os R$ 30 que entraram ficavam fora do razao. Agora a
+     * parte dita e recebimento parcial: soma na especie, e o resto (R$ 40)
+     * continua devendo, sem desconto.
+     */
     expect(partial.plan[0]).toMatchObject({
-      kind: 'UNKNOWN',
-      unknownReason: 'UNDERPAID_DECLARED',
-      parts: [],
+      kind: 'PARTIAL',
+      unknownReason: null,
+      remainingCents: 7_000,
+      parts: [
+        {
+          method: 'CASH',
+          amountCents: 3_000,
+          tenderedCents: 3_000,
+          changeCents: 0,
+        },
+      ],
     });
-    expect(partial.collect.expectedCashCents).toBeNull();
-    expect(partial.collect.blockers[0].message).toContain('O motoboy declarou');
+    expect(partial.collect.unknown).toEqual([]);
+    expect(partial.collect.cashSalesCents).toBe(3_000);
+    expect(partial.collect.expectedCashCents).toBe(3_000 + 3_000);
+    expect(partial.collect.partial).toEqual([
+      { deliveryId: 'A', receivedCents: 3_000, openCents: 4_000 },
+    ]);
+    expect(partial.collect.blockers).toEqual([]);
 
     // A conta cresceu depois da porta: o recebido nao cobre mais o saldo.
     const curta = buildCollectSummary(

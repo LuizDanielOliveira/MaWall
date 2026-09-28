@@ -217,6 +217,21 @@ const EXPECTED_PUBLIC_ROUTES = [
   'POST /public/v1/run/:token/stops/:deliveryId/payment',
   'POST /public/v1/run/:token/return',
   /*
+   * 28/09/2026 (Entregas V3 4.5) — as OCORRENCIAS do portal. Tres rotas
+   * anonimas NOVAS, com a justificativa ao lado: o motoboy relata o problema
+   * na parada ("cliente nao atende", "pagamento") ou na corrida ("pneu
+   * furou"), e confirma que leu a instrucao da Central ("Entendi"). Mesmos
+   * guards (`CourierLinkGuard` com o token do caminho), mesmo 404 uniforme,
+   * recibo de idempotencia com chave da intencao. RELATO, nunca efeito:
+   * nenhuma baixa, pagamento, estorno, estoque ou caixa — so a linha da
+   * ocorrencia (vocabulario fechado, nota de ate 140 caracteres) na
+   * entrega/corrida do proprio entregador. A resposta devolve a MESMA vista
+   * do `GET :token`, sem dado a mais.
+   */
+  'POST /public/v1/run/:token/stops/:deliveryId/incidents',
+  'POST /public/v1/run/:token/incidents',
+  'POST /public/v1/run/:token/incidents/:incidentId/ack',
+  /*
    * 28/09/2026 — o CANAL DE MUDANCAS do portal (Entregas V3 3.6). Long-poll
    * atras dos MESMOS guards e do MESMO 404: quem tem o token ja le a vista
    * inteira, e esta rota diz MENOS que ela — so `{ revision, serverNow }`

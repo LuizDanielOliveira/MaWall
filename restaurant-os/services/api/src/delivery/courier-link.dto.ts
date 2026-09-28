@@ -31,6 +31,15 @@ import {
   type DoorPaymentReasonCode,
   type DoorPaymentState,
 } from './door-payment';
+import {
+  COURIER_INCIDENT_KINDS,
+  COURIER_INTENT_ID_PATTERN as INCIDENT_INTENT_ID_PATTERN,
+  DELIVERY_INCIDENT_NOTE_MAX_LENGTH,
+  DELIVERY_INCIDENT_REQUESTED_ACTIONS,
+  ORDER_PROBLEM_REASON_CODES,
+  type CourierIncidentKind,
+  type DeliveryIncidentRequestedAction,
+} from './delivery-incident';
 
 /**
  * O teto da tentativa que um comando pode dizer. `DeliveryOrder.attemptNo` e
@@ -200,6 +209,50 @@ export class CourierReturnDto {
   @IsOptional()
   @IsUUID()
   runId?: string;
+}
+
+/**
+ * "TIVE UM PROBLEMA" (Entregas V3 4.5). A intencao e a do gesto (o ultimo
+ * pedaco da chave `courier.v2.incident.<corrida>.<parada>.<tentativa>.
+ * <intencao>`, sem ponto); o tipo e dos do motoboy; o motivo e opcional (o
+ * servico confere se e do tipo); a nota tem teto de 140 e so vai para a
+ * linha e o fio (D10); `requestedAction` e pedido, nunca efeito.
+ */
+export class CourierIncidentDto extends CourierCommandIdentityDto {
+  @IsString()
+  @Matches(INCIDENT_INTENT_ID_PATTERN)
+  intentId!: string;
+
+  @IsIn(COURIER_INCIDENT_KINDS)
+  kind!: CourierIncidentKind;
+
+  @IsOptional()
+  @IsIn([...ORDER_PROBLEM_REASON_CODES, ...DOOR_PAYMENT_REASON_CODES])
+  reasonCode?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(DELIVERY_INCIDENT_NOTE_MAX_LENGTH)
+  note?: string;
+
+  @IsOptional()
+  @IsIn(DELIVERY_INCIDENT_REQUESTED_ACTIONS)
+  requestedAction?: DeliveryIncidentRequestedAction;
+}
+
+/**
+ * "ENTENDI" (Entregas V3 4.5, INC04): a intencao do gesto e o numero da
+ * instrucao que a tela mostrava — ele entra no CAS.
+ */
+export class CourierIncidentAckDto {
+  @IsString()
+  @Matches(INCIDENT_INTENT_ID_PATTERN)
+  intentId!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(COURIER_COMMAND_MAX_ATTEMPT)
+  instructionSeq!: number;
 }
 
 /**

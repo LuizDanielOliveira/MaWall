@@ -1,6 +1,10 @@
 import { DeliveryStatus, Prisma } from '@prisma/client';
 import { DeliveryService } from './delivery.service';
 import { ROUTE_LEG_RESET } from './cancel-delivery-within';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 /**
  * A VOLTA QUE NAO ACONTECEU — e o dinheiro que ela tirava do caixa.
@@ -187,6 +191,8 @@ function dispatchPrisma(paradas: ParadaFake[], clicadaId: string) {
         ),
       ),
     },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: { update: jest.fn().mockResolvedValue(undefined) },
     // Nenhuma corrida aberta: o entregador esta livre para sair (5.1).
     deliveryRun: { findMany: jest.fn().mockResolvedValue([]) },
@@ -200,6 +206,8 @@ function dispatchPrisma(paradas: ParadaFake[], clicadaId: string) {
       }
       return (operacao as (tx: AnyRecord) => Promise<unknown>)({
         deliveryOrder: { update: jest.fn(), updateMany },
+        deliveryIncident: emptyDeliveryIncidentDelegate(),
+        deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
         courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
         // O DESPACHO CRIA A CORRIDA (26/09/2026) na mesma transacao que
         // carimba DISPATCHED, e refaz sob a trava do entregador a checagem
@@ -280,6 +288,8 @@ function returnPrisma(linha: Record<string, unknown>) {
       }),
       count: jest.fn().mockResolvedValue(0),
     },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
   };
   const prisma: AnyRecord = {

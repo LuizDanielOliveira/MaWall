@@ -12,6 +12,7 @@ import {
   AMOUNT_UNREADABLE_PREFIX,
 } from '../payments/payment-charges.service';
 import {
+  autoResolveStopIncidentsWithin,
   INCIDENT_ROW_SELECT,
   incidentNotice,
   lockActiveStopIncidentsWithin,
@@ -449,4 +450,151 @@ export function readIncidentWithin(
     where: { id, tenantId: scope.tenantId, branchId: scope.branchId },
     select: INCIDENT_ROW_SELECT,
   });
+}
+
+// ---------------------------------------------------------------------------
+// A pendencia de dinheiro que a conta ja quitou (Entregas V3 4.5, INC07)
+// ---------------------------------------------------------------------------
+
+/** Uma pendencia `PAYMENT_NOT_RECEIVED`/`PAYMENT_PARTIAL` cuja conta zerou. */
+export type PaidPaymentIncident = {
+  incidentId: string;
+  deliveryId: string;
+  billId: string;
+};
+
+const MONEY_PENDING = ['PAYMENT_NOT_RECEIVED', 'PAYMENT_PARTIAL'];
+
+/**
+ * AS PENDENCIAS QUE A CONTA JA RESOLVEU: o "nao recebido" e o "recebido em
+ * parte" ativos cuja conta nao deve mais nada (o cliente pagou depois, pela
+ * conta ou por um Pix). Consultas planas, escopadas; a decisao e refeita sob
+ * as travas em `settlePaidPaymentIncidentWithin`.
+ */
+export async function findPaidPaymentIncidents(
+  db: Pick<
+    Prisma.TransactionClient,
+    'deliveryIncident' | 'deliveryOrder' | 'bill'
+  >,
+  scope: { tenantId: string; branchId: string },
+  limit: number = DOOR_CONFLICT_SCAN_LIMIT,
+): Promise<PaidPaymentIncident[]> {
+  const incidents = await db.deliveryIncident.findMany({
+    where: {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      status: { in: ['OPEN', 'IN_REVIEW', 'ROUTED'] },
+      kind: { in: MONEY_PENDING },
+      deliveryId: { not: null },
+    },
+    select: { id: true, deliveryId: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: limit,
+  });
+  if (incidents.length === 0) return [];
+  const deliveryIds = [
+    ...new Set(
+      incidents
+        .map((row) => row.deliveryId)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+  const deliveries = await db.deliveryOrder.findMany({
+    where: {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      id: { in: deliveryIds },
+    },
+    select: { id: true, orderId: true },
+  });
+  const orderIds = deliveries
+    .map((row) => row.orderId)
+    .filter((id): id is string => id !== null);
+  const bills =
+    orderIds.length === 0
+      ? []
+      : await db.bill.findMany({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            orderId: { in: orderIds },
+          },
+          select: {
+            id: true,
+            orderId: true,
+            totalCents: true,
+            paidCents: true,
+          },
+        });
+  const billByOrder = new Map(bills.map((bill) => [bill.orderId, bill]));
+  const orderOf = new Map(deliveries.map((row) => [row.id, row.orderId]));
+  const paid: PaidPaymentIncident[] = [];
+  for (const incident of incidents) {
+    const orderId = incident.deliveryId
+      ? orderOf.get(incident.deliveryId)
+      : null;
+    const bill = orderId ? billByOrder.get(orderId) : undefined;
+    if (!bill || bill.paidCents < bill.totalCents) continue;
+    paid.push({
+      incidentId: incident.id,
+      deliveryId: incident.deliveryId as string,
+      billId: bill.id,
+    });
+  }
+  return paid;
+}
+
+/**
+ * FECHA A PENDENCIA QUE A CONTA QUITOU (INC07), com as travas da hierarquia:
+ * conta -> entrega -> ocorrencia. A conta e relida sob a trava: se ainda deve
+ * (um estorno no meio), nada muda. Fecha com `PAYMENT_SETTLED` (a entrada do
+ * fio e `AUTO_RESOLVED`); o recolhimento seguinte ve a parada pre-paga e fecha
+ * a corrida pelo caminho de sempre.
+ */
+export async function settlePaidPaymentIncidentWithin(
+  tx: Prisma.TransactionClient,
+  scope: { tenantId: string; branchId: string },
+  candidate: PaidPaymentIncident,
+  now: Date,
+): Promise<IncidentNotice[]> {
+  if (
+    !(await lockBillForUpdate(
+      tx,
+      scope.tenantId,
+      scope.branchId,
+      candidate.billId,
+    ))
+  ) {
+    return [];
+  }
+  if (
+    !(await lockDeliveryForUpdate(
+      tx,
+      scope.tenantId,
+      scope.branchId,
+      candidate.deliveryId,
+    ))
+  ) {
+    return [];
+  }
+  const bill = await tx.bill.findFirst({
+    where: {
+      id: candidate.billId,
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+    },
+    select: { totalCents: true, paidCents: true },
+  });
+  if (!bill || bill.paidCents < bill.totalCents) return [];
+  const resolved = await autoResolveStopIncidentsWithin(tx, {
+    tenantId: scope.tenantId,
+    branchId: scope.branchId,
+    deliveryId: candidate.deliveryId,
+    attemptNo: null,
+    resolution: 'PAYMENT_SETTLED',
+    actor: DOOR_CONFLICT_SWEEP_ACTOR,
+    now,
+    kinds: ['PAYMENT_NOT_RECEIVED', 'PAYMENT_PARTIAL'],
+  });
+  return resolved.map(incidentNotice);
 }

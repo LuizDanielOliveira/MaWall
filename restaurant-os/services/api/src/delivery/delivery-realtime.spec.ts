@@ -1,6 +1,10 @@
 import { CourierStatus, DeliveryStatus } from '@prisma/client';
 import { RealtimeService } from '../realtime/realtime.service';
 import { DeliveryService } from './delivery.service';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 /**
  * A CENTRAL ACENDE SOZINHA — os quatro momentos em que a entrega muda de mao.
@@ -153,6 +157,8 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
         // aviso, e a rota otimizada tem prova propria.
         findMany: jest.fn().mockResolvedValue([]),
       },
+      deliveryIncident: emptyDeliveryIncidentDelegate(),
+      deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
       courier: {
         findFirst: jest.fn().mockResolvedValue({
           id: COURIER_ID,
@@ -217,6 +223,8 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
       // distancia e o aviso.
       publicOrderTicket: { findFirst: jest.fn().mockResolvedValue(null) },
       bill: { findFirst: jest.fn().mockResolvedValue(null) },
+      deliveryIncident: emptyDeliveryIncidentDelegate(),
+      deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
       courier: { update: jest.fn().mockResolvedValue(undefined) },
       // O despacho pergunta pela corrida fisicamente ativa (Entregas V3,
       // 5.1): nenhuma corrida aberta, o entregador sai.
@@ -237,6 +245,8 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
             update: jest.fn().mockResolvedValue({}),
             updateMany: jest.fn().mockResolvedValue({ count: 1 }),
           },
+          deliveryIncident: emptyDeliveryIncidentDelegate(),
+          deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
           courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
           // O DESPACHO CRIA A CORRIDA (26/09/2026) na mesma transacao que
           // carimba DISPATCHED, e refaz a checagem da corrida ativa sob a
@@ -498,6 +508,8 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
       },
       // `updateMany` com tenant/filial no WHERE: a liberacao do entregador e a
       // MESMA rotina do cancelamento e da desatribuicao.
+      deliveryIncident: emptyDeliveryIncidentDelegate(),
+      deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
       courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     const h = buildService(prisma);

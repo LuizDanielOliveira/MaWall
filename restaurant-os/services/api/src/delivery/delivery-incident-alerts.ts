@@ -1,5 +1,11 @@
 import { AlertSeverity, Prisma } from '@prisma/client';
-import { DELIVERY_PAYMENT_PENDING } from '../operational-alerts/alert.constants';
+import {
+  DELIVERY_INCIDENT_ROUTED,
+  DELIVERY_INCIDENT_ROUTED_BILLS,
+  DELIVERY_INCIDENT_ROUTED_INVENTORY,
+  DELIVERY_INCIDENT_UNATTENDED,
+  DELIVERY_PAYMENT_PENDING,
+} from '../operational-alerts/alert.constants';
 import type { AlertInput } from '../operational-alerts/operational-alerts.service';
 import { ACTIVE_INCIDENT_STATUSES } from './delivery-incident';
 
@@ -139,4 +145,114 @@ export async function paymentPendingIncidents(
         ? (codeById.get(row.deliveryId) ?? null)
         : null,
     }));
+}
+
+/** O alerta do encaminhamento, pelo destino: o modulo do alerta e por tipo. */
+export function routedAlertType(routedTo: string | null): string {
+  switch (routedTo) {
+    case 'BILLS':
+      return DELIVERY_INCIDENT_ROUTED_BILLS;
+    case 'INVENTORY':
+      return DELIVERY_INCIDENT_ROUTED_INVENTORY;
+    default:
+      return DELIVERY_INCIDENT_ROUTED;
+  }
+}
+
+export const DELIVERY_INCIDENT_ROUTED_TYPES = [
+  DELIVERY_INCIDENT_ROUTED_BILLS,
+  DELIVERY_INCIDENT_ROUTED_INVENTORY,
+  DELIVERY_INCIDENT_ROUTED,
+] as const;
+
+const INCIDENT_KIND_TEXT: Record<string, string> = {
+  CUSTOMER_ABSENT: 'cliente ausente',
+  WRONG_ADDRESS: 'endereço errado',
+  ACCESS_BLOCKED: 'acesso bloqueado',
+  ORDER_PROBLEM: 'problema no pedido',
+  PAYMENT_PROBLEM: 'problema no pagamento',
+  COURIER_UNABLE: 'entregador não consegue seguir',
+  PAYMENT_NOT_RECEIVED: 'entregue sem receber',
+  PAYMENT_PARTIAL: 'recebido em parte',
+  PAYMENT_CONFLICT: 'pagamento em conflito',
+  STORE_CANCELLED_IN_ROUTE: 'cancelada na rua',
+};
+
+const SEVERITY: Record<string, AlertSeverity> = {
+  INFO: AlertSeverity.INFO,
+  WARNING: AlertSeverity.WARNING,
+  CRITICAL: AlertSeverity.CRITICAL,
+};
+
+type IncidentAlertSubject = {
+  id: string;
+  kind: string;
+  severity: string;
+  deliveryId: string | null;
+  runId: string | null;
+  routedTo?: string | null;
+  requestedAction?: string | null;
+};
+
+/**
+ * A OCORRENCIA ENCAMINHADA (INC06): no modulo do dono, com o pedido do motoboy
+ * quando houve (estorno, reentrega, descarte) — pedido, nunca efeito. Sem texto
+ * livre (D10).
+ */
+export function routedAlertInput(
+  scope: Scope,
+  incident: IncidentAlertSubject,
+  deliveryCode: string | null,
+): AlertInput {
+  const what = INCIDENT_KIND_TEXT[incident.kind] ?? 'ocorrência';
+  const asked = incident.requestedAction
+    ? ` Pedido do entregador: ${incident.requestedAction}.`
+    : '';
+  return {
+    tenantId: scope.tenantId,
+    branchId: scope.branchId,
+    type: routedAlertType(incident.routedTo ?? null),
+    severity: SEVERITY[incident.severity] ?? AlertSeverity.WARNING,
+    title: 'Ocorrência de entrega encaminhada',
+    message:
+      `Entrega ${deliveryCode ?? 'sem codigo'}: ${what}. A Central encaminhou para este módulo resolver.${asked} ` +
+      'Feche a ocorrência com o comprovante do que foi feito.',
+    entity: 'DeliveryIncident',
+    entityId: incident.id,
+    metadata: {
+      incidentId: incident.id,
+      kind: incident.kind,
+      deliveryId: incident.deliveryId,
+      runId: incident.runId,
+      routedTo: incident.routedTo ?? null,
+      requestedAction: incident.requestedAction ?? null,
+      deliveryCode,
+    },
+  };
+}
+
+/** D6: a ocorrencia que ninguem abriu em 2 minutos. */
+export function unattendedAlertInput(
+  scope: Scope,
+  incident: IncidentAlertSubject,
+  deliveryCode: string | null,
+): AlertInput {
+  const what = INCIDENT_KIND_TEXT[incident.kind] ?? 'ocorrência';
+  return {
+    tenantId: scope.tenantId,
+    branchId: scope.branchId,
+    type: DELIVERY_INCIDENT_UNATTENDED,
+    severity: SEVERITY[incident.severity] ?? AlertSeverity.WARNING,
+    title: 'Ocorrência de entrega sem resposta',
+    message: `Entrega ${deliveryCode ?? 'sem codigo'}: ${what}. Ninguém abriu a ocorrência ainda — o entregador está esperando.`,
+    entity: 'DeliveryIncident',
+    entityId: incident.id,
+    metadata: {
+      incidentId: incident.id,
+      kind: incident.kind,
+      deliveryId: incident.deliveryId,
+      runId: incident.runId,
+      deliveryCode,
+    },
+  };
 }

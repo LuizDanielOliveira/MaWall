@@ -177,6 +177,245 @@ export async function lockActiveStopIncidentsWithin(
   );
 }
 
+/**
+ * O PASSO "OCORRENCIAS" DO RECOLHIMENTO (4.4/4.5): as ativas das paradas e as
+ * que ainda dizem que a mercadoria esta com o entregador (`WITH_COURIER` —
+ * a volta autorizada e o cancelamento na rua), travadas em ordem de id logo
+ * depois das entregas. Sao as unicas que o Recolher escreve.
+ */
+export async function lockStopIncidentsForCollectWithin(
+  tx: IncidentTx,
+  scope: Scope,
+  deliveryIds: readonly string[],
+): Promise<IncidentRow[]> {
+  if (deliveryIds.length === 0) return [];
+  const [active, custody] = await Promise.all([
+    tx.deliveryIncident.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        deliveryId: { in: [...deliveryIds] },
+        status: { in: ACTIVE },
+      },
+      select: { id: true },
+    }),
+    tx.deliveryIncident.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        deliveryId: { in: [...deliveryIds] },
+        goodsCustody: 'WITH_COURIER',
+      },
+      select: { id: true },
+    }),
+  ]);
+  return lockIncidentsWithin(
+    tx,
+    scope,
+    [...active, ...custody].map((row) => row.id),
+  );
+}
+
+/**
+ * A MERCADORIA MUDA DE MAO — so a custodia, com a versao (a revisao do portal
+ * acompanha). O fio nao ganha entrada: o vocabulario do fio e o do contrato, e
+ * quem registra a volta da comida e a trilha do Recolher.
+ */
+export function setIncidentCustodyWithin(
+  tx: IncidentTx,
+  incident: IncidentRow,
+  goodsCustody: 'WITH_COURIER' | 'RETURNED_TO_STORE' | null,
+  now: Date,
+): Promise<IncidentRow> {
+  return bumpIncidentWithin(tx, incident, {
+    data: { goodsCustody },
+    entry: null,
+    now,
+  });
+}
+
+/**
+ * A PENDENCIA DE PAGAMENTO DA PARADA (4.5): a ocorrencia `PAYMENT_NOT_RECEIVED`
+ * ou `PAYMENT_PARTIAL` da tentativa, aberta pelo sistema SE ainda nao existe
+ * uma ativa — o recolhimento que passa de novo pela mesma parada nao repete o
+ * relato. PRE-CONDICAO: a entrega travada.
+ */
+export async function ensurePaymentIncidentWithin(
+  tx: IncidentTx,
+  input: Scope & {
+    deliveryId: string;
+    runId: string | null;
+    attemptNo: number;
+    courierId: string | null;
+    kind: 'PAYMENT_NOT_RECEIVED' | 'PAYMENT_PARTIAL';
+    reasonCode?: string | null;
+    reportedBy: string;
+    data?: Record<string, unknown> | null;
+    now: Date;
+  },
+): Promise<{ incident: IncidentRow; opened: boolean }> {
+  const existing = await tx.deliveryIncident.findFirst({
+    where: {
+      tenantId: input.tenantId,
+      branchId: input.branchId,
+      deliveryId: input.deliveryId,
+      attemptNo: input.attemptNo,
+      kind: input.kind,
+      status: { in: ACTIVE },
+    },
+    select: INCIDENT_ROW_SELECT,
+  });
+  if (existing) return { incident: existing, opened: false };
+  const opened = await openIncidentWithin(tx, {
+    tenantId: input.tenantId,
+    branchId: input.branchId,
+    deliveryId: input.deliveryId,
+    runId: input.runId,
+    attemptNo: input.attemptNo,
+    courierId: input.courierId,
+    kind: input.kind,
+    reasonCode: input.reasonCode ?? null,
+    source: 'SYSTEM',
+    reportedBy: input.reportedBy,
+    intentId: null,
+    data: input.data ?? null,
+    now: input.now,
+  });
+  return { incident: opened.incident, opened: opened.outcome === 'opened' };
+}
+
+/**
+ * O CANCELAMENTO DA ENTREGA E AS OCORRENCIAS DELA (4.5, §2.3). Com a entrega
+ * travada (conta -> entrega -> OCORRENCIA):
+ *
+ *   - `incidentId` (a ocorrencia que o operador estava tratando) tem de ser
+ *     ativa e DESTA entrega; ela e resolvida com `CANCELLED`;
+ *   - as outras ativas que aceitam `CANCELLED` sao resolvidas junto (as de
+ *     pagamento ficam: cancelar nao quita divida nem conflito);
+ *   - COM A MERCADORIA NA RUA (despachada), alguem carrega a custodia
+ *     `WITH_COURIER`: a ocorrencia do operador, a da volta ja autorizada, ou
+ *     uma `STORE_CANCELLED_IN_ROUTE` nova, ja resolvida. Enquanto a custodia
+ *     existir, o entregador nao fica disponivel (`releaseCourierIfIdle`).
+ */
+export async function cancelStopIncidentsWithin(
+  tx: IncidentTx,
+  input: Scope & {
+    deliveryId: string;
+    runId: string | null;
+    attemptNo: number;
+    courierId: string | null;
+    goodsOut: boolean;
+    incidentId: string | null;
+    actor: string;
+    now: Date;
+  },
+): Promise<IncidentRow[]> {
+  const [active, custody] = await Promise.all([
+    tx.deliveryIncident.findMany({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        deliveryId: input.deliveryId,
+        status: { in: ACTIVE },
+      },
+      select: { id: true },
+    }),
+    tx.deliveryIncident.findMany({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        deliveryId: input.deliveryId,
+        attemptNo: input.attemptNo,
+        goodsCustody: 'WITH_COURIER',
+      },
+      select: { id: true },
+    }),
+  ]);
+  const locked = await lockIncidentsWithin(
+    tx,
+    input,
+    [...active, ...custody].map((row) => row.id),
+  );
+  const chosen = input.incidentId
+    ? locked.find(
+        (row) => row.id === input.incidentId && ACTIVE.includes(row.status),
+      )
+    : undefined;
+  if (input.incidentId && !chosen) {
+    throw new ConflictException({
+      code: 'DELIVERY_INCIDENT_NOT_ACTIVE',
+      message:
+        'A ocorrência informada não está aberta nesta entrega. Atualize a Central e tente de novo.',
+    });
+  }
+  const changed: IncidentRow[] = [];
+  let custodyHolder: IncidentRow | null =
+    locked.find((row) => row.goodsCustody === 'WITH_COURIER') ?? null;
+  const ordered = chosen
+    ? [chosen, ...locked.filter((row) => row.id !== chosen.id)]
+    : locked;
+  for (const incident of ordered) {
+    if (!ACTIVE.includes(incident.status)) continue;
+    const kind = incident.kind as DeliveryIncidentKind;
+    if (!incidentResolutionAllowed(kind, 'CANCELLED')) {
+      if (incident.id === chosen?.id) {
+        // A maquina recusa com a mensagem certa (pendencia de pagamento).
+        await transitionIncidentWithin(
+          tx,
+          incident,
+          { type: 'RESOLVE', resolution: 'CANCELLED' },
+          { actor: input.actor, now: input.now },
+        );
+      }
+      continue;
+    }
+    const carries = input.goodsOut && custodyHolder === null;
+    const resolved = await transitionIncidentWithin(
+      tx,
+      incident,
+      { type: 'RESOLVE', resolution: 'CANCELLED' },
+      {
+        actor: input.actor,
+        now: input.now,
+        data: carries ? { goodsCustody: 'WITH_COURIER' } : undefined,
+        entryData: carries ? { goodsCustody: 'WITH_COURIER' } : null,
+      },
+    );
+    if (carries) custodyHolder = resolved;
+    changed.push(resolved);
+  }
+  if (input.goodsOut && custodyHolder === null) {
+    const opened = await openIncidentWithin(tx, {
+      tenantId: input.tenantId,
+      branchId: input.branchId,
+      deliveryId: input.deliveryId,
+      runId: input.runId,
+      attemptNo: input.attemptNo,
+      courierId: input.courierId,
+      kind: 'STORE_CANCELLED_IN_ROUTE',
+      source: 'OPERATOR',
+      reportedBy: input.actor,
+      intentId: null,
+      goodsCustody: 'WITH_COURIER',
+      data: { detectedBy: 'CANCEL_IN_ROUTE' },
+      now: input.now,
+    });
+    changed.push(
+      await transitionIncidentWithin(
+        tx,
+        opened.incident,
+        { type: 'RESOLVE', resolution: 'CANCELLED' },
+        {
+          actor: input.actor,
+          now: input.now,
+          entryData: { goodsCustody: 'WITH_COURIER' },
+        },
+      ),
+    );
+  }
+  return changed;
+}
+
 /** Uma entrada do fio, com o proximo `seq` da ocorrencia (ja travada). */
 export async function appendIncidentEntryWithin(
   tx: IncidentTx,

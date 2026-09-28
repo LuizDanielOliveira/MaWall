@@ -103,6 +103,11 @@ describe('o 404 do portal do entregador e um so', () => {
       `/public/v1/run/${TOKEN}/stops/qualquer/arrived`,
       `/public/v1/run/${TOKEN}/stops/qualquer/delivered`,
       `/public/v1/run/${TOKEN}/stops/qualquer/payment`,
+      // As ocorrencias (Entregas V3 4.5): o mesmo 404, token ruim ou portal
+      // desligado.
+      `/public/v1/run/${TOKEN}/stops/qualquer/incidents`,
+      `/public/v1/run/${TOKEN}/incidents`,
+      `/public/v1/run/${TOKEN}/incidents/qualquer/ack`,
     ]) {
       const comToken = await request(ligado.getHttpServer() as Server)
         .post(caminho)

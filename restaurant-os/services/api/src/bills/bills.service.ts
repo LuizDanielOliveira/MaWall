@@ -2651,6 +2651,149 @@ export class BillsService {
   }
 
   /**
+   * O RECEBIMENTO EM PARTE NA PORTA (Entregas V3 4.5, PAY03) — dentro da
+   * transacao do recolhimento, que ja segura conta -> entrega -> caixa FOR
+   * SHARE.
+   *
+   * Um `ExternalPaymentRecord` por parte dita (a chave do comando so na
+   * primeira, pelo mesmo unique de sempre), e o recalculo CANONICO da conta:
+   * ela fica `PARTIALLY_PAID` pelo que entrou e aberta pelo resto. NAO fecha a
+   * conta, nao dispara o estoque `ON_BILL_CLOSED` e nao inventa desconto nem
+   * receita pela diferenca. A conta ainda `OPEN` (entrega nunca "pede a
+   * conta") passa a `PAYMENT_REQUESTED` antes: e o estado em que o salao
+   * aceita pagamento, e o recalculo a leva a `PARTIALLY_PAID`.
+   *
+   * A soma TEM de ficar abaixo do saldo: parte que quitasse a conta e baixa
+   * inteira, e e o nucleo da baixa (`settleDeliveryWithin`) quem a faz.
+   */
+  async recordDoorPaymentsWithin(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    input: {
+      billId: string;
+      parts: ReadonlyArray<{
+        method: PaymentMethod;
+        amountCents: number;
+        tenderedCents: number;
+        changeCents: number;
+      }>;
+      cashRegisterId: string;
+      note: string;
+      idempotencyKeyId: string | null;
+    },
+  ): Promise<{
+    paymentIds: string[];
+    paidCents: number;
+    totalCents: number;
+    status: BillStatus;
+  }> {
+    const branchId = this.getBranchId(user);
+    const before = await this.recalculateBill(
+      tx,
+      input.billId,
+      user.tenantId,
+      branchId,
+    );
+    if (
+      before.status === BillStatus.CANCELLED ||
+      before.status === BillStatus.CLOSED ||
+      before.closedAt
+    ) {
+      throw new ConflictException({
+        code: 'BILL_NOT_PAYABLE',
+        message: 'A conta desta entrega não aceita mais pagamento.',
+      });
+    }
+    const receivedNow = input.parts.reduce(
+      (sum, part) => sum + part.amountCents,
+      0,
+    );
+    const remaining = Math.max(0, before.totalCents - before.paidCents);
+    if (
+      input.parts.length === 0 ||
+      receivedNow <= 0 ||
+      receivedNow >= remaining
+    ) {
+      throw new ConflictException({
+        code: 'DOOR_PARTIAL_NOT_PARTIAL',
+        message:
+          'O recebimento em parte precisa ficar abaixo do saldo da conta. Confira o valor recebido na porta.',
+      });
+    }
+    if (before.status === BillStatus.OPEN) {
+      await tx.bill.update({
+        where: { id: input.billId, tenantId: user.tenantId, branchId },
+        data: { status: BillStatus.PAYMENT_REQUESTED },
+      });
+    }
+    const paymentIds: string[] = [];
+    for (const [index, part] of input.parts.entries()) {
+      const payment = await tx.externalPaymentRecord.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          billId: input.billId,
+          idempotencyKeyId: index === 0 ? input.idempotencyKeyId : null,
+          cashRegisterId: input.cashRegisterId,
+          method: part.method,
+          amountCents: part.amountCents,
+          tenderedCents: part.tenderedCents,
+          changeCents: part.changeCents,
+          note: input.note,
+          createdBy: user.sub,
+        },
+        select: { id: true },
+      });
+      paymentIds.push(payment.id);
+    }
+    const after = await this.recalculateBill(
+      tx,
+      input.billId,
+      user.tenantId,
+      branchId,
+    );
+    await this.domainEventsService.appendWithin(tx, {
+      tenantId: user.tenantId,
+      branchId,
+      aggregateType: 'Bill',
+      aggregateId: input.billId,
+      correlationId: null,
+      eventType: 'bill.payment_registered',
+      payload: this.toJson({
+        billId: input.billId,
+        tableSessionId: null,
+        method: input.parts.length === 1 ? input.parts[0].method : null,
+        amountCents: receivedNow,
+        tenderedCents: input.parts.reduce(
+          (sum, part) => sum + part.tenderedCents,
+          0,
+        ),
+        changeCents: input.parts.reduce(
+          (sum, part) => sum + part.changeCents,
+          0,
+        ),
+        paidCents: after.paidCents,
+        totalCents: after.totalCents,
+        status: after.status,
+        cashRegisterId: input.cashRegisterId,
+        billSplitId: null,
+      }),
+      metadata: this.toJson({
+        source: 'BillsService.recordDoorPaymentsWithin',
+        partial: true,
+        paymentIds,
+      }),
+      createdBy: user.sub,
+    });
+    return {
+      paymentIds,
+      paidCents: after.paidCents,
+      totalCents: after.totalCents,
+      status: after.status,
+    };
+  }
+
+  /**
    * FECHAMENTO CANÔNICO DA CONTA — o único lugar onde uma Bill vira CLOSED.
    *
    * Fechar não é escrever `status = CLOSED`. É também o gatilho de estoque da
