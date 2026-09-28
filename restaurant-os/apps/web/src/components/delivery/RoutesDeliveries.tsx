@@ -3694,9 +3694,14 @@ const SIM_MIN_CHARS = 3;
  * por chamada antes do cache). O placeholder convida os tres: "pedido,
  * cliente ou bairro".
  *
- * "Pedido" e a unica das tres que NUNCA e endereco: um codigo e so digitos.
- * Recusar esse caso custa uma linha e economiza a chamada inteira toda vez
- * que o operador procura o pedido 98765 — que e o uso mais comum da busca.
+ * "Pedido" e a unica das tres que NUNCA e endereco. Recusar esse caso custa
+ * uma linha e economiza a chamada inteira toda vez que o operador procura um
+ * pedido — que e o uso mais comum da busca. O codigo da entrega NAO e so
+ * digitos: e `#D-1042` (`delivery.dto.ts`), com uma letra. Ate o incremento
+ * 7 da V3 ele passava por endereco e ia ao geocodificador pago 320 ms depois
+ * de digitado (V2-U23, `digitar-na-busca-nao-mexe-no-mapa.behavior`). Agora
+ * o que comeca com `#` e o que e uma ou duas letras mais numero (`D-1042`)
+ * ficam na fila: endereco nenhum comeca assim.
  *
  * Nome de cliente ainda passa, e passa de proposito: nao ha como distinguir
  * "Maria Silva" de "Vila Silva" sem adivinhar, e adivinhar errado esconderia
@@ -3704,7 +3709,11 @@ const SIM_MIN_CHARS = 3;
  * consulta em cache; para o outro lado, e a tela nao responder.
  */
 function pareceEndereco(texto: string): boolean {
-  return texto.length >= SIM_MIN_CHARS && /\p{L}/u.test(texto);
+  return (
+    texto.length >= SIM_MIN_CHARS &&
+    /\p{L}/u.test(texto) &&
+    !/^#|^\p{L}{0,2}\s*-?\s*\d+$/u.test(texto)
+  );
 }
 
 function readMapFrame(): MapFrame {
