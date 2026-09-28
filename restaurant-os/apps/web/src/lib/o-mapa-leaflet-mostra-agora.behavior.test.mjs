@@ -16,7 +16,9 @@ registerTsxHooks();
  *    Leaflet) e uma so; cada selecao interrompe a anterior; nada fica
  *    agendado depois;
  *  - M10: aba oculta por 5 min — nenhum quadro escondido; ao voltar, UM
- *    quadro no agora, e a chegada que aconteceu escondida nao toca atrasada.
+ *    quadro no agora, e a chegada que aconteceu escondida nao toca atrasada;
+ *  - M09 (incremento 7): GPS fresco -> velho -> novo — um veiculo so, o ao
+ *    vivo nasce no ponto novo e nada o arrasta entre as observacoes.
  */
 
 const dom = new JSDOM('<!doctype html><div id="root"></div>', {
@@ -424,4 +426,126 @@ test("M10 (roteiro, Leaflet): aba oculta por 5 min — nenhum quadro escondido; 
   await pumpFrame();
   assert.equal(bruno.classList.contains("is-arrived-burst"), true);
   skewMs = 0;
+});
+
+/*
+ * V2-M09 NO LEAFLET (Entregas V3, incremento 7) — o par de "M09 (roteiro)"
+ * de `o-mapa-mostra-agora.behavior` (Mapbox). GPS fresco -> velho -> novo da
+ * Ana, com os quadros nas maos do teste:
+ *  - sempre UM veiculo dela na tela (o ao vivo OU a estimativa, nunca os
+ *    dois, nunca nenhum);
+ *  - o ao vivo nasce no ponto NOVO no mesmo commit, e os quadros seguintes nao
+ *    o movem: nenhuma posicao entre as duas observacoes e escrita (sem tween);
+ *  - nenhuma polilinha do mapa passa pelos pontos observados (o intervalo sem
+ *    GPS nao vira percurso desenhado).
+ */
+test("M09 (roteiro, Leaflet): GPS fresco -> velho -> novo — sempre UM veiculo da Ana; o ao vivo nasce no ponto novo, nenhum quadro o arrasta e nenhum percurso liga as observacoes", async (t) => {
+  const at = Date.now();
+  // Dois pontos observados FORA de qualquer vertice de rota da fixture.
+  const P1 = { lat: -23.5531, lng: -46.6317 };
+  const P2 = { lat: -23.5579, lng: -46.6263 };
+  const ago = (minutes) =>
+    new Date(Date.now() - minutes * 60_000).toISOString();
+  const withGps = (position, lastPositionAt) => {
+    const snapshot = data(at);
+    snapshot.couriers = snapshot.couriers.map((entry) =>
+      entry.id === "c-1" ? { ...entry, position, lastPositionAt } : entry,
+    );
+    return React.createElement(
+      LeafletDeliveryMap,
+      props(at, { data: snapshot }),
+    );
+  };
+  const anaIcons = () =>
+    [...window.document.querySelectorAll(".leaflet-marker-icon")].filter(
+      (icon) => icon.querySelector(".rd-veh-tag b")?.textContent === "AP",
+    );
+  const liveIcons = () =>
+    anaIcons().filter((icon) => icon.querySelector(".rd-veh.is-live"));
+  const simIcons = () =>
+    anaIcons().filter((icon) => !icon.querySelector(".rd-veh.is-live"));
+  const liveLayer = (map) => {
+    let found = null;
+    map.eachLayer((layer) => {
+      if (
+        layer instanceof L.Marker &&
+        layer.getElement()?.querySelector(".rd-veh.is-live")
+      )
+        found = layer;
+    });
+    return found;
+  };
+  const same = (latlng, point) =>
+    Math.abs(latlng.lat - point.lat) < 1e-9 &&
+    Math.abs(latlng.lng - point.lng) < 1e-9;
+  // Um ponto ESTRITAMENTE entre P1 e P2, sobre a reta: o quadro de um tween.
+  const between = (latlng) => {
+    const dx = P2.lng - P1.lng;
+    const dy = P2.lat - P1.lat;
+    const s = ((latlng.lng - P1.lng) * dx + (latlng.lat - P1.lat) * dy) /
+      (dx * dx + dy * dy);
+    const off = Math.hypot(
+      P1.lng + s * dx - latlng.lng,
+      P1.lat + s * dy - latlng.lat,
+    );
+    return s > 1e-6 && s < 1 - 1e-6 && off < 1e-5;
+  };
+  const drawnThrough = (map) => {
+    const hits = [];
+    map.eachLayer((layer) => {
+      if (!(layer instanceof L.Polyline)) return;
+      for (const latlng of layer.getLatLngs().flat(3))
+        if (same(latlng, P1) || same(latlng, P2) || between(latlng))
+          hits.push(latlng);
+    });
+    return hits;
+  };
+  const writesBefore = writes.length;
+
+  // FRESCA: o ao vivo no ponto real; a estimativa dela sai da tela.
+  const { root, map } = await mountMap(t, withGps(P1, ago(0.2)));
+  await pumpFrame();
+  assert.equal(anaIcons().length, 1, "fresca: um veiculo da Ana");
+  assert.equal(liveIcons().length, 1, "fresca: o ao vivo esta na tela");
+  const first = liveLayer(map);
+  assert.ok(same(first.getLatLng(), P1), "o ao vivo esta no ponto observado");
+  for (let i = 0; i < 3; i += 1) await pumpFrame();
+  assert.ok(same(first.getLatLng(), P1), "os quadros nao mexem no ao vivo");
+
+  // VELHA (> 3 min): o servidor deixa de mandar `position`. O ao vivo sai e a
+  // ESTIMATIVA volta — nunca os dois, nunca nenhum.
+  await React.act(async () => root.render(withGps(null, ago(5))));
+  await pumpFrame();
+  assert.equal(anaIcons().length, 1, "velha: um veiculo da Ana");
+  assert.equal(liveIcons().length, 0, "o ponto velho nao finge ser vivo");
+  assert.equal(simIcons().length, 1, "a estimativa voltou");
+  assert.equal(liveLayer(map), null);
+
+  // NOVA: o ao vivo volta, no ponto NOVO, no mesmo commit.
+  await React.act(async () => root.render(withGps(P2, ago(0))));
+  assert.equal(anaIcons().length, 1, "nova: um veiculo da Ana");
+  assert.equal(liveIcons().length, 1);
+  assert.equal(simIcons().length, 0, "a estimativa saiu de novo");
+  const second = liveLayer(map);
+  assert.ok(second && second !== first, "um marcador ao vivo novo");
+  assert.ok(same(second.getLatLng(), P2), "nasce no ponto novo");
+  for (let i = 0; i < 5; i += 1) await pumpFrame();
+  assert.ok(same(second.getLatLng(), P2), "nenhum quadro arrasta o ao vivo");
+
+  // Nenhuma posicao intermediaria escrita em marcador nenhum, e o ao vivo
+  // nunca foi reposicionado (nasceu onde estava).
+  const cycle = writes.slice(writesBefore);
+  assert.deepEqual(
+    cycle.filter((entry) => between(entry.latlng)).map((entry) => entry.latlng),
+    [],
+    "um quadro entre as duas observacoes foi escrito (tween)",
+  );
+  assert.equal(
+    cycle.filter((entry) => entry.marker === first || entry.marker === second)
+      .length,
+    0,
+    "o ao vivo foi arrastado por setLatLng",
+  );
+  // Nenhum percurso desenhado passando pelas observacoes.
+  assert.deepEqual(drawnThrough(map), [], "percurso inventado entre observacoes");
 });
