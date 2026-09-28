@@ -9,6 +9,7 @@ import {
   CourierRunError,
   DELIVERY_CODE_LOCKED,
   DELIVERY_CODE_WRONG,
+  fetchChanges,
   fetchRun,
   freshIdempotencyKey,
   idempotencyKeyFor,
@@ -379,6 +380,58 @@ test("falha de rede e 5xx tem nomes proprios, e o corpo torto e malformed", asyn
 
   const torto = fetcherOf(() => ok({ courier: { name: "x" } }));
   assert.equal((await failureOf(fetchRun(TOKEN, torto))).kind, "malformed");
+});
+
+test("Entregas V3 3.6: o canal de mudancas — GET com a revisao na query, token so no caminho, sem cache, corpo so revisao e relogio", async () => {
+  const { fetcher, calls } = fetcherOf(() =>
+    ok({ revision: 12, serverNow: "2026-09-18T22:58:00.000Z", extra: "x" }),
+  );
+  assert.deepEqual(await fetchChanges(TOKEN, 11, { fetcher }), {
+    revision: 12,
+    serverNow: "2026-09-18T22:58:00.000Z",
+  });
+  const [call] = calls;
+  const url = new URL(call!.url, "https://portal.example");
+  assert.equal(url.pathname.endsWith(`/public/v1/run/${TOKEN}/changes`), true);
+  assert.equal(url.search, "?after=11");
+  assert.equal(url.search.includes(TOKEN), false, "o token nunca vai na query");
+  assert.equal(call!.init.method, "GET");
+  assert.equal(call!.init.cache, "no-store");
+  assert.equal(call!.init.credentials, "omit");
+  assert.equal(headerOf(call!, "idempotency-key"), null);
+  // O cursor sai inteiro e nunca negativo.
+  await fetchChanges(TOKEN, -3.7, { fetcher });
+  assert.equal(new URL(calls[1]!.url, "https://x.example").search, "?after=0");
+});
+
+test("Entregas V3 3.6: os desfechos do canal — 404 e gone, 503 traz o Retry-After, corpo torto e malformed", async () => {
+  const gone = fetcherOf(
+    () =>
+      new Response(JSON.stringify({ message: "Link não encontrado" }), {
+        status: 404,
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  assert.equal((await failureOf(fetchChanges(TOKEN, 1, gone))).kind, "gone");
+  const cheio = fetcherOf(
+    () => new Response("", { status: 503, headers: { "retry-after": "15" } }),
+  );
+  const busy = await failureOf(fetchChanges(TOKEN, 1, cheio));
+  assert.equal(busy.kind, "unavailable");
+  assert.equal(busy.retryAfterSeconds, 15);
+  for (const body of [
+    { revision: 1.5, serverNow: "x" },
+    { revision: "12", serverNow: "x" },
+    { revision: 12 },
+    [],
+  ]) {
+    const torto = fetcherOf(() => ok(body));
+    assert.equal((await failureOf(fetchChanges(TOKEN, 1, torto))).kind, "malformed");
+  }
+  const rede = fetcherOf(() => {
+    throw new TypeError("Failed to fetch");
+  });
+  assert.equal((await failureOf(fetchChanges(TOKEN, 1, rede))).kind, "network");
 });
 
 test("campo obrigatorio ausente ou de outro tipo derruba a view inteira", () => {

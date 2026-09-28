@@ -789,14 +789,28 @@ test("falha na primeira leitura: frase por tipo e botao de tentar de novo", () =
 });
 
 test("aviso de rede sobre a tela viva, com botao para fechar", () => {
+  /*
+   * Entregas V3 3.6: a rede caida e ESTADO DA CONEXAO e tem faixa propria
+   * (`data-key="conn"`), separada do aviso da pagina. A rota continua na
+   * tela; o aviso fechavel continua existindo para as outras falhas.
+   */
   const stale = reduce(ready(), { type: "load-failed", kind: "network" });
   const html = renderApp(stale, env());
   assert.ok(
-    html.includes('class="crun-notice" data-tone="error" role="alert"'),
+    html.includes(
+      '<p class="crun-conn" data-key="conn" data-state="offline" aria-live="polite">Sem conexão — mostrando a última leitura</p>',
+    ),
   );
-  assert.ok(html.includes("Sem conexão agora — mostrando a última leitura."));
-  assert.ok(html.includes('data-action="dismiss" aria-label="Fechar aviso"'));
+  assert.equal(count(html, 'class="crun-notice"'), 0);
   assert.ok(html.includes("Rafael Guimarães"), "a rota continua na tela");
+  const fora = renderApp(
+    reduce(ready(), { type: "load-failed", kind: "unavailable" }),
+    env(),
+  );
+  assert.ok(
+    fora.includes('class="crun-notice" data-tone="error" role="alert"'),
+  );
+  assert.ok(fora.includes('data-action="dismiss" aria-label="Fechar aviso"'));
 });
 
 test("texto do servidor nunca vira markup", () => {

@@ -130,8 +130,12 @@ export type DeclarationError = Readonly<{ stopId: string; text: string }> | null
  *   commandEpoch .. sobe a cada resposta de comando aplicada. E a regua
  *                   LEGADA: sem revisao, uma leitura que comecou antes da
  *                   ultima resposta de comando e mais velha que ela.
- *   connection .... o estado do canal; sem canal de mudancas (3.6) a tela so
- *                   le a cada 60 s ("polling").
+ *   connection .... a faixa de conexao (Entregas V3 3.6), separada do aviso da
+ *                   pagina: `live` com o canal de mudancas de pe (e so depois
+ *                   de uma revisao observada), `reconnecting` no recuo dele,
+ *                   `polling` quando a tela le de tempos em tempos (API sem
+ *                   canal, ou o canal caido), `offline` quando a ultima
+ *                   leitura nao chegou.
  */
 export type SyncState = Readonly<{
   generation: number;
@@ -289,6 +293,11 @@ export type Action =
       retryAfterSeconds?: number | null;
     }>
   | Readonly<{ type: "gone" }>
+  /** O canal de mudancas mudou de estado (`sync.ts`). */
+  | Readonly<{
+      type: "connection";
+      connection: "live" | "reconnecting" | "polling";
+    }>
   | Readonly<{ type: "tab"; tab: Tab }>
   | Readonly<{ type: "period"; period: Period }>
   | Readonly<{ type: "command-start"; envelope: CommandEnvelope }>
@@ -378,7 +387,7 @@ export function isTab(value: string | null | undefined): value is Tab {
 /** A frase de cada falha — honesta, curta, e com o que fazer. */
 export function failureMessage(
   kind: CourierRunFailureKind,
-  options: Readonly<{ stale?: boolean; code?: string | null }> = {},
+  options: Readonly<{ code?: string | null }> = {},
 ): string {
   switch (kind) {
     case "rate":
@@ -400,7 +409,7 @@ export function failureMessage(
       // nao pode consertar a coordenada do aparelho dele.
       return ct.status.other;
     case "network":
-      return options.stale ? ct.status.networkStale : ct.status.network;
+      return ct.status.network;
     case "unavailable":
       return ct.status.unavailable;
     case "malformed":
@@ -601,25 +610,38 @@ export function reduce(state: AppState, action: Action): AppState {
         declarationError: null,
         position: { ...state.position, status: "off" },
       };
+    case "connection":
+      // "Conectado" so depois de uma revisao observada: o canal de pe sem
+      // vista na tela nao prova nada.
+      return state.phase === "gone" ||
+        (action.connection === "live" && state.sync.revision === null) ||
+        state.sync.connection === action.connection
+        ? state
+        : { ...state, sync: { ...state.sync, connection: action.connection } };
     case "load-failed": {
       // Uma falha que chega depois do "Vencido" e de uma leitura que ja nao
       // importa: a tela de link vencido nao vira "falhou".
       if (state.phase === "gone") return state;
       if (state.view) {
-        // Ja ha uma leitura: ela continua na tela, com a idade dita. Nenhum
-        // comando em voo e tocado — a leitura falhou, nao o toque.
-        return {
-          ...state,
-          sync: {
-            ...state.sync,
-            connection:
-              action.kind === "network" ? "offline" : state.sync.connection,
-          },
-          notice: {
-            tone: "error",
-            text: failureMessage(action.kind, { stale: true }),
-          },
-        };
+        /*
+         * Ja ha uma leitura: ela continua na tela, com a idade dita. Nenhum
+         * comando em voo e tocado — a leitura falhou, nao o toque.
+         *
+         * A REDE CAIDA E ESTADO DA CONEXAO, e nao aviso (Entregas V3 3.6): ela
+         * aparece na faixa de conexao ("Sem conexão — mostrando a última
+         * leitura") e o aviso da pagina — o desfecho do ultimo toque — fica
+         * onde estava. As outras falhas (limite, servidor fora, resposta
+         * torta) continuam no aviso.
+         */
+        return action.kind === "network"
+          ? { ...state, sync: { ...state.sync, connection: "offline" } }
+          : {
+              ...state,
+              notice: {
+                tone: "error",
+                text: failureMessage(action.kind),
+              },
+            };
       }
       return {
         ...state,
@@ -919,6 +941,20 @@ export function reduce(state: AppState, action: Action): AppState {
 }
 
 /**
+ * A FRASE DA FAIXA DE CONEXAO — ou nada. `nowPerf` e o relogio da pagina
+ * (`performance.now()`), o mesmo de `lastSyncedAt`.
+ */
+export function connectionLabel(state: AppState, nowPerf: number): string {
+  const { connection, revision, lastSyncedAt } = state.sync;
+  if (connection === "live") return revision === null ? "" : ct.conn.live;
+  if (connection === "reconnecting") return ct.conn.reconnecting;
+  if (connection === "offline") return ct.conn.offline;
+  return connection === "polling" && lastSyncedAt !== null
+    ? ct.conn.updated(Math.floor((nowPerf - lastSyncedAt) / 60_000))
+    : "";
+}
+
+/**
  * A REGUA: esta view pode substituir a que esta na tela?
  *
  *   - as duas com revisao: so se nao for MENOR (vale entre corridas tambem —
@@ -975,15 +1011,23 @@ function applyView(
       revision: view.sync?.revision ?? null,
       runId,
       lastSyncedAt: receivedAt,
-      connection: "polling",
+      // A leitura chegou: "sem conexao" acabou. O estado do canal (ao vivo,
+      // reconectando) e dele, e uma leitura nao o apaga.
+      connection:
+        state.sync.connection === "offline" ||
+        state.sync.connection === "connecting"
+          ? "polling"
+          : state.sync.connection,
     },
     /*
-     * Uma leitura boa apaga o aviso de "sem conexao"; um aviso de erro de
-     * acao ja foi lido e tambem sai — a tela nova e a resposta. O aviso de
-     * SUCESSO de um toque nasce depois desta linha, em `command-response`,
-     * junto com a view que o provou.
+     * O AVISO DA PAGINA E O DESFECHO DO ULTIMO TOQUE, e a conexao tem faixa
+     * propria (3.6): com revisao, uma leitura NAO o apaga — com o canal, a
+     * leitura que o proprio toque acorda chegaria logo depois dele e o
+     * sumiria da tela. Contra a API sem revisao, como sempre: a leitura boa
+     * apaga o aviso (o de sucesso nasce depois desta linha, em
+     * `command-response`).
      */
-    notice: null,
+    notice: view.sync ? state.notice : null,
     goneBranch: { name: view.branch.name, phone: view.branch.phone },
     /*
      * A PARADA QUE NAO PEDE MAIS CODIGO NAO GUARDA RASCUNHO NEM RECUSA.

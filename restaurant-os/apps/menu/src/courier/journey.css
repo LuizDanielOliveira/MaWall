@@ -365,6 +365,17 @@
     line-height: var(--store-lh-title);
   }
 
+  .crun-conn {
+    margin: 0 var(--store-space-4) var(--store-space-2);
+    color: var(--store-text-muted);
+    font-size: var(--store-text-label);
+  }
+
+  .crun-conn[data-state="offline"],
+  .crun-conn[data-state="reconnecting"] {
+    font-weight: 600;
+  }
+
   .crun-rsv > .crun-route-section {
     margin: 0 0 var(--store-space-3);
   }

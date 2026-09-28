@@ -317,12 +317,24 @@ export const ct = {
     noPhone: "Peça outro link pelo WhatsApp que mandou este.",
   },
 
+  /*
+   * A FAIXA DE CONEXAO (Entregas V3 3.6), separada do aviso da pagina: o
+   * aviso e o desfecho do ultimo toque; a faixa diz de onde vem o que esta na
+   * tela. "Conectado" so com o canal de pe E uma revisao ja observada.
+   */
+  conn: {
+    live: "Conectado",
+    updated: (minutes: number) =>
+      minutes < 1 ? "Atualizado agora" : `Atualizado há ${minutes} min`,
+    reconnecting: "Reconectando…",
+    offline: "Sem conexão — mostrando a última leitura",
+  },
+
   status: {
     loading: "Carregando sua rota…",
     retry: "Tentar de novo",
     network:
       "Sem conexão com o restaurante. Confira a internet e tente de novo.",
-    networkStale: "Sem conexão agora — mostrando a última leitura.",
     rate: "Muitas tentativas. Espere um minuto e tente de novo.",
     unavailable:
       "O sistema do restaurante está fora do ar. Tente em instantes.",

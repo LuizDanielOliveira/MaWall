@@ -49,6 +49,7 @@ import {
   CODE_FIELD_MAXLENGTH,
   commandFor,
   commandTarget,
+  connectionLabel,
   failureMessage,
 } from "./state.ts";
 import type { CommandKind } from "./api.ts";
@@ -241,6 +242,19 @@ function renderNotice(state: AppState): string {
     `</div>` +
     announcer
   );
+}
+
+/**
+ * A FAIXA DE CONEXAO (Entregas V3 3.6): regiao propria (`data-key="conn"`),
+ * separada do aviso da pagina — "Conectado", "Atualizado há N min",
+ * "Reconectando…", "Sem conexão — mostrando a última leitura". Sem frase, sem
+ * faixa.
+ */
+function renderConnection(state: AppState, env: RenderEnv): string {
+  const label = connectionLabel(state, env.nowPerf);
+  return label
+    ? `<p class="crun-conn" data-key="conn" data-state="${state.sync.connection}" aria-live="polite">${esc(label)}</p>`
+    : "";
 }
 
 function journeyButton(id: string): string {
@@ -1185,6 +1199,7 @@ export function renderApp(state: AppState, env: RenderEnv): string {
     `<div class="crun" data-phase="ready" data-tab="${state.tab}">` +
     renderHeader(view) +
     renderNav(state.tab) +
+    renderConnection(state, env) +
     renderNotice(state) +
     main +
     `</div>`

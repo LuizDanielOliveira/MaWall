@@ -18,6 +18,7 @@ import {
   CODE_FIELD_MAXLENGTH,
   commandFor,
   commandTarget,
+  connectionLabel,
   failureMessage,
   initialState,
   isTab,
@@ -166,7 +167,18 @@ test("falha de rede COM leitura anterior mantem a tela e avisa que ela envelhece
   const state = reduce(ready, { type: "load-failed", kind: "network" });
   assert.equal(state.phase, "ready");
   assert.equal(state.view, view);
-  assert.deepEqual(state.notice, { tone: "error", text: "Sem conexão agora — mostrando a última leitura." });
+  /*
+   * Entregas V3 3.6: o aviso de que a tela envelheceu mudou de lugar — mora
+   * na FAIXA DE CONEXAO, e nao mais no aviso da pagina (que e do desfecho do
+   * ultimo toque). A frase e a do roteiro: "Sem conexão — mostrando a última
+   * leitura".
+   */
+  assert.equal(state.sync.connection, "offline");
+  assert.equal(state.notice, null);
+  assert.equal(
+    connectionLabel(state, 1000),
+    "Sem conexão — mostrando a última leitura",
+  );
 });
 
 test("acao em voo: busy carrega o id; a resposta do servidor limpa o busy", () => {
@@ -194,9 +206,15 @@ test("o relato que deu certo poe a frase de sucesso; a leitura seguinte a tira",
   });
   // A recarga de rotina nao carrega frase nenhuma — e apaga a que ja foi lida.
   assert.equal(reduce(ok, lida(view, 3, ok.sync.commandEpoch)).notice, null);
-  // E um erro de rede continua apagando o sucesso a favor da verdade nova.
+  /*
+   * Entregas V3 3.6: a verdade nova de uma rede caida ("a tela envelheceu")
+   * aparece na faixa de conexao, que e dela. O desfecho do toque continua
+   * verdade e continua no aviso — antes a mesma faixa servia aos dois, e um
+   * tinha de apagar o outro.
+   */
   const stale = reduce(ok, { type: "load-failed", kind: "network" });
-  assert.equal(stale.notice?.tone, "error");
+  assert.deepEqual(stale.notice, ok.notice);
+  assert.equal(stale.sync.connection, "offline");
 });
 
 test("acao que falha: a tela fica como estava, com o aviso certo", () => {
@@ -838,6 +856,67 @@ test("V3-RUN02 no fio (3.4): o `run.id` que o servidor manda — o da saida na t
   const seguinte = reduce(digitado, lida(doServidor("run-B", 7, 2), 3));
   assert.equal(seguinte.sync.runId, "run-B");
   assert.equal(seguinte.codeDraft, null);
+});
+
+test("Entregas V3 3.6: a faixa de conexao — 'Conectado' so com revisao; o canal e a leitura nao apagam o estado um do outro", () => {
+  // Antes de qualquer vista, o canal de pe nao prova nada.
+  assert.equal(
+    reduce(initialState(), { type: "connection", connection: "live" }).sync
+      .connection,
+    "connecting",
+  );
+  const lida10 = reduce(initialState(), lida(comRevisao(view, 10), 1000));
+  assert.equal(lida10.sync.connection, "polling");
+  assert.equal(connectionLabel(lida10, 1000), "Atualizado agora");
+  assert.equal(connectionLabel(lida10, 1000 + 125_000), "Atualizado há 2 min");
+  const live = reduce(lida10, { type: "connection", connection: "live" });
+  assert.equal(connectionLabel(live, 1000), "Conectado");
+  // Uma leitura boa nao desliga o "ao vivo"; a rede caida vira "sem conexao"
+  // e a proxima leitura boa volta para a leitura periodica.
+  const relida = reduce(live, lida(comRevisao(view, 11), 2000));
+  assert.equal(relida.sync.connection, "live");
+  const semRede = reduce(relida, { type: "load-failed", kind: "network" });
+  assert.equal(
+    connectionLabel(semRede, 2000),
+    "Sem conexão — mostrando a última leitura",
+  );
+  assert.equal(
+    reduce(semRede, lida(comRevisao(view, 12), 3000)).sync.connection,
+    "polling",
+  );
+  assert.equal(
+    connectionLabel(
+      reduce(live, { type: "connection", connection: "reconnecting" }),
+      1000,
+    ),
+    "Reconectando…",
+  );
+  // Vencido: o canal nao mexe em nada.
+  const gone = reduce(live, { type: "gone" });
+  assert.equal(
+    reduce(gone, { type: "connection", connection: "live" }),
+    gone,
+  );
+});
+
+test("Entregas V3 3.6: com revisao, a leitura NAO apaga o desfecho do toque — a leitura que o proprio toque acorda chegaria logo depois dele", () => {
+  const r10 = reduce(initialState(), lida(comRevisao(view, 10), 1));
+  const ok = respondeu(
+    iniciar(r10, "arrive", "del-1042"),
+    comRevisao(view, 11),
+    2,
+  );
+  assert.deepEqual(ok.notice, {
+    tone: "info",
+    text: "Chegada registrada no restaurante.",
+  });
+  // O aviso do canal (revisao 11, a do proprio toque) e depois outra mudanca
+  // (12): o desfecho continua na tela ate o proximo toque ou o "fechar".
+  const lida11 = reduce(ok, lida(comRevisao(view, 11), 3, ok.sync.commandEpoch));
+  assert.deepEqual(lida11.notice, ok.notice);
+  const lida12 = reduce(lida11, lida(comRevisao(view, 12), 4, ok.sync.commandEpoch));
+  assert.deepEqual(lida12.notice, ok.notice);
+  assert.equal(reduce(lida12, { type: "notice", notice: null }).notice, null);
 });
 
 test("V3-CMD07: a resposta fala do alvo ORIGINAL, mesmo com outra parada ativa na tela", () => {

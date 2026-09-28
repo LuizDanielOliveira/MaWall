@@ -1098,7 +1098,13 @@ function toCourierError(error: unknown): CourierRunError {
     return new CourierRunError("network", 0, null, code);
   }
   if (error.kind === "unavailable") {
-    return new CourierRunError("unavailable", error.status, null, code);
+    // O `Retry-After` do 503 (canal cheio) vira o piso do recuo.
+    return new CourierRunError(
+      "unavailable",
+      error.status,
+      error.retryAfterSeconds,
+      code,
+    );
   }
   if (error.kind === "malformed") {
     return new CourierRunError("malformed", error.status, null, code);
@@ -1375,6 +1381,37 @@ export async function sendPosition(
     deps,
   );
   return runViewOrNull(payload);
+}
+
+/** O corpo do canal de mudancas: so a revisao e o relogio do servidor. */
+export type CourierChange = Readonly<{ revision: number; serverNow: string }>;
+
+/**
+ * `GET /run/:token/changes?after=<revisao>` — o canal de mudancas (Entregas V3
+ * 3.6). O servidor responde na hora se a revisao dele passou de `after`, ou
+ * segura ate 25 s; o teto daqui e o `long-poll` (35 s). O token continua so no
+ * caminho: a query leva um numero.
+ */
+export async function fetchChanges(
+  token: string,
+  after: number,
+  deps: CourierRunClientDeps = {},
+): Promise<CourierChange> {
+  const raw = await requestRaw(
+    runPath(token, `/changes?after=${Math.max(0, Math.trunc(after))}`),
+    { method: "GET" },
+    ENDPOINT_TIMEOUT_MS["long-poll"],
+    deps,
+  );
+  try {
+    if (!isRecord(raw)) throw new TypeError("changes: object");
+    return {
+      revision: int(raw.revision, "revision"),
+      serverNow: str(raw.serverNow, "serverNow"),
+    };
+  } catch {
+    throw new CourierRunError("malformed", 200);
+  }
 }
 
 export async function fetchJourney(
