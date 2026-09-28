@@ -1090,3 +1090,16 @@ e a pergunta fica inteira.
 
 - A lista de composição do planejador (U05).
 - `expectedStopIds` e `sinapseDecisionId` no despacho.
+
+### Gate do 5.0/5.1 com a confirmação de presença
+
+`pnpm gate:local -- --required --fail-fast` no `e671eb04`: **OK, 53 etapas
+verdes**.
+- Unitários: 649 suítes, 9.022 testes.
+- Integração: 121 suítes, 936 testes.
+- `pnpm test:e2e`: 17/17.
+- Peso: `/app/delivery` 399,09 KiB. As três checagens de "só sob demanda" da
+  Central passaram (confirmação de presença, ensaio de rota e o texto dos
+  dois).
+- **V2-C07 aprovado.** O servidor recusa a segunda saída simultânea, e a
+  central confirma a presença sem mexer em dinheiro.

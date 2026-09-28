@@ -10,10 +10,10 @@ Dimensões separadas: implementação · integração · verificação · aceite
 ## Resumo
 
 - Requisitos: 230
-- implementation: not_started 59 · partial 19 · implemented 26 · unknown 126
-- integration: not_integrated 59 · partial 19 · integrated 26 · unknown 126
-- verification: not_run 204 · passed 25 · failed 0 · blocked 1
-- acceptance: not_evaluated 205 · approved 25 · rejected 0
+- implementation: not_started 57 · partial 21 · implemented 27 · unknown 125
+- integration: not_integrated 57 · partial 21 · integrated 27 · unknown 125
+- verification: not_run 203 · passed 26 · failed 0 · blocked 1
+- acceptance: not_evaluated 204 · approved 26 · rejected 0
 
 ## V3-PHY — Conclusão física
 
@@ -32,13 +32,13 @@ Dimensões separadas: implementação · integração · verificação · aceite
 
 | id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
 | --- | --- | --- | --- | --- | --- |
-| V3-RUN01 | Corridas distintas com entregador e horários coincidentes | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN01 | Corridas distintas com entregador e horários coincidentes | partial · partial · not_run · not_evaluated | — | — | lado do servidor provado (delivery-run-identity.integration: duas corridas do mesmo entregador no mesmo horario ficam separadas; grupo legado misto nao e unido); o portal agrupado pela corrida ativa (3.4) entra no proximo PR |
 | V3-RUN02 | Token duradouro com nova corrida | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | logica de corrida no cliente pronta e testada (state: V3-RUN02), dormente ate o servidor enviar run.id (subpassos 3.1/3.4) |
 | V3-RUN03 | Nova tentativa do mesmo deliveryId | implemented · integrated · passed · approved | `services/api/src/delivery/courier-link.service.ts`; `apps/menu/src/courier/app.ts`; decisão: attemptNo por despacho; assertCurrentAttempt antes e sob a trava; COURIER_STOP_ATTEMPT_STALE e COURIER_CLIENT_OUTDATED | teste: courier-portal-commands.integration: RUN03 tentativa velha recebe 409 mesmo com token valido; teste: journey-app: recusa por tentativa velha atualiza a tela sem reenviar; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923; `3c19b574` pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal) → 904/904; `3c19b574` pnpm --filter api test:e2e → 5 suites, 17/17 | — |
 | V3-RUN04 | A entregue antes/depois do plano | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-RUN05 | B entregue antes de A | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-RUN06 | Cancelar B em loja→A→B→C | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-RUN07 | Cancelar a última ou todas as paradas restantes | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN07 | Cancelar a última ou todas as paradas restantes | partial · partial · not_run · not_evaluated | — | — | cancelar todas com o entregador na rua mantem ON_ROUTE e a corrida RETURNING em runs[] (5.1, RUN07b); a volta a partir do ponto real e o destino da mercadoria dependem de 5.3/5.5 e da ocorrencia (4.5) |
 | V3-RUN08 | Aplicar prévia enquanto muda endereço, prontidão ou vínculo | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-RUN09 | Filtro oculta parada concluída e mapa faz culling | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 
@@ -214,7 +214,7 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | V2-C04 | Endereço alterado após prévia | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-C05 | Parada cancelada/entrega frustrada | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-C06 | Entrega física versus estoque | unknown · unknown · not_run · not_evaluated | — | — | — |
-| V2-C07 | Reserva com motoboy ainda na rua | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-C07 | Reserva com motoboy ainda na rua | implemented · integrated · passed · approved | `services/api/src/delivery/delivery-run-state.ts`; `services/api/src/delivery/delivery.service.ts`; `apps/web/src/components/delivery/DispatchPresenceConfirm.tsx`; decisão: activeRunOf unico; confirmacao de presenca registra so presenca, o acerto continua no Recolher | teste: delivery-run-identity.integration: trava com corrida ON_ROUTE recusa (409 DELIVERY_COURIER_RUN_ACTIVE); teste: delivery-run-identity.integration: dois despachos concorrentes nao criam duas corridas; teste: delivery-run-identity.integration: RETURNING exige courierPresent e so registra presenca (sem pagamento, conta ou caixa); teste: web: 409 PRESENCE_REQUIRED mostra a confirmacao; confirmar envia UM pedido com courierPresent e chave nova; `e671eb04` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 649/9022; integracao 121/936; `e671eb04` cd apps/web && node --test ./src/lib/*.test.mjs (worktree da confirmacao de presenca, mesmo codigo) → 3508/3508 | — |
 | V2-C08 | Entregador externo ativo | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-C09 | Worker parado por mais de 15 minutos | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-C10 | Volume superior a 200 transições | unknown · unknown · not_run · not_evaluated | — | — | — |

@@ -324,13 +324,13 @@
       "source": "V3 Anexo A",
       "scenario": "Corridas distintas com entregador e horários coincidentes",
       "requirement": "runId mantém separação; adaptador legado não mistura registros ambíguos.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "lado do servidor provado (delivery-run-identity.integration: duas corridas do mesmo entregador no mesmo horario ficam separadas; grupo legado misto nao e unido); o portal agrupado pela corrida ativa (3.4) entra no proximo PR"
     },
     {
       "id": "V3-RUN02",
@@ -440,13 +440,13 @@
       "source": "V3 Anexo A",
       "scenario": "Cancelar a última ou todas as paradas restantes",
       "requirement": "Volta/mercadoria/ocorrência representadas sem afirmar visita aos destinos cancelados.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "cancelar todas com o entregador na rua mantem ON_ROUTE e a corrida RETURNING em runs[] (5.1, RUN07b); a volta a partir do ponto real e o destino da mercadoria dependem de 5.3/5.5 e da ocorrencia (4.5)"
     },
     {
       "id": "V3-RUN08",
@@ -2434,13 +2434,36 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Reserva com motoboy ainda na rua",
       "requirement": "Não reportar chegada à origem; não despachar segunda corrida simultânea.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e671eb04",
+          "result": "OK - 53 etapas; unitarios 649/9022; integracao 121/936"
+        },
+        {
+          "command": "cd apps/web && node --test ./src/lib/*.test.mjs (worktree da confirmacao de presenca, mesmo codigo)",
+          "sha": "e671eb04",
+          "result": "3508/3508"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "paths": [
+        "services/api/src/delivery/delivery-run-state.ts",
+        "services/api/src/delivery/delivery.service.ts",
+        "apps/web/src/components/delivery/DispatchPresenceConfirm.tsx"
+      ],
+      "tests": [
+        "delivery-run-identity.integration: trava com corrida ON_ROUTE recusa (409 DELIVERY_COURIER_RUN_ACTIVE)",
+        "delivery-run-identity.integration: dois despachos concorrentes nao criam duas corridas",
+        "delivery-run-identity.integration: RETURNING exige courierPresent e so registra presenca (sem pagamento, conta ou caixa)",
+        "web: 409 PRESENCE_REQUIRED mostra a confirmacao; confirmar envia UM pedido com courierPresent e chave nova"
+      ],
+      "decision": "activeRunOf unico; confirmacao de presenca registra so presenca, o acerto continua no Recolher"
     },
     {
       "id": "V2-C08",
