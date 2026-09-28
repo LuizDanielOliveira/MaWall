@@ -97,6 +97,25 @@ const SECTION_LOCALE_PART = Object.freeze({
   onboarding: "onboarding",
   settings: "settings",
 });
+/**
+ * O QUE SO EXISTE SOB DEMANDA NUNCA ENTRA NO FECHO DA SECAO (28/09/2026).
+ *
+ * Tirar um painel do fecho estatico e o jeito de caber no teto de script sem
+ * mexer no teto — e basta um `import` estatico esquecido para ele voltar,
+ * mudo, cobrado de toda abertura da rota. Aqui a pergunta e feita aos chunks
+ * CONSTRUIDOS: se o fecho da secao (com qualquer um dos motores do mapa)
+ * alcancar um destes prefixos, o gate reprova. O chunk tem de existir no
+ * build, senao a prova seria vazia. Na Central: a recusa do despacho pela
+ * corrida anterior (so depois de um 409), o ensaio de rota (so depois de um
+ * endereco escolhido) e o texto dos dois (Entregas V3, 5.6).
+ */
+const LAZY_ONLY_BY_SECTION = Object.freeze({
+  delivery: [
+    "DispatchPresenceConfirm-",
+    "RouteSimulationPanel-",
+    "pt-BR.deliveryOnDemand-",
+  ],
+});
 const partsOf = (section) => {
   const part = SECTION_LOCALE_PART[section];
   return part ? (Array.isArray(part) ? part : [part]) : [];
@@ -159,12 +178,24 @@ console.log("");
 console.log(
   `Script transferido por rota do painel (teto ${kib(SCRIPT_TRANSFER_MAX)}, brotli q9 + ${RESPONSE_HEADER_BYTES} B de cabecalho por resposta):`,
 );
-for (const route of await routeScriptTransfers()) {
+const routeRows = await routeScriptTransfers();
+for (const route of routeRows) {
   const ok = route.transferBytes <= SCRIPT_TRANSFER_MAX;
   failed ||= !ok;
   console.log(
     `${ok ? "PASS" : "FAIL"} ${route.section.padEnd(24)} ${kib(route.transferBytes).padStart(7)} / ${kib(SCRIPT_TRANSFER_MAX).padStart(7)}  ${route.chunkCount} respostas  ${route.chunk}`,
   );
+}
+
+console.log("");
+console.log("Fora do fecho estatico da secao (so sob demanda):");
+for (const route of routeRows) {
+  for (const { prefix, leaked } of route.lazyOnly) {
+    failed ||= leaked;
+    console.log(
+      `${leaked ? "FAIL" : "PASS"} ${route.section.padEnd(24)} ${prefix}*`,
+    );
+  }
 }
 
 if (failed) {
@@ -266,8 +297,17 @@ async function routeScriptTransfers() {
         : [null];
 
     let worst = null;
+    const lazyOnly = (LAZY_ONLY_BY_SECTION[id] ?? []).map((prefix) => {
+      graph.byPrefix(prefix);
+      return { prefix, leaked: false };
+    });
     for (const engine of engineRoots) {
       const reached = graph.staticClosure(engine ? [...roots, engine] : roots);
+      for (const entry of lazyOnly) {
+        entry.leaked ||= [...reached].some((name) =>
+          name.startsWith(entry.prefix),
+        );
+      }
       let transferBytes = 0;
       for (const name of reached) {
         transferBytes += graph.transferSize(name);
@@ -281,6 +321,7 @@ async function routeScriptTransfers() {
       chunk: worst.engine ? `${chunk} + ${worst.engine}` : chunk,
       chunkCount: worst.reached.size,
       transferBytes: worst.transferBytes,
+      lazyOnly,
     });
   }
   return rows.sort((a, b) => b.transferBytes - a.transferBytes);

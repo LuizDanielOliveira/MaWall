@@ -788,3 +788,318 @@ Isso ficou numa tarefa separada.
 - Integração: 119 suítes, 923 testes.
 - `pnpm test:e2e`: 17/17.
 - Peso: `/app/delivery` 399,20 KiB; Configurações 389,98 KiB.
+
+## Incremento 5, subpassos 5.0 e 5.1: identidade da corrida e estado físico (servidor)
+
+Branch `entregas-v3-inc5-identidade`, a partir de `cc9d1b1`
+(`permis/gracious-albattani-ej9gob`). Nenhuma migração.
+
+### O que mudou
+
+- **Estado físico da corrida, um só (`delivery-run-state.ts`, puro).**
+  `activeRunOf(courierId)` responde "em que corrida esta pessoa está agora":
+  sem `closedAt` e `ON_ROUTE` (parada DISPATCHED) ou `RETURNING` (tudo
+  concluído, inclusive parada cancelada depois da saída, sem presença). A
+  presença é a mesma do DTO (`derivedRunPresence`, extraída de
+  `buildDeliveryRunDto`). Duas regras físicas a mais: uma saída posterior do
+  mesmo entregador prova presença (a corrida antiga entregue e nunca
+  recolhida não prende ninguém), e uma corrida sem nada que saiu (toda parada
+  retirada) não está na rua. A leitura fica em `delivery-run-state-reader.ts`
+  (duas consultas, tenant e filial literais).
+- **Retrato único.** `readRunSources` roda dentro do RepeatableRead de
+  `readMapDeliveries` (e do `overview`), lendo todas as paradas de cada
+  corrida persistida, qualquer que seja o recorte do mapa.
+- **V3-RUN07b.** `releaseCourierIfIdle` não solta a pessoa quando há parada
+  cancelada na rua (`dispatchedAt`, sem retorno) numa corrida sem presença que
+  ainda é a ativa. A corrida com tudo cancelado na rua fica em `runs[]` como
+  `RETURNING` até a presença (Recolher ou presença declarada no despacho).
+- **V2-C07 (servidor).** O despacho recusa com 409
+  `DELIVERY_COURIER_RUN_ACTIVE {runId, openStops}` quando a corrida ativa está
+  `ON_ROUTE`. Quando está `RETURNING`, exige `courierPresent: true`; sem ele,
+  409 `DELIVERY_COURIER_PRESENCE_REQUIRED {runId, phase}`. Com ele, grava na
+  corrida anterior `returnedAt`, `returnedBy` e `returnSource =
+  DISPATCH_ATTESTED` (coluna texto, sem migração), sobe a `version` dela e
+  mais nada: nenhuma parada, conta, caixa ou recebimento. A checagem é refeita
+  dentro da transação, sob a trava da linha do entregador; a presença é
+  gravada antes dessa trava (a mesma ordem do Recolher).
+- **Sinapse (A1).** A volta prevista do entregador na rua é a da corrida
+  fisicamente ativa, não a da aberta mais recente.
+- **Otimizador.** A escrita da fila virou CAS (`id`, tenant, filial,
+  `courierId`, `status = ASSIGNED`) e sobe `version`. `assign` e `reassign`
+  devolvem a versão da linha depois da fila renumerada.
+- **5.0.** CLI só leitura `pnpm --filter api delivery:legacy-runs
+  --tenant=<id> [--dry-run]`, sob `runWithTenant`, com `--tenant`
+  obrigatório e `--apply` recusado ("é o 5.8"). Relatório por filial e total,
+  sem PII: legado aberto (paradas, grupos, saída mais antiga), ambíguo
+  (grupos, abertos) e fechado histórico. SQL agregado, sem `OR`. Gauge sem
+  rótulo `restaurant_os_delivery_legacy_run_groups`, gravado em
+  `readRunSources` a cada instantâneo e exposto só depois do primeiro.
+- **Painel.** Nenhum código novo: as duas frases entram na tabela
+  `operatorErrors.codes` da parte `delivery` (pt-BR e en-US), iguais à frase
+  do servidor. O despacho de hoje não manda `courierPresent`; a confirmação
+  inline é do 5.6.
+
+### Vermelho antes da correção
+
+Spec `delivery-run-identity.integration.spec.ts` contra o código anterior, só
+com a assinatura nova do despacho (`options`) e o parâmetro opcional de
+métricas: `Tests: 8 failed, 2 passed, 10 total`.
+
+- RUN07b: `expect(segunda.courierReleased).toBe(false)` → `Received: true`.
+- Retrato único: `expect(corrida?.phase).toBe('ON_ROUTE')` →
+  `Received: "RETURNING"` (a parada, no mesmo instantâneo, ainda DISPATCHED).
+- C07 em rota e C07 voltando: `esperava recusa` (o despacho criou a segunda
+  corrida).
+- C07 sob concorrência: `expect(segunda).toBeInstanceOf(HttpException)` →
+  `Received constructor: Object` (duas corridas na rua).
+- Otimizador, versão: esperado `"version": 4`, recebido `3`.
+- Otimizador, CAS: a parada CANCELADA ganhou `routeSeq: 1`,
+  `plannedLegMeters: 3336` e `plannedEtaMinutes: 17`.
+- RUN01: a composição já estava certa no servidor; faltava o gauge (novo).
+- Passaram antes e depois: RUN09 (a composição por `includeReturned` e pelo
+  retorno legado por parada já era estável no servidor) e "entregador
+  disponível despacha como sempre".
+
+A1, unitário (`arrival-data.service.spec.ts`) contra o `arrival-data` anterior:
+`availableAt` esperado `12:15:30` (corrida na rua), recebido `11:40:30` (a
+aberta mais recente, já na loja).
+
+### Testes que mudaram de expectativa, e por quê
+
+- `delivery-charged-distance.integration`: "a entrega cancelada some da
+  Central e devolve o entregador" afirmava o comportamento que o RUN07b
+  corrige. Agora: `courierReleased: false`, pessoa `ON_ROUTE` e a corrida em
+  `runs[]` como `RETURNING`. Um caso novo prova que cancelar ANTES da saída
+  continua devolvendo a pessoa na hora.
+- `refund-delivery-cas.integration`: o assign sobe a versão duas vezes (CAS
+  +1, fila renumerada +1). O reassign usa a versão devolvida pelo assign e
+  ganhou a prova de que a versão velha continua recusada.
+- `arrival.integration` (E-novo): a corrida sem parada nenhuma não é mais
+  ativa; o cenário ganhou a parada entregue que faz dela uma corrida
+  VOLTANDO.
+- Dublês unitários do despacho, do instantâneo e do otimizador ganharam
+  `deliveryRun`, `courier.updateMany` e `deliveryOrder.updateMany`. Nas
+  bancadas do despacho, a escrita do otimizador não entra na lista das
+  escritas do despacho (que carimbam `DISPATCHED`).
+
+### Desvios e decisões tomadas aqui
+
+- Código próprio para a presença exigida
+  (`DELIVERY_COURIER_PRESENCE_REQUIRED`), em vez de reaproveitar
+  `DELIVERY_COURIER_RUN_ACTIVE`: a UI do 5.6 reage a ele com a confirmação.
+- Regra "saída posterior prova presença": sem ela, o legado de corridas
+  entregues e nunca recolhidas bloquearia o despacho de quem já saiu depois.
+- Grupos legados (sem `DeliveryRun`) não entram na trava do despacho nem na
+  liberação: só corrida persistida. Paradas legadas abertas continuam contadas
+  pelo CLI até a materialização (5.8).
+- O "Voltei" do portal não carimba corrida só com paradas canceladas
+  (`courier-link`, fora deste passo): para ela, a presença vem do Recolher ou
+  do despacho com `courierPresent`.
+- O nome da métrica segue o prefixo do repositório:
+  `restaurant_os_delivery_legacy_run_groups`.
+- Com presença declarada, as paradas entregues da corrida anterior continuam
+  sem `returnedAt` (gravar retorno por parada mexeria na distância paga);
+  `returnLate` delas e o desenho da volta no mapa mudam no 5.3/5.4.
+
+### Validação
+
+No worktree do agente (Node 22.23.2, Postgres 16 e Redis locais):
+
+| Comando | Resultado |
+| --- | --- |
+| `npx jest --config ./test/jest-unit.json` | 646 suítes, 8.971 testes, todos passando |
+| `pnpm test:integration` | 119 suítes, 923 testes, todos passando |
+| `pnpm test:e2e` | 5 suítes, 16 testes, todos passando |
+| `npx tsc --noEmit -p tsconfig.build.json` | sem erro |
+| `node --max-old-space-size=4096 ./scripts/lint-budget.mjs` | PASS, dívida 897 (igual à base) |
+| `node scripts/check-tenant-query-scoping.mjs` | OK, 2 melhorias (a escrita do otimizador e a do entregador no despacho ganharam tenant e filial); linha de base não apertada |
+| `cd apps/web && node --test ./src/lib/*.test.mjs` | 3.494 testes, todos passando |
+| `cd apps/web && npx tsc --noEmit` | sem erro |
+| `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs` | `/app/delivery` 399,17 → 399,25 KiB; entrada 162,15 → 162,15 KiB (ver `performance.md`) |
+
+Também OK: `check-integration-specs-registered` (768 specs),
+`check-spec-emit`, `check-fixture-credentials`, `check-scientific-language`,
+`check-tenant-isolation`, `check-public-store-isolation`, `check-i18n-adoption`
+e `check-delivery-v3-criteria`.
+
+### Fica para os próximos subpassos
+
+- 5.6: a confirmação de presença no painel. Até lá o painel recebe o 409 com a
+  frase e o caminho de hoje (Recolher).
+- 5.8: `--apply` do legado; a retirada dos adaptadores S1–S4 segue a regra de
+  sete dias com o CLI em zero.
+- `courier-link` (3.3/3.4): o portal por corrida ativa e o "Voltei" para a
+  corrida só com paradas canceladas.
+
+## Incremento 5, subpasso 5.6 (parte adiantada): confirmação de presença no despacho
+
+Branch `entregas-v3-presenca-despacho`, a partir de `ff35f43`
+(`permis/gracious-albattani-ej9gob`). Só web, nenhuma mudança no servidor.
+
+### Por que agora
+
+Desde o 5.1 o servidor recusa com 409 `DELIVERY_COURIER_PRESENCE_REQUIRED` o
+despacho de quem ainda está VOLTANDO da corrida anterior. O painel não mandava
+`courierPresent`, então o operador só conseguia despachar a pessoa depois de
+alguém fazer o Recolher. Era uma regressão do fluxo.
+
+### O que mudou
+
+- **Cliente.** `api.deliveryDispatch(token, id, routeIndex, { courierPresent })`.
+  Sem a opção, o corpo continua `{ routeIndex }`. A chave de idempotência
+  continua sorteada por envio (`apiFetch`).
+- **Recusa no controle de despachar.** Os dois 409 do despacho viram o rodapé
+  do planejador. Nenhum modal sobre o mapa.
+  - `PRESENCE_REQUIRED`: "<Nome> já voltou para a loja?". A nota diz que
+    confirmar registra só a presença, que nenhum dinheiro é recebido e que o
+    acerto da corrida anterior continua no Recolher. Os botões são "Agora não"
+    e "Confirmar presença e despachar".
+  - `RUN_ACTIVE`: "<Nome> ainda está na rua com N paradas abertas", com N
+    vindo de `openStops`, em tom de atenção. O único botão é "Entendi".
+- **Idempotência.** Confirmar reenvia o MESMO pedido (a entrega e a rota
+  recusadas) com `courierPresent: true`, num gesto novo e com chave nova. O
+  kernel fecha a impressão digital sobre o corpo; a mesma chave com o corpo
+  mudado seria `CONFLICT_FINGERPRINT`. Nada é reenviado sozinho. Uma trava por
+  gesto faz o duplo clique mandar um envio só.
+- **Foco e a11y.** A recusa é um `role="group"` com nome (a pergunta) e
+  descrição (a nota), e o foco vai para ela. "Agora não", "Entendi" e Escape
+  devolvem o foco ao "Despachar". Escape fecha a pergunta, não o planejador.
+  "Ainda na rua" é `role="status"`, o padrão da Sinapse para recusa nomeada.
+- **Só no caminho do erro.** `DispatchPresenceConfirm.tsx` e
+  `dispatch-presence.css` chegam por `import()` dentro do `onError` do
+  despacho, junto com a parte nova `deliveryOnDemand` do catálogo. Se o chunk
+  não chegar, o toast diz a frase de `operatorErrors.codes`, que continua na
+  parte `delivery` onde o 5.1 a pôs e aponta o Recolher. A Central não cai.
+- **Gate.** `check-web-bundle-budget.mjs` ganhou `LAZY_ONLY_BY_SECTION`: o
+  fecho estático de `delivery` que alcançar `DispatchPresenceConfirm-*`,
+  `RouteSimulationPanel-*` ou `pt-BR.deliveryOnDemand-*` reprova. O teto não
+  mudou.
+
+### O corte que pagou a tela (o previsto no §7 do projeto)
+
+A ligação estática (estado, `onError`, encaixe no rodapé) custava cerca de
+0,28 KiB, e a parte nova mais 0,05 KiB na entrada. A rota não cabia na base
+(399,25 KiB) sem outro corte.
+
+- **`RouteSimulationPanel` saiu do fecho.** O painel do ensaio de rota
+  ("daqui até onde?") só abre com um endereço escolhido na busca. Virou
+  `retryableLazyComponent` + `Suspense`, o corte que o §7 já listava.
+- **A linha do repasse ficou estática** (`RouteSimulationPay.tsx`).
+  `courier-pay-view.js` divide chunk com `courier-link` e a equipe. Importado
+  pelo chunk do ensaio, ele faria o empacotador partir esse chunk em dois: uma
+  resposta a mais na abertura, +0,40 KiB medidos. O painel recebe a linha
+  pronta (`payLine`). As provas de dinheiro de `a-lupa-simula-e-nao-cria` leem
+  os dois arquivos.
+- **Textos do ensaio.** As 17 chaves que só o painel lê foram para
+  `deliveryOnDemand`. Ficam em `delivery` as quatro que a rota lê: `measuring`
+  e `error` (a Ilha) e `courierPay`/`courierPick` (a linha do repasse).
+
+### Desvios e decisões tomadas aqui
+
+- **Confirmação lazy, e não estática.** O §7 punha a confirmação no
+  `RoutePlannerPanel` estático (+0,4 a +0,6 KiB). A tarefa pediu código só no
+  caminho do erro.
+- **Uma parte para os dois painéis.** Cada parte custa um carregador no chunk
+  de entrada, que toda rota baixa. O preço é cada painel trazer ~0,3 KiB de
+  texto do outro, e só quando abre.
+- **Sem `lazy` na recusa.** O `onError` espera o `import()` e guarda o
+  componente no estado. Uma falha de chunk vira o toast de sempre e não sobe
+  até a fronteira da aplicação.
+- **Configurações cresceu.** A entrada ganhou a opção do despacho e o
+  carregador da parte, e a rota de configurações foi de 389,92 para 390,08
+  KiB. A regra "configurações não cresce" do projeto não ficou atendida. A
+  entrada (162,22 ≤ 162,24) e delivery ficam dentro dos alvos.
+- **Checagem de densidade.** `check-web-delivery-density.mjs` falha igual no
+  dist da base (`ff35f43`) e no daqui: espera marcadores `AUD-` que não
+  aparecem. Não é deste passo.
+
+### Testes
+
+- **`despacho-confirma-presenca.behavior.test.mjs`** (7 casos). Monta o
+  `RoutesDeliveries.tsx` real com o `api.ts` REAL. O dublê fica no `fetch`
+  (`testing/central-dispatch-harness.mjs`) e grava o corpo e a
+  `Idempotency-Key` de cada envio. Os casos:
+  - a pergunta aparece no rodapé, sem modal;
+  - confirmar faz um envio novo com `courierPresent: true` e chave nova;
+  - "Agora não" e Escape não enviam nada e devolvem o foco;
+  - duplo clique faz um envio só;
+  - `RUN_ACTIVE` aparece sem confirmar;
+  - a confirmação que volta `RUN_ACTIVE` troca a pergunta pela recusa;
+  - outra recusa continua no toast.
+- **`despacho-confirma-presenca-sem-chunk.behavior.test.mjs`.** Sem o chunk,
+  o toast diz a frase do Recolher e nada é reenviado.
+- **`despacho-confirma-presenca.contract.test.mjs`** (6 casos):
+  - o fecho estático de `RoutesDeliveries.tsx`, pelo grafo de imports da
+    fonte, não alcança a recusa, o ensaio nem a parte;
+  - a recusa só é buscada no `onError`;
+  - a parte tem as mesmas chaves nos dois idiomas e não repete a da rota;
+  - só os módulos sob demanda leem o texto sob demanda;
+  - a cópia é honesta;
+  - o gate declara a guarda.
+- **Mutação conferida.** Cada prova reprovou com a regressão que ela cobre:
+  - sem a trava do gesto, o duplo clique reprova;
+  - sem a volta do foco, os dois casos de foco reprovam;
+  - com `import` estático da recusa, o contrato do fecho reprova;
+  - com um prefixo que está no fecho, a guarda do gate reprova.
+- **Testes existentes ajustados, sem perder asserção.**
+  - `a-lupa-simula-e-nao-cria` passou a ler o painel e a linha do repasse, e o
+    catálogo com `deliveryOnDemand`.
+  - Em `entregas-nao-falham-em-silencio`, a varredura da brasa inclui
+    `RouteSimulationPanel.tsx`, onde o `.rd-sim-close` mora agora.
+
+### Validação
+
+No worktree do agente, Node 22.23.2:
+
+| Comando | Resultado |
+| --- | --- |
+| `cd apps/web && node --test ./src/lib/*.test.mjs` | 3.508 testes, todos passando (base: 3.494) |
+| `cd apps/web && npx tsc --noEmit` | sem erro |
+| `pnpm --filter web lint` | PASS (react-hooks/exhaustive-deps 37/39) |
+| `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs` | `/app/delivery` 399,25 → 399,11 KiB (408.836 → 408.688 B); entrada 162,15 → 162,22 KiB; fecho sob demanda PASS (ver `performance.md`) |
+| `check-web-browser-quality.mjs --route=/app/delivery`, claro e `--theme=dark` | saída 0 nos dois, 6 viewports sem falha em cada; script medido no navegador 362.565 B |
+| `node --test "scripts/tests/*.test.mjs"` | 749 testes: 748 passando, 1 pulado (o launcher do estúdio, que já pulava) |
+
+Também passaram:
+- `check-web-design-contract`, com a folha nova na lista;
+- `check-web-accessibility-contract`;
+- `check-i18n-adoption`;
+- `check-token-adoption`;
+- `check-web-security-baseline`;
+- `check-scientific-language`.
+
+### Evidências
+
+As capturas estão em `evidencias/central-presenca/`, geradas por
+`capture-delivery-evidence.mjs` com os casos novos no fim da lista. O dublê
+recusa o despacho do entregador da primeira linha.
+
+| Captura | Caso |
+| --- | --- |
+| 22 | pergunta, tema claro |
+| 23 | pergunta, tema escuro |
+| 24 | pergunta, notebook 1366×768 |
+| 25 | "ainda na rua" |
+
+Nas quatro, os fatos lidos na página dão foco na recusa, nenhum elemento
+cortado e rolagem horizontal zero. Olhei as quatro imagens: nenhuma tem
+sobreposição nem texto cortado. No notebook, o corpo do planejador cede altura
+e a pergunta fica inteira.
+
+### Fica para o resto do 5.6
+
+- A lista de composição do planejador (U05).
+- `expectedStopIds` e `sinapseDecisionId` no despacho.
+
+### Gate do 5.0/5.1 com a confirmação de presença
+
+`pnpm gate:local -- --required --fail-fast` no `e671eb04`: **OK, 53 etapas
+verdes**.
+- Unitários: 649 suítes, 9.022 testes.
+- Integração: 121 suítes, 936 testes.
+- `pnpm test:e2e`: 17/17.
+- Peso: `/app/delivery` 399,09 KiB. As três checagens de "só sob demanda" da
+  Central passaram (confirmação de presença, ensaio de rota e o texto dos
+  dois).
+- **V2-C07 aprovado.** O servidor recusa a segunda saída simultânea, e a
+  central confirma a presença sem mexer em dinheiro.

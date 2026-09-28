@@ -139,7 +139,9 @@ function bancada(
 ) {
   const escritas: Escrita[] = [];
   const updateMany = jest.fn((args: Escrita) => {
-    escritas.push(args);
+    // A fila renumerada pelo otimizador antes da saida (CAS escopado,
+    // Entregas V3, 5.1) nao e escrita do DESPACHO.
+    if (args.data.status === DeliveryStatus.DISPATCHED) escritas.push(args);
     return Promise.resolve({ count: 1 });
   });
   const porPedido = new Map(pedidos.map((p) => [p.id, p]));
@@ -228,12 +230,17 @@ function bancada(
     },
     bill: { findFirst: jest.fn().mockResolvedValue(null) },
     courier: { update: jest.fn().mockResolvedValue(undefined) },
+    // Nenhuma corrida aberta: o entregador esta livre para sair (5.1).
+    deliveryRun: { findMany: jest.fn().mockResolvedValue([]) },
     branch: { findFirst: jest.fn().mockResolvedValue(ORIGEM) },
     $transaction: jest.fn((operacao: (tx: object) => Promise<unknown>) =>
       operacao({
         deliveryOrder: { update: jest.fn(), updateMany },
-        courier: { update: jest.fn() },
-        deliveryRun: { create: jest.fn().mockResolvedValue(undefined) },
+        courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+        deliveryRun: {
+          create: jest.fn().mockResolvedValue(undefined),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
       }),
     ),
   };

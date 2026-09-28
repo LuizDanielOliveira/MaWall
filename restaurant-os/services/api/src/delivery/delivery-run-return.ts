@@ -19,8 +19,14 @@ import { appendClosureRevisionWithin } from './delivery-run-receipt-revisions';
  * chamador sabe quando o fato passou a existir para os outros tablets.
  */
 
+/**
+ * `DISPATCH_ATTESTED` (Entregas V3, 5.1, V2-C07): o operador declarou, ao
+ * despachar a saida seguinte, que a pessoa estava na loja. Presenca, e nada
+ * de dinheiro — a corrida continua aberta para o Recolher. A coluna e texto
+ * livre (`returnSource String?`), entao o valor novo nao pede migracao.
+ */
 export type ReturnSource =
-  'COLLECT' | 'LEGACY_STOP' | 'COURIER_REPORT_ACCEPTED';
+  'COLLECT' | 'LEGACY_STOP' | 'COURIER_REPORT_ACCEPTED' | 'DISPATCH_ATTESTED';
 
 /**
  * A VOLTA, NA ORDEM DE QUEM SABE MAIS.

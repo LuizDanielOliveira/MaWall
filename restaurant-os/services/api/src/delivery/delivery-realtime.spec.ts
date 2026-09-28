@@ -218,6 +218,9 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
       publicOrderTicket: { findFirst: jest.fn().mockResolvedValue(null) },
       bill: { findFirst: jest.fn().mockResolvedValue(null) },
       courier: { update: jest.fn().mockResolvedValue(undefined) },
+      // O despacho pergunta pela corrida fisicamente ativa (Entregas V3,
+      // 5.1): nenhuma corrida aberta, o entregador sai.
+      deliveryRun: { findMany: jest.fn().mockResolvedValue([]) },
       branch: {
         findFirst: jest.fn().mockResolvedValue({
           latitude: -23.55,
@@ -234,10 +237,15 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
             update: jest.fn().mockResolvedValue({}),
             updateMany: jest.fn().mockResolvedValue({ count: 1 }),
           },
-          courier: { update: jest.fn().mockResolvedValue(undefined) },
+          courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
           // O DESPACHO CRIA A CORRIDA (26/09/2026) na mesma transacao que
-          // carimba DISPATCHED. O que este spec mede continua sendo o AVISO.
-          deliveryRun: { create: jest.fn().mockResolvedValue(undefined) },
+          // carimba DISPATCHED, e refaz a checagem da corrida ativa sob a
+          // trava do entregador (5.1). O que este spec mede continua sendo o
+          // AVISO.
+          deliveryRun: {
+            create: jest.fn().mockResolvedValue(undefined),
+            findMany: jest.fn().mockResolvedValue([]),
+          },
         });
       }),
     };

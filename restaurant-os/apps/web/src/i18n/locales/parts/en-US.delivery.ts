@@ -670,29 +670,10 @@ const enUSDelivery = {
       confirm: "Confirm departure on this route",
     },
     simulation: {
-      badge: "Dry run",
-      title: "From here to where?",
-      closeAria: "Close the dry run",
-      from: "From the store",
-      to: "To",
       measuring: "Measuring the route along the streets…",
-      measuredByStreet: "Measured along streets",
-      measuredStraight: "Measured as the crow flies",
-      notMeasured: "Not measured",
-      eta: "Travel time",
-      minutes: "{{count}} min",
-      fee: "Customer fee",
-      radius: "{{max}} km radius",
       courierPay: "The courier would get",
       courierPick: "Pick a courier to see the payout.",
-      noEta:
-        "No honest time to promise: the route was not measured along streets.",
-      noTrace: "Without the street trace, the map shows only the destination.",
-      noFee: "No measurement, no fee to quote.",
       error: "Could not run this route simulation right now.",
-      again: "Try again",
-      createsNothing:
-        "This is only a dry run: nothing was created, nothing was charged, nobody was dispatched.",
     },
     settlement: {
       error: "The delivery could not be settled.",
@@ -889,6 +870,14 @@ const enUSDelivery = {
         returnConfirmed: "Confirmed",
         returnPending: "Pending",
       },
+    },
+  },
+  operatorErrors: {
+    codes: {
+      DELIVERY_COURIER_RUN_ACTIVE:
+        "The courier is still out on another run. Finish or cancel its stops before leaving again.",
+      DELIVERY_COURIER_PRESENCE_REQUIRED:
+        "The courier has not returned from the previous run. Record the return in Collect and dispatch again.",
     },
   },
 } as const;

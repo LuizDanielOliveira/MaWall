@@ -10212,12 +10212,28 @@ export const api = {
    * `skipped` e a parte honesta da resposta: parada que o roteirizador nao
    * soube ligar a corrida NAO vira uma perna inventada — ela volta aqui, com
    * o id, para que ninguem confunda "ficou de fora" com "saiu junto".
+   *
+   * `courierPresent` E A PRESENCA DECLARADA (Entregas V3, 5.6, V2-C07). O
+   * servidor recusa com 409 `DELIVERY_COURIER_PRESENCE_REQUIRED` a saida de
+   * quem ainda esta VOLTANDO da corrida anterior; com `true`, ele grava na
+   * corrida anterior so que a pessoa esta na loja — nenhum dinheiro, o acerto
+   * continua no Recolher. Ausente, o corpo e o de sempre (`{ routeIndex }`).
+   *
+   * A CHAVE CONTINUA SORTEADA POR ENVIO (`apiFetch`). O kernel fecha a
+   * impressao digital sobre o CORPO: repetir a chave do envio recusado com
+   * `courierPresent` seria `CONFLICT_FINGERPRINT`. Por isso a confirmacao e um
+   * GESTO NOVO, com chave nova, e nunca uma retentativa automatica.
    */
-  deliveryDispatch(token: string, id: string, routeIndex = 0) {
+  deliveryDispatch(
+    token: string,
+    id: string,
+    routeIndex = 0,
+    options: { courierPresent?: boolean } = {},
+  ) {
     return apiFetch<DeliveryDispatchResult>(`/delivery/${id}/dispatch`, {
       token,
       method: "POST",
-      body: { routeIndex },
+      body: { routeIndex, courierPresent: options.courierPresent },
     });
   },
   deliveryDeliver(

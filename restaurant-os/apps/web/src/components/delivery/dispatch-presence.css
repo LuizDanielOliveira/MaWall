@@ -1,0 +1,56 @@
+/* A RECUSA DO DESPACHO NO RODAPE DO PLANEJADOR (Entregas V3, 5.6).
+   Folha do chunk `DispatchPresenceConfirm`: so e buscada com a recusa. O
+   grupo E o rodape do planejador (`> footer`), entao herda a grade, o
+   espacamento e os botoes de la; aqui so o texto da pergunta e o tom da
+   recusa "ainda na rua". Cores so por token, nos dois temas. */
+[data-ui-version="2"] .rd-route-planner > footer.rd-presence {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+}
+
+[data-ui-version="2"] .rd-route-planner > footer.rd-presence:focus {
+  outline: none;
+}
+
+[data-ui-version="2"] .rd-route-planner > footer.rd-presence:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: -2px;
+}
+
+[data-ui-version="2"] .rd-presence-text {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+}
+
+[data-ui-version="2"] .rd-presence-text strong {
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+[data-ui-version="2"] .rd-presence-text small {
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+/* "Ainda na rua" e recusa nomeada: tom de atencao, nao de erro. */
+[data-ui-version="2"]
+  .rd-presence[data-refusal="run-active"]
+  .rd-presence-text {
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.75rem;
+  background: var(--ros-warning-soft);
+}
+
+[data-ui-version="2"]
+  .rd-presence[data-refusal="run-active"]
+  .rd-presence-text
+  strong {
+  color: var(--ros-warning-strong);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}

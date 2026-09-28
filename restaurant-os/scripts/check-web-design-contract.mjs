@@ -40,6 +40,9 @@ const visualCssFiles = [
   "apps/web/src/components/alerts/alerts-bell.css",
   "apps/web/src/components/table-action/table-operation-v2.css",
   "apps/web/src/components/delivery/delivery-v2.css",
+  // Folha da recusa do despacho no planejador (chunk sob demanda, Entregas V3
+  // 5.6): entra na lista no mesmo PR em que nasce.
+  "apps/web/src/components/delivery/dispatch-presence.css",
   // Folha do dialogo "Nova entrega" (viaja com Pedidos, nao com a Central):
   // entra na lista no mesmo PR em que nasce, pelo mesmo motivo das de cima.
   "apps/web/src/components/delivery/new-delivery-v2.css",
