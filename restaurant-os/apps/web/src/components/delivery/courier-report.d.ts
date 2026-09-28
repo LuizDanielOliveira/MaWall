@@ -31,6 +31,7 @@ export function courierReportState(
     | "courierReportedDeliveredAt"
     | "courierReportedReturnAt"
     | "returnDueAt"
+    | "attemptEndedAt"
   > | null,
 ): CourierReportState | null;
 

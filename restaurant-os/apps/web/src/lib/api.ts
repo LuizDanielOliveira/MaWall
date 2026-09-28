@@ -806,11 +806,15 @@ export type OperationalAlertTarget = {
     | "inventory"
     | "reservations"
     | "integrations"
-    | "alerts";
+    | "alerts"
+    /** A ocorrencia da entrega na Central (Entregas V3 4.8). */
+    | "delivery";
   entity: string | null;
   entityId: string | null;
   label: string;
   date?: string;
+  /** `/app/delivery?run=<corrida>&incident=<ocorrencia>` (4.8). */
+  href?: string;
 };
 
 export type OperationalAlert = {
@@ -5681,6 +5685,13 @@ export type DeliveryDto = {
   returnRouteSource?: string | null;
   /** A tentativa desta saida (0 = legado). Opcional para o servidor antigo. */
   attemptNo?: number;
+  /**
+   * A TENTATIVA ENCERRADA PELA LOJA (Entregas V3 4.5, lida no 4.8): a parada
+   * segue DISPATCHED com a comida na moto, mas ninguem vai mais ao cliente —
+   * nada de perna, previsao, contagem ou "Baixar" ate ele. Ausente = servidor
+   * anterior, que nunca encerra tentativa.
+   */
+  attemptEndedAt?: string | null;
   arrivedAt: string | null;
   settledAt: string | null;
   returnedAt: string | null;
@@ -6358,6 +6369,8 @@ export type DeliveryOverview = {
     pendingValueCents: number;
     avgTicketCents: number;
     feesTodayCents: number;
+    /** Ocorrencias ativas da filial (Entregas V3 4.8): a pilula da doca. */
+    openIncidents?: number;
   };
   intel: {
     batches: DeliveryBatch[];
@@ -6381,6 +6394,28 @@ export type DeliveryOverview = {
    * para descobrir isso.
    */
   sinapse?: { mode: SinapseDeparturesMode };
+  /**
+   * AS OCORRENCIAS ATIVAS da filial (Entregas V3 4.8), as mais novas primeiro:
+   * ids, tipo, estado, carimbos e versao — nunca texto livre. A pilula da doca
+   * conta `stats.openIncidents`; os chips do cartao de corrida e a ordem da
+   * doca leem daqui. Ausente = servidor anterior (nenhuma pilula).
+   */
+  incidents?: DeliveryIncidentBrief[];
+};
+
+/** Uma ocorrencia ATIVA no instantaneo da Central (Entregas V3 4.8). */
+export type DeliveryIncidentBrief = {
+  id: string;
+  kind: string;
+  severity: "INFO" | "WARNING" | "CRITICAL" | string;
+  status: "OPEN" | "IN_REVIEW" | "ROUTED" | string;
+  deliveryId: string | null;
+  runId: string | null;
+  createdAt: string;
+  /** Alguem da loja abriu a ocorrencia (D5); nulo = ninguem viu ainda. */
+  seenAt: string | null;
+  /** Sobe a cada mudanca: o painel aberto rele o detalhe por ela. */
+  version: number;
 };
 
 /** A fase FISICA da corrida, decidida pelo servidor a partir dos carimbos. */
@@ -6395,7 +6430,12 @@ export type DeliveryRunCollectBlocker = {
     | "STOP_PENDING"
     | "CODE_PENDING"
     | "ALREADY_COLLECTED"
-    | "PAYMENT_UNKNOWN";
+    | "PAYMENT_UNKNOWN"
+    /**
+     * Parada na rua com ocorrencia aberta de mercadoria (Entregas V3 4.5): o
+     * proprio Recolher resolve com "Mercadoria voltou" (`GOODS_RETURNED`).
+     */
+    | "INCIDENT_OPEN";
   deliveryId?: string;
   message: string;
 };
@@ -6435,6 +6475,30 @@ export type DeliveryRunCollectSummary = {
     reason: DeliveryRunUnknownReason | null;
     declaredTenderedCents: number | null;
   }>;
+  /*
+   * AS LINHAS DA PORTA E DAS OCORRENCIAS (Entregas V3 4.4/4.5, lidas no 4.8).
+   * Opcionais: o servidor anterior nao as manda, e ausencia e "nenhuma".
+   * `expectedCashCents` = vendas + fundo + custodia, os tres separados.
+   */
+  /** Dinheiro da porta que a conta nao deve mais: custodia, nunca venda. */
+  custodyCents?: number;
+  custody?: Array<{ deliveryId: string; incidentId: string | null; amountCents: number }>;
+  /** Recebido em parte na porta: o resto continua devendo. */
+  partial?: Array<{ deliveryId: string; receivedCents: number; openCents: number }>;
+  /** Nada recebido nesta porta (declaracao do motoboy ou decisao da loja). */
+  notReceived?: Array<{
+    deliveryId: string;
+    openCents: number;
+    source: "OPERATOR" | "DECLARATION";
+    reasonCode: string | null;
+  }>;
+  /** A mercadoria que volta para a loja (tentativa encerrada). */
+  goodsToReturn?: Array<{ deliveryId: string; incidentId: string | null }>;
+  /**
+   * As paradas do bloqueio `INCIDENT_OPEN` com o dinheiro que cada uma soma
+   * no esperado (Entregas V3 4.8): o que sai do botao com "Mercadoria voltou".
+   */
+  incidentOpen?: Array<{ deliveryId: string; incidentIds: string[]; cashCents: number }>;
   summaryVersion: string;
 };
 
@@ -6548,6 +6612,8 @@ export type DeliveryRunCollectBody = {
   receivedCashCents?: number;
   resolutions?: Array<{
     deliveryId: string;
+    /** "Mercadoria voltou" (Entregas V3 4.5): a parada volta a fila. */
+    outcome?: "GOODS_RETURNED";
     paymentMethod?: DeliveryRunResolutionMethod;
     tenderedCents?: number;
   }>;

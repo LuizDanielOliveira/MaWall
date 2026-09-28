@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import {
   Banknote,
   Check,
+  CornerUpLeft,
   CreditCard,
   MoreHorizontal,
   Receipt,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import type {
   DeliveryCourier,
+  DeliveryIncidentBrief,
   DeliveryRunCollectBody,
   DeliveryRunResolutionMethod,
 } from "../../lib/api";
@@ -32,10 +34,17 @@ import {
 import type { DockRun } from "./delivery-dock-views";
 import { RunLine } from "./RunLine";
 import { RunPlanLine } from "./RunPlanLine";
+import {
+  incidentAgeMinutes,
+  incidentsOfRun,
+  isMoneyPendingIncident,
+} from "./delivery-incident-view";
+import "./delivery-incident.css";
 import type { RunCollectUiState } from "./run-collect";
 import {
   buildCollectBody,
   collectCta,
+  goodsPendingIds,
   paymentMethodText,
   projectedExpectedCashCents,
   resolutionsReady,
@@ -93,6 +102,44 @@ const RESOLUTION_METHODS: Array<{
   { value: "VOUCHER", labelKey: "delivery.collect.methodVoucher", tone: "voucher" },
 ];
 
+/**
+ * O motivo do acerto pendente: os do 4.5 (sem pagamento, recebida em parte)
+ * moram na parte `deliveryIncident`; o de sempre (caixa fechado) na
+ * `delivery`. Sem texto para o codigo, o codigo cru — nunca uma frase
+ * inventada.
+ */
+function pendingReasonOf(
+  t: (key: string, options?: Record<string, unknown>) => string,
+  reason: string,
+): string {
+  return t(`deliveryIncident.pendingReason.${reason}`, {
+    defaultValue: t(`delivery.run.pendingReason.${reason}`, {
+      defaultValue: t("delivery.collect.pendingReasonUnknown", { reason }),
+    }),
+  });
+}
+
+/**
+ * O DINHEIRO QUE A OCORRENCIA DE PAGAMENTO TEM EM ABERTO, pelo resumo do
+ * servidor (Entregas V3 4.8): sem pagamento, recebida em parte ou custodia.
+ * Nulo quando o resumo nao diz — o chip mostra a idade, nunca um numero
+ * somado aqui.
+ */
+function moneyOpenCents(
+  dock: DockRun,
+  incident: Pick<DeliveryIncidentBrief, "kind" | "deliveryId">,
+): number | null {
+  if (!isMoneyPendingIncident(incident.kind) || !incident.deliveryId) return null;
+  const collect = dock.collect;
+  if (!collect) return null;
+  const id = incident.deliveryId;
+  if (incident.kind === "PAYMENT_NOT_RECEIVED")
+    return collect.notReceived?.find((line) => line.deliveryId === id)?.openCents ?? null;
+  if (incident.kind === "PAYMENT_PARTIAL")
+    return collect.partial?.find((line) => line.deliveryId === id)?.openCents ?? null;
+  return collect.custody?.find((line) => line.deliveryId === id)?.amountCents ?? null;
+}
+
 /** Iniciais como na ficha e no marcador do mapa (geo-sim.ts). */
 function initialsOf(name: string): string {
   const letters = name
@@ -116,6 +163,7 @@ export const RunCard = memo(function RunCard({
   apiUnavailable,
   collectState,
   clock,
+  incidents,
   onSelectStop,
   onToggleInspector,
   onCloseInspector,
@@ -123,6 +171,7 @@ export const RunCard = memo(function RunCard({
   onConfirmAgain,
   onOpenReceipt,
   onReplan,
+  onOpenIncident,
 }: {
   dock: DockRun;
   courier: DeliveryCourier | null;
@@ -137,6 +186,11 @@ export const RunCard = memo(function RunCard({
   apiUnavailable: boolean;
   collectState: RunCollectUiState;
   clock: LiveClock;
+  /**
+   * As ocorrencias ATIVAS do instantaneo (Entregas V3 4.8), a lista inteira:
+   * o cartao filtra as dele. A mesma referencia para todos os cartoes.
+   */
+  incidents: readonly DeliveryIncidentBrief[] | undefined;
   onSelectStop: (id: string) => void;
   onToggleInspector: (runId: string) => void;
   onCloseInspector: () => void;
@@ -145,6 +199,8 @@ export const RunCard = memo(function RunCard({
   onOpenReceipt: (runId: string, receiptId: string) => void;
   /** Abre a previa do plano novo no inspetor (Entregas V3 5.6). */
   onReplan: (runId: string) => void;
+  /** Abre a ocorrencia no inspetor (Entregas V3 4.8). */
+  onOpenIncident: (runId: string, incidentId: string) => void;
 }) {
   const { t } = useTranslation();
   // Folha do relogio: so "saiu ha N min" envelhece aqui, e so este cartao
@@ -166,11 +222,18 @@ export const RunCard = memo(function RunCard({
     dock.stops.length > 0 && dock.resolvedStops === dock.stops.length;
   const lead = dock.leadIndex >= 0 ? dock.stops[dock.leadIndex] : null;
   const pendingReasonText = (reason: string | null) =>
-    reason
-      ? t(`delivery.run.pendingReason.${reason}`, {
-          defaultValue: t("delivery.collect.pendingReasonUnknown", { reason }),
-        })
-      : null;
+    reason ? pendingReasonOf(t, reason) : null;
+  /*
+   * OS CHIPS DA CORRIDA (Entregas V3 4.8): as ocorrencias ativas dela — a nao
+   * vista primeiro, depois a mais grave — com a idade ou o dinheiro que a
+   * conta ainda deve; e a mercadoria que volta (tentativa encerrada). Tocar
+   * num chip abre a ocorrencia no inspetor.
+   */
+  const runIncidents = incidentsOfRun(incidents, {
+    id: dock.id,
+    stopIds: dock.stops.map((stop) => stop.id),
+  });
+  const goodsBack = dock.collect?.goodsToReturn ?? [];
 
   /*
    * A PROXIMA ACAO, em ordem de urgencia e SO com fato do servidor: acerto
@@ -350,9 +413,77 @@ export const RunCard = memo(function RunCard({
         onReplan={onReplan}
       />
 
+      {(runIncidents.length > 0 || goodsBack.length > 0) && (
+        <ul className="rd-incident-chips">
+          {runIncidents.map((incident) => {
+            const stopCode = incident.deliveryId
+              ? (dock.stops.find((stop) => stop.id === incident.deliveryId)
+                  ?.code ?? null)
+              : null;
+            const kind = t(`deliveryIncident.kind.${incident.kind}`, {
+              defaultValue: incident.kind,
+            });
+            const open = moneyOpenCents(dock, incident);
+            const label =
+              open !== null
+                ? t("deliveryIncident.chip.amount", {
+                    kind,
+                    amount: formatCurrency(open),
+                  })
+                : incidentAgeMinutes(incident.createdAt, nowMs) > 0
+                  ? t("deliveryIncident.chip.age", {
+                      kind,
+                      minutes: incidentAgeMinutes(incident.createdAt, nowMs),
+                    })
+                  : t("deliveryIncident.chip.ageNow", { kind });
+            return (
+              <li key={incident.id}>
+                <button
+                  type="button"
+                  className="rd-incident-chip"
+                  data-severity={incident.severity}
+                  data-unseen={incident.seenAt === null ? "" : undefined}
+                  aria-label={
+                    stopCode
+                      ? t("deliveryIncident.chip.aria", { kind, code: stopCode })
+                      : t("deliveryIncident.chip.ariaRun", { kind })
+                  }
+                  onPointerDown={emberPointerDown}
+                  onClick={() => onOpenIncident(dock.id, incident.id)}
+                >
+                  <TriangleAlert size={12} aria-hidden="true" />
+                  <span>
+                    {stopCode ? `${stopCode} · ` : ""}
+                    {label}
+                  </span>
+                  {incident.seenAt === null && (
+                    <em>{t("deliveryIncident.chip.unseen")}</em>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+          {goodsBack.map((line) => (
+            <li key={`goods:${line.deliveryId}`}>
+              <span className="rd-incident-chip" data-kind="goods">
+                <CornerUpLeft size={12} aria-hidden="true" />
+                <span>
+                  {t("deliveryIncident.chip.goodsReturning", {
+                    code:
+                      dock.stops.find((stop) => stop.id === line.deliveryId)
+                        ?.code ?? line.deliveryId,
+                  })}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {view === "collect" && (
         <CollectSection
           dock={dock}
+          incidents={runIncidents}
           canCollect={canCollect}
           apiUnavailable={apiUnavailable}
           collectState={collectState}
@@ -375,6 +506,7 @@ export const RunCard = memo(function RunCard({
  */
 function CollectSection({
   dock,
+  incidents,
   canCollect,
   apiUnavailable,
   collectState,
@@ -383,6 +515,8 @@ function CollectSection({
   onOpenReceipt,
 }: {
   dock: DockRun;
+  /** As ocorrencias ativas desta corrida (o tipo na pergunta da volta). */
+  incidents: readonly DeliveryIncidentBrief[];
   canCollect: boolean;
   apiUnavailable: boolean;
   collectState: RunCollectUiState;
@@ -444,6 +578,19 @@ function CollectSection({
     ? projectedExpectedCashCents(summary, resolutions)
     : null;
   const resolved = summary ? resolutionsReady(summary, resolutions) : false;
+  /*
+   * AS PARADAS PRESAS NA RUA POR OCORRENCIA (Entregas V3 4.8): a pergunta
+   * "a mercadoria voltou?" mora aqui, no mesmo gesto do Recolher. Marcada, a
+   * parada volta para a fila no servidor e o dinheiro dela sai do esperado
+   * (`incidentOpen[].cashCents`); a forma de pagamento dela deixa de ser
+   * pergunta.
+   */
+  const goodsIds = summary ? goodsPendingIds(summary) : [];
+  const goodsBack = (deliveryId: string) =>
+    resolutions[deliveryId]?.outcome === "GOODS_RETURNED";
+  const onlyGoodsPending =
+    goodsIds.some((id) => !goodsBack(id)) &&
+    (summary?.unknown ?? []).every((entry) => goodsIds.includes(entry.deliveryId));
 
   let label: string | null = null;
   let disabled = busy || apiUnavailable || !differenceReady;
@@ -471,7 +618,9 @@ function CollectSection({
     disabled = true;
   } else if (cta.kind === "resolve") {
     if (!resolved || projected === null) {
-      label = t("delivery.collect.ctaResolve");
+      label = onlyGoodsPending
+        ? t("deliveryIncident.collect.ctaGoods")
+        : t("delivery.collect.ctaResolve");
       disabled = true;
     } else
       label =
@@ -553,11 +702,7 @@ function CollectSection({
       message = {
         text: t("delivery.collect.pendingSettlement", {
           reason: collectState.reason
-            ? t(`delivery.run.pendingReason.${collectState.reason}`, {
-                defaultValue: t("delivery.collect.pendingReasonUnknown", {
-                  reason: collectState.reason,
-                }),
-              })
+            ? pendingReasonOf(t, collectState.reason)
             : t("delivery.collect.pendingReasonUnknown", { reason: "" }),
         }),
         tone: "info",
@@ -591,10 +736,16 @@ function CollectSection({
                   : formatCurrency(summary.expectedCashCents)}
               </strong>
               <small>
-                {t("delivery.collect.composition", {
-                  sales: formatCurrency(summary.cashSalesCents),
-                  fund: formatCurrency(summary.changeFundCents),
-                })}
+                {(summary.custodyCents ?? 0) > 0
+                  ? t("deliveryIncident.collect.composition", {
+                      sales: formatCurrency(summary.cashSalesCents),
+                      fund: formatCurrency(summary.changeFundCents),
+                      custody: formatCurrency(summary.custodyCents ?? 0),
+                    })
+                  : t("delivery.collect.composition", {
+                      sales: formatCurrency(summary.cashSalesCents),
+                      fund: formatCurrency(summary.changeFundCents),
+                    })}
               </small>
             </dd>
           </div>
@@ -633,6 +784,82 @@ function CollectSection({
               </dd>
             </div>
           )}
+          {/*
+            AS LINHAS DA PORTA E DA MERCADORIA (Entregas V3 4.4/4.5, na tela
+            no 4.8), todas do servidor: a custodia (dinheiro que a conta nao
+            deve mais — nunca venda), o recebido em parte, o sem pagamento e
+            a mercadoria que volta para a fila.
+          */}
+          {(summary.custody ?? []).length > 0 && (
+            <div data-line="custody">
+              <dt>{t("deliveryIncident.collect.custody")}</dt>
+              <dd>
+                <ul className="rd-collect-list">
+                  {(summary.custody ?? []).map((line) => (
+                    <li key={`custody:${line.deliveryId}`}>
+                      <span>{codeOf(line.deliveryId)}</span>
+                      <b>{formatCurrency(line.amountCents)}</b>
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          )}
+          {(summary.partial ?? []).length > 0 && (
+            <div data-line="partial">
+              <dt>{t("deliveryIncident.collect.partial")}</dt>
+              <dd>
+                <ul className="rd-collect-list">
+                  {(summary.partial ?? []).map((line) => (
+                    <li key={`partial:${line.deliveryId}`}>
+                      <span>{codeOf(line.deliveryId)}</span>
+                      <span>
+                        {t("deliveryIncident.collect.partialLine", {
+                          received: formatCurrency(line.receivedCents),
+                          open: formatCurrency(line.openCents),
+                        })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          )}
+          {(summary.notReceived ?? []).length > 0 && (
+            <div data-line="notReceived">
+              <dt>{t("deliveryIncident.collect.notReceived")}</dt>
+              <dd>
+                <ul className="rd-collect-list">
+                  {(summary.notReceived ?? []).map((line) => (
+                    <li key={`notReceived:${line.deliveryId}`}>
+                      <span>{codeOf(line.deliveryId)}</span>
+                      <span>
+                        {t("deliveryIncident.collect.notReceivedLine", {
+                          amount: formatCurrency(line.openCents),
+                        })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          )}
+          {(summary.goodsToReturn ?? []).length > 0 && (
+            <div data-line="goods">
+              <dt>{t("deliveryIncident.collect.goods")}</dt>
+              <dd>
+                <ul className="rd-collect-list">
+                  {(summary.goodsToReturn ?? []).map((line) => (
+                    <li key={`goods:${line.deliveryId}`}>
+                      <CornerUpLeft size={13} aria-hidden="true" />
+                      <span>{codeOf(line.deliveryId)}</span>
+                      <span>{t("deliveryIncident.collect.goodsLine")}</span>
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          )}
           {cta.kind === "blocked" && (
             <div className="rd-collect-blockers">
               <dt>{t("delivery.collect.pendingTitle")}</dt>
@@ -660,8 +887,69 @@ function CollectSection({
 
       {summary !== null && cta.kind === "resolve" && canCollect && (
         <div className="rd-collect-resolve">
-          <p className="rd-collect-hint">{t("delivery.collect.resolveHint")}</p>
+          {goodsIds.map((deliveryId) => {
+            const code = codeOf(deliveryId);
+            const kind = incidents.find(
+              (incident) => incident.deliveryId === deliveryId,
+            )?.kind;
+            const line = (summary.incidentOpen ?? []).find(
+              (entry) => entry.deliveryId === deliveryId,
+            );
+            const pressed = goodsBack(deliveryId);
+            return (
+              <fieldset
+                key={`goods:${deliveryId}`}
+                className="rd-collect-goods"
+                data-delivery-id={deliveryId}
+              >
+                <legend>
+                  {kind
+                    ? t("deliveryIncident.collect.goodsQuestion", {
+                        code,
+                        kind: t(`deliveryIncident.kind.${kind}`, {
+                          defaultValue: kind,
+                        }),
+                      })
+                    : t("deliveryIncident.collect.goodsQuestionUnknown", {
+                        code,
+                      })}
+                </legend>
+                <button
+                  type="button"
+                  className="rd-btn rd-collect-goods-toggle"
+                  aria-pressed={pressed}
+                  disabled={busy}
+                  onPointerDown={emberPointerDown}
+                  onClick={() =>
+                    setResolutions((current) => ({
+                      ...current,
+                      [deliveryId]: pressed
+                        ? undefined
+                        : { outcome: "GOODS_RETURNED" },
+                    }))
+                  }
+                >
+                  <CornerUpLeft size={14} aria-hidden="true" />
+                  {t("deliveryIncident.collect.goodsReturned")}
+                </button>
+                <small>
+                  {t("deliveryIncident.collect.goodsHint")}
+                  {line && line.cashCents > 0
+                    ? ` ${t("deliveryIncident.collect.goodsLeaves", {
+                        amount: formatCurrency(line.cashCents),
+                      })}`
+                    : null}
+                </small>
+              </fieldset>
+            );
+          })}
+          {summary.unknown.some((entry) => !goodsIds.includes(entry.deliveryId)) && (
+            <p className="rd-collect-hint">{t("delivery.collect.resolveHint")}</p>
+          )}
           {summary.unknown.map((entry) => {
+            // A parada presa por ocorrencia nao pede forma de pagamento: ou a
+            // mercadoria voltou (e nao ha o que cobrar), ou ela segue na rua.
+            if (goodsIds.includes(entry.deliveryId)) return null;
             const chosen = resolutions[entry.deliveryId];
             const code = codeOf(entry.deliveryId);
             const text = tenderedText[entry.deliveryId] ?? "";

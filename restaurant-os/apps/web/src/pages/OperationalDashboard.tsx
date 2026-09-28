@@ -1961,6 +1961,12 @@ export function OperationalDashboard() {
             token={token}
             realtimeActive={connected}
             permissions={deliveryPermissions}
+            // A ocorrencia que o alerta abriu (Entregas V3 4.8).
+            focusedIncident={
+              operationTarget?.section === "delivery"
+                ? operationTarget.entityId
+                : null
+            }
           />
         );
 

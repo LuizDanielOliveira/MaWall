@@ -44,13 +44,15 @@ test("o painel da previa chega por import() com o inspetor, nunca no fecho estat
 });
 
 test("a parte `deliveryRun` chega com o cartao e com o inspetor", () => {
+  // Desde o 4.8 os dois chunks trazem tambem a parte das ocorrencias
+  // (`deliveryIncident`); a `deliveryRun` continua em cada um.
   assert.match(
     routes,
-    /const RunCard = retryableLazyComponent\(\s*withLocalePart\("deliveryRun", \(\) =>\s*import\("\.\/RunCard"\)/,
+    /const RunCard = retryableLazyComponent\(\s*withLocalePart\(\["deliveryRun", "deliveryIncident"\], \(\) =>\s*import\("\.\/RunCard"\)/,
   );
   assert.match(
     routes,
-    /const RunInspector = retryableLazyComponent\(\s*withLocalePart\(\["runReceipt", "deliveryRun"\], \(\) =>\s*import\("\.\/RunInspector"\)/,
+    /const RunInspector = retryableLazyComponent\(\s*withLocalePart\(\["runReceipt", "deliveryRun", "deliveryIncident"\], \(\) =>\s*import\("\.\/RunInspector"\)/,
   );
   const index = read("../i18n/index.ts");
   assert.match(index, /^ {2}"deliveryRun",$/m);

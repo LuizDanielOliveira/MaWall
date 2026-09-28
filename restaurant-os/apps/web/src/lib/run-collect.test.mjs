@@ -307,3 +307,88 @@ test("a releitura pos-incerteza compara a BASE do gesto: versao ou resumo difere
   assert.equal(collectBaseChanged(null, run({ version: 9 })), null);
   assert.equal(collectBaseChanged(undefined, run()), null);
 });
+
+/*
+ * "MERCADORIA VOLTOU" NO RECOLHER (Entregas V3 4.8). A parada ainda na rua
+ * soma o dinheiro dela no resumo; com ocorrencia aberta de mercadoria o
+ * servidor so recolhe com a resolucao `GOODS_RETURNED`, e confere o numero do
+ * botao contra o plano com a MESMA resolucao. O servidor manda quanto cada
+ * parada soma (`incidentOpen[].cashCents`): a tela so tira esse numero.
+ */
+const presa = (overrides = {}) =>
+  summary({
+    eligible: false,
+    blockers: [
+      { code: "INCIDENT_OPEN", deliveryId: "d5", message: "ocorrencia aberta" },
+    ],
+    // A 70 entregue, a d5 (50 em dinheiro) na rua com o cliente ausente.
+    expectedCashCents: 7_000 + 5_000 + 3_000,
+    cashSalesCents: 7_000 + 5_000,
+    incidentOpen: [{ deliveryId: "d5", incidentIds: ["inc-5"], cashCents: 5_000 }],
+    ...overrides,
+  });
+
+test("4.8: a parada presa por ocorrencia se resolve no cartao — nao e bloqueio mudo", () => {
+  assert.deepEqual(collectCta(presa()), { kind: "resolve", deliveryIds: ["d5"] });
+  // Sem "Mercadoria voltou" nada fecha; com ela, sim — e nenhuma forma de
+  // pagamento e pedida para a comida que voltou.
+  assert.equal(resolutionsReady(presa(), {}), false);
+  assert.equal(resolutionsReady(presa(), { d5: { outcome: "GOODS_RETURNED" } }), true);
+});
+
+test("4.8: com \"Mercadoria voltou\" o esperado PROJETADO tira o dinheiro da parada que voltou, e o corpo leva o desfecho", () => {
+  const voltou = { d5: { outcome: "GOODS_RETURNED" } };
+  assert.equal(projectedExpectedCashCents(presa(), {}), null);
+  assert.equal(projectedExpectedCashCents(presa(), voltou), 7_000 + 3_000);
+  assert.deepEqual(buildCollectBody({ summary: presa(), resolutions: voltou, difference: null }), {
+    summaryVersion: "v1",
+    expectedCashCents: 10_000,
+    resolutions: [{ deliveryId: "d5", outcome: "GOODS_RETURNED" }],
+  });
+});
+
+test("4.8: a custodia entra na projecao (vendas + fundo + custodia), e a parada que voltou sai de `unknown` sem pedir forma", () => {
+  const mista = presa({
+    blockers: [
+      { code: "INCIDENT_OPEN", deliveryId: "d5", message: "ocorrencia aberta" },
+      { code: "INCIDENT_OPEN", deliveryId: "d6", message: "ocorrencia aberta" },
+      { code: "PAYMENT_UNKNOWN", deliveryId: "d6", message: "sem forma" },
+      { code: "PAYMENT_UNKNOWN", deliveryId: "d7", message: "sem forma" },
+    ],
+    expectedCashCents: null,
+    custodyCents: 2_000,
+    unknown: [
+      { deliveryId: "d6", remainingCents: 4_000 },
+      { deliveryId: "d7", remainingCents: 1_500 },
+    ],
+    incidentOpen: [
+      { deliveryId: "d5", incidentIds: ["inc-5"], cashCents: 5_000 },
+      { deliveryId: "d6", incidentIds: ["inc-6"], cashCents: 0 },
+    ],
+  });
+  assert.deepEqual(collectCta(mista), {
+    kind: "resolve",
+    deliveryIds: ["d6", "d7", "d5"],
+  });
+  const escolhas = {
+    d5: { outcome: "GOODS_RETURNED" },
+    d6: { outcome: "GOODS_RETURNED" },
+    d7: { paymentMethod: "CASH", tenderedCents: 2_000 },
+  };
+  assert.equal(resolutionsReady(mista, escolhas), true);
+  // vendas 12.000 + fundo 3.000 + custodia 2.000 - d5 5.000 + d7 1.500.
+  assert.equal(projectedExpectedCashCents(mista, escolhas), 13_500);
+  assert.deepEqual(
+    buildCollectBody({ summary: mista, resolutions: escolhas, difference: null }).resolutions,
+    [
+      { deliveryId: "d7", paymentMethod: "CASH", tenderedCents: 2_000 },
+      { deliveryId: "d5", outcome: "GOODS_RETURNED" },
+      { deliveryId: "d6", outcome: "GOODS_RETURNED" },
+    ],
+  );
+  // Sem a volta de d6, ela continua pedindo forma de pagamento E a volta.
+  assert.equal(
+    resolutionsReady(mista, { d5: { outcome: "GOODS_RETURNED" }, d7: escolhas.d7 }),
+    false,
+  );
+});

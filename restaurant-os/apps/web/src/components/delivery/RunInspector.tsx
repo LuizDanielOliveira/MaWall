@@ -7,15 +7,30 @@ import {
   type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, KeyRound, LockKeyhole, X } from "lucide-react";
-import type { DeliveryCourier, DeliveryDto } from "../../lib/api";
+import {
+  ArrowLeft,
+  CornerUpLeft,
+  KeyRound,
+  LockKeyhole,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+import type {
+  DeliveryCourier,
+  DeliveryDto,
+  DeliveryIncidentBrief,
+} from "../../lib/api";
+import { withLocalePart } from "../../i18n";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { emberPointerDown } from "../../ui/press-ember";
 import { formatCurrency } from "../../ui/formatters";
 import type { DockRun } from "./delivery-dock-views";
+import { sortIncidents } from "./delivery-incident-view";
 import { paymentMethodText, runCodeOf, runPhaseLabel } from "./run-collect-view";
 import { RunPlanLine } from "./RunPlanLine";
 import type { ReplanApplied } from "./run-replan-api";
+import type { IncidentPanelView } from "./DeliveryIncidentPanel";
+import "./delivery-incident.css";
 
 /*
  * O RECIBO E O HISTORICO (Entregas V3 6.3) sao chunks proprios, pedidos so no
@@ -44,6 +59,19 @@ const RunReplanPanel = retryableLazyComponent(() =>
     default: module.RunReplanPanel,
   })),
 );
+/*
+ * O PAINEL DA OCORRENCIA (Entregas V3 4.8) e outro chunk, pedido so no modo
+ * que o desenha, com a parte `deliveryIncident` do catalogo (a mesma que o
+ * inspetor ja trouxe para os fatos da parada): abrir o inspetor de uma
+ * corrida nao baixa o painel, e nada disto entra no fecho de `/app/delivery`.
+ */
+const DeliveryIncidentPanel = retryableLazyComponent(
+  withLocalePart("deliveryIncident", () =>
+    import("./DeliveryIncidentPanel").then((module) => ({
+      default: module.DeliveryIncidentPanel,
+    })),
+  ),
+);
 
 /**
  * O QUE O INSPETOR MOSTRA (Entregas V3 6.3): a corrida, o recibo de uma
@@ -63,7 +91,13 @@ export type InspectorView =
     }
   | { mode: "history"; runId?: undefined }
   /** A previa e a publicacao de um plano novo (Entregas V3 5.6). */
-  | { mode: "replan"; runId: string };
+  | { mode: "replan"; runId: string }
+  /**
+   * As ocorrencias (Entregas V3 4.8): a lista (sem `incidentId`) ou uma
+   * ocorrencia. `runId` so filtra a lista e diz de que corrida ela veio; o
+   * painel nao depende da corrida estar na doca.
+   */
+  | { mode: "incidents"; runId?: string; incidentId?: string };
 
 /**
  * O INSPETOR DA CORRIDA (26/09/2026): UM painel, aberto no contexto do cartao,
@@ -99,6 +133,9 @@ export function RunInspector({
   reportTextFor,
   renderStop,
   canReplan,
+  incidents,
+  canView,
+  runInDock,
   onReplanned,
   onRunChanged,
   onClose,
@@ -122,6 +159,12 @@ export function RunInspector({
   renderStop: (delivery: DeliveryDto) => ReactNode;
   /** `delivery.dispatch`: quem pode revisar e publicar o plano (D12). */
   canReplan: boolean;
+  /** As ocorrencias ativas do instantaneo (Entregas V3 4.8). */
+  incidents: readonly DeliveryIncidentBrief[] | undefined;
+  /** `delivery.view`: quem abre a ocorrencia da ciencia dela (D5). */
+  canView: boolean;
+  /** A corrida esta na doca? So entao "Abrir a corrida" aparece. */
+  runInDock: (runId: string) => boolean;
   /** O plano novo foi publicado: a Central rele o instantaneo. */
   onReplanned: (result: ReplanApplied) => void;
   /** A previa esbarrou numa corrida mudada: a Central rele o instantaneo. */
@@ -174,7 +217,9 @@ export function RunInspector({
   // Sem entregador conhecido, o titulo ja diz "Recibo da corrida": a linha de
   // cima nao repete.
   const eyebrow =
-    mode === "history" || (mode === "receipt" && !knownCourier)
+    mode === "history" ||
+    mode === "incidents" ||
+    (mode === "receipt" && !knownCourier)
       ? null
       : mode === "receipt"
         ? t("runReceipt.title")
@@ -182,9 +227,15 @@ export function RunInspector({
   const title =
     mode === "history"
       ? t("runReceipt.history.title")
-      : mode === "receipt"
-        ? (knownCourier ?? t("runReceipt.title"))
-        : courierName;
+      : mode === "incidents"
+        ? t("deliveryIncident.panel.title")
+        : mode === "receipt"
+          ? (knownCourier ?? t("runReceipt.title"))
+          : courierName;
+  // O painel da ocorrencia troca o que o inspetor mostra (lista <-> detalhe
+  // <-> corrida), sempre pelo mesmo `onNavigate`.
+  const openIncident = (next: IncidentPanelView) =>
+    onNavigate({ mode: "incidents", ...next });
 
   return (
     <aside
@@ -204,7 +255,7 @@ export function RunInspector({
         <div>
           {eyebrow && <span className="rd-eyebrow">{eyebrow}</span>}
           <strong title={title}>{title}</strong>
-          {mode !== "history" && (
+          {mode !== "history" && mode !== "incidents" && (
             <small>
               {code !== null
                 ? t("delivery.run.code", { code })
@@ -270,6 +321,25 @@ export function RunInspector({
             onReplan={(id) => onNavigate({ mode: "replan", runId: id })}
           />
         )}
+        {mode === "incidents" && (
+          <Suspense
+            fallback={
+              <InspectorLoading text={t("deliveryIncident.panel.loading")} />
+            }
+          >
+            <DeliveryIncidentPanel
+              token={token}
+              view={{ incidentId: view.incidentId, runId: view.runId }}
+              briefs={incidents}
+              canView={canView}
+              canDispatch={canReplan}
+              runInDock={runInDock}
+              onNavigate={openIncident}
+              onOpenRun={(id) => onNavigate({ mode: "run", runId: id })}
+              onChanged={onRunChanged}
+            />
+          </Suspense>
+        )}
         {mode === "replan" && dock && (
           <Suspense
             fallback={<InspectorLoading text={t("deliveryRun.panel.loading")} />}
@@ -295,7 +365,14 @@ export function RunInspector({
               data-stop-id={stop.id}
               data-selected={stop.id === selectedStopId ? "" : undefined}
             >
-              <StopFacts delivery={stop} reportText={reportTextFor(stop)} />
+              <StopFacts
+                delivery={stop}
+                reportText={reportTextFor(stop)}
+                incidents={incidents}
+                onOpenIncident={(incidentId) =>
+                  openIncident({ incidentId, runId: dock.id })
+                }
+              />
               {renderStop(stop)}
             </section>
           ))}
@@ -320,11 +397,26 @@ function InspectorLoading({ text }: { text: string }) {
 function StopFacts({
   delivery,
   reportText,
+  incidents,
+  onOpenIncident,
 }: {
   delivery: DeliveryDto;
   reportText: string | null;
+  incidents: readonly DeliveryIncidentBrief[] | undefined;
+  onOpenIncident: (incidentId: string) => void;
 }) {
   const { t } = useTranslation();
+  /*
+   * A OCORRENCIA E A PORTA DA PARADA (Entregas V3 4.8). As ativas desta
+   * parada, a nao vista primeiro, cada uma com "Abrir" (o painel sob
+   * demanda); a tentativa encerrada ("mercadoria voltando"); e a declaracao da
+   * porta como o servidor a le (desfecho e partes) — declaracao, nao
+   * recebimento: quem grava dinheiro e o Recolher.
+   */
+  const stopIncidents = sortIncidents(
+    (incidents ?? []).filter((incident) => incident.deliveryId === delivery.id),
+  );
+  const declaration = delivery.doorPayment?.declaration ?? null;
   const paymentKey =
     delivery.paymentStatus === "PREPAID"
       ? "delivery.run.facts.paymentPrepaid"
@@ -377,8 +469,68 @@ function StopFacts({
           )}
           <b>{` · ${formatCurrency(delivery.bill?.remainingCents ?? delivery.totalCents)}`}</b>
           {declared && <em className="rd-inspector-declared">{declared}</em>}
+          {declaration && (
+            <em className="rd-inspector-declared rd-inspector-parts">
+              {`${t("deliveryIncident.facts.declaration")}: ${t(
+                `deliveryIncident.facts.outcome.${declaration.outcome}`,
+              )}`}
+              {declaration.parts.length > 0 &&
+                ` · ${declaration.parts
+                  .map((part) =>
+                    part.tenderedCents !== null
+                      ? t("deliveryIncident.facts.partTendered", {
+                          method: paymentMethodText(t, part.method),
+                          amount: formatCurrency(part.amountCents),
+                          tendered: formatCurrency(part.tenderedCents),
+                        })
+                      : t("deliveryIncident.facts.part", {
+                          method: paymentMethodText(t, part.method),
+                          amount: formatCurrency(part.amountCents),
+                        }),
+                  )
+                  .join(" + ")}`}
+            </em>
+          )}
         </dd>
       </div>
+      {delivery.attemptEndedAt && (
+        <div>
+          <dt>{t("deliveryIncident.facts.incident")}</dt>
+          <dd className="rd-inspector-incident" data-attempt="ended">
+            <CornerUpLeft size={12} aria-hidden="true" />
+            <span>{t("deliveryIncident.facts.attemptEnded")}</span>
+          </dd>
+        </div>
+      )}
+      {stopIncidents.map((incident) => (
+        <div key={incident.id}>
+          <dt>{t("deliveryIncident.facts.incident")}</dt>
+          <dd
+            className="rd-inspector-incident"
+            data-severity={incident.severity}
+            data-unseen={incident.seenAt === null ? "" : undefined}
+          >
+            <TriangleAlert size={12} aria-hidden="true" />
+            <span>
+              {t(`deliveryIncident.kind.${incident.kind}`, {
+                defaultValue: incident.kind,
+              })}
+              {" · "}
+              {t(`deliveryIncident.status.${incident.status}`, {
+                defaultValue: incident.status,
+              })}
+            </span>
+            <button
+              type="button"
+              className="rd-btn"
+              onPointerDown={emberPointerDown}
+              onClick={() => onOpenIncident(incident.id)}
+            >
+              {t("deliveryIncident.facts.open")}
+            </button>
+          </dd>
+        </div>
+      ))}
       {reportText && (
         <div>
           <dt>{t("delivery.run.facts.report")}</dt>

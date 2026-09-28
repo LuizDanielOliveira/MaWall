@@ -451,6 +451,12 @@ const ptBRDelivery = {
      * retorno, um recolhimento. Nenhuma frase aqui afirma presença, dinheiro
      * ou comprovante que o servidor não gravou.
      */
+    // A pilula das ocorrencias na doca (Entregas V3 4.8). O resto do texto
+    // das ocorrencias e a parte `deliveryIncident`, que chega sob demanda.
+    incidents: {
+      pill_one: "{{count}} ocorrência",
+      pill_other: "{{count}} ocorrências",
+    },
     run: {
       /* O plural é do catálogo (`count` = total de paradas), nunca um "s" colado. */
       cardAria_one:

@@ -246,16 +246,17 @@ const IfoodDriverModal = retryableLazyComponent(
  */
 // O texto do replanejamento (`deliveryRun`, Entregas V3 5.6) chega com o
 // cartao e com o inspetor: o chip, o "Revisar a corrida" e a linha "Rota
-// publicada" moram neles.
+// publicada" moram neles. O das ocorrencias (`deliveryIncident`, 4.8) tambem:
+// os chips, as linhas do Recolher e os fatos da parada.
 const RunCard = retryableLazyComponent(
-  withLocalePart("deliveryRun", () =>
+  withLocalePart(["deliveryRun", "deliveryIncident"], () =>
     import("./RunCard").then((module) => ({ default: module.RunCard })),
   ),
 );
 // O recibo e o historico de corridas (Entregas V3 6.3) chegam com o
 // inspetor, junto com o texto deles (`runReceipt`).
 const RunInspector = retryableLazyComponent(
-  withLocalePart(["runReceipt", "deliveryRun"], () =>
+  withLocalePart(["runReceipt", "deliveryRun", "deliveryIncident"], () =>
     import("./RunInspector").then((module) => ({
       default: module.RunInspector,
     })),
@@ -370,10 +371,13 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   token,
   realtimeActive,
   permissions,
+  focusedIncident,
 }: {
   token: string | null;
   realtimeActive?: boolean;
   permissions: readonly string[];
+  /** A ocorrencia que o alerta abriu (Entregas V3 4.8, AlertTarget `delivery`). */
+  focusedIncident?: string | null;
 }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -1584,9 +1588,10 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * corrida nesta tela.
    */
   const serverRuns = data?.runs ?? EMPTY_RUNS;
+  const incidents = data?.incidents;
   const dockRuns = useMemo(
-    () => projectDockRuns(allDeliveries, serverRuns),
-    [allDeliveries, serverRuns],
+    () => projectDockRuns(allDeliveries, serverRuns, incidents),
+    [allDeliveries, serverRuns, incidents],
   );
   const runByStop = useMemo(() => runOfStopIndex(dockRuns), [dockRuns]);
   const couriersById = useMemo(() => courierIndex(couriers), [couriers]);
@@ -1829,20 +1834,21 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
        * prometer um tempo ja estourado e pior que nao prometer. A frase "saiu
        * para entrega" continua indo, que e o que o cliente precisa saber.
        */
+      // A tentativa encerrada (Entregas V3 4.8): a comida volta para a loja,
+      // e o cliente nao recebe "saiu para entrega" nem previsao.
+      if (delivery.attemptEndedAt) return null;
+      const dispatched = delivery.status === "DISPATCHED";
       const remaining =
-        delivery.status === "DISPATCHED" &&
-        delivery.etaMinutes != null &&
-        delivery.minutesOut != null
+        dispatched && delivery.etaMinutes != null && delivery.minutesOut != null
           ? delivery.etaMinutes - delivery.minutesOut
           : null;
       const eta =
         remaining != null && remaining > 0
           ? t("delivery.routes.noticeEta", { count: remaining })
           : null;
-      const body =
-        delivery.status === "DISPATCHED"
-          ? t("delivery.routes.noticeDispatched", { code: delivery.code })
-          : t("delivery.routes.noticePreparing", { code: delivery.code });
+      const body = dispatched
+        ? t("delivery.routes.noticeDispatched", { code: delivery.code })
+        : t("delivery.routes.noticePreparing", { code: delivery.code });
       return whatsAppNoticeHref({
         phone: delivery.phone,
         message: joinNoticeLines([
@@ -2011,6 +2017,24 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         current?.mode === "history" ? null : { mode: "history" },
       ),
     [openInspector],
+  );
+  // As ocorrencias (Entregas V3 4.8): a pilula abre a lista; o chip do
+  // cartao, o alerta e o endereco `?incident=` abrem a ocorrencia. O
+  // inspetor nunca abre sozinho na montagem sem um desses pedidos.
+  const openIncidents = useCallback(
+    (runId?: string, incidentId?: string) =>
+      openInspector(() => ({ mode: "incidents", runId, incidentId })),
+    [openInspector],
+  );
+  useEffect(() => {
+    const id =
+      focusedIncident ??
+      new URLSearchParams(window.location.search).get("incident");
+    if (id) openIncidents(undefined, id);
+  }, [focusedIncident, openIncidents]);
+  const runInDock = useCallback(
+    (runId: string) => dockRuns.some((run) => run.id === runId),
+    [dockRuns],
   );
 
   /*
@@ -2433,6 +2457,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               reportTextFor={reportTextFor}
               renderStop={renderInspectorStop}
               canReplan={canDispatch}
+              incidents={incidents}
+              canView={permissions.includes("delivery.view")}
+              runInDock={runInDock}
               onReplanned={replanned}
               onRunChanged={invalidate}
               onClose={closeInspector}
@@ -2590,6 +2617,28 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         */}
         <header className="rd-dock-header">
           <h2>{t("delivery.routes.dockTitle")}</h2>
+          {/*
+            A PILULA DAS OCORRENCIAS (Entregas V3 4.8): o numero e do servidor
+            (`stats.openIncidents`), e ela so existe com ocorrencia ativa. O
+            toque abre a lista no inspetor — o painel chega nessa hora, nunca
+            na montagem.
+          */}
+          {!!stats?.openIncidents && (
+            <button
+              type="button"
+              className="rd-btn rd-dock-incidents"
+              data-unseen={
+                incidents?.some((incident) => !incident.seenAt) ? "" : undefined
+              }
+              aria-expanded={inspector?.mode === "incidents"}
+              aria-controls="rd-inspector"
+              onPointerDown={emberPointerDown}
+              onClick={() => openIncidents()}
+            >
+              <TriangleAlert size={14} aria-hidden="true" />
+              {t("delivery.incidents.pill", { count: stats.openIncidents })}
+            </button>
+          )}
           <QueueTab
             tone="delivered"
             icon={<CheckCircle2 size={14} aria-hidden="true" />}
@@ -2918,6 +2967,8 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               onOpenReceipt={openReceipt}
               onOpenHistory={openHistory}
               onReplan={openReplan}
+              incidents={incidents}
+              onOpenIncident={openIncidents}
               onAssign={assign}
               onCancel={giveUp}
               onWaiveCode={waiveCode}
@@ -4264,6 +4315,9 @@ interface DeliveryListsProps {
   /** Abre (ou fecha) o historico de corridas no inspetor. */
   onOpenHistory: () => void;
   onReplan: (runId: string) => void;
+  /** As ocorrencias ativas do instantaneo (Entregas V3 4.8). */
+  incidents: DeliveryOverview["incidents"];
+  onOpenIncident: (runId: string, incidentId: string) => void;
   onAssign: (id: string, courierId: string) => void;
   onCancel: (id: string, reason: string) => void;
   onWaiveCode: (id: string, reason: string) => void;
@@ -4318,6 +4372,8 @@ const DeliveryLists = memo(function DeliveryLists({
   onOpenReceipt,
   onOpenHistory,
   onReplan,
+  incidents,
+  onOpenIncident,
   onAssign,
   onCancel,
   onWaiveCode,
@@ -4566,6 +4622,8 @@ const DeliveryLists = memo(function DeliveryLists({
       onConfirmAgain={onConfirmAgain}
       onOpenReceipt={onOpenReceipt}
       onReplan={onReplan}
+      incidents={incidents}
+      onOpenIncident={onOpenIncident}
     />
   );
   /* As faixas levam `key` por filtro: trocar de aba REMONTA a faixa e os
@@ -5658,7 +5716,13 @@ const ActiveRow = memo(function ActiveRow({
   const countdownSec =
     (runStop && runStop.index > 1 ? promisedFromStoreSec(d) : null) ??
     d.routeDurationSec;
-  if (d.status === "DISPATCHED" && d.dispatchedAt && countdownSec) {
+  // A tentativa encerrada (4.8) nao conta ate o cliente: ninguem vai la.
+  if (
+    d.status === "DISPATCHED" &&
+    !d.attemptEndedAt &&
+    d.dispatchedAt &&
+    countdownSec
+  ) {
     const realElapsedSec = (nowMs - Date.parse(d.dispatchedAt)) / 1000;
     const elapsedSec = realElapsedSec * simSpeed;
     const remMin = (countdownSec - elapsedSec) / 60;
@@ -5773,9 +5837,12 @@ const ActiveRow = memo(function ActiveRow({
    * acao que volta erro, e com a baixa sumida ele seria o unico botao do
    * cartao — o que o operador ia apertar.
    */
+  // A tentativa encerrada nao se baixa (409 DELIVERY_ATTEMPT_ENDED, 4.5):
+  // o Recolher recebe a mercadoria de volta.
   const podeBaixar =
     canDeliver &&
     (d.status === "DISPATCHED" || d.status === "DELIVERED") &&
+    !d.attemptEndedAt &&
     !d.settledAt;
   const primary =
     podeBaixar ||

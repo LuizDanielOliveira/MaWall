@@ -81,7 +81,10 @@ export type CollectCta =
   | { kind: "amount"; cents: number }
   /** Especie esperada conhecida e ZERO: "Recolher · sem dinheiro em especie". */
   | { kind: "noCash" }
-  /** Alguma parada com metodo DESCONHECIDO: "Resolver pagamento e recolher". */
+  /**
+   * Alguma parada com metodo DESCONHECIDO ("Resolver pagamento e recolher")
+   * ou presa na rua por ocorrencia aberta ("Mercadoria voltou", 4.8).
+   */
   | { kind: "resolve"; deliveryIds: string[] }
   /** Bloqueada por fato do servidor (parada na rua, codigo pendente, ja recolhida). */
   | { kind: "blocked"; blockers: DeliveryRunCollectBlocker[] }
@@ -92,7 +95,8 @@ export type CollectCta =
  * Bloqueios que a resolucao inline NAO resolve: so o fato do servidor mudar
  * (a parada ser entregue, o codigo ser conferido/liberado) destrava. O metodo
  * desconhecido fica de fora porque e exatamente o que o operador resolve no
- * cartao.
+ * cartao — e a parada presa por ocorrencia (`INCIDENT_OPEN`, Entregas V3
+ * 4.5/4.8) tambem: o proprio Recolher diz "Mercadoria voltou".
  */
 const HARD_BLOCKERS = new Set<DeliveryRunCollectBlocker["code"]>([
   "STOP_PENDING",
@@ -108,7 +112,12 @@ export function collectCta(
     HARD_BLOCKERS.has(blocker.code),
   );
   if (hard.length > 0) return { kind: "blocked", blockers: hard };
-  if (summary.expectedCashCents === null || summary.unknown.length > 0) {
+  const goods = goodsPendingIds(summary);
+  if (
+    summary.expectedCashCents === null ||
+    summary.unknown.length > 0 ||
+    goods.length > 0
+  ) {
     const ids = summary.unknown.map((entry) => entry.deliveryId);
     for (const blocker of summary.blockers) {
       if (
@@ -118,6 +127,7 @@ export function collectCta(
       )
         ids.push(blocker.deliveryId);
     }
+    for (const id of goods) if (!ids.includes(id)) ids.push(id);
     return { kind: "resolve", deliveryIds: ids };
   }
   if (summary.expectedCashCents > 0)
@@ -125,24 +135,58 @@ export function collectCta(
   return { kind: "noCash" };
 }
 
-/** O que o operador escolheu para UMA parada de metodo desconhecido. */
+/**
+ * O que o operador escolheu para UMA parada: a forma de uma parada de metodo
+ * desconhecido, ou "Mercadoria voltou" (`GOODS_RETURNED`, Entregas V3 4.8)
+ * para a parada presa na rua por ocorrencia — que entao nao pede forma.
+ */
 export type StopResolution = {
+  outcome?: "GOODS_RETURNED";
   paymentMethod?: DeliveryRunResolutionMethod;
   /** So em dinheiro: quanto o cliente entregou (centavos). */
   tenderedCents?: number;
 };
 
 /**
+ * AS PARADAS PRESAS NA RUA POR OCORRENCIA (bloqueio `INCIDENT_OPEN`): as
+ * linhas `incidentOpen` do servidor e, de um servidor que manda o bloqueio
+ * sem a linha, o id do bloqueio — sem a linha nao ha como projetar, e a
+ * projecao fica nula.
+ */
+export function goodsPendingIds(summary: DeliveryRunCollectSummary): string[] {
+  const ids = (summary.incidentOpen ?? []).map((line) => line.deliveryId);
+  for (const blocker of summary.blockers) {
+    if (
+      blocker.code === "INCIDENT_OPEN" &&
+      blocker.deliveryId &&
+      !ids.includes(blocker.deliveryId)
+    )
+      ids.push(blocker.deliveryId);
+  }
+  return ids;
+}
+
+const goodsReturned = (
+  resolutions: Readonly<Record<string, StopResolution | undefined>>,
+  deliveryId: string,
+) => resolutions[deliveryId]?.outcome === "GOODS_RETURNED";
+
+/**
  * Toda parada desconhecida tem forma escolhida? Em dinheiro, o valor entregue
  * precisa cobrir o restante — o mesmo piso do acerto por parada
  * (`DeliverySettlementModal`): mandar menos so empurraria a recusa para
- * depois do toque.
+ * depois do toque. E toda parada presa por ocorrencia esta marcada como
+ * "Mercadoria voltou" (4.8): sem isso o servidor recusa (`STOPS_PENDING`) —
+ * a comida pode estar mesmo na rua, e so o operador sabe.
  */
 export function resolutionsReady(
   summary: DeliveryRunCollectSummary,
   resolutions: Readonly<Record<string, StopResolution | undefined>>,
 ): boolean {
+  if (!goodsPendingIds(summary).every((id) => goodsReturned(resolutions, id)))
+    return false;
   return summary.unknown.every((entry) => {
+    if (goodsReturned(resolutions, entry.deliveryId)) return true;
     const chosen = resolutions[entry.deliveryId];
     if (!chosen?.paymentMethod) return false;
     if (chosen.paymentMethod !== "CASH") return true;
@@ -156,9 +200,12 @@ export function resolutionsReady(
 
 /**
  * A ESPECIE ESPERADA DEPOIS DAS RESOLUCOES: a soma que o servidor ja mandou
- * (vendas em dinheiro + fundo de troco) mais o RESTANTE de cada parada que o
- * operador resolveu como dinheiro. `null` enquanto faltar resolver alguma —
- * um numero aqui seria um palpite com cara de fato.
+ * (vendas em dinheiro + fundo de troco + custodia, Entregas V3 4.4) mais o
+ * RESTANTE de cada parada que o operador resolveu como dinheiro, MENOS o
+ * dinheiro de cada parada que voltou com a mercadoria (4.8: a parada ainda
+ * na rua soma o dela no resumo, e o servidor diz quanto em
+ * `incidentOpen[].cashCents`). `null` enquanto faltar resolver alguma — um
+ * numero aqui seria um palpite com cara de fato.
  *
  * Nao e a tela inventando dinheiro: e o mesmo numero que o servidor vai
  * calcular ao aplicar as mesmas resolucoes, mandado de volta no corpo como o
@@ -168,10 +215,21 @@ export function projectedExpectedCashCents(
   summary: DeliveryRunCollectSummary,
   resolutions: Readonly<Record<string, StopResolution | undefined>>,
 ): number | null {
-  if (summary.unknown.length === 0) return summary.expectedCashCents;
+  const goods = goodsPendingIds(summary);
+  if (summary.unknown.length === 0 && goods.length === 0)
+    return summary.expectedCashCents;
   if (!resolutionsReady(summary, resolutions)) return null;
-  let cents = summary.cashSalesCents + summary.changeFundCents;
+  const lines = summary.incidentOpen ?? [];
+  // Bloqueio sem a linha (servidor anterior ao 4.8): nao ha o que tirar.
+  if (goods.some((id) => !lines.some((line) => line.deliveryId === id)))
+    return null;
+  let cents =
+    summary.cashSalesCents + summary.changeFundCents + (summary.custodyCents ?? 0);
+  for (const line of lines) {
+    if (goodsReturned(resolutions, line.deliveryId)) cents -= line.cashCents;
+  }
   for (const entry of summary.unknown) {
+    if (goodsReturned(resolutions, entry.deliveryId)) continue;
     if (resolutions[entry.deliveryId]?.paymentMethod === "CASH")
       cents += entry.remainingCents;
   }
@@ -190,19 +248,26 @@ export function buildCollectBody(input: {
     summaryVersion: summary.summaryVersion,
     expectedCashCents: projectedExpectedCashCents(summary, resolutions),
   };
-  const entries = summary.unknown
-    .map((entry) => {
-      const chosen = resolutions[entry.deliveryId];
-      if (!chosen?.paymentMethod) return null;
-      return chosen.paymentMethod === "CASH"
+  const entries: NonNullable<DeliveryRunCollectBody["resolutions"]> = [];
+  for (const entry of summary.unknown) {
+    const chosen = resolutions[entry.deliveryId];
+    if (goodsReturned(resolutions, entry.deliveryId) || !chosen?.paymentMethod)
+      continue;
+    entries.push(
+      chosen.paymentMethod === "CASH"
         ? {
             deliveryId: entry.deliveryId,
             paymentMethod: chosen.paymentMethod,
             tenderedCents: chosen.tenderedCents,
           }
-        : { deliveryId: entry.deliveryId, paymentMethod: chosen.paymentMethod };
-    })
-    .filter((entry) => entry !== null);
+        : { deliveryId: entry.deliveryId, paymentMethod: chosen.paymentMethod },
+    );
+  }
+  // "Mercadoria voltou" (4.8): o desfecho explicito, sem forma de pagamento.
+  for (const id of goodsPendingIds(summary)) {
+    if (goodsReturned(resolutions, id))
+      entries.push({ deliveryId: id, outcome: "GOODS_RETURNED" });
+  }
   if (entries.length > 0) body.resolutions = entries;
   if (difference) {
     body.receivedCashCents = difference.receivedCashCents;

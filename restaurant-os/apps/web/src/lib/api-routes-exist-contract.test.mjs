@@ -209,3 +209,57 @@ test("every apiFetch call targets a route the server actually declares", async (
     `o cliente chama rotas que o servidor nao declara:\n  ${[...orfas].sort().join("\n  ")}`,
   );
 });
+
+/*
+ * OS CLIENTES SOB DEMANDA DA CENTRAL (Entregas V3 4.8). O recibo (6.3), o
+ * replanejamento (5.6) e as ocorrencias (4.8) chamam o servidor por modulos
+ * que viajam so com o chunk que os usa — fora de `api.ts`, e portanto fora
+ * da varredura acima. O mesmo cruzamento vale para eles.
+ */
+test("os clientes sob demanda da Central tambem so chamam rotas que o servidor declara", async () => {
+  const rotas = new Set(
+    (await rotasDoServidor(raizServidor)).map(
+      (rota) => `${rota.verbo} ${esqueleto(rota.caminho)}`,
+    ),
+  );
+  const clientes = [
+    "../components/delivery/incident-api.ts",
+    "../components/delivery/run-replan-api.ts",
+    "../components/delivery/run-receipt/run-receipt-api.ts",
+  ];
+  /*
+   * UMA CHAMADA NAO E ANALISAVEL, com o motivo: o recibo le `${base(source)}
+   * /:runId/receipt`, e `base` e `/delivery/runs` (a doca) ou
+   * `/delivery/finance/runs` (o caixa). As duas rotas existem
+   * (`@Get('runs/:runId/receipt')` e `@Get('finance/runs/:runId/receipt')`
+   * em `delivery.controller.ts`) — e sao conferidas aqui pelo esqueleto.
+   */
+  const inanalisaveis = new Map([
+    [
+      "GET */*/receipt",
+      ["GET delivery/runs/*/receipt", "GET delivery/finance/runs/*/receipt"],
+    ],
+  ]);
+  const orfas = new Set();
+  let total = 0;
+  for (const caminho of clientes) {
+    const fonte = await readFile(new URL(caminho, import.meta.url), "utf8");
+    const chamadas = chamadasDoCliente(fonte);
+    assert.ok(chamadas.length > 0, `${caminho}: nenhuma chamada achada`);
+    total += chamadas.length;
+    for (const chamada of chamadas) {
+      const chave = `${chamada.verbo} ${esqueleto(chamada.caminho.split("?")[0])}`;
+      const alternativas = inanalisaveis.get(chave);
+      if (alternativas) {
+        for (const rota of alternativas)
+          if (!rotas.has(rota)) orfas.add(`${caminho}: ${rota}`);
+        continue;
+      }
+      if (!rotas.has(chave)) orfas.add(`${caminho}: ${chave}`);
+    }
+  }
+  // As cinco rotas das ocorrencias (lista, detalhe, ciencia, instrucao e
+  // resolucao) estao entre elas.
+  assert.ok(total >= 5, `so ${total} chamadas nos clientes sob demanda`);
+  assert.deepEqual([...orfas].sort(), []);
+});

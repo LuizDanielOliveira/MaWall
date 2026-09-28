@@ -375,6 +375,11 @@ const enUSDelivery = {
     /* The run card (26/09/2026): one courier, one departure, N stops, one
        return, one collection. Nothing here claims presence, money or a
        receipt the server did not record. */
+    // The incidents pill on the dock (Entregas V3 4.8).
+    incidents: {
+      pill_one: "{{count}} incident",
+      pill_other: "{{count}} incidents",
+    },
     run: {
       /* Plural comes from the catalog (`count` = total stops), never a glued "s". */
       cardAria_one:
