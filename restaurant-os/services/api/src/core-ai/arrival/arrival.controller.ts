@@ -26,6 +26,13 @@ import {
   UpdateSinapseArrivalConfigDto,
   parseConfigIfMatch,
 } from './arrival-config';
+import {
+  ArrivalQualityConfigService,
+  CreateSinapsePackagingDto,
+  CreateSinapseQualityRuleDto,
+  UpdateSinapsePackagingDto,
+  UpdateSinapseQualityRuleDto,
+} from './arrival-quality-config';
 
 /**
  * SINAPSE CHEGADA — rotas. Duas leituras e uma acao do operador, sob a mesma
@@ -52,6 +59,11 @@ import {
  * da revisao (428 sem ele, 412 velho), idempotencia REQUIRED e trilha de
  * auditoria na mesma transacao. Nenhuma rota de configuracao liga entrega,
  * preco, promessa ou dinheiro.
+ *
+ * QUALIDADE (8.5): embalagens e regras por categoria/produto. Ler e
+ * `delivery.view`; criar (POST) e mudar/desativar (PUT com `If-Match` da
+ * revisao da linha) e `delivery.config.manage`, idempotencia REQUIRED e
+ * trilha na mesma transacao. Sem DELETE: desativar e o caminho.
  */
 @RequireReleaseCapability('DELIVERY_ENABLED')
 @UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
@@ -60,6 +72,7 @@ export class ArrivalController {
   constructor(
     private readonly arrival: ArrivalService,
     private readonly arrivalConfig: ArrivalConfigService,
+    private readonly qualityConfig: ArrivalQualityConfigService,
   ) {}
 
   @RequirePermissions('delivery.view')
@@ -83,6 +96,96 @@ export class ArrivalController {
     return this.arrivalConfig.update(
       user.tenantId,
       this.branch(user),
+      parseConfigIfMatch(ifMatch),
+      dto,
+      user.sub,
+    );
+  }
+
+  @RequirePermissions('delivery.view')
+  @Get('delivery/sinapse/quality')
+  quality(@CurrentUser() user: JwtPayload) {
+    return this.qualityConfig.read(user.tenantId, this.branch(user));
+  }
+
+  @RequirePermissions('delivery.config.manage')
+  @RequireIdempotency({
+    scope: 'sinapse.quality.packaging.create',
+    receiptVersion: 1,
+    execution: 'http',
+  })
+  @Post('delivery/sinapse/quality/packaging')
+  createPackaging(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CreateSinapsePackagingDto,
+  ) {
+    return this.qualityConfig.createPackaging(
+      user.tenantId,
+      this.branch(user),
+      dto,
+      user.sub,
+    );
+  }
+
+  @RequirePermissions('delivery.config.manage')
+  @RequireIdempotency({
+    scope: 'sinapse.quality.packaging.update',
+    receiptVersion: 1,
+    execution: 'http',
+  })
+  @Put('delivery/sinapse/quality/packaging/:id')
+  updatePackaging(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: UpdateSinapsePackagingDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return this.qualityConfig.updatePackaging(
+      user.tenantId,
+      this.branch(user),
+      id,
+      parseConfigIfMatch(ifMatch),
+      dto,
+      user.sub,
+    );
+  }
+
+  @RequirePermissions('delivery.config.manage')
+  @RequireIdempotency({
+    scope: 'sinapse.quality.rule.create',
+    receiptVersion: 1,
+    execution: 'http',
+  })
+  @Post('delivery/sinapse/quality/rules')
+  createRule(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CreateSinapseQualityRuleDto,
+  ) {
+    return this.qualityConfig.createRule(
+      user.tenantId,
+      this.branch(user),
+      dto,
+      user.sub,
+    );
+  }
+
+  @RequirePermissions('delivery.config.manage')
+  @RequireIdempotency({
+    scope: 'sinapse.quality.rule.update',
+    receiptVersion: 1,
+    execution: 'http',
+  })
+  @Put('delivery/sinapse/quality/rules/:id')
+  updateRule(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: UpdateSinapseQualityRuleDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return this.qualityConfig.updateRule(
+      user.tenantId,
+      this.branch(user),
+      id,
       parseConfigIfMatch(ifMatch),
       dto,
       user.sub,

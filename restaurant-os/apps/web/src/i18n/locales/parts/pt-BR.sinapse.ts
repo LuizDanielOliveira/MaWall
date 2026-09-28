@@ -67,13 +67,20 @@ const ptBRSinapse = {
       planLate: "atraso previsto {{minutes}} min",
       planLateUnknown: "atraso sem previsão",
       planOnTime: "sem atraso previsto",
+      // 8.5: o nível é RISCO na chegada, não confiança da previsão — "baixa
+      // confiança" invertia o sentido de um risco baixo.
       quality: {
-        low: "baixa",
+        low: "baixo",
         attention: "atenção",
-        high: "alta",
+        high: "alto",
         unknown: "sem dado",
       },
-      qualityLabel: "confiança da previsão: {{quality}}",
+      qualityLabel: "risco na chegada: {{quality}}",
+      // O limite é regra declarada pela loja, não medição.
+      qualityLimit:
+        "limite da loja: {{limit}} min depois de pronto · chegaria ~{{minutes}} min depois",
+      qualityLimitNoTime:
+        "limite da loja: {{limit}} min depois de pronto · sem previsão de chegada",
       prepare: "Preparar despacho",
       notNow: "Agora não",
       reasonTitle: "Por que não agora?",
@@ -118,7 +125,18 @@ const ptBRSinapse = {
             "{{code}} fora do plano: nenhuma corrida tem mais de {{maxStops}} paradas",
           NOT_READY: "{{code}} fora do plano: não fica pronto a tempo",
           MISSING_ARC: "{{code}} fora do plano: sem tempo de viagem",
+          QUALITY_LIMIT:
+            "{{code}} fora do plano: chegaria depois do limite da loja",
+          QUALITY_LIMIT_MINUTES:
+            "{{code}} fora do plano: chegaria depois do limite da loja ({{limitMinutes}} min depois de pronto)",
+          LOAD_INCOMPATIBLE:
+            "{{code}} fora do plano: carga incompatível com outra parada da corrida",
         },
+        // 8.5: avisos (política WARN da filial); o plano não muda.
+        QUALITY_LIMIT_WARN:
+          "{{code}} chegaria ~{{minutes}} min depois de pronto; a loja definiu até {{limitMinutes}} min",
+        LOAD_INCOMPATIBLE_WARN:
+          "{{code}} e {{other}} na mesma corrida: carga incompatível ({{tags}})",
       },
       missingStops: {
         truncated_one: "{{count}} parada acima do teto do cálculo",

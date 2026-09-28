@@ -13,6 +13,14 @@ import {
 import type { LatLng } from '../routing/route-optimizer';
 import { resolveTimeZone } from '../routing/run-planner';
 import {
+  buildQualityIndex,
+  hasQualityRules,
+  resolveStopQuality,
+  type EffectiveQualityProfile,
+  type QualityIndex,
+  type StopQuality,
+} from './arrival-quality-profile';
+import {
   forecastPrep,
   type PrepItemInput,
   type PrepSampleInput,
@@ -175,6 +183,12 @@ export interface ArrivalStopSnapshot {
   /** Ocupacao no bau: soma das quantidades dos itens; 1 quando nao ha itens. */
   units: number;
   categoryIds: string[];
+  /**
+   * Qualidade (8.5): os perfis efetivos dos itens (regra do produto, senao
+   * da categoria), o menor limite e as marcas da carga. Sem regra, vazio —
+   * e o indicador diz UNKNOWN.
+   */
+  quality: StopQuality;
   /** Perna loja->parada medida pelo provedor, quando o pedido ja a tem. */
   providerLeg: { durationSec: number; meters: number | null } | null;
   notes: string[];
@@ -215,6 +229,8 @@ export interface ArrivalBranchSnapshot {
   couriers: ArrivalCourierSnapshot[];
   /** Indice 0 = origem; 1..n = `stops` na ordem dada. `null` sem origem. */
   matrix: DirectionalMatrix | null;
+  /** Os perfis de qualidade efetivos das paradas, sem repeticao (8.5). */
+  qualityProfiles: EffectiveQualityProfile[];
   /** Nomes do que faltou, estaveis para a tela e para o registro. */
   missing: string[];
   /** Regras configuradas e decisoes de leitura que o leitor precisa saber. */
@@ -261,6 +277,8 @@ const STOP_SELECT = {
           id: true,
           quantity: true,
           kitchenStationId: true,
+          // A regra de qualidade do PRODUTO vence a da categoria (8.5).
+          productId: true,
           product: {
             select: {
               categoryId: true,
@@ -454,7 +472,7 @@ export class ArrivalDataService {
       'previsao de prontidao usa a mediana (P50), arredondada para o minuto',
     ];
 
-    const [branch, firstRows, couriers, kitchen] = await Promise.all([
+    const [branch, firstRows, couriers, kitchen, quality] = await Promise.all([
       this.prisma.branch.findFirst({
         where: { tenantId, id: branchId },
         select: {
@@ -473,6 +491,7 @@ export class ArrivalDataService {
       }),
       this.loadFleet(tenantId, branchId, now, missing, rules),
       this.loadKitchen(tenantId, branchId, now),
+      this.loadQuality(tenantId, branchId, missing, notes),
     ]);
 
     const prepWindowMinutes =
@@ -503,15 +522,28 @@ export class ArrivalDataService {
       );
     }
 
+    const profiles = new Map<string, EffectiveQualityProfile>();
     const stops = rows.map((row) =>
-      this.toStop(row, kitchen, now, missing, rules),
+      this.toStop(row, kitchen, now, missing, rules, quality, profiles),
+    );
+    const qualityProfiles = [...profiles.values()].sort((a, b) =>
+      a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
     );
 
     const matrix = origin
       ? this.buildMatrix(origin, stops, now, notes, rules)
       : null;
 
-    return { origin, timeZone, stops, couriers, matrix, missing, notes };
+    return {
+      origin,
+      timeZone,
+      stops,
+      couriers,
+      matrix,
+      qualityProfiles,
+      missing,
+      notes,
+    };
   }
 
   // -------------------------------------------------------------- candidatas
@@ -855,6 +887,90 @@ export class ArrivalDataService {
     return present;
   }
 
+  // --------------------------------------------------------------- qualidade
+
+  /**
+   * AS REGRAS DE QUALIDADE DA FILIAL (8.5, V3-AI05): regras e embalagens
+   * ATIVAS, lidas a cada retrato (sem cache, como o modo). Regra cujo alvo
+   * (produto ou categoria) nao existe mais na filial e ignorada e dita:
+   * `quality:rule:<id>:target-missing`.
+   */
+  private async loadQuality(
+    tenantId: string,
+    branchId: string,
+    missing: string[],
+    notes: string[],
+  ): Promise<QualityIndex> {
+    const [rules, packaging] = await Promise.all([
+      this.prisma.sinapseQualityRule.findMany({
+        where: { tenantId, branchId, isActive: true },
+        select: {
+          id: true,
+          targetType: true,
+          targetId: true,
+          packagingProfileId: true,
+          maxMinutesAfterReady: true,
+          tags: true,
+          isActive: true,
+        },
+        orderBy: { id: 'asc' },
+      }),
+      this.prisma.sinapsePackagingProfile.findMany({
+        where: { tenantId, branchId, isActive: true },
+        select: {
+          id: true,
+          name: true,
+          maxMinutesAfterReady: true,
+          tags: true,
+          incompatibleTags: true,
+          isActive: true,
+        },
+      }),
+    ]);
+    if (rules.length === 0) {
+      notes.push(
+        'qualidade: nenhuma regra ativa na filial; nivel na chegada desconhecido (UNKNOWN), sem numero inventado',
+      );
+      return buildQualityIndex([], []);
+    }
+    const productIds = rules
+      .filter((r) => r.targetType === 'PRODUCT')
+      .map((r) => r.targetId);
+    const categoryIds = rules
+      .filter((r) => r.targetType === 'CATEGORY')
+      .map((r) => r.targetId);
+    const [products, categories] = await Promise.all([
+      productIds.length > 0
+        ? this.prisma.product.findMany({
+            where: { tenantId, branchId, id: { in: productIds } },
+            select: { id: true },
+          })
+        : Promise.resolve([] as Array<{ id: string }>),
+      categoryIds.length > 0
+        ? this.prisma.category.findMany({
+            where: { tenantId, branchId, id: { in: categoryIds } },
+            select: { id: true },
+          })
+        : Promise.resolve([] as Array<{ id: string }>),
+    ]);
+    const live = new Set([
+      ...products.map((p) => `PRODUCT:${p.id}`),
+      ...categories.map((c) => `CATEGORY:${c.id}`),
+    ]);
+    const valid = rules.filter((rule) => {
+      if (live.has(`${rule.targetType}:${rule.targetId}`)) return true;
+      missing.push(`quality:rule:${rule.id}:target-missing`);
+      return false;
+    });
+    const index = buildQualityIndex(valid, packaging);
+    notes.push(
+      hasQualityRules(index)
+        ? `qualidade: ${valid.length} regra(s) ativa(s) e ${packaging.length} embalagem(ns) ativa(s) da filial; o limite depois de pronto e regra operacional declarada pela loja, nao medicao de temperatura; sem fonte de ocorrencias, nenhuma taxa observada`
+        : 'qualidade: nenhuma regra ativa com alvo existente; nivel na chegada desconhecido (UNKNOWN)',
+    );
+    return index;
+  }
+
   // ---------------------------------------------------------------- cozinha
 
   private async loadKitchen(
@@ -999,6 +1115,8 @@ export class ArrivalDataService {
     now: Date,
     missing: string[],
     rules: SnapshotRules,
+    qualityIndex: QualityIndex,
+    profiles: Map<string, EffectiveQualityProfile>,
   ): ArrivalStopSnapshot {
     const notes: string[] = [];
     const promise = row.promisedDeadlineAt ?? row.promisedAt ?? null;
@@ -1039,6 +1157,17 @@ export class ArrivalDataService {
     const ready = this.readyOf(row, kitchen, now, notes, rules);
     if (ready.readyAt === null) missing.push(`stop:${row.id}:readyAt`);
 
+    const resolved = resolveStopQuality(
+      orderItems.map((item) => ({
+        productId: item.productId,
+        categoryId: item.product.categoryId ?? null,
+      })),
+      qualityIndex,
+    );
+    for (const profile of resolved.profiles) {
+      profiles.set(profile.id, profile);
+    }
+
     return {
       id: row.id,
       orderId: row.orderId,
@@ -1049,6 +1178,7 @@ export class ArrivalDataService {
       promisedAt: promise ? promise.toISOString() : null,
       units,
       categoryIds,
+      quality: resolved.quality,
       providerLeg,
       notes: [
         ...notes,

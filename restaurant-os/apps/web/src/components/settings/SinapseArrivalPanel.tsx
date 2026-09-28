@@ -4,9 +4,12 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/use-auth";
 import { apiFetch } from "../../lib/api";
 import { serverErrorCode } from "../../lib/operator-error";
+import { SinapseQualitySection } from "./SinapseQualitySection";
 import {
+  SINAPSE_LOAD_POLICIES,
   SINAPSE_MODES,
   SINAPSE_NUMBER_RULES,
+  SINAPSE_QUALITY_POLICIES,
   arrivalIfMatch,
   buildArrivalBody,
   buildCourierCapacityBody,
@@ -33,7 +36,9 @@ import {
  *    efetivo e quem o segura; escolher o modo da filial com motivo;
  *  - REGRAS: espera na loja, atendimento, folga de coleta, volta, paralelismo
  *    da cozinha, fallback de preparo e velocidade da estimativa — os numeros
- *    que o planejador usa, com o padrao ao lado.
+ *    que o planejador usa, com o padrao ao lado;
+ *  - QUALIDADE (8.5): as politicas (so avisar, ou mudar o plano) salvas com
+ *    as regras, e o cadastro de embalagens e regras por categoria/produto.
  *
  * SALVAR e um PUT com `If-Match` da revisao lida e uma chave de idempotencia
  * por GESTO (a mesma num reenvio da rede, outra no proximo salvar). Revisao
@@ -270,6 +275,47 @@ export function SinapseArrivalPanel({ token }: Props) {
         {t("settings.sinapseArrival.rules.returnToStore")}
       </label>
 
+      <h3>{t("settings.sinapseArrival.policies.title")}</h3>
+      <p>{t("settings.sinapseArrival.policies.intro")}</p>
+      <fieldset>
+        <legend>
+          {t("settings.sinapseArrival.policies.qualityLimitPolicy")}
+        </legend>
+        {SINAPSE_QUALITY_POLICIES.map((policy) => (
+          <label key={policy}>
+            <input
+              type="radio"
+              name={`${reasonId}-quality-policy`}
+              value={policy}
+              checked={draft.qualityLimitPolicy === policy}
+              disabled={save.isPending}
+              onChange={() => setDraft({ ...draft, qualityLimitPolicy: policy })}
+            />
+            {t(`settings.sinapseArrival.policies.${policy}`)}
+          </label>
+        ))}
+      </fieldset>
+      <fieldset>
+        <legend>
+          {t("settings.sinapseArrival.policies.loadCompatibilityPolicy")}
+        </legend>
+        {SINAPSE_LOAD_POLICIES.map((policy) => (
+          <label key={policy}>
+            <input
+              type="radio"
+              name={`${reasonId}-load-policy`}
+              value={policy}
+              checked={draft.loadCompatibilityPolicy === policy}
+              disabled={save.isPending}
+              onChange={() =>
+                setDraft({ ...draft, loadCompatibilityPolicy: policy })
+              }
+            />
+            {t(`settings.sinapseArrival.policies.${policy}`)}
+          </label>
+        ))}
+      </fieldset>
+
       <button
         type="button"
         className="set-save"
@@ -288,6 +334,8 @@ export function SinapseArrivalPanel({ token }: Props) {
               revision: dto.revision,
             })}
       </p>
+
+      <SinapseQualitySection token={token} />
 
       <CourierCapacitySection token={token} defaults={dto.rules} />
     </section>

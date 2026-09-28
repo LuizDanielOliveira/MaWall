@@ -31,7 +31,8 @@ import {
   type ArrivalCourierSnapshot,
   type ArrivalStopSnapshot,
 } from './arrival-data.service';
-import { riskIndicator, type QualityLevel } from './arrival-quality';
+import { QUALITY_DEFAULT_MIN_SAMPLES, riskIndicator } from './arrival-quality';
+import { loadClash, toQualityProfiles } from './arrival-quality-profile';
 import {
   SINAPSE_ARRIVAL_MODE_ENV,
   arrivalModeFromEnv,
@@ -57,6 +58,7 @@ import type {
   SinapseHintBlockedBy,
   SinapseDeparturesResponseDto,
   SinapsePlanDto,
+  SinapseQualityDetailDto,
   SinapseRunCapacityDto,
   SinapseStopDto,
   SinapseSuggestionBlockerDto,
@@ -130,9 +132,14 @@ import type {
  * existe para medir — quem audita pela API precisa ve-lo sem abrir o banco.
  * O que o operador NAO ve e a `suggestion` (`null`) e as dicas da cozinha.
  *
- * QUALIDADE: nao existe cadastro de perfis (limite de minutos apos pronto,
- * incompatibilidades) no schema. `riskIndicator` roda com `profiles: []` e
- * devolve UNKNOWN para toda parada; a nota fica registrada. Nada e inventado.
+ * QUALIDADE (8.5, V3-AI05/AI06): as regras da filial (produto, senao
+ * categoria, com o perfil de embalagem) chegam ao retrato como perfis
+ * efetivos, e daqui vao ao indicador (`riskIndicator`, com `profiles` e
+ * `packagingIds` de verdade) e ao planejador (limite e marcas por parada).
+ * WARN (padrao) anota a corrida (`QUALITY_LIMIT_WARN`,
+ * `LOAD_INCOMPATIBLE_WARN`); ENFORCE e SEPARATE viram restricao do plano.
+ * Sem regra, o nivel continua UNKNOWN, dito — nada e inventado, e nao ha
+ * taxa observada (sem fonte de ocorrencias).
  *
  * COMPUTACAO COMPARTILHADA (R3-M7, 27/09/2026). A doca (`departures`) e o
  * KDS (`departureHints`) pollam a mesma filial. (1) Chamadas simultaneas da
@@ -186,10 +193,10 @@ export const SINAPSE_DECISION_NOT_SHOWN = 'SINAPSE_DECISION_NOT_SHOWN';
 /**
  * v2 (8.2): as paradas levam `forecastExpired` e o entregador de volta
  * registrada (`returned`) entra como `now`.
+ * v3 (8.5): as paradas levam os perfis de qualidade efetivos (`quality`, os
+ * ids de conteudo), e as politicas de qualidade entram com as regras.
  */
-const INPUTS_VERSION = 'sinapse.arrival.run-plan.v2';
-const QUALITY_NOTE =
-  'qualidade na chegada: sem perfis cadastrados (profiles vazio) -> nivel UNKNOWN';
+const INPUTS_VERSION = 'sinapse.arrival.run-plan.v3';
 
 /** O plano como fica no registro: sem `alternatives` (elas vao a parte). */
 type StoredPlan = Omit<RunPlan, 'alternatives'>;
@@ -546,6 +553,84 @@ export function withArcProvenance<P extends StoredPlan>(
   };
 }
 
+/**
+ * OS AVISOS DE QUALIDADE (V3-AI05, 8.5; PD9): depois de planejar, com a
+ * politica WARN (o padrao), a corrida ganha nas duas listas paralelas
+ *  - `QUALITY_LIMIT_WARN {stopId, minutesAfterReady, limitMinutes}` quando a
+ *    parada chegaria depois do limite de minutos depois de pronta que a loja
+ *    declarou;
+ *  - `LOAD_INCOMPATIBLE_WARN {stopId, otherStopId, tags}` quando duas paradas
+ *    da corrida tem marcas de carga declaradas incompativeis.
+ * Com ENFORCE / SEPARATE o planejador ja recusa essas combinacoes (restricao
+ * dura), e nao ha o que avisar. Sem limite, sem prontidao ou sem chegada
+ * (arco ausente), nao se mede — e nao se acusa nada.
+ */
+export function withQualityWarnings<P extends StoredPlan>(
+  plan: P,
+  stops: readonly ArrivalStopSnapshot[],
+  rules: Pick<ArrivalRules, 'qualityLimitPolicy' | 'loadCompatibilityPolicy'>,
+): P {
+  const warnLimit = rules.qualityLimitPolicy === 'WARN';
+  const warnLoad = rules.loadCompatibilityPolicy === 'WARN';
+  if (!warnLimit && !warnLoad) return plan;
+  const byId = new Map(stops.map((s) => [s.id, s]));
+  return {
+    ...plan,
+    runs: plan.runs.map((run) => {
+      const reasons: string[] = [];
+      const codes: ReasonCode[] = [];
+      if (warnLimit) {
+        for (const planned of run.stops) {
+          const stop = byId.get(planned.id);
+          const limitSec = stop?.quality.qualityLimitSec ?? null;
+          if (!stop || limitSec === null || !stop.readyAt || !planned.arriveAt)
+            continue;
+          const sinceSec =
+            (Date.parse(planned.arriveAt) - Date.parse(stop.readyAt)) / 1000;
+          if (!(sinceSec > limitSec + 1e-9)) continue;
+          const minutesAfterReady = Math.ceil(sinceSec / 60);
+          const limitMinutes = Math.round(limitSec / 60);
+          reasons.push(
+            `${stop.id} chegaria ~${minutesAfterReady} min depois de pronta, acima do limite de ${limitMinutes} min declarado pela loja (aviso; o plano nao muda)`,
+          );
+          codes.push({
+            code: 'QUALITY_LIMIT_WARN',
+            params: { stopId: stop.id, minutesAfterReady, limitMinutes },
+          });
+        }
+      }
+      if (warnLoad) {
+        for (let a = 0; a < run.stops.length; a++) {
+          for (let b = a + 1; b < run.stops.length; b++) {
+            const first = byId.get(run.stops[a].id);
+            const second = byId.get(run.stops[b].id);
+            if (!first || !second) continue;
+            const clash = loadClash(first.quality, second.quality);
+            if (clash.length === 0) continue;
+            reasons.push(
+              `${first.id} e ${second.id} na mesma corrida com carga declarada incompativel (${clash.join(', ')}); aviso, o plano nao muda`,
+            );
+            codes.push({
+              code: 'LOAD_INCOMPATIBLE_WARN',
+              params: {
+                stopId: second.id,
+                otherStopId: first.id,
+                tags: clash.join(','),
+              },
+            });
+          }
+        }
+      }
+      if (codes.length === 0) return run;
+      return {
+        ...run,
+        reasons: [...run.reasons, ...reasons],
+        reasonCodes: [...run.reasonCodes, ...codes],
+      };
+    }),
+  };
+}
+
 /** ISO normalizado (`toISOString`), para o mesmo instante dar o mesmo codigo. */
 function normalizeIso(value: string): string {
   const ms = Date.parse(value);
@@ -562,6 +647,8 @@ interface CapacityContext {
   unitsByStop: ReadonlyMap<string, number>;
   largestCapacity: number | null;
   largestMaxStops: number | null;
+  /** Limite de qualidade (min) por parada, para o QUALITY_LIMIT (8.5). */
+  limitMinutesByStop: ReadonlyMap<string, number>;
 }
 
 function capacityContext(
@@ -576,6 +663,11 @@ function capacityContext(
     largestMaxStops: couriers.length
       ? Math.max(...couriers.map((k) => k.maxStops))
       : null,
+    limitMinutesByStop: new Map(
+      stops
+        .filter((s) => s.quality.qualityLimitSec !== null)
+        .map((s) => [s.id, Math.round((s.quality.qualityLimitSec ?? 0) / 60)]),
+    ),
   };
 }
 
@@ -584,7 +676,8 @@ function capacityContext(
  * entregador tem codigo proprio; o resto e parada fora do plano pela
  * restricao nomeada (`violation`). CAPACITY leva `units` (a parada) e
  * `limit` (o maior limite da frota), em itens (aprox.); MAX_STOPS leva
- * `maxStops` (o maior da frota) — 8.4.
+ * `maxStops` (o maior da frota) — 8.4. QUALITY_LIMIT (politica ENFORCE)
+ * leva `limitMinutes`, o limite declarado da parada — 8.5.
  */
 function violationReasonCode(
   violation: PlanViolation,
@@ -599,6 +692,9 @@ function violationReasonCode(
   const units = violation.stopId
     ? context?.unitsByStop.get(violation.stopId)
     : undefined;
+  const limitMinutes = violation.stopId
+    ? context?.limitMinutesByStop.get(violation.stopId)
+    : undefined;
   return {
     code: 'STOP_UNPLACED',
     params: {
@@ -611,6 +707,9 @@ function violationReasonCode(
         : {}),
       ...(violation.code === 'MAX_STOPS' && context?.largestMaxStops != null
         ? { maxStops: context.largestMaxStops }
+        : {}),
+      ...(violation.code === 'QUALITY_LIMIT' && limitMinutes !== undefined
+        ? { limitMinutes }
         : {}),
     },
   };
@@ -764,6 +863,7 @@ const EMPTY_SNAPSHOT: ArrivalBranchSnapshot = {
   stops: [],
   couriers: [],
   matrix: null,
+  qualityProfiles: [],
   missing: [],
   notes: [],
 };
@@ -815,14 +915,22 @@ export class ArrivalService {
     for (const run of c.plan?.runs ?? []) {
       for (const stop of run.stops) arriveById.set(stop.id, stop.arriveAt);
     }
-    const stops: SinapseStopDto[] = c.snapshot.stops.map((stop) => ({
-      id: stop.id,
-      readyAt: stop.readyAt,
-      readyBasis: stop.readyBasis,
-      forecastExpired: isExpiredForecast(stop, now.getTime()),
-      promisedAt: stop.promisedAt,
-      quality: this.qualityOf(stop, arriveById.get(stop.id) ?? null),
-    }));
+    const stops: SinapseStopDto[] = c.snapshot.stops.map((stop) => {
+      const qualityDetail = qualityDetailOf(
+        stop,
+        arriveById.get(stop.id) ?? null,
+        c.snapshot,
+      );
+      return {
+        id: stop.id,
+        readyAt: stop.readyAt,
+        readyBasis: stop.readyBasis,
+        forecastExpired: isExpiredForecast(stop, now.getTime()),
+        promisedAt: stop.promisedAt,
+        quality: qualityDetail.level,
+        qualityDetail,
+      };
+    });
     return {
       mode: c.mode,
       basedOnNow: now.toISOString(),
@@ -1136,6 +1244,11 @@ export class ArrivalService {
       promisedAt: s.promisedAt,
       serviceSec: rules.serviceSec,
       units: s.units,
+      // Qualidade (8.5): so restringe com ENFORCE / SEPARATE; com WARN o
+      // servico anota depois de planejar (`withQualityWarnings`).
+      qualityLimitSec: s.quality.qualityLimitSec,
+      loadTags: s.quality.loadTags,
+      incompatibleLoadTags: s.quality.incompatibleLoadTags,
     }));
     const planCouriers = snapshot.couriers.filter(
       (k): k is ArrivalCourierSnapshot & { availableAt: string } =>
@@ -1168,6 +1281,9 @@ export class ArrivalService {
         lat: s.position.lat,
         lng: s.position.lng,
         providerLeg: s.providerLeg,
+        // Os ids de CONTEUDO dos perfis (limite, marcas, incompatibilidades):
+        // a regra que muda, muda a pergunta (8.5).
+        quality: s.quality.packagingIds,
       })),
       // Entregador disponivel AGORA entra como 'now', nao como a hora do
       // relogio: a pergunta ("esta livre?") e a mesma a cada refetch, e a hora
@@ -1229,6 +1345,9 @@ export class ArrivalService {
         waitAtStoreForReadyMaxSec: rules.waitAtStoreForReadyMaxSec,
         returnToStore: rules.returnToStore,
         seed: 1,
+        // As politicas da filial (8.5, PD9): WARN nao restringe.
+        enforceQualityLimit: rules.qualityLimitPolicy === 'ENFORCE',
+        separateIncompatibleLoads: rules.loadCompatibilityPolicy === 'SEPARATE',
         // Horas dos motivos no relogio da filial; sem fuso, UTC (com nota
         // no retrato).
         ...(snapshot.timeZone ? { timeZone: snapshot.timeZone } : {}),
@@ -1236,10 +1355,14 @@ export class ArrivalService {
     });
     // ARC_ESTIMATED por corrida, do rotulo por celula (8.1). A matriz de hoje
     // nao tem rotulo, e o plano volta como veio.
-    const plan = withArcProvenance(
-      planned,
-      snapshot.matrix,
-      snapshot.stops.map((s) => s.id),
+    const plan = withQualityWarnings(
+      withArcProvenance(
+        planned,
+        snapshot.matrix,
+        snapshot.stops.map((s) => s.id),
+      ),
+      snapshot.stops,
+      rules,
     );
     const suggestion = deriveSuggestion(
       plan,
@@ -1273,7 +1396,15 @@ export class ArrivalService {
       dataQuality: {
         ...plan.dataQuality,
         missing: snapshot.missing,
-        notes: [...snapshot.notes, QUALITY_NOTE],
+        notes: [...snapshot.notes],
+        quality: {
+          profiles: snapshot.qualityProfiles.length,
+          stopsWithProfile: snapshot.stops.filter(
+            (s) => s.quality.packagingIds.length > 0,
+          ).length,
+          limitPolicy: rules.qualityLimitPolicy,
+          loadPolicy: rules.loadCompatibilityPolicy,
+        },
         couriersWithoutAvailableAt:
           snapshot.couriers.length - planCouriers.length,
         readyBasis: {
@@ -1337,20 +1468,37 @@ export class ArrivalService {
     if (!fresh || previous.inputsDigest !== inputsDigest) return null;
     return { id: last.id, record: previous };
   }
+}
 
-  private qualityOf(
-    stop: ArrivalStopSnapshot,
-    arriveAtP50: string | null,
-  ): QualityLevel {
-    return riskIndicator({
-      stop: {
-        readyAt: stop.readyAt,
-        arriveAtP50,
-        categoryIds: stop.categoryIds,
-        packagingIds: [],
-      },
-      profiles: [],
-      observed: [],
-    }).level;
-  }
+/**
+ * O RISCO NA CHEGADA DE UMA PARADA (8.5): o indicador puro com os perfis
+ * efetivos do retrato e os ids da parada. Sem fonte de ocorrencias, a lista
+ * observada e vazia — nenhuma taxa, `sampleSize` 0.
+ */
+export function qualityDetailOf(
+  stop: ArrivalStopSnapshot,
+  arriveAtP50: string | null,
+  snapshot: Pick<ArrivalBranchSnapshot, 'qualityProfiles'>,
+): SinapseQualityDetailDto {
+  const risk = riskIndicator({
+    stop: {
+      readyAt: stop.readyAt,
+      arriveAtP50,
+      categoryIds: stop.categoryIds,
+      packagingIds: stop.quality.packagingIds,
+    },
+    profiles: toQualityProfiles(snapshot.qualityProfiles),
+    observed: [],
+  });
+  return {
+    level: risk.level,
+    source: risk.source,
+    confidence: risk.confidence,
+    limitMinutes: risk.limitMinutes,
+    minutesAfterReady: risk.minutesAfterReady,
+    sampleSize: risk.sampleSize,
+    minSamples: QUALITY_DEFAULT_MIN_SAMPLES,
+    observedIssueRate: risk.observedIssueRate,
+    incompatibleTags: [...stop.quality.incompatibleInStop],
+  };
 }

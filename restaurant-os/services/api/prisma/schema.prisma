@@ -885,6 +885,8 @@ model Branch {
   deliveryOrders          DeliveryOrder[]
   deliveryRuns            DeliveryRun[]
   sinapseArrivalConfig    SinapseArrivalBranchConfig?
+  sinapsePackaging        SinapsePackagingProfile[]
+  sinapseQualityRules     SinapseQualityRule[]
   retentionHolds          DataRetentionHold[]
   retentionRuns           DataRetentionRun[]
   usageEvents             UsageEvent[]
@@ -3124,6 +3126,10 @@ model SinapseArrivalBranchConfig {
   /// (aprox.) e paradas por corrida.
   defaultCapacityUnits      Int                @default(6)
   defaultMaxStops           Int                @default(4)
+  /// Qualidade (8.5): o limite de minutos so AVISA (WARN) ou vira restricao
+  /// do plano (ENFORCE); carga incompativel avisa ou separa (SEPARATE).
+  qualityLimitPolicy        SinapseQualityPolicy @default(WARN)
+  loadCompatibilityPolicy   SinapseLoadPolicy    @default(WARN)
   updatedBy                 String?
   createdAt                 DateTime           @default(now())
   updatedAt                 DateTime           @updatedAt
@@ -3131,6 +3137,72 @@ model SinapseArrivalBranchConfig {
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "SinapseArrivalBranchConfig_tenantId_branchId_fkey")
 
   @@unique([tenantId, branchId])
+}
+
+enum SinapseQualityTarget {
+  CATEGORY
+  PRODUCT
+}
+
+enum SinapseQualityPolicy {
+  WARN
+  ENFORCE
+}
+
+enum SinapseLoadPolicy {
+  WARN
+  SEPARATE
+}
+
+/// Perfil de embalagem da filial (Entregas V3 8.5): limite de minutos depois
+/// de pronto, marcas da carga e marcas com que nao pode viajar. Regra
+/// operacional declarada; nao mede temperatura nem garante seguranca
+/// sanitaria. Desativar (`isActive`) e o caminho; nunca apagar debaixo de
+/// uma regra.
+model SinapsePackagingProfile {
+  id                   String   @id @default(uuid())
+  tenantId             String
+  branchId             String
+  name                 String
+  maxMinutesAfterReady Int?
+  tags                 String[] @default([])
+  incompatibleTags     String[] @default([])
+  isActive             Boolean  @default(true)
+  revision             Int      @default(1)
+  updatedBy            String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  branch Branch               @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "SinapsePackagingProfile_tenantId_branchId_fkey")
+  rules  SinapseQualityRule[]
+
+  @@unique([tenantId, branchId, name])
+  @@unique([tenantId, branchId, id])
+}
+
+/// Regra de qualidade por categoria ou produto (Entregas V3 8.5). A de
+/// produto vence a de categoria; o limite efetivo e o menor entre o da regra
+/// e o do perfil; as marcas sao a uniao.
+model SinapseQualityRule {
+  id                   String               @id @default(uuid())
+  tenantId             String
+  branchId             String
+  targetType           SinapseQualityTarget
+  targetId             String
+  packagingProfileId   String?
+  maxMinutesAfterReady Int?
+  tags                 String[]             @default([])
+  isActive             Boolean              @default(true)
+  revision             Int                  @default(1)
+  updatedBy            String?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  branch    Branch                   @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "SinapseQualityRule_tenantId_branchId_fkey")
+  packaging SinapsePackagingProfile? @relation(fields: [tenantId, branchId, packagingProfileId], references: [tenantId, branchId, id], onDelete: Restrict, map: "SinapseQualityRule_packaging_fkey")
+
+  @@unique([tenantId, branchId, targetType, targetId])
+  @@index([tenantId, branchId, packagingProfileId])
 }
 
 model DeliveryRun {

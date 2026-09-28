@@ -192,6 +192,9 @@ test("DEPART_NOW: nomes e codigos do instantaneo, paradas na ordem do plano, ver
     arriveAt: iso(8),
     lateSec: 0,
     quality: "UNKNOWN",
+    // Sem `qualityDetail` (servidor anterior a 8.5): nenhum numero inventado.
+    qualityLimitMinutes: null,
+    minutesAfterReady: null,
   });
   assert.equal(card.stops[1].code, "1001");
   assert.equal(card.stops[1].lateSec, 200);
@@ -211,8 +214,9 @@ test("DEPART_NOW: nomes e codigos do instantaneo, paradas na ordem do plano, ver
 test("qualidade UNKNOWN e 'sem dado', nunca 'ok'; parada fora do instantaneo mantem a contagem", () => {
   assert.equal(i18n.t(qualityKey("UNKNOWN")), "sem dado");
   assert.notEqual(i18n.t(qualityKey("UNKNOWN")), i18n.t(qualityKey("HIGH")));
-  assert.equal(i18n.t(qualityKey("HIGH")), "alta");
-  assert.equal(i18n.t(qualityKey("LOW")), "baixa");
+  // 8.5: o nivel e RISCO na chegada — "risco alto", nao "confianca alta".
+  assert.equal(i18n.t(qualityKey("HIGH")), "alto");
+  assert.equal(i18n.t(qualityKey("LOW")), "baixo");
   assert.equal(i18n.t(qualityKey("ATTENTION")), "atenção");
   // Parada que o servidor sugeriu mas o instantaneo nao tem: code null, e
   // a qualidade que o servidor nao mandou e UNKNOWN — nao HIGH por padrao.
@@ -239,6 +243,8 @@ test("qualidade UNKNOWN e 'sem dado', nunca 'ok'; parada fora do instantaneo man
     arriveAt: null,
     lateSec: null,
     quality: "UNKNOWN",
+    qualityLimitMinutes: null,
+    minutesAfterReady: null,
   });
 });
 
@@ -528,4 +534,104 @@ test("8.4: STOP_UNPLACED com os numeros da carga diz quanto; sem eles, a frase d
     reasonCatalogKey(legacy),
     "delivery.sinapse.reasonCode.STOP_UNPLACED.CAPACITY",
   );
+});
+
+test("8.5: avisos de qualidade traduzidos com os numeros da loja; parametro faltando cai para o texto do servidor", () => {
+  const codeOf = (id) => ({ s1: "1001", s2: "1002" })[id] ?? null;
+  const reasons = departureReasons(
+    [
+      {
+        code: "QUALITY_LIMIT_WARN",
+        params: { stopId: "s1", minutesAfterReady: 18, limitMinutes: 10 },
+      },
+      {
+        code: "LOAD_INCOMPATIBLE_WARN",
+        params: { stopId: "s2", otherStopId: "s1", tags: "CONGELADO,QUENTE" },
+      },
+      {
+        code: "STOP_UNPLACED",
+        params: { violation: "QUALITY_LIMIT", stopId: "s2", limitMinutes: 12 },
+      },
+      {
+        code: "STOP_UNPLACED",
+        params: { violation: "LOAD_INCOMPATIBLE", stopId: "s1" },
+      },
+    ],
+    codeOf,
+    () => null,
+  );
+  assert.ok(reasons);
+  const say = (reason) =>
+    i18n.t(reasonCatalogKey(reason), {
+      code: reason.stopCode,
+      minutes: reason.minutesAfterReady,
+      limitMinutes: reason.limitMinutes,
+      other: reason.otherStopCode,
+      tags: reason.tags,
+    });
+  assert.deepEqual(reasons.map(say), [
+    "1001 chegaria ~18 min depois de pronto; a loja definiu até 10 min",
+    "1002 e 1001 na mesma corrida: carga incompatível (CONGELADO, QUENTE)",
+    "1002 fora do plano: chegaria depois do limite da loja (12 min depois de pronto)",
+    "1001 fora do plano: carga incompatível com outra parada da corrida",
+  ]);
+  // Nenhuma frase fala de temperatura ou percentual: e regra da loja.
+  for (const text of reasons.map(say)) {
+    assert.doesNotMatch(text, /°|temperatura|%/u);
+  }
+  // Sem o limite, o aviso nao tem frase honesta: a lista cai para `reasons`.
+  assert.equal(
+    departureReasons(
+      [{ code: "QUALITY_LIMIT_WARN", params: { stopId: "s1", minutesAfterReady: 18 } }],
+      codeOf,
+      () => null,
+    ),
+    null,
+  );
+});
+
+test("8.5: a parada leva o limite da loja e os minutos depois de pronto do servidor; sem regra, nada inventado", () => {
+  const base = dto();
+  const withDetail = {
+    ...base,
+    stops: base.stops.map((stop) =>
+      stop.id === "s1"
+        ? {
+            ...stop,
+            quality: "HIGH",
+            qualityDetail: {
+              level: "HIGH",
+              source: "CONFIG",
+              confidence: "RULE",
+              limitMinutes: 10,
+              minutesAfterReady: 17.4,
+              sampleSize: 0,
+              minSamples: 20,
+              observedIssueRate: null,
+              incompatibleTags: [],
+            },
+          }
+        : stop,
+    ),
+  };
+  const card = departureCard(withDetail, snapshot, NOW);
+  const s1 = card.stops.find((stop) => stop.id === "s1");
+  assert.equal(s1.qualityLimitMinutes, 10);
+  assert.equal(s1.minutesAfterReady, 18);
+  assert.equal(
+    i18n.t("delivery.sinapse.qualityLimit", {
+      limit: s1.qualityLimitMinutes,
+      minutes: s1.minutesAfterReady,
+    }),
+    "limite da loja: 10 min depois de pronto · chegaria ~18 min depois",
+  );
+  assert.equal(
+    i18n.t("delivery.sinapse.qualityLabel", {
+      quality: i18n.t(qualityKey(s1.quality)),
+    }),
+    "risco na chegada: alto",
+  );
+  const s2 = card.stops.find((stop) => stop.id === "s2");
+  assert.equal(s2.qualityLimitMinutes, null);
+  assert.equal(s2.minutesAfterReady, null);
 });

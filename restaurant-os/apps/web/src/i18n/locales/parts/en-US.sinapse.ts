@@ -50,13 +50,18 @@ const enUSSinapse = {
       planLate: "expected delay {{minutes}} min",
       planLateUnknown: "delay not forecast",
       planOnTime: "no expected delay",
+      // 8.5: the level is arrival RISK, not forecast confidence.
       quality: {
         low: "low",
         attention: "attention",
         high: "high",
         unknown: "no data",
       },
-      qualityLabel: "forecast confidence: {{quality}}",
+      qualityLabel: "arrival risk: {{quality}}",
+      qualityLimit:
+        "store limit: {{limit}} min after ready · would arrive ~{{minutes}} min after",
+      qualityLimitNoTime:
+        "store limit: {{limit}} min after ready · arrival not forecast",
       prepare: "Prepare dispatch",
       notNow: "Not now",
       reasonTitle: "Why not now?",
@@ -102,7 +107,16 @@ const enUSSinapse = {
             "{{code}} left out: no run has more than {{maxStops}} stops",
           NOT_READY: "{{code}} left out: not ready in time",
           MISSING_ARC: "{{code}} left out: no travel time",
+          QUALITY_LIMIT: "{{code}} left out: would arrive past the store limit",
+          QUALITY_LIMIT_MINUTES:
+            "{{code}} left out: would arrive past the store limit ({{limitMinutes}} min after ready)",
+          LOAD_INCOMPATIBLE:
+            "{{code}} left out: load incompatible with another stop of the run",
         },
+        QUALITY_LIMIT_WARN:
+          "{{code}} would arrive ~{{minutes}} min after ready; the store set up to {{limitMinutes}} min",
+        LOAD_INCOMPATIBLE_WARN:
+          "{{code}} and {{other}} in the same run: incompatible load ({{tags}})",
       },
       missingStops: {
         truncated_one: "{{count}} stop over the calculation cap",

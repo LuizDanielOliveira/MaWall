@@ -88,6 +88,81 @@ const ptBRSinapseConfig = {
       saveFailed: "Não foi possível salvar a configuração.",
       sourceDefault: "Esta filial usa os valores padrão.",
       sourceBranch: "Configuração da filial, revisão {{revision}}.",
+      // 8.5: políticas e cadastro de qualidade. O limite é regra da loja
+      // (minutos depois de pronto), nunca medição nem garantia sanitária.
+      policies: {
+        title: "Qualidade na chegada",
+        intro:
+          "O limite de minutos depois de pronto e as cargas incompatíveis vêm do cadastro abaixo. É regra da loja: a Sinapse não mede o alimento.",
+        qualityLimitPolicy: "Quando uma parada passaria do limite",
+        loadCompatibilityPolicy: "Quando duas paradas têm carga incompatível",
+        WARN: "só avisar na sugestão (o plano não muda)",
+        ENFORCE: "tirar a parada do plano",
+        SEPARATE: "separar em corridas diferentes",
+      },
+      quality: {
+        title: "Embalagens e regras",
+        intro:
+          "Uma regra vale para uma categoria ou um produto; a do produto vence a da categoria. O limite efetivo é o menor entre o da regra e o da embalagem.",
+        loading: "Lendo as regras de qualidade…",
+        loadFailed: "Não foi possível ler as regras de qualidade.",
+        packagingTitle: "Embalagens",
+        packagingEmpty: "Nenhuma embalagem cadastrada.",
+        rulesTitle: "Regras por categoria ou produto",
+        rulesEmpty:
+          'Nenhuma regra: o risco na chegada fica "sem dado" em todas as paradas.',
+        name: "Nome",
+        limit: "Limite (min depois de pronto)",
+        limitNone: "sem limite",
+        limitValue: "{{value}} min",
+        tags: "Marcas da carga",
+        tagsHelp: "separe por vírgula, ex.: quente, frito",
+        incompatibleTags: "Não viaja com",
+        active: "Ativa",
+        inactive: "desativada",
+        target: "Alvo",
+        targetType: {
+          CATEGORY: "Categoria",
+          PRODUCT: "Produto",
+        },
+        targetPick: "Escolha o alvo",
+        targetMissing: "alvo removido (regra ignorada)",
+        targetsTruncated:
+          "A lista de alvos foi cortada em 2000 itens; use a busca do cardápio para achar o id.",
+        packaging: "Embalagem",
+        packagingNone: "nenhuma",
+        edit: "Editar",
+        cancel: "Cancelar",
+        save: "Salvar",
+        saving: "Salvando…",
+        saved: "Salvo.",
+        newPackaging: "Nova embalagem",
+        newRule: "Nova regra",
+        create: "Criar",
+        stale:
+          "Outra pessoa mudou este cadastro enquanto você editava. A lista foi recarregada.",
+        saveFailed: "Não foi possível salvar.",
+        problems: {
+          name: "Nome de 1 a 60 caracteres.",
+          limit: "Limite de 1 a 240 minutos, ou vazio para sem limite.",
+          tags: "Marcas com letras, números e _, até 8.",
+          incompatibleTags: "Marcas com letras, números e _, até 8.",
+          conflict: "Uma embalagem não é incompatível com a própria marca.",
+          target: "Escolha a categoria ou o produto.",
+          empty: "A regra precisa de um limite, uma embalagem ou uma marca.",
+        },
+        errors: {
+          SINAPSE_PACKAGING_NAME_TAKEN:
+            "Já existe uma embalagem com este nome.",
+          SINAPSE_QUALITY_RULE_EXISTS:
+            "Já existe uma regra para este alvo. Edite a existente.",
+          SINAPSE_QUALITY_TARGET_NOT_FOUND:
+            "O alvo não existe mais nesta filial.",
+          SINAPSE_PACKAGING_INACTIVE:
+            "Esta embalagem está desativada. Reative-a antes de usar.",
+          SINAPSE_PACKAGING_NOT_FOUND: "Embalagem não encontrada nesta filial.",
+        },
+      },
       capacity: {
         title: "Capacidade por entregador",
         unit: "A carga é contada em itens (aprox.): a soma das quantidades dos itens do pedido, não volume nem peso da bolsa.",

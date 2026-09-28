@@ -64,6 +64,7 @@ import { ReviewedHelpService } from './help/reviewed-help.service';
 import { ArrivalController } from './arrival/arrival.controller';
 import { ArrivalDataService } from './arrival/arrival-data.service';
 import { ArrivalConfigService } from './arrival/arrival-config';
+import { ArrivalQualityConfigService } from './arrival/arrival-quality-config';
 import { ArrivalService } from './arrival/arrival.service';
 
 /**
@@ -106,6 +107,7 @@ import { ArrivalService } from './arrival/arrival.service';
     ArrivalDataService,
     ArrivalService,
     ArrivalConfigService,
+    ArrivalQualityConfigService,
     LeaderLockService,
     CostGuardService,
     AiUsageQuotaService,

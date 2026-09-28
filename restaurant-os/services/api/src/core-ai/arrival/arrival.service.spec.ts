@@ -27,8 +27,13 @@ import {
   SINAPSE_PLAN_EXPIRED,
   SINAPSE_STOPS_ALREADY_ACCEPTED,
   withArcProvenance,
+  withQualityWarnings,
 } from './arrival.service';
 import { isPiiKey, type DecisionRecord } from './decision-log';
+import {
+  profileIdOf,
+  type EffectiveQualityProfile,
+} from './arrival-quality-profile';
 
 const NOW = new Date('2026-09-26T12:00:00.000Z');
 const NOW_ISO = NOW.toISOString();
@@ -38,6 +43,15 @@ const ORIGIN = { lat: -23.55, lng: -46.63 };
 
 const at = (minutes: number): string =>
   new Date(NOW.getTime() + minutes * 60_000).toISOString();
+
+/** Parada sem regra de qualidade (o caso de antes de 8.5). */
+const NO_QUALITY: ArrivalStopSnapshot['quality'] = {
+  packagingIds: [],
+  qualityLimitSec: null,
+  loadTags: [],
+  incompatibleLoadTags: [],
+  incompatibleInStop: [],
+};
 
 function stop(
   id: string,
@@ -53,6 +67,7 @@ function stop(
     promisedAt: at(40),
     units: 1,
     categoryIds: ['cat-pizza'],
+    quality: NO_QUALITY,
     providerLeg: null,
     notes: [],
     ...partial,
@@ -96,6 +111,7 @@ function snapshot(
           computedAt: NOW_ISO,
         })
       : null,
+    qualityProfiles: [],
     missing: [],
     notes: ['nota de teste'],
     ...partial,
@@ -150,6 +166,10 @@ const BRANCH_CONFIG_DEFAULTS = {
   stationParallelism: 2,
   prepFallbackMinutes: 15,
   estimateSpeedKmh: 25,
+  defaultCapacityUnits: 6,
+  defaultMaxStops: 4,
+  qualityLimitPolicy: 'WARN',
+  loadCompatibilityPolicy: 'WARN',
   updatedBy: null,
   createdAt: new Date('2026-09-26T00:00:00.000Z'),
   updatedAt: new Date('2026-09-26T00:00:00.000Z'),
@@ -1261,6 +1281,11 @@ describe('ArrivalService — R3-M7 computacao compartilhada (27/09/2026)', () =>
         ),
       },
       publicOrderTicket: { findMany: jest.fn(() => Promise.resolve([])) },
+      // Sem regra de qualidade na filial (8.5).
+      sinapseQualityRule: { findMany: jest.fn(() => Promise.resolve([])) },
+      sinapsePackagingProfile: {
+        findMany: jest.fn(() => Promise.resolve([])),
+      },
     };
     const service = new ArrivalService(
       prisma as never,
@@ -2151,5 +2176,232 @@ describe('ArrivalService — 8.3 modo em tres camadas e regras da filial (V3-AI0
     const hints = await custom.service.departureHints(TENANT, BRANCH, NOW);
     const dica = hints.hints.find((h) => h.deliveryId === 'b')!;
     expect(Date.parse(dica.departAt) - Date.parse(dica.readyBy)).toBe(300_000);
+  });
+});
+
+describe('ArrivalService — 8.5 qualidade na chegada (V3-AI05 / V3-AI06)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const profile = (
+    limitMinutes: number | null,
+    tags: string[],
+    incompatibleTags: string[] = [],
+  ): EffectiveQualityProfile => ({
+    id: profileIdOf(limitMinutes, tags, incompatibleTags),
+    limitMinutes,
+    tags,
+    incompatibleTags,
+  });
+  const withProfile = (p: EffectiveQualityProfile) => ({
+    packagingIds: [p.id],
+    qualityLimitSec: p.limitMinutes === null ? null : p.limitMinutes * 60,
+    loadTags: p.tags,
+    incompatibleLoadTags: p.incompatibleTags,
+    incompatibleInStop: [],
+  });
+
+  it('AI06: sem regra da loja o risco e UNKNOWN, fonte NONE, sem limite e sem taxa — nunca numero inventado', async () => {
+    const { service, rows } = build(snapshot([stop('a')], [courier('k1')]));
+    const res = await service.departures(TENANT, BRANCH, NOW);
+    expect(res.stops[0].quality).toBe('UNKNOWN');
+    const { minutesAfterReady, ...rest } = res.stops[0].qualityDetail;
+    expect(typeof minutesAfterReady).toBe('number');
+    expect(rest).toEqual({
+      level: 'UNKNOWN',
+      source: 'NONE',
+      confidence: 'INSUFFICIENT',
+      limitMinutes: null,
+      sampleSize: 0,
+      minSamples: 20,
+      observedIssueRate: null,
+      incompatibleTags: [],
+    });
+    const record = rows[0].decisionData as DecisionRecord;
+    expect(record.inputsVersion).toBe('sinapse.arrival.run-plan.v3');
+    expect(record.dataQuality).toMatchObject({
+      quality: {
+        profiles: 0,
+        stopsWithProfile: 0,
+        limitPolicy: 'WARN',
+        loadPolicy: 'WARN',
+      },
+    });
+  });
+
+  it('AI05: regra de 3 min com a parada pronta ha 5: risco ALTO pela regra (sem taxa), e WARN anota a corrida sem mudar o plano', async () => {
+    const hot = profile(3, ['QUENTE']);
+    const planSpy = jest.spyOn(runPlanner, 'planRuns');
+    const { service, rows } = build(
+      snapshot([stop('a', { quality: withProfile(hot) })], [courier('k1')], {
+        qualityProfiles: [hot],
+      }),
+    );
+    const res = await service.departures(TENANT, BRANCH, NOW);
+    expect(res.stops[0].qualityDetail).toMatchObject({
+      level: 'HIGH',
+      source: 'CONFIG',
+      confidence: 'RULE',
+      limitMinutes: 3,
+      sampleSize: 0,
+      minSamples: 20,
+      observedIssueRate: null,
+    });
+    expect(res.stops[0].qualityDetail.minutesAfterReady).toBeGreaterThan(3);
+    // O planejador recebeu a regra, mas sem trava (WARN).
+    const input = planSpy.mock.calls[0][0];
+    expect(input.stops[0]).toMatchObject({
+      qualityLimitSec: 180,
+      loadTags: ['QUENTE'],
+      incompatibleLoadTags: [],
+    });
+    expect(input.config.enforceQualityLimit).toBe(false);
+    expect(input.config.separateIncompatibleLoads).toBe(false);
+    // O plano segue com a parada, e a corrida diz por que ela preocupa.
+    const run = res.plan!.runs[0];
+    expect(run.stops.map((x) => x.id)).toEqual(['a']);
+    const warn = run.reasonCodes.find((r) => r.code === 'QUALITY_LIMIT_WARN');
+    expect(warn?.params).toMatchObject({ stopId: 'a', limitMinutes: 3 });
+    expect(Number(warn?.params.minutesAfterReady)).toBeGreaterThan(3);
+    expect(run.reasons).toHaveLength(run.reasonCodes.length);
+    expect(res.suggestion?.reasonCodes).toContainEqual(warn);
+    expect((rows[0].decisionData as DecisionRecord).dataQuality).toMatchObject({
+      quality: { profiles: 1, stopsWithProfile: 1 },
+    });
+  });
+
+  it('AI05: ENFORCE muda o plano — a parada que ja passou do limite fica de fora com STOP_UNPLACED QUALITY_LIMIT e o limite', async () => {
+    const hot = profile(3, ['QUENTE']);
+    const planSpy = jest.spyOn(runPlanner, 'planRuns');
+    const { service } = build(
+      snapshot([stop('a', { quality: withProfile(hot) })], [courier('k1')], {
+        qualityProfiles: [hot],
+      }),
+      'ASSIST',
+      [],
+      {
+        tenantAssist: true,
+        branchMode: 'ASSIST',
+        rules: { qualityLimitPolicy: 'ENFORCE' },
+      },
+    );
+    const res = await service.departures(TENANT, BRANCH, NOW);
+    expect(planSpy.mock.calls[0][0].config.enforceQualityLimit).toBe(true);
+    expect(res.plan!.runs).toEqual([]);
+    expect(res.plan!.unassigned.map((u) => u.id)).toEqual(['a']);
+    expect(res.suggestion?.reasonCodes).toContainEqual({
+      code: 'STOP_UNPLACED',
+      params: { violation: 'QUALITY_LIMIT', stopId: 'a', limitMinutes: 3 },
+    });
+    expect(res.plan!.violations.some((v) => v.code === 'QUALITY_LIMIT')).toBe(
+      true,
+    );
+  });
+
+  it('AI05: QUENTE e CONGELADO na mesma corrida — WARN anota; SEPARATE separa (com um entregador, uma fica de fora nomeada)', async () => {
+    const hot = profile(null, ['QUENTE'], ['CONGELADO']);
+    const cold = profile(null, ['CONGELADO'], ['QUENTE']);
+    const stops = [
+      stop('a', { quality: withProfile(hot) }),
+      stop('b', {
+        quality: withProfile(cold),
+        position: { lat: -23.552, lng: -46.632 },
+      }),
+    ];
+    const snap = snapshot(stops, [courier('k1')], {
+      qualityProfiles: [hot, cold],
+    });
+    const warn = await build(snap).service.departures(TENANT, BRANCH, NOW);
+    expect(warn.plan!.runs).toHaveLength(1);
+    expect(warn.plan!.runs[0].stops).toHaveLength(2);
+    const clash = warn.plan!.runs[0].reasonCodes.find(
+      (r) => r.code === 'LOAD_INCOMPATIBLE_WARN',
+    );
+    expect(clash?.params.tags).toBe('CONGELADO,QUENTE');
+
+    const separate = await build(snap, 'ASSIST', [], {
+      tenantAssist: true,
+      branchMode: 'ASSIST',
+      rules: { loadCompatibilityPolicy: 'SEPARATE' },
+    }).service.departures(TENANT, BRANCH, NOW);
+    const planned = separate.plan!.runs.flatMap((r) =>
+      r.stops.map((x) => x.id),
+    );
+    expect(planned).toHaveLength(1);
+    expect(separate.plan!.unassigned).toHaveLength(1);
+    expect(
+      separate.plan!.violations.some((v) => v.code === 'LOAD_INCOMPATIBLE'),
+    ).toBe(true);
+    expect(
+      separate.plan!.runs.flatMap((r) => r.reasonCodes).map((r) => r.code),
+    ).not.toContain('LOAD_INCOMPATIBLE_WARN');
+  });
+
+  it('a regra que muda, muda a pergunta: outro digest, outro registro', async () => {
+    const three = profile(3, ['QUENTE']);
+    const four = profile(4, ['QUENTE']);
+    const a = build(
+      snapshot([stop('a', { quality: withProfile(three) })], [courier('k1')], {
+        qualityProfiles: [three],
+      }),
+    );
+    const b = build(
+      snapshot([stop('a', { quality: withProfile(four) })], [courier('k1')], {
+        qualityProfiles: [four],
+      }),
+    );
+    await a.service.departures(TENANT, BRANCH, NOW);
+    await b.service.departures(TENANT, BRANCH, NOW);
+    const digest = (row: StoredRow) =>
+      (row.decisionData as DecisionRecord).inputsDigest;
+    expect(digest(a.rows[0])).not.toBe(digest(b.rows[0]));
+  });
+
+  it('withQualityWarnings puro: sem limite, sem prontidao ou sem chegada nao se mede; ENFORCE/SEPARATE nao anotam', () => {
+    const hot = profile(3, ['QUENTE'], ['CONGELADO']);
+    const cold = profile(null, ['CONGELADO']);
+    const plan = {
+      runs: [
+        {
+          courierId: 'k1',
+          departAt: at(0),
+          stops: [
+            { id: 'a', arriveAt: at(10) },
+            { id: 'b', arriveAt: null },
+            { id: 'c', arriveAt: at(12) },
+          ],
+          reasons: [],
+          reasonCodes: [],
+        },
+      ],
+    } as never;
+    const stops = [
+      stop('a', { readyAt: at(0), quality: withProfile(hot) }),
+      stop('b', { readyAt: at(0), quality: withProfile(hot) }),
+      stop('c', { readyAt: null, quality: withProfile(cold) }),
+    ];
+    const warned = withQualityWarnings(plan, stops, {
+      qualityLimitPolicy: 'WARN',
+      loadCompatibilityPolicy: 'WARN',
+    }) as unknown as { runs: Array<{ reasonCodes: unknown[] }> };
+    expect(warned.runs[0].reasonCodes).toEqual([
+      {
+        code: 'QUALITY_LIMIT_WARN',
+        params: { stopId: 'a', minutesAfterReady: 10, limitMinutes: 3 },
+      },
+      {
+        code: 'LOAD_INCOMPATIBLE_WARN',
+        params: { stopId: 'c', otherStopId: 'a', tags: 'CONGELADO' },
+      },
+      {
+        code: 'LOAD_INCOMPATIBLE_WARN',
+        params: { stopId: 'c', otherStopId: 'b', tags: 'CONGELADO' },
+      },
+    ]);
+    expect(
+      withQualityWarnings(plan, stops, {
+        qualityLimitPolicy: 'ENFORCE',
+        loadCompatibilityPolicy: 'SEPARATE',
+      }),
+    ).toBe(plan);
   });
 });

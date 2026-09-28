@@ -6612,7 +6612,25 @@ export type SinapseDepartureStopDto = {
    */
   forecastExpired?: boolean;
   promisedAt: string | null;
+  /** O nivel de RISCO na chegada (8.5), nao de confianca. */
   quality: SinapseStopQuality;
+  /**
+   * De onde o risco veio (8.5): `source` NONE (sem regra da loja), CONFIG
+   * (regra) ou OBSERVED (amostra). `observedIssueRate` so com `minSamples`
+   * observacoes, e a tela a diria como "N de M", nunca percentual. Ausente em
+   * servidor anterior.
+   */
+  qualityDetail?: {
+    level: SinapseStopQuality;
+    source: "CONFIG" | "OBSERVED" | "NONE";
+    confidence: "INSUFFICIENT" | "RULE" | "OBSERVED";
+    limitMinutes: number | null;
+    minutesAfterReady: number | null;
+    sampleSize: number;
+    minSamples: number;
+    observedIssueRate: number | null;
+    incompatibleTags: string[];
+  };
 };
 
 export type SinapseDeparturesDto = {

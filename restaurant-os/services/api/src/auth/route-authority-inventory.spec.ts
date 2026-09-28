@@ -333,6 +333,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // efetivo, as tres camadas e as regras de espera. Leitura como a doca.
   'GET /delivery/sinapse/config | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/sinapse/departures | delivery.view | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.5) — embalagens e regras de qualidade da
+  // filial, com os nomes das categorias e produtos para escolher o alvo.
+  // Leitura como a doca: regra operacional, sem dado de cliente.
+  'GET /delivery/sinapse/quality | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/summary | delivery.view | ReleaseCapabilityGuard',
   'GET /documents/bar-ticket/:ticketId | document.print_bar',
   'GET /documents/bar-ticket/:ticketId/escpos | document.print_bar',
@@ -728,6 +732,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // sobrepos, ignorou) e `delivery.dispatch` — quem pode despachar e quem
   // responde pela decisao de sair ou esperar. Nao move entrega nenhuma.
   'POST /delivery/sinapse/decisions/:decisionId/action | delivery.dispatch | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.5) — criar embalagem e regra de qualidade da
+  // Sinapse: `delivery.config.manage`, como a configuracao da filial.
+  'POST /delivery/sinapse/quality/packaging | delivery.config.manage | ReleaseCapabilityGuard',
+  'POST /delivery/sinapse/quality/rules | delivery.config.manage | ReleaseCapabilityGuard',
   'POST /documents/print-log | document.view',
   // 29/08/2026 — o batimento do vigia, mesma permissao da leitura ao lado.
   'POST /edge-print/watch/heartbeat | order.view',
@@ -896,6 +904,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // filial e configurar a entrega: `delivery.config.manage`, a mesma das
   // zonas e da taxa. If-Match da revisao e trilha na mesma transacao.
   'PUT /delivery/sinapse/config | delivery.config.manage | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.5) — mudar ou desativar embalagem e regra de
+  // qualidade: a mesma permissao, If-Match da revisao da linha.
+  'PUT /delivery/sinapse/quality/packaging/:id | delivery.config.manage | ReleaseCapabilityGuard',
+  'PUT /delivery/sinapse/quality/rules/:id | delivery.config.manage | ReleaseCapabilityGuard',
   'PUT /floor-maps/:id/layout | floor_map.edit',
   'PUT /floor-maps/:id/studio | floor_map.edit',
   'PUT /integrations/connections/:publicId/authority | settings.manage | ReleaseCapabilityGuard',

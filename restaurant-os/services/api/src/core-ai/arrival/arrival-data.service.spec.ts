@@ -53,6 +53,12 @@ interface Seed {
   }>;
   finishedTickets?: unknown[];
   publicTickets?: Array<{ orderId: string; scheduledFor: Date | null }>;
+  /** Regras e embalagens de qualidade ATIVAS da filial (8.5). */
+  qualityRules?: unknown[];
+  packaging?: unknown[];
+  /** Produtos e categorias que existem na filial (alvo das regras). */
+  products?: Array<{ id: string }>;
+  categories?: Array<{ id: string }>;
 }
 
 /**
@@ -142,6 +148,14 @@ function fakePrisma(seed: Seed) {
         }),
       },
       kitchenStation: { findMany: jest.fn(remember(seed.stations ?? [])) },
+      sinapseQualityRule: {
+        findMany: jest.fn(remember(seed.qualityRules ?? [])),
+      },
+      sinapsePackagingProfile: {
+        findMany: jest.fn(remember(seed.packaging ?? [])),
+      },
+      product: { findMany: jest.fn(remember(seed.products ?? [])) },
+      category: { findMany: jest.fn(remember(seed.categories ?? [])) },
       kitchenTicket: {
         findMany: jest.fn((args: { where: Record<string, unknown> }) => {
           wheres.push(args.where);
@@ -190,11 +204,13 @@ function item(
     stationId?: string | null;
     categoryId?: string | null;
     prepMinutes?: number | null;
+    productId?: string;
   } = {},
 ) {
   return {
     id,
     quantity: partial.quantity ?? 1,
+    productId: partial.productId ?? `prod-${id}`,
     kitchenStationId: partial.stationId ?? null,
     product: {
       categoryId:
@@ -651,8 +667,9 @@ describe('ArrivalDataService — matriz e recorte', () => {
     // (fallback), kitchenStation, kitchenTicket x2, desde 27/09/2026
     // (C02) publicOrderTicket (agendamento do link publico) e, desde 8.2, a
     // presenca de quem voltou: a ultima corrida por entregador em rota e as
-    // paradas dele ainda DISPATCHED.
-    expect(wheres).toHaveLength(11);
+    // paradas dele ainda DISPATCHED; desde 8.5, as regras e as embalagens de
+    // qualidade ativas da filial (os alvos so sao lidos quando ha regra).
+    expect(wheres).toHaveLength(13);
     for (const where of wheres) {
       expect(where.tenantId).toBe(TENANT);
       expect(where.branchId ?? where.id).toBe(BRANCH);
@@ -1196,5 +1213,125 @@ describe('ArrivalDataService — 8.4 capacidade por entregador (V3-AI03)', () =>
       maxStops: COURIER_MAX_STOPS_DEFAULT,
       maxStopsSource: 'SYSTEM',
     });
+  });
+});
+
+describe('ArrivalDataService — 8.5 qualidade: perfis da filial chegam a parada (V3-AI05)', () => {
+  const hotBox = {
+    id: 'pack-hot',
+    name: 'Caixa termica',
+    maxMinutesAfterReady: 20,
+    tags: ['QUENTE'],
+    incompatibleTags: ['CONGELADO'],
+    isActive: true,
+  };
+  const categoryRule = {
+    id: 'rule-cat',
+    targetType: 'CATEGORY',
+    targetId: 'cat-pizza',
+    packagingProfileId: 'pack-hot',
+    maxMinutesAfterReady: 10,
+    tags: [],
+    isActive: true,
+  };
+
+  it('sem regra: parada sem perfil, nota de UNKNOWN, e os alvos nem sao lidos', async () => {
+    const fake = await load({ stops: [deliveryRow('a')] });
+    expect(fake.snapshot.stops[0].quality).toEqual({
+      packagingIds: [],
+      qualityLimitSec: null,
+      loadTags: [],
+      incompatibleLoadTags: [],
+      incompatibleInStop: [],
+    });
+    expect(fake.snapshot.qualityProfiles).toEqual([]);
+    expect(fake.snapshot.notes).toContain(
+      'qualidade: nenhuma regra ativa na filial; nivel na chegada desconhecido (UNKNOWN), sem numero inventado',
+    );
+    expect(fake.prisma.product.findMany).not.toHaveBeenCalled();
+    expect(fake.prisma.category.findMany).not.toHaveBeenCalled();
+  });
+
+  it('regra da categoria com embalagem: limite = o menor (10), marcas e ids nao vazios; so regras e embalagens ATIVAS, recortadas', async () => {
+    const fake = await load({
+      stops: [deliveryRow('a')],
+      qualityRules: [categoryRule],
+      packaging: [hotBox],
+      categories: [{ id: 'cat-pizza' }],
+    });
+    const quality = fake.snapshot.stops[0].quality;
+    expect(quality.qualityLimitSec).toBe(600);
+    expect(quality.loadTags).toEqual(['QUENTE']);
+    expect(quality.incompatibleLoadTags).toEqual(['CONGELADO']);
+    expect(quality.packagingIds).toHaveLength(1);
+    expect(fake.snapshot.qualityProfiles.map((p) => p.id)).toEqual(
+      quality.packagingIds,
+    );
+    for (const mock of [
+      fake.prisma.sinapseQualityRule.findMany,
+      fake.prisma.sinapsePackagingProfile.findMany,
+    ]) {
+      expect(mock.mock.calls[0][0].where).toEqual({
+        tenantId: TENANT,
+        branchId: BRANCH,
+        isActive: true,
+      });
+    }
+    expect(fake.prisma.category.findMany.mock.calls[0][0].where).toEqual({
+      tenantId: TENANT,
+      branchId: BRANCH,
+      id: { in: ['cat-pizza'] },
+    });
+  });
+
+  it('a regra do PRODUTO vence a da CATEGORIA', async () => {
+    const fake = await load({
+      stops: [
+        deliveryRow(
+          'a',
+          {},
+          {
+            items: [item('a-i1', { productId: 'prod-marg' })],
+            kitchenTickets: [],
+          },
+        ),
+      ],
+      qualityRules: [
+        categoryRule,
+        {
+          id: 'rule-prod',
+          targetType: 'PRODUCT',
+          targetId: 'prod-marg',
+          packagingProfileId: null,
+          maxMinutesAfterReady: 30,
+          tags: ['FRITO'],
+          isActive: true,
+        },
+      ],
+      packaging: [hotBox],
+      categories: [{ id: 'cat-pizza' }],
+      products: [{ id: 'prod-marg' }],
+    });
+    expect(fake.snapshot.stops[0].quality).toMatchObject({
+      qualityLimitSec: 1800,
+      loadTags: ['FRITO'],
+      incompatibleLoadTags: [],
+    });
+  });
+
+  it('regra cujo alvo sumiu da filial e ignorada e dita: quality:rule:<id>:target-missing', async () => {
+    const fake = await load({
+      stops: [deliveryRow('a')],
+      qualityRules: [categoryRule],
+      packaging: [hotBox],
+      categories: [],
+    });
+    expect(fake.snapshot.missing).toContain(
+      'quality:rule:rule-cat:target-missing',
+    );
+    expect(fake.snapshot.stops[0].quality.packagingIds).toEqual([]);
+    expect(fake.snapshot.notes).toContain(
+      'qualidade: nenhuma regra ativa com alvo existente; nivel na chegada desconhecido (UNKNOWN)',
+    );
   });
 });

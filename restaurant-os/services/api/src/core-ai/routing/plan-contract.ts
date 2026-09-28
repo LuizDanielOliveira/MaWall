@@ -118,7 +118,16 @@ export interface PlannedStop {
  *  - STOP_UNPLACED (violation, stopId?): parada fora do plano por uma
  *    restricao (`violation` e o `ViolationCode`: CAPACITY, MAX_STOPS,
  *    NOT_READY, MISSING_ARC; QUALITY_LIMIT e LOAD_INCOMPATIBLE so com as
- *    travas opcionais ligadas, que o servico ainda nao liga).
+ *    travas opcionais ligadas — desde 8.5 pelas politicas ENFORCE e SEPARATE
+ *    da filial; QUALITY_LIMIT leva `limitMinutes`);
+ *  - QUALITY_LIMIT_WARN (stopId, minutesAfterReady, limitMinutes): com a
+ *    politica WARN (padrao), a parada chegaria depois do limite de minutos
+ *    depois de pronta que a loja declarou. O PLANEJADOR nao o emite: o
+ *    servico o acrescenta depois de planejar (8.5). E aviso, nao restricao;
+ *    nao e temperatura nem garantia sanitaria;
+ *  - LOAD_INCOMPATIBLE_WARN (stopId, otherStopId, tags): com a politica WARN,
+ *    duas paradas da mesma corrida com marcas de carga que a loja declarou
+ *    incompativeis (`tags` separadas por virgula). Tambem do servico (8.5).
  */
 export type ReasonCodeName =
   | 'WAIT_READY'
@@ -132,7 +141,9 @@ export type ReasonCodeName =
   | 'TIME_BUDGET'
   | 'NO_COURIER'
   | 'DEPART_NOW'
-  | 'STOP_UNPLACED';
+  | 'STOP_UNPLACED'
+  | 'QUALITY_LIMIT_WARN'
+  | 'LOAD_INCOMPATIBLE_WARN';
 
 export interface ReasonCode {
   code: ReasonCodeName;

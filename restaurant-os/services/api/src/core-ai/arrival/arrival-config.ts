@@ -54,7 +54,16 @@ import {
  * chega ao planejador): espera na loja, atendimento e volta vao para
  * `planRuns`; folga de coleta vai para a dica da cozinha; paralelismo,
  * fallback de preparo e velocidade da estimativa vao para o retrato.
+ *
+ * AS POLITICAS DE QUALIDADE (8.5, PD9) tambem entram: WARN so anota a corrida
+ * (padrao); ENFORCE faz do limite de minutos depois de pronto uma restricao
+ * do plano, e SEPARATE faz o mesmo com a carga incompativel.
  */
+export const SINAPSE_QUALITY_POLICIES = ['WARN', 'ENFORCE'] as const;
+export const SINAPSE_LOAD_POLICIES = ['WARN', 'SEPARATE'] as const;
+export type SinapseQualityPolicy = (typeof SINAPSE_QUALITY_POLICIES)[number];
+export type SinapseLoadPolicy = (typeof SINAPSE_LOAD_POLICIES)[number];
+
 export interface ArrivalRules {
   waitAtStoreForReadyMaxSec: number;
   serviceSec: number;
@@ -66,6 +75,10 @@ export interface ArrivalRules {
   /** Padrao da filial (8.4) para quem nao tem capacidade propria. */
   defaultCapacityUnits: number;
   defaultMaxStops: number;
+  /** Limite depois de pronto: avisa (WARN) ou restringe o plano (ENFORCE). */
+  qualityLimitPolicy: SinapseQualityPolicy;
+  /** Carga incompativel na mesma corrida: avisa (WARN) ou separa (SEPARATE). */
+  loadCompatibilityPolicy: SinapseLoadPolicy;
 }
 
 /** Os numeros de antes de 8.3, das mesmas constantes que o nucleo ja usava. */
@@ -79,6 +92,8 @@ export const DEFAULT_ARRIVAL_RULES: Readonly<ArrivalRules> = Object.freeze({
   estimateSpeedKmh: DEFAULT_SNAPSHOT_RULES.estimateSpeedKmh,
   defaultCapacityUnits: COURIER_CAPACITY_UNITS_DEFAULT,
   defaultMaxStops: COURIER_MAX_STOPS_DEFAULT,
+  qualityLimitPolicy: 'WARN',
+  loadCompatibilityPolicy: 'WARN',
 });
 
 /** As faixas: as mesmas CHECKs da migration. */
@@ -115,6 +130,8 @@ function pickRules(source: ArrivalRules): ArrivalRules {
     estimateSpeedKmh: source.estimateSpeedKmh,
     defaultCapacityUnits: source.defaultCapacityUnits,
     defaultMaxStops: source.defaultMaxStops,
+    qualityLimitPolicy: source.qualityLimitPolicy,
+    loadCompatibilityPolicy: source.loadCompatibilityPolicy,
   };
 }
 
@@ -195,6 +212,14 @@ export class UpdateSinapseArrivalConfigDto {
   @Min(ARRIVAL_RULE_RANGES.defaultMaxStops[0])
   @Max(ARRIVAL_RULE_RANGES.defaultMaxStops[1])
   defaultMaxStops?: number;
+
+  @IsOptional()
+  @IsIn(SINAPSE_QUALITY_POLICIES)
+  qualityLimitPolicy?: SinapseQualityPolicy;
+
+  @IsOptional()
+  @IsIn(SINAPSE_LOAD_POLICIES)
+  loadCompatibilityPolicy?: SinapseLoadPolicy;
 }
 
 export interface SinapseArrivalConfigDto {

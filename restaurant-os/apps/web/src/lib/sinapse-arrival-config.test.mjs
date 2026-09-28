@@ -15,10 +15,17 @@ const {
   arrivalIfMatch,
   buildArrivalBody,
   buildCourierCapacityBody,
+  buildPackagingBody,
+  buildRuleBody,
   courierCapacityDraft,
   draftFromConfig,
   effectiveModeKey,
   modeSelectable,
+  normalizeQualityTag,
+  packagingDraft,
+  parseQualityTags,
+  qualityRowIfMatch,
+  ruleDraft,
 } = await import("../components/settings/sinapse-arrival-config.ts");
 const i18n = await initPtBrI18n();
 const { default: ptBRSinapseConfig } =
@@ -171,4 +178,142 @@ test("8.4 capacidade do entregador: vazio herda (null), o PATCH leva so o que mu
     buildCourierCapacityBody(row, { capacityUnits: "51", maxStops: "0" }),
     { body: null, problems: ["capacityUnits", "maxStops"] },
   );
+});
+
+test("8.5 politicas: rascunho do servidor (servidor anterior vale WARN); o PUT leva so a politica que mudou", () => {
+  const legacy = dto();
+  const draft = draftFromConfig(legacy);
+  assert.equal(draft.qualityLimitPolicy, "WARN");
+  assert.equal(draft.loadCompatibilityPolicy, "WARN");
+  assert.deepEqual(buildArrivalBody(legacy, draft), { body: null, problems: [] });
+  const current = dto({
+    rules: { qualityLimitPolicy: "WARN", loadCompatibilityPolicy: "WARN" },
+  });
+  assert.deepEqual(
+    buildArrivalBody(current, {
+      ...draftFromConfig(current),
+      qualityLimitPolicy: "ENFORCE",
+    }).body,
+    { qualityLimitPolicy: "ENFORCE" },
+  );
+  assert.deepEqual(
+    buildArrivalBody(current, {
+      ...draftFromConfig(current),
+      loadCompatibilityPolicy: "SEPARATE",
+    }).body,
+    { loadCompatibilityPolicy: "SEPARATE" },
+  );
+  assert.equal(
+    i18n.t("settings.sinapseArrival.policies.WARN"),
+    "só avisar na sugestão (o plano não muda)",
+  );
+});
+
+test("8.5 marcas: a forma do servidor (sem acento, maiuscula, _); o que nao serve e dito", () => {
+  assert.equal(normalizeQualityTag(" açaí gelado "), "ACAI_GELADO");
+  assert.equal(normalizeQualityTag("80°C"), null);
+  assert.deepEqual(parseQualityTags("quente, Frito; quente,, 80°C"), {
+    tags: ["FRITO", "QUENTE"],
+    invalid: ["80°C"],
+  });
+});
+
+test("8.5 embalagem: POST com tudo; PUT so o que mudou; problemas antes de enviar", () => {
+  const created = buildPackagingBody(null, {
+    ...packagingDraft(null),
+    name: "  Caixa   termica ",
+    limit: "20",
+    tags: "quente",
+    incompatibleTags: "congelado",
+  });
+  assert.deepEqual(created, {
+    body: {
+      name: "Caixa termica",
+      maxMinutesAfterReady: 20,
+      tags: ["QUENTE"],
+      incompatibleTags: ["CONGELADO"],
+    },
+    problems: [],
+  });
+  const row = {
+    id: "p1",
+    name: "Caixa termica",
+    maxMinutesAfterReady: 20,
+    tags: ["QUENTE"],
+    incompatibleTags: ["CONGELADO"],
+    isActive: true,
+    revision: 4,
+  };
+  assert.deepEqual(buildPackagingBody(row, packagingDraft(row)), {
+    body: null,
+    problems: [],
+  });
+  assert.deepEqual(
+    buildPackagingBody(row, { ...packagingDraft(row), limit: "", isActive: false })
+      .body,
+    { maxMinutesAfterReady: null, isActive: false },
+  );
+  assert.deepEqual(
+    buildPackagingBody(row, {
+      ...packagingDraft(row),
+      name: "",
+      limit: "241",
+      incompatibleTags: "quente",
+    }).problems,
+    ["name", "limit", "conflict"],
+  );
+  assert.equal(qualityRowIfMatch(row), '"4"');
+});
+
+test("8.5 regra: alvo obrigatorio ao criar e imutavel depois; regra vazia nao sai", () => {
+  assert.deepEqual(buildRuleBody(null, ruleDraft(null)).problems, [
+    "target",
+    "empty",
+  ]);
+  assert.deepEqual(
+    buildRuleBody(null, {
+      ...ruleDraft(null),
+      targetType: "PRODUCT",
+      targetId: "prod-1",
+      limit: "8",
+    }),
+    {
+      body: {
+        targetType: "PRODUCT",
+        targetId: "prod-1",
+        packagingProfileId: null,
+        maxMinutesAfterReady: 8,
+        tags: [],
+      },
+      problems: [],
+    },
+  );
+  const row = {
+    id: "r1",
+    targetType: "CATEGORY",
+    targetId: "cat-1",
+    targetName: "Pizzas",
+    targetMissing: false,
+    packagingProfileId: "p1",
+    maxMinutesAfterReady: null,
+    tags: [],
+    isActive: true,
+    revision: 2,
+  };
+  assert.deepEqual(
+    buildRuleBody(row, { ...ruleDraft(row), packagingProfileId: "", limit: "12" })
+      .body,
+    { packagingProfileId: null, maxMinutesAfterReady: 12 },
+  );
+  assert.deepEqual(
+    buildRuleBody(row, { ...ruleDraft(row), packagingProfileId: "" }).problems,
+    ["empty"],
+  );
+});
+
+test("8.5 textos da qualidade: regra da loja, nunca temperatura nem percentual", () => {
+  const texts = JSON.stringify(ptBRSinapseConfig.settings.sinapseArrival.quality) +
+    JSON.stringify(ptBRSinapseConfig.settings.sinapseArrival.policies);
+  assert.doesNotMatch(texts, /°|temperatura|%/u);
+  assert.match(texts, /depois de pronto/u);
 });

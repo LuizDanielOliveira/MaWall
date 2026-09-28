@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
 import {
@@ -10,6 +14,13 @@ import {
 import { ArrivalController } from './arrival.controller';
 import { ArrivalDataService } from './arrival-data.service';
 import { ArrivalConfigService } from './arrival-config';
+import {
+  ArrivalQualityConfigService,
+  SINAPSE_PACKAGING_AUDIT_ACTION,
+  SINAPSE_QUALITY_CHANGED_EVENT,
+  SINAPSE_QUALITY_RULE_AUDIT_ACTION,
+  SINAPSE_QUALITY_TARGET_NOT_FOUND,
+} from './arrival-quality-config';
 import { AuditLogService } from '../../audit/audit.service';
 import {
   ArrivalService,
@@ -104,11 +115,17 @@ describe('Sinapse Chegada — integracao', () => {
       new AuditLogService(prisma),
       realtime as never,
     );
+    const qualityService = new ArrivalQualityConfigService(
+      prisma,
+      new AuditLogService(prisma),
+      realtime as never,
+    );
     return {
       service,
       configService,
+      qualityService,
       realtime,
-      controller: new ArrivalController(service, configService),
+      controller: new ArrivalController(service, configService, qualityService),
     };
   }
 
@@ -184,22 +201,29 @@ describe('Sinapse Chegada — integracao', () => {
       courierId?: string;
       /** Quantidade do item (a carga da parada, em itens). */
       quantity?: number;
+      /** Produto ja semeado (8.5: alvo de regra); senao, um novo. */
+      productId?: string;
+      /** Categoria do produto novo (8.5). */
+      categoryId?: string;
     },
   ) {
     const kitchenReady = options.kitchen === 'ready';
     const orderStatus =
       options.orderStatus ?? (kitchenReady ? 'READY' : 'IN_PREPARATION');
-    const product = await prisma.product.create({
-      data: {
-        tenantId,
-        branchId: seed.branchId,
-        kitchenStationId: seed.stationId,
-        name: 'Pizza',
-        priceCents: 5_000,
-        preparationTimeMinutes: 10,
-      },
-      select: { id: true },
-    });
+    const product = options.productId
+      ? { id: options.productId }
+      : await prisma.product.create({
+          data: {
+            tenantId,
+            branchId: seed.branchId,
+            kitchenStationId: seed.stationId,
+            name: 'Pizza',
+            priceCents: 5_000,
+            preparationTimeMinutes: 10,
+            ...(options.categoryId ? { categoryId: options.categoryId } : {}),
+          },
+          select: { id: true },
+        });
     const order = await prisma.order.create({
       data: {
         tenantId,
@@ -607,7 +631,7 @@ describe('Sinapse Chegada — integracao', () => {
         tenantId,
         branchId: seed.branchId,
         operatorAction: null,
-        inputsVersion: 'sinapse.arrival.run-plan.v2',
+        inputsVersion: 'sinapse.arrival.run-plan.v3',
       });
       const keys = new Set<string>();
       collectKeys(record, keys);
@@ -1438,6 +1462,415 @@ describe('Sinapse Chegada — integracao', () => {
       expect(
         (untouched.decisionData as unknown as DecisionRecord).operatorAction,
       ).toBeNull();
+    },
+  );
+
+  // ===================================================================
+  // 8.5 (V3-AI05 / V3-AI06): qualidade na chegada, do cadastro ao plano.
+  // ===================================================================
+
+  async function seedCategory(seed: BranchSeed, name: string) {
+    return prisma.category.create({
+      data: { tenantId, branchId: seed.branchId, name },
+      select: { id: true },
+    });
+  }
+
+  function stopOf(
+    out: Awaited<ReturnType<ArrivalService['departures']>>,
+    id: string,
+  ) {
+    const stop = out.stops.find((s) => s.id === id);
+    if (!stop) throw new Error(`parada ${id} fora do retrato`);
+    return stop;
+  }
+
+  ti(
+    '8.5 AI05/AI06: regra de 10 min na categoria com a parada pronta ha 17: de UNKNOWN para ALTO pela regra, aviso na corrida, e o cadastro com trilha e aviso depois do commit',
+    async () => {
+      const seed = await seedBranch();
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      const pizzas = await seedCategory(seed, 'Pizzas');
+      const pedido = await seedDelivery(seed, {
+        kitchen: 'ready',
+        readyMinutesAgo: 17,
+        categoryId: pizzas.id,
+      });
+      const { service, qualityService, realtime } = services('ASSIST');
+
+      const before = await service.departures(tenantId, seed.branchId, NOW);
+      const { minutesAfterReady: sinceReady, ...unknown } = stopOf(
+        before,
+        pedido.deliveryId,
+      ).qualityDetail;
+      // O tempo depois de pronto e medido mesmo sem regra; o NIVEL nao.
+      expect(typeof sinceReady).toBe('number');
+      expect(unknown).toEqual({
+        level: 'UNKNOWN',
+        source: 'NONE',
+        confidence: 'INSUFFICIENT',
+        limitMinutes: null,
+        sampleSize: 0,
+        minSamples: 20,
+        observedIssueRate: null,
+        incompatibleTags: [],
+      });
+
+      const created = await qualityService.createRule(
+        tenantId,
+        seed.branchId,
+        {
+          targetType: 'CATEGORY',
+          targetId: pizzas.id,
+          maxMinutesAfterReady: 10,
+        },
+        seed.userId,
+      );
+      expect(created.item).toMatchObject({
+        targetName: 'Pizzas',
+        targetMissing: false,
+        revision: 1,
+      });
+      expect(realtime.emitToBranch).toHaveBeenCalledWith(
+        tenantId,
+        seed.branchId,
+        SINAPSE_QUALITY_CHANGED_EVENT,
+        { kind: 'RULE', id: created.item.id, revision: 1 },
+      );
+      const trail = await prisma.auditLog.findFirstOrThrow({
+        where: {
+          tenantId,
+          branchId: seed.branchId,
+          action: SINAPSE_QUALITY_RULE_AUDIT_ACTION,
+          entityId: created.item.id,
+        },
+      });
+      expect(trail.after).toMatchObject({ maxMinutesAfterReady: 10 });
+
+      const after = await service.departures(tenantId, seed.branchId, NOW);
+      // A regra mudou a pergunta: outra decisao, nao o registro reaproveitado.
+      expect(after.decisionId).not.toBe(before.decisionId);
+      const detail = stopOf(after, pedido.deliveryId).qualityDetail;
+      expect(detail).toMatchObject({
+        level: 'HIGH',
+        source: 'CONFIG',
+        confidence: 'RULE',
+        limitMinutes: 10,
+        observedIssueRate: null,
+        sampleSize: 0,
+      });
+      expect(detail.minutesAfterReady).toBeGreaterThan(10);
+      const run = after.plan!.runs[0];
+      expect(run.stops.map((s) => s.id)).toEqual([pedido.deliveryId]);
+      const limitWarn = run.reasonCodes.find(
+        (r) => r.code === 'QUALITY_LIMIT_WARN',
+      );
+      expect(limitWarn?.params).toMatchObject({
+        stopId: pedido.deliveryId,
+        limitMinutes: 10,
+      });
+      expect(Number(limitWarn?.params.minutesAfterReady)).toBeGreaterThan(10);
+      const record = (
+        await prisma.aiDecisionLog.findFirstOrThrow({
+          where: { tenantId, branchId: seed.branchId, id: after.decisionId! },
+        })
+      ).decisionData as unknown as DecisionRecord;
+      expect(record.inputsVersion).toBe('sinapse.arrival.run-plan.v3');
+      expect(record.dataQuality).toMatchObject({
+        quality: {
+          profiles: 1,
+          stopsWithProfile: 1,
+          limitPolicy: 'WARN',
+          loadPolicy: 'WARN',
+        },
+      });
+    },
+  );
+
+  ti(
+    '8.5 AI05: o retrato leva perfis de verdade (nunca vazios com regra) e a regra do PRODUTO vence a da CATEGORIA',
+    async () => {
+      const seed = await seedBranch();
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      const pizzas = await seedCategory(seed, 'Pizzas');
+      const especial = await prisma.product.create({
+        data: {
+          tenantId,
+          branchId: seed.branchId,
+          kitchenStationId: seed.stationId,
+          categoryId: pizzas.id,
+          name: 'Pizza especial',
+          priceCents: 6_000,
+          preparationTimeMinutes: 10,
+        },
+        select: { id: true },
+      });
+      const comum = await seedDelivery(seed, {
+        kitchen: 'ready',
+        readyMinutesAgo: 17,
+        categoryId: pizzas.id,
+      });
+      const especialDelivery = await seedDelivery(seed, {
+        kitchen: 'ready',
+        readyMinutesAgo: 17,
+        productId: especial.id,
+        lat: -23.553,
+      });
+      const { service, qualityService } = services('ASSIST');
+      await qualityService.createRule(
+        tenantId,
+        seed.branchId,
+        {
+          targetType: 'CATEGORY',
+          targetId: pizzas.id,
+          maxMinutesAfterReady: 10,
+        },
+        seed.userId,
+      );
+      await qualityService.createRule(
+        tenantId,
+        seed.branchId,
+        {
+          targetType: 'PRODUCT',
+          targetId: especial.id,
+          maxMinutesAfterReady: 90,
+        },
+        seed.userId,
+      );
+
+      const snapshot = await new ArrivalDataService(prisma).loadBranchSnapshot(
+        tenantId,
+        seed.branchId,
+        NOW,
+      );
+      expect(snapshot.qualityProfiles.length).toBeGreaterThan(0);
+      for (const stop of snapshot.stops) {
+        expect(stop.quality.packagingIds.length).toBeGreaterThan(0);
+      }
+      const limitOf = (id: string) =>
+        snapshot.stops.find((s) => s.id === id)!.quality.qualityLimitSec;
+      expect(limitOf(comum.deliveryId)).toBe(600);
+      expect(limitOf(especialDelivery.deliveryId)).toBe(5400);
+
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+      expect(stopOf(out, comum.deliveryId).qualityDetail.level).toBe('HIGH');
+      expect(
+        stopOf(out, especialDelivery.deliveryId).qualityDetail,
+      ).toMatchObject({ level: 'LOW', limitMinutes: 90 });
+    },
+  );
+
+  ti(
+    '8.5 AI05: ENFORCE muda o plano — a parada que ja passou do limite sai do plano com o limite nomeado; WARN so avisava',
+    async () => {
+      const seed = await seedBranch();
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      const pizzas = await seedCategory(seed, 'Pizzas');
+      const pedido = await seedDelivery(seed, {
+        kitchen: 'ready',
+        readyMinutesAgo: 17,
+        categoryId: pizzas.id,
+      });
+      const { service, qualityService, configService } = services('ASSIST');
+      await qualityService.createRule(
+        tenantId,
+        seed.branchId,
+        {
+          targetType: 'CATEGORY',
+          targetId: pizzas.id,
+          maxMinutesAfterReady: 10,
+        },
+        seed.userId,
+      );
+      const warn = await service.departures(tenantId, seed.branchId, NOW);
+      expect(warn.plan!.runs[0].stops.map((s) => s.id)).toEqual([
+        pedido.deliveryId,
+      ]);
+
+      const current = await configService.read(tenantId, seed.branchId);
+      await configService.update(
+        tenantId,
+        seed.branchId,
+        current.revision,
+        { qualityLimitPolicy: 'ENFORCE' },
+        seed.userId,
+      );
+      const enforce = await service.departures(tenantId, seed.branchId, NOW);
+      expect(enforce.plan!.runs).toEqual([]);
+      expect(enforce.plan!.unassigned.map((u) => u.id)).toEqual([
+        pedido.deliveryId,
+      ]);
+      expect(enforce.suggestion?.reasonCodes).toContainEqual({
+        code: 'STOP_UNPLACED',
+        params: {
+          violation: 'QUALITY_LIMIT',
+          stopId: pedido.deliveryId,
+          limitMinutes: 10,
+        },
+      });
+    },
+  );
+
+  ti(
+    '8.5 AI05: QUENTE e CONGELADO na mesma corrida — WARN anota; SEPARATE separa (um entregador: uma parada fica de fora, nomeada)',
+    async () => {
+      const seed = await seedBranch();
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      const pizzas = await seedCategory(seed, 'Pizzas');
+      const sobremesas = await seedCategory(seed, 'Sobremesas');
+      const { service, qualityService, configService, realtime } =
+        services('ASSIST');
+      const hot = await qualityService.createPackaging(
+        tenantId,
+        seed.branchId,
+        {
+          name: 'Caixa termica',
+          tags: ['quente'],
+          incompatibleTags: ['congelado'],
+        },
+        seed.userId,
+      );
+      const cold = await qualityService.createPackaging(
+        tenantId,
+        seed.branchId,
+        {
+          name: 'Bolsa gelada',
+          tags: ['congelado'],
+          incompatibleTags: ['quente'],
+        },
+        seed.userId,
+      );
+      expect(hot.item.tags).toEqual(['QUENTE']);
+      expect(realtime.emitToBranch).toHaveBeenCalledWith(
+        tenantId,
+        seed.branchId,
+        SINAPSE_QUALITY_CHANGED_EVENT,
+        { kind: 'PACKAGING', id: hot.item.id, revision: 1 },
+      );
+      await expect(
+        prisma.auditLog.count({
+          where: {
+            tenantId,
+            branchId: seed.branchId,
+            action: SINAPSE_PACKAGING_AUDIT_ACTION,
+          },
+        }),
+      ).resolves.toBe(2);
+      for (const [category, pack] of [
+        [pizzas.id, hot.item.id],
+        [sobremesas.id, cold.item.id],
+      ]) {
+        await qualityService.createRule(
+          tenantId,
+          seed.branchId,
+          {
+            targetType: 'CATEGORY',
+            targetId: category,
+            packagingProfileId: pack,
+          },
+          seed.userId,
+        );
+      }
+      const pizza = await seedDelivery(seed, {
+        kitchen: 'ready',
+        readyMinutesAgo: 2,
+        categoryId: pizzas.id,
+      });
+      const sorvete = await seedDelivery(seed, {
+        kitchen: 'ready',
+        readyMinutesAgo: 2,
+        categoryId: sobremesas.id,
+        lat: -23.553,
+      });
+
+      const warn = await service.departures(tenantId, seed.branchId, NOW);
+      expect(warn.plan!.runs).toHaveLength(1);
+      expect(warn.plan!.runs[0].stops.map((s) => s.id).sort()).toEqual(
+        [pizza.deliveryId, sorvete.deliveryId].sort(),
+      );
+      const clash = warn.plan!.runs[0].reasonCodes.find(
+        (r) => r.code === 'LOAD_INCOMPATIBLE_WARN',
+      );
+      expect(clash?.params.tags).toBe('CONGELADO,QUENTE');
+      expect([clash?.params.stopId, clash?.params.otherStopId].sort()).toEqual(
+        [pizza.deliveryId, sorvete.deliveryId].sort(),
+      );
+
+      const current = await configService.read(tenantId, seed.branchId);
+      await configService.update(
+        tenantId,
+        seed.branchId,
+        current.revision,
+        { loadCompatibilityPolicy: 'SEPARATE' },
+        seed.userId,
+      );
+      const separate = await service.departures(tenantId, seed.branchId, NOW);
+      const planned = separate.plan!.runs.flatMap((r) => r.stops);
+      expect(planned).toHaveLength(1);
+      expect(separate.plan!.unassigned).toHaveLength(1);
+      expect(
+        separate.plan!.violations.some((v) => v.code === 'LOAD_INCOMPATIBLE'),
+      ).toBe(true);
+    },
+  );
+
+  ti(
+    '8.5: regra cujo alvo sumiu e ignorada e dita; alvo de outra filial e recusado na escrita',
+    async () => {
+      const seed = await seedBranch();
+      const other = await seedBranch();
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      const temporaria = await seedCategory(seed, 'Temporaria');
+      const alheia = await seedCategory(other, 'Da outra filial');
+      await seedDelivery(seed, { kitchen: 'ready' });
+      const { service, qualityService } = services('ASSIST');
+      const refused = await qualityService
+        .createRule(
+          tenantId,
+          seed.branchId,
+          {
+            targetType: 'CATEGORY',
+            targetId: alheia.id,
+            maxMinutesAfterReady: 10,
+          },
+          seed.userId,
+        )
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+      expect(refused).toBeInstanceOf(BadRequestException);
+      expect((refused as BadRequestException).getResponse()).toMatchObject({
+        code: SINAPSE_QUALITY_TARGET_NOT_FOUND,
+      });
+      await expect(
+        prisma.sinapseQualityRule.count({
+          where: { tenantId, branchId: seed.branchId },
+        }),
+      ).resolves.toBe(0);
+      const rule = await qualityService.createRule(
+        tenantId,
+        seed.branchId,
+        {
+          targetType: 'CATEGORY',
+          targetId: temporaria.id,
+          maxMinutesAfterReady: 10,
+        },
+        seed.userId,
+      );
+      await prisma.category.delete({
+        where: { id: temporaria.id, tenantId, branchId: seed.branchId },
+      });
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+      expect(out.missing).toContain(
+        `quality:rule:${rule.item.id}:target-missing`,
+      );
+      const read = await qualityService.read(tenantId, seed.branchId);
+      expect(read.rules[0]).toMatchObject({
+        id: rule.item.id,
+        targetMissing: true,
+        targetName: null,
+      });
     },
   );
 });

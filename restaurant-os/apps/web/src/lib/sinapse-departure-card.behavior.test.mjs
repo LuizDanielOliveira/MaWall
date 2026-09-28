@@ -384,7 +384,9 @@ test("DEPART_NOW: titulo com plural do catalogo, verdade sobre a conta, 'Ver pla
   );
   assert.equal(
     text(stops[0].querySelector(".rd-sinapse-quality")),
-    "confiança da previsão: alta",
+    // 8.5 (V3-AI06): o valor e RISCO na chegada. "confianca da previsao:
+    // baixa" leria um risco baixo como previsao ruim — o sentido invertido.
+    "risco na chegada: alto",
   );
   assert.equal(
     text(stops[1].querySelector("strong")),
@@ -397,7 +399,8 @@ test("DEPART_NOW: titulo com plural do catalogo, verdade sobre a conta, 'Ver pla
   // UNKNOWN e "sem dado", nunca "ok"/"alta".
   const unknown = stops[1].querySelector(".rd-sinapse-quality");
   assert.equal(unknown.dataset.quality, "UNKNOWN");
-  assert.equal(text(unknown), "confiança da previsão: sem dado");
+  assert.equal(text(unknown), "risco na chegada: sem dado");
+  assert.doesNotMatch(view.$(".rd-sinapse-plan").textContent, /confiança/u);
   // As duas acoes existem; nenhuma delas despachou nada.
   assert.ok(view.buttonNamed("Preparar despacho"));
   assert.ok(view.buttonNamed("Agora não"));

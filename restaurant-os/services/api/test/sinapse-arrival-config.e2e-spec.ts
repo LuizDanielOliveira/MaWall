@@ -238,6 +238,228 @@ describe('Configuracao da Sinapse Chegada (e2e HTTP)', () => {
     });
   });
 
+  it('8.5 qualidade: ler e delivery.view; criar e mudar exigem delivery.config.manage, Idempotency-Key e If-Match; replay igual; 412 velho; marca normalizada; alvo de outra filial recusado', async () => {
+    const pizzas = await seedCategory(branchId, 'Pizzas E2E');
+    const otherBranch = randomUUID();
+    const alheia = await seedCategory(otherBranch, 'Da outra filial', true);
+
+    const empty = await request(app.getHttpServer())
+      .get('/api/delivery/sinapse/quality')
+      .set('Authorization', viewer.authorization)
+      .expect(200);
+    const emptyBody = empty.body as {
+      packaging: unknown[];
+      rules: unknown[];
+      targets: { categories: Array<{ id: string; name: string }> };
+    };
+    expect(emptyBody.packaging).toEqual([]);
+    expect(emptyBody.rules).toEqual([]);
+    expect(emptyBody.targets.categories).toContainEqual({
+      id: pizzas,
+      name: 'Pizzas E2E',
+    });
+    // So as categorias desta filial.
+    expect(emptyBody.targets.categories.some((c) => c.id === alheia)).toBe(
+      false,
+    );
+
+    const packaging = {
+      name: 'Caixa termica',
+      maxMinutesAfterReady: 20,
+      tags: ['quente'],
+      incompatibleTags: ['congelado'],
+    };
+    expect((await quality('post', 'packaging', viewer, packaging)).status).toBe(
+      403,
+    );
+    const noKey = await request(app.getHttpServer())
+      .post('/api/delivery/sinapse/quality/packaging')
+      .set('Authorization', manager.authorization)
+      .set('Origin', ORIGIN)
+      .send(packaging);
+    expect(noKey.status).toBe(400);
+    expect(JSON.stringify(noKey.body)).toContain('Idempotency-Key');
+    const badTag = await quality('post', 'packaging', manager, {
+      ...packaging,
+      tags: ['60°C'],
+    });
+    expect(badTag.status).toBe(400);
+    expect(badTag.body).toMatchObject({ code: 'SINAPSE_QUALITY_TAG_INVALID' });
+    expect(
+      (
+        await quality('post', 'packaging', manager, {
+          ...packaging,
+          temperatura: 60,
+        })
+      ).status,
+    ).toBe(400);
+    expect(await qualityRows()).toEqual({ packaging: 0, rules: 0 });
+
+    const key = `sinapse.quality.${randomUUID()}`;
+    const created = await quality('post', 'packaging', manager, packaging, {
+      key,
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      changed: true,
+      item: {
+        name: 'Caixa termica',
+        maxMinutesAfterReady: 20,
+        tags: ['QUENTE'],
+        incompatibleTags: ['CONGELADO'],
+        isActive: true,
+        revision: 1,
+      },
+    });
+    const replay = await quality('post', 'packaging', manager, packaging, {
+      key,
+    });
+    expect(replay.status).toBe(201);
+    expect(replay.body).toEqual(created.body);
+    expect(await qualityRows()).toEqual({ packaging: 1, rules: 0 });
+    const packagingId = (created.body as { item: { id: string } }).item.id;
+
+    const path = `packaging/${packagingId}`;
+    expect(
+      (await quality('put', path, manager, { maxMinutesAfterReady: 15 }))
+        .status,
+    ).toBe(428);
+    const stale = await quality(
+      'put',
+      path,
+      manager,
+      { maxMinutesAfterReady: 15 },
+      { ifMatch: '"0"' },
+    );
+    expect(stale.status).toBe(412);
+    expect(stale.body).toMatchObject({
+      code: 'SINAPSE_QUALITY_STALE',
+      currentRevision: 1,
+    });
+    const updated = await quality(
+      'put',
+      path,
+      manager,
+      { maxMinutesAfterReady: 15 },
+      { ifMatch: '"1"' },
+    );
+    expect(updated.status).toBe(200);
+    expect(updated.body).toMatchObject({
+      changed: true,
+      item: { maxMinutesAfterReady: 15, revision: 2 },
+    });
+
+    expect(
+      (
+        await quality('post', 'rules', manager, {
+          targetType: 'CATEGORY',
+          targetId: alheia,
+          maxMinutesAfterReady: 10,
+        })
+      ).body,
+    ).toMatchObject({ code: 'SINAPSE_QUALITY_TARGET_NOT_FOUND' });
+    expect(
+      (
+        await quality('post', 'rules', manager, {
+          targetType: 'CATEGORY',
+          targetId: pizzas,
+        })
+      ).body,
+    ).toMatchObject({ code: 'SINAPSE_QUALITY_RULE_EMPTY' });
+    const rule = await quality('post', 'rules', manager, {
+      targetType: 'CATEGORY',
+      targetId: pizzas,
+      packagingProfileId: packagingId,
+    });
+    expect(rule.status).toBe(201);
+    const duplicate = await quality('post', 'rules', manager, {
+      targetType: 'CATEGORY',
+      targetId: pizzas,
+      maxMinutesAfterReady: 30,
+    });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body).toMatchObject({
+      code: 'SINAPSE_QUALITY_RULE_EXISTS',
+    });
+
+    const listed = await request(app.getHttpServer())
+      .get('/api/delivery/sinapse/quality')
+      .set('Authorization', viewer.authorization)
+      .expect(200);
+    expect(listed.body).toMatchObject({
+      packaging: [{ id: packagingId, revision: 2 }],
+      rules: [
+        {
+          targetType: 'CATEGORY',
+          targetId: pizzas,
+          targetName: 'Pizzas E2E',
+          targetMissing: false,
+          packagingProfileId: packagingId,
+        },
+      ],
+    });
+    expect(await qualityRows()).toEqual({ packaging: 1, rules: 1 });
+  });
+
+  function quality(
+    method: 'post' | 'put',
+    path: string,
+    session: Session,
+    body: Record<string, unknown>,
+    options: { key?: string; ifMatch?: string } = {},
+  ): Promise<Response> {
+    const call = request(app.getHttpServer())
+      [method](`/api/delivery/sinapse/quality/${path}`)
+      .set('Authorization', session.authorization)
+      .set('Origin', ORIGIN)
+      .set('Idempotency-Key', options.key ?? `sinapse.quality.${randomUUID()}`);
+    if (options.ifMatch !== undefined) call.set('If-Match', options.ifMatch);
+    return call.send(body);
+  }
+
+  async function qualityRows() {
+    return tenantContext.runWithTenant(tenantId, async () => ({
+      packaging: await prisma.sinapsePackagingProfile.count({
+        where: { tenantId, branchId },
+      }),
+      rules: await prisma.sinapseQualityRule.count({
+        where: { tenantId, branchId },
+      }),
+    }));
+  }
+
+  /** Uma categoria (e, se pedido, a filial dela) no tenant do e2e. */
+  async function seedCategory(
+    inBranch: string,
+    name: string,
+    createBranch = false,
+  ): Promise<string> {
+    return tenantContext.runWithSystemScope(
+      {
+        name: 'test-fixture',
+        owner: 'TenantIsolationTestHarness',
+        reason: 'Semear categoria do e2e da qualidade da Sinapse',
+      },
+      async () => {
+        if (createBranch) {
+          await prisma.branch.create({
+            data: {
+              id: inBranch,
+              tenantId,
+              name: 'Outra filial E2E',
+              slug: `sinapse-quality-e2e-${randomUUID()}`,
+            },
+          });
+        }
+        const category = await prisma.category.create({
+          data: { tenantId, branchId: inBranch, name },
+          select: { id: true },
+        });
+        return category.id;
+      },
+    );
+  }
+
   /** A primeira corrida do plano da resposta de `departures`, tipada. */
   function firstRun(response: Response): {
     courierId: string;

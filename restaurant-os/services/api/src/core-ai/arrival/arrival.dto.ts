@@ -7,7 +7,11 @@ import {
 } from 'class-validator';
 import type { MatrixSource } from '../routing/directional-matrix';
 import type { PlanStatus, ReasonCodeName } from '../routing/plan-contract';
-import type { QualityLevel } from './arrival-quality';
+import type {
+  QualityConfidence,
+  QualityLevel,
+  QualitySource,
+} from './arrival-quality';
 import type { OperatorAction } from './decision-log';
 import type { ReadyBasis } from './arrival-data.service';
 
@@ -178,7 +182,33 @@ export interface SinapseStopDto {
    */
   forecastExpired: boolean;
   promisedAt: string | null;
+  /** O nivel de RISCO na chegada (nao confianca): LOW, ATTENTION, HIGH ou UNKNOWN. */
   quality: QualityLevel;
+  /** De onde o nivel veio e com que numeros (8.5, V3-AI06). */
+  qualityDetail: SinapseQualityDetailDto;
+}
+
+/**
+ * O RISCO NA CHEGADA POR EXTENSO (Entregas V3 8.5, V3-AI06). Sem regra da
+ * loja: `{level: 'UNKNOWN', source: 'NONE', limitMinutes: null,
+ * observedIssueRate: null}` — "nao sabemos" e resposta. Com regra:
+ * `source: 'CONFIG'`, o limite declarado e quantos minutos depois de pronto a
+ * parada chegaria. `observedIssueRate` so existe com `minSamples`
+ * observacoes na faixa; nesta versao nao ha fonte de ocorrencias, entao ele e
+ * sempre `null` e `sampleSize` 0. Nada aqui e temperatura, percentual
+ * inventado ou garantia sanitaria.
+ */
+export interface SinapseQualityDetailDto {
+  level: QualityLevel;
+  source: QualitySource;
+  confidence: QualityConfidence;
+  limitMinutes: number | null;
+  minutesAfterReady: number | null;
+  sampleSize: number;
+  minSamples: number;
+  observedIssueRate: number | null;
+  /** Marcas que a loja declarou incompativeis DENTRO desta parada. */
+  incompatibleTags: string[];
 }
 
 export interface SinapseDeparturesResponseDto {

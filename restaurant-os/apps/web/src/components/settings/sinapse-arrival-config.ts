@@ -15,6 +15,17 @@
 
 export type SinapseArrivalMode = "OFF" | "OBSERVE" | "ASSIST";
 export type SinapseModeLimit = "ENV" | "TENANT" | "BRANCH" | null;
+/** Politicas de qualidade (8.5, PD9): WARN so avisa; as outras mudam o plano. */
+export type SinapseQualityPolicy = "WARN" | "ENFORCE";
+export type SinapseLoadPolicy = "WARN" | "SEPARATE";
+export const SINAPSE_QUALITY_POLICIES: readonly SinapseQualityPolicy[] = [
+  "WARN",
+  "ENFORCE",
+];
+export const SINAPSE_LOAD_POLICIES: readonly SinapseLoadPolicy[] = [
+  "WARN",
+  "SEPARATE",
+];
 
 export type SinapseArrivalRules = {
   waitAtStoreForReadyMaxSec: number;
@@ -27,6 +38,9 @@ export type SinapseArrivalRules = {
   /** Padrao da filial (8.4): itens (aprox.) e paradas por corrida. */
   defaultCapacityUnits: number;
   defaultMaxStops: number;
+  /** 8.5: ausentes num servidor anterior (valem WARN). */
+  qualityLimitPolicy?: SinapseQualityPolicy;
+  loadCompatibilityPolicy?: SinapseLoadPolicy;
 };
 
 export type SinapseArrivalConfigDto = {
@@ -78,6 +92,8 @@ export type SinapseArrivalDraft = {
   reason: string;
   returnToStore: boolean;
   numbers: Record<SinapseNumberRuleKey, string>;
+  qualityLimitPolicy: SinapseQualityPolicy;
+  loadCompatibilityPolicy: SinapseLoadPolicy;
 };
 
 const RANK: Record<SinapseArrivalMode, number> = {
@@ -103,6 +119,8 @@ export function draftFromConfig(
     reason: "",
     returnToStore: dto.rules.returnToStore,
     numbers,
+    qualityLimitPolicy: dto.rules.qualityLimitPolicy ?? "WARN",
+    loadCompatibilityPolicy: dto.rules.loadCompatibilityPolicy ?? "WARN",
   };
 }
 
@@ -166,6 +184,15 @@ export function buildArrivalBody(
   }
   if (draft.returnToStore !== dto.rules.returnToStore) {
     body.returnToStore = draft.returnToStore;
+  }
+  if (draft.qualityLimitPolicy !== (dto.rules.qualityLimitPolicy ?? "WARN")) {
+    body.qualityLimitPolicy = draft.qualityLimitPolicy;
+  }
+  if (
+    draft.loadCompatibilityPolicy !==
+    (dto.rules.loadCompatibilityPolicy ?? "WARN")
+  ) {
+    body.loadCompatibilityPolicy = draft.loadCompatibilityPolicy;
   }
   if (draft.mode !== dto.mode.branch) {
     if (!modeSelectable(dto, draft.mode)) {
@@ -260,4 +287,254 @@ export function buildCourierCapacityBody(
   }
   if (problems.length > 0) return { body: null, problems };
   return { body: Object.keys(body).length > 0 ? body : null, problems };
+}
+
+/*
+ * QUALIDADE NA CHEGADA (8.5, V3-AI05): embalagens e regras por categoria ou
+ * produto. O limite e REGRA OPERACIONAL da loja ("aguenta ate N minutos
+ * depois de pronto"): a tela nao fala de temperatura nem de garantia.
+ * As marcas seguem a forma do servidor (sem acento, maiuscula, `_`); a tela
+ * so avisa antes — quem decide e o servidor.
+ */
+export type SinapseQualityTargetType = "CATEGORY" | "PRODUCT";
+
+export type SinapsePackagingRow = {
+  id: string;
+  name: string;
+  maxMinutesAfterReady: number | null;
+  tags: string[];
+  incompatibleTags: string[];
+  isActive: boolean;
+  revision: number;
+};
+
+export type SinapseQualityRuleRow = {
+  id: string;
+  targetType: SinapseQualityTargetType;
+  targetId: string;
+  targetName: string | null;
+  targetMissing: boolean;
+  packagingProfileId: string | null;
+  maxMinutesAfterReady: number | null;
+  tags: string[];
+  isActive: boolean;
+  revision: number;
+};
+
+export type SinapseQualityConfigDto = {
+  packaging: SinapsePackagingRow[];
+  rules: SinapseQualityRuleRow[];
+  targets: {
+    categories: Array<{ id: string; name: string }>;
+    products: Array<{ id: string; name: string; categoryId: string | null }>;
+    truncated: boolean;
+  };
+};
+
+export const QUALITY_LIMIT_RANGE = { min: 1, max: 240 } as const;
+export const QUALITY_TAGS_MAX = 8;
+const TAG_PATTERN = /^[A-Z0-9_]{1,24}$/u;
+
+/** A marca na forma do servidor, ou `null` quando nao sobra marca valida. */
+export function normalizeQualityTag(raw: string): string | null {
+  const tag = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/gu, "")
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/gu, "_");
+  return TAG_PATTERN.test(tag) ? tag : null;
+}
+
+/** "quente, congelado" -> marcas unicas ordenadas e as que nao servem. */
+export function parseQualityTags(text: string): {
+  tags: string[];
+  invalid: string[];
+} {
+  const tags = new Set<string>();
+  const invalid: string[] = [];
+  for (const part of text.split(/[,;]/u)) {
+    if (part.trim() === "") continue;
+    const tag = normalizeQualityTag(part);
+    if (tag) tags.add(tag);
+    else invalid.push(part.trim());
+  }
+  return { tags: [...tags].sort(), invalid };
+}
+
+export function formatQualityTags(tags: readonly string[]): string {
+  return tags.join(", ");
+}
+
+export type QualityProblem =
+  | "name"
+  | "limit"
+  | "tags"
+  | "incompatibleTags"
+  | "conflict"
+  | "target"
+  | "empty";
+
+export type PackagingDraft = {
+  name: string;
+  limit: string;
+  tags: string;
+  incompatibleTags: string;
+  isActive: boolean;
+};
+
+export type PackagingBody = {
+  name?: string;
+  maxMinutesAfterReady?: number | null;
+  tags?: string[];
+  incompatibleTags?: string[];
+  isActive?: boolean;
+};
+
+export function packagingDraft(row: SinapsePackagingRow | null): PackagingDraft {
+  return {
+    name: row?.name ?? "",
+    limit: row?.maxMinutesAfterReady == null ? "" : String(row.maxMinutesAfterReady),
+    tags: formatQualityTags(row?.tags ?? []),
+    incompatibleTags: formatQualityTags(row?.incompatibleTags ?? []),
+    isActive: row?.isActive ?? true,
+  };
+}
+
+function parseLimit(raw: string): number | null | "invalid" {
+  const text = raw.trim();
+  if (text === "") return null;
+  const value = Number(text);
+  return Number.isInteger(value) &&
+    value >= QUALITY_LIMIT_RANGE.min &&
+    value <= QUALITY_LIMIT_RANGE.max
+    ? value
+    : "invalid";
+}
+
+function sameTags(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((tag, i) => tag === b[i]);
+}
+
+/**
+ * O corpo do POST (sem linha) ou do PUT (so o que mudou), ou os problemas.
+ * `body: null` com lista vazia = nada a salvar.
+ */
+export function buildPackagingBody(
+  row: SinapsePackagingRow | null,
+  draft: PackagingDraft,
+): { body: PackagingBody | null; problems: QualityProblem[] } {
+  const problems: QualityProblem[] = [];
+  const name = draft.name.trim().replace(/\s+/gu, " ");
+  if (name.length < 1 || name.length > 60) problems.push("name");
+  const limit = parseLimit(draft.limit);
+  if (limit === "invalid") problems.push("limit");
+  const tags = parseQualityTags(draft.tags);
+  if (tags.invalid.length > 0 || tags.tags.length > QUALITY_TAGS_MAX)
+    problems.push("tags");
+  const incompatible = parseQualityTags(draft.incompatibleTags);
+  if (
+    incompatible.invalid.length > 0 ||
+    incompatible.tags.length > QUALITY_TAGS_MAX
+  )
+    problems.push("incompatibleTags");
+  if (tags.tags.some((tag) => incompatible.tags.includes(tag)))
+    problems.push("conflict");
+  if (problems.length > 0) return { body: null, problems };
+  const next = {
+    name,
+    maxMinutesAfterReady: limit as number | null,
+    tags: tags.tags,
+    incompatibleTags: incompatible.tags,
+  };
+  if (!row) return { body: next, problems };
+  const body: PackagingBody = {};
+  if (next.name !== row.name) body.name = next.name;
+  if (next.maxMinutesAfterReady !== row.maxMinutesAfterReady)
+    body.maxMinutesAfterReady = next.maxMinutesAfterReady;
+  if (!sameTags(next.tags, row.tags)) body.tags = next.tags;
+  if (!sameTags(next.incompatibleTags, row.incompatibleTags))
+    body.incompatibleTags = next.incompatibleTags;
+  if (draft.isActive !== row.isActive) body.isActive = draft.isActive;
+  return { body: Object.keys(body).length > 0 ? body : null, problems };
+}
+
+export type RuleDraft = {
+  targetType: SinapseQualityTargetType;
+  targetId: string;
+  packagingProfileId: string;
+  limit: string;
+  tags: string;
+  isActive: boolean;
+};
+
+export type RuleBody = {
+  targetType?: SinapseQualityTargetType;
+  targetId?: string;
+  packagingProfileId?: string | null;
+  maxMinutesAfterReady?: number | null;
+  tags?: string[];
+  isActive?: boolean;
+};
+
+export function ruleDraft(row: SinapseQualityRuleRow | null): RuleDraft {
+  return {
+    targetType: row?.targetType ?? "CATEGORY",
+    targetId: row?.targetId ?? "",
+    packagingProfileId: row?.packagingProfileId ?? "",
+    limit: row?.maxMinutesAfterReady == null ? "" : String(row.maxMinutesAfterReady),
+    tags: formatQualityTags(row?.tags ?? []),
+    isActive: row?.isActive ?? true,
+  };
+}
+
+/** O alvo nao muda numa regra existente: outro alvo e outra regra. */
+export function buildRuleBody(
+  row: SinapseQualityRuleRow | null,
+  draft: RuleDraft,
+): { body: RuleBody | null; problems: QualityProblem[] } {
+  const problems: QualityProblem[] = [];
+  if (!row && draft.targetId.trim() === "") problems.push("target");
+  const limit = parseLimit(draft.limit);
+  if (limit === "invalid") problems.push("limit");
+  const tags = parseQualityTags(draft.tags);
+  if (tags.invalid.length > 0 || tags.tags.length > QUALITY_TAGS_MAX)
+    problems.push("tags");
+  const packagingProfileId = draft.packagingProfileId.trim() || null;
+  if (
+    limit === null &&
+    packagingProfileId === null &&
+    tags.invalid.length === 0 &&
+    tags.tags.length === 0
+  )
+    problems.push("empty");
+  if (problems.length > 0) return { body: null, problems };
+  const next = {
+    packagingProfileId,
+    maxMinutesAfterReady: limit as number | null,
+    tags: tags.tags,
+  };
+  if (!row) {
+    return {
+      body: {
+        targetType: draft.targetType,
+        targetId: draft.targetId.trim(),
+        ...next,
+      },
+      problems,
+    };
+  }
+  const body: RuleBody = {};
+  if (next.packagingProfileId !== row.packagingProfileId)
+    body.packagingProfileId = next.packagingProfileId;
+  if (next.maxMinutesAfterReady !== row.maxMinutesAfterReady)
+    body.maxMinutesAfterReady = next.maxMinutesAfterReady;
+  if (!sameTags(next.tags, row.tags)) body.tags = next.tags;
+  if (draft.isActive !== row.isActive) body.isActive = draft.isActive;
+  return { body: Object.keys(body).length > 0 ? body : null, problems };
+}
+
+/** `If-Match` da linha (embalagem ou regra): ETag forte da revisao lida. */
+export function qualityRowIfMatch(row: { revision: number }): string {
+  return `"${row.revision}"`;
 }

@@ -380,11 +380,20 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // configuracao e a trilha, na mesma transacao), sem rede, com `If-Match` da
   // revisao. Nao e skip: um duplo clique nao pode gravar duas trilhas nem
   // subir duas revisoes. Nao liga entrega, preco, promessa ou dinheiro.
-  total: 299,
-  required: 249,
+  //
+  // +4 em `total` e `required` (28/09/2026, Entregas V3 8.5): criar e mudar
+  // embalagem e regra de qualidade da Sinapse
+  // (`POST|PUT /delivery/sinapse/quality/packaging[/:id]` e
+  // `POST|PUT /delivery/sinapse/quality/rules[/:id]`). REQUIRED com
+  // `execution: 'http'`: escrevem so no nosso banco (a linha e a trilha, na
+  // mesma transacao), sem rede; o PUT com `If-Match` da revisao. Nao e skip:
+  // um duplo clique nao pode criar duas embalagens (o nome e unico, mas a
+  // segunda resposta seria 409 em vez da primeira) nem gravar duas trilhas.
+  total: 303,
+  required: 253,
   explicitSkip: 50,
   legacy: 0,
-  sha256: 'f780e602c583004f06c35b1f0b93b2c5440d927e785f77a71969db96cd82bee2',
+  sha256: '01aedd6aa7faa43fdde8c2badcfb9e216259a8c007b0095561892c92dac47e15',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

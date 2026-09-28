@@ -42,11 +42,20 @@ const ENTREGAS_V3_FIRST = "20260927180000";
 const ENTREGAS_V3_BASE = "b88e662d8533f7a503d4a66a8c8f45eddef02f7a";
 const N1_DATABASE = "mawall_review_n1";
 // Entregas V3 8.3 (28/09/2026): the Sinapse Chegada branch config table and,
-// alone in its own file, the new tenant feature-flag enum value. Their window
-// starts at the branch base (the V3 migrations are N-1 for them); the V3
-// window above keeps exactly its four files.
-const SINAPSE_FIRST = "20260928120000";
+// alone in its own file, the new tenant feature-flag enum value; 8.4 adds the
+// courier capacity columns and 8.5 the quality tables. Their window starts at
+// the branch base (the V3 migrations are N-1 for them) and is told apart BY
+// NAME (`_sinapse_chegada_`), not by timestamp: the base's 4.1
+// `20260928120000_declaracao_da_porta` shares the first Sinapse timestamp.
 const SINAPSE_BASE = "4700860c66680fb5417f503a4328328696188eee";
+const isSinapseMigration = (name) => /_sinapse_chegada_/u.test(name);
+// Migrations of other increments that land in the V3 date range and are
+// reviewed by their own increment (4.1: a table with named CHECKs, no
+// function, trigger or DO, zero policy findings). The global policy
+// evaluation and the whole-history deploy below still cover them.
+const OTHER_INCREMENT_MIGRATIONS = ["20260928120000_declaracao_da_porta"];
+const inV3Window = (name) =>
+  !isSinapseMigration(name) && !OTHER_INCREMENT_MIGRATIONS.includes(name);
 const MIGRATIONS = {
   cash: "20260826135000_money01_caixa_zerado",
   release: "20260826170000_pagar_antes_de_a_loja_ver",
@@ -69,8 +78,15 @@ const MIGRATIONS = {
   promiseIndex: "20260714120100_onda3_delivery_promise_index",
   sinapseConfig: "20260928120000_sinapse_chegada_config_da_filial",
   sinapseFlag: "20260928120100_sinapse_chegada_chave_do_tenant",
+  sinapseCapacity: "20260928130000_sinapse_chegada_capacidade",
+  sinapseQuality: "20260928140000_sinapse_chegada_qualidade",
 };
-const SINAPSE_KEYS = ["sinapseConfig", "sinapseFlag"];
+const SINAPSE_KEYS = [
+  "sinapseConfig",
+  "sinapseFlag",
+  "sinapseCapacity",
+  "sinapseQuality",
+];
 const ENTREGAS_V3_KEYS = [
   "courierPortal",
   "courierPortalTriggers",
@@ -279,12 +295,10 @@ async function main() {
       headSha: proof.sourceHead,
       git: sourceGit,
     });
-    // The V3 window is the V3 files only: everything the increment 8
-    // (Sinapse, from SINAPSE_FIRST on) adds has its own window below.
-    const v3Files = v3Window.filter(
-      (file) =>
-        file.path.split("/").at(-2).slice(0, SINAPSE_FIRST.length) <
-        SINAPSE_FIRST,
+    // The V3 window is the V3 files only: what the increment 8 (Sinapse)
+    // adds has its own window below, and other increments' files are theirs.
+    const v3Files = v3Window.filter((file) =>
+      inV3Window(file.path.split("/").at(-2)),
     );
     assert.deepEqual(
       v3Files.map((file) => file.path).sort(),
@@ -312,16 +326,19 @@ async function main() {
       proof.policyEvaluation.verifierSha256;
     proof.entregasV3PolicyEvaluation.boundary =
       "Merge base with main before the five Entregas V3 migrations; committed SQL with current working verifier; not full release preflight or promotion";
-    const sinapseFiles = await candidateMigrationFiles({
-      baseSha: SINAPSE_BASE,
-      headSha: proof.sourceHead,
-      git: sourceGit,
-    });
-    // The reviewed files are in the window; later Sinapse migrations of the
-    // increment (8.4+) enter it too and are evaluated with the same policy.
-    const sinapseWindow = sinapseFiles.map((file) => file.path);
-    for (const key of SINAPSE_KEYS)
-      assert.ok(sinapseWindow.includes(proof.migrations[key].path), key);
+    // Exactly the Sinapse files since the branch base, by name: the base's
+    // own later migrations (merged into this branch) are not Sinapse's.
+    const sinapseFiles = (
+      await candidateMigrationFiles({
+        baseSha: SINAPSE_BASE,
+        headSha: proof.sourceHead,
+        git: sourceGit,
+      })
+    ).filter((file) => isSinapseMigration(file.path.split("/").at(-2)));
+    assert.deepEqual(
+      sinapseFiles.map((file) => file.path).sort(),
+      SINAPSE_KEYS.map((key) => proof.migrations[key].path).sort(),
+    );
     try {
       const passed = verifyCandidateMigrationPolicy(sinapseFiles);
       proof.sinapsePolicyEvaluation = {
@@ -343,7 +360,7 @@ async function main() {
     proof.sinapsePolicyEvaluation.verifierSha256 =
       proof.policyEvaluation.verifierSha256;
     proof.sinapsePolicyEvaluation.boundary =
-      "Branch base before the two Sinapse Chegada 8.3 migrations; committed SQL with current working verifier; not full release preflight or promotion";
+      "Branch base before the Sinapse Chegada migrations (8.3 config and flag, 8.4 capacity, 8.5 quality), selected by name; committed SQL with current working verifier; not full release preflight or promotion";
     directory = await mkdtemp(join(tmpdir(), PREFIX));
     if (process.platform === "win32") {
       const sid = (
@@ -1769,9 +1786,7 @@ async function main() {
           .map((entry) => entry.name)
           .sort();
         assert.deepEqual(
-          names.filter(
-            (name) => name >= ENTREGAS_V3_FIRST && name < SINAPSE_FIRST,
-          ),
+          names.filter((name) => name >= ENTREGAS_V3_FIRST && inV3Window(name)),
           ENTREGAS_V3_KEYS.map((key) => MIGRATIONS[key]),
         );
         for (const key of SINAPSE_KEYS)
@@ -4580,6 +4595,165 @@ async function main() {
           };
         } finally {
           await old.$disconnect();
+          await release([client]);
+        }
+      },
+    );
+    await check(
+      "sinapse-chegada-quality-tables-checks-composite-fk-restrict",
+      async () => {
+        const [client] = await freshN1("sinapse_quality", 1);
+        try {
+          await applyPortal(client);
+          await client.query(sql.receipt);
+          await client.query(sql.receiptCodeIndex);
+          await client.query(sql.sinapseConfig);
+          // A branch config written BEFORE 8.5 gets the default policies.
+          await client.query(
+            `INSERT INTO "SinapseArrivalBranchConfig" (id, "tenantId", "branchId", "updatedAt") VALUES ('cfg-q', 'tenant-a', 'branch-a', now())`,
+          );
+          await client.query(sql.sinapseCapacity);
+          await client.query(sql.sinapseQuality);
+          assert.deepEqual(
+            (
+              await client.query(
+                `SELECT "qualityLimitPolicy"::text AS quality, "loadCompatibilityPolicy"::text AS load FROM "SinapseArrivalBranchConfig" WHERE id='cfg-q'`,
+              )
+            ).rows[0],
+            { quality: "WARN", load: "WARN" },
+          );
+          for (const table of ["SinapsePackagingProfile", "SinapseQualityRule"])
+            assert.equal(
+              await scalar(client, `SELECT count(*)::int AS n FROM "${table}"`),
+              0,
+              `${table}: no backfill`,
+            );
+          await client.query(
+            `INSERT INTO "SinapsePackagingProfile" (id, "tenantId", "branchId", name, "maxMinutesAfterReady", tags, "incompatibleTags", "updatedAt") VALUES ('pack-hot', 'tenant-a', 'branch-a', 'Caixa termica', 20, ARRAY['QUENTE'], ARRAY['CONGELADO'], now())`,
+          );
+          await client.query(
+            `INSERT INTO "SinapseQualityRule" (id, "tenantId", "branchId", "targetType", "targetId", "packagingProfileId", "updatedAt") VALUES ('rule-a', 'tenant-a', 'branch-a', 'CATEGORY', 'cat-a', 'pack-hot', now())`,
+          );
+          const refused = {};
+          for (const [label, statement, constraint] of [
+            [
+              "packagingLimitZero",
+              `UPDATE "SinapsePackagingProfile" SET "maxMinutesAfterReady"=0 WHERE id='pack-hot'`,
+              "SinapsePackagingProfile_limit_check",
+            ],
+            [
+              "packagingNineTags",
+              `UPDATE "SinapsePackagingProfile" SET tags=ARRAY['A','B','C','D','E','F','G','H','I'] WHERE id='pack-hot'`,
+              "SinapsePackagingProfile_tags_check",
+            ],
+            [
+              "packagingBlankName",
+              `UPDATE "SinapsePackagingProfile" SET name='   ' WHERE id='pack-hot'`,
+              "SinapsePackagingProfile_name_check",
+            ],
+            [
+              "ruleLimitAbove240",
+              `UPDATE "SinapseQualityRule" SET "maxMinutesAfterReady"=241 WHERE id='rule-a'`,
+              "SinapseQualityRule_limit_check",
+            ],
+            [
+              "ruleSaysNothing",
+              `INSERT INTO "SinapseQualityRule" (id, "tenantId", "branchId", "targetType", "targetId", "updatedAt") VALUES ('rule-empty', 'tenant-a', 'branch-a', 'PRODUCT', 'prod-a', now())`,
+              "SinapseQualityRule_says_something_check",
+            ],
+            [
+              "ruleSaysNothingWithNullTags",
+              `INSERT INTO "SinapseQualityRule" (id, "tenantId", "branchId", "targetType", "targetId", tags, "updatedAt") VALUES ('rule-null', 'tenant-a', 'branch-a', 'PRODUCT', 'prod-b', NULL, now())`,
+              "SinapseQualityRule_says_something_check",
+            ],
+          ]) {
+            await assert.rejects(
+              client.query(statement),
+              (error) =>
+                error.code === "23514" && error.constraint === constraint,
+            );
+            refused[label] = constraint;
+          }
+          // One rule per target per branch.
+          await rejectsSql(
+            client,
+            `INSERT INTO "SinapseQualityRule" (id, "tenantId", "branchId", "targetType", "targetId", "maxMinutesAfterReady", "updatedAt") VALUES ('rule-dup', 'tenant-a', 'branch-a', 'CATEGORY', 'cat-a', 10, now())`,
+            "23505",
+          );
+          // The rule's packaging is of the SAME branch: composite FK.
+          await client.query(
+            `INSERT INTO "Branch" (id, "tenantId", name, slug, "updatedAt") VALUES ('branch-a2', 'tenant-a', 'Filial dois', 'filial-dois', now())`,
+          );
+          await rejectsSql(
+            client,
+            `INSERT INTO "SinapseQualityRule" (id, "tenantId", "branchId", "targetType", "targetId", "packagingProfileId", "updatedAt") VALUES ('rule-cross', 'tenant-a', 'branch-a2', 'CATEGORY', 'cat-b', 'pack-hot', now())`,
+            "23503",
+          );
+          // Never another tenant's branch.
+          await rejectsSql(
+            client,
+            `INSERT INTO "SinapsePackagingProfile" (id, "tenantId", "branchId", name, "updatedAt") VALUES ('pack-cross', 'tenant-a', 'branch-b', 'Alheia', now())`,
+            "23503",
+          );
+          // The packaging does not vanish under a rule (RESTRICT). PostgreSQL
+          // 18 reports it as restrict_violation (23001), not the generic
+          // foreign_key_violation (23503) of NO ACTION.
+          await rejectsSql(
+            client,
+            `DELETE FROM "SinapsePackagingProfile" WHERE id='pack-hot'`,
+            "23001",
+          );
+          // Re-running fails closed on the existing type; one transaction.
+          await rejectsSql(client, sql.sinapseQuality, "42710");
+          await client.query("ROLLBACK");
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "SinapseQualityRule"`,
+            ),
+            1,
+          );
+          // Both go with their branch (preference, not history).
+          await client.query(
+            `INSERT INTO "SinapsePackagingProfile" (id, "tenantId", "branchId", name, "updatedAt") VALUES ('pack-a2', 'tenant-a', 'branch-a2', 'Da filial dois', now())`,
+          );
+          await client.query(
+            `INSERT INTO "SinapseQualityRule" (id, "tenantId", "branchId", "targetType", "targetId", "packagingProfileId", "updatedAt") VALUES ('rule-a2', 'tenant-a', 'branch-a2', 'CATEGORY', 'cat-b', 'pack-a2', now())`,
+          );
+          await client.query(`DELETE FROM "Branch" WHERE id='branch-a2'`);
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT ((SELECT count(*) FROM "SinapsePackagingProfile" WHERE "branchId"='branch-a2') + (SELECT count(*) FROM "SinapseQualityRule" WHERE "branchId"='branch-a2'))::int AS n`,
+            ),
+            0,
+          );
+          const validated = (
+            await client.query(
+              `SELECT conname AS name, convalidated AS valid FROM pg_constraint WHERE conname IN ('SinapsePackagingProfile_tenantId_branchId_fkey','SinapseQualityRule_tenantId_branchId_fkey','SinapseQualityRule_packaging_fkey') ORDER BY conname`,
+            )
+          ).rows;
+          assert.deepEqual(validated, [
+            {
+              name: "SinapsePackagingProfile_tenantId_branchId_fkey",
+              valid: true,
+            },
+            { name: "SinapseQualityRule_packaging_fkey", valid: true },
+            { name: "SinapseQualityRule_tenantId_branchId_fkey", valid: true },
+          ]);
+          sinapse.quality = {
+            noBackfill: true,
+            existingConfigGetsWarnPolicies: true,
+            refusedByNamedCheck: refused,
+            uniqueTargetPerBranchSqlstate: "23505",
+            ruleToOtherBranchPackagingSqlstate: "23503",
+            crossTenantBranchSqlstate: "23503",
+            packagingDeleteUnderRuleSqlstate: "23001",
+            rerunSqlstate: "42710",
+            cascadesWithBranch: true,
+            fksValidated: validated.length,
+          };
+        } finally {
           await release([client]);
         }
       },

@@ -679,6 +679,17 @@ test("sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e
       .map(relSrc),
     [],
   );
+  // A secao Qualidade (8.5) so entra pelo painel: ninguem mais a importa.
+  assert.deepEqual(
+    files
+      .filter((file) =>
+        /^import\s+(?!type\b)[^;]*?from\s+["'][^"']*SinapseQualitySection["'];/m.test(
+          readFileSync(file, "utf8"),
+        ),
+      )
+      .map(relSrc),
+    ["src/components/settings/SinapseArrivalPanel.tsx"],
+  );
   assert.deepEqual(
     files
       .filter((file) =>
@@ -688,6 +699,8 @@ test("sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e
       .sort(),
     [
       "src/components/settings/SinapseArrivalPanel.tsx",
+      // 8.5: a secao Qualidade, importada so pelo painel (mesmo chunk lazy).
+      "src/components/settings/SinapseQualitySection.tsx",
       "src/components/settings/sinapse-arrival-config.ts",
     ],
   );

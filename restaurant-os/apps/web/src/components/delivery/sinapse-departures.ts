@@ -20,7 +20,8 @@ import type {
  *    (`departureState` distingue os dois casos para a frase certa);
  *  - `missing` e `dataQuality` NUNCA sao filtrados: o que faltou e de onde
  *    veio a matriz saem sempre, e o cartao os mostra sempre;
- *  - qualidade `UNKNOWN` e "sem dado" (`qualityKey`), nunca "ok";
+ *  - qualidade `UNKNOWN` e "sem dado" (`qualityKey`), nunca "ok". O nivel e
+ *    RISCO na chegada (8.5), nao confianca: "risco na chegada: baixo";
  *  - entregador sem nome no instantaneo vira `courierName: null`, e a tela
  *    escreve "entregador" — nao inventa um nome nem esconde a sugestao;
  *  - parada que nao esta no instantaneo continua na lista com `code: null`:
@@ -38,7 +39,15 @@ export type DepartureCardStop = {
   arriveAt: string | null;
   /** Atraso previsto em segundos; `null` quando o plano nao o trouxe. */
   lateSec: number | null;
+  /** O nivel de RISCO na chegada (8.5), nao de confianca. */
   quality: SinapseStopQuality;
+  /**
+   * O limite que a loja declarou (min depois de pronto) e quantos minutos
+   * depois de pronto a parada chegaria (8.5); `null` sem regra ou em servidor
+   * anterior — a tela nao inventa numero.
+   */
+  qualityLimitMinutes: number | null;
+  minutesAfterReady: number | null;
 };
 
 export type DepartureWaitingStop = {
@@ -85,6 +94,11 @@ type ReasonNeeds = {
   from?: true;
   /** STOP_UNPLACED: a restricao nomeada, uma frase por valor. */
   violation?: true;
+  /** QUALITY_LIMIT_WARN: minutos depois de pronto e o limite da loja. */
+  qualityLimit?: true;
+  /** LOAD_INCOMPATIBLE_WARN: a outra parada e as marcas que colidem. */
+  other?: true;
+  tags?: true;
 };
 
 const REASON_NEEDS = {
@@ -101,6 +115,9 @@ const REASON_NEEDS = {
   DEPART_NOW: { courier: true, count: true },
   // Sem `stopId` a frase nao tem de quem falar: cai para `reasons`.
   STOP_UNPLACED: { stop: true, violation: true },
+  // 8.5: os avisos de qualidade (politica WARN) — regra da loja, nao medida.
+  QUALITY_LIMIT_WARN: { stop: true, qualityLimit: true },
+  LOAD_INCOMPATIBLE_WARN: { stop: true, other: true, tags: true },
 } satisfies Record<string, ReasonNeeds>;
 
 /** As restricoes de STOP_UNPLACED que o catalogo sabe dizer. */
@@ -109,6 +126,9 @@ const UNPLACED_VIOLATIONS = [
   "MAX_STOPS",
   "NOT_READY",
   "MISSING_ARC",
+  // 8.5: so com as politicas ENFORCE / SEPARATE da filial.
+  "QUALITY_LIMIT",
+  "LOAD_INCOMPATIBLE",
 ];
 
 export type KnownReasonCode = keyof typeof REASON_NEEDS;
@@ -137,6 +157,16 @@ export type DepartureReason = {
   units: number | null;
   limit: number | null;
   maxStops: number | null;
+  /**
+   * QUALIDADE (8.5): QUALITY_LIMIT_WARN leva os minutos depois de pronto e o
+   * limite da loja; STOP_UNPLACED QUALITY_LIMIT leva so o limite.
+   * LOAD_INCOMPATIBLE_WARN leva a outra parada e as marcas (texto da loja,
+   * separado por virgula).
+   */
+  minutesAfterReady: number | null;
+  limitMinutes: number | null;
+  otherStopCode: string | null;
+  tags: string | null;
 };
 
 /** A carga da corrida sugerida contra o limite do entregador (8.4). */
@@ -227,6 +257,9 @@ export function departureCard(
   }
   const qualityById = new Map<string, SinapseStopQuality>();
   for (const stop of dto.stops) qualityById.set(stop.id, stop.quality);
+  const qualityDetailById = new Map(
+    dto.stops.map((stop) => [stop.id, stop.qualityDetail ?? null] as const),
+  );
   const readyById = new Map<string, SinapseDeparturesDto["stops"][number]>();
   for (const stop of dto.stops) readyById.set(stop.id, stop);
 
@@ -251,6 +284,7 @@ export function departureCard(
   const stops: DepartureCardStop[] = suggestion.stopIds.map((id) => {
     const delivery = deliveriesById.get(id) ?? null;
     const planned = planStopById.get(id) ?? null;
+    const detail = qualityDetailById.get(id) ?? null;
     return {
       id,
       code: delivery?.code ?? null,
@@ -258,6 +292,12 @@ export function departureCard(
       arriveAt: planned?.arriveAt ?? null,
       lateSec: planned?.lateSec ?? null,
       quality: qualityById.get(id) ?? "UNKNOWN",
+      qualityLimitMinutes: countParam(detail?.limitMinutes),
+      minutesAfterReady:
+        typeof detail?.minutesAfterReady === "number" &&
+        Number.isFinite(detail.minutesAfterReady)
+          ? Math.ceil(detail.minutesAfterReady)
+          : null,
     };
   });
   // A ordem do plano manda quando existe; o resto segue a ordem da sugestao.
@@ -348,6 +388,8 @@ export function reasonCatalogKey(reason: DepartureReason): string {
     return `${base}.CAPACITY_ITEMS`;
   if (reason.violation === "MAX_STOPS" && reason.maxStops !== null)
     return `${base}.MAX_STOPS_LIMIT`;
+  if (reason.violation === "QUALITY_LIMIT" && reason.limitMinutes !== null)
+    return `${base}.QUALITY_LIMIT_MINUTES`;
   return `${base}.${reason.violation}`;
 }
 
@@ -382,6 +424,10 @@ export function departureReasons(
     const count = params.count;
     const fromId = textParam(params.fromStopId);
     const violation = textParam(params.violation);
+    const otherId = textParam(params.otherStopId);
+    const tags = textParam(params.tags);
+    const minutesAfterReady = countParam(params.minutesAfterReady);
+    const limitMinutes = countParam(params.limitMinutes);
     if (
       (needs.stop && stopId === null) ||
       (needs.courier && courierId === null) ||
@@ -394,7 +440,11 @@ export function departureReasons(
         )) ||
       (needs.from && fromId === null) ||
       (needs.violation &&
-        (violation === null || !UNPLACED_VIOLATIONS.includes(violation)))
+        (violation === null || !UNPLACED_VIOLATIONS.includes(violation))) ||
+      (needs.qualityLimit &&
+        (minutesAfterReady === null || limitMinutes === null)) ||
+      (needs.other && otherId === null) ||
+      (needs.tags && tags === null)
     )
       return null;
     reasons.push({
@@ -413,6 +463,10 @@ export function departureReasons(
       units: countParam(params.units),
       limit: countParam(params.limit),
       maxStops: countParam(params.maxStops),
+      minutesAfterReady,
+      limitMinutes,
+      otherStopCode: otherId === null ? null : stopCodeOf(otherId),
+      tags: tags === null ? null : tags.split(",").join(", "),
     });
   }
   return reasons;
@@ -463,7 +517,10 @@ export function missingStopsKey(
   };
 }
 
-/** A chave i18n da qualidade da previsao; `UNKNOWN` e "sem dado", nunca "ok". */
+/**
+ * A chave i18n do RISCO na chegada (8.5: o nivel e risco, nao confianca da
+ * previsao); `UNKNOWN` e "sem dado", nunca "ok".
+ */
 export function qualityKey(quality: SinapseStopQuality): string {
   switch (quality) {
     case "LOW":

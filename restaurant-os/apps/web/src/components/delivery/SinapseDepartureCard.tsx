@@ -357,6 +357,10 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
         units: reason.units ?? undefined,
         limit: reason.limit ?? undefined,
         maxStops: reason.maxStops ?? undefined,
+        minutes: reason.minutesAfterReady ?? undefined,
+        limitMinutes: reason.limitMinutes ?? undefined,
+        other: stopCodeText(reason.otherStopCode),
+        tags: reason.tags ?? undefined,
         from:
           reason.from === "origin"
             ? t("delivery.sinapse.reasonCode.store")
@@ -483,6 +487,19 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
                     {t("delivery.sinapse.qualityLabel", {
                       quality: t(qualityKey(stop.quality)),
                     })}
+                    {stop.qualityLimitMinutes !== null && (
+                      <>
+                        {" · "}
+                        {stop.minutesAfterReady !== null
+                          ? t("delivery.sinapse.qualityLimit", {
+                              limit: stop.qualityLimitMinutes,
+                              minutes: stop.minutesAfterReady,
+                            })
+                          : t("delivery.sinapse.qualityLimitNoTime", {
+                              limit: stop.qualityLimitMinutes,
+                            })}
+                      </>
+                    )}
                   </em>
                 </li>
               );
