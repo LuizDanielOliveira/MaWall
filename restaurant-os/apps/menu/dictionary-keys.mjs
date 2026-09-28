@@ -39,7 +39,14 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
+/*
+ * A pasta do menu, calculada na hora do plano e nao na carga do modulo: o
+ * `vite.config.ts` importa este arquivo, e o contrato de identidade da web
+ * (`public-config-fingerprint.test.mjs`) executa esse config compilado para
+ * CommonJS, onde `import.meta.url` nao existe. Carregar o modulo nao pode
+ * depender dele; so o build chama `planDictionaryKeys`.
+ */
+const here = () => dirname(fileURLToPath(import.meta.url));
 
 /** Os dicionarios: o arquivo e o nome da constante exportada. */
 export const DICTIONARIES = Object.freeze([
@@ -252,7 +259,7 @@ function staticOnly(service, program, holderFile, holder, declarationSpan) {
  * renomeado tiver qualquer diagnostico.
  */
 export function planDictionaryKeys(options = {}) {
-  const root = options.root ?? HERE;
+  const root = options.root ?? here();
   const parsed = readProgram(root);
   const service = languageService(parsed);
   const program = service.getProgram();
