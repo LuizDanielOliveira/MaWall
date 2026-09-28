@@ -3998,3 +3998,35 @@ sessão.
 | API: orçamento de lint | 897, PASS. Na primeira rodada deu 898: um `expect.any` sem cast no spec do recibo, corrigido em `19b1a33a` |
 | `node scripts/check-tenant-query-scoping.mjs` | OK (1 melhoria disponível, a mesma de antes; catraca não mexida) |
 | `node --test "scripts/tests/*.test.mjs"` | 757, 756 passam, 1 pulado de plataforma (o mesmo de antes) |
+
+### Integração do portal (4.7, 6.6 e 6.7) na branch
+
+Os dez commits da frente entraram por cherry-pick sobre o `5355ef29`. Só o
+`execucao.md` conflitou, e as duas seções ficaram.
+
+**Achado da integração, corrigido em `3c10e715`.** A primeira rodada do gate,
+no `fbb58d7d`, reprovou em "contratos do front". O `vite.config.ts` do menu
+passou a importar `dictionary-keys.mjs`, e o contrato de identidade da web
+(`public-config-fingerprint.test.mjs`) executa esse config compilado para
+CommonJS, onde `import.meta.url` não existe. O módulo calculava a pasta na
+carga (`fileURLToPath(import.meta.url)`), então carregar o config falhava.
+Agora a pasta é lida só quando o build chama `planDictionaryKeys`.
+- A falha foi reproduzida no teste isolado antes da troca.
+- Depois da troca passaram o teste da web (18/18), o `dictionary-keys.test.mjs`
+  (7/7) e o orçamento do menu (3/3).
+- O e2e do `fbb58d7d` (9 suítes, 29/29) vale para o `3c10e715`, porque a
+  correção só muda o build do menu.
+
+**Gate:** `pnpm gate:local -- --required --fail-fast` no `3c10e715`, OK, 53
+etapas verdes em 25,1 min.
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários | 668 suítes, 9.269 testes |
+| Integração | 134 suítes, 1.038 testes |
+| Menu | 981/981 |
+| Web | 3.597/3.597 |
+| `/app/delivery` | 397,47 KiB de 400 |
+
+**Matriz: 151 aprovados.** Entraram V3-FIN06, FIN07 e UX08. V3-INC01 e INC04
+esperam a tela da Central (4.8).
