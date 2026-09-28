@@ -38,7 +38,12 @@ import {
   type CourierRunView,
   type CourierStop,
 } from "./api.ts";
-import { nextOpenStop, type DeclarationDraft, type Period } from "./model.ts";
+import {
+  doorDue,
+  nextOpenStop,
+  type DeclarationDraft,
+  type Period,
+} from "./model.ts";
 import { ct } from "./strings.ts";
 import type { CourierJourney, CourierTracking } from "./journey-types.ts";
 
@@ -165,6 +170,8 @@ export type CommandTarget = Readonly<{
  */
 export type CommandBody =
   | (CourierDeliveredDeclaration & Partial<Readonly<{ runId: string; attempt: number }>>)
+  /** A porta v2 (4.3): a base vista no toque e o pagamento declarado. */
+  | Readonly<{ paymentBasis: unknown; payment?: unknown }>
   | Readonly<{ code: string; runId?: string; attempt?: number }>
   | Readonly<{ runId?: string; attempt?: number }>
   | null;
@@ -265,6 +272,12 @@ export type AppState = Readonly<{
    */
   declarationDraft: DeclarationDraft;
   declarationError: DeclarationError;
+  /**
+   * V3-CMD04: o codigo DESTA parada passou e a conclusao ainda nao. A tela diz
+   * "Código conferido · conclusão pendente" ate a entrega sair da vez — e o
+   * proximo toque e so o "Concluir", nunca outra tentativa de codigo.
+   */
+  codeOk: Readonly<{ stopId: string }> | null;
 }>;
 
 export type Action =
@@ -334,6 +347,8 @@ export type Action =
     }>
   | Readonly<{ type: "declare-tendered"; stopId: string; value: string }>
   | Readonly<{ type: "declare-invalid"; stopId: string; text: string }>
+  /** A porta v2 (4.3): um campo do rascunho (`mode`, `method`, `amount`...). */
+  | Readonly<{ type: "pay"; stopId: string; field: string; value: string }>
   | Readonly<{ type: "notice"; notice: Notice }>
   | Readonly<{ type: "position-consent"; consent: boolean }>
   | Readonly<{ type: "position-status"; status: PositionStatus; at?: number }>;
@@ -377,6 +392,7 @@ export function initialState(
     codeError: null,
     declarationDraft: null,
     declarationError: null,
+    codeOk: null,
   };
 }
 
@@ -389,6 +405,9 @@ export function failureMessage(
   kind: CourierRunFailureKind,
   options: Readonly<{ code?: string | null }> = {},
 ): string {
+  // A porta v2 (4.3): a base mudou (PAY10) ou a loja recusou o pagamento.
+  if (options.code === "COURIER_PAYMENT_BASIS_CHANGED") return ct.pay.changed;
+  if (options.code?.startsWith("COURIER_PAYMENT_")) return ct.pay.refused;
   switch (kind) {
     case "rate":
       return ct.status.rate;
@@ -608,6 +627,7 @@ export function reduce(state: AppState, action: Action): AppState {
         codeError: null,
         declarationDraft: null,
         declarationError: null,
+        codeOk: null,
         position: { ...state.position, status: "off" },
       };
     case "connection":
@@ -708,6 +728,10 @@ export function reduce(state: AppState, action: Action): AppState {
         notice: { tone: "info", text },
         cardError: null,
         announce: text,
+        codeOk:
+          cmd.envelope.kind === "code"
+            ? { stopId: cmd.envelope.target.deliveryId ?? "" }
+            : next.codeOk,
       };
     }
     case "command-reconcile":
@@ -896,6 +920,8 @@ export function reduce(state: AppState, action: Action): AppState {
       return {
         ...state,
         declarationDraft: {
+          // O resto do rascunho (a escolha da porta v2) fica.
+          ...(same ? state.declarationDraft : null),
           stopId: action.stopId,
           method: same ? (state.declarationDraft?.method ?? null) : null,
           tendered: action.value,
@@ -909,6 +935,38 @@ export function reduce(state: AppState, action: Action): AppState {
         ...state,
         declarationError: { stopId: action.stopId, text: action.text },
       };
+    case "pay": {
+      /*
+       * A PORTA v2 (4.3): cada escolha reescreve UM campo do rascunho da
+       * parada. Tocar de novo a mesma escolha a desfaz (volta ao padrao);
+       * escolher uma forma sai do "nao recebi"/"nao sei". O valor digitado
+       * so muda de texto. A recusa anterior da parada sai: e outra tentativa.
+       */
+      const own =
+        state.declarationDraft?.stopId === action.stopId
+          ? state.declarationDraft
+          : null;
+      const draft = own ?? { stopId: action.stopId, method: null, tendered: null };
+      const held = (draft as Readonly<Record<string, unknown>>)[action.field];
+      return {
+        ...state,
+        declarationDraft: {
+          ...draft,
+          ...(action.field === "method" &&
+          (draft.mode === "none" || draft.mode === "unknown")
+            ? { mode: null }
+            : {}),
+          [action.field]:
+            action.field === "amount" || held !== action.value
+              ? action.value
+              : null,
+        },
+        declarationError:
+          state.declarationError?.stopId === action.stopId
+            ? null
+            : state.declarationError,
+      };
+    }
     case "notice":
       return { ...state, notice: action.notice };
     case "position-consent":
@@ -1049,6 +1107,7 @@ function applyView(
      */
     declarationDraft: keep(state.declarationDraft, needsDeclaration),
     declarationError: keep(state.declarationError, needsDeclaration),
+    codeOk: keep(state.codeOk, (stop) => stop.canDeliver && !stop.requiresCode),
     /*
      * O ERRO DO TOQUE NAO E APAGADO POR UMA LEITURA (15.1): fica enquanto o
      * alvo ainda pede aquele toque — a parada que ainda chega/entrega, a
@@ -1097,7 +1156,10 @@ function keepForStop<T extends Readonly<{ stopId: string }> | null>(
 
 const requiresCode = (stop: CourierStop) => stop.requiresCode;
 const needsDeclaration = (stop: CourierStop) =>
-  stop.payment?.needsDeclaration === true;
+  stop.payment?.needsDeclaration === true ||
+  // A porta v2 (4.3): toda porta com dinheiro guarda o rascunho enquanto a
+  // parada ainda pode ser concluida.
+  (doorDue(stop) !== null && stop.canDeliver);
 
 /** A frase do toque que deu certo — do alvo que foi tocado. */
 function successText(
@@ -1227,7 +1289,15 @@ export function buildEnvelope(
   intentId: string,
 ): CommandEnvelope {
   const identity = commandIdentity(state.view, input.kind, input.deliveryId);
-  const body = commandBody(input.kind, identity, input.body);
+  // A porta v2 (4.3): a intencao vai no corpo tambem — e o ultimo pedaco da
+  // chave, e o servidor confere os dois.
+  const body = commandBody(
+    input.kind,
+    identity,
+    input.body && "paymentBasis" in input.body
+      ? { ...input.body, intentId }
+      : input.body,
+  );
   return Object.freeze({
     intentId,
     kind: input.kind,

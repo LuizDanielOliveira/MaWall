@@ -77,7 +77,12 @@ import {
   writeConsent,
   type MemoryStore,
 } from "./storage.ts";
-import { declarationRequest, PERIODS, type Period } from "./model.ts";
+import {
+  declarationRequest,
+  payChoice,
+  PERIODS,
+  type Period,
+} from "./model.ts";
 import { ct } from "./strings.ts";
 import { TRACKING_CONSENT_VERSION } from "./journey-types.ts";
 
@@ -178,6 +183,17 @@ export function mountCourierApp(
   let trackingRevision = 0;
   let positionChoice = 0;
   const expandedDetails = new Set<string>();
+  /**
+   * PAY10 (Entregas V3 4.3): a base da porta no instante em que o dedo
+   * ENCOSTOU no "Concluir". Se a tela mudou antes de ele soltar, o toque nao
+   * sai — ele confere o valor novo primeiro.
+   */
+  let armed: Readonly<{ id: string; basis: string }> | null = null;
+  const basisOf = (id: string) =>
+    JSON.stringify(
+      state.view?.run.stops.find((entry) => entry.deliveryId === id)?.payment
+        ?.basis ?? null,
+    );
   const darkQuery = window.matchMedia?.("(prefers-color-scheme: dark)");
 
   const render = () => {
@@ -980,6 +996,34 @@ export function mountCourierApp(
         const stop = state.view?.run.stops.find(
           (entry) => entry.deliveryId === id,
         );
+        if (stop && state.view?.doorV2) {
+          /*
+           * A PORTA v2 (4.3): o corpo leva a base vista no toque e o
+           * pagamento que o botao DIZ. A base mudou entre encostar e soltar,
+           * ou falta escolher: nada sai, e o cartao diz o que fazer.
+           */
+          const seen = armed?.id === id ? armed.basis : null;
+          armed = null;
+          const basis = basisOf(id);
+          const choice = payChoice(
+            stop,
+            state.declarationDraft,
+            control.getAttribute("data-method"),
+          );
+          const refusal =
+            seen !== null && seen !== basis
+              ? ct.pay.changed
+              : (choice.error ?? (choice.wait ? ct.pay.choose : null));
+          if (refusal) {
+            dispatch({ type: "declare-invalid", stopId: id, text: refusal });
+            return;
+          }
+          startCommand("deliver", id, {
+            paymentBasis: JSON.parse(basis) as unknown,
+            ...(choice.payment ? { payment: choice.payment } : {}),
+          });
+          return;
+        }
         const request = stop
           ? declarationRequest(stop, state.declarationDraft)
           : { ok: true as const, declaration: null };
@@ -988,6 +1032,16 @@ export function mountCourierApp(
           return;
         }
         startCommand("deliver", id, request.declaration);
+        return;
+      }
+      case "pay": {
+        // A porta v2: o campo e o valor vem do proprio botao, e so os campos
+        // de escolha — o DOM nao e fonte de chave livre.
+        const [field, value] = (control.getAttribute("data-method") ?? "").split(
+          ":",
+        );
+        if (value && /^(method2?|mode|reason)$/.test(field ?? ""))
+          dispatch({ type: "pay", stopId: id, field: field!, value });
         return;
       }
       case "declare": {
@@ -1042,6 +1096,17 @@ export function mountCourierApp(
   const onInput = (event: Event) => {
     const target = event.target;
     if (!(target instanceof HTMLInputElement)) return;
+    if (target.getAttribute("data-action") === "pay-amount") {
+      // O valor da parte (4.3) reescreve o botao e o medidor na hora: o
+      // redesenho localizado nao toca no campo focado (`patch.ts`).
+      dispatch({
+        type: "pay",
+        stopId: target.getAttribute("data-id") ?? "",
+        field: "amount",
+        value: target.value,
+      });
+      return;
+    }
     if (target.getAttribute("data-action") === "declare-tendered") {
       // A nota recebida segue a mesma disciplina do codigo: cada tecla so
       // atualiza o rascunho, e quem valida e `parseTendered` na hora do toque
@@ -1165,7 +1230,17 @@ export function mountCourierApp(
     if (node.textContent !== text) node.textContent = text;
   };
 
+  const onPointerDown = (event: Event) => {
+    const control =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>('[data-action="deliver"]')
+        : null;
+    const id = control?.getAttribute("data-id") ?? "";
+    armed = control ? { id, basis: basisOf(id) } : null;
+  };
+
   root.addEventListener("click", onClick);
+  root.addEventListener("pointerdown", onPointerDown);
   root.addEventListener("input", onInput);
   root.addEventListener("submit", onSubmit);
   root.addEventListener("error", onImageError, true);
@@ -1203,6 +1278,7 @@ export function mountCourierApp(
       channel.stop();
       requests.abort();
       root.removeEventListener("click", onClick);
+      root.removeEventListener("pointerdown", onPointerDown);
       root.removeEventListener("input", onInput);
       root.removeEventListener("submit", onSubmit);
       root.removeEventListener("error", onImageError, true);

@@ -395,6 +395,12 @@ export type CourierRunView = Readonly<{
   sync?: CourierSync | null;
   /** So nas respostas de comando de uma API V3; `null` em todo o resto. */
   command?: CourierCommandResult | null;
+  /**
+   * A API sabe o pagamento da porta v2 (Entregas V3 4.3, `capabilities`):
+   * so entao a tela monta o bloco novo e manda `paymentBasis`. Falso numa API
+   * anterior, que recusaria os campos novos.
+   */
+  doorV2?: boolean;
 }>;
 
 /**
@@ -1113,6 +1119,8 @@ export function parseRunView(value: unknown): CourierRunView {
       days7: parseTotals(period.days7, "period.days7"),
       days30: parseTotals(period.days30, "period.days30"),
     },
+    doorV2:
+      isRecord(value.capabilities) && value.capabilities.doorPaymentV2 === true,
     history: list(value.history, "history").map((entry, index) =>
       parseHistory(entry, `history[${index}]`),
     ),

@@ -1,6 +1,5 @@
 import type {
   OrderOrigin,
-  PaymentChargeStatus,
   Prisma,
   PublicOrderPaymentIntent,
 } from '@prisma/client';
@@ -222,7 +221,7 @@ export async function readDoorPaymentFacts(
     const orderId = charge.publicOrderTicket?.orderId;
     if (!orderId) continue;
     const list = byTicketOrder.get(orderId) ?? [];
-    list.push({ status: charge.status as PaymentChargeStatus });
+    list.push({ status: charge.status });
     byTicketOrder.set(orderId, list);
   }
   const byDelivery = new Map<string, DoorDeclarationRecord[]>();

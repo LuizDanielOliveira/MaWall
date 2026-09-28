@@ -643,6 +643,33 @@ export function validateDoorPayment(
 }
 
 /**
+ * A FORMA SOZINHA, como o corpo LEGADO do "Entreguei" a diz (26/09/2026): a
+ * porta de parceiro e a politica da loja valem tambem para ela (PAY09, 4.3).
+ * Sem isto o portal antigo contornaria, com `{ paymentMethod }`, a recusa que
+ * o corpo v2 recebe. Nulo = a forma cabe nesta porta.
+ */
+export function doorMethodRefusal(
+  method: CourierDeclaredPaymentMethod,
+  policy: DoorPaymentPolicy,
+): DoorPaymentRefusal | null {
+  if (policy.refusal === 'COURIER_PAYMENT_PARTNER_AUTHORITY') {
+    return {
+      status: 400,
+      code: 'COURIER_PAYMENT_PARTNER_AUTHORITY',
+      message: PARTNER_AUTHORITY_MESSAGE,
+    };
+  }
+  if (policy.allowedMethods.includes(method)) return null;
+  return {
+    status: 400,
+    code: 'COURIER_PAYMENT_METHOD_NOT_ALLOWED',
+    method,
+    allowed: [...policy.allowedMethods],
+    message: METHOD_NOT_ALLOWED_MESSAGES[method],
+  };
+}
+
+/**
  * A BASE QUE O MOTOBOY VIU AINDA E A VERDADE? (§1.4, passo 3; correcao)
  *
  * Confere quando ha `payment` no corpo OU quando a porta tem dinheiro

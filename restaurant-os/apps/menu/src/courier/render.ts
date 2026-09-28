@@ -19,7 +19,9 @@
 
 import type { CourierRunView, CourierStop } from "./api.ts";
 import {
+  agreedNote,
   declarationPlan,
+  doorDue,
   formatKm,
   formatMoney,
   formatTenderedInput,
@@ -29,6 +31,9 @@ import {
   historyFor,
   lateMinutes,
   payBlock,
+  PAY_REASONS,
+  payChoice,
+  parseTendered,
   paymentLine,
   periodRangeLabel,
   returnLegend,
@@ -600,6 +605,117 @@ function renderDeclaration(stop: CourierStop, app: AppState): string {
   );
 }
 
+/**
+ * O PAGAMENTO DA PORTA v2 (Entregas V3 4.3) — no lugar do "Entreguei", quando
+ * a API o anuncia (`doorV2`).
+ *
+ * O botao diz o que declara ("Concluir · recebi R$ 70,00 em dinheiro"; cartao
+ * da um por bandeira aceita; porta sem dinheiro e "Concluir entrega"). "Pagou
+ * de outra forma" abre so as formas que a loja aceita e as excecoes (dividir,
+ * parte, nao recebi, nao sei); cada escolha reescreve o botao, e o envio e um
+ * so. A regiao tem chave propria (`payment:<entrega>:<tentativa>`): uma
+ * leitura nova nao reseta a escolha, o campo nem o foco.
+ */
+function renderPay(
+  stop: CourierStop,
+  app: AppState,
+  locked: boolean,
+  busy: boolean,
+): string {
+  const id = esc(stop.deliveryId);
+  const button = (label: string, method = "", danger = false, off = false) =>
+    `<button type="button" class="crun-btn crun-btn--primary${danger ? " crun-btn--danger" : ""}" data-action="deliver" data-id="${id}"` +
+    `${method ? ` data-method="${method}"` : ""}${locked || off ? " disabled" : ""}${busy ? ' aria-busy="true"' : ""}>` +
+    `${busy ? ct.status.sending : esc(label)}</button>`;
+  const due = doorDue(stop);
+  if (due === null) return button(ct.pay.done);
+  const draft =
+    app.declarationDraft?.stopId === stop.deliveryId
+      ? app.declarationDraft
+      : null;
+  const mode = draft?.mode ?? null;
+  const choice = payChoice(stop, draft);
+  const allowed = stop.payment?.allowedMethods ?? [];
+  const chips = (
+    field: string,
+    values: readonly string[],
+    label: (value: string) => string,
+    held: string | null | undefined,
+  ) =>
+    `<div class="crun-declare__seg" role="group">` +
+    values
+      .map(
+        (value) =>
+          `<button type="button" data-action="pay" data-id="${id}" data-method="${field}:${value}" ` +
+          `aria-pressed="${held === value}"${locked ? " disabled" : ""}>${esc(label(value))}</button>`,
+      )
+      .join("") +
+    `</div>`;
+  const field = (action: string, value: string, label: string) =>
+    `<label class="crun-declare__tendered"><span>${esc(label)}</span>` +
+    `<input class="crun-declare__field" type="text" inputmode="decimal" autocomplete="off" ` +
+    `data-action="${action}" data-id="${id}" value="${esc(value)}"${locked ? " disabled" : ""}/></label>`;
+  const method = choice.method ?? draft?.method ?? null;
+  const note = agreedNote(stop);
+  // Cartao sem escolha: um "Concluir" por bandeira aceita (credito x debito).
+  const card =
+    !draft?.method && mode === null && stop.payment?.method === "CARD_ON_DELIVERY"
+      ? allowed.filter(
+          (option) => option === "CREDIT_MACHINE" || option === "DEBIT_MACHINE",
+        )
+      : [];
+  const typed = parseTendered(draft?.amount ?? "");
+  const cents = typed.kind === "cents" && typed.cents < due ? typed.cents : null;
+  const inner =
+    chips("method", allowed, ct.declare.method, draft?.method) +
+    chips("mode", Object.keys(ct.pay.modes), (value) => ct.pay.modes[value] ?? value, mode) +
+    (mode === "split" || mode === "partial"
+      ? field("pay-amount", draft?.amount ?? "", ct.pay.value)
+      : "") +
+    (mode === "split"
+      ? chips(
+          "method2",
+          allowed.filter((option) => option !== method),
+          ct.declare.method,
+          draft?.method2,
+        ) +
+        (cents === null
+          ? ""
+          : `<p class="crun-declare__hint">${formatMoney(cents)} + ${formatMoney(due - cents)} = ${formatMoney(due)} ✓</p>`)
+      : "") +
+    (mode === "partial" && cents !== null
+      ? `<p class="crun-declare__hint">${ct.pay.left(formatMoney(due - cents))}</p>`
+      : "") +
+    (mode === "partial" || mode === "none"
+      ? chips("reason", PAY_REASONS, (value) => ct.pay.reasons[value] ?? value, draft?.reason)
+      : "") +
+    (mode === "none" ? `<p class="crun-declare__hint">${ct.pay.noneHint}</p>` : "");
+  const failure =
+    app.declarationError?.stopId === stop.deliveryId
+      ? app.declarationError.text
+      : "";
+  return (
+    `<div class="crun-declare" data-key="payment:${id}:${stop.attempt?.no ?? ""}">` +
+    (method === "CASH" && (mode === null || mode === "split")
+      ? field(
+          "declare-tendered",
+          draft?.tendered ?? (note === null ? "" : formatTenderedInput(note)),
+          ct.declare.tendered +
+            (note === null ? "" : ct.pay.agreed(formatMoney(note))),
+        )
+      : "") +
+    `<details class="crun-stop-details" data-detail="pay:${id}"${choice.wait && mode === null && !card.length ? " open" : ""}>` +
+    `<summary>${ct.pay.other}</summary>${inner}</details>` +
+    (card.length
+      ? card
+          .map((option) => button(ct.pay.card(ct.declare.method(option)), option))
+          .join("")
+      : button(choice.label, "", choice.danger, choice.wait)) +
+    `<p class="crun-declare__err" role="alert">${esc(failure)}</p>` +
+    `</div>`
+  );
+}
+
 function renderOpenStop(
   stop: CourierStop,
   state: StopState,
@@ -644,18 +760,30 @@ function renderOpenStop(
         : "";
     // ENQUANTO A PARADA PEDIR CODIGO, o lugar do "Entreguei" e do campo: o
     // botao ali seria um convite para o 409 da guarda do servidor.
+    const v2 = app.view?.doorV2 === true;
     const deliver = !stop.canDeliver
       ? ""
       : stop.requiresCode
         ? renderCodeField(stop, app)
-        : `<button type="button" class="crun-btn crun-btn--primary" data-action="deliver" data-id="${esc(stop.deliveryId)}"${deliverLocked ? " disabled" : ""}${deliverBusy ? ' aria-busy="true"' : ""}>${deliverBusy ? ct.status.sending : `${stop.arrivedAt !== null ? icon(ICON.check, 22) : ""}${ct.stop.deliver}`}</button>`;
+        : v2
+          ? renderPay(stop, app, deliverLocked, deliverBusy)
+          : `<button type="button" class="crun-btn crun-btn--primary" data-action="deliver" data-id="${esc(stop.deliveryId)}"${deliverLocked ? " disabled" : ""}${deliverBusy ? ' aria-busy="true"' : ""}>${deliverBusy ? ct.status.sending : `${stop.arrivedAt !== null ? icon(ICON.check, 22) : ""}${ct.stop.deliver}`}</button>`;
     // O SELETOR ACOMPANHA O "ENTREGUEI", e so ele: com o codigo ainda pendente
     // o verbo do cartao e "Conferir", e perguntar a forma antes da prova da
-    // porta seria pedir duas coisas ao mesmo dedo.
+    // porta seria pedir duas coisas ao mesmo dedo. Na porta v2 o proprio bloco
+    // de pagamento e o "Concluir".
     const declare =
-      stop.canDeliver && !stop.requiresCode ? renderDeclaration(stop, app) : "";
+      !v2 && stop.canDeliver && !stop.requiresCode
+        ? renderDeclaration(stop, app)
+        : "";
+    // V3-CMD04: o codigo passou e a conclusao ainda nao — dito no cartao.
+    const codeOk =
+      app.codeOk?.stopId === stop.deliveryId && stop.canDeliver
+        ? `<p class="crun-fine">${icon(ICON.check)}<span>${ct.pay.code}</span></p>`
+        : "";
     actions =
       stamp +
+      codeOk +
       (arrive || deliver
         ? `<div class="crun-stop__actions">${arrive}${declare}${deliver}</div>`
         : "") +

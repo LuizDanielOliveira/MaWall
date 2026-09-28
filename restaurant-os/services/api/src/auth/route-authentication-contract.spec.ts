@@ -205,6 +205,16 @@ const EXPECTED_PUBLIC_ROUTES = [
    * prenderia a entrega legitima num 409 de idempotencia.
    */
   'POST /public/v1/run/:token/stops/:deliveryId/code',
+  /*
+   * 28/09/2026 (Entregas V3 4.3, D2) — a correcao da declaracao da porta.
+   * Rota anonima NOVA, com a justificativa ao lado: o motoboy corrige o que
+   * disse na porta ("era debito") enquanto a loja nao acertou. Mesmo portal,
+   * mesmos guards (`CourierLinkGuard` com o token do caminho), mesma
+   * fronteira: DECLARACAO, nunca recebimento — nao grava baixa, pagamento nem
+   * conta, so uma revisao nova (no maximo tres) na entrega do proprio
+   * entregador, com a base conferida sob trava e recibo de idempotencia.
+   */
+  'POST /public/v1/run/:token/stops/:deliveryId/payment',
   'POST /public/v1/run/:token/return',
   /*
    * 28/09/2026 — o CANAL DE MUDANCAS do portal (Entregas V3 3.6). Long-poll

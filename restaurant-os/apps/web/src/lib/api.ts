@@ -6410,7 +6410,9 @@ export type DeliveryRunUnknownReason =
   | "CARD_BRAND_UNKNOWN"
   | "ONLINE_NOT_CONFIRMED"
   | "NO_ACCOUNT"
-  | "UNDERPAID_DECLARED";
+  | "UNDERPAID_DECLARED"
+  /** Entregas V3 4.3: a declaracao da porta passa do saldo de agora. */
+  | "DECLARED_ABOVE_DUE";
 
 export type DeliveryRunDto = {
   /** Id persistido, ou `legacy:<courierId>@<dispatchedAt ISO>`. */

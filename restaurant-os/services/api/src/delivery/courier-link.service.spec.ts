@@ -399,6 +399,13 @@ function cenario(options: {
     publicOrderTicket: { findFirst: ticketFindFirst },
     bill: { findFirst: billFindFirst },
     paymentCharge: { findMany: chargeFindMany },
+    // A porta sob a trava (Entregas V3 4.3): as chaves da filial, a origem do
+    // pedido e as declaracoes — vazias aqui, a politica padrao (D1). A
+    // conferencia com banco de verdade esta em
+    // `door-payment-commands.integration.spec.ts`.
+    branchSettings: { findFirst: jest.fn().mockResolvedValue(null) },
+    order: { findMany: jest.fn().mockResolvedValue([]) },
+    deliveryDoorDeclaration: { findMany: jest.fn().mockResolvedValue([]) },
     courierRunToken: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     // V3: o toque trava conta -> entrega (`SELECT ... FOR UPDATE`) dentro de
     // uma transacao; o duble devolve a linha travada e roda o callback sobre

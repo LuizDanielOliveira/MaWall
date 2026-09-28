@@ -32,12 +32,16 @@ import {
   CourierArrivedDto,
   CourierDeliveredDeclarationDto,
   CourierDeliveryCodeDto,
+  CourierDoorPaymentCorrectionDto,
   CourierReturnDto,
   type CourierCommandIdentityDto,
+  type CourierDoorPaymentDto,
+  type CourierPaymentBasisDto,
 } from './courier-link.dto';
 import { CourierLinkGuard, type CourierRunContext } from './courier-link.guard';
 import {
   CourierLinkService,
+  declarationAmbiguous,
   type CourierCommandIdentity,
   type CourierCommandOutcome,
   type CourierCommandReport,
@@ -55,6 +59,8 @@ import {
 import { CourierPortalNotFoundFilter } from './courier-portal-not-found.filter';
 import { CurrentCourierRun } from './decorators/current-courier-run.decorator';
 import { CourierPositionDto, CourierTrackingDto } from './delivery.dto';
+import type { DoorCommand } from './door-declaration-write';
+import type { DoorPaymentInput } from './door-payment';
 import type {
   CourierJourneyView,
   CourierTrackingView,
@@ -78,6 +84,8 @@ import type {
 const COURIER_RUN_IDEMPOTENCY = {
   arrived: { scope: 'courier-run.arrived' },
   delivered: { scope: 'courier-run.delivered' },
+  // A correcao da declaracao da porta (Entregas V3 4.3, D2).
+  payment: { scope: 'courier-run.payment' },
   code: { scope: 'courier-run.code' },
   return: { scope: 'courier-run.return' },
   tracking: { scope: 'courier-run.tracking' },
@@ -199,6 +207,113 @@ function identityOf(
   if (body?.runId != null) identity.runId = body.runId;
   if (body?.attempt != null) identity.attempt = body.attempt;
   return identity;
+}
+
+/**
+ * O PAGAMENTO DA PORTA COMO ENTRA NO FINGERPRINT (Entregas V3 4.3): objetos
+ * planos, so as chaves que vieram — a mesma disciplina de `declarationOf`. A
+ * mesma intencao com OUTRO pagamento ou OUTRA base e conflito do kernel,
+ * nunca o recibo de um pagamento que nao foi o dito.
+ */
+function basisOf(basis: CourierPaymentBasisDto): DoorCommand['basis'] {
+  return {
+    dueCents: basis.dueCents ?? null,
+    state: basis.state,
+    declarationRevision: basis.declarationRevision ?? null,
+  };
+}
+
+function paymentOf(payment: CourierDoorPaymentDto): DoorPaymentInput {
+  const plain: {
+    outcome: string;
+    parts?: { method: string; amountCents: number; tenderedCents?: number }[];
+    reasonCode?: string;
+  } = { outcome: payment.outcome };
+  if (payment.parts != null) {
+    plain.parts = payment.parts.map((part) => {
+      const entry: {
+        method: string;
+        amountCents: number;
+        tenderedCents?: number;
+      } = { method: part.method, amountCents: part.amountCents };
+      if (part.tenderedCents != null) entry.tenderedCents = part.tenderedCents;
+      return entry;
+    });
+  }
+  if (payment.reasonCode != null) plain.reasonCode = payment.reasonCode;
+  return plain;
+}
+
+/**
+ * A INTENCAO DO CORPO E A DA CHAVE (§1.4): o ultimo pedaco da
+ * `Idempotency-Key` do envelope v2. Uma intencao que viaja com a chave de
+ * outra e 400 antes do kernel — o recibo de um gesto nunca responde por outro.
+ */
+function assertIntentMatchesKey(intentId: string, key: string | undefined) {
+  const segment = key?.split('.').at(-1);
+  if (segment !== intentId) {
+    throw new BadRequestException({
+      code: 'IDEMPOTENCY_KEY_INTENT_MISMATCH',
+      message:
+        'A intenção do envio não corresponde à chave. Atualize a página e conclua de novo.',
+    });
+  }
+}
+
+/**
+ * O ENVELOPE V2 DO PAGAMENTO do "Entreguei", conferido na borda (Entregas V3
+ * 4.3). Nulo = corpo sem base (portal antigo, ou o 3.3 sem pagamento), e o
+ * toque segue o caminho de sempre.
+ *
+ *   - os campos legados junto do pagamento novo: 400
+ *     `COURIER_DECLARATION_AMBIGUOUS`;
+ *   - pagamento sem a base que o motoboy viu: 400
+ *     `COURIER_PAYMENT_BASIS_REQUIRED` — sem ela nao ha CAS contra a porta;
+ *   - base sem intencao, ou intencao diferente da chave: 400.
+ */
+function doorCommandOf(
+  body: CourierDeliveredDeclarationDto | undefined,
+  key: string | undefined,
+): DoorCommand | null {
+  const legacy = body?.paymentMethod != null || body?.tenderedCents != null;
+  const basis = body?.paymentBasis ?? null;
+  const payment = body?.payment ?? null;
+  if (legacy && (basis !== null || payment !== null)) {
+    throw declarationAmbiguous();
+  }
+  if (payment !== null && basis === null) {
+    throw new BadRequestException({
+      code: 'COURIER_PAYMENT_BASIS_REQUIRED',
+      message:
+        'O pagamento veio sem o valor que a tela mostrava. Atualize a página e conclua de novo.',
+    });
+  }
+  const intentId = body?.intentId ?? null;
+  if (intentId !== null) assertIntentMatchesKey(intentId, key);
+  if (basis === null) return null;
+  if (intentId === null) {
+    throw new BadRequestException({
+      code: 'COURIER_INTENT_REQUIRED',
+      message:
+        'O envio veio sem a intenção do toque. Atualize a página e conclua de novo.',
+    });
+  }
+  return {
+    intentId,
+    basis: basisOf(basis),
+    payment: payment === null ? null : paymentOf(payment),
+  };
+}
+
+/** O que o envelope v2 do pagamento acrescenta ao fingerprint do kernel. */
+function doorRequestOf(door: DoorCommand | null): Record<string, unknown> {
+  if (door === null) return {};
+  const request: Record<string, unknown> = {
+    intentId: door.intentId,
+    paymentBasis: door.basis,
+  };
+  if (door.payment !== null) request.payment = door.payment;
+  return request;
 }
 
 /** O alvo do bloco `command`: o que o toque disse, nulo quando nao disse. */
@@ -503,11 +618,12 @@ export class CourierLinkPublicController {
   ): Promise<CourierPortalCommandView> {
     const declaration = declarationOf(body);
     const identity = identityOf(body);
+    const door = doorCommandOf(body, key);
     return this.command(
       run,
       COURIER_RUN_IDEMPOTENCY.delivered,
       key,
-      { deliveryId, ...declaration, ...identity },
+      { deliveryId, ...declaration, ...identity, ...doorRequestOf(door) },
       commandTarget(deliveryId, identity),
       () =>
         this.links.reportDelivered(
@@ -515,6 +631,54 @@ export class CourierLinkPublicController {
           deliveryId,
           new Date(),
           declaration,
+          identity,
+          door,
+        ),
+    );
+  }
+
+  /**
+   * A CORRECAO DO PAGAMENTO DA PORTA (Entregas V3 4.3, D2): o motoboy corrige
+   * o que declarou enquanto a loja ainda nao acertou. Declaracao, nunca
+   * recebimento — nenhum dinheiro se move por aqui.
+   *
+   * O corpo e o envelope v2 inteiro e obrigatorio: corrida, tentativa,
+   * intencao (o ultimo pedaco da chave), a base que a tela mostrava — com a
+   * revisao da declaracao, que entra no CAS — e o pagamento. Teto mais
+   * apertado que o do "Entreguei": corrigir e excecao.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.payment)
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/stops/:deliveryId/payment')
+  payment(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Param('deliveryId') deliveryId: string,
+    @Body() body: CourierDoorPaymentCorrectionDto,
+    @Headers('idempotency-key') key?: string,
+  ): Promise<CourierPortalCommandView> {
+    const identity = identityOf(body);
+    assertIntentMatchesKey(body.intentId, key);
+    const door = {
+      intentId: body.intentId,
+      basis: basisOf(body.paymentBasis),
+      payment: paymentOf(body.payment),
+    };
+    return this.command(
+      run,
+      COURIER_RUN_IDEMPOTENCY.payment,
+      key,
+      { deliveryId, ...identity, ...doorRequestOf(door) },
+      commandTarget(deliveryId, identity),
+      () =>
+        this.links.correctDoorPayment(
+          run,
+          deliveryId,
+          door,
+          new Date(),
           identity,
         ),
     );

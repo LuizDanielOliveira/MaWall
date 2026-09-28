@@ -289,6 +289,9 @@ describe('o link do entregador (integracao)', () => {
       expect(Object.keys(view)).toEqual([
         'serverNow',
         'positionFreshMinutes',
+        // O que a API sabe fazer (Entregas V3 4.3): o portal novo so monta o
+        // pagamento v2 quando ela o anuncia.
+        'capabilities',
         'courier',
         'tracking',
         'branch',
@@ -354,6 +357,10 @@ describe('o link do entregador (integracao)', () => {
           totalCents: TOTAL_CENTS,
           declared: null,
           needsDeclaration: false,
+          // A PORTA INTEIRA (Entregas V3 4.2): o estado, a base que o toque
+          // devolve, as formas aceitas e o que foi provado — a mesma vista da
+          // Central.
+          ...portaAberta(TOTAL_CENTS, 'CASH_ON_DELIVERY'),
         },
         arrivedAt: null,
         courierReportedDeliveredAt: null,
@@ -378,6 +385,7 @@ describe('o link do entregador (integracao)', () => {
         totalCents: null,
         declared: null,
         needsDeclaration: false,
+        ...portaPaga(),
       });
       expect(view.run).toMatchObject({
         remaining: 2,
@@ -814,6 +822,9 @@ describe('o link do entregador (integracao)', () => {
           at: t.toISOString(),
         },
         needsDeclaration: false,
+        // O corpo LEGADO so projeta as colunas antigas: a tabela da
+        // declaracao (Entregas V3 4.3) e do envelope v2.
+        ...portaAberta(TOTAL_CENTS, 'CASH_ON_DELIVERY'),
       });
       const row = await prisma.deliveryOrder.findFirstOrThrow({
         where: { id: first, tenantId },
@@ -882,6 +893,7 @@ describe('o link do entregador (integracao)', () => {
         totalCents: null,
         declared: null,
         needsDeclaration: false,
+        ...portaPaga(),
       });
     },
   );
@@ -1575,4 +1587,37 @@ function configService(
       throw new Error(`Missing test configuration ${key}`);
     }),
   } as unknown as ConfigService;
+}
+
+/**
+ * Os campos da PORTA (Entregas V3 4.2) numa parada com dinheiro a receber e
+ * sem declaracao na tabela: pedido sem politica de link publico (as cinco
+ * formas, D1) e nada provado.
+ */
+function portaAberta(dueCents: number, expected: string) {
+  return {
+    state: 'DUE',
+    dueCents,
+    expected,
+    allowedMethods: [
+      'CASH',
+      'CREDIT_MACHINE',
+      'DEBIT_MACHINE',
+      'PIX_EXTERNAL',
+      'VOUCHER',
+    ],
+    basis: { dueCents, state: 'DUE', declarationRevision: null },
+    declaration: null,
+    proven: { paidCents: 0, online: 'NONE' },
+  };
+}
+
+/** A porta paga (`PREPAID` gravado na entrega): nada a receber nem declarar. */
+function portaPaga() {
+  return {
+    ...portaAberta(0, 'PREPAID'),
+    state: 'PAID',
+    dueCents: null,
+    basis: { dueCents: null, state: 'PAID', declarationRevision: null },
+  };
 }

@@ -847,6 +847,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // deterministica, e um digito errado prenderia a entrega legitima num 409.
   'POST /public/v1/run/:token/stops/:deliveryId/code | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/delivered | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  // Entregas V3 4.3 (D2): a CORRECAO da declaracao da porta — mesma dupla de
+  // guards do portal; declaracao, nunca recebimento (nada de baixa, pagamento
+  // ou conta), so na entrega do proprio entregador, antes do acerto.
+  'POST /public/v1/run/:token/stops/:deliveryId/payment | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/tracking | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/s/:storeSlug/beacon | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/orders | PUBLIC | PublicStoreGuard',

@@ -51,10 +51,23 @@ import {
   type CourierStopPaymentMethod,
 } from './courier-stop-payment';
 import {
+  doorMethodRefusal,
   doorPaymentView,
+  DOOR_DECLARATION_MAX_REVISIONS,
+  type DoorPaymentInput,
   type DoorPaymentSettings,
   type DoorPaymentView,
 } from './door-payment';
+import {
+  assertDoorCommandWithin,
+  declarationNotCorrectable,
+  doorRefusalException,
+  LOCKED_DOOR_STOP_SELECT,
+  lockedDoorContextWithin,
+  recordDoorDeclarationWithin,
+  type DoorCommand,
+  type LockedDoorContext,
+} from './door-declaration-write';
 import {
   declarationOfAttempt,
   DOOR_POLICY_BRANCH_SELECT,
@@ -399,6 +412,12 @@ export type CourierPortalHistoryItem = {
 export type CourierPortalView = {
   serverNow: string;
   positionFreshMinutes: number;
+  /**
+   * O QUE ESTA API SABE FAZER (Entregas V3 4.3). O portal novo so monta o
+   * bloco de pagamento v2 (partes, base congelada, correcao) quando a API o
+   * anuncia; contra uma API antiga ele cai no "Entreguei" legado.
+   */
+  capabilities: CourierPortalCapabilities;
   courier: { name: string; status: string };
   /**
    * `timezone` e o fuso IANA da FILIAL, e nao uma decoracao: o total de "Hoje"
@@ -428,6 +447,8 @@ export type CourierPortalView = {
   history: CourierPortalHistoryItem[];
   sync: CourierPortalSync;
 };
+
+export type CourierPortalCapabilities = { doorPaymentV2: boolean };
 
 /** A vista das respostas de POST: a mesma, lida DEPOIS do commit, e o desfecho. */
 export type CourierPortalCommandView = CourierPortalView & {
@@ -1164,6 +1185,7 @@ export class CourierLinkService {
     return {
       serverNow: now.toISOString(),
       positionFreshMinutes: Math.round(COURIER_POSITION_FRESH_MS / 60_000),
+      capabilities: { doorPaymentV2: true },
       courier: { name: courier.name, status: courier.status },
       tracking,
       branch: {
@@ -1846,6 +1868,7 @@ export class CourierLinkService {
     now: Date = new Date(),
     declaration?: CourierDeliveredDeclaration,
     identity: CourierCommandIdentity = {},
+    door: DoorCommand | null = null,
   ): Promise<CourierCommandReport> {
     const delivery = await this.findOwnDelivery(run, deliveryId);
     assertCurrentAttempt(delivery, identity);
@@ -1878,6 +1901,9 @@ export class CourierLinkService {
      * kernel desfaz a transacao e o motoboy corrige e toca de novo.
      */
     const declared = normalizeDeclaration(declaration);
+    // Os dois formatos juntos nao tem leitura honesta (qual vale?): 400 antes
+    // de qualquer leitura. O controller ja recusa; esta linha e a defesa.
+    if (declared && door) throw declarationAmbiguous();
     if (declared) {
       const payment = await this.stopPaymentOf(run, delivery);
       if (payment.method === 'PREPAID' || payment.method === 'COURTESY') {
@@ -1946,6 +1972,9 @@ export class CourierLinkService {
           courierId: run.courierId,
         },
         select: {
+          // A PORTA SOB A TRAVA (Entregas V3 4.3): o que `doorPaymentView`
+          // le da entrega, relido depois das travas.
+          ...LOCKED_DOOR_STOP_SELECT,
           deliveryCode: true,
           deliveryCodeVerifiedAt: true,
           deliveryCodeWaivedAt: true,
@@ -1974,6 +2003,35 @@ export class CourierLinkService {
           code: 'DELIVERY_CODE_REQUIRED',
           message: 'Confirme o código de entrega com o cliente antes.',
         });
+      }
+      /*
+       * O PAGAMENTO DA PORTA (Entregas V3 4.3), conferido SOB AS TRAVAS e ANTES
+       * do CAS: a porta de agora e lida das linhas travadas; a base que o
+       * motoboy viu tem de ser ela (409 `COURIER_PAYMENT_BASIS_CHANGED`) e o
+       * pagamento tem de caber no saldo e na politica (400). Qualquer recusa
+       * aqui sobe com a entrega intocada: nem fato fisico, nem declaracao.
+       */
+      const doorAccepted = door
+        ? await this.acceptDoorCommandWithin(tx, run, locked, billId, door)
+        : null;
+      /*
+       * O CORPO LEGADO passa pela MESMA politica (PAY09): a forma que a loja
+       * nao aceita na porta, ou uma porta de parceiro, e 400 tambem para o
+       * portal antigo — senao `{ paymentMethod }` contornaria a recusa do v2.
+       */
+      if (declared) {
+        const context = await lockedDoorContextWithin(
+          tx,
+          { tenantId: run.tenantId, branchId: run.branchId },
+          locked,
+          billId,
+          doorPaymentRelease((key) => this.config.get(key)),
+        );
+        const refusal = doorMethodRefusal(
+          declared.paymentMethod,
+          context.policy,
+        );
+        if (refusal) throw doorRefusalException(refusal);
       }
 
       const updated = await tx.deliveryOrder.updateMany({
@@ -2057,6 +2115,30 @@ export class CourierLinkService {
           })
         ).count === 1;
       if (!registrado) return { registrado, effects: null };
+
+      /*
+       * A DECLARACAO DA PORTA, revisao 1, na MESMA transacao do fato — tambem
+       * no empate com a baixa, como a declaracao legada: o que o motoboy disse
+       * na porta e auditoria mesmo com o dinheiro ja decidido. Nenhum
+       * dinheiro se move aqui (PAY04): nada de `settledAt`, pagamento ou conta.
+       *
+       * TODO(Entregas V3 4.5): `NOT_RECEIVED`/`PARTIAL` abrem aqui a ocorrencia
+       * de sistema `PAYMENT_NOT_RECEIVED`/`PAYMENT_PARTIAL` da tentativa.
+       */
+      if (door && doorAccepted?.payment) {
+        await recordDoorDeclarationWithin(tx, {
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          stop: locked,
+          actor: actor.sub,
+          intentId: door.intentId,
+          accepted: doorAccepted.payment,
+          basis: door.basis,
+          dueAtAcceptCents: doorAccepted.context.view.dueCents,
+          previous: null,
+          now,
+        });
+      }
 
       /*
        * O FATO CONCLUI A OPERACAO, NA MESMA TRANSACAO (V3). Pedido, itens,
@@ -2153,6 +2235,159 @@ export class CourierLinkService {
       this.delivery.physical.announce(outcome.effects);
     }
     return { outcome: outcome.registrado ? 'applied' : 'already-applied' };
+  }
+
+  /**
+   * A CORRECAO DA DECLARACAO DA PORTA (Entregas V3 4.3, D2) —
+   * `POST .../stops/:deliveryId/payment`.
+   *
+   * O motoboy disse errado na porta ("era debito, nao credito") e corrige
+   * antes de a loja acertar: a parada ENTREGUE, sem baixa, com a corrida nao
+   * recolhida e abaixo de tres revisoes (a original conta). Fora disso, 409
+   * `COURIER_DECLARATION_NOT_CORRECTABLE` — a correcao passa a ser da loja,
+   * no recolhimento, onde a resolucao do operador continua vencendo.
+   *
+   * As travas sao as do "Entreguei": conta -> entrega. A base leva a revisao
+   * da declaracao e ela entra no CAS: quem corrigiu a partir da revisao 1
+   * enquanto outro aparelho ja gravou a 2 recebe 409
+   * `COURIER_PAYMENT_BASIS_CHANGED`, nunca uma revisao que desfaz a outra sem
+   * ve-la. A revisao nova aponta para a anterior (`supersedesId`); nada e
+   * apagado nem reescrito, e nenhum dinheiro se move.
+   *
+   * Sem declaracao gravada (o "Entreguei" do portal antigo, ou uma porta que
+   * nao pedia pagamento e passou a pedir), a base com revisao nula grava a
+   * revisao 1 — e o "declarar depois" que o recolhimento ja aceitava.
+   */
+  async correctDoorPayment(
+    run: CourierRunContext,
+    deliveryId: string,
+    door: DoorCommand & { payment: DoorPaymentInput },
+    now: Date = new Date(),
+    identity: CourierCommandIdentity = {},
+  ): Promise<CourierCommandReport> {
+    const delivery = await this.findOwnDelivery(run, deliveryId);
+    assertCurrentAttempt(delivery, identity);
+    await this.prisma.$transaction(async (tx) => {
+      const billRef = delivery.orderId
+        ? await tx.bill.findFirst({
+            where: {
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              orderId: delivery.orderId,
+            },
+            select: { id: true },
+          })
+        : null;
+      const billId = billRef?.id ?? null;
+      if (
+        billId &&
+        !(await lockBillForUpdate(tx, run.tenantId, run.branchId, billId))
+      ) {
+        throw new NotFoundException('Entrega não encontrada');
+      }
+      if (
+        !(await lockDeliveryForUpdate(
+          tx,
+          run.tenantId,
+          run.branchId,
+          delivery.id,
+        ))
+      ) {
+        throw new NotFoundException('Entrega não encontrada');
+      }
+      const locked = await tx.deliveryOrder.findFirst({
+        where: {
+          id: delivery.id,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+          courierId: run.courierId,
+        },
+        select: {
+          ...LOCKED_DOOR_STOP_SELECT,
+          order: { select: { bill: { select: { id: true } } } },
+        },
+      });
+      if (!locked) throw new NotFoundException('Entrega não encontrada');
+      assertCurrentAttempt(locked, identity);
+      if ((locked.order?.bill?.id ?? null) !== billId) {
+        throw new ConflictException({
+          code: 'DELIVERY_BILL_CHANGED',
+          message: 'A conta da entrega mudou. Confira e envie de novo.',
+        });
+      }
+      const context = await lockedDoorContextWithin(
+        tx,
+        { tenantId: run.tenantId, branchId: run.branchId },
+        locked,
+        billId,
+        doorPaymentRelease((key) => this.config.get(key)),
+        { withRun: true },
+      );
+      const blocked = correctionBlocker(locked, context);
+      if (blocked) throw declarationNotCorrectable(blocked);
+      const accepted = assertDoorCommandWithin(context, door, {
+        requireRevision: true,
+      });
+      if (!accepted) {
+        // Inalcancavel: `payment` e obrigatorio na correcao (DTO e tipo).
+        throw internalError(
+          'DOOR_CORRECTION_WITHOUT_PAYMENT',
+          'A correcao chegou sem pagamento.',
+        );
+      }
+      await recordDoorDeclarationWithin(tx, {
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        stop: locked,
+        actor: courierDomainActor(run).sub,
+        intentId: door.intentId,
+        accepted,
+        basis: door.basis,
+        dueAtAcceptCents: context.view.dueCents,
+        previous: context.latest,
+        now,
+      });
+      await tx.courierRunToken.updateMany({
+        where: {
+          id: run.linkId,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+        },
+        data: { lastSeenAt: now },
+      });
+    });
+    // A Central le a declaracao pela entrega: o mesmo aviso do relato,
+    // pendurado para depois do commit do kernel.
+    this.delivery.announceCourierReport(
+      run.tenantId,
+      run.branchId,
+      delivery.id,
+    );
+    return { outcome: 'applied' };
+  }
+
+  /**
+   * A PORTA DO "ENTREGUEI" v2 sob as travas: a vista das linhas travadas, a
+   * base conferida e o pagamento validado — ou a recusa, antes do CAS.
+   */
+  private async acceptDoorCommandWithin(
+    tx: Prisma.TransactionClient,
+    run: CourierRunContext,
+    locked: Parameters<typeof lockedDoorContextWithin>[2],
+    billId: string | null,
+    door: DoorCommand,
+  ): Promise<{
+    context: LockedDoorContext;
+    payment: ReturnType<typeof assertDoorCommandWithin>;
+  }> {
+    const context = await lockedDoorContextWithin(
+      tx,
+      { tenantId: run.tenantId, branchId: run.branchId },
+      locked,
+      billId,
+      doorPaymentRelease((key) => this.config.get(key)),
+    );
+    return { context, payment: assertDoorCommandWithin(context, door) };
   }
 
   /**
@@ -2482,6 +2717,29 @@ function normalizeDeclaration(
     });
   }
   return { paymentMethod, tenderedCents };
+}
+
+/** Os dois formatos de declaracao no mesmo corpo (Entregas V3 4.3). */
+export function declarationAmbiguous(): BadRequestException {
+  return new BadRequestException({
+    code: 'COURIER_DECLARATION_AMBIGUOUS',
+    message:
+      'O pagamento veio em dois formatos ao mesmo tempo. Atualize a página e conclua de novo.',
+  });
+}
+
+/** Por que a correcao ja nao e do motoboy (D2), ou nulo quando ainda e. */
+function correctionBlocker(
+  stop: { status: string; settledAt: Date | null },
+  context: LockedDoorContext,
+): string | null {
+  if (stop.status !== 'DELIVERED') return 'NOT_DELIVERED';
+  if (stop.settledAt !== null) return 'SETTLED';
+  if (context.runCollectedAt !== null) return 'COLLECTED';
+  if ((context.latest?.revision ?? 0) >= DOOR_DECLARATION_MAX_REVISIONS) {
+    return 'REVISION_LIMIT';
+  }
+  return null;
 }
 
 /**

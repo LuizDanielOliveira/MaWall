@@ -190,6 +190,50 @@ export const ct = {
     invalid: "Confira a nota recebida: só números, em reais.",
   },
 
+  /*
+   * O PAGAMENTO DA PORTA v2 (Entregas V3 4.3). O botao diz exatamente o que
+   * declara; "Pagou de outra forma" abre as excecoes, e cada escolha reescreve
+   * o botao. Um envio so.
+   */
+  pay: {
+    done: "Concluir entrega",
+    got: (value: string, method: string) =>
+      `Concluir · recebi ${value} em ${method}`,
+    card: (method: string) => `Concluir · ${method}`,
+    split: (a: string, m: string, b: string, n: string) =>
+      `Concluir · ${a} ${m} + ${b} ${n}`,
+    part: (value: string, due: string) => `Concluir · recebi ${value} de ${due}`,
+    none: "Concluir sem receber",
+    noneHint: "A entrega fica registrada; a loja trata o pagamento.",
+    unknown: "Concluir · forma não informada",
+    choose: "Escolha como o cliente pagou",
+    amount: "Informe o valor recebido",
+    other: "Pagou de outra forma",
+    value: "Valor recebido",
+    left: (value: string) => `faltam ${value}`,
+    agreed: (value: string) => ` · combinada no pedido: ${value}`,
+    short: "A nota é menor que o valor recebido.",
+    /** PAY10: a base mudou entre o toque e o envio, ou o servidor a recusou. */
+    changed: "O valor mudou — confira.",
+    refused: "A loja não aceita este pagamento. Confira a forma e o valor.",
+    /** V3-CMD04: o codigo passou e a conclusao ainda nao. */
+    code: "Código conferido · conclusão pendente",
+    modes: {
+      split: "Dividir em duas formas",
+      partial: "Recebi só uma parte",
+      none: "Não recebi o pagamento",
+      unknown: "Não sei a forma",
+    } as Record<string, string>,
+    reasons: {
+      CUSTOMER_REFUSED: "Cliente recusou",
+      CARD_DECLINED: "Cartão recusado",
+      CUSTOMER_CLAIMS_PAID_ONLINE: "Diz que já pagou",
+      PAY_LATER: "Vai pagar depois",
+      NO_CHANGE: "Sem troco",
+      OTHER: "Outro motivo",
+    } as Record<string, string>,
+  },
+
   ret: {
     kicker: "Volta prevista",
     awaitingConfirmation: "Aguardando confirmação da loja",

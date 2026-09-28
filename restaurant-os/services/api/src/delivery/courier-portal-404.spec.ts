@@ -102,6 +102,7 @@ describe('o 404 do portal do entregador e um so', () => {
       `/public/v1/run/${TOKEN}/return`,
       `/public/v1/run/${TOKEN}/stops/qualquer/arrived`,
       `/public/v1/run/${TOKEN}/stops/qualquer/delivered`,
+      `/public/v1/run/${TOKEN}/stops/qualquer/payment`,
     ]) {
       const comToken = await request(ligado.getHttpServer() as Server)
         .post(caminho)
