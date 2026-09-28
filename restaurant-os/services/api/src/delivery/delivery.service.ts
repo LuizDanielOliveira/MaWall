@@ -125,6 +125,15 @@ import {
 import { physicalPhaseOf, type ActiveRun } from './delivery-run-state';
 import { persistQueueOrder, planQueueOrder } from './courier-queue-order';
 import { buildDispatchPlanDocument } from './delivery-run-plan';
+import { computeRunProgress } from './run-progress';
+import {
+  planFacts,
+  RUN_PROGRESS_HEAD_SELECT,
+  RUN_PROGRESS_STOP_SELECT,
+  runPlanDto,
+  toProgressStop,
+} from './run-progress-reader';
+import { RunReturnLeg } from './run-return-leg';
 import {
   readActiveRun,
   RUN_STATE_STOP_SELECT,
@@ -587,15 +596,37 @@ type RunTicketFacts = RunTicketRow & { scheduledFor: Date | null };
 
 /** A corrida persistida com TODAS as paradas, como `readRunSources` a le. */
 type PersistedRunSource = Prisma.DeliveryRunGetPayload<{
-  select: typeof RUN_HEAD_SELECT & {
-    stops: { select: typeof RUN_STOP_SELECT };
-  };
+  select: typeof RUN_HEAD_SELECT &
+    typeof RUN_PROGRESS_HEAD_SELECT & {
+      stops: {
+        select: typeof RUN_STOP_SELECT & typeof RUN_PROGRESS_STOP_SELECT;
+      };
+    };
 }>;
+
+/** A revisao do plano em vigor de cada corrida persistida (Entregas V3 5.3). */
+type AppliedPlanRow = Prisma.DeliveryRunPlanRevisionGetPayload<{
+  select: typeof APPLIED_PLAN_SELECT;
+}>;
+
+const APPLIED_PLAN_SELECT = {
+  runId: true,
+  revision: true,
+  reason: true,
+  appliedAt: true,
+  portalReceivedAt: true,
+  portalAcknowledgedAt: true,
+  limitations: true,
+  startPoint: true,
+  sequence: true,
+} satisfies Prisma.DeliveryRunPlanRevisionSelect;
 
 /** As duas fontes de corrida do painel, antes da montagem. */
 type RunSources = {
   persisted: PersistedRunSource[];
   legacyGroups: Map<string, DeliveryRow[]>;
+  /** A revisao em vigor, por corrida (a que `planRevision` aponta). */
+  appliedPlans: Map<string, AppliedPlanRow>;
 };
 
 /**
@@ -608,8 +639,8 @@ function buildRunSnapshots(
   sources: RunSources,
   ticketByOrder: ReadonlyMap<string, RunTicketRow>,
 ): DeliveryRunDto[] {
-  const dtos: DeliveryRunDto[] = sources.persisted.map((run) =>
-    buildDeliveryRunDto(
+  const dtos: DeliveryRunDto[] = sources.persisted.map((run) => {
+    const dto = buildDeliveryRunDto(
       { ...run, id: run.id },
       run.stops.map((stop) =>
         toRunStopInput(
@@ -617,8 +648,27 @@ function buildRunSnapshots(
           stop.orderId ? ticketByOrder.get(stop.orderId) : null,
         ),
       ),
-    ),
-  );
+    );
+    /*
+     * O PLANO E A REFERENCIA (Entregas V3 5.3), da MESMA leitura das paradas:
+     * uma so implementacao (`run-progress.ts`) decide a perna ativa, o que
+     * saiu da corrida e a volta. O grupo legado nao tem plano gravado e fica
+     * sem `progress` — o mapa trata a ausencia como "sem moto".
+     */
+    const applied = sources.appliedPlans.get(run.id) ?? null;
+    const facts = planFacts(applied);
+    const progress = computeRunProgress({
+      run,
+      stops: run.stops.map(toProgressStop),
+      startPoint: facts.startPoint,
+      planStopIds: facts.planStopIds,
+    });
+    return {
+      ...dto,
+      plan: runPlanDto(run, applied, progress),
+      progress,
+    };
+  });
   for (const group of sources.legacyGroups.values()) {
     const first = group[0];
     dtos.push(
@@ -973,6 +1023,40 @@ export class DeliveryService {
       realtime,
       stock,
       alerts,
+    );
+    this.returnLeg = new RunReturnLeg(prisma, routing, metrics);
+  }
+
+  /**
+   * A VOLTA DERIVADA DA PARADA ONDE A CORRIDA TERMINOU (Entregas V3 5.3) —
+   * ver `run-return-leg.ts`. Propriedade, e nao servico Nest, pelo motivo de
+   * `physical`: usa as dependencias que este servico ja tem.
+   */
+  readonly returnLeg: RunReturnLeg;
+
+  /**
+   * Pede a derivacao da volta para DEPOIS do commit de quem chama (entrega,
+   * cancelamento, desatribuicao). Dentro da transacao ambiente, espera o
+   * COMMIT; fora dela, quem chama ja commitou. Nunca bloqueia nem derruba o
+   * gesto que a pediu: falha vira volta "pendente", registrada e contada.
+   */
+  scheduleRunReturnLeg(tenantId: string, branchId: string, runId: string) {
+    this.prisma.deferAfterCommit(() =>
+      this.returnLeg
+        .ensureWithRetry({ tenantId, branchId, runId })
+        .then(async (outcome) => {
+          if (outcome !== 'DERIVED') return;
+          // A volta e a previsao mudaram: o painel rele a corrida. A versao
+          // (a do recolhimento) nao sobe — nada de dinheiro mudou.
+          const run = await this.prisma.deliveryRun.findFirst({
+            where: { id: runId, tenantId, branchId },
+            select: { version: true },
+          });
+          if (run) {
+            this.announceRunUpdated(tenantId, branchId, runId, run.version);
+          }
+        })
+        .catch(() => undefined),
     );
   }
 
@@ -1612,15 +1696,41 @@ export class DeliveryService {
             where: { tenantId, branchId, id: { in: [...persistedIds] } },
             select: {
               ...RUN_HEAD_SELECT,
+              ...RUN_PROGRESS_HEAD_SELECT,
               stops: {
                 where: { tenantId, branchId },
-                select: RUN_STOP_SELECT,
+                select: { ...RUN_STOP_SELECT, ...RUN_PROGRESS_STOP_SELECT },
                 orderBy: [{ routeSeq: 'asc' }, { id: 'asc' }],
               },
             },
             orderBy: [{ dispatchedAt: 'asc' }, { id: 'asc' }],
           });
-    return { persisted, legacyGroups };
+    /*
+     * A REVISAO EM VIGOR de cada corrida (Entregas V3 5.3), no MESMO retrato:
+     * de onde o plano partiu, quais paradas tinha, e se o celular recebeu e
+     * deu ciencia. Uma consulta para todas as corridas.
+     */
+    const appliedPlans = new Map<string, AppliedPlanRow>();
+    if (persisted.length > 0) {
+      const revisions = await client.deliveryRunPlanRevision.findMany({
+        where: {
+          tenantId,
+          branchId,
+          runId: { in: persisted.map((run) => run.id) },
+          state: 'APPLIED',
+        },
+        select: APPLIED_PLAN_SELECT,
+      });
+      const current = new Map(
+        persisted.map((run) => [run.id, run.planRevision] as const),
+      );
+      for (const revision of revisions) {
+        if (current.get(revision.runId) === revision.revision) {
+          appliedPlans.set(revision.runId, revision);
+        }
+      }
+    }
+    return { persisted, legacyGroups, appliedPlans };
   }
 
   /**
@@ -5566,6 +5676,7 @@ export class DeliveryService {
           courierId: delivery.courierId,
           bill,
           refundIntentId: null as string | null,
+          runOnTheRoad: null as string | null,
         };
       }
       // QUEM DECIDE AQUI E O CARIMBO DO DINHEIRO, SOZINHO. A mensagem fala de
@@ -5659,6 +5770,9 @@ export class DeliveryService {
         courierId: delivery.courierId,
         bill,
         refundIntentId,
+        // A corrida que perdeu uma parada NA RUA (Entregas V3 5.3): a volta
+        // dela pode ter mudado de origem.
+        runOnTheRoad: delivery.status === 'DISPATCHED' ? delivery.runId : null,
       };
     });
     if (!outcome.replayed) {
@@ -5679,6 +5793,14 @@ export class DeliveryService {
         await this.optimizeCourierRoute(tenantId, branchId, outcome.courierId);
       }
       this.announce(tenantId, branchId, deliveryId, 'cancel');
+      /*
+       * A VOLTA DA CORRIDA PODE TER MUDADO DE ORIGEM (Entregas V3 5.3): era a
+       * ultima que saiu, e a volta planejada saia dela. A derivacao a partir
+       * da parada onde a execucao terminou roda depois do commit.
+       */
+      if (outcome.runOnTheRoad) {
+        this.scheduleRunReturnLeg(tenantId, branchId, outcome.runOnTheRoad);
+      }
     }
     return {
       ok: true as const,
@@ -6098,6 +6220,11 @@ export class DeliveryService {
     });
     this.announce(tenantId, branchId, deliveryId, 'unassign');
     this.physical.announceRetraction(outcome.retraction);
+    // A parada saiu da corrida na rua: a volta pode ter mudado de origem
+    // (Entregas V3 5.3). Derivada depois do commit, nunca prende o retirar.
+    if (delivery.runId && delivery.status !== 'ASSIGNED') {
+      this.scheduleRunReturnLeg(tenantId, branchId, delivery.runId);
+    }
     const releasedCourierId = outcome.courierId;
     if (releasedCourierId) {
       try {

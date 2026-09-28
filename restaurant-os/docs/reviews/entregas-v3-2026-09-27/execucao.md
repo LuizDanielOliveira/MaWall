@@ -1041,3 +1041,98 @@ correções de ambiente e uma do texto antes disso: `shellcheck` e `actionlint`
 buscado (`git fetch --unshallow`) para a prova de convergência; o comentário da
 migração dizia "ADD COLUMN", e o corpus conta o texto bruto (11 contra 10
 `DROP COLUMN` derivados) — reescrito sem mudar SQL nenhum.
+
+## Incremento 5, subpasso 5.3: a referência operacional no servidor
+
+Mesma branch, sobre o 5.2 (`890fe975`). Nenhuma migração.
+
+### O que mudou
+
+- **`run-progress.ts`, puro, a única implementação** do ponto de referência
+  (projeto do inc. 5, §2). Referência R = o fato mais recente (saída, entrega
+  — a mais cedo entre a baixa e o relato, nunca `settledAt` —, ou o ponto de
+  partida do replanejamento aplicado). Cancelamento nunca é visita. Próxima =
+  primeira aberta na ordem do plano, ou a volta; nada depois da presença. A
+  perna ativa só ganha geometria quando o plano tem uma perna que sai da
+  âncora de R e chega ao destino; senão fica sem geometria (pendente).
+  Relógio da perna: `ON_PLAN` quando, depois de R, o plano já mandava para o
+  mesmo destino; senão `UNCERTAIN`, contado de quando o plano mudou
+  (`PLAN_CHANGED`, a hora do cancelamento). Divergências `ORDER_DIFFERS`,
+  `STOP_REMOVED`, `ADDRESS_CHANGED` (> 50 m), `LEG_ORIGIN_UNKNOWN`,
+  `RETURN_ORIGIN_CHANGED`. Volta `{from, dueAt, basis}` com `dueAt` só de
+  roteirizador (D4).
+- **Duas regras físicas que os fixtures antigos exigiram explicitar:**
+  concluir prova ter saído (com alguma parada concluída, a saída não concorre
+  a referência) e, no empate de hora entre duas entregas, vale a mais adiante
+  no plano.
+- **Leitura (`run-progress-reader.ts`)**: colunas mínimas, sem geometria (a
+  presença da perna é a fonte gravada junto com ela), a revisão em vigor e o
+  DTO `plan` (`revision`, `appliedAt`, `reason`, `receivedAt`,
+  `acknowledgedAt`, `ackRequired` só com mercadoria de parada retirada a bordo,
+  `limitations`).
+- **Instantâneo do mapa e `GET /delivery/runs/:id`**: `runs[].plan` e
+  `runs[].progress`, do mesmo RepeatableRead das paradas (uma consulta a mais
+  para as revisões em vigor). Grupo legado sem `progress` (o mapa trata a
+  ausência como "sem moto", D10).
+- **`returnDueAt` pela referência.** O "Entreguei" pergunta à corrida (não
+  mais ao entregador) se a próxima é a volta; com volta roteada da casa onde a
+  execução terminou, grava `returnDueAt` na corrida e nessa parada
+  (first-write-wins) na mesma transação. Volta pendente pede a derivação
+  **depois do commit**. Linha legada sem `runId` segue a regra antiga.
+- **Derivação da volta (`run-return-leg.ts`)**, pedida por "Entreguei",
+  cancelamento e desatribuição com a corrida na rua (`deferAfterCommit`):
+  mede a volta da casa X sem trava nenhuma, depois trava X e a corrida (nova
+  `lockDeliveryRunForUpdate`, ordem parada → corrida), confere de novo sob
+  trava e grava `returnGeometry`, `returnRouteDurationSec`,
+  `returnRouteSource` e a previsão. Nunca escreve distância paga. Roteirizador
+  só em linha reta: não grava nada. Uma nova tentativa em 5 s; depois
+  desiste, registra e conta (`restaurant_os_delivery_return_leg_failures_total`).
+- **Portal (servidor)**: `run.next`, `run.returnInfo` (de qual casa, hora
+  gravada, `ROUTER`/`PENDING`/`UNKNOWN_ORIGIN`) e `run.removedStops` (paradas
+  tiradas na rua: código, bairro, `visited`, `goodsOnBoard`; sem nome,
+  telefone ou endereço). Lê só colunas que os gatilhos da revisão observam;
+  o contrato de inventário foi atualizado (`cancelledAt`, presença e previsão
+  da corrida saíram de "só no gatilho" para "lidas").
+
+### Vermelho antes da correção
+
+`delivery-run-progress.integration.spec.ts` com o `courier-link.service.ts` do
+5.2: `Tests: 5 failed, 5 total`.
+- RUN04 (20:07 e 20:18): `Expected: {"kind": "STOP", deliveryId: B}` /
+  `Received: undefined` (o portal não dizia a próxima).
+- RUN05: idem para A depois de B; na variante de linha reta, `nenhuma
+  derivacao pedida` (a volta de A nunca era medida).
+- RUN07b no portal: `Expected: {"kind": "RETURN"}` / `Received: undefined`.
+
+### Testes que mudaram de expectativa, e por quê
+
+- `courier-link.service.spec` ("a corrida ouve o relato"): o dublê responde
+  à leitura da corrida (cabeça, paradas por `runId`, revisão). A asserção da
+  volta prevista é a mesma; o caso "sem volta medida" ganhou a prova de que a
+  derivação é pedida, e um caso novo prova que a volta medida no despacho não
+  pede derivação.
+- `a-cozinha-e-a-agenda-no-painel.spec`: o dublê do instantâneo ganhou
+  `planRevision` e a consulta das revisões.
+- `courier-portal-revision.integration.spec` (inventário): colunas que a vista
+  passou a ler saíram da lista "só no gatilho".
+
+### Desvios
+
+- As paradas retiradas descem em `run.removedStops`, e não dentro de
+  `run.stops`: o portal de hoje trata toda entrada de `stops` como parada a
+  fazer. O 5.7 decide a apresentação.
+- O portal calcula a referência sem a revisão do plano (`planRevision` ainda
+  não é coluna observada pelos gatilhos): até o 5.5 não há revisão ≥ 2.
+
+### Validação
+
+| Comando | Resultado |
+| --- | --- |
+| `npx jest --config ./test/jest-unit.json` | 652 suítes, 9.057 testes |
+| `pnpm test:integration "delivery-run-progress\|courier-portal-revision\|delivery-run-plan\|delivery-run-identity\|courier-link\|courier-portal-commands"` | 52/52 (três rodadas seguidas antes do ajuste de desempate; depois, as duas suítes afetadas 19/19) |
+| `npx tsc --noEmit -p tsconfig.build.json` | sem erro |
+| `node --max-old-space-size=4096 ./scripts/lint-budget.mjs` | PASS, 897 |
+| `node scripts/check-tenant-query-scoping.mjs` | OK |
+| `pnpm check:production-observability` | OK |
+| `pnpm test:e2e` | 5 suítes, 17 testes |
+| `pnpm gate:local -- --required --fail-fast` | **OK, 53 etapas em 21,2 min**; unitários 652 suítes / 9.057 testes; integração 123 suítes / 946 testes |

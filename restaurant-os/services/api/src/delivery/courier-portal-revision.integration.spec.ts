@@ -668,20 +668,15 @@ describe('a revisao do portal do entregador (integracao)', () => {
         // Estado da parada que decide comando antes de decidir tela: o
         // cancelamento com hora, o motivo do codigo e as tentativas gastas
         // (validacao de tentativa 3.3, retry do incremento 4).
-        DeliveryOrder: [
-          'cancelledAt',
-          'deliveryCodeAttempts',
-          'deliveryCodeReason',
-        ],
-        // A volta e o recolhimento da corrida: a vista agrupada pela corrida
-        // ativa (3.4) le daqui, e a revisao ja precisa subir com eles.
+        // (`cancelledAt` saiu daqui no 5.3: a vista passou a le-lo nas
+        // paradas tiradas da corrida na rua.)
+        DeliveryOrder: ['deliveryCodeAttempts', 'deliveryCodeReason'],
+        // O recolhimento da corrida: a vista agrupada pela corrida ativa (3.4)
+        // le daqui, e a revisao ja precisa subir com eles. (A presenca e a
+        // previsao de volta sairam daqui no 5.3: a vista as le.)
         DeliveryRun: [
           'changeFundCents',
-          'closedAt',
           'collectedAt',
-          'courierReportedReturnAt',
-          'returnDueAt',
-          'returnedAt',
           'settlementPendingReason',
         ],
         // A conta fechada/cancelada muda o que a porta cobra junto com o total.

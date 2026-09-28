@@ -356,14 +356,42 @@ function cenario(options: {
       }),
       // Ninguem mais na rua: o ramo do `returnDueAt` e alcancado.
       count: jest.fn().mockResolvedValue(0),
-      findMany: jest.fn().mockResolvedValue(options.touched ?? []),
+      /*
+       * DUAS LEITURAS POR `findMany`, distinguidas como o banco distingue: a
+       * referencia da corrida (Entregas V3 5.3) pergunta pelas paradas DA
+       * CORRIDA (`runId` no WHERE) e recebe esta parada ja entregue, a unica e
+       * ultima; o "Voltei" pergunta pelas paradas tocadas.
+       */
+      findMany: jest.fn((args: { where: { runId?: unknown } }) =>
+        Promise.resolve(
+          typeof args.where.runId === 'string'
+            ? [paradaDaCorrida(options.linha ?? {})]
+            : (options.touched ?? []),
+        ),
+      ),
     },
     deliveryRun: {
       updateMany: jest.fn((args: Escrita) => {
         corridas.push(args);
         return Promise.resolve({ count: 1 });
       }),
+      // A cabeca da corrida, como a referencia a le: saiu, plano 1, sem
+      // presenca.
+      findFirst: jest.fn().mockResolvedValue({
+        id: 'run-9',
+        courierId: CORRIDA.courierId,
+        dispatchedAt: new Date(AGORA.getTime() - 20 * 60_000),
+        planRevision: 1,
+        planAppliedAt: null,
+        planReason: null,
+        planStartState: null,
+        returnDueAt: null,
+        returnedAt: null,
+        courierReportedReturnAt: null,
+        closedAt: null,
+      }),
     },
+    deliveryRunPlanRevision: { findFirst: jest.fn().mockResolvedValue(null) },
     publicOrderTicket: { findFirst: ticketFindFirst },
     bill: { findFirst: billFindFirst },
     courierRunToken: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
@@ -383,6 +411,8 @@ function cenario(options: {
     ),
   };
   const announce = jest.fn();
+  // A derivacao da volta depois do commit (Entregas V3 5.3).
+  const scheduleRunReturnLeg = jest.fn();
   // O nucleo da conclusao fisica tem spec proprio e integracao contra o
   // Postgres (`physical-completion.integration.spec.ts`); aqui ele e so a
   // chamada que o toque ACEITO faz, e o registro dela.
@@ -396,7 +426,11 @@ function cenario(options: {
     { get: jest.fn() } as never,
     { create: jest.fn().mockResolvedValue(undefined) } as never,
     { emitToBranch: jest.fn() } as never,
-    { announceCourierReport: announce, physical } as never,
+    {
+      announceCourierReport: announce,
+      physical,
+      scheduleRunReturnLeg,
+    } as never,
   );
   // Desde a 3.1 o comando NAO le a vista (o controller a le depois do
   // commit); o duble fica para provar que ninguem o chama.
@@ -413,6 +447,43 @@ function cenario(options: {
     ticketFindFirst,
     billFindFirst,
     readRun,
+    scheduleRunReturnLeg,
+  };
+}
+
+/**
+ * A parada DESTA corrida como a referencia (`run-progress`) a le depois do
+ * toque: entregue agora, a unica da corrida, com a volta medida no despacho
+ * quando `returnRouteDurationSec` veio (linha anterior ao 5.2: sem
+ * proveniencia, a volta vale pela duracao gravada).
+ */
+function paradaDaCorrida(linha: Record<string, unknown>) {
+  return {
+    id: PARADA,
+    code: '#D-1',
+    status: 'DELIVERED',
+    routeSeq: 1,
+    attemptNo: 1,
+    latitude: -23.53,
+    longitude: -46.63,
+    dispatchedAt: new Date(AGORA.getTime() - 20 * 60_000),
+    arrivedAt: null,
+    deliveredAt: AGORA,
+    courierReportedDeliveredAt: AGORA,
+    cancelledAt: null,
+    returnedAt: null,
+    legFromKind: null,
+    legFromDeliveryId: null,
+    legPlanRevision: null,
+    legTargetLatitude: null,
+    legTargetLongitude: null,
+    routeSource: 'osrm',
+    routeDurationSec: 600,
+    returnRouteSource: null,
+    returnRouteDurationSec:
+      'returnRouteDurationSec' in linha
+        ? (linha.returnRouteDurationSec as number | null)
+        : 600,
   };
 }
 
@@ -792,12 +863,27 @@ describe('a corrida ouve o relato', () => {
   });
 
   it('sem volta medida nao ha previsao — nem na parada nem na corrida', async () => {
-    const { service, corridas, escritas } = cenario({
+    const { service, corridas, escritas, scheduleRunReturnLeg } = cenario({
       linha: { runId: 'run-9', returnRouteDurationSec: null },
     });
     await service.reportDelivered(CORRIDA, PARADA, AGORA);
     expect(corridas).toEqual([]);
     expect(escritas).toHaveLength(1);
+    // A volta desta casa fica PENDENTE e e pedida para depois do commit
+    // (Entregas V3 5.3), sem prender o toque.
+    expect(scheduleRunReturnLeg).toHaveBeenCalledWith(
+      CORRIDA.tenantId,
+      CORRIDA.branchId,
+      'run-9',
+    );
+  });
+
+  it('a volta medida no despacho nao pede derivacao nenhuma', async () => {
+    const { service, scheduleRunReturnLeg } = cenario({
+      linha: { runId: 'run-9' },
+    });
+    await service.reportDelivered(CORRIDA, PARADA, AGORA);
+    expect(scheduleRunReturnLeg).not.toHaveBeenCalled();
   });
 
   it('"Voltei" carimba courierReportedReturnAt nas corridas DISTINTAS das paradas tocadas, onde ainda nulo', async () => {

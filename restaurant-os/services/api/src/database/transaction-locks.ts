@@ -66,6 +66,28 @@ export async function lockDeliveryForUpdate(
   return rows[0] ?? null;
 }
 
+/**
+ * Trava da CORRIDA (Entregas V3 5.3). A ordem e a do recolhimento e do
+ * replanejamento: as paradas (por id) antes da corrida, nunca o contrario.
+ */
+export async function lockDeliveryRunForUpdate(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  branchId: string,
+  runId: string,
+) {
+  const rows = await tx.$queryRaw<LockedRow[]>(Prisma.sql`
+    SELECT "id"
+    FROM "DeliveryRun"
+    WHERE "id" = ${runId}
+      AND "tenantId" = ${tenantId}
+      AND "branchId" = ${branchId}
+    FOR UPDATE
+  `);
+
+  return rows[0] ?? null;
+}
+
 export async function lockCashRegisterForUpdate(
   tx: Prisma.TransactionClient,
   tenantId: string,

@@ -7,6 +7,8 @@ import type {
   PublicOrderPaymentIntent,
 } from '@prisma/client';
 import { codigoPendente } from './delivery-door-code';
+import type { DeliveryRunPlanDto } from './run-progress-reader';
+import type { RunProgress } from './run-progress';
 
 /**
  * O RESUMO DO RECOLHIMENTO — modulo PURO (26/09/2026).
@@ -118,6 +120,13 @@ export type DeliveryRunDto = {
   closedAt: string | null;
   phase: DeliveryRunPhase;
   collect: DeliveryRunCollectBlock;
+  /**
+   * O PLANO EM VIGOR e a REFERENCIA OPERACIONAL (Entregas V3 5.3). Opcionais:
+   * o grupo legado nao tem plano gravado, e o painel antigo nao os le. O mapa
+   * trata a ausencia de `progress` como "sem moto".
+   */
+  plan?: DeliveryRunPlanDto;
+  progress?: RunProgress;
 };
 
 /** A PARADA como o resumo precisa dela. Nada de PII: so dinheiro e estado. */

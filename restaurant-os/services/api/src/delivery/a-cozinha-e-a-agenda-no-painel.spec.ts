@@ -360,6 +360,11 @@ function painel() {
                   collectionReceiptId: null,
                   settlementPendingReason: null,
                   closedAt: null,
+                  // O plano em vigor (Entregas V3 5.3): a revisao do despacho.
+                  planRevision: 1,
+                  planAppliedAt: null,
+                  planReason: null,
+                  planStartState: null,
                   stops: [
                     {
                       ...linha('na-rua', 'DISPATCHED', { orderId: 'o-na-rua' }),
@@ -386,6 +391,8 @@ function painel() {
       ),
     },
     publicOrderTicket: { findMany: tickets },
+    // A revisao em vigor de cada corrida (Entregas V3 5.3): nenhuma gravada.
+    deliveryRunPlanRevision: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const transactional = {
     ...prisma,

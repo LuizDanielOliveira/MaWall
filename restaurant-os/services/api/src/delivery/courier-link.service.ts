@@ -56,6 +56,8 @@ import {
   normalizarCodigoDigitado,
 } from './delivery-door-code';
 import { DeliveryService } from './delivery.service';
+import { computeRunProgress } from './run-progress';
+import { readRunProgress } from './run-progress-reader';
 import type { DeliveryConfig } from './delivery-zones';
 import type { PhysicalEffectsOutcome } from './physical-completion';
 import { CourierJourneyService } from './courier-journey.service';
@@ -100,6 +102,8 @@ type CourierDeclarationWrite = {
 const HISTORY_ROWS = 50;
 /** Teto de linhas lidas para os agregados de 30 dias. */
 const PERIOD_ROWS = 1_000;
+/** As canceladas na rua mais recentes que a vista le (Entregas V3 5.3). */
+const REMOVED_STOP_ROWS = 20;
 const DAY_MS = 24 * 60 * 60 * 1_000;
 /**
  * Por quanto tempo a vista ainda conta que a loja confirmou o retorno.
@@ -233,6 +237,39 @@ export type CourierPortalRunIdentity = {
   id: string | null;
   dispatchedAt: string | null;
   legacy: boolean;
+};
+
+/**
+ * PARA ONDE A CORRIDA VAI AGORA, pelo portal (Entregas V3 5.3). A MESMA
+ * referencia do painel (`run-progress.ts`), sobre as colunas que a revisao do
+ * portal observa. Opcionais: o portal antigo nao os le.
+ *
+ *   - `next`: a proxima parada ABERTA na ordem do plano, ou a volta; nulo
+ *     quando a presenca ja foi registrada ou nao ha corrida.
+ *   - `returnInfo`: de qual casa a volta sai e a hora prevista. A hora so
+ *     existe quando veio de roteirizador (`basis: ROUTER`); sem ela a volta
+ *     e "pendente", ou de origem desconhecida (tudo cancelado na rua).
+ *   - `removedStops`: as paradas que a loja tirou da corrida na rua — so
+ *     codigo e bairro; `goodsOnBoard` quando a sacola ainda esta com ele.
+ */
+export type CourierPortalRunProgress = {
+  next?: { kind: 'STOP'; deliveryId: string } | { kind: 'RETURN' } | null;
+  returnInfo?: {
+    fromDeliveryId: string | null;
+    fromCode: string | null;
+    fromNeighborhood: string | null;
+    dueAt: string | null;
+    basis: 'ROUTER' | 'PENDING' | 'UNKNOWN_ORIGIN';
+  } | null;
+  removedStops?: Array<{
+    deliveryId: string;
+    code: string;
+    neighborhood: string | null;
+    status: 'CANCELLED';
+    removedByStore: true;
+    visited: boolean;
+    goodsOnBoard: boolean;
+  }>;
 };
 
 /**
@@ -372,7 +409,8 @@ export type CourierPortalView = {
     stops: CourierPortalStop[];
     remaining: number;
   } & CourierReturnState &
-    CourierPortalRunIdentity;
+    CourierPortalRunIdentity &
+    CourierPortalRunProgress;
   today: CourierPortalPeriod;
   period: { days7: CourierPortalPeriod; days30: CourierPortalPeriod };
   history: CourierPortalHistoryItem[];
@@ -489,7 +527,33 @@ export const COURIER_PORTAL_STOP_SELECT = {
 export const COURIER_PORTAL_RUN_SELECT = {
   id: true,
   dispatchedAt: true,
+  // A PRESENCA e a PREVISAO DA VOLTA (Entregas V3 5.3): a referencia da
+  // corrida (`run-progress`) sabe que a volta acabou, e a vista diz a hora
+  // prevista.
+  returnDueAt: true,
+  returnedAt: true,
+  courierReportedReturnAt: true,
+  closedAt: true,
 } satisfies Prisma.DeliveryRunSelect;
+
+/**
+ * AS PARADAS QUE A LOJA TIROU DA CORRIDA NA RUA (Entregas V3 5.3): canceladas
+ * depois da saida. So o codigo e o bairro — nenhum nome, telefone ou endereco:
+ * o entregador precisa saber QUAL sacola nao entregar, e nao ir ate la.
+ */
+export const COURIER_PORTAL_REMOVED_SELECT = {
+  id: true,
+  code: true,
+  neighborhood: true,
+  status: true,
+  routeSeq: true,
+  attemptNo: true,
+  runId: true,
+  dispatchedAt: true,
+  arrivedAt: true,
+  cancelledAt: true,
+  returnedAt: true,
+} satisfies Prisma.DeliveryOrderSelect;
 
 /** O ticket do pedido publico: como o cliente paga e o recado da porta. */
 export const COURIER_PORTAL_TICKET_SELECT = {
@@ -550,8 +614,20 @@ export const COURIER_PORTAL_PROJECTION = {
     filters: [],
   },
   DeliveryOrder: {
-    selects: [COURIER_PORTAL_STOP_SELECT, COURIER_PORTAL_HISTORY_SELECT],
-    filters: ['courierId', 'status', 'returnedAt', 'settledAt', 'deliveredAt'],
+    selects: [
+      COURIER_PORTAL_STOP_SELECT,
+      COURIER_PORTAL_HISTORY_SELECT,
+      COURIER_PORTAL_REMOVED_SELECT,
+    ],
+    filters: [
+      'courierId',
+      'status',
+      'returnedAt',
+      'settledAt',
+      'deliveredAt',
+      'runId',
+      'dispatchedAt',
+    ],
   },
   DeliveryRun: {
     selects: [COURIER_PORTAL_RUN_SELECT],
@@ -936,6 +1012,7 @@ export class CourierLinkService {
       closed,
       identity,
       deliveryRun,
+      removed,
       tickets,
       bills,
     } = snapshot;
@@ -1094,7 +1171,23 @@ export class CourierLinkService {
         stops,
         remaining: view.remaining,
         ...readReturnState([...active, ...justReturned], now),
-        ...runIdentityView(identity, deliveryRun),
+        ...runIdentityView(
+          identity,
+          identity.runId !== null ? deliveryRun : null,
+        ),
+        ...portalRunProgress(
+          active,
+          removed,
+          // Sem parada viva, a corrida so das canceladas vale enquanto
+          // ninguem registrou a presenca (V3-RUN07b); depois, e historico.
+          identity.runId !== null ||
+            (deliveryRun &&
+              !deliveryRun.returnedAt &&
+              !deliveryRun.courierReportedReturnAt &&
+              !deliveryRun.closedAt)
+            ? deliveryRun
+            : null,
+        ),
       },
       today: period(localDay.startAt),
       period: {
@@ -1188,10 +1281,33 @@ export class CourierLinkService {
         ]);
 
         const identity = portalRunIdentity(active);
-        const deliveryRun = identity.runId
+        /*
+         * AS PARADAS TIRADAS NA RUA (Entregas V3 5.3): canceladas depois da
+         * saida, as mais recentes deste entregador. Com a corrida da vista,
+         * as dela; sem nenhuma parada viva (tudo cancelado na rua, V3-RUN07b),
+         * a corrida mais recente dessas — e ela so vale se ninguem registrou
+         * a presenca (conferido abaixo, na linha da corrida).
+         */
+        const removedCandidates = await tx.deliveryOrder.findMany({
+          where: {
+            tenantId: run.tenantId,
+            branchId: run.branchId,
+            courierId: run.courierId,
+            status: 'CANCELLED',
+            dispatchedAt: { not: null },
+            runId: { not: null },
+          },
+          select: COURIER_PORTAL_REMOVED_SELECT,
+          orderBy: [{ dispatchedAt: 'desc' }, { id: 'asc' }],
+          take: REMOVED_STOP_ROWS,
+        });
+        const progressRunId =
+          identity.runId ??
+          (identity.legacy ? null : (removedCandidates[0]?.runId ?? null));
+        const deliveryRun = progressRunId
           ? await tx.deliveryRun.findFirst({
               where: {
-                id: identity.runId,
+                id: progressRunId,
                 tenantId: run.tenantId,
                 branchId: run.branchId,
                 courierId: run.courierId,
@@ -1199,6 +1315,9 @@ export class CourierLinkService {
               select: COURIER_PORTAL_RUN_SELECT,
             })
           : null;
+        const removed = removedCandidates.filter(
+          (row) => row.runId === progressRunId,
+        );
 
         /*
          * COMO CADA PARADA PAGA (decisao do dono, 18/09/2026). O troco
@@ -1239,6 +1358,7 @@ export class CourierLinkService {
           closed,
           identity,
           deliveryRun,
+          removed,
           tickets,
           bills,
         };
@@ -1887,7 +2007,8 @@ export class CourierLinkService {
             data: { courierReportedDeliveredAt: now, ...declarationData },
           })
         ).count === 1;
-      if (!registrado) return { registrado, effects: null };
+      if (!registrado)
+        return { registrado, effects: null, pendingReturnRunId: null };
 
       /*
        * O FATO CONCLUI A OPERACAO, NA MESMA TRANSACAO (V3). Pedido, itens,
@@ -1906,17 +2027,76 @@ export class CourierLinkService {
           })
         : null;
 
-      const stillOut = await tx.deliveryOrder.count({
-        where: {
+      /*
+       * A PREVISAO DE VOLTA SAI DA REFERENCIA DA CORRIDA (Entregas V3 5.3).
+       *
+       * Ate aqui: "sobrou alguma parada DESTE ENTREGADOR na rua?" e, se nao,
+       * agora + a volta medida no despacho DESTA parada. Duas falhas: a
+       * contagem era por entregador (nao por corrida), e a volta era a desta
+       * parada mesmo quando a volta planejada saia de outra casa (B entregue
+       * antes de A: a volta de A nao existe; a de B e de outro lugar).
+       *
+       * Agora a pergunta e a da corrida (`run-progress`): a proxima e a
+       * VOLTA? A volta aceita sai da parada onde a execucao terminou, e a
+       * previsao so nasce de duracao de roteirizador (D4). Pendente — a volta
+       * dessa casa ainda nao foi medida — pede a derivacao DEPOIS do commit
+       * (`scheduleRunReturnLeg`), sem prender o toque do entregador.
+       *
+       * Linha legada (sem `runId`) segue a regra antiga, por entregador.
+       */
+      let pendingReturnRunId: string | null = null;
+      if (locked.runId) {
+        const snapshot = await readRunProgress(tx, {
           tenantId: run.tenantId,
           branchId: run.branchId,
-          courierId: run.courierId,
-          status: 'DISPATCHED',
-          courierReportedDeliveredAt: null,
-        },
-      });
-      if (stillOut === 0) {
-        const returnDueAt = returnDueFrom(now, delivery.returnRouteDurationSec);
+          runId: locked.runId,
+        });
+        const progress = snapshot?.progress;
+        if (progress?.next?.kind === 'RETURN') {
+          const estimate = progress.returnEstimate;
+          if (estimate?.basis === 'ROUTER' && estimate.dueAt) {
+            const returnDueAt = new Date(estimate.dueAt);
+            if (estimate.fromDeliveryId) {
+              await tx.deliveryOrder.updateMany({
+                where: {
+                  id: estimate.fromDeliveryId,
+                  tenantId: run.tenantId,
+                  branchId: run.branchId,
+                  returnDueAt: null,
+                },
+                data: { returnDueAt },
+              });
+            }
+            // First-write-wins, como na parada: um relato repetido nao move
+            // o horario ja publicado.
+            await tx.deliveryRun.updateMany({
+              where: {
+                id: locked.runId,
+                tenantId: run.tenantId,
+                branchId: run.branchId,
+                courierId: run.courierId,
+                returnDueAt: null,
+              },
+              data: { returnDueAt },
+            });
+          } else if (estimate?.basis === 'PENDING') {
+            pendingReturnRunId = locked.runId;
+          }
+        }
+      } else {
+        const stillOut = await tx.deliveryOrder.count({
+          where: {
+            tenantId: run.tenantId,
+            branchId: run.branchId,
+            courierId: run.courierId,
+            status: 'DISPATCHED',
+            courierReportedDeliveredAt: null,
+          },
+        });
+        const returnDueAt =
+          stillOut === 0
+            ? returnDueFrom(now, delivery.returnRouteDurationSec)
+            : null;
         if (returnDueAt) {
           await tx.deliveryOrder.updateMany({
             where: {
@@ -1927,27 +2107,7 @@ export class CourierLinkService {
             },
             data: { returnDueAt },
           });
-          /*
-           * A CORRIDA TAMBEM GANHA A PREVISAO (26/09/2026). O recolhimento
-           * le a volta prevista da `DeliveryRun`, nao da parada; sem esta
-           * linha o painel mostraria "sem previsao" numa corrida cuja
-           * ultima parada acabou de dizer a hora. First-write-wins, como na
-           * parada: um relato repetido nao move o horario. Linha legada
-           * (sem `runId`) nao tem corrida para carimbar, e fica como esta.
-           */
-          if (delivery.runId) {
-            await tx.deliveryRun.updateMany({
-              where: {
-                id: delivery.runId,
-                tenantId: run.tenantId,
-                branchId: run.branchId,
-                courierId: run.courierId,
-                returnDueAt: null,
-              },
-              data: { returnDueAt },
-            });
-          }
-        } else {
+        } else if (stillOut === 0) {
           // Sem a volta medida no despacho nao ha previsao: o operador ve
           // "sem previsao" em vez de um horario inventado.
           this.logger.warn(
@@ -1963,7 +2123,7 @@ export class CourierLinkService {
         },
         data: { lastSeenAt: now },
       });
-      return { registrado, effects };
+      return { registrado, effects, pendingReturnRunId };
     });
 
     if (outcome.registrado) {
@@ -1982,6 +2142,15 @@ export class CourierLinkService {
         delivery.id,
       );
       this.delivery.physical.announce(outcome.effects);
+      // A volta desta casa ainda nao foi medida: pedida para depois do
+      // commit (Entregas V3 5.3). Nunca prende o toque.
+      if (outcome.pendingReturnRunId) {
+        this.delivery.scheduleRunReturnLeg(
+          run.tenantId,
+          run.branchId,
+          outcome.pendingReturnRunId,
+        );
+      }
     }
     return { outcome: outcome.registrado ? 'applied' : 'already-applied' };
   }
@@ -2350,6 +2519,152 @@ function portalRunIdentity(
       runIds.size === 0 && departures.size === 1 && departure != null
         ? new Date(departure)
         : null,
+  };
+}
+
+/**
+ * A referencia da corrida da vista (Entregas V3 5.3), sobre as colunas que a
+ * revisao do portal observa: paradas vivas desta corrida, as tiradas na rua e
+ * a linha da corrida. Sem geometria: o portal nao desenha perna — a volta
+ * "com hora" e a hora gravada pelo servidor (que so a grava quando vem de
+ * roteirizador). Corrida legada ou sem corrida: nada.
+ */
+function portalRunProgress(
+  active: ReadonlyArray<{
+    id: string;
+    code: string;
+    neighborhood: string | null;
+    status: string;
+    routeSeq: number | null;
+    attemptNo: number;
+    runId: string | null;
+    latitude: number;
+    longitude: number;
+    dispatchedAt: Date | null;
+    arrivedAt: Date | null;
+    deliveredAt: Date | null;
+    courierReportedDeliveredAt: Date | null;
+    returnedAt: Date | null;
+    returnDueAt: Date | null;
+  }>,
+  removed: ReadonlyArray<{
+    id: string;
+    code: string;
+    neighborhood: string | null;
+    status: string;
+    routeSeq: number | null;
+    attemptNo: number;
+    dispatchedAt: Date | null;
+    arrivedAt: Date | null;
+    cancelledAt: Date | null;
+    returnedAt: Date | null;
+  }>,
+  deliveryRun: {
+    id: string;
+    dispatchedAt: Date;
+    returnDueAt: Date | null;
+    returnedAt: Date | null;
+    courierReportedReturnAt: Date | null;
+    closedAt: Date | null;
+  } | null,
+): CourierPortalRunProgress {
+  if (!deliveryRun) return { next: null, returnInfo: null, removedStops: [] };
+  const own = active.filter((row) => row.runId === deliveryRun.id);
+  const semPerna = {
+    legFromKind: null,
+    legFromDeliveryId: null,
+    legTargetLatitude: null,
+    legTargetLongitude: null,
+    hasRouteGeometry: false,
+    routeSource: null,
+    routeDurationSec: null,
+    hasReturnGeometry: false,
+    returnRouteSource: null,
+    returnRouteDurationSec: null,
+  };
+  const progress = computeRunProgress({
+    run: {
+      dispatchedAt: deliveryRun.dispatchedAt,
+      // A revisao do plano ainda nao desce ao portal (5.5/5.7): a referencia
+      // aqui e a dos fatos, que e o que decide a proxima e a volta.
+      planRevision: 1,
+      planAppliedAt: null,
+      planStartState: null,
+      returnedAt: deliveryRun.returnedAt,
+      courierReportedReturnAt: deliveryRun.courierReportedReturnAt,
+      closedAt: deliveryRun.closedAt,
+    },
+    stops: [
+      ...own.map((row) => ({
+        ...semPerna,
+        id: row.id,
+        code: row.code,
+        status: row.status,
+        routeSeq: row.routeSeq,
+        attemptNo: row.attemptNo,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        dispatchedAt: row.dispatchedAt,
+        arrivedAt: row.arrivedAt,
+        deliveredAt: row.deliveredAt,
+        courierReportedDeliveredAt: row.courierReportedDeliveredAt,
+        cancelledAt: null,
+        returnedAt: row.returnedAt,
+      })),
+      ...removed.map((row) => ({
+        ...semPerna,
+        id: row.id,
+        code: row.code,
+        status: row.status,
+        routeSeq: row.routeSeq,
+        attemptNo: row.attemptNo,
+        latitude: 0,
+        longitude: 0,
+        dispatchedAt: row.dispatchedAt,
+        arrivedAt: row.arrivedAt,
+        deliveredAt: null,
+        courierReportedDeliveredAt: null,
+        cancelledAt: row.cancelledAt,
+        returnedAt: row.returnedAt,
+      })),
+    ],
+  });
+  const byId = new Map<string, { code: string; neighborhood: string | null }>(
+    [...own, ...removed].map((row) => [row.id, row]),
+  );
+  let returnInfo: CourierPortalRunProgress['returnInfo'] = null;
+  if (progress.next?.kind === 'RETURN') {
+    const fromId = progress.returnEstimate?.fromDeliveryId ?? null;
+    const from = fromId ? byId.get(fromId) : undefined;
+    const dueAt =
+      deliveryRun.returnDueAt ??
+      own.find((row) => row.id === fromId)?.returnDueAt ??
+      null;
+    returnInfo = {
+      fromDeliveryId: fromId,
+      fromCode: from?.code ?? null,
+      fromNeighborhood: from?.neighborhood ?? null,
+      dueAt: dueAt?.toISOString() ?? null,
+      basis: dueAt ? 'ROUTER' : fromId ? 'PENDING' : 'UNKNOWN_ORIGIN',
+    };
+  }
+  return {
+    next: progress.next,
+    returnInfo,
+    removedStops: progress.removed
+      .filter((item) => item.reason === 'CANCELLED')
+      .map((item) => {
+        const row = byId.get(item.deliveryId);
+        return {
+          deliveryId: item.deliveryId,
+          code: row?.code ?? '',
+          neighborhood: row?.neighborhood ?? null,
+          status: 'CANCELLED' as const,
+          removedByStore: true as const,
+          visited: item.visited,
+          goodsOnBoard: item.goodsOnBoard,
+        };
+      }),
   };
 }
 

@@ -41,6 +41,26 @@ describe('MetricsService', () => {
     expect(output).not.toMatch(/restaurant_os_delivery_legacy_run_groups\{/);
   });
 
+  it('contador da volta nao derivada (Entregas V3, 5.3): sempre exposto, zero antes, sem rotulo', () => {
+    const metrics = new MetricsService();
+    // Sai zerado: o alerta separa "nenhuma falha" de "a metrica sumiu".
+    expect(metrics.renderPrometheus()).toMatch(
+      /^restaurant_os_delivery_return_leg_failures_total 0$/m,
+    );
+    metrics.incDeliveryReturnLegFailure();
+    metrics.incDeliveryReturnLegFailure();
+    const output = metrics.renderPrometheus();
+    expect(output).toContain(
+      '# TYPE restaurant_os_delivery_return_leg_failures_total counter',
+    );
+    expect(output).toMatch(
+      /^restaurant_os_delivery_return_leg_failures_total 2$/m,
+    );
+    expect(output).not.toMatch(
+      /restaurant_os_delivery_return_leg_failures_total\{/,
+    );
+  });
+
   it('expõe counters e histogramas Prometheus com buckets cumulativos', () => {
     const metrics = new MetricsService();
     metrics.requestStarted();
