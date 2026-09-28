@@ -4527,3 +4527,202 @@ volta a mostrá-lo.
   lock"; a força foi escolhida pelo achado acima.
 - **Critérios e rastreabilidade** não foram tocados: `criterios.json` fica
   como está, por instrução desta execução.
+
+## Incremento 8, subpasso 8.8: o resultado da sugestão (AI10)
+
+Sobre o 8.7 (`e0346149`). Commit `45c75d61` (código, testes, drill e
+capturas); a prova PG18 e este texto no commit seguinte.
+
+### O que mudou
+
+**Migração aditiva** `20260928170000_sinapse_chegada_resultado`, sem função,
+gatilho ou bloco DO, e sem coluna em tabela existente:
+- tipos `SinapseOutcomeStatus` (OPEN, FINAL) e `SinapseOutcomeFollowed`
+  (APPLIED, MANUAL_SAME, MANUAL_DIFFERENT, NOT_DISPATCHED, UNKNOWN);
+- tabela `SinapseArrivalOutcome`, uma linha por decisão (único em
+  `decisionId`): o que foi seguido, a corrida real (`runId`, sem FK, como no
+  projeto), estado, motivo de fechamento, revisão, digest dos fatos e três
+  JSON (paradas, corrida e métricas);
+- FKs compostas com a filial e com a decisão, as duas em CASCADE, com
+  `NOT VALID` + `VALIDATE`. O resultado some com a decisão, e herda o prazo
+  dela;
+- quatro CHECKs em que nenhum ramo dá NULL. `revision`, `status`,
+  `factsDigest` e os JSON são NOT NULL. O único ramo com coluna anulável
+  compara `finalReason` depois de `IS NOT NULL AND`. ABERTA não tem motivo nem
+  hora de fechamento; FINAL tem os dois, e o motivo é um dos quatro. O digest
+  tem 64 hexadecimais, e as paradas são lista;
+- índices por filial e hora da decisão (o resumo) e por filial e fechamento.
+
+**O avaliador** (`arrival-outcome.ts`, puro; `arrival-outcome.service.ts`,
+a fiação) roda como **quarto subciclo** de `OutcomeEvaluationRunner.run`, no
+job `SinapseOutcomeEvaluate` que já existia (lease e cadência de 5 min). Não
+depende de ninguém abrir uma tela. Uma falha dele conta como falha do
+subciclo (`failedStage`), como a dos outros três.
+- **Candidatas** (PD11): decisões `sinapse.arrival.run_plan` de 2 min a 48 h
+  atrás, em lote de 200, que:
+  - foram respondidas (`operatorAction`); ou
+  - têm corrida aplicada (`planDecisionId`); ou
+  - estavam **em vigor** num despacho: a última da filial antes da saída e
+    dentro da validade do plano (120 s). É a contrafactual do OBSERVE.
+
+  Decisão que ninguém respondeu, que não foi aplicada e que não estava em
+  vigor em saída nenhuma não ganha linha. Linha FINAL só é revista até 7 dias.
+- **Fatos, cada um com a base** (a regra física do incremento 2, já na base):
+  - pronto: a maior `readyAt` das comandas, e só quando toda comanda não
+    cancelada tem hora;
+  - saída: `dispatchedAt` da corrida da parada;
+  - chegada: só com relato do entregador (o "Cheguei", ou o "Entreguei" que
+    carimba a porta). A baixa do operador grava `arrivedAt` na hora da baixa,
+    e isso é hora de processamento;
+  - **entrega: `deliveredAt` só com `courierReportedDeliveredAt`** (base
+    `courier_report`). Entregue sem relato é `PHYSICAL_TIME_UNKNOWN`: nunca
+    `settledAt`, nunca o Recolher;
+  - cancelada: ausência `CANCELLED`, não visita. Parada que sumiu:
+    `STOP_GONE`;
+  - volta: o relato (`reported`) e o Recolher (`collect_upper_bound`, um
+    teto).
+- **Seguida?** Pela corrida de verdade. APPLIED quando a corrida carrega a
+  decisão; MANUAL_SAME com o mesmo entregador, a mesma composição e a mesma
+  ordem; MANUAL_DIFFERENT; NOT_DISPATCHED quando nenhuma parada saiu; UNKNOWN
+  quando saiu sem identidade de corrida (legado).
+- **Métricas**: erro de pronto por base, erro de chegada por fonte da matriz,
+  erro de saída (novo), espera depois de pronto e a faixa P80. Os helpers de
+  `decision-log.ts` que estavam sem uso foram reaproveitados.
+- **FINAL** quando toda parada é terminal e a corrida voltou
+  (`RUN_COMPLETED`), quando tudo foi cancelado antes de sair
+  (`RUN_CANCELLED`), ou depois de 6 h (`NOT_DISPATCHED` ou `WINDOW_ELAPSED`).
+- **Idempotente.** O digest é só dos fatos, nunca da hora da avaliação:
+  fatos iguais não escrevem. A escrita é numa transação com a posse do job
+  conferida (`assertOwnedWithin`) e a trava consultiva da filial (a mesma da
+  resposta à sugestão). Linha nova por `create`; a existente por CAS em
+  `revision` + `factsDigest`. Dois avaliadores ao mesmo tempo dão uma linha e
+  uma escrita; o 23505 do perdedor vira "sem mudança". `finalizedAt` fica o
+  da primeira vez que fechou.
+- **Espelho**: ao escrever, `decisionData.outcome` recebe só números, a
+  revisão e o motivo (sem paradas nem horas de cliente).
+
+**O retrato** passa a levar a faixa alta da previsão de preparo
+(`readyAtP80`), sem o piso do minuto, e o registro da decisão a guarda por
+parada. Pronto observado e desconhecido não têm faixa.
+
+**A rota** `GET /delivery/sinapse/outcomes/summary?from&to`
+(`delivery.view`, PD12). Janela padrão de 7 dias, no máximo 31; janela
+inválida é 400 `SINAPSE_OUTCOME_RANGE_INVALID`, larga demais é 400
+`SINAPSE_OUTCOME_RANGE_TOO_WIDE`. Só agregados: quantas decisões (fechadas e
+em aberto), o que foi seguido, erro (mediana e p90, em segundos) por base da
+prontidão e por fonte da matriz, erro da saída, a faixa P80
+`{covered, total, rate}` e as ausências. Até 5.000 linhas por resposta, com
+`truncated`. O instantâneo do mapa não lê resultados.
+
+**Web.** No painel da Sinapse das Configurações, um cabeçalho "Resultados" e
+o botão "Ver os resultados". A seção (`SinapseOutcomeSection`) chega por
+`import()` no toque, com a parte de locale própria `sinapseOutcome`:
+- período de 1, 7 ou 30 dias;
+- o que foi feito com a sugestão;
+- erro em minutos com sinal ("positivo é atraso"), por base e por fonte, com
+  o número de casos de cada linha;
+- a faixa P80 como "N de M", nunca percentual;
+- as paradas: entregues pela hora do "Entreguei", sem hora da porta,
+  canceladas e as que não saíram;
+- "Não mede economia nem diz o que causou o quê".
+
+As regras de estilo da seção moram em `settings.css` (ver Desvios).
+
+**Retenção e inventários.** Recurso `sinapse-arrival-outcome` (`AI_DECISION`,
+180 dias, `ARCHIVE_ONLY`, sem dado pessoal), política `2026-09-28.v14`, e a
+linha da versão no inventário LGPD. Contrato de isolamento de tenant: modelo
+com filial obrigatória, relação crítica composta e constraint validada.
+
+### Decisões do projeto adotadas (§8)
+
+- **PD11**: escopo "aplicada, respondida ou em vigor no despacho"; 6 h para
+  fechar; 7 dias para fato atrasado.
+- **PD12**: resumo com `delivery.view`.
+- **A regra física do incremento 2**, já mergeada na base: a entrega é o
+  "Entreguei"; a baixa legada sem relato é `PHYSICAL_TIME_UNKNOWN`. O projeto
+  previa essa regra como o plano B se o incremento 2 não tivesse chegado; ela
+  é a mesma com ele.
+
+### Vermelho → verde
+
+Mutações no código, com a saída em `scratchpad/sinapse-87/red88-summary.log`
+e `red88-runner.log`:
+
+| Mutação | Teste que ficou vermelho |
+| --- | --- |
+| entrega pela baixa, sem relato (`entrega-sem-relato`) | unitário: a baixa legada e o "Cheguei" antes da baixa; integração: `PHYSICAL_TIME_UNKNOWN`, o Recolher nunca é entrega |
+| hora da avaliação no digest (`digest-com-hora`) | unitário: o digest é dos fatos; integração: rodar de novo não escreve |
+| escrever sempre, sem comparar o digest (`sempre-escreve`) | integração: rodar de novo não escreve; o despacho manual atrasado revisa uma vez |
+| ordem ignorada no "seguida?" (`ordem-ignorada`) | unitário: outra ordem é MANUAL_DIFFERENT |
+| sem o escopo (`sem-escopo`) | integração: em OBSERVE, a decisão que ninguém seguiu não ganha linha |
+| o 23505 contado como falha (`unica-como-falha`) | integração: dois avaliadores, uma linha, uma escrita |
+| P80 fora do retrato (`p80-fora`) | unitário do retrato: a faixa viaja sem o piso do minuto |
+| o runner sem o subciclo, e a falha dele não contando | `outcome-evaluation.runner.spec`: 3 testes |
+
+Na web, o teste de comportamento da seção pegou a faixa de erro sem a
+unidade ("0 · +1 (31 casos)"): o texto dos dois catálogos passou a dizer
+"min".
+
+### Estoque e dinheiro
+
+O avaliador só lê. Ele escreve só `SinapseArrivalOutcome` e o espelho em
+`AiDecisionLog.decisionData.outcome`. Não toca entrega, corrida, conta,
+pagamento, caixa ou estoque, e não importa o módulo de entregas: os fatos
+vêm de leituras com `tenantId` e `branchId` literais.
+
+### Testes que mudaram de expectativa, e por quê
+
+- **`arrival.service.spec.ts`**: as paradas gravadas no registro ganharam
+  `readyAtP80: null` (pronto observado não tem faixa).
+- **`route-authority-inventory.spec.ts`**: a rota nova do resumo.
+- **Contrato de isolamento de tenant e política de retenção (v14)**: o modelo
+  novo. O inventário LGPD cita a versão da política.
+- O resultado do runner ganhou `arrivalOutcomes` **só** quando o serviço está
+  presente; os testes antigos do runner não mudaram.
+
+### Validação
+
+| Verificação | Resultado |
+| --- | --- |
+| `tsc -p tsconfig.build.json` | OK |
+| Unitários da API | 670 suítes, 9.316 testes |
+| `pnpm test:integration` | 136 suítes, 1.055 testes, todos passando |
+| `pnpm test:e2e` | 9 suítes, 31 testes |
+| Orçamento de lint | 897, PASS (igual). A primeira rodada achou dois diagnósticos novos, e os dois foram corrigidos no código, sem subir o orçamento: uma asserção de tipo desnecessária no serviço, e um `expect.stringMatching` sem tipo no teste de escopo, reescrito com as mesmas três conferências (uma linha; a decisão em vigor; `MANUAL_SAME` ou `MANUAL_DIFFERENT`; ABERTA) |
+| `check-tenant-query-scoping` | OK, nenhuma consulta nova sem `tenantId` |
+| `check-tenant-isolation` | OK: 175 modelos, 73 relações críticas compostas, 143 constraints validadas |
+| `node --test "scripts/tests/*.test.mjs"` | 757: 756 passando, 0 falhas, 1 pulado que já vinha pulado (o do launcher do studio) |
+| Painel: testes, typecheck e lint | 3.630/3.630; OK; PASS (37/39). Depois do prettier, os 3 arquivos do 8.8 de novo: 15/15 |
+| Build e orçamento | `/app/delivery` 407.085 → 407.106 B; configurações 401.147 → 401.110 B; entrada 166.388 → 166.441 B (ver `performance.md`) |
+| `check-web-browser-quality.mjs`, claro e escuro | `/app/settings`: saída 0, 7 viewports sem falha em cada tema, 350.413 B de script. `/app/delivery`: saída 0, 6 viewports sem falha em cada tema, 356.409 B |
+| `check-web-design-contract`, `check-scientific-language` | PASS (19 contratos, 24 folhas; 8 partes da Sinapse, com a `sinapseOutcome`) |
+| Política de release das migrações | nenhum finding nas duas da Sinapse do 8.7 e do 8.8 |
+| Drill PG 18.4 no `45c75d61` ([evidência](../../releases/evidence/migration-sinapse-chegada-local-2026-09-28-resultado.json)) | 43 grupos PASS. O grupo novo: tabela vazia depois da migração; ABERTA e FINAL aceitas; 10 formas recusadas pela CHECK que as nomeia (ABERTA com hora ou motivo, FINAL sem hora, sem motivo ou com motivo desconhecido, revisão 0, digest fora de hexadecimal, paradas fora de lista, corrida fora de objeto, métricas `null`); decisão repetida dá 23505; filial de outro tenant dá 23503; `followed` desconhecido dá 22P02; o resultado some com a decisão; a reexecução dá 42710; 6 constraints validadas. Janela da Sinapse com 7 arquivos e 0 findings; a janela V3 continua PASS. A janela larga do manifesto continua com os mesmos 21 achados de antes da V3 |
+
+**Capturas** em [`evidencias/sinapse-aplicar/`](evidencias/sinapse-aplicar/indice.md),
+pelo `capture-delivery-evidence.mjs`, rota `/app/settings`: a seção
+Resultados aberta no toque, nos temas claro e escuro (49 e 50). O dublê
+responde o resumo na forma do servidor; os números são do dublê, e a conta é
+das suítes da API. As capturas do 8.7 foram refeitas no mesmo build.
+
+### Desvios
+
+- **Parte de locale própria** (`sinapseOutcome`), e não a `sinapseConfig` do
+  painel: quem abre o painel não baixa os resultados. O cabeçalho e o botão
+  ficam na `sinapseConfig`.
+- **O estilo da seção mora em `settings.css`.** Uma folha no chunk da seção
+  foi medida: um arquivo de estilo a mais no build pesou em todas as rotas
+  (`/app/delivery` 407.119 → 407.200 B), porque a lista de dependências dos
+  chunks sob demanda viaja no código estático. Em `settings.css`, o bloco da
+  seção tem 46 linhas com o comentário, e a rota voltou a 407.106 B. A folha
+  é carregada com as Configurações, que já a carregavam: +102 B de CSS
+  (brotli), que o teto de script não conta.
+- **Teto de 5.000 linhas no resumo**, com `truncated`, em vez de agregar no
+  banco: as métricas moram no JSON da linha. Com a janela de no máximo 31
+  dias, o teto só é alcançado com mais de 160 decisões avaliadas por dia.
+- **A faixa P80 só existe na previsão.** Pronto observado não tem faixa, e a
+  cobertura conta só as paradas com as duas horas.
+- **`runId` sem FK**, como no projeto (§2.5): uma FK composta com
+  `SET NULL` apagaria o `tenantId`.
+- **Critérios e rastreabilidade** não foram tocados: `criterios.json` fica
+  como está, por instrução desta execução.

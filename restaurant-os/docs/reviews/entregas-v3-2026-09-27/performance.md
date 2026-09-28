@@ -655,3 +655,35 @@ worktree (fontes do painel de volta à base, o resto igual). "Depois" é o
 No navegador (`check-web-browser-quality.mjs --route=/app/delivery`, claro e
 escuro), 356.388 B de script na abertura, com a fixture em OBSERVE (sem
 cartão). Nos dois temas, 6 viewports sem falha.
+
+## 8.8 — Resultados da Sinapse nas Configurações (seção sob demanda)
+
+Mesma conta e mesma cópia de medição do 8.7. "Antes" é o 8.7 (`e0346149`),
+"depois" é o `45c75d61`, os dois construídos neste worktree.
+
+| Superfície | Antes (8.7) | Depois (8.8) | Teto |
+| --- | --- | --- | --- |
+| Rota `/app/delivery` | 397,54 KiB (407.085 B), 111 respostas | **397,56 KiB (407.106 B)**, 111 respostas | 400,00 KiB |
+| Rota de configurações | 391,75 KiB (401.147 B), 126 respostas | **391,71 KiB (401.110 B)**, 126 respostas | 400,00 KiB |
+| JS de entrada (gzip) | 162,49 KiB (166.388 B) | 162,54 KiB (166.441 B) | 165,00 KiB |
+| Fora do fecho de `settings` | — | `SinapseOutcomeSection-*` e `pt-BR.sinapseOutcome-*`: PASS | guarda nova |
+
+- **`/app/delivery` +21 B e entrada +53 B (gzip):** o carregador da parte
+  `sinapseOutcome` nos dois idiomas, no chunk de entrada que toda rota baixa.
+  Nada novo entra no fecho estático da doca.
+- **Configurações −37 B:** o `SettingsCenter` não mudou no código-fonte; a
+  diferença é a compressão dos nomes com hash que ele cita. O painel da
+  Sinapse (sob demanda) foi de 6.339 para 7.106 B: o cabeçalho, o botão e o
+  carregador da seção. A parte `pt-BR.sinapseConfig` foi de 3.508 para
+  3.612 B.
+- **Só no toque:** a seção (`SinapseOutcomeSection`, 1.784 B) e o texto dela
+  (`pt-BR.sinapseOutcome`, 1.349 B).
+- **CSS:** as regras da seção entraram em `settings.css` (a folha das
+  Configurações, 7.381 → 7.483 B). Uma folha própria no chunk da seção foi
+  medida antes e descartada: o arquivo de estilo a mais levou
+  `/app/delivery` a 407.200 B (+81 B em todas as rotas).
+
+No navegador (`check-web-browser-quality.mjs`, claro e escuro), na abertura:
+- `/app/settings`: 350.413 B de script, 7 viewports sem falha em cada tema;
+- `/app/delivery`: 356.409 B (8.7: 356.388 B, +21 B), 6 viewports sem falha
+  em cada tema, com a fixture em OBSERVE.
