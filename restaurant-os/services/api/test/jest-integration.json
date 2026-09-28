@@ -75,6 +75,7 @@
     "<rootDir>/delivery/physical-completion-repair.integration.spec.ts",
     "<rootDir>/delivery/physical-pending-alert.integration.spec.ts",
     "<rootDir>/delivery/refund-delivery-cas.integration.spec.ts",
+    "<rootDir>/delivery/rollback-census.integration.spec.ts",
     "<rootDir>/domain-events/financial-idempotency.integration.spec.ts",
     "<rootDir>/domain-events/idempotency-kernel.integration.spec.ts",
     "<rootDir>/domain-events/inbox.integration.spec.ts",
