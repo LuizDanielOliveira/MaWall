@@ -787,6 +787,81 @@ describe('replanejamento da corrida (integracao, Entregas V3 5.5)', () => {
     },
   );
 
+  /*
+   * V3-PER11 (Entregas V3, incremento 7): ROTEIRIZADOR EM CARGA E PLANO
+   * OBSOLETO VOLTANDO TARDE. A previa mede as pernas no roteirizador depois
+   * de ler a corrida; em carga ele demora. Enquanto ele calcula, nenhuma
+   * transacao fica aberta e o "Entreguei" do entregador conclui; quando o
+   * roteirizador responde, a previa volta com a base de ANTES do relato — e
+   * aplica-la e 409 STALE, sem escrita nenhuma.
+   */
+  ti(
+    'V3-PER11: roteirizador em carga — a previa espera sem transacao aberta, o "Entreguei" conclui no meio, e a previa que volta tarde e recusada sem escrita',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const rota = router(w);
+      const s = build(prisma, rota);
+      relogio('20:00');
+      const { a, runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      relogio('20:02');
+
+      // Daqui em diante toda perna pedida ao roteirizador espera o freio.
+      let solta!: () => void;
+      const freio = new Promise<void>((resolve) => (solta = resolve));
+      const responde = rota.routes.getMockImplementation()!;
+      const pedidasAntes = rota.routes.mock.calls.length;
+      rota.routes.mockImplementation((de: Ponto, para: Ponto) =>
+        freio.then(() => responde(de, para)),
+      );
+      const previa = s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'OPERATOR' },
+        `replan.preview.${runId}.carga`,
+      );
+      await esperaAte(() => rota.routes.mock.calls.length > pedidasAntes);
+      expect(await transacoesAbertas()).toBe(0);
+
+      // O comando do entregador nao espera o roteirizador. (Um minuto: a
+      // previa segue valida, e a recusa abaixo e pela BASE, nao pelo prazo.)
+      relogio('20:03');
+      await s.portal.delivered(run, a, {}, `courier.delivered.${a}`);
+      expect((await linha(prisma, w, a)).status).toBe('DELIVERED');
+
+      // O roteirizador responde: a previa volta TARDE, com a base de antes.
+      solta();
+      const velha = await previa;
+      expect(velha.baseRevision).toBe(1);
+      const antes = await retrato(prisma, w, runId);
+      const portalAntes = await revisaoDoPortal(prisma, w);
+      const erro = await s.controller
+        .replanApply(
+          actor(w),
+          runId,
+          { previewId: velha.previewId, basisHash: velha.basisHash },
+          `replan.apply.${velha.previewId}`,
+          '"1"',
+        )
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+      expect(erro).toMatchObject({
+        response: { code: 'DELIVERY_RUN_REPLAN_STALE', retry: 'PREVIEW_AGAIN' },
+      });
+      const changes = (
+        erro as { response: { changes: Array<{ label: string }> } }
+      ).response.changes;
+      expect(changes.map((change) => change.label).join(' ')).toMatch(
+        /foi entregue\./,
+      );
+      expect(await retrato(prisma, w, runId)).toEqual(antes);
+      expect(await revisaoDoPortal(prisma, w)).toBe(portalAntes);
+      expect((await cabeca(prisma, w, runId)).planRevision).toBe(1);
+    },
+  );
+
   ti(
     'V3-RUN08: rollback forcado (falha na trilha) nao deixa nada e nao avisa ninguem; a mesma chave aplica depois',
     async () => {
@@ -1895,6 +1970,36 @@ async function esperaTravados(n: number) {
   } finally {
     await observer.end();
   }
+}
+
+/**
+ * Quantas sessoes DESTE banco estao dentro de uma transacao agora (fora a
+ * que pergunta). O teste roda em serie (`--runInBand`): o banco e so dele.
+ */
+async function transacoesAbertas(): Promise<number> {
+  const observer = new Client({ connectionString: process.env.DATABASE_URL });
+  await observer.connect();
+  try {
+    const rows = await observer.query<{ open: string }>(`
+      SELECT count(*)::text AS open
+      FROM pg_stat_activity
+      WHERE datname = current_database()
+        AND pid <> pg_backend_pid()
+        AND xact_start IS NOT NULL
+    `);
+    return Number(rows.rows[0]?.open ?? 0);
+  } finally {
+    await observer.end();
+  }
+}
+
+/** Espera a condicao valer sem depender do relogio (o `Date` e falso). */
+async function esperaAte(condicao: () => boolean) {
+  for (let i = 0; i < 2_000; i += 1) {
+    if (condicao()) return;
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  throw new Error('a condicao nao chegou');
 }
 
 /** A derivacao pos-commit, observada: a promessa de cada chamada. */

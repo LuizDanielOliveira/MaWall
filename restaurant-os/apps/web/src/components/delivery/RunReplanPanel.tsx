@@ -87,6 +87,17 @@ export function RunReplanPanel({
   });
   const runId = dock.id;
 
+  /*
+   * A REVISAO EM VIGOR, lida quando a previa CHEGA (Entregas V3, incremento
+   * 7 — V3-PER11). O roteirizador em carga demora; se outro plano foi
+   * publicado enquanto ele calculava, a releitura ja trouxe a revisao nova e
+   * a previa que chega e de uma base que nao vale mais.
+   */
+  const currentBase = useRef(baseRevision);
+  useEffect(() => {
+    currentBase.current = baseRevision;
+  }, [baseRevision]);
+
   const opened = useRef(false);
   useEffect(() => {
     alive.current = true;
@@ -111,7 +122,17 @@ export function RunReplanPanel({
           { baseRevision: base, reason },
           { idempotencyKey: previewKey(runId), signal: controller.signal },
         );
-        if (alive.current) setState({ status: "ready", preview: next });
+        // Uma previa pedida depois desta ja esta em voo: esta e velha.
+        if (!alive.current || inFlight.current !== controller) return;
+        // O PLANO OBSOLETO VOLTANDO TARDE e descartado na chegada, nunca
+        // oferecido para publicar: a previa sai de novo da revisao em vigor
+        // (uma vez; a proxima divergencia fica com o conflito do servidor).
+        if (next.baseRevision !== currentBase.current && retryOnConflict) {
+          setNotice({ kind: "conflict" });
+          await preview(currentBase.current, false);
+          return;
+        }
+        setState({ status: "ready", preview: next });
       } catch (error) {
         if (!alive.current || controller.signal.aborted) return;
         const failure = replanFailureOf(error);
