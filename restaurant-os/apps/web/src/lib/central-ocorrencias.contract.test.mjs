@@ -184,10 +184,8 @@ test("4.8d: a parte existe nos dois idiomas com as mesmas chaves e cobre o vocab
   assert.match(copy.panel.resolve.routeHint, /não estorna nem baixa estoque/);
 });
 
-test("4.8d: as acoes que a tela oferece por tipo sao o espelho de INCIDENT_RESOLUTIONS_BY_KIND do servidor", async () => {
-  const { incidentActions, DELIVERY_INCIDENT_KINDS } = await import(
-    "../components/delivery/delivery-incident-view.ts"
-  );
+/** `INCIDENT_RESOLUTIONS_BY_KIND` lido da fonte do servidor: tipo -> resolucoes. */
+function serverResolutionsByKind() {
   const all = serverList(incidentSource, "DELIVERY_INCIDENT_RESOLUTIONS");
   const start = incidentSource.indexOf("export const INCIDENT_RESOLUTIONS_BY_KIND");
   const block = incidentSource.slice(start, incidentSource.indexOf("});", start));
@@ -204,6 +202,14 @@ test("4.8d: as acoes que a tela oferece por tipo sao o espelho de INCIDENT_RESOL
         : codes(listed),
     );
   }
+  return allowed;
+}
+
+test("4.8d: as acoes que a tela oferece por tipo sao o espelho de INCIDENT_RESOLUTIONS_BY_KIND do servidor", async () => {
+  const { incidentActions, DELIVERY_INCIDENT_KINDS } = await import(
+    "../components/delivery/delivery-incident-view.ts"
+  );
+  const allowed = serverResolutionsByKind();
   const kinds = [
     ...serverList(incidentSource, "COURIER_INCIDENT_KINDS"),
     ...serverList(incidentSource, "SYSTEM_INCIDENT_KINDS"),
@@ -244,4 +250,56 @@ test("4.8e: o alvo `delivery` do alerta existe dos dois lados, com o endereco da
     dashboard,
     /focusedIncident=\{\s*operationTarget\?\.section === "delivery"\s*\? operationTarget\.entityId\s*: null\s*\}/,
   );
+});
+
+/*
+ * 4.6 (V3-INC02): A CORRECAO DO DESTINO E OUTRO CHUNK, pedido pelo painel so
+ * quando a loja abre o formulario (o painel ja e sob demanda); o texto vem na
+ * parte `deliveryIncident`, que chega com o painel. O botao so aparece nos
+ * tipos que o servidor deixa resolver com `ADDRESS_CORRECTED`.
+ */
+test("4.6: a correcao do destino chega por import() do painel, o gate a cobra e o botao e o espelho dos tipos que aceitam ADDRESS_CORRECTED", async () => {
+  const panelSource = read("../components/delivery/DeliveryIncidentPanel.tsx");
+  assert.match(
+    panelSource,
+    /const DeliveryDestinationForm = lazy\(\(\) =>\s*import\("\.\/DeliveryDestinationForm"\)/,
+  );
+  for (const [name, source] of [
+    ["RoutesDeliveries", routes],
+    ["RunInspector", inspector],
+    ["RunCard", card],
+    ["DeliveryIncidentPanel", panelSource],
+  ])
+    assert.ok(
+      !staticImports(source).includes("./DeliveryDestinationForm"),
+      `${name} importa o formulario do destino`,
+    );
+  const gate = read("../../../../scripts/check-web-bundle-budget.mjs");
+  const lazyOnly = gate.slice(
+    gate.indexOf("const LAZY_ONLY_BY_SECTION"),
+    gate.indexOf("});", gate.indexOf("const LAZY_ONLY_BY_SECTION")),
+  );
+  // O formulario e o cliente que ele divide com o painel (chunk proprio).
+  for (const prefix of ["DeliveryDestinationForm-", "incident-api-"])
+    assert.ok(lazyOnly.includes(`"${prefix}"`), `gate sem ${prefix}`);
+
+  // O cliente da rota nova: a versao da ENTREGA em If-Match e a chave do gesto.
+  const client = read("../components/delivery/incident-api.ts");
+  assert.match(client, /`\/delivery\/\$\{encodeURIComponent\(deliveryId\)\}\/destination`/);
+  assert.match(client, /headers: \{ "If-Match": `"\$\{version\}"` \}/);
+
+  const { destinationCorrectable } = await import(
+    "../components/delivery/delivery-incident-view.ts"
+  );
+  const allowed = serverResolutionsByKind();
+  for (const [kind, resolutions] of allowed) {
+    assert.equal(
+      destinationCorrectable({ kind, status: "OPEN", deliveryId: "d-1" }),
+      resolutions.includes("ADDRESS_CORRECTED"),
+      `correcao do destino em ${kind}`,
+    );
+  }
+  // Encerrada ou de nivel corrida: nao ha destino a corrigir.
+  assert.equal(destinationCorrectable({ kind: "WRONG_ADDRESS", status: "RESOLVED", deliveryId: "d-1" }), false);
+  assert.equal(destinationCorrectable({ kind: "WRONG_ADDRESS", status: "OPEN", deliveryId: null }), false);
 });

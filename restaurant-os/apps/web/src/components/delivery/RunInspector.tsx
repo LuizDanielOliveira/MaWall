@@ -135,6 +135,8 @@ export function RunInspector({
   canReplan,
   incidents,
   canView,
+  canSearchAddress,
+  deliveries,
   runInDock,
   onReplanned,
   onRunChanged,
@@ -163,6 +165,10 @@ export function RunInspector({
   incidents: readonly DeliveryIncidentBrief[] | undefined;
   /** `delivery.view`: quem abre a ocorrencia da ciencia dela (D5). */
   canView: boolean;
+  /** `delivery.create`: a busca de endereco da correcao do destino (4.6). */
+  canSearchAddress: boolean;
+  /** As entregas do instantaneo (a correcao do destino le a versao, 4.6). */
+  deliveries: readonly DeliveryDto[];
   /** A corrida esta na doca? So entao "Abrir a corrida" aparece. */
   runInDock: (runId: string) => boolean;
   /** O plano novo foi publicado: a Central rele o instantaneo. */
@@ -333,6 +339,8 @@ export function RunInspector({
               briefs={incidents}
               canView={canView}
               canDispatch={canReplan}
+              canSearchAddress={canSearchAddress}
+              deliveries={deliveries}
               runInDock={runInDock}
               onNavigate={openIncident}
               onOpenRun={(id) => onNavigate({ mode: "run", runId: id })}

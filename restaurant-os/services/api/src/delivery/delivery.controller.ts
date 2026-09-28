@@ -57,6 +57,7 @@ import {
   CreateDeliveryDto,
   DeliveryAddressDto,
   DeliveryConfigDto,
+  DeliveryDestinationDto,
   DeliveryIncidentInstructionDto,
   DeliveryIncidentListQueryDto,
   DeliveryIncidentResolveDto,
@@ -223,6 +224,31 @@ export class DeliveryController {
       this.scope(user),
       incidentId,
       body,
+    );
+  }
+
+  /**
+   * A CORRECAO DO DESTINO (Entregas V3 4.6, INC02): `delivery.dispatch` (D8),
+   * como instruir e resolver — quem manda na rua corrige para onde a rua vai.
+   * Nao mexe em preco, taxa nem repasse; a geometria nova e do replanejamento
+   * (inc. 5). A versao da ENTREGA vai em `If-Match` (obrigatorio), como na
+   * troca de entregador; o recibo HTTP da classe guarda so ids e versoes.
+   */
+  @RequirePermissions('delivery.dispatch')
+  @Post(':id/destination')
+  async correctDestination(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: DeliveryDestinationDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    // `async`: a falta do If-Match vira recusa da promessa, como as outras.
+    return await this.deliveryIncidents().correctDestination(
+      user,
+      this.scope(user),
+      id,
+      body,
+      this.deliveryVersion(ifMatch, true)!,
     );
   }
 

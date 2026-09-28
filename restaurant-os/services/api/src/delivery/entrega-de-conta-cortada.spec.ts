@@ -63,13 +63,14 @@ import type { DeliveryService } from './delivery.service';
  * efeitos fisicos (trinta) e, no 6.2, o historico e o recibo pelo caixa
  * (trinta e tres). No 4.5, as cinco das ocorrencias (trinta e oito); no 6.5,
  * a correcao da contagem do recibo (trinta e nove); no 5.5, a previa e a
- * aplicacao do replanejamento (quarenta e uma).
+ * aplicacao do replanejamento (quarenta e uma); no 4.6, a correcao do
+ * destino (quarenta e duas).
  *
  * O risco nao e teorico e esta escrito no repositorio:
  * `TenantLifecycleService.liveWorkWarnings` avisa a quem vai cortar uma conta
  * que "existe entrega ja PAGA que ainda nao chegou na porta (...) aqui NAO ha
  * rede automatica: nenhum processo conclui, cancela ou estorna entrega
- * sozinho". Fechar aquelas quarenta e uma rotas congelaria dinheiro de consumidor para
+ * sozinho". Fechar aquelas quarenta e duas rotas congelaria dinheiro de consumidor para
  * sempre — e a conta em `BILLING_BLOCKED`, ao contrario da suspensa, mantem
  * toda sessao viva justamente para que alguem ainda possa termina-las.
  */
@@ -512,6 +513,24 @@ const INVOCACOES: Invocacao[] = [
         }),
       ),
   },
+  // A CORRECAO DO DESTINO (Entregas V3 4.6): muda para onde vai uma entrega
+  // que ja esta na rua e resolve a ocorrencia dela — termina trabalho, nunca
+  // comeca. Fora do portao, como as vizinhas.
+  {
+    metodo: 'correctDestination',
+    chamar: (c) =>
+      c.correctDestination(
+        USER,
+        ID,
+        {
+          address: 'Rua Corrigida, 99',
+          lat: -23.5,
+          lng: -46.6,
+          incidentId: 'ocorrencia-1',
+        },
+        '"1"',
+      ),
+  },
   // O replanejamento (Entregas V3 5.5) reorganiza uma corrida que JA esta na
   // rua: termina trabalho, como cancelar e recolher. Fora do portao.
   {
@@ -604,6 +623,7 @@ function servicoFalso() {
     seen: metodo('incidentSeen'),
     instruction: metodo('incidentInstruction'),
     resolve: metodo('resolveIncident'),
+    correctDestination: metodo('correctDestination'),
   };
   // E a correcao da contagem (Entregas V3 6.5), a mesma lente.
   const corrections = { correct: metodo('correctRunCount') };
@@ -764,8 +784,9 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
     // proxima vai ver esta assercao vermelha e subir para corrigir a frase.
     // 33 -> 38 (Entregas V3 4.5): as cinco rotas das ocorrencias; -> 39
     // (Entregas V3 6.5): a correcao da contagem do recibo; -> 41 (Entregas V3
-    // 5.5, juntado depois): a previa e a aplicacao do replanejamento.
-    expect(INVOCACOES.length - comPortao.size).toBe(41);
+    // 5.5, juntado depois): a previa e a aplicacao do replanejamento; -> 42
+    // (Entregas V3 4.6): a correcao do destino.
+    expect(INVOCACOES.length - comPortao.size).toBe(42);
     expect(chamadas).toHaveLength(INVOCACOES.length - comPortao.size);
   });
 

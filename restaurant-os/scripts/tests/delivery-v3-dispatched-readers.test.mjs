@@ -104,6 +104,13 @@ const CLASSIFIED = {
       why: "O estado fisico (despacho, liberacao, Sinapse) conta a parada voltando como na rua ate o Recolher: ninguem despacha nem solta quem carrega comida.",
     },
   ],
+  [`${API}/delivery-incident.service.ts`]: [
+    {
+      line: "delivery.status === 'DISPATCHED' &&",
+      kind: "TENTATIVA",
+      why: "Correcao do destino (4.6): o alvo antigo da perna so e gravado na parada que ainda e destino na rua — tentativa viva, numa corrida; a voltando ja saiu do progresso.",
+    },
+  ],
   [`${API}/delivery-map-intel.ts`]: [
     {
       line: "if (d.courierId && (d.status === 'ASSIGNED' || d.status === 'DISPATCHED')) {",

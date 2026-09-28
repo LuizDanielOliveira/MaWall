@@ -4,6 +4,7 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  PreconditionFailedException,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
@@ -15,6 +16,9 @@ import { RealtimeService } from '../realtime/realtime.service';
 import {
   ACTIVE_INCIDENT_STATUSES,
   deliveryIncidentFacts,
+  incidentResolutionAllowed,
+  isActiveIncidentStatus,
+  type DeliveryIncidentKind,
   type DeliveryIncidentResolution,
   type DeliveryIncidentStatus,
   type IncidentEvidenceType,
@@ -81,6 +85,65 @@ export type StaffIncidentCommandResult = {
   status: string;
   version: number;
 };
+
+/** O recibo da correcao do destino (4.6): ids, estado e versoes, sem endereco. */
+export type DestinationCorrectionResult = {
+  ok: true;
+  deliveryId: string;
+  version: number;
+  incidentId: string;
+  incidentStatus: string;
+  incidentVersion: number;
+};
+
+/** O que a correcao do destino le da entrega travada. */
+const DESTINATION_SELECT = {
+  status: true,
+  version: true,
+  runId: true,
+  courierReportedDeliveredAt: true,
+  addressLine: true,
+  neighborhood: true,
+  latitude: true,
+  longitude: true,
+  legTargetLatitude: true,
+  attemptEndedAt: true,
+  distanceMeters: true,
+  deliveryFeeCents: true,
+} satisfies Prisma.DeliveryOrderSelect;
+
+/**
+ * O antes e o depois no fio, em texto (o `body` e o campo que a retencao e a
+ * anonimizacao alcancam). O ponto vai junto: e ele que o mapa e o motoboy
+ * seguiram.
+ */
+function destinationText(
+  before: {
+    addressLine: string;
+    neighborhood: string | null;
+    latitude: number;
+    longitude: number;
+  },
+  after: {
+    addressLine: string;
+    neighborhood: string | null;
+    lat: number;
+    lng: number;
+  },
+  note: string | null,
+): string {
+  const line = (
+    address: string,
+    district: string | null,
+    lat: number,
+    lng: number,
+  ) => `${address}${district ? ` · ${district}` : ''} (${lat}, ${lng})`;
+  return [
+    `Antes: ${line(before.addressLine, before.neighborhood, before.latitude, before.longitude)}`,
+    `Depois: ${line(after.addressLine, after.neighborhood, after.lat, after.lng)}`,
+    ...(note ? [`Observação: ${note}`] : []),
+  ].join('\n');
+}
 
 /**
  * AS OCORRENCIAS DA ENTREGA — o servico (Entregas V3 4.4/4.5).
@@ -478,6 +541,229 @@ export class DeliveryIncidentService {
   }
 
   /**
+   * `POST /delivery/:id/destination` (Entregas V3 4.6, INC02): a loja corrige
+   * o destino da parada e resolve a ocorrencia com `ADDRESS_CORRECTED`.
+   *
+   * O QUE MUDA: endereco, bairro, ponto e `version` da entrega. O portal le o
+   * destino novo pela propria linha (o gatilho da revisao do portal observa
+   * essas colunas) e o link de navegacao sai dele.
+   *
+   * O QUE NAO MUDA (§2.5): distancia cobrada, taxa, repasse, promessa e a
+   * perna planejada. `legTarget*` continua sendo o ponto para onde o plano em
+   * vigor mandou o motoboy — e e ele que faz o progresso da corrida acusar
+   * `ADDRESS_CHANGED` (a mais de 50 m), recusar a perna velha no mapa e pedir
+   * "Rota a revisar". Quem redesenha as pernas (esta e a seguinte) e o
+   * replanejamento do inc. 5 com o motivo `ADDRESS_CORRECTED`, que grava a
+   * revisao nova sem apagar a anterior. Por isso NAO ha `ROUTE_LEG_RESET` aqui
+   * (o projeto o previa antes do inc. 5): limpar `legTarget*` apagaria a
+   * unica pista de que a perna ficou velha. Na parada na rua que saiu antes do
+   * 5.2 (sem `legTarget*`), o alvo antigo e gravado agora, pelo mesmo motivo.
+   *
+   * O HISTORICO: o destino antigo e o novo ficam no fio (`ADDRESS_CORRECTED`,
+   * texto no `body`, sob a retencao do fio e redigido na anonimizacao) e na
+   * trilha (antes/depois, com a redacao de endereco da trilha). O recibo HTTP
+   * leva so ids, estado e versoes.
+   *
+   * Travas: ENTREGA -> OCORRENCIA (§6). A parada vem antes da ocorrencia na
+   * conferencia: parada entregue ou cancelada recusa, qualquer que seja a
+   * ocorrencia.
+   */
+  async correctDestination(
+    user: JwtPayload,
+    scope: Scope,
+    deliveryId: string,
+    input: {
+      address: string;
+      neighborhood?: string;
+      lat: number;
+      lng: number;
+      incidentId: string;
+      note?: string;
+    },
+    expectedVersion: number,
+  ): Promise<DestinationCorrectionResult> {
+    const now = new Date();
+    const actor = user.sub;
+    const address = input.address.trim();
+    const neighborhood = input.neighborhood?.trim() || null;
+    const note = input.note?.trim() || null;
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      if (
+        !(await lockDeliveryForUpdate(
+          tx,
+          scope.tenantId,
+          scope.branchId,
+          deliveryId,
+        ))
+      ) {
+        throw new NotFoundException('Entrega não encontrada');
+      }
+      const delivery = await tx.deliveryOrder.findFirst({
+        where: {
+          id: deliveryId,
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+        },
+        select: DESTINATION_SELECT,
+      });
+      if (!delivery) throw new NotFoundException('Entrega não encontrada');
+      if (delivery.version !== expectedVersion) {
+        throw new PreconditionFailedException({
+          code: 'DELIVERY_VERSION_MISMATCH',
+          message: 'A entrega mudou. Recarregue antes de corrigir o destino.',
+          currentVersion: delivery.version,
+        });
+      }
+      if (
+        delivery.status === 'DELIVERED' ||
+        delivery.status === 'CANCELLED' ||
+        delivery.courierReportedDeliveredAt !== null
+      ) {
+        throw new ConflictException({
+          code: 'DELIVERY_DESTINATION_CLOSED',
+          message:
+            'Esta entrega já foi concluída ou cancelada: o destino não muda mais.',
+        });
+      }
+      const [incident] = await lockIncidentsWithin(tx, scope, [
+        input.incidentId,
+      ]);
+      if (!incident) throw new NotFoundException('Ocorrência não encontrada');
+      if (incident.deliveryId !== deliveryId) {
+        throw new ConflictException({
+          code: 'DELIVERY_DESTINATION_INCIDENT_MISMATCH',
+          message: 'Esta ocorrência é de outra parada.',
+        });
+      }
+      if (!isActiveIncidentStatus(incident.status as DeliveryIncidentStatus)) {
+        throw new ConflictException({
+          code: 'DELIVERY_DESTINATION_INCIDENT_CLOSED',
+          message:
+            'Esta ocorrência já foi encerrada. Atualize a Central antes de corrigir o destino.',
+        });
+      }
+      if (
+        !incidentResolutionAllowed(
+          incident.kind as DeliveryIncidentKind,
+          'ADDRESS_CORRECTED',
+        )
+      ) {
+        throw new ConflictException({
+          code: 'DELIVERY_DESTINATION_INCIDENT_KIND',
+          message:
+            'Este tipo de ocorrência não se resolve corrigindo o endereço.',
+        });
+      }
+      // A parada que ainda e destino na rua (tentativa viva, numa corrida)
+      // sem alvo gravado (saiu antes do 5.2): o alvo antigo entra agora.
+      const onRoadWithoutTarget =
+        delivery.status === 'DISPATCHED' &&
+        delivery.attemptEndedAt === null &&
+        delivery.runId !== null &&
+        delivery.legTargetLatitude === null;
+      const updated = await tx.deliveryOrder.updateMany({
+        where: {
+          id: deliveryId,
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          version: expectedVersion,
+        },
+        data: {
+          addressLine: address,
+          neighborhood,
+          latitude: input.lat,
+          longitude: input.lng,
+          ...(onRoadWithoutTarget
+            ? {
+                legTargetLatitude: delivery.latitude,
+                legTargetLongitude: delivery.longitude,
+              }
+            : {}),
+          version: { increment: 1 },
+        },
+      });
+      if (updated.count !== 1) {
+        throw new PreconditionFailedException({
+          code: 'DELIVERY_VERSION_MISMATCH',
+          message: 'A entrega mudou. Recarregue antes de corrigir o destino.',
+        });
+      }
+      const version = expectedVersion + 1;
+      await appendIncidentEntryWithin(tx, {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        incidentId: incident.id,
+        type: 'ADDRESS_CORRECTED',
+        actor,
+        body: destinationText(
+          delivery,
+          {
+            addressLine: address,
+            neighborhood,
+            lat: input.lat,
+            lng: input.lng,
+          },
+          note,
+        ),
+        // Sem endereco nem ponto no `data`: a anonimizacao redige o `body`.
+        data: { deliveryVersion: version, runId: delivery.runId },
+        now,
+      });
+      const row = await transitionIncidentWithin(
+        tx,
+        incident,
+        { type: 'RESOLVE', resolution: 'ADDRESS_CORRECTED' },
+        { actor, now },
+      );
+      if (this.audit) {
+        await this.audit.createWithin(tx, {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          userId: actor,
+          action: 'delivery.destination_corrected',
+          entity: 'DeliveryOrder',
+          entityId: deliveryId,
+          before: {
+            addressLine: delivery.addressLine,
+            neighborhood: delivery.neighborhood,
+            latitude: delivery.latitude,
+            longitude: delivery.longitude,
+          },
+          after: {
+            addressLine: address,
+            neighborhood,
+            latitude: input.lat,
+            longitude: input.lng,
+          },
+          metadata: {
+            incidentId: incident.id,
+            incidentKind: incident.kind,
+            runId: delivery.runId,
+            version,
+            // O que a correcao NAO mexe, gravado para quem auditar (§2.5).
+            distanceMeters: delivery.distanceMeters,
+            deliveryFeeCents: delivery.deliveryFeeCents,
+          },
+        });
+      }
+      return { row, version };
+    });
+    await this.notify(scope, [incidentNotice(outcome.row)]);
+    // Como a volta autorizada: o aviso da entrega espera o COMMIT.
+    const afterCommit = () =>
+      this.announceDelivery(scope, deliveryId, 'destination');
+    if (!this.prisma.deferAfterCommitIfActive(afterCommit)) afterCommit();
+    return {
+      ok: true,
+      deliveryId,
+      version: outcome.version,
+      incidentId: outcome.row.id,
+      incidentStatus: outcome.row.status,
+      incidentVersion: outcome.row.version,
+    };
+  }
+
+  /**
    * Avisa a Central das ocorrencias que um comando abriu, repetiu ou mudou. Com
    * transacao ambiente (o kernel), o aviso e pendurado para DEPOIS do commit —
    * um rollback nao deixa aviso de pe; sem ela, a transacao do chamador ja
@@ -588,8 +874,15 @@ export class DeliveryIncidentService {
     }
   }
 
-  /** A entrega mudou (a volta autorizada): a Central re-le o cartao. */
-  private announceDelivery(scope: Scope, deliveryId: string) {
+  /**
+   * A entrega mudou (a volta autorizada, o destino corrigido): a Central re-le
+   * o cartao.
+   */
+  private announceDelivery(
+    scope: Scope,
+    deliveryId: string,
+    transition: 'incident' | 'destination' = 'incident',
+  ) {
     try {
       this.realtime.emitToBranch(
         scope.tenantId,
@@ -597,7 +890,7 @@ export class DeliveryIncidentService {
         'delivery.updated',
         {
           deliveryOrderId: deliveryId,
-          transition: 'incident',
+          transition,
         },
       );
     } catch (error) {

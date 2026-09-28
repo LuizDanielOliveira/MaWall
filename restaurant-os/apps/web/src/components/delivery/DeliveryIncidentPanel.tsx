@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 // Icone nenhum que a rota tambem use (Bike, Route...): o compartilhado vira
 // chunk proprio e mais uma resposta na abertura de /app/delivery.
 import { ArrowLeft, Send, TriangleAlert } from "lucide-react";
-import type { DeliveryIncidentBrief } from "../../lib/api";
+import type { DeliveryDto, DeliveryIncidentBrief } from "../../lib/api";
 import { operatorErrorMessage, serverErrorCode } from "../../lib/operator-error";
 import { emberPointerDown } from "../../ui/press-ember";
 import { formatTime } from "../../ui/formatters";
 import {
   INCIDENT_EVIDENCE_TYPES,
   INCIDENT_ROUTE_TARGETS,
+  destinationCorrectable,
   incidentActions,
   incidentsRevision,
   isMoneyPendingIncident,
@@ -33,6 +34,14 @@ import {
 } from "./incident-api";
 import "./delivery-incident.css";
 
+/*
+ * A CORRECAO DO DESTINO (Entregas V3 4.6) e outro chunk, pedido so quando a
+ * loja toca "Corrigir o endereco": o formulario, a busca e o minimapa nao
+ * viajam com o painel. O texto ja veio com o painel (parte
+ * `deliveryIncident`).
+ */
+const DeliveryDestinationForm = lazy(() => import("./DeliveryDestinationForm"));
+
 /**
  * O PAINEL DA OCORRENCIA (Entregas V3 4.8, V3-INC01/INC04 e o contexto do
  * V3-PAY04 na Central). Chega por `import()` com o inspetor, com a parte
@@ -53,7 +62,8 @@ import "./delivery-incident.css";
  *
  * O QUE A LOJA FAZ AQUI e so operacional (D8, `delivery.dispatch`): instruir
  * o entregador, pedir nova tentativa, mandar voltar com a mercadoria,
- * encerrar, encaminhar ao dono e fechar com o comprovante do que o dono fez.
+ * encerrar, encaminhar ao dono e fechar com o comprovante do que o dono fez;
+ * e, desde o 4.6, corrigir o destino da parada (o formulario e outro chunk).
  * Estorno e estoque NUNCA saem daqui. Cada comando leva a versao que a tela
  * mostrava e a chave do gesto; a recusa aparece com a frase do servidor.
  */
@@ -65,6 +75,8 @@ export function DeliveryIncidentPanel({
   briefs,
   canView,
   canDispatch,
+  canSearchAddress,
+  deliveries,
   runInDock,
   onNavigate,
   onOpenRun,
@@ -78,6 +90,13 @@ export function DeliveryIncidentPanel({
   canView: boolean;
   /** `delivery.dispatch` (D8): instruir e resolver. */
   canDispatch: boolean;
+  /** `delivery.create`: a busca de endereco da correcao do destino (4.6). */
+  canSearchAddress: boolean;
+  /**
+   * As entregas do instantaneo: a correcao do destino (4.6) le dela o
+   * endereco de hoje e a VERSAO que vai em `If-Match`.
+   */
+  deliveries: readonly DeliveryDto[] | undefined;
   /** A corrida esta na doca (da para abri-la no inspetor)? */
   runInDock: (runId: string) => boolean;
   onNavigate: (next: IncidentPanelView) => void;
@@ -98,6 +117,8 @@ export function DeliveryIncidentPanel({
           }
           canView={canView}
           canDispatch={canDispatch}
+          canSearchAddress={canSearchAddress}
+          deliveries={deliveries}
           runInDock={runInDock}
           onBack={() => onNavigate({ runId: view.runId })}
           onOpenRun={onOpenRun}
@@ -243,6 +264,8 @@ function IncidentDetail({
   briefVersion,
   canView,
   canDispatch,
+  canSearchAddress,
+  deliveries,
   runInDock,
   onBack,
   onOpenRun,
@@ -253,6 +276,8 @@ function IncidentDetail({
   briefVersion: number | null;
   canView: boolean;
   canDispatch: boolean;
+  canSearchAddress: boolean;
+  deliveries: readonly DeliveryDto[] | undefined;
   runInDock: (runId: string) => boolean;
   onBack: () => void;
   onOpenRun: (runId: string) => void;
@@ -313,6 +338,8 @@ function IncidentDetail({
   const [evidenceType, setEvidenceType] =
     useState<IncidentEvidenceType>("refundIntent");
   const [evidenceId, setEvidenceId] = useState("");
+  // A correcao do destino (4.6): fechada ate a loja pedir.
+  const [destinationOpen, setDestinationOpen] = useState(false);
 
   const run = async (
     gesture: string,
@@ -394,6 +421,23 @@ function IncidentDetail({
       (key) => resolveIncident(token, incident.id, resolveBody(action), key),
       t("deliveryIncident.panel.resolve.done"),
     );
+  /*
+   * A CORRECAO DO DESTINO (4.6): so para quem despacha, num tipo que aceita
+   * `ADDRESS_CORRECTED`, e com a parada ainda aberta no instantaneo — a
+   * entregue (ou dada por entregue pelo motoboy) e a cancelada ja nao tem
+   * destino a corrigir, e o servidor recusaria (409).
+   */
+  const stop =
+    incident.deliveryId === null
+      ? undefined
+      : deliveries?.find((delivery) => delivery.id === incident.deliveryId);
+  const destinationOffered =
+    canDispatch &&
+    destinationCorrectable(incident) &&
+    stop !== undefined &&
+    stop.status !== "DELIVERED" &&
+    stop.status !== "CANCELLED" &&
+    !stop.courierReportedDeliveredAt;
 
   return (
     <article
@@ -515,6 +559,47 @@ function IncidentDetail({
                 : t("deliveryIncident.panel.instruction.notAcked")}
             </li>
           </ol>
+        </section>
+      )}
+
+      {destinationOffered && stop && (
+        <section className="rd-incident-destination">
+          <button
+            type="button"
+            className="rd-btn"
+            aria-expanded={destinationOpen}
+            onPointerDown={emberPointerDown}
+            onClick={() => setDestinationOpen((open) => !open)}
+          >
+            {t("deliveryIncident.destination.open")}
+          </button>
+          {destinationOpen && (
+            <Suspense
+              fallback={
+                <p className="rd-inspector-loading" role="status">
+                  {t("deliveryIncident.destination.loading")}
+                </p>
+              }
+            >
+              <DeliveryDestinationForm
+                token={token}
+                delivery={stop}
+                incidentId={incident.id}
+                canSearch={canSearchAddress}
+                onDone={() => {
+                  setDestinationOpen(false);
+                  setCommand({
+                    status: "done",
+                    message: t("deliveryIncident.destination.done"),
+                  });
+                  setLocal((value) => value + 1);
+                  onChanged();
+                }}
+                onCancel={() => setDestinationOpen(false)}
+                onStale={onChanged}
+              />
+            </Suspense>
+          )}
         </section>
       )}
 

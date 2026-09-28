@@ -129,6 +129,11 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
     "DeliveryIncidentPanel-",
     "delivery-incident-",
     "pt-BR.deliveryIncident-",
+    // A correcao do destino (Entregas V3 4.6): o formulario que o painel da
+    // ocorrencia pede so quando a loja toca "Corrigir o endereco", e o
+    // cliente das rotas das ocorrencias, que ele divide com o painel.
+    "DeliveryDestinationForm-",
+    "incident-api-",
   ],
 });
 const partsOf = (section) => {

@@ -323,6 +323,68 @@
   margin: 0;
 }
 
+/* A correcao do destino (Entregas V3 4.6): o botao e o formulario inline. */
+[data-ui-version="2"] .rd-incident-destination {
+  display: grid;
+  gap: 0.5rem;
+}
+
+[data-ui-version="2"] .rd-incident-destination > .rd-btn,
+[data-ui-version="2"] .rd-destination .rd-btn {
+  justify-self: start;
+  min-block-size: 2.75rem;
+}
+
+[data-ui-version="2"] .rd-destination {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface-raised);
+}
+
+[data-ui-version="2"] .rd-destination h4 {
+  margin: 0;
+}
+
+[data-ui-version="2"] .rd-destination-current {
+  margin: 0;
+  color: var(--ros-text-muted);
+  overflow-wrap: anywhere;
+}
+
+[data-ui-version="2"] .rd-destination-candidates {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-ui-version="2"] .rd-destination-candidate {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.625rem;
+  background: var(--ros-canvas);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-destination-candidate:hover,
+[data-ui-version="2"] .rd-destination-candidate:focus-visible {
+  border-color: var(--ros-border-strong, var(--ros-border));
+}
+
+[data-ui-version="2"] .rd-destination-moved {
+  color: var(--ros-warning);
+  font-weight: 600;
+}
+
 [data-ui-version="2"] .rd-incident-status[data-tone="danger"] {
   color: var(--ros-danger-strong);
 }

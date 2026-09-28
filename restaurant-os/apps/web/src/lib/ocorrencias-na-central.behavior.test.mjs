@@ -35,10 +35,25 @@ import {
  *  - no Recolher, "Mercadoria voltou" tira do botao o dinheiro da parada
  *    (`incidentOpen[].cashCents`) e o POST leva o desfecho e o numero
  *    projetado; as linhas de custodia, parte, sem pagamento e mercadoria vem
- *    do resumo.
+ *    do resumo;
+ *  - V3-INC02 (4.6): "Corrigir o endereco" abre, sob demanda, o formulario do
+ *    destino novo, e o POST leva a versao da entrega e a chave do gesto.
  */
 
-const { React, mount } = await loadCentral();
+const { React, mount } = await loadCentral({
+  stubs: {
+    // O minimapa da correcao do destino (4.6) carrega Mapbox e o JSON das
+    // cores do mapa: aqui ele so diz em que ponto o pino esta.
+    "/components/delivery/AddressMiniMap.tsx": `
+      import React from 'react';
+      export function AddressMiniMap({ point }) {
+        return React.createElement('div', {
+          className: 'amm-test',
+          'data-point': point ? point.lat + ',' + point.lng : '',
+        });
+      }`,
+  },
+});
 const { formatTime } = await import("../ui/formatters.ts");
 
 // O relogio da Central alinha ao `serverNow` do instantaneo: as idades
@@ -653,4 +668,225 @@ test("decisao 4.8: a tentativa encerrada no meio da corrida nao acusa \"Rota a r
     baseRevision: 1,
     reason: "GOODS_RETURN",
   });
+});
+
+/*
+ * V3-INC02 NA CENTRAL (Entregas V3 4.6): corrigir o destino pela ocorrencia.
+ * O formulario chega por import() so quando a loja pede ("Corrigir o
+ * endereco"); a busca de endereco so aparece para quem pode buscar
+ * (`delivery.create`, a permissao da rota de busca); o ponto se escreve ou
+ * sai da busca (o pino do mapa, quando ha mapa). O POST leva o endereco, o
+ * ponto, a ocorrencia, a versao da ENTREGA em `If-Match` e a chave do gesto.
+ */
+const LOCATION = {
+  name: "Cantina",
+  lat: -23.5,
+  lng: -47.4,
+  addressLabel: null,
+  deliveryConfig: { maxKm: 10, zones: [] },
+  mapboxToken: null,
+};
+
+function destinationServer({ detail = staff({ kind: "WRONG_ADDRESS" }), onCorrect } = {}) {
+  const incidents = incidentServer({ detail });
+  let current = detail;
+  return (request) => {
+    if (request.method === "GET" && request.path === "/delivery/location") return json(LOCATION);
+    if (request.method === "POST" && request.path === "/delivery/address/search")
+      return json({
+        originConfigured: true,
+        maxKm: 10,
+        candidates: [
+          {
+            id: "c1",
+            label: "Rua Nova, 200",
+            fullLabel: "Rua Nova, 200 - Jardim, Sorocaba",
+            lat: -23.52,
+            lng: -47.43,
+            precisionMeters: 10,
+            street: "Rua Nova",
+            houseNumber: "200",
+            kind: "address",
+            postalCode: null,
+            city: "Sorocaba",
+            state: "SP",
+            district: "Jardim",
+            distanceKm: 3.1,
+            feeCents: 700,
+            outOfRange: false,
+          },
+        ],
+      });
+    if (request.method === "POST" && request.path === "/delivery/s3/destination") {
+      const answer = onCorrect?.(request);
+      if (answer) return answer;
+      current = {
+        ...current,
+        status: "RESOLVED",
+        resolution: "ADDRESS_CORRECTED",
+        resolvedAt: new Date(NOW).toISOString(),
+        version: current.version + 2,
+      };
+      return json(
+        {
+          ok: true,
+          deliveryId: "s3",
+          version: 2,
+          incidentId: current.id,
+          incidentStatus: "RESOLVED",
+          incidentVersion: current.version,
+        },
+        201,
+      );
+    }
+    if (request.method === "GET" && request.path === `/delivery/incidents/${current.id}`)
+      return json({ incident: current, thread });
+    return incidents(request);
+  };
+}
+
+const destinationPosts = (view) => requestsTo(view, "POST", "/delivery/s3/destination");
+const destinationForm = (view) => panel(view)?.querySelector(".rd-destination");
+
+async function typeInto(view, input, value) {
+  const setter = Object.getOwnPropertyDescriptor(view.window.HTMLInputElement.prototype, "value").set;
+  await view.React.act(async () => {
+    setter.call(input, value);
+    input.dispatchEvent(new view.window.Event("input", { bubbles: true }));
+  });
+}
+
+const field = (view, name) => destinationForm(view)?.querySelector(`[name="${name}"]`);
+
+test("V3-INC02 na Central: \"Corrigir o endereco\" abre o formulario sob demanda; o POST leva endereco, ponto, ocorrencia, a versao da entrega em If-Match e a chave do gesto; o detalhe relido diz resolvida", async (t) => {
+  const view = await mount(t, {
+    snapshot: incidentSnapshot({ incidents: [brief({ kind: "WRONG_ADDRESS" })] }),
+    permissions: PERMISSIONS,
+    route: destinationServer(),
+  });
+  await openDetail(view);
+  // Fechado: nada do formulario, nada do mapa, nenhuma consulta da loja.
+  const toggle = buttonNamed(panel(view), "Corrigir o endereço");
+  assert.ok(toggle, "o botao da correcao");
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.ok(!destinationForm(view));
+  assert.equal(requestsTo(view, "GET", "/delivery/location").length, 0);
+
+  await view.click(toggle);
+  await view.until(() => destinationForm(view), "o formulario da correcao");
+  assert.equal(buttonNamed(panel(view), "Corrigir o endereço").getAttribute("aria-expanded"), "true");
+  const form = destinationForm(view);
+  assert.equal(text(form.querySelector(".rd-destination-current")), "Hoje: Rua Um, 10 · Centro (-23.51, -47.41)");
+  assert.match(text(form), /O frete e o repasse não mudam\./);
+  // Sem `delivery.create` nao ha busca (a rota de busca a exige).
+  assert.ok(!field(view, "search"), "sem busca para quem nao pode buscar");
+  const confirm = () => buttonNamed(destinationForm(view), "Confirmar o endereço novo");
+  assert.ok(confirm().disabled, "nada mudou: nada a confirmar");
+
+  await typeInto(view, field(view, "address"), "Rua Nova, 200");
+  await typeInto(view, field(view, "neighborhood"), "Jardim");
+  await typeInto(view, field(view, "point"), "-23.52, -47.43");
+  await view.until(() => !confirm().disabled, "o botao liberado");
+  assert.match(
+    text(destinationForm(view).querySelector(".rd-destination-moved")),
+    /mais de 50 m.*Rota a revisar/,
+  );
+  // O pino do mapa acompanha o ponto escrito.
+  assert.equal(destinationForm(view).querySelector(".amm-test").getAttribute("data-point"), "-23.52,-47.43");
+
+  await view.click(confirm());
+  await view.until(() => destinationPosts(view).length === 1, "a correcao enviada");
+  const [sent] = destinationPosts(view);
+  assert.deepEqual(sent.body, {
+    address: "Rua Nova, 200",
+    neighborhood: "Jardim",
+    lat: -23.52,
+    lng: -47.43,
+    incidentId: "inc-1",
+  });
+  assert.equal(sent.ifMatch, '"1"');
+  assert.match(sent.key, /^delivery\.destination\.s3\./);
+  await view.until(
+    () =>
+      text(panel(view)?.querySelector(".rd-incident-status")) ===
+      "Endereço corrigido. O entregador já vê o destino novo; revise a corrida para redesenhar a rota.",
+    "a correcao dita",
+  );
+  assert.ok(!destinationForm(view), "o formulario fecha");
+  await view.until(() => text(panel(view)?.querySelector(".rd-incident-state")) === "Resolvida", "o detalhe relido");
+});
+
+test("V3-INC02: a busca (com `delivery.create`) preenche endereco, bairro e ponto; a entrega mudada (412) e dita e o proximo toque e outro gesto", async (t) => {
+  let refuse = true;
+  const view = await mount(t, {
+    snapshot: incidentSnapshot({ incidents: [brief({ kind: "WRONG_ADDRESS" })] }),
+    permissions: [...PERMISSIONS, "delivery.create"],
+    route: destinationServer({
+      onCorrect: () => {
+        if (!refuse) return null;
+        refuse = false;
+        return json(
+          {
+            statusCode: 412,
+            code: "DELIVERY_VERSION_MISMATCH",
+            message: "A entrega mudou. Recarregue antes de corrigir o destino.",
+            currentVersion: 2,
+          },
+          412,
+        );
+      },
+    }),
+  });
+  await openDetail(view);
+  await view.click(buttonNamed(panel(view), "Corrigir o endereço"));
+  await view.until(() => field(view, "search"), "a busca");
+  await typeInto(view, field(view, "search"), "rua nova 200");
+  await view.until(() => destinationForm(view)?.querySelector(".rd-destination-candidate"), "os candidatos");
+  assert.equal(requestsTo(view, "POST", "/delivery/address/search").at(-1).body.query, "rua nova 200");
+  await view.click(destinationForm(view).querySelector(".rd-destination-candidate"));
+  assert.equal(field(view, "address").value, "Rua Nova, 200");
+  assert.equal(field(view, "neighborhood").value, "Jardim");
+  assert.equal(field(view, "point").value, "-23.52, -47.43");
+
+  await view.click(buttonNamed(destinationForm(view), "Confirmar o endereço novo"));
+  await view.until(
+    () => text(destinationForm(view)?.querySelector(".rd-destination-error")) === "A entrega mudou. Confira o endereço e tente de novo.",
+    "a entrega mudada dita",
+  );
+  await view.click(buttonNamed(destinationForm(view), "Confirmar o endereço novo"));
+  await view.until(() => destinationPosts(view).length === 2, "o segundo envio");
+  const [first, second] = destinationPosts(view);
+  assert.notEqual(second.key, first.key, "a recusa nomeada fecha o gesto");
+});
+
+test("V3-INC02: sem a correcao onde ela nao cabe — tipo que nao aceita, entrega ja dada por entregue e quem nao despacha", async (t) => {
+  const dinheiro = await mount(t, {
+    snapshot: incidentSnapshot({ incidents: [brief({ kind: "PAYMENT_NOT_RECEIVED" })] }),
+    permissions: PERMISSIONS,
+    route: destinationServer({ detail: staff({ kind: "PAYMENT_NOT_RECEIVED" }) }),
+  });
+  await openDetail(dinheiro);
+  assert.ok(!buttonNamed(panel(dinheiro), "Corrigir o endereço"), "dinheiro pendente nao se corrige pelo endereco");
+});
+
+test("V3-INC02: entrega dada por entregue pelo motoboy e operador sem `delivery.dispatch` nao veem a correcao", async (t) => {
+  const snapshot = incidentSnapshot({ incidents: [brief({ kind: "WRONG_ADDRESS" })] });
+  snapshot.deliveries.find((d) => d.id === "s3").courierReportedDeliveredAt = iso(1);
+  const entregue = await mount(t, {
+    snapshot,
+    permissions: PERMISSIONS,
+    route: destinationServer(),
+  });
+  await openDetail(entregue);
+  assert.ok(!buttonNamed(panel(entregue), "Corrigir o endereço"), "entregue: o destino fechou");
+});
+
+test("V3-INC02: quem nao despacha le a ocorrencia mas nao corrige o destino", async (t) => {
+  const view = await mount(t, {
+    snapshot: incidentSnapshot({ incidents: [brief({ kind: "WRONG_ADDRESS" })] }),
+    permissions: PERMISSIONS.filter((key) => key !== "delivery.dispatch"),
+    route: destinationServer(),
+  });
+  await openDetail(view);
+  assert.ok(!buttonNamed(panel(view), "Corrigir o endereço"));
 });

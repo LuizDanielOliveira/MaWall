@@ -143,6 +143,38 @@ export function incidentActions(incident: {
 }
 
 /**
+ * OS TIPOS QUE SE RESOLVEM CORRIGINDO O DESTINO (Entregas V3 4.6): os que
+ * aceitam `ADDRESS_CORRECTED` em `INCIDENT_RESOLUTIONS_BY_KIND` — todos menos
+ * dinheiro pendente (so a conta quitada ou a prova) e `COURIER_UNABLE` (de
+ * nivel corrida, sem parada). Conferido contra a fonte pelo mesmo contrato.
+ */
+const DESTINATION_KINDS = new Set([
+  "CUSTOMER_ABSENT",
+  "WRONG_ADDRESS",
+  "ACCESS_BLOCKED",
+  "ORDER_PROBLEM",
+  "PAYMENT_PROBLEM",
+  "STORE_CANCELLED_IN_ROUTE",
+]);
+
+/**
+ * A loja pode corrigir o destino por esta ocorrencia? Ativa, de uma parada, de
+ * um tipo que aceita. Se a parada ainda esta aberta (nao entregue, nao
+ * cancelada) quem diz e a entrega, e o painel pergunta a ela.
+ */
+export function destinationCorrectable(incident: {
+  kind: string;
+  status: string;
+  deliveryId: string | null;
+}): boolean {
+  return (
+    incident.deliveryId !== null &&
+    isActiveIncident(incident.status) &&
+    DESTINATION_KINDS.has(incident.kind)
+  );
+}
+
+/**
  * As ocorrencias de UMA corrida: as de nivel corrida (`runId` dela, sem
  * parada) e as das paradas dela — pela parada, porque a corrida legada
  * (`legacy:...`) nao tem `runId` gravado na ocorrencia.

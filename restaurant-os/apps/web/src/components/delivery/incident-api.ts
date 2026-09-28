@@ -148,15 +148,66 @@ export function resolveIncident(
   );
 }
 
+export type DestinationBody = {
+  address: string;
+  neighborhood?: string;
+  lat: number;
+  lng: number;
+  incidentId: string;
+  note?: string;
+};
+
+export type DestinationResult = {
+  ok: true;
+  deliveryId: string;
+  version: number;
+  incidentId: string;
+  incidentStatus: string;
+  incidentVersion: number;
+};
+
+/**
+ * A CORRECAO DO DESTINO (Entregas V3 4.6, `POST /delivery/:id/destination`):
+ * a versao da ENTREGA vai em `If-Match` (a entrega que mudou no meio devolve
+ * 412 `DELIVERY_VERSION_MISMATCH`) e a chave e a do gesto. A resposta traz so
+ * ids, estado e versoes — o endereco nunca volta no recibo.
+ */
+export function correctDestination(
+  token: string,
+  deliveryId: string,
+  body: DestinationBody,
+  version: number,
+  idempotencyKey: string,
+) {
+  return apiFetch<DestinationResult>(
+    `/delivery/${encodeURIComponent(deliveryId)}/destination`,
+    {
+      token,
+      method: "POST",
+      body,
+      idempotencyKey,
+      headers: { "If-Match": `"${version}"` },
+    },
+  );
+}
+
 /** A chave de um gesto: prefixo do comando + id + nonce do gesto. */
 export function incidentGestureKey(
   command: "seen" | "instruction" | "resolve",
   incidentId: string,
 ): string {
+  return `delivery.incident.${command}.${gestureTail(incidentId)}`;
+}
+
+/** A chave do gesto da correcao do destino: a entrega + o nonce. */
+export function destinationGestureKey(deliveryId: string): string {
+  return `delivery.destination.${gestureTail(deliveryId)}`;
+}
+
+function gestureTail(id: string): string {
   const nonce =
     typeof crypto !== "undefined" && "randomUUID" in crypto
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const id = incidentId.replace(/[^A-Za-z0-9._:-]/g, "-").slice(0, 80);
-  return `delivery.incident.${command}.${id}.${nonce}`;
+  return `${id.replace(/[^A-Za-z0-9._:-]/g, "-").slice(0, 80)}.${nonce}`;
 }

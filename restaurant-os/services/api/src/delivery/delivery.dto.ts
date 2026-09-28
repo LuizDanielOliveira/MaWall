@@ -1016,6 +1016,48 @@ export class DeliveryIncidentResolveDto extends DeliveryIncidentVersionDto {
 }
 
 /**
+ * A CORRECAO DO DESTINO (`POST /delivery/:id/destination`, Entregas V3 4.6,
+ * INC02). O endereco e o ponto que a loja confirmou no mapa, e a ocorrencia
+ * que a correcao resolve — sem ela nao ha onde guardar o destino antigo (o fio
+ * e o historico com retencao; a trilha redige endereco). A versao da ENTREGA
+ * vai em `If-Match`, como na troca de entregador. Sem limite de casas
+ * decimais pelo mesmo motivo do pino do mapa (`DeliveryAddressDto.lat`).
+ */
+export class DeliveryDestinationDto {
+  @IsString()
+  @MinLength(4)
+  @MaxLength(300)
+  address!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  neighborhood?: string;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat!: number;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lng!: number;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  incidentId!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(DELIVERY_INCIDENT_NOTE_MAX_LENGTH)
+  note?: string;
+}
+
+/**
  * A ORDEM PEDIDA NO REPLANEJAMENTO (Entregas V3 5.5): `KEEP` (a ordem relativa
  * de agora, D1) ou a lista das paradas abertas, uma vez cada. A lista e
  * conferida contra a corrida no servico (400 `DELIVERY_RUN_REPLAN_ORDER_INVALID`);

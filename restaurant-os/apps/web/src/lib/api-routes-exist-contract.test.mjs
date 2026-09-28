@@ -259,7 +259,7 @@ test("os clientes sob demanda da Central tambem so chamam rotas que o servidor d
     }
   }
   // As cinco rotas das ocorrencias (lista, detalhe, ciencia, instrucao e
-  // resolucao) estao entre elas.
-  assert.ok(total >= 5, `so ${total} chamadas nos clientes sob demanda`);
+  // resolucao) e a correcao do destino (4.6) estao entre elas.
+  assert.ok(total >= 6, `so ${total} chamadas nos clientes sob demanda`);
   assert.deepEqual([...orfas].sort(), []);
 });
