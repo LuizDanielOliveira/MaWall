@@ -575,7 +575,10 @@ test("V3-FIN07: o ganho do Hoje segue a entrega — a linha estimada diz 'estima
   );
   // A linha ainda sem a volta: valor ESTIMADO, dito na propria linha.
   assert.ok(html.includes('<li data-pay="estimated">'));
-  assert.ok(html.includes("<b>R$ 7,00</b><span>2,1 km · estimado</span>"));
+  // Em linha propria: ao lado do km ela espremia o bairro (captura 4.7).
+  assert.ok(
+    html.includes("<b>R$ 7,00</b><span>2,1 km</span><span>estimado</span>"),
+  );
   // A que voltou: o valor, sem palavra nenhuma a mais — nunca "pago".
   assert.equal(count(html, "<b>R$ 7,00</b><span>4,2 km</span>"), 2);
   // O total e da mesma coorte da Central, e a legenda conta a estimada.

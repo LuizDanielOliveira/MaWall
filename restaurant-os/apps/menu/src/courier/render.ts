@@ -1534,7 +1534,7 @@ function renderHistory(
         `<div class="crun-hist__l"><b>${esc(entry.code)}</b>${left ? `<span>${left}</span>` : ""}</div>` +
         `<div class="crun-hist__m">${esc(times)}</div>` +
         `<div class="crun-hist__r"><b>${pending ? ct.today.noValue : esc(formatMoney(entry.payCents ?? 0))}</b>` +
-        `<span>${entry.km > 0 ? esc(formatKm(entry.km)) : ct.today.noKm}${estimated ? ` · ${ct.today.estimated}` : ""}</span></div>` +
+        `<span>${entry.km > 0 ? esc(formatKm(entry.km)) : ct.today.noKm}</span>${estimated ? `<span>${ct.today.estimated}</span>` : ""}</div>` +
         (entry.deliveryId ? journeyButton(entry.deliveryId) : "") +
         `</li>`
       );

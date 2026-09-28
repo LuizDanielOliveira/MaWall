@@ -101,6 +101,12 @@
     background: var(--store-success);
   }
 
+  /* A ocorrencia da corrida e o "Tive um problema na corrida" (4.7) ocupam a
+     largura inteira do resumo, nao a coluna do titulo (captura 4.7). */
+  .crun-route-overview > .crun-inc,
+  .crun-route-overview > .crun-report,
+  .crun-route-overview > .crun-unsettled,
+  .crun-route-overview > .crun-stop__err,
   .crun-route-progress-label {
     grid-column: 1 / -1;
     color: var(--store-text-muted);
@@ -449,6 +455,12 @@
     margin-top: var(--store-space-3);
   }
 
+  /* Os motivos sao frases ("Cliente não atende"): duas por linha em 360 e em
+     390, nunca tres colunas de uma palavra cada (captura 4.7). */
+  .crun-report .crun-declare__seg button {
+    flex-basis: 7.5rem;
+  }
+
   /* A comida que volta e o acerto pendente: listas de codigo, sem cliente. */
   .crun-ret__goods,
   .crun-stl ul {
@@ -510,6 +522,16 @@
     display: grid;
     gap: var(--store-space-1);
     padding-inline-start: var(--store-space-5);
+  }
+
+  /* "Suas corridas" e um cartao proprio abaixo da lista de entregas: afastado
+     dela, com o titulo no recuo do cartao (captura 4.7). */
+  .crun-runs {
+    margin-top: var(--store-space-4);
+  }
+
+  .crun-runs .crun-sect {
+    margin: 0;
   }
 
   .crun-runs ul {
