@@ -3298,3 +3298,63 @@ medida que não dependa dele) fica para a sessão coordenadora, com a
 decisão sobre o espaço do portal antes das telas novas do 4.7, 6.6 e 6.7.
 
 Mapbox com GPU real e aparelho físico seguem bloqueados neste ambiente.
+
+## Integração depois do #385: 4.4, 4.5, 6.5 e a folga do JS do menu
+
+A branch recomeçou da `main` no `3686ae72` (squash do #385). Três lotes
+entraram por cherry-pick, nesta ordem:
+1. Folga do menu: `bf58f891`, `dc45e04e`, `1719b62f`, `0ea12613` e
+   `3f907d2c`.
+2. 4.4 e 4.5: `348e7a74`, `50c0f8f6` e `ea315f7c`.
+3. 6.5: de `330ff543` a `f99d8b0b`.
+
+Os cherry-picks de `260b47d6` e `31eeb67b`, que os agentes trouxeram para os
+próprios worktrees, ficaram de fora porque já estavam na base.
+
+**Conflitos entre o 4.5 e o 6.5.** Os dois acrescentaram nos mesmos pontos:
+- **`transaction-locks.ts`:** as duas travas novas ficaram, cada uma com a
+  sua posição na hierarquia. A da ocorrência vem depois de conta e entrega.
+  A da corrida só, usada na correção, não espera por nada que outro caminho
+  segure antes.
+- **`DeliveryController`:** os dois opcionais ficaram no fim, `incidents` e
+  depois `receiptCorrections`. As specs que constroem por posição passam os
+  dois, e a do 6.5 ganhou um `undefined` a mais.
+- **Inventário de idempotência:** 305 rotas, 255 obrigatórias. As contagens
+  batem com a soma dos dois lados; o hash foi recalculado pelo próprio teste.
+- **Tabela de rotas do `entrega-de-conta-cortada.spec.ts`:** 33 → 38 → 39
+  rotas sem portão.
+
+**A mudança do `3ds.js` (script do 3-D Secure) foi revisada antes de
+entrar.**
+- O `3ds.html` carrega o script por `'self'`, sem hash de integridade.
+- O JSON de evidência de release de 23/09 é um retrato de um build antigo
+  com o hash de todos os arquivos, não um contrato.
+- O teste diferencial roda 21 cenários no fonte e no minificado e exige o
+  mesmo desfecho.
+
+**Gate:** `pnpm gate:local -- --required --fail-fast` no `f99d8b0b`, OK, 53
+etapas verdes em 21,4 min.
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários | 656 suítes, 9.105 testes |
+| Integração | 129 suítes, 991 testes |
+| Menu | 938/938 |
+| Web | 3.543/3.543 |
+| `pnpm test:e2e` | 7 suítes, 22/22 |
+| `/app/delivery` | 398,97 KiB de 400 |
+| `/app/cash` | 353,90 KiB de 400 |
+
+**Matriz: de 45 para 53 aprovados.** Entraram:
+- V3-PAY03, PAY04 e PAY07;
+- V3-INC03, INC05, INC06 e INC07;
+- V3-FIN03.
+
+O V3-PAY04 foi aprovado com uma nota: a ocorrência e o alerta existem no
+servidor e a doca mostra o acerto pendente, mas o painel da ocorrência na
+Central é do 4.8.
+
+Ficam parciais:
+- V3-INC01 e INC04: servidor provado; o acompanhamento e a instrução no
+  portal são do 4.7;
+- V3-INC02: é o 4.6.
