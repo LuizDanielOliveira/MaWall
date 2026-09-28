@@ -398,10 +398,10 @@
       "source": "V3 Anexo A",
       "scenario": "A entregue antes/depois do plano",
       "requirement": "B inicia pelo fato aceito, sem espera artificial, salto ao fim ou dependência do caixa.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "pnpm test:integration delivery-run-progress",
@@ -412,10 +412,41 @@
           "command": "npx jest src/delivery/run-progress.spec.ts",
           "sha": "08cf7bab",
           "result": "23/23"
+        },
+        {
+          "command": "node --test apps/web/src/lib/a-perna-seguinte-nasce-do-fato.test.mjs apps/web/src/lib/a-corrida-do-servidor-no-mapa.test.mjs",
+          "sha": "cf5f16ef",
+          "result": "12/12 e 7/7 (moto de B no fato de A, 20:07 e 20:18, nos recortes dos dois motores; fixtures de paridade)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/a-doca-reconstroi-do-servidor.behavior.test.mjs",
+          "sha": "cf5f16ef",
+          "result": "7/7 (jsdom: B ativa logo depois de A, mesma perna e posicao depois do F5)"
+        },
+        {
+          "command": "npx jest --config ./test/jest-unit.json src/delivery/run-progress.fixtures.spec.ts",
+          "sha": "cf5f16ef",
+          "result": "6/6 (tabela 20:07, 20:18, volta 20:34)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "cf5f16ef",
+          "result": "OK, 53 etapas (integracao 123 suites / 947 testes; unitarios 653 / 9.063)"
         }
       ],
       "blockingReason": null,
-      "notes": "Servidor (5.3): run-progress pela referencia do fato; returnDueAt 20:34 no fim; sem dinheiro. Falta o movimento no mapa (5.4)."
+      "notes": "Servidor (5.3) e mapa (5.4): a perna B nasce do fato aceito de A, sem espera, sem salto e sem dinheiro; mesma referencia no painel, nos dois motores e nas fixtures de paridade.",
+      "paths": [
+        "services/api/src/delivery/run-progress.ts",
+        "services/api/src/delivery/courier-link.service.ts",
+        "apps/web/src/components/delivery/geo-sim.ts"
+      ],
+      "tests": [
+        "delivery-run-progress.integration: RUN04 20:07 e 20:18",
+        "run-progress.fixtures: tabela do roteiro",
+        "a-perna-seguinte-nasce-do-fato: a perna B nasce do fato de A"
+      ],
+      "decision": "a referencia operacional e so do servidor (run-progress); o mapa anima so a perna que ela autoriza"
     },
     {
       "id": "V3-RUN05",
@@ -432,10 +463,15 @@
           "command": "pnpm test:integration delivery-run-progress",
           "sha": "08cf7bab",
           "result": "5/5 (RUN05 roteado e linha reta)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/a-perna-seguinte-nasce-do-fato.test.mjs apps/web/src/lib/a-corrida-do-servidor-no-mapa.test.mjs",
+          "sha": "cf5f16ef",
+          "result": "12/12 e 7/7 (sem moto em loja->A depois de B; volta de B nunca desenhada; volta de A as 20:35)"
         }
       ],
       "blockingReason": null,
-      "notes": "Servidor (5.3): ORDER_DIFFERS, perna pendente, volta de B nunca usada, volta de A derivada depois do commit; linha reta nao grava. Falta o mapa (5.4) e o portal (5.7)."
+      "notes": "Servidor (5.3) e mapa (5.4). Falta o portal (5.7): proxima A e a legenda da volta nomeando A."
     },
     {
       "id": "V3-RUN06",
@@ -443,13 +479,31 @@
       "source": "V3 Anexo A",
       "scenario": "Cancelar B em loja→A→B→C",
       "requirement": "Plano revisado liga o restante ao ponto operacional correto, sem linha residual partindo de B.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/a-corrida-do-servidor-no-mapa.test.mjs",
+          "sha": "cf5f16ef",
+          "result": "7/7 (nenhum vertice de B->C no traco, nenhuma moto partindo de B, trecho ate C saindo de A)"
+        },
+        {
+          "command": "npx jest --config ./test/jest-unit.json src/delivery/run-progress.fixtures.spec.ts",
+          "sha": "cf5f16ef",
+          "result": "6/6 (cancelar B: referencia A, proxima C, B->C recusada, STOP_REMOVED)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Referencia (5.3) e mapa (5.4) sem linha residual de B. Falta o replanejamento que liga o restante ao ponto operacional (5.5) e a UI (5.6).",
+      "paths": [
+        "services/api/src/delivery/run-progress.ts",
+        "apps/web/src/components/delivery/geo-sim.ts"
+      ],
+      "tests": [
+        "a-corrida-do-servidor-no-mapa: RUN06 sem vertice de B->C e sem moto de B"
+      ]
     },
     {
       "id": "V3-RUN07",
@@ -485,13 +539,40 @@
       "source": "V3 Anexo A",
       "scenario": "Filtro oculta parada concluída e mapa faz culling",
       "requirement": "Dados da corrida continuam íntegros; mesma próxima perna após F5 e nos dois motores.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm test:integration delivery-run-progress",
+          "sha": "cf5f16ef",
+          "result": "6/6 (includeReturned verdadeiro/falso com A retornada por parada: mesmo progress e plan)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/a-corrida-do-servidor-no-mapa.test.mjs",
+          "sha": "cf5f16ef",
+          "result": "7/7 (filtro que esconde concluida: mesma perna ativa e motionSignature; F5 identico; os dois motores planejam o instantaneo inteiro com runs[]; fixtures de paridade)"
+        },
+        {
+          "command": "npx jest --config ./test/jest-unit.json src/delivery/run-progress.fixtures.spec.ts",
+          "sha": "cf5f16ef",
+          "result": "6/6 (as mesmas fixtures no servidor)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Retrato unico (5.1), referencia (5.3) e mapa pela corrida do servidor (5.4): filtro, culling e F5 nao mudam a proxima perna; mesma leitura nos dois motores.",
+      "paths": [
+        "services/api/src/delivery/delivery.service.ts",
+        "apps/web/src/components/delivery/geo-sim.ts",
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx"
+      ],
+      "tests": [
+        "delivery-run-progress.integration: RUN09 includeReturned",
+        "a-corrida-do-servidor-no-mapa: filtro, F5, dois motores, fixtures de paridade"
+      ],
+      "decision": "corridas e progress no mesmo retrato, independentes do filtro; o mapa planeja o instantaneo inteiro com runs[]"
     },
     {
       "id": "V3-SYN01",
