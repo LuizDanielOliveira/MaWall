@@ -5199,3 +5199,215 @@ a marca da nova) existe em `withQueueTransition` de `BillingCenter.tsx` e
   integração completa não rodou.
 - O `pnpm test:e2e` não rodou: nenhuma rota mudou.
 - O menu não mudou.
+
+## Incremento 9: compatibilidade, recuperação e rollout
+
+Base `579a96fd`. Commits, em ordem:
+
+| Commit | O quê |
+| --- | --- |
+| `acdb855c` | V2-C11 e V2-C05 em Postgres |
+| `c2b4cf3f` | V3-RUN07 |
+| `f5837986` | Correção do V3-MIG01 e o e2e de rollout (FIN01, RUN02, MIG01, MIG02, F01), com o harness do portal real |
+| `5f73611c` | SYN10, SYN11 e MIG05 pelo HTTP e pelo socket |
+| `4485e35b` | V3-MIG06 no validador da matriz |
+| `2699a153` | V3-MIG04: ensaio do rollback de código e censo antes do rollback |
+| `52dc1372` | O ensaio lê a lista de migrações do alvo no git |
+
+Este texto, o `rollout.md`, a evidência do ensaio e a `retomada.md` vêm no
+commit seguinte. `criterios.json` e a rastreabilidade não foram tocados.
+
+### O que mudou
+
+**Uma correção de produção (V3-MIG01).** O portal anterior à V3 manda chaves
+determinísticas por parada: `courier.arrived.<id>`, `courier.delivered.<id>`
+e `courier.return.<última parada>`. Numa saída seguinte da mesma entrega (a
+comida voltou e saiu de novo), a chave já tinha o recibo da tentativa 1. O
+kernel devolvia esse recibo com 200 `replayed`, e o "Cheguei", o "Entreguei"
+ou o "Voltei" da tentativa 2 se perdia calado.
+
+Agora o controller recusa **antes do kernel**, só para o envelope legado (sem
+corrida nem tentativa no corpo), com 409 `COURIER_CLIENT_OUTDATED` ("Esta
+tela está desatualizada para esta entrega. Recarregue a página."):
+- `assertLegacyStopCommandAllowed`: a parada está numa tentativa acima de 1;
+- `assertLegacyReturnAllowed`: há parada reentregue na rua ou entregue sem
+  retorno.
+
+Na primeira saída o portal antigo continua como sempre. O envelope v2 não
+passa por essa guarda.
+
+**Nenhum outro código de produção mudou.** Os demais requisitos já estavam
+certos no servidor e ganharam prova de ponta a ponta:
+
+| Requisito | Prova | O que ela afirma |
+| --- | --- | --- |
+| V2-C11 | `channel-shipping-request-race.integration.spec.ts` (novo): dois pools, barreira de dois lados | Dois cliques que leram QUOTED: o UPDATE condicionado reserva um; a resposta perdida deixa REQUESTED com `RESPOSTA_NAO_CONFIRMADA`; o terceiro clique e a nova cotação não chamam outro entregador; só o evento leva a ASSIGNED, uma vez |
+| V2-C05 | `delivery-run-replan.integration.spec.ts` (caso novo) | Cancelar a parada com conta paga por Pix integrado gera **um** `RefundIntent` e um `payment.refund.requested`; repetir o cancelamento e replanejar (prévia e aplicação) não geram nenhum; o journal executa o estorno uma vez no provedor dublado, com a chave `refund-intent:<id>` |
+| V3-RUN07 | `delivery-incidents.integration.spec.ts` (caso novo) | Cancelar a última parada e depois todas as restantes na rua: uma custódia por sacola, o portal lista o que volta e a volta sai do último fato; nenhuma chegada, entrega, conta ou estoque das canceladas; "Voltei" aceito e o Recolher recebe as duas |
+| V3-FIN01 | `delivery-v3-rollout.e2e-spec.ts` | O Recolher depois do "Entreguei": 403 sem a permissão financeira, 400 sem chave, 428 sem If-Match, nada gravado; um gesto, um recibo; a mesma chave repete; pedido, comanda e estoque não são refeitos |
+| V3-RUN02 | idem, com o portal real (`test/support/courier-portal-*`) | O mesmo link na corrida nova: o rascunho do código e o comando incerto da corrida velha não entram na nova; o reenvio manual da intenção velha devolve o recibo dela, e uma chave nova com a tentativa velha leva 409 `COURIER_STOP_ATTEMPT_STALE` |
+| V3-MIG01 / V2-F01 | idem | A correção acima, contra o servidor inteiro: compatível na primeira saída, recusado na seguinte sem mutação, o portal novo segue no mesmo link |
+| V3-MIG02 / V2-F01 | idem | Corrida da geração anterior (tentativa 0) atravessando: o "Entreguei" antigo e o portal novo convivem, o Recolher da V3 aplica o que ficou pendente, um movimento por item, um recebimento por conta |
+| V3-SYN10 | `delivery-v3-consumers.e2e-spec.ts` (novo), com `test/support/realtime-probe.ts` | Central, KDS, caixa, rastreio e portal com permissões reais (login por `AuthService.login`): cada um recebe só o seu contrato; nenhum nome, telefone ou endereço no socket; todos convergem para o mesmo fato |
+| V3-SYN11 | idem | Socket fechado e relay parado durante duas entregas: na volta nada é reprisado; instantâneo, revisão do portal e outbox recuperam; o relay publica cada evento uma vez |
+| V3-MIG05 | idem | Duas filiais e outro tenant abertos: nenhum socket, canal do portal, recibo, consulta ou evento do outbox atravessa |
+| V3-MIG06 | `check-delivery-v3-criteria.mjs` e o teste dele | Requisito com fonte externa (`external.source`) só aprova com evidência no ambiente da fonte; duble, laboratório ou ambiente não declarado não aprovam; bloqueado exige motivo e o `--gate` imprime o motivo e como destravar |
+| V3-MIG04 | ensaio + cenário + censo (abaixo) | O código anterior à V3 atende sobre o schema N com fatos da V3, sem dobrar estoque nem dinheiro e sem apagar nada |
+
+**O portal real nos testes (`test/support/courier-portal-client.mjs`).** Um
+processo filho monta `mountCourierApp` de `apps/menu/src/courier/` em jsdom,
+com o `fetch` apontado para o servidor Nest do teste. Os cliques passam pelo
+DOM. O harness pode derrubar uma resposta depois que o servidor a
+processou e registra cada requisição, com o token trocado por `<token>`.
+
+**V3-MIG04: o ensaio do rollback de código.** As 16 migrações da V3 são
+aditivas e ficam; o rollback é do código.
+- `scripts/drill-delivery-v3-code-rollback.mjs` extrai o alvo (`93616ec7`)
+  por `git archive`, instala offline, gera o Prisma do alvo e sobrepõe as
+  migrações da V3. A lista do alvo vem do git e história divergente é
+  recusada. O script roda, com o runner descartável do próprio alvo:
+  - o cenário `scripts/rollback/n1-com-fatos-v3.rollback.ts`;
+  - a integração de entregas do N-1 inteira;
+  - a da chegada.
+- O cenário semeia o que a V3 grava:
+  - corrida em andamento com A concluída fisicamente e declaração de uma
+    forma;
+  - B na rua, na primeira tentativa;
+  - a história fechada: tentativa 2 acertada, ocorrência resolvida, recibo
+    recolhido e corrigido, plano aplicado.
+
+  Depois roda o portal, a Central, o recibo, o "Entreguei" e o Recolher do
+  N-1. Resultado: A não é baixada de novo; um recebimento por conta; os ids
+  da V3 intactos; as tentativas preservadas; o recibo continua append-only; os
+  gatilhos da V3 sobem a revisão do portal sob as escritas do N-1.
+- `pnpm --filter api delivery:rollback-census --tenant=<id>` é o censo, só
+  leitura, por filial:
+  - SQL sem `OR`, com tenant e filial literais;
+  - conta os seis estados que só a V3 entende (ver `rollout.md`);
+  - sai 0 (GO) ou 2 (NO_GO).
+- O procedimento completo está em [`rollout.md`](rollout.md): censo, drenagem,
+  ensaio, troca só do código, roll-forward.
+
+### Vermelho antes do verde
+
+Saídas em `scratchpad/inc9/`.
+
+| Mutação ou defeito | Teste vermelho | Saída |
+| --- | --- | --- |
+| **Defeito real:** "Cheguei" legado na tentativa 2 (antes da correção) | V3-MIG01: 200 `replayed` com o recibo da tentativa 1 em vez de 409 | `rollout-run2.log`, `rollout-run3.log`; reproduzido sem a guarda em `mig01-red-cheguei-legado.log` |
+| **Defeito real:** "Voltei" legado com parada reentregue | V3-MIG01: 200 `replayed` | `mig01-red-voltei-legado.log` (guarda desligada) |
+| Cancelamento sem criar o estorno | V2-C05: 0 `RefundIntent` em vez de 1 | `c05-red-cancel-sem-estorno.log` |
+| Reserva do pedido de entregador sem a condição de estado | V2-C11: nenhum dos dois cliques recusado como `ALREADY_LIVE` | `c11-red-claim-sem-status.log` |
+| Cancelamento na rua sem a custódia | V3-RUN07: `goodsToReturn` indefinido | `run07-red-sem-custodia.log` |
+| Evento de entrega na sala da filial | V3-SYN10: `delivery.updated` chega ao KDS e ao caixa | `syn10-red-entrega-na-filial.log` |
+| Relay que devolve a linha publicada para a fila | V3-SYN11: as linhas do buraco não terminam `PUBLISHED` | `syn11-red-outbox-republica.log` |
+| Evento na sala do tenant | V3-MIG05: a outra filial recebe `stock.updated`, `delivery.updated` e `kitchen.ticket.delivered` | `mig05-red-sala-do-tenant.log` |
+| Validador antes da regra | V3-MIG06: evidência `mock` aprovava fonte externa | `mig06-red-mock-aprova.log` |
+| N-1 sem as três guardas de baixa dupla | Cenário do rollback: o único do razão recusa o segundo movimento e o Recolher falha | `rollback-mutacao-baixa-dupla.log` |
+| Censo sem o filtro de tentativa atual | Censo: 4 declarações ilegíveis em vez de 3 | `censo-mutacao-tentativa.log` |
+
+Todas as mutações foram revertidas. O código de produção mudou só na
+correção do MIG01.
+
+### Estoque e dinheiro
+
+Nenhum caminho novo debita estoque nem mexe em dinheiro. Os testes afirmam
+um débito por item onde ele acontece:
+- **Rollout (FIN01, MIG02):** um `SALE_CONSUMPTION` por item. O Recolher
+  depois da conclusão física não refaz a baixa, e a parada da geração
+  anterior é baixada uma vez, no Recolher.
+- **Recuperação (SYN11):** as duas entregas no buraco baixam uma vez cada; o
+  relay e a reconexão não baixam de novo.
+- **Rollback (MIG04):** a parada que a V3 baixou não é baixada pelo acerto do
+  N-1; a outra é baixada uma vez.
+- **Canceladas (RUN07):** nenhum consumo das paradas canceladas; só a
+  entregue baixa.
+- **Dinheiro:**
+  - um `ExternalPaymentRecord` por conta em FIN01, MIG02 e MIG04;
+  - no C05, um estorno pelo cancelamento e zero pelo replanejamento;
+  - no RUN07, as contas das canceladas ficam como estavam.
+
+### Testes que mudaram de expectativa, e por quê
+
+- **`a-tentativa-errada-fica-cobrada.spec.ts`:** os dublês do link ganharam
+  `assertLegacyStopCommandAllowed` (a guarda nova do controller). Nenhuma
+  asserção mudou.
+- **`delivery-run-replan.integration.spec.ts`:**
+  - `build()` aceita o serviço de estornos e usa o `CashWalletService` real;
+  - o dublê de configurações ganhou os campos de pagamento que o
+    `BillsService` lê;
+  - a limpeza desce pelas tabelas de estorno e caixa.
+
+  Os casos antigos não mudaram.
+- **`test/jest-integration.json`:** os specs novos entraram na lista.
+
+### Desvios e decisões
+
+- **MIG06 sem anotar a matriz.** A regra e o vocabulário estão no
+  validador; `criterios.json` não foi tocado, por instrução. Simulado em
+  memória, anotar as fontes dá:
+
+  | Requisito | Fonte | Resultado |
+  | --- | --- | --- |
+  | V3-AI01, V3-AI02 | `mapbox-matrix` | **Reprovados**: aprovados sem evidência no provedor |
+  | V2-C11 | `ifood-sob-demanda-sandbox` | **Reprovado**: aprovado sem evidência no provedor |
+  | V3-UX03 | `aparelho-fisico` | Bloqueado com motivo, e o gate mostra como destravar |
+  | V2-P37 | `mapbox-gl-gpu` | Bloqueado com motivo, e o gate mostra como destravar |
+
+  Quem integra decide: juntar evidência do provedor ou passar os três
+  reprovados para bloqueados com motivo.
+- **Censo novo.** Não estava pedido. Sem ele, o procedimento de rollback
+  seria prosa: ele dá o número que decide.
+- **Registro de rollout novo** (`rollout.md`). Não havia registro de rollout
+  da V3 para atualizar.
+- **A regra geral de release continua.** O plano de rollback de deploy
+  proíbe rollback de artefato em janela com migração. O ensaio é a evidência
+  específica da janela da V3. Abrir a exceção em produção é decisão do dono.
+- **Não ensaiado em navegador:** um gesto do portal da V3 criado antes de um
+  rollback e reenviado depois. O cliente só manda os campos novos a uma API
+  que anuncia `stop.attempt`. O N-1 pode recusar o reenvio com 400 (campo a
+  mais); nada é aplicado pela metade. O procedimento manda recarregar o
+  portal.
+- **`check-tenant-query-scoping`** acusa uma melhoria em
+  `inventory/stock.service.ts`, que este incremento não tocou. A catraca não
+  foi apertada aqui.
+- **`check-program-truth`** reprova por contagem: a âncora `fd49a95d` fica
+  26 commits atrás do HEAD, e o teto é 25. Na base eram 19; os sete commits
+  deste incremento passam do teto. O documento do programa não foi
+  regenerado aqui, para não conflitar com as frentes paralelas. Quem integra
+  roda `node scripts/project-program-truth.mjs`.
+
+### Validação
+
+No `52dc1372`, com o comentário do censo deste commit (sem efeito de
+código). Sem o `gate:local` completo, por instrução.
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários da API | 672 suítes, 9.337 testes |
+| `pnpm test:integration` | 138 suítes, 1.064 testes |
+| `pnpm test:e2e` | 13 suítes, 41 testes |
+| `tsc -p tsconfig.build.json` | OK |
+| Orçamento de lint | 897, PASS (igual) |
+| `check-tenant-query-scoping` | OK, nenhuma consulta nova sem `tenantId` |
+| `node --test "scripts/tests/*.test.mjs"` | 767 testes: 766 passando, 0 falha, 1 pulado já existente (o launcher do studio) |
+| `check-delivery-v3-criteria.mjs` | Consistente; matriz inalterada: 164 aprovados, 16 bloqueados |
+| Ensaio do rollback (`--reuse`) | `CODIGO_N1_COMPATIVEL_COM_SCHEMA_N`: cenário 1/1, entregas do N-1 66/66, chegada do N-1 12/12 |
+
+Web e menu não mudaram: o harness do portal importa o código do menu sem
+alterá-lo. Os tetos (`/app/delivery` 400 KiB, JS do menu 155.648 B) não
+foram tocados.
+
+### Bloqueios
+
+- **V2-C11, reconciliação com o parceiro real.** Exige o sandbox do iFood Sob
+  Demanda. A corrida local está provada em Postgres. Para destravar: pôr a
+  credencial de sandbox na conexão de teste, pedir entregador, perder a
+  resposta de propósito e conferir `REQUEST_DRIVER_*` no polling. Depois
+  rodar `pnpm test:integration channel-shipping` e juntar a evidência com
+  `environment: "sandbox"`.
+- **V3-MIG04 em produção.** O ensaio é local, em banco descartável. Rollback
+  de código em produção fica bloqueado até o dono autorizar a exceção à regra
+  geral. O procedimento está em `rollout.md`: primeiro
+  `pnpm --filter api delivery:rollback-census --tenant=<id>`, depois
+  `node scripts/drill-delivery-v3-code-rollback.mjs --target=<sha>`.

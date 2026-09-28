@@ -18,14 +18,35 @@ próximo passo executável.
 | Incremento | Estado |
 | --- | --- |
 | 1 | Matriz, rastreabilidade gerada, referência visual e de peso, achados reproduzidos (SYN01/02 e PHY01 vermelhos). Registro em [`execucao.md`](execucao.md). |
-| 2 | Conclusão física canônica: em implementação. |
-| 3 | Estado do portal no cliente (subpasso 3.2) e DOM localizado (3.5): em implementação. Servidor (3.0, 3.1, 3.3, 3.4, 3.6): a fazer. |
-| 4–9 | A fazer. |
+| 2 a 6 e 8 | Integrados na branch de integração, cada um com a sua seção em `execucao.md`; o que ficou parcial está na matriz. O último gate completo registrado lá é o da junção da Sinapse (`b17226d6`, 53 etapas). |
+| 7 | Otimização e refinamento visual: em frentes paralelas; ver `execucao.md` e `performance.md` quando entrarem. |
+| 9 | Compatibilidade, recuperação e rollout: worktree `worktree-agent-a508ebc045bbb4c24`, a partir de `579a96fd`, sem push nem merge. Seção "Incremento 9" em `execucao.md`; procedimento de rollback em [`rollout.md`](rollout.md). |
 
-Os projetos detalhados dos incrementos 2 e 3 (primitiva, ordem de locks,
-política de falha, revisão do portal, envelope de comando, canal) estão
-resumidos em `execucao.md` quando cada um entra. O incremento 3 segue os
-subpassos 3.0 a 3.7, cada um entregue verde.
+O estado de cada requisito vive em `criterios.json` (quem integra atualiza) e
+na rastreabilidade gerada. Os projetos detalhados estão em `projetos/`.
+
+### Incremento 9, em uma tela
+
+- **Correção de produção:** portal antigo numa saída seguinte da mesma
+  entrega recebe 409 `COURIER_CLIENT_OUTDATED` antes do recibo velho
+  (V3-MIG01). Antes, o kernel devolvia o recibo da tentativa 1 e o gesto
+  sumia.
+- **Provas novas, sem mudar produção:**
+  - V2-C11 e V2-C05 em Postgres;
+  - V3-RUN07 na integração;
+  - FIN01, RUN02, MIG01, MIG02 e F01 no e2e de rollout, com o portal real
+    em jsdom;
+  - SYN10, SYN11 e MIG05 no e2e de consumidores, pelo socket de verdade.
+- **Validador:** fonte externa só aprova com evidência no ambiente dela
+  (V3-MIG06).
+- **Rollback de código com fatos da V3 (V3-MIG04):** o ensaio
+  `scripts/drill-delivery-v3-code-rollback.mjs` e o censo
+  `delivery:rollback-census`, com o procedimento em `rollout.md`.
+- **Para quem integra:**
+  - decidir a anotação `external` na matriz. Com ela, V3-AI01, V3-AI02 e
+    V2-C11 reprovam enquanto não houver evidência do provedor;
+  - a reconciliação do V2-C11 com o parceiro real continua bloqueada pelo
+    sandbox do iFood Sob Demanda.
 
 ## Ambiente local que funciona
 
@@ -78,6 +99,9 @@ Para a revisão de migração em PostgreSQL 18 (`scripts/drill-migration-review-
 | Matriz V3 | `node scripts/check-delivery-v3-criteria.mjs` (consistência), `--write-trace` (gera a rastreabilidade), `--gate` (reprova enquanto houver requisito sem aprovação) |
 | Capturas do portal | `pnpm --filter @restaurant-os/menu build && node scripts/capture-courier-portal.mjs --out=<dir>` |
 | Capturas da central | `pnpm --filter web build && node scripts/capture-delivery-evidence.mjs --out=<dir>` |
+| API, e2e | `cd services/api && pnpm test:e2e [padrão]`; o rollout e os consumidores estão em `test/delivery-v3-rollout.e2e-spec.ts` e `test/delivery-v3-consumers.e2e-spec.ts` |
+| Censo antes do rollback | `pnpm --filter api delivery:rollback-census --tenant=<id>`: só leitura; sai 0 (GO) ou 2 (NO_GO) |
+| Ensaio do rollback de código | `TEST_DATABASE_URL=… node scripts/drill-delivery-v3-code-rollback.mjs --target=93616ec7 --workdir=<fora do repo> --report=<json> [--reuse]` (cerca de 80 s de suítes com `--reuse`; a primeira vez extrai e instala o alvo) |
 
 ## Regras que continuam valendo
 
@@ -108,12 +132,29 @@ Para a revisão de migração em PostgreSQL 18 (`scripts/drill-migration-review-
     e o navegador não contam esses painéis na primeira carga.
   - Nada novo pode entrar como import estático de `RoutesDeliveries`.
 
+## Rollback da V3
+
+O schema da V3 é aditivo e **fica**; o rollback é do código. O procedimento
+inteiro, com o censo, a drenagem, o ensaio e o roll-forward, está em
+[`rollout.md`](rollout.md). Em resumo:
+
+1. `delivery:rollback-census` com `GO` em todo tenant com entregas. O
+   `NO_GO` se drena com a V3 no ar.
+2. O ensaio do código-alvo sobre o schema atual, com veredito
+   `CODIGO_N1_COMPATIVEL_COM_SCHEMA_N`.
+3. Trocar só o código; os entregadores recarregam o portal.
+
+Rollback em produção continua proibido pela regra geral de release, em toda
+janela com migração, até o dono abrir a exceção.
+
 ## Próximo passo executável
 
-Integrar o incremento 2 e o estado do portal do incremento 3 (subpassos 3.2 e
-3.5) quando validados. Depois:
-
-1. Rodar o gate completo, abrir o PR e fazer o merge.
-2. Seguir com o servidor do incremento 3:
-   - 3.0: renomear `CourierRunContext.runId` para `linkId`;
-   - 3.1: tabela de revisão com triggers, `attemptNo` e leitura em snapshot.
+1. Integrar os commits do incremento 9 (`acdb855c` a `52dc1372`, mais o de
+   documentos) na branch de integração e rodar o gate completo.
+2. Decidir a anotação `external` em `criterios.json`: V3-AI01 e AI02 com
+   `mapbox-matrix`, V2-C11 com `ifood-sob-demanda-sandbox`, V3-UX03 com
+   `aparelho-fisico`, V2-P37 com `mapbox-gl-gpu`. Depois, atualizar o estado
+   dos requisitos do incremento 9 com as evidências da seção dele em
+   `execucao.md`.
+3. Com a credencial de sandbox do iFood Sob Demanda, fechar a reconciliação
+   do V2-C11 com o parceiro real.

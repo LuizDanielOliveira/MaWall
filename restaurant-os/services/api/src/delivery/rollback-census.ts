@@ -22,10 +22,10 @@ import type { PrismaService } from '../database/prisma.service';
  *     o motoboy tocar "Entreguei" numa entrega que nao vai acontecer.
  *   - `redispatchedOpen`: parada da tentativa 2 em diante ainda aberta (na rua,
  *     ou entregue sem retorno). O N-1 nao distingue tentativa: o portal antigo
- *     manda a chave deterministica da parada (`courier.arrived.<id>`), o kernel
- *     do N-1 devolve o recibo da tentativa anterior e o "Cheguei"/"Entreguei"
- *     desta se perde calado (o defeito que o V3-MIG01 fechou na V3 e que o N-1
- *     nao tem).
+ *     manda a chave deterministica da parada (`courier.arrived.<id>`); se a
+ *     tentativa anterior usou a mesma chave, o kernel do N-1 devolve aquele
+ *     recibo e o "Cheguei"/"Entreguei" desta se perde calado (o defeito que o
+ *     V3-MIG01 fechou na V3 e que o N-1 nao tem).
  *   - `awaitingRedispatch`: parada que ja saiu pela V3 e voltou para a fila
  *     (PENDING/ASSIGNED com tentativa >= 1). O despacho do N-1 nao soma
  *     tentativa: no roll-forward a V3 leria a declaracao e a ocorrencia da
