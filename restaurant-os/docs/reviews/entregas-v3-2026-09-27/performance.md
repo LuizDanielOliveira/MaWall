@@ -251,3 +251,74 @@ Medido como o gate mede: build do menu com o ambiente hermético
   5.6.
 - O CSS do portal ganhou quatro regras curtas (`.crun-plan`); o CSS do
   menu segue abaixo do teto de 72 KiB.
+
+## 5.8 — Legado, regressão e capturas
+
+O 5.8 não muda código de tela. Web e portal só ganharam testes, harness e
+scripts de captura, e os fechos estáticos são os do 5.7.
+
+### O orçamento do JS do menu reprovou por causa do SHA
+
+O gate sobre `89f409f2` (a correção de escopo do 5.8) reprovou na etapa
+"contratos da vitrine pública": `JS TOTAL Brotli 155678 > 155648`, 30 B
+acima do teto. O código do menu é o mesmo do 5.7, que passou com outros
+SHAs:
+
+| SHA do build hermético | Entrada da loja (`index-*.js`) | Portal | JS total | Teto |
+| --- | --- | --- | --- | --- |
+| `0a9ce21b` (5.6, sem o 5.7) | 82.373 B | 28.524 B | 155.531 B | 155.648 B |
+| `cf48a78c` (5.7) | 82.352 B | 28.576 B | 155.582 B | 155.648 B |
+| `696d5487` (5.7, matriz) | 82.367 B | 28.576 B | 155.574 B | 155.648 B |
+| `89f409f2` (5.8) | 82.468 B (calculado) | 28.576 B | **155.678 B** | 155.648 B |
+
+A causa é a telemetria de erro da loja (`client-error-telemetry.ts`,
+`compiledReleaseSha`), que compila os 40 caracteres do SHA no chunk de
+entrada. O brotli q11 desse chunk varia só com essa string: com o build do
+5.7 e 200 SHAs aleatórios no lugar do real, a entrada da loja vai de
+82.304 B (p10) a 82.378 B (p50) e 82.464 B (p90). O JS total **passa em
+~81% dos SHAs** com o 5.7; a base sem o 5.7 passava em ~94%. A margem na
+mediana é de ~70 B.
+
+O que foi tentado sem subir o teto e sem trocar de SHA:
+- as declarações de campo redundantes das classes de erro (`declare`),
+  no portal e no contrato HTTP compartilhado: −13 B no portal sozinho, e
+  com as duas a mediana da loja não muda (82.378 B) e a taxa vai a ~84%;
+  desfeito, porque o ganho está dentro do ruído;
+- nenhum código morto sobrou no portal (a cobertura dos testes do portal
+  é de 98% das linhas, e o que falta é produto: copiar endereço, avisos de
+  localização).
+
+A correção de raiz não é deste subpasso: tirar o SHA do JS da loja (a meta
+`app-commit` do `index.html` já o tem) ou medir o orçamento de um jeito que
+não dependa dele é decisão da loja e da coordenação. Enquanto isso, qualquer
+tela nova no portal reprova na maioria dos SHAs.
+
+### Benchmark pontual da doca (P02; roteiro do 5.8)
+
+`node scripts/bench-delivery-dock.mjs --profiles=operacao,pico --runs=3
+--warmup=1` sobre `89f409f2` com a máquina ociosa depois do gate. Relatório
+em [`bench-5.8/dock.md`](bench-5.8/dock.md). A referência é a da V2
+(`entregas-v2-2026-09-26/bench/dock.md`, 26/09), no mesmo script e na mesma
+máquina de nuvem, mas em outro momento:
+
+| Medida (mediana) | V2 operação | 5.8 operação | V2 pico | 5.8 pico |
+| --- | --- | --- | --- | --- |
+| Doca com cartões | 626 ms | 825 ms | 736 ms | 976 ms |
+| Aba Na rua → 1º cartão de corrida | 325 ms | 348 ms | 345 ms | 390 ms |
+| Gestos: long tasks (n / total) | 13 / 863 ms | **0 / 0 ms** | 27 / 2.836 ms | **10 / 812 ms** |
+| Gestos: rAF p95 | 33,3 ms | 33,4 ms | 83,4 ms | **50,1 ms** |
+| Parado: rAF p95 | 16,8 ms | 16,8 ms | 16,8 ms | **33,26 ms** |
+
+- **Melhorou:** o roteiro de gestos (rolar, selecionar, digitar, pan e
+  zoom). No pico, o total de long tasks caiu de 2,8 s para 0,8 s; é o mapa
+  por corrida do 5.4 com as assinaturas de caminho e movimento.
+- **Piorou, e fica anotado:**
+  - a prontidão da doca ficou ~200 ms mais lenta nos dois perfis;
+  - parado, no pico, o rAF p95 dobrou (16,8 → 33,3 ms): há trabalho de
+    quadro sem interação com 83 corridas.
+
+  Duas rodadas em momentos diferentes de uma CPU compartilhada não bastam
+  para atribuir causa.
+- **Não é aprovação de P02 nem de P04.** Chromium com `--disable-gpu`,
+  Leaflet sem tiles (sem Mapbox), CPU de nuvem compartilhada (P37). O P04
+  (despachar e recolher com o mapa ocupado) não está neste roteiro.

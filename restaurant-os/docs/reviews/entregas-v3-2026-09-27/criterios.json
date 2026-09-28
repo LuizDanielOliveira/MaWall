@@ -338,6 +338,11 @@
           "command": "pnpm --filter @restaurant-os/menu test",
           "sha": "31eeb67b",
           "result": "936/936"
+        },
+        {
+          "command": "pnpm test:integration legacy-runs",
+          "sha": "89f409f2",
+          "result": "6/6 (5.8: a materializacao deixa o grupo ambiguo de fora e nunca junta um par ja ligado a outra corrida; dois applies concorrentes, uma corrida por grupo)"
         }
       ],
       "blockingReason": null,
@@ -2488,13 +2493,37 @@
       "source": "V3 Anexo A",
       "scenario": "Migrations e backfill repetidos",
       "requirement": "Dry-run e execução isolada idempotentes, sem alterar fatos históricos indevidamente.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node scripts/drill-migration-review-local.mjs --postgres-bin /usr/lib/postgresql/18/bin --report docs/releases/evidence/migration-entregas-v3-plano-local-2026-09-28.json",
+          "sha": "b56734f1",
+          "result": "34 grupos PASS em PostgreSQL 18.6, entre eles a reexecucao idempotente das migracoes da V3 com gatilho (courier-portal-revision, courier-portal-notify, plano-no-portal) e o deploy que aplica cada migracao original uma vez"
+        },
+        {
+          "command": "pnpm test:integration legacy-runs",
+          "sha": "89f409f2",
+          "result": "6/6 (5.8: dry-run so le, nada gravado; apply cria uma corrida por grupo aberto e nao ambiguo e carimba o par inteiro, e so runId e updatedAt mudam nas paradas; de novo nada; dois applies concorrentes, uma corrida por grupo; --max; outro tenant intocado)"
+        },
+        {
+          "command": "pnpm --filter api delivery:legacy-runs --tenant=<ensaio> [--dry-run | --apply --confirm-tenant=<ensaio>] (banco descartavel migrado, dados sinteticos; nunca producao)",
+          "sha": "89f409f2",
+          "result": "dry-run: 1 grupo a materializar e 1 ambiguo de fora, nada gravado; apply sem confirmacao: codigo 1; apply: 1 corrida, 2 paradas ligadas, inventario depois so com o ambiguo; apply de novo: nada"
+        }
+      ],
       "blockingReason": null,
-      "notes": "migracoes da V3 reaplicaveis sem efeito (drill PG18) e reparo do legado idempotente (PHY08); falta a materializacao do legado de corridas (5.8)"
+      "notes": "Migracoes da V3 reaplicaveis sem efeito (drill PG18, 5.5), reparo do legado da conclusao fisica idempotente (PHY08) e a materializacao do legado de corridas (5.8): dry-run primeiro e so leitura, apply idempotente grupo a grupo sob trava, sem tocar fato historico alem do runId. Nenhuma execucao contra dados reais.",
+      "paths": [
+        "services/api/src/delivery/legacy-runs-inventory.cli.ts",
+        "services/api/src/delivery/legacy-runs-materialize.ts"
+      ],
+      "tests": [
+        "legacy-runs-materialize.integration (5.8)",
+        "legacy-runs-inventory.cli.spec"
+      ]
     },
     {
       "id": "V3-MIG04",
@@ -2988,7 +3017,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): as asserções de RUN06/RUN07 no servidor, no mapa e na central, e agora nenhuma linha das tabelas de dinheiro do tenant (conta, cobranca, estorno, recebimento, reversao, caixa) nasce ou muda com a previa e a publicacao (delivery-run-replan.integration). Falta um cenario com conta paga: cancelar -> um estorno pelo cancelDelivery e zero pelo replanejamento (hoje o estorno so e testado com dubles em delivery-cancel.spec)."
     },
     {
       "id": "V2-C06",
@@ -3393,6 +3422,11 @@
           "command": "pnpm gate:local -- --required --fail-fast",
           "sha": "fd13ec06",
           "result": "OK, 53 etapas em 23,2 min (unitarios 658 / 9.135, integracao 128 / 983, web 3.559, portal 936)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
+          "sha": "0421374c",
+          "result": "9/9 (5.8: o mesmo V2-U05 agora afirma nenhum role=dialog/aria-modal no despacho nem na recusa da composicao)"
         }
       ],
       "blockingReason": null,
@@ -3708,7 +3742,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — map-engine-lifecycle 'H2.1' (uma instancia; refetch sem setData nem camera) e delivery-preview-highlight. Falta: 'sem ping' so por regex no codigo e nenhum teste de cartao da doca que nao reentra nem de contador que nao pisca."
     },
     {
       "id": "V2-M02",
@@ -3722,7 +3756,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — a-perna-seguinte-nasce-do-fato (antes/depois do previsto) e delivery-run-progress.integration (RUN04), no nivel de dados. Falta o mapa montado: B comecando durante o efeito de chegada de A com a mesma entidade de veiculo."
     },
     {
       "id": "V2-M03",
@@ -3736,7 +3770,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — o comando com animacao desligada (delivery-run-dock 'U06') e o flash fora do DOM. Falta: animacao ligada e interrompida; nao ha transitionend no codigo (os efeitos usam animationend/animationcancel)."
     },
     {
       "id": "V2-M04",
@@ -3744,13 +3778,24 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Última entrega",
       "requirement": "Volta estimada correta, não antes e não condicionada ao recolhimento.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/a-perna-seguinte-nasce-do-fato.test.mjs",
+          "sha": "0421374c",
+          "result": "12/12 (\"B entregue pelo motoboy (sem settledAt): a volta estimada nasce as 20:25\"; \"a conclusao de uma parada do MEIO nunca inicia a volta\"; B ultima por routeSeq entregue com A na rua: nada volta)"
+        },
+        {
+          "command": "npx jest --config ./test/jest-unit.json src/delivery/run-progress.spec.ts",
+          "sha": "0421374c",
+          "result": "24/24 (\"20:25 B entregue: a volta sai de B e returnDueAt = 20:34\")"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.3/5.4, revalidado no 5.8: a volta nasce do ultimo fato aceito, nunca antes, e nao depende do recolhimento, no servidor e no mapa."
     },
     {
       "id": "V2-M05",
@@ -3758,13 +3803,19 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Falha do recolhimento",
       "requirement": "Nenhum check/arquivo de sucesso falso; mantém contexto e recuperação.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/delivery-run-dock.behavior.test.mjs apps/web/src/lib/run-collect.test.mjs",
+          "sha": "0421374c",
+          "result": "49/49 e 11/11 (\"U07: 409 SUMMARY_CHANGED volta ao mesmo cartao\" sem sucesso falso; \"U10b: timeout sem gravacao devolve o botao com a MESMA chave\"; \"U10g: releitura que diz 'recolhida' SEM recibo\" nao inventa 'Ver recibo'; cada recusa vira um caminho nomeado no cartao)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Revalidado no 5.8: a falha do recolhimento nunca mostra sucesso nem recibo inventado, fica no mesmo cartao e recupera com a mesma chave."
     },
     {
       "id": "V2-M06",
@@ -3778,7 +3829,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — um toast so depois do commit e recibo acessivel ('U06', 'U10h'). Falta afirmar para onde vai o foco quando o cartao sai."
     },
     {
       "id": "V2-M07",
@@ -3792,7 +3843,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — map-animation, courier-gps-motion, delivery-map-camera e motion-language-contract (guarda de movimento reduzido em toda folha com @keyframes). Falta mapa montado sob movimento reduzido e a comparacao reduzido x completo; o painel do replanejamento nao anima."
     },
     {
       "id": "V2-M08",
@@ -3800,13 +3851,19 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Troca rápida de seleção",
       "requirement": "Movimento anterior cancelado; não acumula câmeras/transições.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/o-mapa-mostra-agora.behavior.test.mjs apps/web/src/lib/o-mapa-leaflet-mostra-agora.behavior.test.mjs",
+          "sha": "0421374c",
+          "result": "3/3 e 2/2 (\"M08 (roteiro): 5 selecoes em 100 ms — no maximo UMA animacao de camera ativa, as 4 anteriores canceladas\"; o mesmo no Leaflet)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Revalidado no 5.8 nos dois motores."
     },
     {
       "id": "V2-M09",
@@ -3820,7 +3877,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): Mapbox e ficha cobertos ('M09 (roteiro)' em o-mapa-mostra-agora e a-doca-reconstroi; courier-gps-motion). Falta o M09 no Leaflet."
     },
     {
       "id": "V2-M10",
@@ -3828,13 +3885,19 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Aba suspensa e retomada",
       "requirement": "Mostra agora; não reproduz minutos de movimento/sons atrasados.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/o-mapa-mostra-agora.behavior.test.mjs apps/web/src/lib/o-mapa-leaflet-mostra-agora.behavior.test.mjs",
+          "sha": "0421374c",
+          "result": "3/3 e 2/2 (\"M10 (roteiro): aba oculta por 5 min — o laco dorme; ao voltar a moto vai DIRETO ao agora (um quadro)\"; Leaflet: nenhum quadro escondido, UM quadro no agora)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Revalidado no 5.8 nos dois motores. A central e o portal nao tocam som, entao nao ha som atrasado a provar."
     },
     {
       "id": "V2-M11",
@@ -3842,13 +3905,27 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Card saindo durante interação",
       "requirement": "Não deixa alvo fantasma nem manda ação para outra corrida.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/a-doca-reconstroi-do-servidor.behavior.test.mjs",
+          "sha": "0421374c",
+          "result": "7/7 (\"M11 (roteiro): pointerdown no 'Recolher' de uma corrida, ela sai no refetch (recolhida noutro tablet)\": nenhuma mutacao vai para a vizinha)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
+          "sha": "0421374c",
+          "result": "9/9 (novo no 5.8: \"V2-M11: a corrida sai de runs[] numa releitura comum com a previa aberta\" — o inspetor e o painel fecham com ela, nada publicado, nenhuma previa nova)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Revalidado no 5.8, com o painel do replanejamento: a corrida que sai numa releitura comum leva o inspetor e o painel junto; nenhum alvo fantasma.",
+      "tests": [
+        "replanejar-a-corrida.behavior: V2-M11"
+      ]
     },
     {
       "id": "V2-M12",
@@ -3862,7 +3939,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): o resize do canvas esta provado (map-engine-lifecycle 'M12', leaflet-inspector-resize, map-diagnostics). Falta afirmar 'sem roubo de gesto'."
     },
     {
       "id": "V2-M13",
@@ -3870,13 +3947,27 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Dinheiro atualiza",
       "requirement": "Valor exato e final legível, sem números intermediários no CTA financeiro.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/web/src/lib/o-valor-do-recolher-e-final.contract.test.mjs",
+          "sha": "0421374c",
+          "result": "3/3 (novo no 5.8: o cartao de corrida nao importa numero animado; o botao de recolher e o `label` formatado de uma vez com formatCurrency(cta.cents); o numero rolante so na linha de contexto)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/delivery-run-dock.behavior.test.mjs",
+          "sha": "0421374c",
+          "result": "49/49 (\"U05: o botao diz o compromisso e o valor final do servidor\"; \"U07\": o botao passa direto ao valor novo)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8: o CTA financeiro mostra so o valor final do servidor; nada impede o contador de contexto de rolar, e o contrato impede o botao de rolar.",
+      "tests": [
+        "o-valor-do-recolher-e-final.contract"
+      ]
     },
     {
       "id": "V2-M14",
@@ -3890,7 +3981,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — invalidacao coalescida (delivery-query-invalidation), recibo pelo aviso da propria corrida e, no portal, 'carimbada, nada se repete' (5.7). Falta, na central, delivery.run.updated duplicado dando um banner, um anuncio e nenhuma mutacao extra."
     },
     {
       "id": "V2-M15",
@@ -3904,7 +3995,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): cobertura parcial — a animacao do veiculo e so pintura (delivery-map-performance) e o halo redeclara a caixa. Falta garantir o transform do wrapper do SDK intacto e o rotulo pendente dentro do wrapper."
     },
     {
       "id": "V2-M16",
@@ -3918,7 +4009,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "5.8 (regressao): as capturas do replanejamento (central e portal) emulam movimento reduzido e saem de um script separado dos testes de tempo (o-mapa-*-mostra-agora, com movimento ligado). Falta relogio congelado nas capturas da central (usam o relogio real) e um teste que prove a separacao."
     },
     {
       "id": "V2-P01",

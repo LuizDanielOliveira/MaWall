@@ -2060,3 +2060,158 @@ foram escritos com as rotas.
 
 Mapbox com GPU real e aparelho físico seguem bloqueados neste ambiente. O
 portal não usa o mapa novo; as capturas dele ficam para o 5.8.
+
+## Incremento 5, subpasso 5.8: legado, arquitetura, regressão e capturas
+
+Mesma branch, sobre o 5.7 (`696d5487`). Código em `0421374c`, com a
+correção do escopo literal em `89f409f2` (ver "Achado do gate"). Nenhuma
+migração, nenhuma execução contra produção.
+
+### O que mudou
+
+- **`delivery:legacy-runs --apply`** (`legacy-runs-materialize.ts`):
+  - **dry-run continua o padrão e só lê.** O inventário do 5.0 vem com o
+    plano junto: os grupos que o `--apply` criaria e os ambíguos que ficam
+    de fora. Sem transação e sem trava, como o 5.0 prometia.
+  - **`--apply` exige `--confirm-tenant` igual a `--tenant`.** O tenant é
+    nomeado duas vezes, como no reparo da conclusão física. Grupo a grupo,
+    cada um na sua transação:
+    1. trava as paradas por id;
+    2. relê o par (entregador, saída);
+    3. só então cria a `DeliveryRun` (autor nulo, revisão 1, sem troco,
+       sem linha de revisão) e carimba o `runId` em toda parada do par,
+       aberta ou fechada.
+  - **O que fica de fora:**
+    - o grupo ambíguo é pulado (`DELIVERY_RUN_SPLIT`, como no
+      recolhimento);
+    - grupo já ligado ou mudado vira `SKIPPED_*`;
+    - falha vira `FAILED`, com código 1 no fim;
+    - `--max` limita os grupos por execução.
+  - Depois do apply, o inventário de novo: é o número que a regra de
+    retirada do adaptador acompanha.
+- **Arquitetura** (`entregas-v2-2026-09-26/arquitetura-corrida-e-recolhimento.md`):
+  - o plano e as revisões nos eixos de estado e na autoridade por campo;
+  - o legado agrupado só no servidor, desde o 5.4;
+  - as duas saídas de materialização e a regra de retirada;
+  - a referência operacional;
+  - o replanejamento no fluxo e no contrato;
+  - as rotas do portal.
+- **Regressão V2** (mapa de cobertura dos M, C05 e U05, lendo os testes):
+  - **M11 novo:** a corrida sai de `runs[]` numa releitura comum com a
+    prévia aberta, e o inspetor e o painel fecham com ela, sem publicar. O
+    harness da central ganhou `refetch()`.
+  - **M13 novo:** contrato na fonte. O botão de recolher é o texto
+    formatado de uma vez, sem número rolante; o número rolante fica só na
+    linha de contexto.
+  - **U05:** o mesmo teste do 5.6 agora afirma nenhum `role=dialog` ou
+    `aria-modal` no despacho nem na recusa.
+  - **C05:** o RUN06 da integração compara, antes e depois da prévia e da
+    publicação, as tabelas de dinheiro do tenant inteiras: conta, cobrança,
+    estorno, recebimento externo, reversão e caixa.
+- **Capturas** (as adiadas do 5.6 e as do 5.7), com movimento reduzido
+  emulado para capturar o estado em repouso:
+  - central, 7, em
+    [`evidencias/central-replanejamento/`](evidencias/central-replanejamento/indice.md):
+    `corrida-revisar`, `replan-previa`, `replan-conflito`,
+    `replan-sem-roteador`, `volta-fora-de-ordem`,
+    `corrida-toda-cancelada`, `corrida-publicada`;
+  - portal, 7, em
+    [`evidencias/portal-rota-atualizada/`](evidencias/portal-rota-atualizada/indice.md):
+    `rota-atualizada` (claro, escuro e 360 px), `parada-cancelada` e
+    `reserva-proxima-saida`.
+
+  O script da central aceita, por caso, o instantâneo reescrito
+  (`replanScene`, com `plan`/`progress` na forma do DTO) e o dublê da
+  prévia e da publicação. Os fatos de cada imagem trazem o que foi enviado:
+  no conflito, `preview -> apply If-Match "1" -> preview`.
+
+### Vermelho antes da correção
+
+- Materialização, cada variante reprovou na integração:
+  - sem pular o ambíguo: 4 de 6;
+  - dry-run que aplica: 2 de 6;
+  - sem a releitura sob a trava: 1 de 6 (dois applies concorrentes);
+  - carimbando só parte do par: 2 de 6.
+- M11: sem a corrida sair do instantâneo, o teste reprova em "o inspetor
+  fechou com a corrida".
+- Ensaio do ponto de entrada real (`tsx`) num banco descartável migrado,
+  com dados sintéticos e nunca produção:
+  1. dry-run planeja 1 grupo, deixa 1 ambíguo de fora e não grava nada;
+  2. `--apply` sem confirmação sai com código 1;
+  3. `--apply` cria 1 corrida e liga 2 paradas;
+  4. `--apply` de novo não faz nada.
+
+  O banco foi apagado no fim.
+
+### Achado do gate: escopo literal de tenant (`89f409f2`)
+
+A primeira rodada do gate sobre `0421374c` parou na etapa 8, escopo de
+tenant: "arquivo novo com query sem tenantId:
+`legacy-runs-materialize.ts` (2)". As duas leituras do par usavam um
+`where` montado antes, com `tenantId` dentro mas não literal. Agora cada
+consulta diz tenant, filial, entregador e saída no próprio `where`. O
+comportamento é o mesmo: integração do legado 6/6 e o ensaio do CLI
+refeitos no SHA novo.
+
+### Testes que mudaram de expectativa, e por quê
+
+- `legacy-runs-inventory.cli.spec.ts`: `--apply` deixou de ser recusado
+  "porque é o 5.8" e passou a exigir `--confirm-tenant`. O dry-run devolve
+  o inventário com o plano. Casos novos: apply depois do inventário e
+  código 1 com falha.
+- `legacy-runs-inventory.integration.spec.ts`: a infraestrutura do CLI
+  ganhou o materializador. O teste afirma o plano (3 a materializar, 1
+  ambíguo) e continua provando que nada foi escrito.
+- `central-dispatch-harness.mjs`: `refetch()` para a releitura comum.
+
+### Desvios
+
+- **Sem sobreposição da prévia no mapa** (desvio do 5.6): continua em
+  texto no painel. Fica para a sessão coordenadora decidir.
+- **`AddressMiniMap` → `geo-sim`** (anotado no 5.4): separar a paleta
+  tiraria ~1 KiB da rota de configurações, que está em 391 de 400 KiB.
+  Não entrou: mexe nos dublês de `address-precision.behavior.test.mjs` e
+  pediria outro ciclo de gate por um ganho fora do teto.
+- **Regressão V2 aprovada só onde a prova é forte:** M04, M05, M08, M10,
+  M11, M13 e o reforço do U05. M01, M02, M03, M06, M07, M09, M12, M14,
+  M15, M16 e C05 ficam com a nota do que falta na matriz. Nenhum
+  contador de `__mawallMapDiag` além de `resizes` é afirmado em teste,
+  como o projeto descrevia.
+- **Capturas:**
+  - a segunda prévia do conflito é igual à primeira (o dublê não refaz a
+    conta sem a parada entregue);
+  - as da central usam o relógio real;
+  - a hora do portal sai no fuso do navegador da captura.
+- **O índice das capturas diz "árvore com mudanças não commitadas":** são
+  os próprios documentos do 5.8, commitados depois.
+- **Benchmark pontual de P02/P04** (o roteiro pede máquina ociosa): ver
+  `performance.md`.
+
+### Validação
+
+| Comando | Resultado |
+| --- | --- |
+| `pnpm test:integration legacy-runs` (em `89f409f2`) | 2 suítes, 6 testes |
+| `npx jest --config ./test/jest-unit.json src/delivery/legacy-runs` | 6/6 (argumentos, dry-run e apply do CLI) |
+| Ensaio do CLI num banco descartável (em `89f409f2`) | dry-run 1 a materializar e 1 ambíguo; apply sem confirmação, código 1; apply 1 corrida e 2 paradas; de novo, nada. Banco apagado |
+| `pnpm test:integration delivery-run-replan` (em `0421374c`) | 11/11 (RUN06 agora compara as tabelas de dinheiro do tenant) |
+| Testes web da regressão (em `0421374c`) | `replanejar-a-corrida.behavior` 9/9, `o-valor-do-recolher-e-final.contract` 3/3, `a-perna-seguinte-nasce-do-fato` 12/12, `delivery-run-dock.behavior` 49/49, `o-mapa-mostra-agora.behavior` 3/3, `o-mapa-leaflet-mostra-agora.behavior` 2/2, `a-doca-reconstroi-do-servidor.behavior` 7/7, `run-collect` 11/11, `map-engine-lifecycle` 6/6, `leaflet-inspector-resize` 2/2 |
+| `npx jest --config ./test/jest-unit.json src/delivery/run-progress.spec.ts` | 24/24 |
+| `node scripts/check-tenant-query-scoping.mjs` | OK em `89f409f2` (reprovou em `0421374c`; ver o achado acima) |
+| `pnpm test:e2e` | 6 suítes, 19 testes |
+| Capturas (`capture-delivery-evidence.mjs`, `capture-courier-portal.mjs`) | 7 + 7 imagens, zero erro de runtime, zero rolagem horizontal |
+| `pnpm gate:local -- --required` (sem `--fail-fast`, em `89f409f2`) | **52 de 53 etapas verdes em 25,8 min**: unitários 658 / 9.136, integração 129 / 989, web 3.563, vitrine 950 com 1 reprovado, `/app/delivery` 398,54 KiB. **Reprovou "contratos da vitrine pública": `JS TOTAL Brotli 155678 > 155648`** (ver abaixo) |
+
+**O orçamento do menu neste SHA.** O código do menu é o mesmo do 5.7, que
+passou no gate com `cf48a78c` (155.582 B) e mediu 155.574 B em `696d5487`.
+Em `89f409f2` o total é 155.678 B. A diferença vem do SHA que a telemetria
+de erro da loja compila no chunk de entrada: só essa string move o brotli
+dele de 82.304 B (p10) a 82.464 B (p90). Com o 5.7, o teto passa em ~81%
+dos SHAs; sem ele, em ~94%.
+
+Não subi o teto e não troquei de SHA para passar. O que tentei está em
+`performance.md`. A correção de raiz (o SHA fora do JS da loja, ou uma
+medida que não dependa dele) fica para a sessão coordenadora, com a
+decisão sobre o espaço do portal antes das telas novas do 4.7, 6.6 e 6.7.
+
+Mapbox com GPU real e aparelho físico seguem bloqueados neste ambiente.
