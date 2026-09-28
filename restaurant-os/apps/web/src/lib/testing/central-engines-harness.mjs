@@ -162,8 +162,15 @@ export async function loadCentralWithEngines({ stubs = {} } = {}) {
       terminate() {}
       postMessage() {}
     };
-    // Timers da janela: pendentes com o callback.
+    // Timers da janela: pendentes com o callback. `hold` segura os que
+    // vencerem (o laco das motos, o tique do relogio) ate `release`: a conta
+    // de um evento nao pega trabalho que so aconteceu porque o tempo passou.
     const timers = new Map();
+    const held = { on: false, queue: [] };
+    const guarded = (run) => {
+      if (held.on) held.queue.push(run);
+      else run();
+    };
     const realSetTimeout = win.setTimeout.bind(win);
     const realClearTimeout = win.clearTimeout.bind(win);
     const realSetInterval = win.setInterval.bind(win);
@@ -172,7 +179,7 @@ export async function loadCentralWithEngines({ stubs = {} } = {}) {
       const id = realSetTimeout(
         (...inner) => {
           timers.delete(id);
-          callback(...inner);
+          guarded(() => callback(...inner));
         },
         delay,
         ...args,
@@ -185,7 +192,14 @@ export async function loadCentralWithEngines({ stubs = {} } = {}) {
       return realClearTimeout(id);
     };
     win.setInterval = (callback, delay, ...args) => {
-      const id = realSetInterval(callback, delay, ...args);
+      // Um tique segurado nao se acumula: o relogio volta a andar no seguinte.
+      const id = realSetInterval(
+        (...inner) => {
+          if (!held.on) callback(...inner);
+        },
+        delay,
+        ...args,
+      );
       timers.set(id, { id, kind: "interval", delay, callback });
       return id;
     };
@@ -401,6 +415,18 @@ export async function loadCentralWithEngines({ stubs = {} } = {}) {
         return due.length;
       },
       pendingFrames: () => frames.size,
+      /** Segura os timers da janela que vencerem ate `releaseTimers`. */
+      holdTimers() {
+        held.on = true;
+      },
+      async releaseTimers() {
+        held.on = false;
+        const due = held.queue.splice(0);
+        await React.act(async () => {
+          for (const run of due) run();
+        });
+        await flush();
+      },
       /** O que sobra na janela: listeners por tipo, timers, quadros, observadores. */
       residue() {
         return {

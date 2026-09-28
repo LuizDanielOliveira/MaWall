@@ -818,6 +818,7 @@ function createMarker(
   let moving = false;
   let parked = false;
   let selected = false;
+  let bearing = "";
   const marker = new gl.Marker({
     element: root,
     anchor: options.anchor,
@@ -909,12 +910,21 @@ function createMarker(
     setHtml: (html) => {
       renderTrustedMarkup(content, html);
       vehicleEl = content.querySelector<HTMLElement>(".rd-veh");
+      bearing = "";
       // O markup novo nasce sem a classe: a selecao vigente volta com ele.
       if (selected)
         content.querySelector(".rd-pin-drop")?.classList.add("rd-pin-sel");
     },
+    // So escreve rumo NOVO (V3-PER07, incremento 7): o reconcile de um
+    // pagamento ou de um tema reaplica a pose de toda moto ao vivo
+    // (`gpsMotion.refresh`), e o mesmo `--bearing` reescrito era estilo
+    // tocado em todas elas por um evento que nao era delas. O markup novo
+    // (`setHtml`) zera o valor lembrado: o elemento novo recebe o rumo.
     setBearing: (deg) => {
-      vehicleEl?.style.setProperty("--bearing", `${deg}deg`);
+      const value = `${deg}deg`;
+      if (value === bearing) return;
+      bearing = value;
+      vehicleEl?.style.setProperty("--bearing", value);
     },
     setLabel: (label) => {
       root.setAttribute("aria-label", label);

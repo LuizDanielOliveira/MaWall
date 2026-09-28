@@ -90,9 +90,26 @@ export function spyDomWrites(window) {
   wrapOwnerGetter(Element.prototype, "classList");
   wrapOwnerGetter(window.HTMLElement.prototype, "style");
   wrapOwnerGetter(window.SVGElement?.prototype, "style");
+  // `removeAttribute` de atributo ausente nao muda nada (nenhum registro de
+  // mutacao): o React faz isso no `input` controlado a cada render.
+  {
+    const proto = Element.prototype;
+    const original = proto.removeAttribute;
+    proto.removeAttribute = function (name) {
+      if (this.hasAttribute(name)) record(this, "removeAttribute");
+      depth += 1;
+      try {
+        return original.call(this, name);
+      } finally {
+        depth -= 1;
+      }
+    };
+    restore.push(() => {
+      proto.removeAttribute = original;
+    });
+  }
   for (const name of [
     "setAttribute",
-    "removeAttribute",
     "toggleAttribute",
     "setAttributeNS",
     "removeAttributeNS",
