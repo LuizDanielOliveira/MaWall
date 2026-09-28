@@ -4323,3 +4323,207 @@ O fecho "só sob demanda" cobre agora 16 chunks, e passou.
 foi atualizada, porque o painel da Central existe agora. O texto dedicado
 "Endereço corrigido pela loja" no portal fica para o incremento 7; a rota nova
 já chega pelo replanejamento.
+
+## Incremento 8, subpasso 8.7: "Despachar esta corrida" (AI07 e AI08)
+
+Base `221ba054` (inc. 5 e 8 juntos, com o 5.1 e o 5.6 dentro). Commit
+`b012e0af` (código, testes, drill e capturas); a prova PG18 e este texto no
+commit seguinte.
+
+### O que mudou
+
+**Os núcleos canônicos (projeto §3.1).**
+- `assignWithin(tx, …)`: guardas, CAS da versão e trilha da atribuição, na
+  transação de quem chama. `assign` delega a ele.
+- `dispatchRunWithin(tx, …)`: a corrida, a revisão 1 do plano (5.2), a fila
+  replanejada, o CAS por parada (com versão quando a aplicação confere), o
+  entregador ON_ROUTE e a checagem da corrida ativa. `dispatch` delega a ele,
+  e as escritas por parada saem de `buildDispatchWrites` (puro).
+- A ordem das travas é a do Recolher: entregas por id
+  (`lockDeliveriesInIdOrder`), a corrida anterior quando a presença é
+  declarada, e o entregador por último (`lockCourierForNoKeyUpdate`). Depois
+  do entregador, nenhuma entrega é travada.
+- `assign` e `reassign` travam a entrega e as filas envolvidas por id, antes
+  do entregador (`FOR SHARE`). Sob o recibo HTTP, o otimizador roda na mesma
+  transação e reescreve a fila; sem essa ordem, ele se cruzaria com a
+  aplicação.
+- A linha nova da corrida é inserida **antes** das travas, como antes do
+  8.7. Um INSERT com id novo não trava linha existente: só pega `KEY SHARE`
+  nas chaves estrangeiras. Por isso a trava do entregador é
+  `FOR NO KEY UPDATE`, e não `FOR UPDATE` (ver "Vermelho → verde").
+
+**Migração aditiva** `20260928160000_sinapse_chegada_plano_aplicado`, sem
+função, gatilho ou bloco DO:
+- `DeliveryRun.planSource` (MANUAL | SINAPSE), `planDecisionId`, `planId`,
+  `planStopIds` (a ordem aprovada, lista vazia por padrão) e `planDigest`;
+- CHECK `DeliveryRun_plan_source_check` (NOT VALID + VALIDATE) em que nenhum
+  ramo dá NULL: cada comparação vem guardada por `IS NOT NULL AND`, e
+  `array_position(…, NULL)` recusa parada nula;
+- índice único parcial `DeliveryRun_plan_decision_key`: uma corrida por
+  decisão, por filial;
+- corridas anteriores ficam com origem nula e lista vazia (sem backfill). O
+  despacho manual grava `MANUAL`.
+
+**A rota** `POST /delivery/sinapse/decisions/:decisionId/dispatch`
+(`delivery.assign` + `delivery.dispatch`, PD12), com recibo de idempotência
+de domínio (`delivery.sinapse-plan-dispatch`):
+1. **Fase A**, sem trava. Confere o modo (ASSIST), a decisão (DEPART_NOW
+   gravada como `applicable`, mostrada em ASSIST, na validade de 120 s) e o
+   pedido **igual** ao aprovado (plano, entregador, paradas e ordem). Mede as
+   pernas para exatamente essa ordem pelo roteirizador de sempre (Directions,
+   ou linha reta rotulada) e calcula o digest. Uma repetição da mesma chave
+   com recibo pronto pula esta fase (`hasCompletedReceipt`).
+2. **Fase B**, na transação do kernel, sob a trava consultiva da filial (a
+   mesma da resposta à sugestão). Revalida o modo e a decisão. Sob as travas
+   das entregas e do entregador, confere tudo ou nada (`applyConflicts`):
+   - versão, dono e estado de cada parada;
+   - prontidão pelo predicado único da saída (8.2), agenda e parceiro;
+   - itens aproximados contra a capacidade efetiva e o máximo de paradas;
+   - entregador ativo e presente (a regra do 5.1, `readActiveRun`, sem contar
+     a corrida recém-inserida);
+   - composição (PD2): nenhuma parada atribuída a ele fora da aprovada.
+
+   Se passa, atribui as PENDING por `assignWithin` e despacha por
+   `dispatchRunWithin`, com a ordem aprovada (nunca o otimizador). Grava
+   `application {runId, appliedAt, appliedBy, planDigest}` no registro da
+   decisão e a trilha (`delivery.dispatched` com `source: SINAPSE` por parada,
+   e `sinapse.arrival.plan.applied`).
+3. **Fase C**, depois do commit: os avisos de sempre.
+
+As recusas têm nome. `SINAPSE_PLAN_EXPIRED`, `SINAPSE_MODE_NOT_ASSIST`,
+`SINAPSE_PLAN_MISMATCH`, `SINAPSE_NOT_APPLICABLE`, `SINAPSE_ALREADY_APPLIED` e
+`SINAPSE_DECISION_NOT_SHOWN` vêm sozinhas. `SINAPSE_APPLY_CONFLICT` vem com uma
+linha por parada, e o `current` diz o que mudou.
+
+**O registro da decisão (v5).** `recommendation.stops` passa a levar id,
+estado, versão, pino (o entregador da parada ASSIGNED), prontidão e itens. O
+digest das entradas inclui versão e pino. `QUEUE_OUTSIDE_RUN` torna a saída
+não aplicável quando o entregador tem parada atribuída fora da corrida
+sugerida (PD5, o planejador respeita o pino).
+
+**Web.**
+- O cartão só oferece "Despachar esta corrida" quando o servidor diz
+  `applicable`. Sem isso, "Ver na fila": leva o foco à doca e **não grava
+  nada**. O cartão novo nunca chama o ACCEPTED; a rota antiga continua para
+  clientes antigos.
+- A confirmação (`SinapseDispatchDialog`) chega por `import()` no toque, com
+  a parte `sinapseDispatch` do catálogo. Ela mora dentro do cartão, sem modal
+  sobre o mapa, e mostra o entregador, as paradas na ordem aprovada, a carga
+  e o fundo de troco opcional (validado, em centavos).
+- Um envio por gesto, com a chave do gesto; o duplo clique no mesmo quadro
+  manda um só.
+- Depois da resposta, a fonte de cada perna (rua, ou linha reta como
+  estimativa). Na recusa, "Nada foi despachado" e cada conflito nomeado; a
+  sugestão é relida. Nunca há queda para atribuir parada a parada.
+- Se o chunk falha, o cartão diz "Não deu para abrir a confirmação" e o botão
+  continua.
+
+### Decisões do projeto adotadas (§8)
+
+- **PD1**: um gesto só, "Despachar esta corrida", quando `applicable`.
+  "Preparar saída" (atribuição antecipada com reserva) fica adiado.
+- **PD2**: parada atribuída a mais depois da decisão dá 409
+  `COMPOSITION_CHANGED` com as paradas extras, e a sugestão é refeita.
+- **PD3**: tudo ou nada. O despacho manual mantém o pular-e-nomear.
+- **PD4**: já adotado no 5.1 e reaproveitado, não duplicado. O despacho
+  manual continua com `DELIVERY_COURIER_RUN_ACTIVE` e
+  `DELIVERY_COURIER_PRESENCE_REQUIRED`. A aplicação lê a mesma regra
+  (`readActiveRun`) e recusa com `COURIER_NOT_PRESENT`. Ela **nunca** declara
+  presença: quem volta pelo caminho da confirmação é o despacho manual.
+- **PD5**: pinos no planejador; a atribuição manual vale.
+- **PD12**: `delivery.assign` + `delivery.dispatch`.
+- **PD13**: aprovados são o entregador, a composição e a ordem. As pernas são
+  medidas na aplicação, para essa ordem, com a fonte dita. Nenhuma geometria
+  de prévia é gravada.
+
+### Vermelho → verde
+
+Mutações no código, com a saída em `scratchpad/sinapse-87/`:
+
+| Mutação | Teste que ficou vermelho |
+| --- | --- |
+| planejador sem pino (`pd5-sem-pino`) | PD5: a parada atribuída a Y nunca vai para a corrida de X |
+| composição não conferida (`pd2-sem-composicao`) | PD2: 409 `COMPOSITION_CHANGED`, nada escrito |
+| repetição sem olhar o recibo (`replay-sem-recibo`) | AI08: a mesma chave devolve a mesma resposta, mesmo com o plano vencido |
+| travas em ordem de rota (`travas-em-ordem-de-rota`) | AI07 (e): 40P01 na 4ª rodada |
+| sem conferência sob a trava (`sem-conferencia-sob-trava`) | AI07 (a), AI08/PD3, PD2 e PD4 |
+| entregador `FOR UPDATE` com a corrida inserida antes (`red-courier-for-update.log`) | AI07 (e): 13 deadlocks em 50 rodadas |
+| duplo clique sem a trava do gesto (web) | 8.7: dois envios no mesmo quadro |
+| recusa nomeada tratada como genérica (web) | E05/8.7: 409 `SINAPSE_PLAN_EXPIRED` |
+
+**Achado da suíte inteira.** A primeira rodada de `pnpm test:integration`
+(`int-full-1.log`) reprovou o "C07 sob concorrência" do 5.1
+(`delivery-run-identity`). O teste para a saída D1 antes de criar a corrida e
+atribui outra parada ao mesmo entregador. Com as travas antes do INSERT, a
+atribuição esperava D1, que só andaria depois dela. A correção foi inserir a
+corrida antes das travas, como a base fazia, e trocar a trava do entregador
+por `FOR NO KEY UPDATE`. A mutação da linha acima prova que as duas mudanças
+são necessárias. O teste do 5.1 não mudou.
+
+### Estoque e dinheiro
+
+A aplicação não baixa estoque nem cria consumo. O teste AI08 fotografa, antes
+e depois, a contagem de `StockMovement`, o saldo do insumo da receita e o
+`stockConsumedAt` de cada item do pedido: nada muda. O mesmo teste prova que
+o otimizador não é chamado. Conta, pagamento, caixa e fundo continuam só nos caminhos de
+sempre; o fundo de troco é o mesmo campo de custódia do despacho manual.
+
+### Testes que mudaram de expectativa, e por quê
+
+- **Cartão da Sinapse** (`sinapse-departure-card.behavior.test.mjs`).
+  "Preparar despacho" saiu. As asserções dele viraram "Ver na fila", que
+  não grava nada, e "Despachar esta corrida" com `applicable`. Os dois
+  testes E05 do ACCEPTED foram trocados pelos da confirmação: 409
+  `SINAPSE_PLAN_EXPIRED` e o conflito por parada.
+- **Entradas v4 → v5** em `arrival.service.spec.ts` e
+  `arrival.integration.spec.ts`: o registro ganhou versão e pino.
+- **Dublês** (`delivery-assign-cas`, `a-volta-que-nao-aconteceu`,
+  `delivery-charged-distance`, `o-despacho-respeita-agenda-e-parceiro`,
+  `delivery-realtime`): ganharam `tx.$queryRaw` (as travas) e
+  `deliveryOrder.findMany` (a fila). Nenhuma asserção mudou.
+- **Inventários**: a rota nova em `http-idempotency-route-inventory` (315
+  rotas, 265 com recibo) e em `route-authority-inventory`.
+  `charged-distance-lives-on-the-ticket` lê a construção das escritas em
+  `buildDispatchWrites`, para onde ela foi.
+- **`entregas-nao-falham-em-silencio`** lê o texto entre `async assign(` e
+  `async reassign(`. `assignWithin` foi posto entre os dois, e o teste não
+  mudou.
+
+### Validação
+
+| Verificação | Resultado |
+| --- | --- |
+| `tsc -p tsconfig.build.json` | OK |
+| Unitários da API | 669 suítes, 9.291 testes |
+| `pnpm test:integration` | 135 suítes, 1.049 testes: 1.048 passando. A falha é o `tenant-provision-idempotency` ("replay que perde a corrida para um rollback concorrente"), sensível à carga da máquina; sozinho passa 13/13, e na 1ª rodada inteira passou |
+| `pnpm test:e2e` | 9 suítes, 30 testes |
+| Orçamento de lint | 897, PASS (igual) |
+| `check-tenant-query-scoping` | OK, nenhuma consulta nova sem `tenantId` |
+| `node --test "scripts/tests/*.test.mjs"` | 756, 0 falhas |
+| Painel: testes, typecheck e lint | 3.615/3.615; OK; PASS (37/39) |
+| Build e orçamento | `/app/delivery` 407.084 → 407.085 B; configurações 401.150 → 401.147 B; entrada 166.335 → 166.388 B (ver `performance.md`) |
+| `check-web-browser-quality.mjs --route=/app/delivery`, claro e escuro | saída 0 nos dois, 6 viewports sem falha em cada; 356.388 B de script no navegador (OBSERVE) |
+| `check-web-design-contract`, `check-scientific-language` | PASS (folha nova na lista; 6 partes da Sinapse) |
+| Política de release das migrações | nenhum finding |
+| Drill PG 18.4 no `b012e0af` ([evidência](../../releases/evidence/migration-sinapse-chegada-local-2026-09-28-plano-aplicado.json)) | 42 grupos PASS. O grupo novo: as 4 corridas N-1 ficam nulas e vazias, o INSERT N-1 continua valendo, 11 formas recusadas pela CHECK nomeada, decisão repetida na filial dá 23505, a mesma decisão em outra filial passa e a reexecução dá 42701. Janela da Sinapse com 6 arquivos e 0 findings |
+
+**Capturas** em [`evidencias/sinapse-aplicar/`](evidencias/sinapse-aplicar/indice.md),
+pelo `capture-delivery-evidence.mjs`:
+- o cartão aplicável;
+- a confirmação, nos temas claro e escuro;
+- a corrida despachada, com a fonte das pernas;
+- a recusa por parada.
+
+O duble passou a dizer `sinapse.mode = ASSIST` no instantâneo. Sem isso o
+cartão não monta desde o 8.2, e a captura antiga `sinapse-sair-agora` também
+volta a mostrá-lo.
+
+### Desvios
+
+- **A confirmação tem parte de locale própria** (`sinapseDispatch`), e não
+  reusa a `sinapse` do cartão (projeto §2.7, regra 4). Foi pedido desta
+  execução: a UI nova chega com texto próprio.
+- **A trava do entregador é `FOR NO KEY UPDATE`.** O projeto dizia "courier
+  lock"; a força foi escolhida pelo achado acima.
+- **Critérios e rastreabilidade** não foram tocados: `criterios.json` fica
+  como está, por instrução desta execução.

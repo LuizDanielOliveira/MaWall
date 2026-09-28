@@ -623,3 +623,35 @@ diferença de ±0,05 KiB entre builds da mesma árvore é o nome dos chunks
   dividido com o pedido novo e a localização da filial) não mudou de fronteira.
   `/app/orders` ficou igual, dentro do ruído de ±0,05 KiB: o formulário não
   importa o `AddressPicker`.
+
+## 8.7 — "Despachar esta corrida" (confirmação sob demanda)
+
+Medido pela conta do gate (`check-web-bundle-budget.mjs`: brotli q9 + 300 B
+por resposta; entrada em gzip), com os bytes exatos lidos por uma cópia de
+medição do mesmo script. "Antes" é a base `221ba054` construída no mesmo
+worktree (fontes do painel de volta à base, o resto igual). "Depois" é o
+`b012e0af`.
+
+| Superfície | Antes (`221ba054`) | Depois (8.7) | Teto |
+| --- | --- | --- | --- |
+| Rota `/app/delivery` | 397,54 KiB (407.084 B), 111 respostas | **397,54 KiB (407.085 B)**, 111 respostas | 400,00 KiB |
+| Rota de configurações | 391,75 KiB (401.150 B) | 391,75 KiB (401.147 B) | 400,00 KiB |
+| JS de entrada (gzip) | 162,44 KiB (166.335 B) | 162,49 KiB (166.388 B) | 165,00 KiB |
+| Fora do fecho de `delivery` | — | `SinapseDispatchDialog-*` e `pt-BR.sinapseDispatch-*`: PASS | guarda nova |
+
+- **A rota não cresceu:** +1 B, da lista de dependências dos chunks sob
+  demanda que o Vite embute no código estático. Nada novo entra no fecho
+  estático.
+- **Entrada +53 B:** o carregador da parte `sinapseDispatch` nos dois idiomas
+  (cada parte custa um carregador no chunk de entrada).
+- **O cartão** (`SinapseDepartureCard`, sob demanda, só em ASSIST): 5.308 →
+  6.208 B. É o botão, o estado da confirmação e o carregador dela; "Preparar
+  despacho" e o ACCEPTED saíram. O texto do cartão (`pt-BR.sinapse`) foi de
+  2.298 para 2.341 B.
+- **Só no toque:** a confirmação (`SinapseDispatchDialog`, 2.944 B, mais a
+  folha, 913 B) e o texto dela (`pt-BR.sinapseDispatch`, 1.462 B;
+  `en-US.sinapseDispatch`, 1.388 B).
+
+No navegador (`check-web-browser-quality.mjs --route=/app/delivery`, claro e
+escuro), 356.388 B de script na abertura, com a fixture em OBSERVE (sem
+cartão). Nos dois temas, 6 viewports sem falha.
