@@ -1492,6 +1492,10 @@ async function cleanupJourneyWorld(
     // A DECLARACAO DA PORTA (Entregas V3 4.1) e RESTRICT para a entrega: sai
     // antes dela.
     await prisma.deliveryDoorDeclaration.deleteMany({ where: { tenantId } });
+    // A OCORRENCIA (Entregas V3 4.4) e RESTRICT para a entrega, e o fio e
+    // RESTRICT para ela: fio, ocorrencia, entrega.
+    await prisma.deliveryIncidentEntry.deleteMany({ where: { tenantId } });
+    await prisma.deliveryIncident.deleteMany({ where: { tenantId } });
     await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
     // O RECIBO DA CORRIDA (Entregas V3 6.1) e so de acrescimo e RESTRICT para
     // a corrida: o fechamento pelo caminho unitario o escreve, entao ele sai

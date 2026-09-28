@@ -60,6 +60,16 @@ import type {
 import { DeliveryService, type SettlementOutcome } from './delivery.service';
 import { userDomainActor } from '../auth/domain-actor';
 import {
+  incidentNotice,
+  lockActiveStopIncidentsWithin,
+  openIncidentWithin,
+  transitionIncidentWithin,
+  type IncidentNotice,
+  type IncidentRow,
+} from './delivery-incident-write';
+import { DeliveryIncidentService } from './delivery-incident.service';
+import { declarationOfAttempt } from './door-payment-read';
+import {
   DeliveryPhysicalCompletion,
   type PhysicalEffectsOutcome,
 } from './physical-completion';
@@ -155,6 +165,17 @@ type CollectionSummaryJson = {
   }>;
   /** As paradas que o operador declarou NAO RECEBIDAS: devem, sem acerto. */
   notReceived: Array<{ deliveryId: string; remainingCents: number }>;
+  /**
+   * A CUSTODIA (Entregas V3 4.4): dinheiro da porta que a conta nao devia
+   * mais. Entra na especie esperada e nunca na venda. Ausente antes do 4.4.
+   */
+  custodyCents?: number;
+  custody?: Array<{
+    deliveryId: string;
+    incidentId: string;
+    amountCents: number;
+    cashMovementId: string;
+  }>;
   stops: Array<{
     deliveryId: string;
     code: string;
@@ -225,6 +246,14 @@ export class DeliveryRunService {
      */
     @Optional()
     private readonly metrics?: MetricsService,
+    /*
+     * As ocorrencias (Entregas V3 4.4): so o AVISO depois do commit mora no
+     * servico — a escrita e do modulo `delivery-incident-write`, dentro da
+     * transacao do recolhimento. `@Optional()` no FIM pelo contrato de
+     * construcao por posicao; `grafo-de-injecao.spec.ts` confere a injecao.
+     */
+    @Optional()
+    private readonly incidents?: DeliveryIncidentService,
   ) {}
 
   // ======================================================================
@@ -457,6 +486,18 @@ export class DeliveryRunService {
         );
         if (!locked) throw new NotFoundException('Entrega não encontrada');
       }
+      /*
+       * (b2) AS OCORRENCIAS ATIVAS DAS PARADAS, logo depois das entregas
+       * (Entregas V3 4.4, §6): conta -> entrega -> ocorrencia -> caixa.
+       * Nenhum caminho segura uma ocorrencia e depois pede a entrega; o
+       * conflito de pagamento que este recolhimento abrir ou repetir ja esta
+       * travado aqui.
+       */
+      await lockActiveStopIncidentsWithin(
+        tx,
+        { tenantId, branchId },
+        located.stopIds,
+      );
 
       /*
        * (a) A CORRIDA LEGADA GANHA LINHA — depois das travas, de proposito.
@@ -705,8 +746,14 @@ export class DeliveryRunService {
        * explicitamente PENDENTE, sem gravar um unico pagamento. Tudo pre-pago
        * nao pede caixa nenhum: nao se cria recebimento em zero.
        */
+      // `DOUBLE_PAID` (4.4) pede caixa quando baixa parte da conta ou quando
+      // guarda custodia: os dois sao dinheiro na gaveta.
       const settleable = planned.plan.filter(
-        (item) => item.kind === 'CASH' || item.kind === 'ELECTRONIC',
+        (item) =>
+          item.kind === 'CASH' ||
+          item.kind === 'ELECTRONIC' ||
+          (item.kind === 'DOUBLE_PAID' &&
+            (item.parts.length > 0 || item.custodyCents > 0)),
       );
       let cashRegister: { id: string } | null = null;
       let registerClosed = false;
@@ -778,7 +825,8 @@ export class DeliveryRunService {
               (item) =>
                 item.kind === 'CASH' ||
                 item.kind === 'ELECTRONIC' ||
-                item.kind === 'PREPAID',
+                item.kind === 'PREPAID' ||
+                item.kind === 'DOUBLE_PAID',
             )
             .map((item) => stopById.get(item.deliveryId))
             .filter((stop) => !!stop?.order?.bill?.id)
@@ -808,6 +856,14 @@ export class DeliveryRunService {
       const revisionStops: ReceiptRevisionStop[] = [];
       // As paradas cuja baixa passou pelo nucleo da conclusao fisica.
       const settledViaCore = new Set<string>();
+      // A custodia e os conflitos de pagamento deste recolhimento (4.4).
+      const custodyLines: Array<{
+        deliveryId: string;
+        incidentId: string;
+        amountCents: number;
+        cashMovementId: string;
+      }> = [];
+      const incidentNotices: IncidentNotice[] = [];
       let keyUsed = false;
       for (const item of planned.plan) {
         const stop = stopById.get(item.deliveryId)!;
@@ -824,7 +880,8 @@ export class DeliveryRunService {
           !registerClosed &&
           (item.kind === 'CASH' ||
             item.kind === 'ELECTRONIC' ||
-            item.kind === 'PREPAID');
+            item.kind === 'PREPAID' ||
+            item.kind === 'DOUBLE_PAID');
         if (settleHere) {
           const billId = stop.order?.bill?.id ?? null;
           if (billId) {
@@ -868,6 +925,45 @@ export class DeliveryRunService {
             settledRow = row;
           }
           settledNow = true;
+          if (item.kind === 'DOUBLE_PAID') {
+            /*
+             * O CONFLITO DE PAGAMENTO (Entregas V3 4.4, PAY07, D3). A conta ja
+             * foi baixada acima com o que ela ainda devia; o que a porta
+             * recebeu a mais NAO vira venda. A ocorrencia `PAYMENT_CONFLICT`
+             * (aberta aqui, ou a que a varredura ja abriu) e encaminhada ao
+             * financeiro, e o dinheiro que sobrou entra na gaveta como
+             * CUSTODIA, com o id dela na nota. Nenhum fato e apagado: a
+             * declaracao e o pagamento online ficam os dois.
+             */
+            const conflict = await this.openPaymentConflictWithin(tx, {
+              tenantId,
+              branchId,
+              stop,
+              plan: item,
+              actorId: actor.sub,
+              receiptId: command.commandId,
+              now,
+            });
+            incidentNotices.push(incidentNotice(conflict));
+            if (item.custodyCents > 0 && cashRegister) {
+              const movement = await this.delivery.recordDoorCustodyWithin(tx, {
+                tenantId,
+                branchId,
+                cashRegisterId: cashRegister.id,
+                amountCents: item.custodyCents,
+                incidentId: conflict.id,
+                deliveryId: stop.id,
+                collectionReceiptId: command.commandId,
+                createdBy: actor.sub,
+              });
+              custodyLines.push({
+                deliveryId: stop.id,
+                incidentId: conflict.id,
+                amountCents: item.custodyCents,
+                cashMovementId: movement.id,
+              });
+            }
+          }
         }
         stopSummaries.push({
           deliveryId: stop.id,
@@ -1058,6 +1154,11 @@ export class DeliveryRunService {
           deliveryId: item.deliveryId,
           remainingCents: item.remainingCents,
         })),
+        custodyCents: custodyLines.reduce(
+          (sum, line) => sum + line.amountCents,
+          0,
+        ),
+        custody: custodyLines.map((line) => ({ ...line })),
         stops: stopSummaries,
         closed,
         legacyMaterialized,
@@ -1144,6 +1245,7 @@ export class DeliveryRunService {
               ...entry,
             })),
             notReceived: summary.notReceived.map((entry) => ({ ...entry })),
+            custody: custodyLines.map((line) => ({ ...line })),
             stops: revisionStops,
             stopsChanged: [
               ...settledOutcomes.map((outcome) => outcome.settled.id),
@@ -1266,6 +1368,8 @@ export class DeliveryRunService {
           stopCount: stops.length,
           settledCount: settledOutcomes.length + partnerSettled.length,
           notReceivedCount: notReceived.length,
+          custodyCents: summary.custodyCents ?? 0,
+          custodyCount: custodyLines.length,
           previousCollections: previousCollections.length,
           closed,
           legacyMaterialized,
@@ -1309,6 +1413,9 @@ export class DeliveryRunService {
           ...partnerSettled.map((row) => row.id),
         ],
         returnedStopIds,
+        custodyLines,
+        cashRegisterId: cashRegister?.id ?? null,
+        incidentNotices,
       };
     });
 
@@ -1343,6 +1450,20 @@ export class DeliveryRunService {
         'return',
       );
     }
+    // A custodia e movimento de caixa: a gaveta que o caixa confere muda.
+    if (outcome.custodyLines.length > 0 && outcome.cashRegisterId) {
+      this.delivery.announceCustodyRecorded(
+        tenantId,
+        branchId,
+        outcome.cashRegisterId,
+        outcome.custodyLines.map((line) => line.cashMovementId),
+      );
+    }
+    // O conflito de pagamento aberto ou repetido chega a Central (so ids).
+    await this.incidents?.notify(
+      { tenantId, branchId },
+      outcome.incidentNotices,
+    );
     this.delivery.announceRunUpdated(
       tenantId,
       branchId,
@@ -1362,6 +1483,68 @@ export class DeliveryRunService {
   // ======================================================================
   // Apoio
   // ======================================================================
+
+  /**
+   * O CONFLITO DE PAGAMENTO de uma parada `DOUBLE_PAID` (Entregas V3 4.4): abre
+   * a ocorrencia `PAYMENT_CONFLICT` da tentativa (ou repete a que a varredura
+   * ja abriu) e a encaminha ao financeiro (`ROUTE` para BILLS). Quem decide
+   * entre estornar o online e devolver o dinheiro e o dono, no endpoint dele;
+   * a ocorrencia so fecha com a prova (§2.5). A ocorrencia ja esta travada
+   * pelo passo (b2); a abertura acontece sob a trava da entrega.
+   */
+  private async openPaymentConflictWithin(
+    tx: Prisma.TransactionClient,
+    input: {
+      tenantId: string;
+      branchId: string;
+      stop: RunStopRow;
+      plan: StopPlan;
+      actorId: string;
+      receiptId: string;
+      now: Date;
+    },
+  ): Promise<IncidentRow> {
+    const { stop, plan } = input;
+    const declaration = declarationOfAttempt(
+      stop.doorDeclarations,
+      stop.attemptNo,
+    );
+    const actor = 'system:run-collect';
+    const opened = await openIncidentWithin(tx, {
+      tenantId: input.tenantId,
+      branchId: input.branchId,
+      deliveryId: stop.id,
+      runId: stop.runId,
+      attemptNo: stop.attemptNo,
+      courierId: stop.courierId,
+      kind: 'PAYMENT_CONFLICT',
+      source: 'SYSTEM',
+      reportedBy: actor,
+      intentId: null,
+      data: {
+        detectedBy: 'RUN_COLLECT',
+        collectionReceiptId: input.receiptId,
+        collectedBy: input.actorId,
+        declarationId: declaration?.id ?? null,
+        remainingCents: plan.remainingCents,
+        custodyCents: plan.custodyCents,
+        electronicExcessCents: plan.electronicExcessCents,
+      },
+      now: input.now,
+    });
+    if (opened.incident.status === 'ROUTED') return opened.incident;
+    return transitionIncidentWithin(
+      tx,
+      opened.incident,
+      { type: 'ROUTE' },
+      {
+        actor,
+        now: input.now,
+        data: { routedTo: 'BILLS' },
+        entryData: { routedTo: 'BILLS', collectionReceiptId: input.receiptId },
+      },
+    );
+  }
 
   private parseKey(runKey: string) {
     const parsed = parseRunKey(runKey);

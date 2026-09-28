@@ -66,6 +66,30 @@ export async function lockDeliveryForUpdate(
   return rows[0] ?? null;
 }
 
+/**
+ * Trava da ocorrencia da entrega (Entregas V3 4.4). Na hierarquia ela vem
+ * DEPOIS da conta e da entrega (conta -> entrega -> ocorrencia): nenhum caminho
+ * segura uma ocorrencia e depois pede a entrega ou a conta. Quem trava varias
+ * trava em ordem de id.
+ */
+export async function lockDeliveryIncidentForUpdate(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  branchId: string,
+  incidentId: string,
+) {
+  const rows = await tx.$queryRaw<LockedRow[]>(Prisma.sql`
+    SELECT "id"
+    FROM "DeliveryIncident"
+    WHERE "id" = ${incidentId}
+      AND "tenantId" = ${tenantId}
+      AND "branchId" = ${branchId}
+    FOR UPDATE
+  `);
+
+  return rows[0] ?? null;
+}
+
 export async function lockCashRegisterForUpdate(
   tx: Prisma.TransactionClient,
   tenantId: string,

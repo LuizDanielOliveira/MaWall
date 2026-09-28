@@ -33,7 +33,7 @@ do relógio de retenção. A execução em produção continua condicionada às 
 de retenção e aos bloqueios legais existentes.
 
 > **Versão 2 — 30/08/2026.** Política de retenção executável correspondente:
-> `2026-09-28.v11` (`services/api/src/data-retention/retention-policy.ts`),
+> `2026-09-28.v12` (`services/api/src/data-retention/retention-policy.ts`),
 > com o incremento de trajetos descrito acima.
 >
 > A versão 1 (29/08) deixou **catorze** modelos sem prazo nenhum. A versão 2
@@ -199,6 +199,8 @@ da linha e não redação de coluna — só o `DELETE` alcança o eco no JSON.
 | `CourierRunToken.lastLatitude`, `.lastLongitude`, `.tokenHash` | Art. 7, V | **30 dias** (DELETE automático) | o próprio entregador, pelo portal do link (`GET /public/v1/run/:token`); o painel vê só `linkActive`, `lastSeenAt`, `lastPositionAt` e a posição quando fresca (`delivery.view`) — ver decisões **D-3** e **D-12** |
 | `DeliveryRunReceiptRevision.countReason` — o motivo, em texto livre, da diferença na contagem do Recolher; pode nomear o entregador | Art. 7, II e IX | 1.825 dias, `ARCHIVE_ONLY`, a mesma classe `AUDIT` da nota de `delivery.run.difference` | `delivery.view` (o entregador vê só que há motivo, não o texto) |
 | `DeliveryDoorDeclaration.courierId`, `.actor` — quem declarou o pagamento na porta (Entregas V3 4.1); sem texto livre | Art. 7, II e V | 1.825 dias, `ARCHIVE_ONLY`, classe `AUDIT` (a mesma do recibo que a consome) | o próprio entregador, pelo portal (só a declaração da parada dele); `delivery.view` |
+| `DeliveryIncident.note`, `.instruction` — o texto livre do "Tive um problema" (a nota do entregador, até 140) e da instrução da loja (até 280); pode nomear o cliente, um terceiro ou o próprio entregador (Entregas V3 4.4) | Art. 7, V e IX | **90 dias depois de encerrada** (DELETE automático, `PERSONAL_INTAKE`); aberta nunca sai por relógio | o próprio entregador, pelo portal (só as ocorrências da parada dele); `delivery.view` |
+| `DeliveryIncidentEntry.body` — o fio da ocorrência, com o mesmo texto livre | Art. 7, V e IX | 90 dias, e só com a ocorrência encerrada (sai antes dela: a chave do fio é `RESTRICT`) | `delivery.view` |
 
 **A declaração da porta (Entregas V3, 28/09/2026).** O que o entregador disse
 sobre o pagamento de cada porta — recebeu, recebeu em parte, não recebeu, não
@@ -208,6 +210,18 @@ telefone, endereço ou texto livre (a nota da ocorrência chega com a ocorrênci
 no incremento 4.5, com prazo próprio). A entrega com declaração sai da purga
 de 730 dias da `DeliveryOrder` pelo mesmo predicado da entrega com estorno: a
 chave estrangeira é `RESTRICT`, e a declaração é evidência do acerto.
+
+**A ocorrência da entrega (Entregas V3, 28/09/2026).** O "Tive um problema"
+do entregador e a resposta da loja ficam em `DeliveryIncident` e no fio
+`DeliveryIncidentEntry`. O texto livre (a nota do relato, a instrução) é
+opcional, curto e **nunca** vai para evento de domínio, outbox, alerta ou
+recibo de idempotência — esses levam só ids e códigos (D10). O relógio de 90
+dias começa quando a ocorrência encerra: a aberta (um conflito de pagamento
+ainda sem prova) não sai por prazo. A anonimização de conta redige as duas
+colunas e o texto do fio; as linhas ficam, porque explicam a volta da
+mercadoria e o conflito de pagamento que o razão e a custódia registraram. A
+eliminação individual do titular segue a regra da `DeliveryOrder`: o pedido
+mostra quando o prazo apaga, sem redigir antes.
 
 **O recibo da corrida é só de acréscimo (Entregas V3, 27/09/2026).** Cada
 recolhimento, acerto e fechamento acrescenta uma revisão; nenhuma é reescrita

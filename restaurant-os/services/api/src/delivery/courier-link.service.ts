@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -83,6 +84,13 @@ import {
   normalizarCodigoDigitado,
 } from './delivery-door-code';
 import { DeliveryService } from './delivery.service';
+import { DeliveryIncidentService } from './delivery-incident.service';
+import {
+  incidentNotice,
+  openIncidentWithin,
+  type IncidentNotice,
+} from './delivery-incident-write';
+import { routeToBillsWithin } from './door-payment-conflicts';
 import type { DeliveryConfig } from './delivery-zones';
 import type { PhysicalEffectsOutcome } from './physical-completion';
 import { CourierJourneyService } from './courier-journey.service';
@@ -595,6 +603,36 @@ export const COURIER_PORTAL_BILL_SELECT = {
 } satisfies Prisma.BillSelect;
 
 /**
+ * A OCORRENCIA como o celular do entregador a ve (Entregas V3 4.4/4.5): o
+ * tipo, o estado, os carimbos de "a loja viu" e "a loja respondeu", a
+ * instrucao, o desfecho e a custodia da mercadoria. Nunca o texto do relato
+ * de outro, `seenBy`, `instructionBy`, `resolvedBy` nem `resolutionRef` — e
+ * EXATAMENTE a lista de colunas que o gatilho da migration
+ * `20260928140000_ocorrencias_da_entrega` observa (o contrato de inventario
+ * compara as duas). `instructionFetchedAt` fica fora de proposito: e a propria
+ * leitura do portal que o carimba.
+ */
+export const COURIER_PORTAL_INCIDENT_SELECT = {
+  id: true,
+  deliveryId: true,
+  runId: true,
+  attemptNo: true,
+  kind: true,
+  intentId: true,
+  status: true,
+  notifiedAt: true,
+  seenAt: true,
+  instruction: true,
+  instructionSeq: true,
+  instructionAt: true,
+  instructionAckAt: true,
+  resolution: true,
+  resolvedAt: true,
+  goodsCustody: true,
+  version: true,
+} satisfies Prisma.DeliveryIncidentSelect;
+
+/**
  * A projecao das entregas ENCERRADAS: nunca nome, telefone nem endereco.
  *
  * Os tres carimbos da volta entram aqui (18/09/2026) para que a vista possa
@@ -645,6 +683,12 @@ export const COURIER_PORTAL_PROJECTION = {
   Bill: {
     selects: [COURIER_PORTAL_BILL_SELECT],
     filters: ['orderId'],
+  },
+  // A ocorrencia congela o entregador do relato: a vista filtra por ele, pela
+  // corrida/parada e tentativa, e pelo estado.
+  DeliveryIncident: {
+    selects: [COURIER_PORTAL_INCIDENT_SELECT],
+    filters: ['courierId', 'deliveryId', 'runId', 'attemptNo', 'status'],
   },
 } as const;
 
@@ -742,6 +786,14 @@ export class CourierLinkService {
     private readonly audit: AuditLogService,
     private readonly realtime: RealtimeService,
     private readonly delivery: DeliveryService,
+    /*
+     * As ocorrencias (Entregas V3 4.4/4.5): o aviso depois do commit. A
+     * escrita e de `delivery-incident-write`, na transacao do comando.
+     * `@Optional()` no FIM pelo contrato de construcao por posicao dos specs;
+     * `grafo-de-injecao.spec.ts` confere a injecao real.
+     */
+    @Optional()
+    private readonly incidents?: DeliveryIncidentService,
   ) {
     this.journeys = new CourierJourneyService(prisma);
   }
@@ -2114,7 +2166,7 @@ export class CourierLinkService {
             data: { courierReportedDeliveredAt: now, ...declarationData },
           })
         ).count === 1;
-      if (!registrado) return { registrado, effects: null };
+      if (!registrado) return { registrado, effects: null, notices: [] };
 
       /*
        * A DECLARACAO DA PORTA, revisao 1, na MESMA transacao do fato — tambem
@@ -2122,10 +2174,38 @@ export class CourierLinkService {
        * na porta e auditoria mesmo com o dinheiro ja decidido. Nenhum
        * dinheiro se move aqui (PAY04): nada de `settledAt`, pagamento ou conta.
        *
-       * TODO(Entregas V3 4.5): `NOT_RECEIVED`/`PARTIAL` abrem aqui a ocorrencia
-       * de sistema `PAYMENT_NOT_RECEIVED`/`PAYMENT_PARTIAL` da tentativa.
+       * A PORTA PAGA COM DINHEIRO RECEBIDO ("Ja recebi do cliente", Entregas
+       * V3 4.4, §1.7): a ocorrencia `PAYMENT_CONFLICT` nasce ANTES da
+       * declaracao (a declaracao guarda o id dela), sob as travas conta ->
+       * entrega que o comando ja segura, e vai ao financeiro. O dinheiro
+       * declarado vira custodia no recolhimento, nunca venda.
        */
+      const notices: IncidentNotice[] = [];
       if (door && doorAccepted?.payment) {
+        let incidentId: string | null = null;
+        if (doorAccepted.context.view.state === 'PAID') {
+          const opened = await openIncidentWithin(tx, {
+            tenantId: run.tenantId,
+            branchId: run.branchId,
+            deliveryId: locked.id,
+            runId: locked.runId,
+            attemptNo: locked.attemptNo,
+            courierId: locked.courierId,
+            kind: 'PAYMENT_CONFLICT',
+            source: 'SYSTEM',
+            reportedBy: actor.sub,
+            intentId: null,
+            data: {
+              detectedBy: 'DOOR_PAID_RECEIVED',
+              declarationIntentId: door.intentId,
+              receivedCents: doorAccepted.payment.receivedCents,
+            },
+            now,
+          });
+          const routed = await routeToBillsWithin(tx, opened.incident, now);
+          incidentId = routed.id;
+          notices.push(incidentNotice(routed));
+        }
         await recordDoorDeclarationWithin(tx, {
           tenantId: run.tenantId,
           branchId: run.branchId,
@@ -2137,6 +2217,7 @@ export class CourierLinkService {
           dueAtAcceptCents: doorAccepted.context.view.dueCents,
           previous: null,
           now,
+          incidentId,
         });
       }
 
@@ -2214,10 +2295,14 @@ export class CourierLinkService {
         },
         data: { lastSeenAt: now },
       });
-      return { registrado, effects };
+      return { registrado, effects, notices };
     });
 
     if (outcome.registrado) {
+      await this.incidents?.notify(
+        { tenantId: run.tenantId, branchId: run.branchId },
+        outcome.notices,
+      );
       /*
        * A TRILHA DE ESTOQUE E OS AVISOS. Dentro do kernel do portal isto ainda
        * esta na transacao ambiente: o `AuditLog` da baixa commita junto com o

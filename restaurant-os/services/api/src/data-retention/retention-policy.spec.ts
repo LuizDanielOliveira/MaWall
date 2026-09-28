@@ -109,6 +109,10 @@ describe('retention policy', () => {
       // aparecia em NENHUMA linha desta politica.
       'PublicOrderTicket',
       'DeliveryOrder',
+      // 28/09/2026 (Entregas V3 4.4, D10) — o texto livre da ocorrencia da
+      // entrega: o fio sai antes da ocorrencia, as duas so depois de encerrada.
+      'DeliveryIncidentEntry',
+      'DeliveryIncident',
       'DeliveryProofPhoto',
       'CourierRunToken',
       'CourierDeliveryTrace',
@@ -746,7 +750,9 @@ describe('retention policy', () => {
     // que pararam.
     expect(classesPurgaveis()).toContain('PERSONAL_INTAKE');
     expect(classesPurgaveis()).toContain('TECHNICAL_TRANSIENT');
-    expect(resourcesForClass('PERSONAL_INTAKE')).toHaveLength(9);
+    // 11 desde 28/09/2026: o fio e a ocorrencia da entrega (Entregas V3 4.4),
+    // os dois DELETE — a classe continua purgavel.
+    expect(resourcesForClass('PERSONAL_INTAKE')).toHaveLength(11);
     expect(
       resourcesForClass('PERSONAL_INTAKE').every(
         ({ disposition }) => disposition === 'DELETE',

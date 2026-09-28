@@ -78,6 +78,8 @@
       "Customer",
       "CustomerNote",
       "DeliveryDoorDeclaration",
+      "DeliveryIncident",
+      "DeliveryIncidentEntry",
       "DeliveryOrder",
       "DeliveryProofPhoto",
       "DeliveryRun",
@@ -376,6 +378,38 @@
         "id"
       ],
       "constraint": "DeliveryDoorDeclaration_tenantId_branchId_deliveryId_fkey"
+    },
+    {
+      "model": "DeliveryIncident",
+      "field": "delivery",
+      "target": "DeliveryOrder",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "deliveryId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryIncident_tenantId_branchId_deliveryId_fkey"
+    },
+    {
+      "model": "DeliveryIncidentEntry",
+      "field": "incident",
+      "target": "DeliveryIncident",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "incidentId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryIncidentEntry_tenantId_branchId_incidentId_fkey"
     },
     {
       "model": "IntegrationProductionGrant",
@@ -1255,6 +1289,15 @@
     "DeliveryDoorDeclaration_cash_check",
     "DeliveryDoorDeclaration_revision_check",
     "DeliveryDoorDeclaration_basis_check",
+    "DeliveryIncident_tenantId_branchId_deliveryId_fkey",
+    "DeliveryIncidentEntry_tenantId_branchId_incidentId_fkey",
+    "DeliveryIncident_vocabulary_check",
+    "DeliveryIncident_target_check",
+    "DeliveryIncident_report_check",
+    "DeliveryIncident_seen_check",
+    "DeliveryIncident_instruction_check",
+    "DeliveryIncident_resolution_check",
+    "DeliveryIncidentEntry_entry_check",
     "OperationalMetricSnapshot_tenantId_branchId_fkey",
     "RestaurantTable_tenantId_branchId_fkey",
     "TableSession_tenantId_branchId_tableId_fkey",

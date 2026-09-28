@@ -23,6 +23,9 @@ import { CouponsService } from './coupons/coupons.service';
 import { OpaqueCursorCodec } from './common/pagination/cursor-page';
 import { DeliveryController } from './delivery/delivery.controller';
 import { DeliveryRunReceiptService } from './delivery/delivery-run-receipt.service';
+import { CourierLinkService } from './delivery/courier-link.service';
+import { DeliveryIncidentService } from './delivery/delivery-incident.service';
+import { DeliveryRunService } from './delivery/delivery-run.service';
 import { DeliveryService } from './delivery/delivery.service';
 import { DomainEventsService } from './domain-events/domain-events.service';
 import { StockService } from './inventory/stock.service';
@@ -226,6 +229,21 @@ describe('o grafo de injecao monta', () => {
     expect(
       (delivery as unknown as { metrics?: unknown }).metrics,
     ).toBeInstanceOf(MetricsService);
+    /*
+     * E AS OCORRENCIAS DA ENTREGA (Entregas V3 4.4/4.5) CHEGARAM AO PORTAL E
+     * AO RECOLHIMENTO. `incidents` e `@Optional()` no fim dos dois construtores
+     * pelo motivo de sempre; sem ele o conflito de pagamento e o relato do
+     * motoboy continuam gravados, mas a Central nunca e avisada — nem
+     * `notifiedAt` carimbado, e o detector reemitiria para sempre.
+     */
+    const links = modulo.get(CourierLinkService, { strict: false });
+    expect(
+      (links as unknown as { incidents?: unknown }).incidents,
+    ).toBeInstanceOf(DeliveryIncidentService);
+    const runs = modulo.get(DeliveryRunService, { strict: false });
+    expect(
+      (runs as unknown as { incidents?: unknown }).incidents,
+    ).toBeInstanceOf(DeliveryIncidentService);
     await modulo.close();
   }, 120_000);
 

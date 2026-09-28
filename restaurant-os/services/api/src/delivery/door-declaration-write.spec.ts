@@ -121,6 +121,9 @@ describe('recordDoorDeclarationWithin — o unico escritor', () => {
         basisState: 'DUE',
         basisRevision: null,
         dueAtAcceptCents: 7_000,
+        // Sem ocorrencia: so o conflito de pagamento (4.4) e o "nao recebi" e
+        // o "parcial" (4.5) gravam o id dela aqui.
+        incidentId: null,
         createdAt: AGORA,
       },
       select: { id: true },
@@ -229,6 +232,8 @@ function context(
     ),
     latest: null,
     runCollectedAt: null,
+    // So a vista PAGA tem saldo de conflito (4.4); a DUE deste apoio nao.
+    paidConflictDueCents: null,
   };
 }
 

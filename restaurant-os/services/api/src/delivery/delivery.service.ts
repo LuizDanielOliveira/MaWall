@@ -69,6 +69,10 @@ import {
 } from './service-area';
 import { DirectOrderService } from '../orders/direct-order.service';
 import { BillsService } from '../bills/bills.service';
+import {
+  recordCustodyInWithin,
+  type CustodyInInput,
+} from '../cash-registers/cash-custody';
 import { StockService } from '../inventory/stock.service';
 import {
   DomainEventsService,
@@ -7258,6 +7262,41 @@ export class DeliveryService {
     transition: 'settle' | 'return',
   ) {
     this.announce(tenantId, branchId, deliveryId, transition);
+  }
+
+  /**
+   * A CUSTODIA NA GAVETA (Entregas V3 4.4, D3): o `CashMovement` IN que nao e
+   * receita, pelo unico escritor (`cash-custody.ts`) e com o mesmo evento de
+   * dominio do movimento manual. PRE-CONDICAO: o caixa aberto travado FOR
+   * SHARE pelo chamador (o recolhimento) — nunca sobe para UPDATE aqui.
+   */
+  recordDoorCustodyWithin(tx: Prisma.TransactionClient, input: CustodyInInput) {
+    return recordCustodyInWithin(tx, this.domainEvents, input);
+  }
+
+  /**
+   * O caixa fica sabendo da custodia depois do commit: o mesmo evento do
+   * movimento manual (`cash_register.movement_created`), so com ids.
+   */
+  announceCustodyRecorded(
+    tenantId: string,
+    branchId: string,
+    cashRegisterId: string,
+    movementIds: readonly string[],
+  ) {
+    for (const movementId of movementIds) {
+      try {
+        this.realtime.emitToBranch(
+          tenantId,
+          branchId,
+          'cash_register.movement_created',
+          { cashRegisterId, movementId },
+        );
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        this.logger.warn(`Aviso da custodia nao emitido (${detail})`);
+      }
+    }
   }
 
   /**

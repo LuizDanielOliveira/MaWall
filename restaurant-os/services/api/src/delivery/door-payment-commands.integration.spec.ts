@@ -740,8 +740,9 @@ describe('o pagamento da porta pelos comandos do portal (integracao, Entregas V3
           { deliveryOrderId: s.deliveryId, transition: 'payment' },
         ],
       ]);
-      // TODO(Entregas V3 4.4): o Recolher planeja DOUBLE_PAID (custodia) e a
-      // varredura abre PAYMENT_CONFLICT; ate la a vista diz o que prova.
+      // A vista diz o que prova. O conflito (a varredura abre
+      // PAYMENT_CONFLICT; o Recolher planeja DOUBLE_PAID e guarda a custodia)
+      // e provado em `door-payment-conflict.integration.spec.ts` (4.4).
       expect(
         stopOf(await caixa.portal.read(run), s.deliveryId).payment,
       ).toMatchObject({
@@ -1170,6 +1171,9 @@ describe('o pagamento da porta pelos comandos do portal (integracao, Entregas V3
       'delivery/door-declaration-write.ts:create',
       // A limpeza do harness de jornada (banco descartavel), nao produto.
       'journey/journey-harness.ts:deleteMany',
+      // A limpeza do mundo de teste da porta e das ocorrencias (4.4, banco
+      // descartavel), nao produto.
+      'testing/door-incident-world.ts:deleteMany',
     ]);
   });
 });

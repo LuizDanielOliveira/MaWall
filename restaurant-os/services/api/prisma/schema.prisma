@@ -3015,6 +3015,19 @@ model DeliveryOrder {
   courierDeclaredTenderedCents Int?
   courierDeclaredAt            DateTime?
 
+  /// ===== A TENTATIVA ENCERRADA SEM ENTREGA (Entregas V3 4.5) =====
+  ///
+  /// A loja autorizou a volta da mercadoria (`RETURN_TO_STORE` numa
+  /// ocorrencia). A parada CONTINUA `DISPATCHED` — a comida esta na moto — e
+  /// nunca vira `DELIVERED` por isso: o Recolher recebe a mercadoria e devolve
+  /// a parada para a fila (`GOODS_RETURN`), limpando estas tres colunas. Se o
+  /// cliente aparecer, o "Concluir" ainda vale (D9) e tambem as limpa.
+  /// `attemptEndIncidentId` e o ponteiro para a ocorrencia que autorizou, sem
+  /// chave estrangeira: a evidencia mora na ocorrencia.
+  attemptEndedAt       DateTime?
+  attemptEndedBy       String?
+  attemptEndIncidentId String?
+
   branch  Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
   courier Courier? @relation(fields: [courierId], references: [id], onDelete: SetNull)
   order   Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
@@ -3032,6 +3045,8 @@ model DeliveryOrder {
   courierTraces        CourierDeliveryTrace[]
   /// O que o motoboy declarou na porta, revisao a revisao (Entregas V3 4.1).
   doorDeclarations     DeliveryDoorDeclaration[]
+  /// As ocorrencias desta entrega, de todas as tentativas (Entregas V3 4.4).
+  incidents            DeliveryIncident[]
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
@@ -3208,6 +3223,106 @@ model DeliveryDoorDeclaration {
 
   @@unique([tenantId, branchId, deliveryId, attemptNo, revision], map: "DeliveryDoorDeclaration_revision_key")
   @@unique([tenantId, branchId, intentId], map: "DeliveryDoorDeclaration_intent_key")
+}
+
+/// A OCORRENCIA DA ENTREGA — "Tive um problema" (Entregas V3, 4.4 e 4.5).
+///
+/// UMA ATIVA por (entrega, tentativa, tipo): o indice unico PARCIAL
+/// `DeliveryIncident_active_stop_key` (criado na migration; o Prisma nao
+/// representa predicado em `@@unique`) faz o segundo relato do mesmo tipo
+/// virar `REPEATED` na que ja existe (INC05). A de nivel corrida
+/// (`COURIER_UNABLE`) tem `deliveryId` nulo e o indice `_active_run_key`.
+///
+/// A ENTREGA SO MUDA ESTADO OPERACIONAL: instrucao, nova tentativa, volta da
+/// mercadoria, destino, encaminhamento. Estorno, baixa de estoque e perda nunca
+/// sao executados daqui — `ROUTE` entrega a pendencia ao dono, e a ocorrencia
+/// so fecha com a PROVA do que o dono fez (`resolutionRef`, so ids).
+///
+/// Notificada (`notifiedAt`), vista (`seenAt`) e resolvida (`status`) sao tres
+/// fatos; nenhum implica o outro. Um gatilho adiado sobe a revisao do portal
+/// do entregador congelado em `courierId` (ver a migration), fora
+/// `instructionFetchedAt` e `seenBy`.
+///
+/// Texto livre (`note`, `instruction`, e o `body` do fio) e dado pessoal
+/// possivel: retido por 90 dias depois de encerrada (D10) e nunca copiado para
+/// EventStore, outbox ou recibo de idempotencia.
+model DeliveryIncident {
+  id                   String    @id @default(uuid())
+  tenantId             String
+  branchId             String
+  /// Nula so na ocorrencia de nivel corrida (`COURIER_UNABLE`).
+  deliveryId           String?
+  /// A corrida, a tentativa e o entregador do RELATO, congelados.
+  runId                String?
+  attemptNo            Int
+  courierId            String?
+  kind                 String
+  reasonCode           String?
+  note                 String?
+  /// REFUND | REDELIVER | DISCARD — pedido, nunca efeito.
+  requestedAction      String?
+  /// COURIER | OPERATOR | SYSTEM.
+  source               String
+  reportedBy           String
+  intentId             String?
+  /// OPEN | IN_REVIEW | ROUTED | RESOLVED | VOID.
+  status               String
+  severity             String
+  /// WITH_COURIER | RETURNED_TO_STORE.
+  goodsCustody         String?
+  notifiedAt           DateTime?
+  seenAt               DateTime?
+  seenBy               String?
+  instruction          String?
+  instructionSeq       Int       @default(0)
+  instructionAt        DateTime?
+  instructionBy        String?
+  instructionFetchedAt DateTime?
+  instructionAckAt     DateTime?
+  resolution           String?
+  /// So ids: `{ type, id }` da prova, ou `{ chargeId }` do conflito.
+  resolutionRef        Json?
+  /// BILLS | INVENTORY | ORDERS | CHANNEL.
+  routedTo             String?
+  resolvedAt           DateTime?
+  resolvedBy           String?
+  version              Int       @default(0)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  /// Composta e RESTRICT: evidencia do que aconteceu naquela porta.
+  delivery DeliveryOrder?          @relation(fields: [tenantId, branchId, deliveryId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryIncident_tenantId_branchId_deliveryId_fkey")
+  entries  DeliveryIncidentEntry[]
+
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, intentId], map: "DeliveryIncident_intent_key")
+  @@index([tenantId, branchId, status])
+  @@index([tenantId, branchId, deliveryId])
+  @@index([tenantId, branchId, runId])
+  @@index([tenantId, branchId, courierId, goodsCustody])
+}
+
+/// O FIO DA OCORRENCIA, so de acrescimo por contrato de codigo: o unico
+/// escritor e `delivery-incident-write.ts`. `seq` 1..n por ocorrencia.
+model DeliveryIncidentEntry {
+  id         String   @id @default(uuid())
+  tenantId   String
+  branchId   String
+  incidentId String
+  seq        Int
+  /// REPORTED | REPEATED | NOTIFIED | SEEN | INSTRUCTION | INSTRUCTION_FETCHED
+  /// | COURIER_ACK | ROUTED | ADDRESS_CORRECTED | RESOLVED | AUTO_RESOLVED.
+  type       String
+  actor      String
+  /// Texto livre (a nota do relato, a instrucao): sob a retencao de 90 dias.
+  body       String?
+  /// So ids e codigos.
+  data       Json?
+  createdAt  DateTime @default(now())
+
+  incident DeliveryIncident @relation(fields: [tenantId, branchId, incidentId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryIncidentEntry_tenantId_branchId_incidentId_fkey")
+
+  @@unique([tenantId, branchId, incidentId, seq], map: "DeliveryIncidentEntry_seq_key")
 }
 
 /// O RECIBO DA CORRIDA, REVISAO A REVISAO (Entregas V3 6.1).

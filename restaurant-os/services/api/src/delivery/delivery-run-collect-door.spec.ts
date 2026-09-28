@@ -205,7 +205,7 @@ describe('o recolhimento com a declaracao da porta (Entregas V3 4.3)', () => {
     expect(collect.electronic).toEqual([]);
   });
 
-  it('PARTIAL (sem recebimento parcial ainda) e soma curta sao UNDERPAID_DECLARED; METHOD_UNKNOWN e NO_METHOD; soma acima do saldo e DECLARED_ABOVE_DUE', () => {
+  it('PARTIAL (sem recebimento parcial ainda) e soma curta sao UNDERPAID_DECLARED; METHOD_UNKNOWN e NO_METHOD; soma acima do saldo e DOUBLE_PAID (custodia, 4.4)', () => {
     const partial = buildCollectSummary(
       [
         parada({
@@ -249,7 +249,9 @@ describe('o recolhimento com a declaracao da porta (Entregas V3 4.3)', () => {
     });
 
     // Um pagamento chegou na conta depois da porta: a declaracao passa do
-    // saldo. A custodia e do 4.4; aqui o operador decide.
+    // saldo. Desde o 4.4 o que a conta ainda deve e baixado com a porta e a
+    // sobra vai para a custodia (DOUBLE_PAID) — ninguem precisa decidir no
+    // recolhimento, e nada vira desconhecido.
     const acima = buildCollectSummary(
       [
         parada({
@@ -260,10 +262,13 @@ describe('o recolhimento com a declaracao da porta (Entregas V3 4.3)', () => {
       FUNDO,
     );
     expect(acima.plan[0]).toMatchObject({
-      kind: 'UNKNOWN',
-      unknownReason: 'DECLARED_ABOVE_DUE',
+      kind: 'DOUBLE_PAID',
+      remainingCents: 5_000,
+      custodyCents: 2_000,
+      unknownReason: null,
     });
-    expect(acima.collect.blockers[0].message).toContain('mais que o saldo');
+    expect(acima.collect.blockers).toEqual([]);
+    expect(acima.collect.unknown).toEqual([]);
 
     const semForma = buildCollectSummary(
       [
@@ -318,9 +323,16 @@ describe('o recolhimento com a declaracao da porta (Entregas V3 4.3)', () => {
       ],
       FUNDO,
     );
-    // PAY07 (dinheiro declarado + pago online) e custodia do 4.4: aqui o
-    // pre-pago comprovado continua sendo o plano de hoje.
-    expect(paga.plan[0]).toMatchObject({ kind: 'PREPAID' });
+    // PAY07 (dinheiro declarado + pago online): desde o 4.4 o pre-pago
+    // comprovado com dinheiro declarado e DOUBLE_PAID — o dinheiro vai todo
+    // para a custodia, e a prova de pagamento continua vindo antes da
+    // resolucao do operador.
+    expect(paga.plan[0]).toMatchObject({
+      kind: 'DOUBLE_PAID',
+      remainingCents: 0,
+      parts: [],
+      custodyCents: 7_000,
+    });
   });
 
   it('a declaracao vem ANTES das colunas legadas: a projecao de compatibilidade nunca decide sozinha', () => {

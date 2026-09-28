@@ -65,6 +65,11 @@ type TxFake = {
       [{ data: Record<string, unknown> }]
     >;
   };
+  /**
+   * As ocorrencias ativas das paradas (Entregas V3 4.4): nenhuma nestes casos,
+   * e por isso nenhuma trava de ocorrencia entra na ordem que eles conferem.
+   */
+  deliveryIncident: { findMany: jest.Mock };
 };
 
 /** O `DeliveryService` visto pelo recolhimento: so o que ele chama. */
@@ -330,6 +335,7 @@ function cenario(
         Promise.resolve({ id: String(args.data.id) }),
       ),
     },
+    deliveryIncident: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const located = legacy
     ? null

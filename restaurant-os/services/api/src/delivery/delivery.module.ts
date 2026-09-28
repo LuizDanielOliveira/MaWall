@@ -9,6 +9,7 @@ import { CourierPortalChanges } from './courier-portal-changes';
 import { CourierPortalSignals } from './courier-portal-signals';
 import { DeliveryAccountGate } from './delivery-account-gate';
 import { DeliveryController } from './delivery.controller';
+import { DeliveryIncidentService } from './delivery-incident.service';
 import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
 import { DeliveryRunReceiptService } from './delivery-run-receipt.service';
 import { DeliveryRunService } from './delivery-run.service';
@@ -106,6 +107,12 @@ import { OperationalAlertsModule } from '../operational-alerts/operational-alert
      */
     DeliveryRunReceiptService,
     OpaqueCursorCodec,
+    /*
+     * AS OCORRENCIAS DA ENTREGA (Entregas V3 4.4/4.5): o relato do motoboy, a
+     * resposta da loja e o aviso depois do commit. A escrita que acompanha um
+     * fato mora em `delivery-incident-write.ts`, na transacao do fato.
+     */
+    DeliveryIncidentService,
     CourierLinkService,
     CourierLinkGuard,
     /*

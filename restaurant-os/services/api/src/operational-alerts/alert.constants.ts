@@ -179,6 +179,19 @@ export const PAYMENT_CHARGE_DISPUTED = 'PAYMENT_CHARGE_DISPUTED';
 export const DELIVERY_PHYSICAL_EFFECT_PENDING =
   'DELIVERY_PHYSICAL_EFFECT_PENDING';
 
+/**
+ * PAGAMENTO DE ENTREGA PENDENTE COM O FINANCEIRO (Entregas V3 4.4/4.5).
+ *
+ * Um por OCORRENCIA de pagamento ativa (`DeliveryIncident`): o conflito
+ * `PAYMENT_CONFLICT` (dinheiro na porta + pagamento online — custodia ou
+ * cobranca presa) desde que nasce, e o "nao recebido" e o "recebido em parte"
+ * depois do recolhimento. Modulo BILLS: quem resolve e quem tem a permissao da
+ * conta e do estorno, no endpoint do dono — a entrega so encaminha (§2.5).
+ * Sem dado pessoal: codigo da entrega, tipo e ids. Resolve sozinho quando a
+ * ocorrencia encerra.
+ */
+export const DELIVERY_PAYMENT_PENDING = 'DELIVERY_PAYMENT_PENDING';
+
 export type AlertModule =
   | 'KITCHEN'
   | 'BAR'
@@ -204,6 +217,9 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // A baixa que a entrega deveria ter feito e nao fez: quem age e quem cuida
   // do estoque (entrada do insumo e reaplicacao), nao a Central.
   [DELIVERY_PHYSICAL_EFFECT_PENDING]: 'INVENTORY',
+  // Dinheiro de entrega pendente (conflito, nao recebido, parcial): quem age
+  // e quem cuida da conta e do estorno, nao a Central (Entregas V3 4.4).
+  [DELIVERY_PAYMENT_PENDING]: 'BILLS',
   RESERVATION_UPCOMING: 'RESERVATIONS',
   RESERVATION_ARRIVAL_DELAYED: 'RESERVATIONS',
   RESERVATION_NO_SHOW_SUGGESTED: 'RESERVATIONS',

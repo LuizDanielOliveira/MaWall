@@ -92,6 +92,17 @@ export type ReceiptRevisionBody = {
     declared: boolean;
   }>;
   notReceived: Array<{ deliveryId: string; remainingCents: number }>;
+  /**
+   * A CUSTODIA deste recolhimento (Entregas V3 4.4): dinheiro da porta que a
+   * conta nao devia mais, guardado com o movimento de caixa e a ocorrencia de
+   * conflito. Ausente nas revisoes de antes.
+   */
+  custody?: Array<{
+    deliveryId: string;
+    incidentId: string;
+    amountCents: number;
+    cashMovementId: string;
+  }>;
   stops: ReceiptRevisionStop[];
   /** As paradas cujo acerto esta revisao descreve pela primeira vez. */
   stopsChanged: string[];

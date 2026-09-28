@@ -36,6 +36,17 @@ import {
   safeErrorDescriptor,
 } from '../observability/safe-log';
 import { SettingsService } from '../settings/settings.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import {
+  paymentPendingAlertInput,
+  paymentPendingIncidents,
+} from '../delivery/delivery-incident-alerts';
+import { emitIncidentNotices } from '../delivery/delivery-incident.service';
+import type { IncidentNotice } from '../delivery/delivery-incident-write';
+import {
+  findDoorPaymentConflicts,
+  openDoorConflictWithin,
+} from '../delivery/door-payment-conflicts';
 import {
   CHANNEL_API_MISUSE,
   CHANNEL_API_MISUSE_WARNING,
@@ -44,6 +55,7 @@ import {
   CHANNEL_ORDER_HELD,
   CHANNEL_POLLING_FAILING,
   CHANNEL_TOKEN_REFRESH_FAILING,
+  DELIVERY_PAYMENT_PENDING,
   DELIVERY_PHYSICAL_EFFECT_PENDING,
   PRINT_FEED_UNATTENDED,
   PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
@@ -256,6 +268,10 @@ const PUBLIC_LINK_DEFAULT_PREP_MINUTES = 40;
 const DELIVERY_PHYSICAL_PENDING_GRACE_MS = 2 * 60_000;
 const DELIVERY_PHYSICAL_PENDING_LOOKBACK_MS = 30 * 24 * 3_600_000;
 const DELIVERY_PHYSICAL_PENDING_MAX_ALERTS = 25;
+// Pendencias de pagamento de entrega (Entregas V3 4.4): quantas ocorrencias uma
+// passada mantem em alerta. O fechamento reconfere pelo id, entao o teto nunca
+// fecha um alerta cuja ocorrencia continua aberta.
+const DOOR_PAYMENT_PENDING_MAX_ALERTS = 50;
 
 type BranchScanClaim = {
   tenantId: string;
@@ -319,6 +335,11 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     // impressao desassistida e pulada em vez de derrubar a varredura inteira.
     @Optional()
     private readonly printFeedWatch?: PrintFeedWatchService,
+    // Opcional pelo mesmo motivo: sem a sala, a varredura dos conflitos da
+    // porta abre a ocorrencia e o detector reemite o aviso depois (Entregas
+    // V3 4.4). `RealtimeModule` e global; o Nest injeta o real.
+    @Optional()
+    private readonly realtime?: RealtimeService,
   ) {}
 
   onModuleInit() {
@@ -501,6 +522,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
             claim,
           );
           await this.checkDeliveryPhysicalEffectsPending(ctx, now, claim);
+          await this.checkDoorPaymentConflicts(ctx, now, claim);
           await this.completeBranchScan(claim);
           result.checked += 1;
         } catch (error) {
@@ -2525,6 +2547,92 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       'DeliveryOrder',
       reconferir.filter((deliveryId) => !aindaPendentes.has(deliveryId)),
     );
+  }
+
+  // ---- Conflitos de pagamento da porta (Entregas V3 4.4) ---------------
+
+  /**
+   * `checkDoorPaymentConflicts` (§2.6, PAY07). Duas coisas por passada:
+   *
+   *   1. ABRE o `PAYMENT_CONFLICT` que nenhum comando viu — a porta declarou
+   *      dinheiro e a conta foi paga depois, antes do recolhimento; ou a porta
+   *      ja foi baixada e o Pix ficou preso (`SETTLE_BLOCKED`) depois. Cada
+   *      abertura e UMA transacao de efeito da varredura (cerca da filial) com
+   *      conta -> entrega -> ocorrencia, e reconfere tudo sob as travas;
+   *   2. MANTEM o alerta `DELIVERY_PAYMENT_PENDING` (BILLS) de cada pendencia
+   *      de pagamento ativa, e fecha o das que encerraram.
+   *
+   * Nada e apagado ou estornado daqui: a ocorrencia vai ao financeiro, que
+   * resolve no endpoint dele.
+   */
+  private async checkDoorPaymentConflicts(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const scope = { tenantId: ctx.tenantId, branchId: ctx.branchId };
+    const candidates = await findDoorPaymentConflicts(this.prisma, scope);
+    const notices: IncidentNotice[] = [];
+    for (const candidate of candidates) {
+      const notice = await this.withBranchScanEffect(claim, (tx) =>
+        openDoorConflictWithin(tx, scope, candidate, now),
+      );
+      claim.execution?.signal.throwIfAborted();
+      if (notice) notices.push(notice);
+    }
+    if (notices.length > 0 && this.realtime) {
+      await emitIncidentNotices(
+        { prisma: this.prisma, realtime: this.realtime, logger: this.logger },
+        scope,
+        notices,
+      );
+    }
+
+    const pending = await paymentPendingIncidents(
+      this.prisma,
+      scope,
+      DOOR_PAYMENT_PENDING_MAX_ALERTS,
+    );
+    for (const incident of pending) {
+      await this.upsertAlert(
+        claim,
+        paymentPendingAlertInput(scope, incident, incident.deliveryCode),
+      );
+    }
+    // Fecha so o que foi RECONFERIDO: o alerta cuja ocorrencia encerrou.
+    const abertos = await this.prisma.operationalAlert.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        type: DELIVERY_PAYMENT_PENDING,
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+        entityId: { not: null },
+      },
+      select: { entityId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: DOOR_PAYMENT_PENDING_MAX_ALERTS * 4,
+    });
+    const alertados = abertos
+      .map((alerta) => alerta.entityId)
+      .filter((id): id is string => id !== null);
+    if (alertados.length > 0) {
+      const ativas = await this.prisma.deliveryIncident.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          id: { in: alertados },
+          status: { in: ['OPEN', 'IN_REVIEW', 'ROUTED'] },
+        },
+        select: { id: true },
+      });
+      const vivas = new Set(ativas.map((row) => row.id));
+      await this.resolveReconfirmedAlerts(
+        claim,
+        [DELIVERY_PAYMENT_PENDING],
+        'DeliveryIncident',
+        alertados.filter((id) => !vivas.has(id)),
+      );
+    }
   }
 
   // ---- Reservas ----------------------------------------------------------

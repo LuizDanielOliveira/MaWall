@@ -260,6 +260,12 @@ describe('AlertsEngineService queue semantics', () => {
       // proprio (`delivery-physical-pending-alert.spec.ts`).
       $queryRaw: jest.fn().mockResolvedValue([]),
       operationalAlert: { findMany: jest.fn().mockResolvedValue([]) },
+      // Entregas V3 4.4: a varredura dos conflitos de pagamento da porta le
+      // entregas, cobrancas e ocorrencias. Nenhum conflito por padrao: a regra
+      // tem spec proprio (`door-payment-conflict.integration.spec.ts`).
+      deliveryOrder: { findMany: jest.fn().mockResolvedValue([]) },
+      paymentCharge: { findMany: jest.fn().mockResolvedValue([]) },
+      deliveryIncident: { findMany: jest.fn().mockResolvedValue([]) },
       backgroundJobWatermark,
       backgroundJobLease,
       $transaction: jest.fn((operation: (client: typeof tx) => unknown) =>
