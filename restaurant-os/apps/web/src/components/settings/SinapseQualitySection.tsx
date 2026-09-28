@@ -28,7 +28,7 @@ import {
  * O cadastro entra no calculo: o retrato le as regras ativas a cada plano. A
  * tela diz o limite como regra da loja ("minutos depois de pronto"), nunca
  * como medicao. Criar e POST; editar e desativar e PUT com `If-Match` da
- * revisao da linha e uma chave de idempotencia por gesto. 412 relê a lista.
+ * revisao da linha e uma chave de idempotencia por gesto. 412 rele a lista.
  */
 
 const QUERY_KEY = ["settings", "sinapse-arrival", "quality"] as const;
