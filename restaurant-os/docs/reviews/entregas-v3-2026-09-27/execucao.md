@@ -1692,3 +1692,10 @@ por merge (sem reescrever histórico), com estas decisões:
   `2026-09-28.v11` com conteúdos diferentes; a política junta é
   `2026-09-28.v12` (inventário LGPD atualizado).
 - `attemptNo` do select do mapa: a base já o lia (4.2); o do 5.4 saiu.
+
+Validação depois da junção (`8a56fbab`, Node 22.23.2): `pnpm gate:local --
+--required --fail-fast` **OK, 53 etapas em 22,0 min** (unitários 657 suítes /
+9.118 testes; integração 127 / 973; web 3.541; portal 936); `pnpm test:e2e`
+6 suítes / 19 testes; central 397,94 KiB. A primeira rodada do gate parou no
+orçamento de lint da API por formatação do trecho resolvido do inventário do
+portal (prettier); corrigido no próprio commit da junção.

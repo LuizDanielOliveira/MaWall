@@ -177,3 +177,19 @@ subpasso inteiro.
 - A variação de 0,08 KiB em configurações entre "antes" e "só as
   compensações" é do hash dos chunks: `OperationalDashboard` tem o mesmo
   tamanho bruto (112.413 B) nos dois builds, e só o nome de um chunk muda.
+
+### Depois da junção com a base (`8a56fbab`)
+
+A base chegou a 399,11 KiB na central (confirmação de presença e o painel da
+simulação já sob demanda, recibo 6.3/6.4 "sem crescer a rota"). Com o 5.4 por
+cima, medido pelo `check:web:bundle-budget` do gate:
+
+| Superfície | Base (`9d9a9a9e`) | Base + 5.4 | Limite |
+| --- | --- | --- | --- |
+| Rota `/app/delivery` | 399,11 KiB, 113 respostas | **397,94 KiB, 111 respostas** | 400,00 KiB |
+| JS de entrada | 162,22 KiB | 162,27 KiB | 165,00 KiB |
+| Rota de configurações | 390,08 KiB | 391,04 KiB | 400,00 KiB |
+
+Saldo do 5.4 sobre a base: **−1,17 KiB** na central (o modal de acerto sob
+demanda paga o mapa por corrida). Configurações +0,96 KiB pelo mesmo motivo
+anotado acima (`AddressMiniMap` → `geo-sim`).
