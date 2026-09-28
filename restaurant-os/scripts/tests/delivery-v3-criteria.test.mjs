@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   CRITERIA_PATH,
+  EVIDENCE_ENVIRONMENTS,
+  EXTERNAL_SOURCES,
   TRACE_PATH,
+  blockedLines,
   criteriaProblems,
   criteriaSummary,
   traceMarkdown,
@@ -113,6 +116,114 @@ test("campos de rastreabilidade tem tipo fechado e aparecem no documento", () =>
     markdown,
     /`abc1234` pnpm --filter api test:integration → 2 passed/,
   );
+});
+
+/*
+ * V3-MIG06 (incremento 9): FONTE EXTERNA INDISPONIVEL NAO E APROVADA POR
+ * DUBLE. O requisito que depende do mundo de fora (provedor, sandbox de
+ * parceiro, aparelho) declara a fonte; so evidencia que rodou no ambiente
+ * dela aprova. Sem a fonte, bloqueado com motivo — e o gate diz o motivo e
+ * como destravar.
+ */
+const externo = {
+  ...base,
+  id: "V3-AI01",
+  group: "AI",
+  external: { source: "mapbox-matrix" },
+};
+
+test("V3-MIG06: fonte externa com evidencia de duble, de laboratorio ou sem ambiente NAO aprova", () => {
+  for (const environment of ["mock", "local", "integration", undefined]) {
+    const item = {
+      ...externo,
+      evidence: [{ ...base.evidence[0], environment }],
+    };
+    assert.match(
+      criteriaProblems({ requirements: [item] }).join("\n"),
+      /depende de mapbox-matrix e nao tem evidencia em "provider"/,
+      String(environment),
+    );
+  }
+  // A verificacao aprovada tambem exige o ambiente da fonte, mesmo sem aceite.
+  const soVerificado = {
+    ...externo,
+    acceptance: "not_evaluated",
+    evidence: [{ ...base.evidence[0], environment: "mock" }],
+  };
+  assert.notDeepEqual(criteriaProblems({ requirements: [soVerificado] }), []);
+  // Com a evidencia no provedor de verdade, aprova.
+  const real = {
+    ...externo,
+    evidence: [
+      { ...base.evidence[0], environment: "mock" },
+      { ...base.evidence[0], environment: "provider" },
+    ],
+  };
+  assert.deepEqual(criteriaProblems({ requirements: [real] }), []);
+});
+
+test("V3-MIG06: sem a fonte, o requisito fica bloqueado com motivo, e o gate imprime o motivo e como destravar", () => {
+  const bloqueado = {
+    ...externo,
+    verification: "blocked",
+    acceptance: "not_evaluated",
+    evidence: [{ ...base.evidence[0], environment: "mock" }],
+    blockingReason: "sem credencial do Mapbox nesta execucao",
+  };
+  assert.deepEqual(criteriaProblems({ requirements: [bloqueado] }), []);
+  const summary = criteriaSummary({ requirements: [bloqueado, base] });
+  assert.deepEqual(summary.notApproved.blocked, ["V3-AI01"]);
+  assert.deepEqual(summary.blockedDetails, [
+    {
+      id: "V3-AI01",
+      reason: "sem credencial do Mapbox nesta execucao",
+      source: "mapbox-matrix",
+      unblock: EXTERNAL_SOURCES["mapbox-matrix"].unblock,
+    },
+  ]);
+  const linhas = blockedLines(summary.blockedDetails);
+  assert.match(linhas, /V3-AI01: sem credencial do Mapbox nesta execucao/);
+  assert.match(linhas, /fonte externa mapbox-matrix — destravar: /);
+  // Sem motivo continua reprovado pela regra de sempre.
+  assert.notDeepEqual(
+    criteriaProblems({
+      requirements: [{ ...bloqueado, blockingReason: null }],
+    }),
+    [],
+  );
+});
+
+test("V3-MIG06: fonte desconhecida e ambiente fora do vocabulario sao reprovados; o documento nomeia a fonte", () => {
+  assert.notDeepEqual(
+    criteriaProblems({
+      requirements: [{ ...externo, external: { source: "qualquer-coisa" } }],
+    }),
+    [],
+  );
+  assert.notDeepEqual(
+    criteriaProblems({
+      requirements: [
+        { ...base, evidence: [{ ...base.evidence[0], environment: "nuvem" }] },
+      ],
+    }),
+    [],
+  );
+  for (const [id, source] of Object.entries(EXTERNAL_SOURCES)) {
+    assert.ok(EVIDENCE_ENVIRONMENTS.includes(source.environment), id);
+    assert.ok(source.unblock.trim().length > 0, id);
+  }
+  const markdown = traceMarkdown({
+    requirements: [
+      {
+        ...externo,
+        verification: "blocked",
+        acceptance: "not_evaluated",
+        evidence: [],
+        blockingReason: "sem credencial",
+      },
+    ],
+  });
+  assert.match(markdown, /fonte externa: mapbox-matrix \(provider\)/);
 });
 
 test("valor fora do vocabulario e reprovado (medido nao e um estado de aceitacao)", () => {
