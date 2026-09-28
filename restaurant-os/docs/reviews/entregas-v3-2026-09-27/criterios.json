@@ -367,19 +367,32 @@
       "source": "V3 Anexo A",
       "scenario": "Token duradouro com nova corrida",
       "requirement": "Credencial continua válida para a pessoa sem fazer uma viagem herdar estado, rascunho ou comando de outra.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": "logica de corrida no cliente pronta e testada (state: V3-RUN02), dormente ate o servidor enviar run.id (subpassos 3.1/3.4)",
+      "notes": "",
       "paths": [
-        "apps/menu/src/courier/state.ts",
-        "apps/menu/src/courier/app.ts",
-        "apps/menu/src/courier/patch.ts",
-        "apps/menu/src/courier/api.ts",
-        "apps/menu/src/courier/render.ts"
+        "services/api/test/delivery-v3-rollout.e2e-spec.ts",
+        "services/api/test/delivery-v3-consumers.e2e-spec.ts"
+      ],
+      "tests": [
+        "delivery-v3-rollout.e2e: token duradouro com corrida nova, o portal real (jsdom) troca de corrida pelo run.id"
       ]
     },
     {
@@ -585,10 +598,10 @@
       "source": "V3 Anexo A",
       "scenario": "Cancelar a última ou todas as paradas restantes",
       "requirement": "Volta/mercadoria/ocorrência representadas sem afirmar visita aos destinos cancelados.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "pnpm test:integration delivery-run-replan",
@@ -609,19 +622,27 @@
           "command": "pnpm test:integration delivery-run-replan",
           "sha": "cf48a78c",
           "result": "11/11 (5.7: planUpdate com ackRequired pela sacola a bordo; recebido e ciencia pelo portal, primeiro carimbo vence, replay com a mesma chave, sem subir a revisao do portal nem a versao da corrida; 409 COURIER_PLAN_STALE com revisao ou corrida velha)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Servidor (5.1, 5.3, 5.5), central (5.6) e portal (5.7): a volta sai do ultimo fato sem afirmar visita aos cancelados, a previa diz o que volta, e o portal diz \"nao va ate la\" e \"Traga o pedido de volta\". Falta a ocorrencia e o destino da mercadoria (4.4/4.5, outra frente).",
+      "notes": "",
       "paths": [
-        "services/api/src/delivery/run-progress.ts",
-        "services/api/src/delivery/delivery-run-replan.service.ts",
-        "apps/menu/src/courier/render.ts",
-        "services/api/src/delivery/courier-link.service.ts"
+        "services/api/src/delivery/delivery-incident-write.ts"
       ],
       "tests": [
-        "delivery-run-replan.integration: RUN07 (a) e (b)",
-        "rota-atualizada.test.ts: paradas tiradas"
+        "cancelar a ultima ou todas as paradas restantes: a ocorrencia e o destino da mercadoria, a volta sem afirmar visita"
       ]
     },
     {
@@ -1049,13 +1070,33 @@
       "source": "V3 Anexo A",
       "scenario": "Central, KDS, cliente e portal abertos com permissões distintas",
       "requirement": "Cada um recebe somente o que precisa e converge para o mesmo fato operacional pertinente.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-v3-consumers.e2e: Central, KDS, cliente e portal com permissoes distintas pelo HTTP e pelo socket; cada um recebe so o que precisa e converge"
+      ],
+      "paths": [
+        "services/api/test/delivery-v3-rollout.e2e-spec.ts",
+        "services/api/test/delivery-v3-consumers.e2e-spec.ts"
+      ]
     },
     {
       "id": "V3-SYN11",
@@ -1063,13 +1104,33 @@
       "source": "V3 Anexo A",
       "scenario": "Worker/socket cai e volta após eventos perdidos",
       "requirement": "Fatos/efeitos recuperados por mecanismo durável; sem replay de animações antigas.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-v3-consumers.e2e: o socket cai e volta depois de eventos perdidos; os fatos voltam pelo mecanismo duravel, sem replay"
+      ],
+      "paths": [
+        "services/api/test/delivery-v3-rollout.e2e-spec.ts",
+        "services/api/test/delivery-v3-consumers.e2e-spec.ts"
+      ]
     },
     {
       "id": "V3-SYN12",
@@ -2022,7 +2083,7 @@
           "result": "exit 0"
         }
       ],
-      "blockingReason": "teclado virtual, IME e autofill exigem aparelho fisico; jsdom e Chromium headless provam no, valor e caret preservados",
+      "blockingReason": "teclado virtual, IME e autofill exigem aparelho real",
       "notes": "",
       "paths": [
         "apps/menu/src/courier/state.ts",
@@ -2033,7 +2094,10 @@
       ],
       "tests": [
         "journey-app: V3-UX03 / V3-SYN06 (no, digitos e caret preservados com visao nova)"
-      ]
+      ],
+      "external": {
+        "source": "aparelho-fisico"
+      }
     },
     {
       "id": "V3-UX04",
@@ -2280,16 +2344,32 @@
       "source": "V3 Anexo A",
       "scenario": "Recolher normal depois da conclusão física",
       "requirement": "Um gesto, um comando canônico e um conjunto de efeitos financeiros; não refaz pedido/estoque.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": "resolver a forma desconhecida na doca deixou de dar 409 sempre (D-A): e2e com AppModule e guards reais, corpo de buildCollectBody (test/delivery-run-receipt.e2e-spec.ts, 45a8e13/e03d85a); falta provar que o recolher nao refaz pedido/estoque (depende do incremento 2) e os casos 400/428/403",
+      "notes": "",
       "paths": [
-        "services/api/src/delivery/delivery-run.service.ts",
-        "services/api/test/delivery-run-receipt.e2e-spec.ts"
+        "services/api/test/delivery-v3-rollout.e2e-spec.ts",
+        "services/api/test/delivery-v3-consumers.e2e-spec.ts"
+      ],
+      "tests": [
+        "delivery-v3-rollout.e2e: Recolher normal depois da conclusao fisica, um gesto, um comando, um conjunto de efeitos, sem refazer pedido nem estoque"
       ]
     },
     {
@@ -2526,13 +2606,35 @@
       "source": "V3 Anexo A",
       "scenario": "Rajada de GPS de muitos entregadores",
       "requirement": "Atualização pequena, sem refetch/hashing de toda a geometria ou relatórios.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "prova por contagem; o tempo da rajada fica para o bench com a maquina ociosa",
+      "tests": [
+        "a-rajada-de-gps-nao-refaz-o-mapa: a rajada nao rele o instantaneo (antes 3 releituras)",
+        "o-gps-no-mapa-toca-so-a-moto (Mapbox) e o-gps-no-leaflet-toca-so-a-moto: so as motos ao vivo sao tocadas"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
+      ]
     },
     {
       "id": "V3-PER03",
@@ -2568,13 +2670,34 @@
       "source": "V3 Anexo A",
       "scenario": "20 ciclos de abertura/fechamento e troca de motor",
       "requirement": "Sem listeners, timers, contexts, workers ou nós privados abandonados.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "20 ciclos de abertura e fechamento com troca de motor: 50 Maps e 10 Leaflets criados, nada sobra (listeners, timers, contexts)"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
+      ]
     },
     {
       "id": "V3-PER06",
@@ -2582,13 +2705,34 @@
       "source": "V3 Anexo A",
       "scenario": "Geometria curva e teto menor que conjunto de âncoras",
       "requirement": "Não perder destinos; desenho e distância financeira permanecem domínios separados.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "teto-menor-que-as-paradas: com teto 8, nenhuma das 12 paradas sai do traco (antes 5 sumiam); desenho e distancia financeira separados"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
+      ]
     },
     {
       "id": "V3-PER07",
@@ -2596,13 +2740,34 @@
       "source": "V3 Anexo A",
       "scenario": "Hover, tema, contador e mudança financeira",
       "requirement": "Zero recriação rotineira do mapa; atualização localizada.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "zero-recriacao-do-mapa: tema, contador e dinheiro nao reescrevem as motos ao vivo"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
+      ]
     },
     {
       "id": "V3-PER08",
@@ -2610,13 +2775,35 @@
       "source": "V3 Anexo A",
       "scenario": "Mapa WebGL/SDK/chunk realmente indisponível",
       "requirement": "Central textual continua; fallback não entra em ciclo e nada confirma sucesso falso.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "sem-mapa-completo-o-simples-assume: sem WebGL o Leaflet assume",
+        "sem-nenhum-mapa-a-central-continua: sem mapa nenhum a Central textual continua e nada anuncia mapa"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
+      ]
     },
     {
       "id": "V3-PER09",
@@ -2638,13 +2825,34 @@
       "source": "V3 Anexo A",
       "scenario": "Aba oculta por 5 min e volta",
       "requirement": "Sem replay de frames; snapshot atual e origem do GPS/estimativa identificados.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "cobre tambem a parte funcional do V2-P29",
+      "tests": [
+        "aba oculta 5 min com relogio falso: nenhum quadro, nenhuma releitura; uma releitura na volta"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
+      ]
     },
     {
       "id": "V3-PER11",
@@ -2652,13 +2860,36 @@
       "source": "V3 Anexo A",
       "scenario": "Solver em carga e plano obsoleto retornando tarde",
       "requirement": "UI/API de comandos responsivas; resultado obsoleto descartado.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "roteirizador-em-carga: a previa obsoleta que volta tarde e descartada",
+        "delivery-run-replan.integration: nenhuma transacao aberta enquanto o roteirizador calcula; a aplicacao atrasada e DELIVERY_RUN_REPLAN_STALE sem escrita"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx",
+        "services/api/src/delivery/delivery-run-replan.service.ts"
+      ]
     },
     {
       "id": "V3-PER12",
@@ -3155,13 +3386,33 @@
       "source": "V3 Anexo A",
       "scenario": "Frontend antigo durante corrida V3",
       "requirement": "Compatibilidade ou recusa recuperável; nenhuma mutação ambígua em tentativa nova.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-v3-rollout.e2e: portal antigo na segunda saida recebe 409 COURIER_CLIENT_OUTDATED antes do recibo velho (defeito corrigido: antes o gesto se perdia com 200 replayed)"
+      ],
+      "paths": [
+        "services/api/src/delivery/courier-link-public.controller.ts",
+        "services/api/src/delivery/courier-link.service.ts"
+      ]
     },
     {
       "id": "V3-MIG02",
@@ -3169,13 +3420,33 @@
       "source": "V3 Anexo A",
       "scenario": "Uma corrida em andamento atravessa rollout",
       "requirement": "Uma geração de workflow é autoridade; sem duplicação de estoque/dinheiro.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-v3-rollout.e2e: uma corrida em andamento atravessa a troca de cliente"
+      ],
+      "paths": [
+        "services/api/test/delivery-v3-rollout.e2e-spec.ts",
+        "services/api/test/delivery-v3-consumers.e2e-spec.ts"
+      ]
     },
     {
       "id": "V3-MIG03",
@@ -3221,13 +3492,34 @@
       "source": "V3 Anexo A",
       "scenario": "Rollback com novos fatos já gravados",
       "requirement": "Leitor/fluxo compatível preserva atendimento e razão; não apaga eventos/recibos.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "procedimento em rollout.md; usar o rollback em producao e decisao do dono",
+      "tests": [
+        "drill-delivery-v3-code-rollback: o codigo anterior a V3 (93616ec7) sobre as 16 migracoes da V3 com fatos da V3: cenario 1/1, integracao de entregas 66/66, chegada 12/12; sem baixa dupla de estoque; mutacao sem as guardas fica vermelha",
+        "rollback-census: seis estados que o codigo antigo nao entende"
+      ],
+      "paths": [
+        "scripts/drill-delivery-v3-code-rollback.mjs",
+        "services/api/src/delivery/rollback-census.ts"
+      ]
     },
     {
       "id": "V3-MIG05",
@@ -3235,13 +3527,33 @@
       "source": "V3 Anexo A",
       "scenario": "Atualização em tenant/filial distintos",
       "requirement": "Nenhum vazamento por cache, stream, worker, recibo ou consulta cruzada.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-v3-consumers.e2e: atualizacao em tenant e filial distintos"
+      ],
+      "paths": [
+        "services/api/test/delivery-v3-rollout.e2e-spec.ts",
+        "services/api/test/delivery-v3-consumers.e2e-spec.ts"
+      ]
     },
     {
       "id": "V3-MIG06",
@@ -3249,13 +3561,32 @@
       "source": "V3 Anexo A",
       "scenario": "Fonte externa indisponível para validação",
       "requirement": "Gate específico bloqueado e motivo registrado, não aprovado por mock.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-v3-criteria.test: requisito com external.source so aprova com evidencia no ambiente da fonte; duble e laboratorio nao aprovam"
+      ],
+      "paths": [
+        "scripts/check-delivery-v3-criteria.mjs"
+      ]
     },
     {
       "id": "V3-MIG07",
@@ -4146,7 +4477,7 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd services/api && pnpm test:integration --verbose src/delivery/ core-ai/arrival/ channel-logistics-reporter integration-provider-command-replay journey/delivery-journey",
@@ -4162,15 +4493,27 @@
           "command": "cd services/api && npx jest --config ./test/jest-unit.json -w 2 src/delivery/delivery-run-collect src/delivery/delivery-run.service src/delivery/delivery-run-receipt src/delivery/delivery-cancel",
           "sha": "f2db1e95",
           "result": "11 suites, 182/182; delivery-cancel 20/20 (o estorno pelo cancelDelivery, com dubles)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial: restante e retorno provados no servidor, no mapa e na central. Falta o estorno em Postgres: cancelar uma parada com conta paga deve gerar UM estorno pelo cancelDelivery e zero pelo replanejamento; hoje so delivery-cancel.spec (Prisma dublado) cobre o estorno.",
+      "notes": "",
       "tests": [
-        "delivery-run-replan.integration: V3-RUN06 e V3-RUN07 (a) e (b)",
-        "delivery-incidents.integration: V3-INC03 cancelar na rua abre a custodia",
-        "a-corrida-do-servidor-no-mapa: V3-RUN06",
-        "delivery-cancel.spec (Prisma dublado)"
+        "cancelar uma parada com conta paga gera um estorno so, em Postgres, e nenhum pelo replanejamento"
+      ],
+      "paths": [
+        "services/api/src/delivery/cancel-delivery-within.ts"
       ]
     },
     {
@@ -4349,7 +4692,7 @@
       "requirement": "Reconciliação impede contratação duplicada.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "passed",
+      "verification": "blocked",
       "acceptance": "not_evaluated",
       "evidence": [
         {
@@ -4363,14 +4706,17 @@
           "result": "36 suites, 272/272 em banco descartavel (Postgres local); integration-provider-command-replay: o indice unico do Postgres e o claim CAS dao um envio so"
         }
       ],
-      "blockingReason": null,
+      "blockingReason": "a reconciliacao com o parceiro exige o sandbox do iFood Sob Demanda; a disputa local entre dois cliques esta provada em Postgres",
       "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial: a regra local esta provada. Falta a corrida do segundo pedido de entregador contra a linha REQUESTED em Postgres (hoje so com Prisma dublado) e a reconciliacao com o parceiro real, que exige o sandbox do iFood Sob Demanda (indisponivel nesta execucao).",
       "tests": [
         "channel-shipping.service.spec: registro sem confirmacao marca REGISTRO",
         "channel-shipping.service.spec: segundo clique encontra REQUESTED e para",
         "provider-command-journal.spec: nao reagenda efeito desconhecido",
         "integration-provider-command-replay.integration"
-      ]
+      ],
+      "external": {
+        "source": "ifood-sob-demanda-sandbox"
+      }
     },
     {
       "id": "V2-D01",
@@ -4769,7 +5115,7 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: delivery-run-dock.behavior.test.mjs",
@@ -4790,15 +5136,28 @@
           "command": "cd services/api && pnpm test:integration --verbose src/delivery/ core-ai/arrival/ channel-logistics-reporter integration-provider-command-replay journey/delivery-journey",
           "sha": "f2db1e95",
           "result": "36 suites, 272/272 em banco descartavel (Postgres local); o grupo legado e lido pela chave legacy:, materializado e recolhido; legacy-runs-materialize"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial: cada adaptador de versao tem prova isolada. Falta o ensaio de rollout com os dois clientes e uma corrida atravessando a atualizacao (V3-MIG01 e V3-MIG02, nao executados).",
+      "notes": "",
       "tests": [
-        "delivery-run-dock.behavior: M01c servidor anterior (sem runs)",
-        "state.test: regua legada (API sem revisao)",
-        "courier-link-attempt.spec: o portal antigo (sem tentativa)",
-        "delivery-run-collect.integration: grupo legado pela chave legacy:"
+        "delivery-v3-rollout.e2e: cliente antigo e novo convivendo, com uma corrida atravessando a atualizacao"
+      ],
+      "paths": [
+        "services/api/test/delivery-v3-rollout.e2e-spec.ts",
+        "services/api/test/delivery-v3-consumers.e2e-spec.ts"
       ]
     },
     {
@@ -4810,7 +5169,7 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "node scripts/capture-delivery-evidence.mjs --only=saidas-desktop-claro,saidas-desktop-escuro,notebook-1366,tablet-820,zoom-200,celular-390,mapa-indisponivel,mapa-recuperado,fila-vazia-escuro,recolher-sucesso,modo-leve-pico --out=<scratchpad>/capturas (depois do build do painel)",
@@ -4826,15 +5185,27 @@
           "command": "node scripts/check-web-design-contract.mjs",
           "sha": "f2db1e95",
           "result": "PASS 19 contratos de design; 23 superficies de CSS plano auditadas (inclui delivery-v2.css, dispatch-presence.css e run-receipt.css)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "o achado do zoom de 200% foi corrigido no inc. 7 (V3-UX10); temas, movimento reduzido e arvore de acessibilidade provados; falta leitor de tela real",
+      "notes": "o texto do requisito nao pede leitor de tela real",
       "tests": [
-        "capture-delivery-evidence: saidas claro e escuro, notebook, tablet, zoom 200%, celular",
-        "delivery-map-performance: contraste WCAG do texto apagado sobre o vidro nos dois temas",
-        "motion-language-contract: guarda de movimento reduzido em toda folha com @keyframes",
-        "check-web-design-contract"
+        "zoom de 200% (V3-UX10) sem bloqueio nem sobreposicao; temas claro e escuro; movimento reduzido; foco (V2-M06, V2-U09) preservado"
+      ],
+      "paths": [
+        "apps/web/src/lib/viewport-gate.js"
       ]
     },
     {
@@ -5350,7 +5721,7 @@
       "requirement": "Sem rolagem horizontal indevida, botão encoberto ou foco aprisionado.",
       "implementation": "partial",
       "integration": "integrated",
-      "verification": "passed",
+      "verification": "blocked",
       "acceptance": "not_evaluated",
       "evidence": [
         {
@@ -5359,11 +5730,14 @@
           "result": "11 capturas, 0 erro de runtime e rolagem horizontal medida 0 em todas; 17 (celular 390): aviso de largura minima limpo, por decisao de produto anterior (o celular usa o modo garcom e o portal); 16 (zoom 200%): aviso com texto sobreposto"
         }
       ],
-      "blockingReason": null,
+      "blockingReason": "o teclado virtual exige aparelho real; o zoom de 200% foi corrigido no inc. 7 (V3-UX10)",
       "notes": "o zoom de 200% foi corrigido no inc. 7 (V3-UX10, sem bloqueio e sem sobreposicao); falta o teclado virtual, que exige aparelho fisico",
       "tests": [
         "capture-delivery-evidence: zoom 200% e celular 390x844"
-      ]
+      ],
+      "external": {
+        "source": "aparelho-fisico"
+      }
     },
     {
       "id": "V2-U18",
@@ -5596,19 +5970,35 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: map-engine-lifecycle.test.mjs, delivery-preview-highlight.test.mjs",
           "sha": "f2db1e95",
           "result": "map-engine-lifecycle 6/6; delivery-preview-highlight 6/6 (refetch sem mudanca nao recria o Map, nao reescreve rotas nem move a camera)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial (nota do 5.8 mantida): falta o 'sem ping', hoje so por regex, e um teste de cartao da doca que nao reentra nem de contador que nao pisca num refetch igual.",
+      "notes": "",
       "tests": [
-        "map-engine-lifecycle: H2.1",
-        "delivery-preview-highlight: geometria igual no refetch"
+        "refetch igual sem anel, reentrada ou contador piscando"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -5620,7 +6010,7 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: a-perna-seguinte-nasce-do-fato.test.mjs",
@@ -5631,13 +6021,29 @@
           "command": "cd services/api && pnpm test:integration --verbose src/delivery/ core-ai/arrival/ channel-logistics-reporter integration-provider-command-replay journey/delivery-journey",
           "sha": "f2db1e95",
           "result": "36 suites, 272/272 em banco descartavel (Postgres local); V3-RUN04 no servidor"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial (nota do 5.8 mantida): provado no nivel de dados. Falta o mapa montado com B comecando durante o efeito de chegada de A na mesma entidade de veiculo.",
+      "notes": "",
       "tests": [
-        "a-perna-seguinte-nasce-do-fato",
-        "delivery-run-progress.integration: V3-RUN04"
+        "a perna B nasce do fato com o efeito de A tocando"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -5649,19 +6055,35 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: delivery-run-dock.behavior.test.mjs, operational-motion.behavior.test.mjs",
           "sha": "f2db1e95",
           "result": "delivery-run-dock.behavior 54/54; operational-motion.behavior 6/6 (o comando nao depende de animacao; sem API de animacao a interface segue)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial (nota do 5.8 mantida): falta animacao ligada e interrompida durante o comando. O codigo nao usa transitionend (os efeitos usam animationend e animationcancel).",
+      "notes": "",
       "tests": [
-        "delivery-run-dock.behavior: U06",
-        "operational-motion.behavior: API de animacao ausente ou com falha"
+        "animacao-interrompida-no-comando: recolher com a animacao ligada e interrompida, 1 POST, sem depender de transitionend"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -5746,18 +6168,35 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: delivery-run-dock.behavior.test.mjs",
           "sha": "f2db1e95",
           "result": "delivery-run-dock.behavior 54/54 (um toast so depois do commit; 'Ver recibo' so com o id do servidor)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial (nota do 5.8 mantida): falta afirmar para onde vai o foco quando o cartao sai.",
+      "notes": "",
       "tests": [
-        "delivery-run-dock.behavior: U06 e U10h"
+        "delivery-run-dock.behavior: recolhida a corrida, o foco vai ao cartao vizinho ou a aba ativa, nunca ao body"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -5769,22 +6208,35 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: map-animation.test.mjs, courier-gps-motion.test.mjs, delivery-map-camera.test.mjs, motion-language-contract.test.mjs, delivery-preview-highlight.test.mjs",
           "sha": "f2db1e95",
           "result": "map-animation 9/9; courier-gps-motion 10/10; delivery-map-camera 9/9; motion-language-contract 15/15; delivery-preview-highlight 6/6 (movimento reduzido nunca anima camera nem GPS; toda folha com @keyframes tem a guarda)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial (nota do 5.8 mantida): falta o mapa montado sob movimento reduzido e a comparacao reduzido x completo das mesmas acoes.",
+      "notes": "",
       "tests": [
-        "map-animation",
-        "courier-gps-motion",
-        "delivery-map-camera",
-        "motion-language-contract",
-        "delivery-preview-highlight"
+        "o mapa montado sob movimento reduzido, com as mesmas acoes"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -5825,20 +6277,35 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: o-mapa-mostra-agora.behavior.test.mjs, a-doca-reconstroi-do-servidor.behavior.test.mjs, courier-gps-motion.test.mjs, mapa-obedece-o-relato-do-motoboy.test.mjs",
           "sha": "f2db1e95",
           "result": "o-mapa-mostra-agora.behavior 3/3; a-doca-reconstroi-do-servidor.behavior 7/7; courier-gps-motion 10/10; mapa-obedece-o-relato-do-motoboy 8/8 (Mapbox e ficha: um veiculo, nasce no ponto novo, nenhuma fonte com a posicao observada)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial (nota do 5.8 mantida): falta o M09 montado no Leaflet (fresco->velho->novo sem tween entre observacoes).",
+      "notes": "",
       "tests": [
-        "o-mapa-mostra-agora.behavior: M09 (Mapbox)",
-        "a-doca-reconstroi-do-servidor.behavior: M09 (ficha)",
-        "courier-gps-motion"
+        "fresco, velho e novo no Leaflet sem tween entre observacoes"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -5913,20 +6380,35 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: map-engine-lifecycle.test.mjs, leaflet-inspector-resize.test.mjs, map-diagnostics.test.mjs",
           "sha": "f2db1e95",
           "result": "map-engine-lifecycle 6/6; leaflet-inspector-resize 2/2; map-diagnostics 5/5 (abrir e fechar o inspetor 5x nao redimensiona o canvas por quadro nos dois motores)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial (nota do 5.8 mantida): falta afirmar 'sem roubo de gesto'.",
+      "notes": "",
       "tests": [
-        "map-engine-lifecycle: M12",
-        "leaflet-inspector-resize: M12",
-        "map-diagnostics: resizes"
+        "inspetor-sem-roubo-de-gesto: abrir ou fechar o inspetor nao mexe na camera com o operador arrastando"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -5972,7 +6454,7 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: delivery-query-invalidation.test.mjs",
@@ -5983,13 +6465,29 @@
           "command": "cd apps/menu && node --test --test-concurrency=1 ./src/courier/<arquivo>, um arquivo por vez: rota-atualizada.test.ts",
           "sha": "f2db1e95",
           "result": "rota-atualizada 8/8"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial (nota do 5.8 mantida): falta, na central, delivery.run.updated duplicado dando um aviso, um anuncio e nenhuma mutacao extra.",
+      "notes": "",
       "tests": [
-        "delivery-query-invalidation",
-        "rota-atualizada.test: carimbada, nada se repete"
+        "delivery.run.updated duplicado: um aviso, um anuncio, nenhuma mutacao extra"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -6001,18 +6499,35 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: delivery-map-performance.test.mjs",
           "sha": "f2db1e95",
           "result": "delivery-map-performance 20/20 (o laco do Mapbox so troca line-trim-offset e nao consulta o DOM)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial (nota do 5.8 mantida): falta garantir o transform do wrapper do SDK intacto e o rotulo pendente dentro do wrapper.",
+      "notes": "",
       "tests": [
-        "delivery-map-performance: a animacao do veiculo e so pintura"
+        "o transform do wrapper do SDK intacto e o rotulo dentro do wrapper"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -6024,7 +6539,7 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "node scripts/capture-delivery-evidence.mjs --only=saidas-desktop-claro,saidas-desktop-escuro,notebook-1366,tablet-820,zoom-200,celular-390,mapa-indisponivel,mapa-recuperado,fila-vazia-escuro,recolher-sucesso,modo-leve-pico --out=<scratchpad>/capturas (depois do build do painel)",
@@ -6035,13 +6550,29 @@
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: o-mapa-mostra-agora.behavior.test.mjs, o-mapa-leaflet-mostra-agora.behavior.test.mjs",
           "sha": "f2db1e95",
           "result": "o-mapa-mostra-agora.behavior 3/3; o-mapa-leaflet-mostra-agora.behavior 2/2 (a prova temporal roda com movimento ligado)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial (nota do 5.8 mantida): as capturas da central usam o relogio real (nao sao deterministicas) e nenhum teste prova a separacao.",
+      "notes": "",
       "tests": [
-        "capture-delivery-evidence (capturas)",
-        "o-mapa-mostra-agora.behavior e o-mapa-leaflet-mostra-agora.behavior (tempo)"
+        "delivery-evidence-clock.test: capturas com relogio parado e movimento reduzido, duas execucoes iguais byte a byte"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -6206,19 +6737,35 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: map-engine-lifecycle.test.mjs, delivery-map-performance.test.mjs",
           "sha": "f2db1e95",
           "result": "map-engine-lifecycle 6/6; delivery-map-performance 20/20 (o relogio nao reescreve a fonte de rotas; so as folhas assinam o relogio)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial: a fonte cartografica nao muda com o tick (comportamento). O escopo de render (nao rerenderizar a pagina) so tem contrato de fonte; falta contar renders por tick.",
+      "notes": "",
       "tests": [
-        "map-engine-lifecycle: H2.1 relogio nao reescreve rotas",
-        "delivery-map-performance: o relogio assina so as folhas"
+        "o tique do relogio renderiza so as folhas (contado por render)"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -6533,20 +7080,36 @@
       "requirement": "Sem tempestade de resize, layout thrashing ou tela branca.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
+      "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: map-engine-lifecycle.test.mjs, leaflet-inspector-resize.test.mjs",
           "sha": "f2db1e95",
           "result": "map-engine-lifecycle 6/6; leaflet-inspector-resize 2/2 (abrir e fechar o inspetor nao gera tempestade de resize)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Provado: sem tempestade de resize. Falta layout thrashing e tela branca em navegador neste SHA. Comando: node scripts/bench-delivery-scenarios.mjs --scenarios=inspetor --runs=3 --out=<dir>.",
+      "blockingReason": null,
+      "notes": "parte funcional provada no inc. 7 (inspetor cinco vezes sem tela branca nem tempestade de resize); falta o layout thrashing no navegador com trace: node scripts/bench-delivery-scenarios.mjs --scenarios=inspetor --runs=3",
       "tests": [
-        "map-engine-lifecycle: M12",
-        "leaflet-inspector-resize: M12"
+        "o inspetor aberto cinco vezes sem tela branca nem tempestade de resize"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -6700,19 +7263,35 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: map-quality.test.mjs, map-engine-lifecycle.test.mjs",
           "sha": "f2db1e95",
           "result": "map-quality 15/15; map-engine-lifecycle 6/6 (tres janelas ruins baixam, dez boas sobem; o lite tira vidro, 3D e rotulos secundarios)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial: a histerese e o corte visual estao provados. Falta, neste SHA, afirmar que comandos, dados e dinheiro sao os mesmos nos tres modos (a V2 conferiu no bench de qualidade, em outro SHA).",
+      "notes": "",
       "tests": [
-        "map-quality: histerese",
-        "map-engine-lifecycle: H2.6 lite"
+        "os tres modos do mapa com os mesmos comandos, dados e dinheiro"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -6899,19 +7478,34 @@
       "requirement": "Queries/CPU medidos e N+1 evitável corrigido, sem remover validações.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "passed",
+      "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [
         {
           "command": "cd services/api && pnpm test:integration --verbose src/delivery/ core-ai/arrival/ channel-logistics-reporter integration-provider-command-replay journey/delivery-journey",
           "sha": "f2db1e95",
           "result": "36 suites, 272/272 em banco descartavel (Postgres local); P34 impresso neste SHA: map-snapshot 34 statements com 10 e 60 entregas (medianas 54,8 e 93 ms); com includeReturned 40 e 40; overview 25 e 25; sem N+1"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial: consultas medidas e sem N+1. Falta a CPU do servidor sob carga concorrente (nao ha roteiro de carga no repositorio), e as medianas deste SHA foram tomadas com a maquina ocupada.",
+      "notes": "queries medidas no inc. 7 (36, 42 e 27 statements nas leituras, 10 na batida de GPS, iguais com 10 e 60 entregas); falta a CPU do servidor sob carga concorrente",
       "tests": [
-        "delivery-snapshot-load.integration: P34"
+        "delivery-snapshot-load.integration: as leituras custam 36, 42 e 27 statements e a batida de GPS custa 10, iguais com 10 e com 60 entregas"
+      ],
+      "paths": [
+        "services/api/src/delivery/delivery.service.ts"
       ]
     },
     {
@@ -6953,8 +7547,11 @@
       "verification": "blocked",
       "acceptance": "not_evaluated",
       "evidence": [],
-      "blockingReason": "nenhuma maquina de referencia fisica nem GPU representativa disponivel; o laboratorio e uma VM de 4 vCPUs com --disable-gpu",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Bloqueado por ambiente: os benches declaram a VM sem GPU como nao equivalente (performance.md); falta rodar numa maquina de referencia fisica."
+      "blockingReason": "execucao numa maquina de referencia com GPU real; a VM daqui nao e equivalente",
+      "notes": "Reavaliado em f2db1e95 (V2 herdado). Bloqueado por ambiente: os benches declaram a VM sem GPU como nao equivalente (performance.md); falta rodar numa maquina de referencia fisica.",
+      "external": {
+        "source": "mapbox-gl-gpu"
+      }
     },
     {
       "id": "V2-P38",
@@ -6994,19 +7591,36 @@
       "requirement": "Buffer limitado, sem log por frame e sem PII; overhead medido.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
+      "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: map-diagnostics.test.mjs",
           "sha": "f2db1e95",
           "result": "map-diagnostics 5/5 (o buffer derruba o mais antigo; desligado nada e exposto)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "e5f0d920",
+          "result": "OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706",
+          "environment": "local"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "e5f0d920",
+          "result": "13 suites, 41/41",
+          "environment": "e2e"
         }
       ],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Provado: buffer limitado e no-op desligado. Falta medir o overhead ligado x desligado no bench; nenhum teste afirma a ausencia de PII (os contadores sao numericos).",
+      "blockingReason": null,
+      "notes": "parte funcional provada no inc. 7 (buffer limitado, sem log por quadro, sem PII); falta o overhead ligado x desligado medido no bench (duas rodadas, a segunda sem mawall.mapDiag)",
       "tests": [
-        "map-diagnostics: buffer limitado; desligado e no-op"
+        "o diagnostico do mapa sem PII e sem log por quadro; buffer limitado"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {

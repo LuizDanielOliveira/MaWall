@@ -5411,3 +5411,38 @@ foram tocados.
   geral. O procedimento está em `rollout.md`: primeiro
   `pnpm --filter api delivery:rollback-census --tenant=<id>`, depois
   `node scripts/drill-delivery-v3-code-rollback.mjs --target=<sha>`.
+
+### Integração das provas funcionais do inc. 7 e do inc. 9 na branch
+
+As duas frentes entraram por cherry-pick sobre o `a9359218`. O ensaio do
+rollback precisou de um ajuste depois do primeiro gate: o `prisma generate`
+do código alvo recebia uma URL de banco com senha, e o
+`check-fixture-credentials` reprovou. A URL virou
+`postgresql://x@127.0.0.1:5432/x` (o `generate` não conecta); commit
+`e5f0d920`.
+
+**Gate:** `pnpm gate:local -- --required --fail-fast` no `e5f0d920`, OK, 53
+etapas verdes em 24,7 min.
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários | 672 suítes, 9.337 testes |
+| Integração | 138 suítes, 1.066 testes |
+| Menu | 992/992 |
+| Web | 3.706/3.706 |
+| `pnpm test:e2e` | 13 suítes, 41/41 |
+| `/app/delivery` | 397,47 KiB de 400 |
+| Configurações | 392,24 KiB de 400 |
+
+**Matriz: 204 aprovados, 16 bloqueados, 10 ainda sem avaliação.**
+- **Aprovados pelas provas funcionais do inc. 7:** V3-PER02, PER05, PER06,
+  PER07, PER08, PER10 e PER11; V2-P08 e P27; V2-M01, M02, M03, M06, M07, M09,
+  M12, M14, M15 e M16.
+- **Aprovados pelo inc. 9:** V3-RUN02, RUN07, SYN10, SYN11, FIN01, MIG01,
+  MIG02, MIG04, MIG05 e MIG06; V2-C05, F01 e F02.
+- **Bloqueados por fonte externa:** V2-C11 (sandbox do iFood Sob Demanda),
+  V3-UX03 e V2-U17 (aparelho físico), V2-P37 (GPU real).
+- **V2-P21, P34 e P39 não foram aprovados.** A parte funcional está provada,
+  mas o texto de cada um pede tempo ou custo: layout thrashing (P21), CPU
+  (P34) e overhead medido (P39). Ficam para as medições com a máquina
+  ociosa.
