@@ -379,6 +379,8 @@ const enUSDelivery = {
     incidents: {
       pill_one: "{{count}} incident",
       pill_other: "{{count}} incidents",
+      word_one: "incident",
+      word_other: "incidents",
     },
     run: {
       /* Plural comes from the catalog (`count` = total stops), never a glued "s". */

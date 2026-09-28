@@ -2632,13 +2632,21 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               data-unseen={
                 incidents?.some((incident) => !incident.seenAt) ? "" : undefined
               }
+              aria-label={t("delivery.incidents.pill", {
+                count: stats.openIncidents,
+              })}
               aria-expanded={inspector?.mode === "incidents"}
               aria-controls="rd-inspector"
               onPointerDown={emberPointerDown}
               onClick={() => openIncidents()}
             >
               <TriangleAlert size={14} aria-hidden="true" />
-              {t("delivery.incidents.pill", { count: stats.openIncidents })}
+              {stats.openIncidents}
+              {/* Na doca estreita (tablet) a palavra some: fica o numero. */}
+              <span className="rd-dock-incidents-word">
+                {" "}
+                {t("delivery.incidents.word", { count: stats.openIncidents })}
+              </span>
             </button>
           )}
           <QueueTab

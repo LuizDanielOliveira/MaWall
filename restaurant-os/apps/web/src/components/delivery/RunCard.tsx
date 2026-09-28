@@ -932,14 +932,14 @@ function CollectSection({
                   <CornerUpLeft size={14} aria-hidden="true" />
                   {t("deliveryIncident.collect.goodsReturned")}
                 </button>
-                <small>
-                  {t("deliveryIncident.collect.goodsHint")}
-                  {line && line.cashCents > 0
-                    ? ` ${t("deliveryIncident.collect.goodsLeaves", {
-                        amount: formatCurrency(line.cashCents),
-                      })}`
-                    : null}
-                </small>
+                <small>{t("deliveryIncident.collect.goodsHint")}</small>
+                {line && line.cashCents > 0 && (
+                  <strong className="rd-collect-goods-amount">
+                    {t("deliveryIncident.collect.goodsLeaves", {
+                      amount: formatCurrency(line.cashCents),
+                    })}
+                  </strong>
+                )}
               </fieldset>
             );
           })}

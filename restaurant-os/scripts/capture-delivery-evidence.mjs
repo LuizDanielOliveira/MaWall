@@ -19,6 +19,13 @@
  * `apps/web/src/lib/testing/run-receipt-fixtures.mjs` — a mesma forma que os
  * testes de tela usam. Os casos do caixa abrem `/app/cash`.
  *
+ * AS OCORRENCIAS NA CENTRAL (Entregas V3 4.8 e 4.6): os casos `ocorrencias-*`,
+ * `ocorrencia-detalhe*`, `destino-corrigir*` e `recolher-mercadoria-voltou*`
+ * reescrevem o instantaneo como o servidor o manda com ocorrencias ativas
+ * (`incidents`, `stats.openIncidents`, o bloqueio INCIDENT_OPEN do Recolher) e
+ * o duble responde a lista, o detalhe, a ciencia (D5) e a localizacao da loja.
+ * Saem em `--out=docs/reviews/entregas-v3-2026-09-27/evidencias/central-ocorrencias`.
+ *
  * O QUE NAO PROVA: Mapbox e tiles (sem rede: Leaflet com tiles falhando),
  * aparelho real, portal do entregador e KDS (apps/rotas nao capturados aqui;
  * cobertos pelos testes de comportamento), servidor real (o instantaneo nao
@@ -84,9 +91,10 @@ const DESKTOP = { width: 1440, height: 900, mobile: false };
  * escolhido pelo caso (`globalThis.__evidRefusal.courierId`) no momento do
  * gesto; os demais despacham como sempre (o duble de baixo, 200).
  */
-function overrideScript({ sinapse = null, collect = null, refusal = null, couriersOf = null, receipts = null, replan = null }) {
+function overrideScript({ sinapse = null, collect = null, refusal = null, couriersOf = null, receipts = null, replan = null, incidents = null }) {
   return `(() => {
     const REPLAN = ${JSON.stringify(replan)};
+    const INCIDENTS = ${JSON.stringify(incidents)};
     const SINAPSE = ${JSON.stringify(sinapse)};
     const COLLECT = ${JSON.stringify(collect)};
     const REFUSAL = ${JSON.stringify(refusal)};
@@ -117,6 +125,36 @@ function overrideScript({ sinapse = null, collect = null, refusal = null, courie
       }
       // O REPLANEJAMENTO (Entregas V3 5.6/5.8): a previa e a publicacao pelo
       // duble do caso; cada envio fica gravado com a revisao do If-Match.
+      // AS OCORRENCIAS (Entregas V3 4.8/4.6): a lista, o detalhe e a ciencia
+      // (D5: o "visto" muda o detalhe que o duble devolve depois) e a
+      // localizacao da loja que o formulario do destino pede.
+      if (INCIDENTS) {
+        const now = new Date().toISOString();
+        const find = (id) => INCIDENTS.items.find((item) => item.id === decodeURIComponent(id));
+        if (method === "GET" && url.pathname === "/api/delivery/incidents") {
+          return json({ items: INCIDENTS.items });
+        }
+        const one = /^\\/api\\/delivery\\/incidents\\/([^/]+)$/.exec(url.pathname);
+        if (method === "GET" && one) {
+          const found = find(one[1]);
+          return found ? json({ incident: found, thread: INCIDENTS.threads[found.id] }) : json({ statusCode: 404, message: "Ocorrência não encontrada" }, 404);
+        }
+        const seen = /^\\/api\\/delivery\\/incidents\\/([^/]+)\\/seen$/.exec(url.pathname);
+        if (method === "POST" && seen) {
+          const found = find(seen[1]);
+          if (found && !found.seenAt) {
+            found.seenAt = now;
+            if (found.status === "OPEN") found.status = "IN_REVIEW";
+            found.version += 1;
+            const thread = INCIDENTS.threads[found.id];
+            thread.push({ seq: thread.length + 1, type: "SEEN", actor: "evid-operator", body: null, data: null, createdAt: now });
+          }
+          return json({ ok: true, incidentId: found?.id, status: found?.status, version: found?.version }, 201);
+        }
+        if (method === "GET" && url.pathname === "/api/delivery/location") {
+          return json(INCIDENTS.location);
+        }
+      }
       const replanMatch = /^\\/api\\/delivery\\/runs\\/([^/]+)\\/replan\\/(preview|apply)$/.exec(url.pathname);
       if (REPLAN && method === "POST" && replanMatch) {
         const answer = REPLAN[replanMatch[2]];
@@ -534,6 +572,308 @@ async function openReplanPreview(page) {
   await clickSelector(page, ".rd-panel .rd-dock-scroll .rd-run-replan");
   await waitCount(page, ".rd-replan .rd-replan-keep, .rd-replan .rd-replan-keep-empty", (n) => n > 0, 8_000);
   await delay(500);
+}
+
+/**
+ * AS OCORRENCIAS NAS CAPTURAS (Entregas V3 4.8 e 4.6). Duas corridas
+ * persistidas na rua ganham uma ocorrencia cada, na forma do servidor
+ * (`DeliveryIncidentBrief` no instantaneo, `StaffDeliveryIncident` no
+ * detalhe): "Endereco errado" ainda nao vista na primeira parada aberta da
+ * primeira corrida, e "Cliente nao atende" ja vista, com instrucao recebida
+ * no celular e ainda nao confirmada, na segunda. O Recolher de cada uma
+ * ganha o bloqueio INCIDENT_OPEN, como `buildCollectSummary` o monta.
+ */
+function incidentScene(snapshot) {
+  const now = Date.parse(snapshot.serverNow);
+  const at = (minutes) => new Date(now + minutes * 60_000).toISOString();
+  const onRoute = snapshot.runs.filter(
+    (run) => !run.legacy && run.phase === "ON_ROUTE" && run.stopIds.length >= 2,
+  );
+  const openOf = (run) =>
+    run.stopIds
+      .map((id) => snapshot.deliveries.find((delivery) => delivery.id === id))
+      .filter((stop) => stop && stop.status === "DISPATCHED" && !stop.courierReportedDeliveredAt);
+  const courierName = (run) => snapshot.couriers.find((courier) => courier.id === run.courierId)?.name ?? null;
+  const picked = onRoute.map((run) => [run, openOf(run)[0]]).filter(([, stop]) => stop).slice(0, 2);
+  if (picked.length === 0) throw new Error("INCIDENT_SCENE_RUN_NOT_FOUND");
+  const staff = ([run, stop], over) => ({
+    id: "evid-inc",
+    kind: "WRONG_ADDRESS",
+    status: "OPEN",
+    severity: "WARNING",
+    source: "COURIER",
+    deliveryId: stop.id,
+    deliveryCode: stop.code,
+    runId: run.id,
+    attemptNo: 1,
+    courierId: run.courierId,
+    courierName: courierName(run),
+    reasonCode: null,
+    note: null,
+    requestedAction: null,
+    goodsCustody: null,
+    routedTo: null,
+    resolution: null,
+    createdAt: at(-4),
+    notifiedAt: at(-4),
+    seenAt: null,
+    resolvedAt: null,
+    instruction: null,
+    version: 2,
+    ...over,
+  });
+  const items = [
+    staff(picked[0], {
+      id: "evid-inc-endereco",
+      note: "O número 120 não existe na rua; cliente não atende",
+    }),
+    ...(picked[1]
+      ? [
+          staff(picked[1], {
+            id: "evid-inc-ausente",
+            kind: "CUSTOMER_ABSENT",
+            status: "IN_REVIEW",
+            note: "Interfone mudo, portão fechado",
+            createdAt: at(-11),
+            notifiedAt: at(-11),
+            seenAt: at(-10),
+            version: 4,
+            instruction: {
+              text: "Espere 5 minutos e ligue de novo para o cliente",
+              seq: 1,
+              sentAt: at(-9),
+              stage: "FETCHED",
+              fetchedAt: at(-8),
+              ackedAt: null,
+            },
+          }),
+        ]
+      : []),
+  ];
+  for (const [index, [run, stop]] of picked.entries()) {
+    run.collect = {
+      ...run.collect,
+      eligible: false,
+      blockers: [
+        ...(run.collect?.blockers ?? []),
+        { code: "INCIDENT_OPEN", deliveryId: stop.id, message: "Parada em rota com ocorrência aberta" },
+      ],
+      incidentOpen: [{ deliveryId: stop.id, incidentIds: [items[index].id], cashCents: 0 }],
+    };
+  }
+  return withIncidents(snapshot, items, at);
+}
+
+/** O instantaneo e o duble com estas ocorrencias. */
+function withIncidents(snapshot, items, at) {
+  snapshot.incidents = items.map(({ id, kind, severity, status, deliveryId, runId, createdAt, seenAt, version }) => ({
+    id, kind, severity, status, deliveryId, runId, createdAt, seenAt, version,
+  }));
+  snapshot.stats = { ...snapshot.stats, openIncidents: items.length };
+  const threads = Object.fromEntries(
+    items.map((item) => [
+      item.id,
+      [
+        { seq: 1, type: "REPORTED", actor: `courier:${item.courierId}`, body: item.note, data: null, createdAt: item.createdAt },
+        { seq: 2, type: "NOTIFIED", actor: "system:incident-notify", body: null, data: null, createdAt: item.notifiedAt },
+        ...(item.seenAt ? [{ seq: 3, type: "SEEN", actor: "evid-operator", body: null, data: null, createdAt: item.seenAt }] : []),
+        ...(item.instruction
+          ? [
+              { seq: 4, type: "INSTRUCTION", actor: "evid-operator", body: item.instruction.text, data: null, createdAt: item.instruction.sentAt },
+              { seq: 5, type: "INSTRUCTION_FETCHED", actor: `courier:${item.courierId}`, body: null, data: null, createdAt: item.instruction.fetchedAt },
+            ]
+          : []),
+      ],
+    ]),
+  );
+  return {
+    items,
+    threads,
+    location: {
+      name: snapshot.origin?.name ?? null,
+      lat: snapshot.origin?.lat ?? null,
+      lng: snapshot.origin?.lng ?? null,
+      addressLabel: snapshot.origin?.addressLabel ?? null,
+      deliveryConfig: snapshot.deliveryConfig ?? { zones: [], maxKm: 10 },
+      mapboxToken: null,
+    },
+    at: at(0),
+  };
+}
+
+/**
+ * "MERCADORIA VOLTOU" NO RECOLHER (4.8): uma corrida que ja voltou fica com a
+ * ultima parada presa por ocorrencia ("Cliente nao atende", em dinheiro): o
+ * resumo traz o bloqueio INCIDENT_OPEN e a linha `incidentOpen` com o
+ * dinheiro dela, que faz parte do esperado ate a loja dizer que a comida
+ * voltou.
+ */
+function goodsScene(snapshot) {
+  const now = Date.parse(snapshot.serverNow);
+  const at = (minutes) => new Date(now + minutes * 60_000).toISOString();
+  const run = snapshot.runs.find(
+    (item) =>
+      !item.legacy &&
+      (item.phase === "RETURNING" || item.phase === "AT_STORE") &&
+      item.stopIds.length >= 2 &&
+      item.collect?.eligible,
+  );
+  if (!run) throw new Error("GOODS_SCENE_RUN_NOT_FOUND");
+  const stop = snapshot.deliveries.find((delivery) => delivery.id === run.stopIds.at(-1));
+  const cash = stop.totalCents;
+  Object.assign(stop, {
+    status: "DISPATCHED",
+    deliveredAt: null,
+    courierReportedDeliveredAt: null,
+    settledAt: null,
+    paymentStatus: "PENDING",
+    paymentMethod: "CASH",
+  });
+  const courier = snapshot.couriers.find((item) => item.id === run.courierId);
+  const item = {
+    id: "evid-inc-voltou",
+    kind: "CUSTOMER_ABSENT",
+    status: "IN_REVIEW",
+    severity: "WARNING",
+    source: "COURIER",
+    deliveryId: stop.id,
+    deliveryCode: stop.code,
+    runId: run.id,
+    attemptNo: 1,
+    courierId: run.courierId,
+    courierName: courier?.name ?? null,
+    reasonCode: null,
+    note: "Ninguém em casa; voltei com o pedido",
+    requestedAction: null,
+    goodsCustody: null,
+    routedTo: null,
+    resolution: null,
+    createdAt: at(-18),
+    notifiedAt: at(-18),
+    seenAt: at(-17),
+    resolvedAt: null,
+    instruction: null,
+    version: 3,
+  };
+  run.collect = {
+    ...run.collect,
+    eligible: false,
+    blockers: [{ code: "INCIDENT_OPEN", deliveryId: stop.id, message: "Parada em rota com ocorrência aberta" }],
+    expectedCashCents: (run.collect.expectedCashCents ?? 0) + cash,
+    cashSalesCents: (run.collect.cashSalesCents ?? 0) + cash,
+    custodyCents: 0,
+    incidentOpen: [{ deliveryId: stop.id, incidentIds: [item.id], cashCents: cash }],
+  };
+  return withIncidents(snapshot, [item], at);
+}
+
+/** Na rua: a pilula da doca e o cartao com o chip da ocorrencia no meio. */
+async function showIncidentChips(page) {
+  await clickSelector(page, '.rd-tabs .rd-tab[data-tone="dispatched"]');
+  await waitCount(page, ".rd-panel .rd-dock-scroll .rd-run-card .rd-incident-chip", (n) => n > 0, 8_000);
+  await evaluate(
+    page,
+    `document.querySelector(".rd-panel .rd-dock-scroll .rd-incident-chip")?.closest(".rd-run-card")?.scrollIntoView({ block: "center" }), true`,
+  );
+  await delay(600);
+}
+
+/** A pilula -> a lista -> a ocorrencia nao vista (a primeira da lista). */
+async function openIncidentDetail(page) {
+  await waitCount(page, ".rd-dock-incidents", (n) => n > 0, 8_000);
+  await clickSelector(page, ".rd-dock-incidents");
+  await waitCount(page, "#rd-inspector .rd-incident-row", (n) => n > 0, 10_000);
+  await delay(300);
+  await clickSelector(page, "#rd-inspector .rd-incident-row");
+  await waitCount(page, "#rd-inspector .rd-incident-detail", (n) => n > 0, 10_000);
+  // D5: a ciencia sai e o detalhe relido diz "Vista pela loja".
+  await waitCount(page, '#rd-inspector .rd-incident-detail [data-fact="seen"]', (n) => n > 0, 5_000);
+  await delay(900);
+}
+
+/**
+ * "Corrigir o endereco" (4.6): o formulario sob demanda, preenchido SEM
+ * enviar — endereco, bairro e o ponto 450 m ao norte, que acende o aviso de
+ * "Rota a revisar". O setter nativo + `input`, como o React le.
+ */
+async function openDestinationForm(page) {
+  await openIncidentDetail(page);
+  await clickSelector(page, "#rd-inspector .rd-incident-destination > .rd-btn");
+  await waitCount(page, "#rd-inspector .rd-destination", (n) => n > 0, 10_000);
+  await evaluate(
+    page,
+    `(() => {
+      const form = document.querySelector("#rd-inspector .rd-destination");
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      const fill = (name, value) => {
+        const input = form.querySelector('[name="' + name + '"]');
+        setter.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      const [lat, lng] = form.querySelector('[name="point"]').value.split(",").map(Number);
+      fill("address", "Rua das Acácias, 102");
+      fill("neighborhood", "Jardim Europa");
+      fill("point", (Math.round((lat + 0.004) * 1e5) / 1e5) + ", " + lng);
+      return true;
+    })()`,
+  );
+  await delay(500);
+  // O fim do formulario na tela: o ponto, o aviso de revisao, "frete e
+  // repasse nao mudam" e os botoes (o endereco e a busca ficam acima).
+  await evaluate(page, `document.querySelector("#rd-inspector .rd-destination .rd-incident-buttons")?.scrollIntoView({ block: "end" }), true`);
+  await delay(700);
+}
+
+/** Recolher: a pergunta da mercadoria respondida ("Mercadoria voltou"). */
+async function showGoodsReturned(page) {
+  await clickSelector(page, '.rd-tabs .rd-tab[data-tone="collect"]');
+  await waitCount(page, ".rd-panel .rd-dock-scroll .rd-collect-goods", (n) => n > 0, 8_000);
+  await clickSelector(page, ".rd-panel .rd-dock-scroll .rd-collect-goods .rd-collect-goods-toggle");
+  await delay(300);
+  // A pergunta respondida e o botao com o esperado sem a parada, juntos.
+  await evaluate(
+    page,
+    `document.querySelector(".rd-panel .rd-dock-scroll .rd-collect-goods")?.closest(".rd-run-card")?.querySelector(".rd-collect-cta")?.scrollIntoView({ block: "end" }), true`,
+  );
+  await delay(700);
+}
+
+const NOTEBOOK = { width: 1366, height: 768, mobile: false };
+/*
+ * O CELULAR: em pe (390 px) a operacao NAO abre, por decisao de produto
+ * anterior (`ADMIN_MIN_WIDTH` = 768, o aviso "A operacao abre no tablet ou no
+ * computador"; caso `celular-390`). Deitado (844x390, toque) ele passa do
+ * limiar e a Central abre: e ai que as cenas das ocorrencias sao capturadas
+ * no celular. O aviso em pe tem captura propria (`ocorrencias-celular-em-pe`).
+ */
+const PHONE_LANDSCAPE = { width: 844, height: 390, mobile: true };
+
+/** Os quatro perfis de cada cena das ocorrencias: 1366 e celular, claro e escuro. */
+function incidentCases({ id, title, scene, run, note }) {
+  return [
+    ["", "notebook 1366x768", NOTEBOOK, null],
+    ["-escuro", "notebook 1366x768, tema escuro", NOTEBOOK, "dark"],
+    ["-celular", "celular deitado 844x390", PHONE_LANDSCAPE, null],
+    ["-celular-escuro", "celular deitado 844x390, tema escuro", PHONE_LANDSCAPE, "dark"],
+  ].map(([suffix, profileTitle, viewport, theme]) => ({
+    id: `${id}${suffix}`,
+    title: `${title} — ${profileTitle}`,
+    profile: "operacao",
+    viewport,
+    ...(theme ? { theme } : {}),
+    reducedMotion: true,
+    incidents: scene,
+    note,
+    // O `scrollIntoView` dos gestos tambem rola o DOCUMENTO quando a janela e
+    // baixa (celular deitado, 390 px): a doca subia para baixo da barra do
+    // topo. As rolagens internas (doca, inspetor) ficam; o documento volta ao
+    // topo antes da captura.
+    run: async (page) => {
+      await run(page);
+      await evaluate(page, "window.scrollTo(0, 0), true");
+      await delay(300);
+    },
+  }));
 }
 
 const CASES = [
@@ -980,6 +1320,50 @@ const CASES = [
     note: "Revisao 2 publicada, o portal carimbou o recebido (5.7) e a ciencia ainda nao veio: a linha do plano diz os tres fatos, com destaque na ciencia pendente (sacola a bordo). O titulo lembra que o Maps/Waze do motoboy nao e atualizado sozinho.",
     run: showReplanCard,
   },
+  // AS OCORRENCIAS NA CENTRAL (Entregas V3 4.8 e 4.6): cada cena em 1366 e
+  // no celular, claro e escuro; movimento reduzido (estado em repouso).
+  ...incidentCases({
+    id: "ocorrencias-doca",
+    title: "Na rua: a pilula de ocorrencias na doca e os chips no cartao da corrida",
+    scene: incidentScene,
+    run: showIncidentChips,
+    note: "A pilula e os chips vem do instantaneo (`incidents`, `stats.openIncidents`), sem baixar nada na montagem: a parada, o tipo, a idade e 'nao vista'. A corrida com ocorrencia nao vista sobe na doca. Nao prova o aviso do socket (testes de tela).",
+  }),
+  ...incidentCases({
+    id: "ocorrencia-detalhe",
+    title: "A ocorrencia aberta no inspetor (pilula -> lista -> detalhe), ja com a ciencia",
+    scene: incidentScene,
+    run: openIncidentDetail,
+    note: "D5: a ciencia sai do detalhe numa aba visivel (o duble muda o detalhe depois do POST); a nota do entregador, o que a loja ja fez, a instrucao, as acoes que o tipo aceita e a linha do tempo. Estorno e estoque nao aparecem como acao.",
+  }),
+  ...incidentCases({
+    id: "destino-corrigir",
+    title: "'Corrigir o endereco' (4.6): o formulario sob demanda, preenchido sem enviar",
+    scene: incidentScene,
+    run: openDestinationForm,
+    note: "O endereco de hoje, a busca (quem tem `delivery.create`), o minimapa em croqui (sem token Mapbox no duble), o ponto escrito, o aviso de que o ponto andou mais de 50 m e a corrida vai pedir 'Rota a revisar', e 'O frete e o repasse nao mudam.'. Nao envia: o POST (If-Match da entrega e chave do gesto) esta nos testes de tela e na integracao V3-INC02.",
+  }),
+  ...incidentCases({
+    id: "recolher-mercadoria-voltou",
+    title: "Recolher: a parada presa por ocorrencia com 'Mercadoria voltou' marcado",
+    scene: goodsScene,
+    run: showGoodsReturned,
+    note: "O resumo traz INCIDENT_OPEN e `incidentOpen[].cashCents`: marcada a volta, o botao tira o dinheiro da parada do esperado (o mesmo numero que o servidor confere, 6.0 D-A). Nao envia o Recolher.",
+  }),
+  ...[
+    ["", null],
+    ["-escuro", "dark"],
+  ].map(([suffix, theme]) => ({
+    id: `ocorrencias-celular-em-pe${suffix}`,
+    title: `Celular em pe 390x844 com ocorrencias ativas${theme ? ", tema escuro" : ""}`,
+    profile: "operacao",
+    viewport: { width: 390, height: 844, mobile: true },
+    ...(theme ? { theme } : {}),
+    gate: true,
+    incidents: incidentScene,
+    note: "Em pe, abaixo de 768 px, a Central nao abre (decisao de produto anterior; o celular usa o modo garcom e o portal do entregador): a captura mostra o aviso. As cenas das ocorrencias no celular sao as do aparelho deitado.",
+    run: async () => {},
+  })),
 ];
 
 /**
@@ -1024,6 +1408,8 @@ async function capture(context, testCase, outDir, index) {
   // O caso pode reescrever o instantaneo (o replanejamento, 5.8) e dizer as
   // respostas do duble para a previa e a publicacao.
   const replan = testCase.replan ? testCase.replan(snapshot) : null;
+  // As ocorrencias (4.8/4.6): o caso reescreve o instantaneo e diz o duble.
+  const incidents = testCase.incidents ? testCase.incidents(snapshot) : null;
   const { targetId } = await browserCdp.send("Target.createTarget", { url: "about:blank" });
   const page = await CdpClient.connect(`ws://127.0.0.1:${port}/devtools/page/${targetId}`);
   try {
@@ -1074,6 +1460,7 @@ async function capture(context, testCase, outDir, index) {
           : null,
         receipts: testCase.receipts ? receiptEvidence(snapshot) : null,
         replan,
+        incidents,
       }),
     ];
     for (const source of scripts) {
@@ -1142,6 +1529,26 @@ async function capture(context, testCase, outDir, index) {
             panel: panel ? (panel.querySelector(".rd-replan-notice")?.dataset.notice ?? (panel.querySelector(".rd-replan-keep, .rd-replan-keep-empty") ? "previa" : "aberto")) : null,
             reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
             sent: (globalThis.__evidReplan || []).map((item) => item.step + (item.ifMatch ? " If-Match " + item.ifMatch : "")),
+          };
+        })(),
+        // As ocorrencias (4.8/4.6): a pilula, os chips, o detalhe, a ciencia,
+        // o formulario do destino e a pergunta da mercadoria.
+        incidents: (() => {
+          const pill = document.querySelector(".rd-dock-incidents");
+          const detail = document.querySelector(".rd-incident-detail");
+          const form = document.querySelector(".rd-destination");
+          const goods = document.querySelector(".rd-collect-goods");
+          const chips = document.querySelectorAll(".rd-incident-chip").length;
+          if (!pill && !detail && !form && !goods && !chips) return null;
+          const clean = (node) => node ? node.textContent.replace(/\\s+/g, " ").trim() : null;
+          return {
+            pill: clean(pill),
+            chips,
+            detail: detail ? detail.dataset.status : null,
+            seen: clean(document.querySelector('.rd-incident-detail [data-fact="seen"]')),
+            form: form ? (form.querySelector(".rd-destination-moved") ? "formulario com aviso de revisao" : "formulario aberto") : null,
+            goods: goods ? (goods.querySelector('.rd-collect-goods-toggle[aria-pressed="true"]') ? "mercadoria voltou marcada" : "pergunta aberta") : null,
+            cta: clean(goods?.closest(".rd-run-card")?.querySelector(".rd-collect-cta")),
           };
         })(),
         collectDone: document.querySelectorAll(".rd-collect-done").length,
@@ -1273,7 +1680,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...results.map((item, index) => {
       const facts = item.facts
-        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.replan ? `, replanejamento: ${[item.facts.replan.chip && `chip "${item.facts.replan.chip}"`, item.facts.replan.status && `linha "${item.facts.replan.status}"`, item.facts.replan.panel && `painel ${item.facts.replan.panel}`, item.facts.replan.sent.length ? `enviado ${item.facts.replan.sent.join(" -> ")}` : null, item.facts.replan.reducedMotion ? "movimento reduzido" : null].filter(Boolean).join(", ")}` : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.correction ? `, ${item.facts.correction}` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
+        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.replan ? `, replanejamento: ${[item.facts.replan.chip && `chip "${item.facts.replan.chip}"`, item.facts.replan.status && `linha "${item.facts.replan.status}"`, item.facts.replan.panel && `painel ${item.facts.replan.panel}`, item.facts.replan.sent.length ? `enviado ${item.facts.replan.sent.join(" -> ")}` : null, item.facts.replan.reducedMotion ? "movimento reduzido" : null].filter(Boolean).join(", ")}` : ""}${item.facts.incidents ? `, ocorrencias: ${[item.facts.incidents.pill && `pilula "${item.facts.incidents.pill}"`, item.facts.incidents.chips ? `${item.facts.incidents.chips} chip(s)` : null, item.facts.incidents.detail && `detalhe ${item.facts.incidents.detail}`, item.facts.incidents.seen && `"${item.facts.incidents.seen}"`, item.facts.incidents.form, item.facts.incidents.goods, item.facts.incidents.cta && `botao "${item.facts.incidents.cta}"`].filter(Boolean).join(", ")}` : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.correction ? `, ${item.facts.correction}` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
       return `| ${index + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.profile} | ${(item.viewport ?? DESKTOP).width}x${(item.viewport ?? DESKTOP).height} | ${facts} | ${item.note} |`;
     }),

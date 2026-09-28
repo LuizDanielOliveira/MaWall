@@ -82,6 +82,23 @@
   margin: 0;
 }
 
+/*
+ * A pergunta DENTRO da caixa: a legenda nativa senta na borda e, quebrada em
+ * duas linhas, deixava a primeira fora do tracejado (capturas do 4.8).
+ */
+[data-ui-version="2"] .rd-collect-goods legend {
+  float: left;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  font-weight: 600;
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-collect-goods-amount {
+  font-variant-numeric: tabular-nums;
+}
+
 [data-ui-version="2"] .rd-collect-goods small {
   color: var(--ros-text-muted);
 }

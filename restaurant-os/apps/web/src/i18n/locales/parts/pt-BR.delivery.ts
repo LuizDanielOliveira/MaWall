@@ -453,9 +453,13 @@ const ptBRDelivery = {
      */
     // A pilula das ocorrencias na doca (Entregas V3 4.8). O resto do texto
     // das ocorrencias e a parte `deliveryIncident`, que chega sob demanda.
+    // `pill` e o nome acessivel; `word`, a palavra que some na doca estreita
+    // (tablet), onde a pilula fica so com o numero.
     incidents: {
       pill_one: "{{count}} ocorrência",
       pill_other: "{{count}} ocorrências",
+      word_one: "ocorrência",
+      word_other: "ocorrências",
     },
     run: {
       /* O plural é do catálogo (`count` = total de paradas), nunca um "s" colado. */

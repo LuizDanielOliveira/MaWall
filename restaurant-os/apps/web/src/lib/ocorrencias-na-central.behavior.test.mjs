@@ -248,6 +248,18 @@ test("V3-INC01 na Central: a pilula e os chips vem do instantaneo, sem baixar na
   assert.equal(seenPosts(view).length, 1, "releitura nao da ciencia de novo");
 });
 
+test("a pilula: o numero e a palavra separados (a palavra some na doca estreita) e o nome acessivel inteiro", async (t) => {
+  const view = await mount(t, {
+    snapshot: incidentSnapshot({ incidents: [brief(), brief({ id: "inc-2", seenAt: iso(1) })] }),
+    permissions: PERMISSIONS,
+    route: incidentServer(),
+  });
+  const button = pill(view);
+  assert.equal(button.getAttribute("aria-label"), "2 ocorrências");
+  assert.equal(text(button.querySelector(".rd-dock-incidents-word")), "ocorrências");
+  assert.equal(text(button), "2 ocorrências");
+});
+
 test("D5: com a aba ESCONDIDA o detalhe espera — a ciencia so sai quando a aba volta a ficar visivel", async (t) => {
   const view = await mount(t, {
     snapshot: incidentSnapshot(),
@@ -493,6 +505,8 @@ test("\"Mercadoria voltou\" no Recolher: a parada presa por ocorrencia se resolv
     text(goods.querySelector("legend")),
     "1009 está presa por ocorrência (Cliente não atende). A mercadoria voltou?",
   );
+  // O dinheiro da parada numa linha propria, nao colado na dica (capturas).
+  assert.equal(text(goods.querySelector(".rd-collect-goods-amount")), "Dinheiro desta parada: R$ 50,00.");
   const cta = () => card().querySelector(".rd-collect-cta");
   assert.equal(text(cta()), "Confirmar a mercadoria e recolher");
   assert.ok(cta().disabled, "sem a resposta, nada se recolhe");

@@ -303,3 +303,19 @@ test("4.6: a correcao do destino chega por import() do painel, o gate a cobra e 
   assert.equal(destinationCorrectable({ kind: "WRONG_ADDRESS", status: "RESOLVED", deliveryId: "d-1" }), false);
   assert.equal(destinationCorrectable({ kind: "WRONG_ADDRESS", status: "OPEN", deliveryId: null }), false);
 });
+
+/*
+ * A PILULA NA DOCA ESTREITA (achado das capturas do 4.8): a doca de 20rem
+ * (tablet e celular deitado) nao tem lugar para "Entregas", "2 ocorrencias" e
+ * "Entregues 37" lado a lado, e o titulo era cortado em "Ent". Ali a palavra
+ * sai e fica o numero; o nome acessivel continua inteiro.
+ */
+test("4.8: na doca estreita a pilula fica so com o numero", () => {
+  const css = read("../components/delivery/delivery-workspace.css");
+  assert.match(
+    css,
+    /@media \(max-width: 1024px\) \{[^@]*\.rd-dock-incidents-word \{\s*display: none;\s*\}/,
+  );
+  assert.match(routes, /className="rd-dock-incidents-word"/);
+  assert.match(routes, /aria-label=\{t\("delivery\.incidents\.pill", \{/);
+});

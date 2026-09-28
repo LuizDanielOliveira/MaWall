@@ -89,7 +89,7 @@ const enUSDeliveryIncident = {
       goodsReturned: "Goods came back",
       goodsHint:
         "Only mark it with the food at the store: the stop goes back to the queue and its cash leaves the expected amount.",
-      goodsLeaves: "leaves the expected amount: {{amount}}",
+      goodsLeaves: "Cash from this stop: {{amount}}.",
       ctaGoods: "Confirm the goods and collect",
     },
     facts: {

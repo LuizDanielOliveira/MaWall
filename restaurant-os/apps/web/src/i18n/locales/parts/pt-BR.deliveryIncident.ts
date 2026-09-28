@@ -107,7 +107,7 @@ const ptBRDeliveryIncident = {
       goodsReturned: "Mercadoria voltou",
       goodsHint:
         "Marque só com a comida na loja: a parada volta para a fila e o dinheiro dela sai do esperado.",
-      goodsLeaves: "sai do esperado: {{amount}}",
+      goodsLeaves: "Dinheiro desta parada: {{amount}}.",
       ctaGoods: "Confirmar a mercadoria e recolher",
     },
     facts: {

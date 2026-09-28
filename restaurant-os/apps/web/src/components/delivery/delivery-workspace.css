@@ -53,6 +53,18 @@
   border-color: currentColor;
 }
 
+/* Na doca estreita (20rem, tablet e celular deitado) a palavra sai e fica o
+   numero: com ela, o titulo "Entregas" era cortado em "Ent" (capturas do
+   4.8). O nome acessivel e o `aria-label`, inteiro. */
+@media (max-width: 1024px) {
+  [data-ui-version="2"] .rd-panel .rd-dock-header .rd-dock-incidents {
+    padding-inline: 0.625rem;
+  }
+  [data-ui-version="2"] .rd-dock-incidents-word {
+    display: none;
+  }
+}
+
 [data-ui-version="2"] .rd-dock-header h2 {
   min-inline-size: 0;
   margin: 0;
