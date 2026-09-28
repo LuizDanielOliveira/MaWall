@@ -930,3 +930,163 @@ e `check-delivery-v3-criteria`.
   sete dias com o CLI em zero.
 - `courier-link` (3.3/3.4): o portal por corrida ativa e o "Voltei" para a
   corrida só com paradas canceladas.
+
+## Incremento 5, subpasso 5.6 (parte adiantada): confirmação de presença no despacho
+
+Branch `entregas-v3-presenca-despacho`, a partir de `ff35f43`
+(`permis/gracious-albattani-ej9gob`). Só web, nenhuma mudança no servidor.
+
+### Por que agora
+
+Desde o 5.1 o servidor recusa com 409 `DELIVERY_COURIER_PRESENCE_REQUIRED` o
+despacho de quem ainda está VOLTANDO da corrida anterior. O painel não mandava
+`courierPresent`, então o operador só conseguia despachar a pessoa depois de
+alguém fazer o Recolher. Era uma regressão do fluxo.
+
+### O que mudou
+
+- **Cliente.** `api.deliveryDispatch(token, id, routeIndex, { courierPresent })`.
+  Sem a opção, o corpo continua `{ routeIndex }`. A chave de idempotência
+  continua sorteada por envio (`apiFetch`).
+- **Recusa no controle de despachar.** Os dois 409 do despacho viram o rodapé
+  do planejador. Nenhum modal sobre o mapa.
+  - `PRESENCE_REQUIRED`: "<Nome> já voltou para a loja?". A nota diz que
+    confirmar registra só a presença, que nenhum dinheiro é recebido e que o
+    acerto da corrida anterior continua no Recolher. Os botões são "Agora não"
+    e "Confirmar presença e despachar".
+  - `RUN_ACTIVE`: "<Nome> ainda está na rua com N paradas abertas", com N
+    vindo de `openStops`, em tom de atenção. O único botão é "Entendi".
+- **Idempotência.** Confirmar reenvia o MESMO pedido (a entrega e a rota
+  recusadas) com `courierPresent: true`, num gesto novo e com chave nova. O
+  kernel fecha a impressão digital sobre o corpo; a mesma chave com o corpo
+  mudado seria `CONFLICT_FINGERPRINT`. Nada é reenviado sozinho. Uma trava por
+  gesto faz o duplo clique mandar um envio só.
+- **Foco e a11y.** A recusa é um `role="group"` com nome (a pergunta) e
+  descrição (a nota), e o foco vai para ela. "Agora não", "Entendi" e Escape
+  devolvem o foco ao "Despachar". Escape fecha a pergunta, não o planejador.
+  "Ainda na rua" é `role="status"`, o padrão da Sinapse para recusa nomeada.
+- **Só no caminho do erro.** `DispatchPresenceConfirm.tsx` e
+  `dispatch-presence.css` chegam por `import()` dentro do `onError` do
+  despacho, junto com a parte nova `deliveryOnDemand` do catálogo. Se o chunk
+  não chegar, o toast diz a frase de `operatorErrors.codes`, que continua na
+  parte `delivery` onde o 5.1 a pôs e aponta o Recolher. A Central não cai.
+- **Gate.** `check-web-bundle-budget.mjs` ganhou `LAZY_ONLY_BY_SECTION`: o
+  fecho estático de `delivery` que alcançar `DispatchPresenceConfirm-*`,
+  `RouteSimulationPanel-*` ou `pt-BR.deliveryOnDemand-*` reprova. O teto não
+  mudou.
+
+### O corte que pagou a tela (o previsto no §7 do projeto)
+
+A ligação estática (estado, `onError`, encaixe no rodapé) custava cerca de
+0,28 KiB, e a parte nova mais 0,05 KiB na entrada. A rota não cabia na base
+(399,25 KiB) sem outro corte.
+
+- **`RouteSimulationPanel` saiu do fecho.** O painel do ensaio de rota
+  ("daqui até onde?") só abre com um endereço escolhido na busca. Virou
+  `retryableLazyComponent` + `Suspense`, o corte que o §7 já listava.
+- **A linha do repasse ficou estática** (`RouteSimulationPay.tsx`).
+  `courier-pay-view.js` divide chunk com `courier-link` e a equipe. Importado
+  pelo chunk do ensaio, ele faria o empacotador partir esse chunk em dois: uma
+  resposta a mais na abertura, +0,40 KiB medidos. O painel recebe a linha
+  pronta (`payLine`). As provas de dinheiro de `a-lupa-simula-e-nao-cria` leem
+  os dois arquivos.
+- **Textos do ensaio.** As 17 chaves que só o painel lê foram para
+  `deliveryOnDemand`. Ficam em `delivery` as quatro que a rota lê: `measuring`
+  e `error` (a Ilha) e `courierPay`/`courierPick` (a linha do repasse).
+
+### Desvios e decisões tomadas aqui
+
+- **Confirmação lazy, e não estática.** O §7 punha a confirmação no
+  `RoutePlannerPanel` estático (+0,4 a +0,6 KiB). A tarefa pediu código só no
+  caminho do erro.
+- **Uma parte para os dois painéis.** Cada parte custa um carregador no chunk
+  de entrada, que toda rota baixa. O preço é cada painel trazer ~0,3 KiB de
+  texto do outro, e só quando abre.
+- **Sem `lazy` na recusa.** O `onError` espera o `import()` e guarda o
+  componente no estado. Uma falha de chunk vira o toast de sempre e não sobe
+  até a fronteira da aplicação.
+- **Configurações cresceu.** A entrada ganhou a opção do despacho e o
+  carregador da parte, e a rota de configurações foi de 389,92 para 390,08
+  KiB. A regra "configurações não cresce" do projeto não ficou atendida. A
+  entrada (162,22 ≤ 162,24) e delivery ficam dentro dos alvos.
+- **Checagem de densidade.** `check-web-delivery-density.mjs` falha igual no
+  dist da base (`ff35f43`) e no daqui: espera marcadores `AUD-` que não
+  aparecem. Não é deste passo.
+
+### Testes
+
+- **`despacho-confirma-presenca.behavior.test.mjs`** (7 casos). Monta o
+  `RoutesDeliveries.tsx` real com o `api.ts` REAL. O dublê fica no `fetch`
+  (`testing/central-dispatch-harness.mjs`) e grava o corpo e a
+  `Idempotency-Key` de cada envio. Os casos:
+  - a pergunta aparece no rodapé, sem modal;
+  - confirmar faz um envio novo com `courierPresent: true` e chave nova;
+  - "Agora não" e Escape não enviam nada e devolvem o foco;
+  - duplo clique faz um envio só;
+  - `RUN_ACTIVE` aparece sem confirmar;
+  - a confirmação que volta `RUN_ACTIVE` troca a pergunta pela recusa;
+  - outra recusa continua no toast.
+- **`despacho-confirma-presenca-sem-chunk.behavior.test.mjs`.** Sem o chunk,
+  o toast diz a frase do Recolher e nada é reenviado.
+- **`despacho-confirma-presenca.contract.test.mjs`** (6 casos):
+  - o fecho estático de `RoutesDeliveries.tsx`, pelo grafo de imports da
+    fonte, não alcança a recusa, o ensaio nem a parte;
+  - a recusa só é buscada no `onError`;
+  - a parte tem as mesmas chaves nos dois idiomas e não repete a da rota;
+  - só os módulos sob demanda leem o texto sob demanda;
+  - a cópia é honesta;
+  - o gate declara a guarda.
+- **Mutação conferida.** Cada prova reprovou com a regressão que ela cobre:
+  - sem a trava do gesto, o duplo clique reprova;
+  - sem a volta do foco, os dois casos de foco reprovam;
+  - com `import` estático da recusa, o contrato do fecho reprova;
+  - com um prefixo que está no fecho, a guarda do gate reprova.
+- **Testes existentes ajustados, sem perder asserção.**
+  - `a-lupa-simula-e-nao-cria` passou a ler o painel e a linha do repasse, e o
+    catálogo com `deliveryOnDemand`.
+  - Em `entregas-nao-falham-em-silencio`, a varredura da brasa inclui
+    `RouteSimulationPanel.tsx`, onde o `.rd-sim-close` mora agora.
+
+### Validação
+
+No worktree do agente, Node 22.23.2:
+
+| Comando | Resultado |
+| --- | --- |
+| `cd apps/web && node --test ./src/lib/*.test.mjs` | 3.508 testes, todos passando (base: 3.494) |
+| `cd apps/web && npx tsc --noEmit` | sem erro |
+| `pnpm --filter web lint` | PASS (react-hooks/exhaustive-deps 37/39) |
+| `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs` | `/app/delivery` 399,25 → 399,11 KiB (408.836 → 408.688 B); entrada 162,15 → 162,22 KiB; fecho sob demanda PASS (ver `performance.md`) |
+| `check-web-browser-quality.mjs --route=/app/delivery`, claro e `--theme=dark` | saída 0 nos dois, 6 viewports sem falha em cada; script medido no navegador 362.565 B |
+| `node --test "scripts/tests/*.test.mjs"` | 749 testes: 748 passando, 1 pulado (o launcher do estúdio, que já pulava) |
+
+Também passaram:
+- `check-web-design-contract`, com a folha nova na lista;
+- `check-web-accessibility-contract`;
+- `check-i18n-adoption`;
+- `check-token-adoption`;
+- `check-web-security-baseline`;
+- `check-scientific-language`.
+
+### Evidências
+
+As capturas estão em `evidencias/central-presenca/`, geradas por
+`capture-delivery-evidence.mjs` com os casos novos no fim da lista. O dublê
+recusa o despacho do entregador da primeira linha.
+
+| Captura | Caso |
+| --- | --- |
+| 22 | pergunta, tema claro |
+| 23 | pergunta, tema escuro |
+| 24 | pergunta, notebook 1366×768 |
+| 25 | "ainda na rua" |
+
+Nas quatro, os fatos lidos na página dão foco na recusa, nenhum elemento
+cortado e rolagem horizontal zero. Olhei as quatro imagens: nenhuma tem
+sobreposição nem texto cortado. No notebook, o corpo do planejador cede altura
+e a pergunta fica inteira.
+
+### Fica para o resto do 5.6
+
+- A lista de composição do planejador (U05).
+- `expectedStopIds` e `sinapseDecisionId` no despacho.
