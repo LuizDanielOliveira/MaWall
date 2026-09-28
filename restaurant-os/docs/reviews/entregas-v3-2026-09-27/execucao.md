@@ -3358,3 +3358,177 @@ Ficam parciais:
 - V3-INC01 e INC04: servidor provado; o acompanhamento e a instrução no
   portal são do 4.7;
 - V3-INC02: é o 4.6.
+
+## Junção dos incrementos 5 e 8
+
+Worktree `integra6` (branch local de mesmo nome), a partir do `f99d8b0b`, a
+ponta da integração com 4.4, 4.5, 6.5 e a folga do menu. Node 22.23.2,
+Postgres e Redis locais. Nenhum push, nenhum rebase.
+
+| Commit | O quê |
+| --- | --- |
+| `f720ca5b` | merge de `origin/entregas-v3-inc5-mapa` (`9f9faaf4`, 5.2 a 5.8), 29 arquivos em conflito |
+| `d52eb6ac` | conserto: duas specs do inc. 5 limpam as ocorrências antes das entregas |
+| `e180b625` | merge de `origin/entregas-v3-inc8-sinapse` (`307bbec5`, 8.2 a 8.6), 8 arquivos em conflito |
+| `5f76b79d` | merge da `main` `60a80d42` (#386): só a matriz e o registro do `1b170cf0` |
+
+A base comum dos três ramos é `9d9a9a9e`. A `main` `3686ae72` tem a mesma
+árvore, então cada lado trazia só o próprio trabalho.
+
+### Os conflitos que pediam decisão
+
+**Referência da corrida × tentativa encerrada.** No "Entreguei" do portal os
+dois lados reescreveram a mesma pergunta, "sobrou alguém na rua?":
+- no 4.5, a parada com `attemptEndedAt` (a loja mandou a comida voltar) deixa
+  de contar;
+- no 5.3, a pergunta passou a ser a da corrida (`run-progress`: a próxima é
+  a volta?), e a previsão sai da volta medida onde a execução terminou.
+
+Juntar o texto dos dois deixava o efeito do 4.5 só na linha legada. Numa
+corrida A → B com A encerrada, a referência continuava apontando A como a
+próxima: o `returnDueAt` nunca nascia, e o portal mostrava A como destino
+enquanto a própria vista do 4.5 a mostrava voltando com a comida.
+
+A regra do 4.5 foi para dentro da referência:
+- `isOpen` exclui a tentativa encerrada. `openAt` e o relógio da perna tratam
+  o encerramento como mudança do plano, igual ao cancelamento.
+- O leitor seleciona `attemptEndedAt`. O portal passa a marca lida da
+  ocorrência, como o 4.5 já fazia, porque é a ocorrência que o gatilho da
+  revisão observa.
+- O replanejamento nunca mantém essa parada, e a aplicação recusa com 409 se
+  a loja encerrou a tentativa depois da prévia.
+
+Testes que provam:
+- cinco em `run-progress.spec.ts`: sem a regra, três reprovam (a próxima
+  continuava sendo a encerrada);
+- um de integração em `delivery-incidents.integration.spec.ts`: devolver A,
+  entregar B e conferir a previsão da corrida (B + volta de B). Sem a regra,
+  ele reprova na próxima do portal.
+
+Fica de fora de propósito: a tentativa encerrada não entra em `removed` nem
+gera `STOP_REMOVED`. O portal já a mostra como `returningGoods` pela
+ocorrência, e somá-la às "tiradas pela loja" a mostraria duas vezes. A
+divergência só aparece quando ela era a última, e aí com
+`RETURN_ORIGIN_CHANGED`.
+
+**Travas.** Duas funções `lockDeliveryRunForUpdate` com a mesma consulta (5.3
+e 6.5) viraram uma, com as duas regras no comentário. A ordem global continua
+conta → entrega → [caixa] → insumos → … → corrida, com a ocorrência depois de
+conta e entrega. Os caminhos que se cruzam seguem essa ordem:
+- a aplicação do replanejamento trava as paradas por id e depois a corrida;
+- o `RETURN_TO_STORE` trava as entregas por id e depois a ocorrência;
+- o "Entreguei" trava conta e entrega, acerta as ocorrências e só no fim
+  escreve na corrida.
+
+**`DeliveryController` por posição.** Ficaram `receipts`, `incidents` (4.5),
+`receiptCorrections` (6.5) e só então `replans` (5.5). Conferi os dez
+`new DeliveryController(`:
+- a spec de integração do replanejamento ganhou dois `undefined`;
+- a de conta cortada passa os três serviços;
+- o `grafo-de-injecao.spec.ts` confere os três injetados de verdade.
+
+As rotas que terminam entrega são 41 (33 + 5 + 1 + 2), e a prosa da spec foi
+corrigida junto.
+
+**Despacho (inc. 8).** O 5.6 tirou a composição da saída para
+`planDispatchComposition`, que é a mesma conta do planejador e do
+`expectedStopIds`. O 8.2 trocou, no lugar antigo, o "quem fica" pelo
+predicado único `departureEligibility`. Ficou o desenho do 5.6, com o
+predicado do 8.2 dentro dele. A ordem das perguntas é a mesma (parceiro,
+agenda, pedido pronto), então o despacho, o planejador e a Sinapse leem a
+mesma regra.
+
+**Inventários.**
+
+| Contrato | Resultado |
+| --- | --- |
+| Idempotência HTTP | 298 + 7 (4.5, 6.5) + 4 (5.5, 5.7) = 309/259; + 5 da Sinapse = **314/264**. Contagens conferidas com as rotas; o hash é o que o teste pediu (`cc5f7741…`, depois `ccb0a23f…`) |
+| Autoridade e autenticação | as rotas dos dois lados, na ordem que o teste exige |
+| Rotas públicas do portal | 15 |
+| Retenção | as duas `v12` paralelas viraram `2026-09-28.v13` (o precedente do próprio inc. 5) |
+| `PERSONAL_INTAKE` | 13 |
+| Offboarding | 25 decididos |
+| LGPD | as linhas dos dois lados |
+| Projeção do portal | lê as paradas voltando (4.5) e as tiradas na rua (inc. 5); os gatilhos da revisão são 14 (10 + 2 + 2) |
+
+**Leitores de `DISPATCHED`** (contrato do 4.5): seis leitores do inc. 5,
+classificados.
+- `courier-queue-order.ts`: dois leitores que saíram do `delivery.service.ts`,
+  agora `MERCADORIA_NA_RUA`.
+- `run-progress.ts` e o `isOpen` do replanejamento: `TENTATIVA`.
+- `runOnTheRoad` do cancelamento e a corrida solo da doca:
+  `MERCADORIA_NA_RUA`.
+- A ida da moto no `geo-sim.ts`: `ADIADO` 4.8.
+
+**Política de release e drill.**
+- As exceções exatas dos três lados, com os hashes das provas: 51 no total, 26
+  presas ao arquivo inteiro.
+- O drill mantém os grupos de todos, e a janela V3 tem os nove arquivos da V3
+  (os da Sinapse têm a janela deles).
+- Ordem, dependências e recibos estão em
+  [`migration-entregas-v3-review-2026-09-27.md`](../../releases/evidence/migration-entregas-v3-review-2026-09-27.md#junção-do-44-do-55-e-da-sinapse-2809).
+  Em PostgreSQL 18.4:
+  - `f720ca5b`: **37 grupos PASS**, janela V3 com 0 findings;
+  - `e180b625`: **41 grupos PASS**, janelas V3 e Sinapse com 0 findings;
+  - o manifesto segue com os mesmos 21.
+
+**Portal (menu).** Os dois lados desligaram o polyfill de `modulepreload` no
+portal. Ficou o ramo da folga, com o comentário dos dois, antes de
+`rolldownOptions`, porque o `courier-bundle.test.mjs` do 5.7 lê o primeiro
+ramo `...(document === 'courier'`.
+
+**Documentos.**
+- As seções dos três ramos estão em ordem cronológica pelo primeiro commit de
+  cada subpasso.
+- `criterios.json` juntou sem nenhum requisito mudado dos dois lados, e a
+  rastreabilidade foi regenerada: 66 aprovados.
+- `capture-delivery-evidence.mjs` junta os casos do 6.5 e do 5.8, os do 6.5
+  primeiro. As capturas já registradas do replanejamento (`35-…`) ganham outro
+  número numa próxima rodada.
+
+### A falha que veio da junção
+
+Na primeira integração completa (`f720ca5b`), 7 testes reprovaram no
+`afterEach` de `delivery-run-replan` e `delivery-run-progress`. O corpo de
+todos passou.
+
+Com o 4.5, cancelar na rua abre a custódia da mercadoria, e a ocorrência
+aponta para a entrega com chave `RESTRICT`. As specs do inc. 5 apagavam a
+entrega primeiro. `d52eb6ac` apaga o fio e a ocorrência antes, como o 4.5 já
+fazia nas outras specs, sem mudar nenhuma asserção.
+
+### Validação
+
+| Verificação | Depois do inc. 5 (`f720ca5b`/`d52eb6ac`) | Depois do inc. 8 (`e180b625`) |
+| --- | --- | --- |
+| `tsc -p tsconfig.build.json` | OK | OK |
+| Unitários da API | 661 suítes, 9.169 testes | 668 suítes, 9.263 testes |
+| `pnpm test:integration` | 133 suítes, 1.019 testes (depois do conserto) | 134 suítes, 1.036 testes |
+| `pnpm test:e2e` | 7 suítes, 22 testes | 8 suítes, 28 testes |
+| Orçamento de lint | 897, PASS (igual) | 897, PASS (igual) |
+| `check-tenant-query-scoping` | OK | OK |
+| `check-fixture-credentials` | OK | OK |
+| `node --test "scripts/tests/*.test.mjs"` | 756, 1 pulado de plataforma | 757, 1 pulado de plataforma |
+| Portal: typecheck e testes com o artefato | OK, 952/952 | OK, 952/952 |
+| JS total do menu (build hermético) | **152.976 B** de 155.648 (entrada 82.395, portal 28.541) | **152.860 B** de 155.648 (entrada 82.280) |
+| Painel: testes, typecheck e build | 3.573 (1 pulado sem `dist`), OK | 3.597/3.597, OK |
+| `/app/delivery` | **398,48 KiB** de 400, 111 respostas | **397,58 KiB** de 400, 111 respostas |
+| `/app/cash` | 353,94 KiB | 354,10 KiB |
+| Drill PG18 | 37 PASS | 41 PASS |
+
+Sobre os números:
+- O JS total do menu varia com o SHA embutido pela telemetria de erro (5.8):
+  a entrada foi de 82.395 B para 82.280 B sem mudar código. A folga de
+  ~2,7 KB fica muito acima da faixa medida no 5.8 (~160 B entre p10 e p90).
+  Nenhum teto subiu.
+- O merge da `main` (`5f76b79d`) não muda código: a árvore difere do
+  `e180b625` só em `criterios.json`, `execucao.md` e `rastreabilidade.md`.
+
+### O que fica para decisão
+
+- **Revisão da rota pela tentativa encerrada.** Deve a tentativa encerrada
+  acusar "Rota a revisar" (motivo `FAILED_ATTEMPT` ou `GOODS_RETURN`) mesmo
+  quando não é a última? Hoje não acusa. É decisão do 4.8 e do dono do
+  replanejamento.
+- **Catraca de escopo por tenant.** `check-tenant-query-scoping` aponta 1
+  melhoria disponível. Não apertei a catraca nesta junção.

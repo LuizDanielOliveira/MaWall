@@ -396,3 +396,49 @@ falham (`Expected: 11, Received: 10` no RUN06).
 Janela: a das migrations novas (`b88e662d..`, agora oito arquivos) passa com
 zero findings; a do manifesto (`1dcb53ba..`) continua com os mesmos 21 de
 antes, nenhum deste trabalho. Nenhuma regra, parser ou política foi alterada.
+
+## Junção do 4.4, do 5.5 e da Sinapse (28/09)
+
+As três linhas de migration da V3 (4.4 e 6.5 na branch de integração, o
+inc. 5 e o inc. 8 em branches irmãs) foram juntadas por merge. Nenhum SQL mudou
+na junção: os arquivos são os bytes que cada prova executou.
+
+- **Ordem.** `20260928100000_plano_da_corrida` (5.2) →
+  `20260928120000_declaracao_da_porta` (4.1) e
+  `20260928120000_sinapse_chegada_config_da_filial` (8.3) →
+  `20260928120100_sinapse_chegada_chave_do_tenant` →
+  `20260928130000_sinapse_chegada_capacidade` →
+  `20260928140000_ocorrencias_da_entrega` (4.4) →
+  `20260928140000_revisao_do_plano_no_portal` (5.5) →
+  `20260928140000_sinapse_chegada_qualidade` →
+  `20260928150000_sinapse_chegada_roteirizador`. Os três arquivos de
+  `140000` saem na ordem do nome (o Prisma ordena o diretório inteiro).
+- **Dependências.** A revisão do plano no portal usa as colunas do 5.2 e as
+  funções do 3.1; as ocorrências usam `courier_portal_bump`/`_pair` do 3.1/3.6.
+  Nenhuma das duas troca função da outra: cada uma cria só os próprios
+  gatilhos, e o 4.4 não recria o gatilho da `DeliveryOrder`. As da Sinapse não
+  tocam tabela da V3.
+- **Exceções.** As três exatas da V3 (duas do 4.4, uma do 5.5) e a da chave do
+  tenant da Sinapse (8.3), cada uma com o `statementSha256` e o
+  `migrationSha256` que a própria prova registrou: 51 exceções, 26 presas ao
+  arquivo inteiro.
+
+Recibos, em PostgreSQL 18.4 (`@embedded-postgres/linux-x64@18.4.0-beta.17`,
+fora do repositório, sob `unshare --user --map-user=1000`), Node 22.23.2,
+cluster parado e removido nas duas:
+
+| Recibo | Commit | Grupos | Janela V3 | Janela Sinapse | Manifesto |
+| --- | --- | --- | --- | --- | --- |
+| [junção do inc. 5](migration-entregas-v3-juncao-inc5-local-2026-09-28.json) | `f720ca5b` | **37 PASS** | 9 arquivos, 0 findings | — | os mesmos 21 |
+| [junção do inc. 8](migration-entregas-v3-juncao-inc8-local-2026-09-28.json) | `e180b625` | **41 PASS** | 9 arquivos, 0 findings | 5 arquivos, 0 findings | os mesmos 21 |
+
+Os grupos são a soma dos lados: os 32 de antes, os três do 4.4, os dois do
+5.5 e os quatro da Sinapse. O deploy do histórico inteiro (274 migrations no
+recibo final) aplica cada arquivo uma vez, com o checksum igual ao hash do
+arquivo, num banco vazio e sobre o N-1, e o segundo deploy não muda o livro.
+Depois do deploy inteiro a revisão do portal tem 7 funções e 14 gatilhos: os
+10 do 3.1, os 2 da ocorrência e os 2 do plano.
+
+A janela V3 passou a ser os nove arquivos da V3 (o 4.1 incluído, como nos dois
+ramos irmãos) e deixa de fora só os da Sinapse, que têm janela própria. Nenhuma
+regra, parser ou política foi alterada.
