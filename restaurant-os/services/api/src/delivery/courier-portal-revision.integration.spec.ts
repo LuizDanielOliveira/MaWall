@@ -671,15 +671,11 @@ describe('a revisao do portal do entregador (integracao)', () => {
           'deliveryCodeAttempts',
           'deliveryCodeReason',
         ],
-        // A volta e o recolhimento da corrida: a vista agrupada pela corrida
-        // ativa (3.4) le daqui, e a revisao ja precisa subir com eles.
+        // O dinheiro e a previsao da corrida: o recolhimento e o painel leem;
+        // a fase (fechada, volta, recolhida) a vista ja le desde o 3.4.
         DeliveryRun: [
           'changeFundCents',
-          'closedAt',
-          'collectedAt',
-          'courierReportedReturnAt',
           'returnDueAt',
-          'returnedAt',
           'settlementPendingReason',
         ],
         // A conta fechada/cancelada muda o que a porta cobra junto com o total.
@@ -954,7 +950,7 @@ describe('a revisao do portal do entregador (integracao)', () => {
   // =======================================================================
 
   ti(
-    'a vista diz a corrida quando ela e uma so, e diz legado quando nao e',
+    'a vista diz a corrida da saida na tela (uma so, nunca duas misturadas), e diz legado quando a saida nao tem corrida',
     async () => {
       const f = await seedScope(prisma, tenantId);
       const { links } = buildPortal(prisma);
@@ -977,7 +973,12 @@ describe('a revisao do portal do entregador (integracao)', () => {
         no: 0,
       });
 
-      // Uma segunda parada NA RUA, de outra corrida: duas saidas misturadas.
+      /*
+       * Uma segunda parada NA RUA, de OUTRA corrida com a MESMA hora de saida:
+       * duas saidas. Ate o 3.1 a vista as misturava e so confessava `legacy`
+       * sem id; desde o 3.4 ela mostra UMA saida (no empate de hora decide o
+       * id, sempre o mesmo) e a parada da outra nao entra (V3-RUN01).
+       */
       const segunda = randomUUID();
       await prisma.deliveryOrder.create({
         data: {
@@ -996,19 +997,26 @@ describe('a revisao do portal do entregador (integracao)', () => {
           attemptNo: 3,
         },
       });
-      const misturada = await links.readRun(run);
-      expect(pick(misturada.run)).toEqual({
-        id: null,
-        dispatchedAt: null,
-        legacy: true,
+      const mostrada = [f.runId, f.otherRunId].sort().reverse()[0];
+      const paradaMostrada = mostrada === f.runId ? f.deliveryId : segunda;
+      const duas = await links.readRun(run);
+      expect(pick(duas.run)).toEqual({
+        id: mostrada,
+        dispatchedAt: saida.toISOString(),
+        legacy: false,
       });
-      expect(stopOf(misturada, segunda).attempt).toEqual({
-        runId: f.otherRunId,
-        no: 3,
+      expect(duas.run.stops.map((stop) => stop.deliveryId)).toEqual([
+        paradaMostrada,
+      ]);
+      expect(stopOf(duas, paradaMostrada).attempt).toEqual({
+        runId: mostrada,
+        no: mostrada === f.runId ? 0 : 3,
       });
+      // A mesma escolha na leitura seguinte: nada de alternar entre as duas.
+      expect(pick((await links.readRun(run)).run).id).toBe(mostrada);
 
       // So paradas legadas (sem corrida), com a mesma saida: o par do
-      // adaptador legado, sem id.
+      // adaptador legado, sem id — e a mesma hora e a mesma saida.
       await db.query(
         `UPDATE "DeliveryOrder" SET "runId" = NULL WHERE "id" = ANY($1)`,
         [[f.deliveryId, segunda]],
@@ -1019,8 +1027,12 @@ describe('a revisao do portal do entregador (integracao)', () => {
         dispatchedAt: saida.toISOString(),
         legacy: true,
       });
+      expect(legado.run.stops.map((stop) => stop.deliveryId).sort()).toEqual(
+        [f.deliveryId, segunda].sort(),
+      );
 
-      // Nada fora da loja: nada a identificar, nada legado.
+      // Nada fora da loja: nada a identificar, nada legado — as atribuidas
+      // sao a rota de agora, e nao ha reserva.
       await db.query(
         `UPDATE "DeliveryOrder" SET "status" = 'ASSIGNED' WHERE "id" = ANY($1)`,
         [[f.deliveryId, segunda]],
@@ -1031,6 +1043,151 @@ describe('a revisao do portal do entregador (integracao)', () => {
         dispatchedAt: null,
         legacy: false,
       });
+      expect(naLoja.run.stops).toHaveLength(2);
+      expect(naLoja.reservation).toBeNull();
+    },
+  );
+
+  ti(
+    'V3-RUN01 no portal: duas saidas do mesmo entregador com a mesma hora nunca viram uma viagem; a proxima saida e reserva; o "Voltei" da tela fica na corrida dela e a vista passa para a outra',
+    async () => {
+      const f = await seedScope(prisma, tenantId);
+      const { links, portal } = buildPortal(prisma);
+      const run = runOf(f);
+      const saida = (
+        await db.query<{ dispatchedAt: Date }>(
+          `SELECT "dispatchedAt" FROM "DeliveryRun" WHERE "id" = $1`,
+          [f.runId],
+        )
+      ).rows[0].dispatchedAt;
+      // D1 (corrida `runId`) nao pede mais o codigo: o assunto e a corrida.
+      await db.query(
+        `UPDATE "DeliveryOrder" SET "deliveryCodeVerifiedAt" = CURRENT_TIMESTAMP WHERE "id" = $1`,
+        [f.deliveryId],
+      );
+      // D2 na rua pela OUTRA corrida, com a MESMA hora de saida.
+      const d2 = randomUUID();
+      await prisma.deliveryOrder.create({
+        data: {
+          id: d2,
+          tenantId: f.tenantId,
+          branchId: f.branchId,
+          code: `#D-${randomUUID().slice(0, 4)}`,
+          customerName: 'Cliente Dois',
+          addressLine: 'Rua Dois, 200',
+          latitude: -23.53,
+          longitude: -46.64,
+          courierId: f.courierA,
+          status: 'DISPATCHED',
+          runId: f.otherRunId,
+          dispatchedAt: saida,
+          routeSeq: 1,
+        },
+      });
+      // D3 ATRIBUIDA a A para a proxima saida, com a MENOR sequencia de todas:
+      // ate o 3.4 ela virava a "proxima entrega" no meio da corrida.
+      const d3 = randomUUID();
+      const codigoD3 = `#D-${randomUUID().slice(0, 4)}`;
+      await prisma.deliveryOrder.create({
+        data: {
+          id: d3,
+          tenantId: f.tenantId,
+          branchId: f.branchId,
+          code: codigoD3,
+          customerName: 'Cliente Reserva',
+          phone: '11999990077',
+          addressLine: 'Rua Reserva, 7',
+          neighborhood: 'Vila Nova',
+          latitude: -23.54,
+          longitude: -46.65,
+          items: [{ name: 'Pizza', qty: 2 }],
+          courierId: f.courierA,
+          status: 'ASSIGNED',
+          routeSeq: 0,
+        },
+      });
+      const paradaDe: Record<string, string> = {
+        [f.runId]: f.deliveryId,
+        [f.otherRunId]: d2,
+      };
+      const [primeira, segunda] = [f.runId, f.otherRunId].sort().reverse();
+
+      const vista = await portal.read(run);
+      expect(pick(vista.run)).toEqual({
+        id: primeira,
+        dispatchedAt: saida.toISOString(),
+        legacy: false,
+      });
+      expect(vista.run.stops.map((stop) => stop.deliveryId)).toEqual([
+        paradaDe[primeira],
+      ]);
+      expect(vista.run.remaining).toBe(1);
+      // A reserva: so codigo, bairro e itens — nada do cliente.
+      expect(vista.reservation).toEqual({
+        stops: [
+          {
+            deliveryId: d3,
+            code: codigoD3,
+            neighborhood: 'Vila Nova',
+            items: [{ name: 'Pizza', quantity: 2 }],
+          },
+        ],
+      });
+      const reserva = JSON.stringify(vista.reservation);
+      for (const pii of ['Cliente Reserva', 'Rua Reserva', '11999990077']) {
+        expect(reserva).not.toContain(pii);
+      }
+
+      // "Entreguei" e "Voltei" da saida NA TELA, com a corrida que ela diz.
+      await links.reportDelivered(
+        run,
+        paradaDe[primeira],
+        new Date(),
+        {},
+        { runId: primeira, attempt: 0 },
+      );
+      const volta = await portal.returned(
+        run,
+        `courier.v2.return.${primeira}.run.0.${randomUUID().replaceAll('-', '')}`,
+        { runId: vista.run.id },
+      );
+      expect(volta.command).toEqual({
+        outcome: 'applied',
+        target: { deliveryId: null, runId: primeira, attempt: null },
+      });
+      // So a corrida da tela foi carimbada — a outra continua na rua.
+      const carimbos = await db.query<{
+        id: string;
+        courierReportedReturnAt: Date | null;
+      }>(
+        `SELECT "id", "courierReportedReturnAt" FROM "DeliveryRun" WHERE "id" = ANY($1)`,
+        [[primeira, segunda]],
+      );
+      expect(
+        Object.fromEntries(
+          carimbos.rows.map((row) => [
+            row.id,
+            row.courierReportedReturnAt !== null,
+          ]),
+        ),
+      ).toEqual({ [primeira]: true, [segunda]: false });
+      // A de cima voltou (AT_STORE); a ativa agora e a outra: a vista troca
+      // de corrida inteira, sem levar nada da anterior.
+      expect(pick(volta.run)).toEqual({
+        id: segunda,
+        dispatchedAt: saida.toISOString(),
+        legacy: false,
+      });
+      expect(volta.run.stops.map((stop) => stop.deliveryId)).toEqual([
+        paradaDe[segunda],
+      ]);
+      expect(volta.run).toMatchObject({
+        canReturn: false,
+        courierReportedReturnAt: null,
+      });
+      expect(volta.reservation?.stops.map((stop) => stop.deliveryId)).toEqual([
+        d3,
+      ]);
     },
   );
 

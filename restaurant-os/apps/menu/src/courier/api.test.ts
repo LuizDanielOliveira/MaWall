@@ -842,6 +842,51 @@ test("Entregas V3: os campos novos sao opcionais — a view de hoje le igual, co
   );
 });
 
+test("Entregas V3 3.4: a reserva da proxima saida e opcional; presente, vem conferida e so com codigo, bairro e itens", () => {
+  assert.equal(parseRunView(fixture).reservation, null);
+  assert.equal(parseRunView({ ...fixture, reservation: null }).reservation, null);
+  const view = parseRunView({
+    ...fixture,
+    reservation: {
+      stops: [
+        {
+          deliveryId: "del-2001",
+          code: "#D-2001",
+          neighborhood: null,
+          items: [{ name: "Pizza", quantity: 2 }, { name: "Suco" }],
+          // Campo a mais (ou que uma API futura mande) nao entra na tela.
+          customerName: "Nao deveria vir",
+        },
+      ],
+    },
+  });
+  assert.deepEqual(view.reservation, {
+    stops: [
+      {
+        deliveryId: "del-2001",
+        code: "#D-2001",
+        neighborhood: null,
+        items: [
+          { name: "Pizza", quantity: 2 },
+          { name: "Suco", quantity: 1 },
+        ],
+      },
+    ],
+  });
+  assert.throws(
+    () => parseRunView({ ...fixture, reservation: { stops: {} } }),
+    /reservation\.stops: array/,
+  );
+  assert.throws(
+    () =>
+      parseRunView({
+        ...fixture,
+        reservation: { stops: [{ deliveryId: 1, code: "x", items: [] }] },
+      }),
+    /reservation\.stops\[0\]\.deliveryId: string/,
+  );
+});
+
 test("Entregas V3: revisao e tentativa sao inteiros, e o desfecho e um dos tres — senao a view e torta", () => {
   for (const revision of [10.5, "10", -1, Number.MAX_SAFE_INTEGER + 1, null]) {
     assert.throws(

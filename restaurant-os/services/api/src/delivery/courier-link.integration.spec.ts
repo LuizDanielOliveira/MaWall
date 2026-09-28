@@ -293,6 +293,9 @@ describe('o link do entregador (integracao)', () => {
         'tracking',
         'branch',
         'run',
+        // A RESERVA da proxima saida (Entregas V3 3.4): nula quando nada foi
+        // atribuido a quem esta na rua.
+        'reservation',
         'today',
         'period',
         'history',
@@ -389,6 +392,7 @@ describe('o link do entregador (integracao)', () => {
         dispatchedAt: fixture.dispatchedAt.toISOString(),
         legacy: false,
       });
+      expect(view.reservation).toBeNull();
       // A revisao e um inteiro, lido no mesmo retrato da vista: o fixture ja
       // escreveu entregador, corrida e paradas, entao ela ja subiu.
       expect(Number.isSafeInteger(view.sync.revision)).toBe(true);
@@ -971,8 +975,10 @@ describe('o link do entregador (integracao)', () => {
         returnedAt: null,
       });
       // A parada de agora e Z, e so ela tem botao. X sumiu da lista (a loja
-      // fechou a volta dela); Y continua visivel enquanto a volta nao for
-      // confirmada, mas ja baixada e sem nada a tocar.
+      // fechou a volta dela). Y ate o 3.1 ficava visivel, baixada e sem nada
+      // a tocar, NA MESMA LISTA de Z; desde o 3.4 (V3-RUN01) a vista mostra so
+      // a saida de agora, e Y — da corrida anterior, ainda sem a volta
+      // conferida — nao entra nela. Continua no banco para a loja fechar.
       const paradas = new Map(
         naRua.run.stops.map((stop) => [stop.deliveryId, stop] as const),
       );
@@ -982,11 +988,8 @@ describe('o link do entregador (integracao)', () => {
         canDeliver: true,
       });
       expect(paradas.has(x)).toBe(false);
-      expect(paradas.get(y)).toMatchObject({
-        status: 'DELIVERED',
-        canArrive: false,
-        canDeliver: false,
-      });
+      expect(paradas.has(y)).toBe(false);
+      expect([...paradas.keys()]).toEqual([z]);
       expect(naRua.run.remaining).toBe(1);
 
       // Relatou Z: o botao "Voltei" REAPARECE, com a previsao de Z.

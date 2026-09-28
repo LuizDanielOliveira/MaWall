@@ -1707,3 +1707,59 @@ test("a pilula do GPS e uma regiao so dela, em todos os estados", () => {
     assert.equal(count(at(status), 'data-key="gps"'), 1, status);
   assert.equal(count(at("off", false), 'data-key="gps"'), 1);
 });
+
+test("Entregas V3 3.4: a reserva da proxima saida e uma regiao so dela, FORA da lista de paradas e sem botao", () => {
+  const semReserva = renderApp(ready(view), env());
+  assert.equal(count(semReserva, 'data-key="rsv"'), 0);
+  const comReserva = renderApp(
+    ready({
+      ...view,
+      reservation: {
+        stops: [
+          {
+            deliveryId: "del-2001",
+            code: "#D-2001",
+            neighborhood: "Vila <b>Nova</b>",
+            items: [
+              { name: "Pizza", quantity: 2 },
+              { name: "Suco", quantity: 1 },
+            ],
+          },
+          {
+            deliveryId: "id com espaco",
+            code: "#D-2002",
+            neighborhood: null,
+            items: [],
+          },
+        ],
+      },
+    }),
+    env(),
+  );
+  assert.equal(count(comReserva, 'data-key="rsv"'), 1);
+  const regiao = comReserva.slice(comReserva.indexOf('data-key="rsv"'));
+  const reserva = regiao.slice(0, regiao.indexOf("</section>"));
+  assert.ok(reserva.includes("Próxima saída — retirar na loja"));
+  assert.ok(reserva.includes("#D-2001"));
+  assert.ok(reserva.includes("2x Pizza, Suco"));
+  // Texto do servidor nunca vira markup, e id fora do alfabeto fica sem chave.
+  assert.ok(reserva.includes("Vila &lt;b&gt;Nova&lt;/b&gt;"));
+  assert.equal(count(reserva, 'data-key="r:del-2001"'), 1);
+  assert.equal(count(reserva, "id com espaco"), 0);
+  // Nenhum controle: reserva nao e parada desta corrida.
+  assert.equal(count(reserva, "<button"), 0);
+  assert.equal(count(reserva, "data-action"), 0);
+  // Fora da lista viva de paradas: depois dela, nunca dentro.
+  const lista = comReserva.indexOf('class="crun-stops"');
+  assert.ok(lista >= 0 && comReserva.indexOf('data-key="rsv"') > lista);
+  assert.ok(
+    comReserva.includes('</div><section class="crun-card crun-rsv"'),
+    "a reserva nasce DEPOIS de a lista de paradas fechar",
+  );
+  assert.equal(count(comReserva, 'data-stop="del-2001"'), 0);
+  // So na aba Agora.
+  assert.equal(
+    count(renderApp(ready(view, { tab: "hoje" }), env()), 'data-key="rsv"'),
+    0,
+  );
+});

@@ -782,6 +782,64 @@ test("V3-RUN02: outra corrida no mesmo link nao herda rascunho; a mesma corrida 
   assert.equal(chegouV3.declarationDraft, antiga.declarationDraft);
 });
 
+test("V3-RUN02 no fio (3.4): o `run.id` que o servidor manda — o da saida na tela — e o que troca a corrida e derruba o rascunho", () => {
+  // A resposta como o servidor 3.4 a serializa: a corrida ATIVA em `run`, a
+  // proxima saida em `reservation` (fora das paradas).
+  const doServidor = (runId: string, revision: number, attempt: number) =>
+    parseRunView(
+      JSON.parse(
+        JSON.stringify({
+          ...fixture,
+          sync: { revision, channel: null },
+          run: {
+            ...fixture.run,
+            id: runId,
+            dispatchedAt: "2026-09-18T22:30:00.000Z",
+            legacy: false,
+            stops: fixture.run.stops.map((stop) => ({
+              ...stop,
+              requiresCode: stop.deliveryId === "del-1042",
+              attempt: { runId, no: attempt },
+            })),
+          },
+          reservation: {
+            stops: [
+              {
+                deliveryId: "del-2001",
+                code: "#D-2001",
+                neighborhood: "Vila Nova",
+                items: [{ name: "Pizza", quantity: 1 }],
+              },
+            ],
+          },
+        }),
+      ),
+    );
+  const primeira = doServidor("run-A", 5, 1);
+  const digitado = (
+    [
+      lida(primeira, 1),
+      { type: "code-draft", stopId: "del-1042", value: "4829" },
+    ] as Action[]
+  ).reduce((state, action) => reduce(state, action), initialState());
+  assert.equal(digitado.sync.runId, "run-A");
+  assert.deepEqual(digitado.codeDraft, { stopId: "del-1042", value: "4829" });
+  // A reserva nao e parada: nada dela entra em `run.stops`.
+  assert.equal(
+    digitado.view?.run.stops.some((stop) => stop.deliveryId === "del-2001"),
+    false,
+  );
+  // A mesma saida numa leitura nova guarda; a saida seguinte (outro `run.id`
+  // no fio) nao herda o que foi digitado na anterior.
+  assert.equal(
+    reduce(digitado, lida(doServidor("run-A", 6, 1), 2)).codeDraft,
+    digitado.codeDraft,
+  );
+  const seguinte = reduce(digitado, lida(doServidor("run-B", 7, 2), 3));
+  assert.equal(seguinte.sync.runId, "run-B");
+  assert.equal(seguinte.codeDraft, null);
+});
+
 test("V3-CMD07: a resposta fala do alvo ORIGINAL, mesmo com outra parada ativa na tela", () => {
   const r10 = reduce(initialState(), lida(comRevisao(view, 10), 1));
   const voo = reduce(iniciar(r10, "deliver", "del-1042"), {

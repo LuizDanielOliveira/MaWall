@@ -754,6 +754,23 @@ function renderStops(
 const SAFE_ATTR = /^[A-Za-z0-9_:.-]+$/;
 
 /**
+ * A PROXIMA SAIDA (Entregas V3 3.4): o que a loja ja atribuiu enquanto ele
+ * esta com outra saida na tela. Regiao propria (`data-key="rsv"`), FORA da
+ * lista de paradas — nenhuma delas vira "a proxima entrega" desta corrida, e
+ * nada nela tem botao. So codigo, bairro e itens: a sacola a separar.
+ */
+function renderReservation(view: CourierRunView): string {
+  const stops = view.reservation?.stops ?? [];
+  if (!stops.length) return "";
+  return `<section class="crun-card crun-rsv" data-key="rsv"><h2 class="crun-route-section">${ct.stop.reservation}<span>${stops.length}</span></h2><ul>${stops
+    .map(
+      (stop) =>
+        `<li${SAFE_ATTR.test(stop.deliveryId) ? ` data-key="r:${stop.deliveryId}"` : ""}><strong>${esc(stop.code)}</strong>${stop.neighborhood ? ` · ${esc(stop.neighborhood)}` : ""}<small>${esc(stop.items.map((item) => (item.quantity > 1 ? `${item.quantity}x ${item.name}` : item.name)).join(", "))}</small></li>`,
+    )
+    .join("")}</ul></section>`;
+}
+
+/**
  * A IDENTIDADE DO CARTAO para o redesenho localizado (`patch.ts`): a entrega E
  * a tentativa. A mesma entrega numa tentativa nova e outro cartao — nada do
  * anterior (rascunho, campo, foco) passa para ele. Id do servidor que nao
@@ -1153,7 +1170,7 @@ export function renderApp(state: AppState, env: RenderEnv): string {
   let main = "";
   if (state.tab === "agora") {
     const returnPanel = renderReturn(state, view, env, options);
-    main = `<main class="crun-main" data-key="main:agora">${renderRouteOverview(view)}${returnPanel}${renderStops(state, view, options)}</main>`;
+    main = `<main class="crun-main" data-key="main:agora">${renderRouteOverview(view)}${returnPanel}${renderStops(state, view, options)}${renderReservation(view)}</main>`;
   } else if (state.tab === "hoje") {
     main =
       `<main class="crun-main" data-key="main:hoje">` +

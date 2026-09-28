@@ -323,6 +323,20 @@ export type CourierRun = Readonly<{
   legacy?: boolean | null;
 }>;
 
+/**
+ * A RESERVA DA PROXIMA SAIDA (Entregas V3 3.4): o que a loja ja atribuiu a quem
+ * esta com outra saida na tela. Nunca e parada da corrida — so codigo, bairro e
+ * itens para separar a sacola. Ausente numa API anterior: `null`.
+ */
+export type CourierReservation = Readonly<{
+  stops: readonly Readonly<{
+    deliveryId: string;
+    code: string;
+    neighborhood: string | null;
+    items: readonly CourierStopItem[];
+  }>[];
+}>;
+
 export type CourierRunView = Readonly<{
   serverNow: string;
   courier: Readonly<{ name: string; status: CourierStatus }>;
@@ -340,6 +354,7 @@ export type CourierRunView = Readonly<{
     lng?: number | null;
   }>;
   run: CourierRun;
+  reservation?: CourierReservation | null;
   today: CourierTotals;
   period: Readonly<{ days7: CourierTotals; days30: CourierTotals }>;
   history: readonly CourierHistoryEntry[];
@@ -756,6 +771,25 @@ function list(value: unknown, field: string): readonly unknown[] {
   return value;
 }
 
+function parseReservation(value: unknown): CourierReservation | null {
+  if (value == null) return null;
+  if (!isRecord(value)) throw new TypeError("reservation: object");
+  return {
+    stops: list(value.stops, "reservation.stops").map((stop, index) => {
+      const field = `reservation.stops[${index}]`;
+      if (!isRecord(stop)) throw new TypeError(`${field}: object`);
+      return {
+        deliveryId: str(stop.deliveryId, `${field}.deliveryId`),
+        code: str(stop.code, `${field}.code`),
+        neighborhood: strOrNull(stop.neighborhood, `${field}.neighborhood`),
+        items: list(stop.items, `${field}.items`).map((item, at) =>
+          parseItem(item, `${field}.items[${at}]`),
+        ),
+      };
+    }),
+  };
+}
+
 function parseItem(value: unknown, field: string): CourierStopItem {
   if (!isRecord(value)) throw new TypeError(`${field}: object`);
   const quantity =
@@ -991,6 +1025,7 @@ export function parseRunView(value: unknown): CourierRunView {
       dispatchedAt: strOrNull(run.dispatchedAt, "run.dispatchedAt"),
       legacy: run.legacy == null ? null : bool(run.legacy, "run.legacy"),
     },
+    reservation: parseReservation(value.reservation),
     today: parseTotals(value.today, "today"),
     period: {
       days7: parseTotals(period.days7, "period.days7"),

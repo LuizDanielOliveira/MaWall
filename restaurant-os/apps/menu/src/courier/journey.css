@@ -365,6 +365,24 @@
     line-height: var(--store-lh-title);
   }
 
+  .crun-rsv > .crun-route-section {
+    margin: 0 0 var(--store-space-3);
+  }
+
+  .crun-rsv ul {
+    display: grid;
+    gap: var(--store-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .crun-rsv small {
+    display: block;
+    color: var(--store-text-muted);
+    font-size: var(--store-text-label);
+  }
+
   .crun-route-section > span {
     display: grid;
     place-items: center;

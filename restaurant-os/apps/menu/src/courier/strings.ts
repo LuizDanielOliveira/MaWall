@@ -88,6 +88,8 @@ export const ct = {
       `Parada ${position}, ${state}`,
     none: "Nenhuma parada na sua rota agora.",
     noneHint: "Quando o restaurante despachar, ela aparece aqui.",
+    /** A reserva da proxima saida (3.4): nao e parada desta corrida. */
+    reservation: "Próxima saída — retirar na loja",
   },
 
   /*

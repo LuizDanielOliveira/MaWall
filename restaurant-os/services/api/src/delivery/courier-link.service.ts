@@ -42,6 +42,7 @@ import {
   returnDueFrom,
   type CourierDeclaredPaymentMethod,
   type CourierReturnState,
+  type DeliveryRow,
   usableCourierPosition,
 } from './courier-run';
 import {
@@ -60,6 +61,10 @@ import type { DeliveryConfig } from './delivery-zones';
 import type { PhysicalEffectsOutcome } from './physical-completion';
 import { CourierJourneyService } from './courier-journey.service';
 import { lockCourierJourney } from './courier-journey-lock';
+import {
+  splitPortalStops,
+  type PortalDeparture,
+} from './courier-portal-departure';
 import {
   journeyCoordinate,
   type CourierTrackingView,
@@ -221,18 +226,36 @@ export type CourierPortalSync = {
  * A IDENTIDADE DA CORRIDA na vista — identidade, nao ordem (quem ordena e
  * `sync.revision`).
  *
- * `id` so existe quando TODAS as paradas que ja sairam da loja pertencem a UMA
- * `DeliveryRun`; `dispatchedAt` e o da corrida. `legacy: true` diz que a vista
- * nao tem essa identidade unica: paradas despachadas antes da `DeliveryRun`
- * (sem `runId`, agrupadas pelo adaptador legado `courierId + dispatchedAt`) ou
- * paradas de mais de uma corrida misturadas — o agrupamento pela corrida ativa
- * e o passo 3.4. Nenhuma parada fora da loja: nada a identificar, nada de
- * legado.
+ * Desde o 3.4 a vista mostra UMA saida fisica (`splitPortalStops`): a corrida
+ * ativa, ou a que relatou a volta e a loja ainda nao conferiu. `id` e a
+ * `DeliveryRun` dela e `dispatchedAt` a hora de saida. `legacy: true` e a
+ * saida sem `DeliveryRun` (paradas anteriores a ela, agrupadas pelo adaptador
+ * legado `courierId + dispatchedAt`), com a hora do grupo e sem id. Nenhuma
+ * saida na tela: nada a identificar, nada de legado.
  */
 export type CourierPortalRunIdentity = {
   id: string | null;
   dispatchedAt: string | null;
   legacy: boolean;
+};
+
+/**
+ * A RESERVA DA PROXIMA SAIDA (Entregas V3 3.4): as paradas que a loja ja
+ * atribuiu a quem esta com outra saida na tela. NUNCA fazem parte da corrida
+ * ativa — o portal as mostra a parte, "Próxima saída — retirar na loja".
+ *
+ * So o que ele precisa para separar a sacola: codigo, bairro e itens. Sem
+ * nome, telefone nem endereco do cliente: isso desce quando a parada sair.
+ */
+export type CourierPortalReservationStop = {
+  deliveryId: string;
+  code: string;
+  neighborhood: string | null;
+  items: Array<{ name: string; quantity: number }>;
+};
+
+export type CourierPortalReservation = {
+  stops: CourierPortalReservationStop[];
 };
 
 /**
@@ -373,6 +396,8 @@ export type CourierPortalView = {
     remaining: number;
   } & CourierReturnState &
     CourierPortalRunIdentity;
+  /** A proxima saida ja atribuida, quando ha saida na tela (3.4). */
+  reservation: CourierPortalReservation | null;
   today: CourierPortalPeriod;
   period: { days7: CourierPortalPeriod; days30: CourierPortalPeriod };
   history: CourierPortalHistoryItem[];
@@ -485,10 +510,18 @@ export const COURIER_PORTAL_STOP_SELECT = {
   attemptNo: true,
 } satisfies Prisma.DeliveryOrderSelect;
 
-/** A corrida unica da vista, quando ha uma: identidade e hora de saida. */
+/**
+ * As corridas das paradas abertas: identidade, hora de saida e o que decide a
+ * FASE (3.4) — fechada, volta observada ou relatada, recolhida. E por elas que
+ * a vista escolhe a saida fisica que mostra (`splitPortalStops`).
+ */
 export const COURIER_PORTAL_RUN_SELECT = {
   id: true,
   dispatchedAt: true,
+  closedAt: true,
+  returnedAt: true,
+  courierReportedReturnAt: true,
+  collectedAt: true,
 } satisfies Prisma.DeliveryRunSelect;
 
 /** O ticket do pedido publico: como o cliente paga e o recado da porta. */
@@ -928,17 +961,8 @@ export class CourierLinkService {
       this.readPortalSnapshot(run, now),
       this.journeys.tracking(run),
     ]);
-    const {
-      revision,
-      courier,
-      branch,
-      active,
-      closed,
-      identity,
-      deliveryRun,
-      tickets,
-      bills,
-    } = snapshot;
+    const { revision, courier, branch, active, closed, runs, tickets, bills } =
+      snapshot;
     // Entregador apagado ou desativado depois do envio: o link morre com o
     // mesmo 404 do token inexistente.
     if (!courier || !courier.isActive || !branch) {
@@ -950,15 +974,22 @@ export class CourierLinkService {
     const ticketByOrder = new Map(tickets.map((row) => [row.orderId, row]));
     const billByOrder = new Map(bills.map((row) => [row.orderId, row]));
 
+    /*
+     * UMA SAIDA FISICA NA TELA (3.4, V3-RUN01): as paradas da corrida ativa —
+     * ou as atribuidas, quando nada saiu — e, a parte, a reserva da proxima
+     * saida. Parada de outra saida nao entra, nem na lista nem na volta.
+     */
+    const split = splitPortalStops(active, runs);
+    const origin =
+      branch.latitude != null && branch.longitude != null
+        ? { latitude: branch.latitude, longitude: branch.longitude }
+        : null;
     const view = buildCourierRunView({
       courierName: courier.name,
-      origin:
-        branch.latitude != null && branch.longitude != null
-          ? { latitude: branch.latitude, longitude: branch.longitude }
-          : null,
-      deliveries: active,
+      origin,
+      deliveries: split.stops,
     });
-    const byId = new Map(active.map((row) => [row.id, row]));
+    const byId = new Map(split.stops.map((row) => [row.id, row]));
     const stops: CourierPortalStop[] = view.stops.map((stop) => {
       const row = byId.get(stop.deliveryId);
       return {
@@ -1093,9 +1124,15 @@ export class CourierLinkService {
       run: {
         stops,
         remaining: view.remaining,
-        ...readReturnState([...active, ...justReturned], now),
-        ...runIdentityView(identity, deliveryRun),
+        // A volta e a DESTA saida: com uma na tela, as paradas dela (sempre
+        // ha uma aberta); sem nenhuma, a confirmacao recente da loja.
+        ...readReturnState(
+          split.departure ? split.stops : [...split.stops, ...justReturned],
+          now,
+        ),
+        ...runIdentityView(split.departure),
       },
+      reservation: reservationView(split.reservation, courier.name, origin),
       today: period(localDay.startAt),
       period: {
         days7: period(new Date(now.getTime() - 7 * DAY_MS)),
@@ -1187,18 +1224,27 @@ export class CourierLinkService {
           }),
         ]);
 
-        const identity = portalRunIdentity(active);
-        const deliveryRun = identity.runId
-          ? await tx.deliveryRun.findFirst({
-              where: {
-                id: identity.runId,
-                tenantId: run.tenantId,
-                branchId: run.branchId,
-                courierId: run.courierId,
-              },
-              select: COURIER_PORTAL_RUN_SELECT,
-            })
-          : null;
+        // As CORRIDAS das paradas abertas, no mesmo retrato: e a fase delas
+        // que escolhe a saida na tela (3.4).
+        const runIds = [
+          ...new Set(
+            active
+              .map((row) => row.runId)
+              .filter((value): value is string => value !== null),
+          ),
+        ];
+        const runs =
+          runIds.length === 0
+            ? []
+            : await tx.deliveryRun.findMany({
+                where: {
+                  id: { in: runIds },
+                  tenantId: run.tenantId,
+                  branchId: run.branchId,
+                  courierId: run.courierId,
+                },
+                select: COURIER_PORTAL_RUN_SELECT,
+              });
 
         /*
          * COMO CADA PARADA PAGA (decisao do dono, 18/09/2026). O troco
@@ -1237,8 +1283,7 @@ export class CourierLinkService {
           branch,
           active,
           closed,
-          identity,
-          deliveryRun,
+          runs,
           tickets,
           bills,
         };
@@ -2300,81 +2345,43 @@ function normalizeDeclaration(
 }
 
 /**
- * A CORRIDA DA VISTA, decidida pelas paradas que JA SAIRAM da loja
- * (despachadas ou entregues sem volta confirmada). A parada so atribuida ainda
- * nao e de corrida nenhuma — e a proxima reserva.
- *
- *   - uma `DeliveryRun` so, sem parada legada: essa e a corrida (`runId`);
- *   - tudo legado (sem `runId`): `legacy`, e a hora de saida comum quando ha
- *     uma so (o par `courierId + dispatchedAt` do adaptador legado);
- *   - corridas misturadas, ou legado com corrida: `legacy` sem identidade. O
- *     agrupamento pela corrida ativa e o passo 3.4; ate la a vista diz que nao
- *     tem uma identidade unica em vez de escolher uma.
+ * A identidade que desce: a da saida na tela (`splitPortalStops`). A corrida
+ * que as paradas apontam mas que o retrato nao achou vira legado sem id — a
+ * vista nao afirma uma corrida que o banco nao confirma.
  */
-type PortalRunIdentity = {
-  runId: string | null;
-  legacy: boolean;
-  legacyDispatchedAt: Date | null;
-};
-
-function portalRunIdentity(
-  active: ReadonlyArray<{
-    status: string;
-    runId: string | null;
-    dispatchedAt: Date | null;
-  }>,
-): PortalRunIdentity {
-  const out = active.filter(
-    (row) => row.status === 'DISPATCHED' || row.status === 'DELIVERED',
-  );
-  if (out.length === 0) {
-    return { runId: null, legacy: false, legacyDispatchedAt: null };
-  }
-  const runIds = new Set(
-    out
-      .map((row) => row.runId)
-      .filter((value): value is string => value !== null),
-  );
-  const legacyRows = out.filter((row) => row.runId === null);
-  if (legacyRows.length === 0 && runIds.size === 1) {
-    return { runId: [...runIds][0], legacy: false, legacyDispatchedAt: null };
-  }
-  const departures = new Set(
-    legacyRows.map((row) => row.dispatchedAt?.getTime() ?? null),
-  );
-  const [departure] = [...departures];
+function runIdentityView(
+  departure: PortalDeparture | null,
+): CourierPortalRunIdentity {
+  if (!departure) return { id: null, dispatchedAt: null, legacy: false };
   return {
-    runId: null,
-    legacy: true,
-    legacyDispatchedAt:
-      runIds.size === 0 && departures.size === 1 && departure != null
-        ? new Date(departure)
-        : null,
+    id: departure.runId,
+    dispatchedAt: departure.dispatchedAt?.toISOString() ?? null,
+    legacy: departure.legacy,
   };
 }
 
 /**
- * A identidade que desce. A corrida que as paradas apontam mas que o retrato
- * nao achou (nao deveria acontecer: a chave estrangeira e RESTRICT) vira
- * legado sem identidade, e nao um id que o banco nao confirma.
+ * A reserva que desce: na ordem de rota (a mesma regra das paradas), so
+ * codigo, bairro e itens. Nula quando nao ha nada reservado.
  */
-function runIdentityView(
-  identity: PortalRunIdentity,
-  deliveryRun: { id: string; dispatchedAt: Date } | null,
-): CourierPortalRunIdentity {
-  if (identity.runId !== null) {
-    return deliveryRun
-      ? {
-          id: deliveryRun.id,
-          dispatchedAt: deliveryRun.dispatchedAt.toISOString(),
-          legacy: false,
-        }
-      : { id: null, dispatchedAt: null, legacy: true };
-  }
+function reservationView(
+  rows: readonly DeliveryRow[],
+  courierName: string,
+  origin: { latitude: number; longitude: number } | null,
+): CourierPortalReservation | null {
+  if (rows.length === 0) return null;
+  const byId = new Map(rows.map((row) => [row.id, row]));
   return {
-    id: null,
-    dispatchedAt: identity.legacyDispatchedAt?.toISOString() ?? null,
-    legacy: identity.legacy,
+    stops: buildCourierRunView({
+      courierName,
+      origin,
+      deliveries: rows,
+    }).stops.map((stop) => ({
+      deliveryId: stop.deliveryId,
+      code: stop.code,
+      neighborhood: stop.neighborhood,
+      items: readItemLines(byId.get(stop.deliveryId)?.items),
+    })),
   };
 }
 
