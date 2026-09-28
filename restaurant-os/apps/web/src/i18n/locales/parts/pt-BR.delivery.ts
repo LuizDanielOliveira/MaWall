@@ -770,29 +770,16 @@ const ptBRDelivery = {
      * mesma verdade divergem no dia em que alguem corrige so uma.
      */
     simulation: {
-      badge: "Ensaio",
-      title: "Daqui até onde?",
-      closeAria: "Fechar o ensaio",
-      from: "Da loja",
-      to: "Até",
+      /*
+       * So o que a ROTA le mora aqui: a Ilha diz "medindo" e "nao deu"
+       * enquanto busca, e a linha do repasse (`RouteSimulationPay`) e
+       * estatica. O resto do painel do ensaio chega com o chunk dele, na
+       * parte `deliveryOnDemand` (28/09/2026).
+       */
       measuring: "Medindo a rota pelas ruas…",
-      measuredByStreet: "Medido pelas ruas",
-      measuredStraight: "Medido em linha reta",
-      notMeasured: "Não medido",
-      eta: "Tempo de viagem",
-      minutes: "{{count}} min",
-      fee: "Taxa do cliente",
-      radius: "Raio de {{max}} km",
       courierPay: "O entregador receberia",
       courierPick: "Escolha um entregador para ver o repasse.",
-      noEta:
-        "Sem tempo honesto para prometer: a rota não foi medida pelas ruas.",
-      noTrace: "Sem o traço da rua, o mapa marca só o destino.",
-      noFee: "Sem medição não há taxa a cotar.",
       error: "Não foi possível ensaiar esta rota agora.",
-      again: "Tentar de novo",
-      createsNothing:
-        "Isto é só um ensaio: nada foi criado, nada foi cobrado, ninguém foi despachado.",
     },
     settlement: {
       error: "Não foi possível dar baixa na entrega.",

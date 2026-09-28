@@ -41,6 +41,7 @@ const semComentarios = (texto) =>
 const tela = semComentarios(
   ler(lib, "..", "components", "delivery", "RoutesDeliveries.tsx"),
 );
+const telaDaCentral = tela;
 const clienteApi = semComentarios(ler(lib, "api.ts"));
 const folha = ler(lib, "..", "components", "delivery", "delivery-v2.css");
 const controlador = ler(
@@ -1452,7 +1453,17 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
    * `is-pressed`. Sem um `.classe.is-pressed::after` na folha o handler roda
    * para nada; uma regra sem handler e brasa que nunca acende. Mesma tecnica
    * do contrato de Conta (conta-o-que-falta-entrar.contract.test.mjs).
+   *
+   * A TELA INCLUI O PAINEL DO ENSAIO, que virou modulo proprio sob demanda em
+   * 28/09/2026 (`RouteSimulationPanel.tsx`, Entregas V3 5.6): o `.rd-sim-close`
+   * dele continua desenhado por esta folha.
    */
+  const tela = [
+    telaDaCentral,
+    semComentarios(
+      ler(lib, "..", "components", "delivery", "RouteSimulationPanel.tsx"),
+    ),
+  ].join("\n");
   const GATILHO = "onPointerDown={emberPointerDown}";
   const classesDaTag = (tag) => {
     const i = tag.indexOf("className=");

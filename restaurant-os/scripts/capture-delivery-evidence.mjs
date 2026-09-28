@@ -61,17 +61,46 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const DEFAULT_OUT = "docs/reviews/entregas-v2-2026-09-26/evidencias";
 const DESKTOP = { width: 1440, height: 900, mobile: false };
 
-/** O duble por cima do duble: so os caminhos que o caso pede. */
-function overrideScript({ sinapse = null, collect = null }) {
+/**
+ * O duble por cima do duble: so os caminhos que o caso pede.
+ *
+ * `refusal` (Entregas V3, 5.6): o despacho de UM entregador escolhido volta
+ * 409, como o servidor do 5.1 responde — `presence` e a corrida anterior
+ * VOLTANDO (`DELIVERY_COURIER_PRESENCE_REQUIRED`, que so passa com
+ * `courierPresent: true`); `run-active` e a corrida ainda na rua
+ * (`DELIVERY_COURIER_RUN_ACTIVE` com as paradas abertas). O entregador e
+ * escolhido pelo caso (`globalThis.__evidRefusal.courierId`) no momento do
+ * gesto; os demais despacham como sempre (o duble de baixo, 200).
+ */
+function overrideScript({ sinapse = null, collect = null, refusal = null, couriersOf = null }) {
   return `(() => {
     const SINAPSE = ${JSON.stringify(sinapse)};
     const COLLECT = ${JSON.stringify(collect)};
+    const REFUSAL = ${JSON.stringify(refusal)};
+    const COURIER_OF = ${JSON.stringify(couriersOf)};
+    globalThis.__evidRefusal = { courierId: null, courierOf: COURIER_OF, sent: [] };
     const previous = globalThis.fetch;
     const json = (payload, status = 200) => Promise.resolve(new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json" } }));
     globalThis.fetch = (input, init = {}) => {
       const raw = typeof input === "string" ? input : input.url;
       const url = new URL(raw, globalThis.location.href);
       const method = String(init.method || "GET").toUpperCase();
+      const dispatchMatch = /^\\/api\\/delivery\\/([^/]+)\\/dispatch$/.exec(url.pathname);
+      if (REFUSAL && method === "POST" && dispatchMatch) {
+        const id = decodeURIComponent(dispatchMatch[1]);
+        const body = JSON.parse(init.body || "{}");
+        const headers = init.headers || {};
+        globalThis.__evidRefusal.sent.push({ id, body, key: headers["Idempotency-Key"] || null });
+        const chosen = globalThis.__evidRefusal.courierId;
+        if (chosen && COURIER_OF && COURIER_OF[id] === chosen) {
+          if (REFUSAL === "presence" && body.courierPresent !== true) {
+            return json({ statusCode: 409, code: "DELIVERY_COURIER_PRESENCE_REQUIRED", message: "O entregador ainda não voltou da corrida anterior. Registre a volta no Recolher e despache de novo.", runId: "evid-run-anterior", phase: "RETURNING" }, 409);
+          }
+          if (REFUSAL === "run-active") {
+            return json({ statusCode: 409, code: "DELIVERY_COURIER_RUN_ACTIVE", message: "O entregador ainda está na rua com outra corrida. Conclua ou cancele as paradas dela antes de sair de novo.", runId: "evid-run-na-rua", openStops: ["evid-parada-1", "evid-parada-2"] }, 409);
+          }
+        }
+      }
       if (SINAPSE && method === "GET" && url.pathname === "/api/delivery/sinapse/departures") {
         const now = Date.now();
         return json({ ...SINAPSE, basedOnNow: new Date(now).toISOString(), computedAt: new Date(now).toISOString(), expiresAt: new Date(now + 120000).toISOString() });
@@ -379,7 +408,74 @@ const CASES = [
       await delay(700);
     },
   },
+  // A RECUSA DO DESPACHO PELA CORRIDA ANTERIOR (Entregas V3, 5.6). No fim da
+  // lista pelo mesmo motivo dos casos acima.
+  {
+    id: "despacho-confirmar-presenca",
+    title: "Despacho recusado: o entregador ainda esta VOLTANDO (409), confirmar presenca no planejador",
+    profile: "operacao",
+    mutations: true,
+    refusal: "presence",
+    note: "O duble recusa com 409 DELIVERY_COURIER_PRESENCE_REQUIRED o despacho do entregador da primeira linha (e so dele). A pergunta toma o lugar do rodape do planejador, sem modal sobre o mapa: '<Nome> ja voltou para a loja?', a frase de que nenhum dinheiro e recebido (o acerto segue no Recolher), 'Agora nao' e 'Confirmar presenca e despachar'. O reenvio com courierPresent e coberto pelos testes de comportamento; aqui e so a tela.",
+    run: async (page) => refusedDispatch(page),
+  },
+  {
+    id: "despacho-confirmar-presenca-escuro",
+    title: "Despacho recusado (entregador voltando), tema escuro",
+    profile: "operacao",
+    theme: "dark",
+    mutations: true,
+    refusal: "presence",
+    note: "Mesma pergunta no tema escuro (tokens V2).",
+    run: async (page) => refusedDispatch(page),
+  },
+  {
+    id: "despacho-confirmar-presenca-notebook",
+    title: "Despacho recusado (entregador voltando), notebook 1366x768",
+    profile: "operacao",
+    viewport: { width: 1366, height: 768, mobile: false },
+    mutations: true,
+    refusal: "presence",
+    note: "A janela mais baixa de uso real: a pergunta ocupa mais altura que o rodape de sempre e o corpo do planejador cede (rola), sem cortar a pergunta nem os botoes.",
+    run: async (page) => refusedDispatch(page),
+  },
+  {
+    id: "despacho-corrida-ativa",
+    title: "Despacho recusado: o entregador ainda esta NA RUA (409), sem atalho",
+    profile: "operacao",
+    mutations: true,
+    refusal: "run-active",
+    note: "409 DELIVERY_COURIER_RUN_ACTIVE com duas paradas abertas: a recusa diz o nome e o numero de paradas, em tom de atencao, e so oferece 'Entendi' — nenhum botao de confirmar.",
+    run: async (page) => refusedDispatch(page),
+  },
 ];
+
+/**
+ * O DESPACHO RECUSADO PELA CORRIDA ANTERIOR (Entregas V3, 5.6): o entregador
+ * escolhido e o da primeira linha com "Despachar" na doca; o duble recusa o
+ * despacho dele (e so dele). Abre o planejador, espera a rota, toca
+ * "Confirmar saida" e espera a recusa tomar o lugar do rodape.
+ */
+async function refusedDispatch(page) {
+  const trigger = ".rd-panel .rd-dock-scroll .rd-row .rd-btn-act:not([aria-expanded])";
+  const courierId = await evaluate(
+    page,
+    `(() => {
+      const button = document.querySelector(${JSON.stringify(trigger)});
+      const id = button?.closest("[data-delivery-id]")?.dataset.deliveryId ?? null;
+      const courierId = id ? globalThis.__evidRefusal.courierOf[id] ?? null : null;
+      globalThis.__evidRefusal.courierId = courierId;
+      return courierId;
+    })()`,
+  );
+  if (!courierId) throw new Error("REFUSAL_COURIER_NOT_FOUND");
+  await clickSelector(page, trigger);
+  await waitCount(page, ".rd-route-planner footer .is-primary:not([disabled])", (n) => n > 0, 5_000);
+  await delay(300);
+  await clickSelector(page, ".rd-route-planner footer .is-primary:not([disabled])");
+  await waitCount(page, ".rd-route-planner footer.rd-presence", (n) => n > 0, 5_000);
+  await delay(700);
+}
 
 async function collectOnce(page) {
   await clickSelector(page, '.rd-tabs .rd-tab[data-tone="collect"]');
@@ -425,6 +521,14 @@ async function capture(context, testCase, outDir, index) {
       overrideScript({
         sinapse: testCase.sinapse ? assistPayload(snapshot) : null,
         collect: testCase.collect ?? null,
+        refusal: testCase.refusal ?? null,
+        couriersOf: testCase.refusal
+          ? Object.fromEntries(
+              snapshot.deliveries
+                .filter((delivery) => delivery.status === "ASSIGNED" && delivery.courierId)
+                .map((delivery) => [delivery.id, delivery.courierId]),
+            )
+          : null,
       }),
     ];
     for (const source of scripts) {
@@ -457,6 +561,23 @@ async function capture(context, testCase, outDir, index) {
         runCards: document.querySelectorAll(".rd-run-card").length,
         rows: document.querySelectorAll(".rd-row").length,
         planner: Boolean(document.querySelector(".rd-route-planner")),
+        // A recusa do despacho (5.6): o texto que o operador le, o foco, e se
+        // algo dela sai da caixa do planejador ou do rodape.
+        refusal: (() => {
+          const box = document.querySelector(".rd-route-planner footer.rd-presence");
+          if (!box) return null;
+          const planner = box.closest(".rd-route-planner").getBoundingClientRect();
+          const clipped = [...box.querySelectorAll("strong, small, button")].filter((node) => {
+            const r = node.getBoundingClientRect();
+            return r.left < planner.left - 0.5 || r.right > planner.right + 0.5 || r.bottom > planner.bottom + 0.5 || node.scrollWidth > node.clientWidth + 1;
+          }).length;
+          return {
+            kind: box.dataset.refusal,
+            text: box.textContent.replace(/\\s+/g, " ").trim(),
+            focused: document.activeElement === box,
+            clipped,
+          };
+        })(),
         inspector: Boolean(document.querySelector("#rd-inspector")),
         collectDone: document.querySelectorAll(".rd-collect-done").length,
         status: [...document.querySelectorAll(".rd-run-card [role=status], .rd-run-card [role=alert]")].map((n) => n.textContent.replace(/\\s+/g, " ").trim()).slice(0, 3),
@@ -573,7 +694,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...results.map((item, index) => {
       const facts = item.facts
-        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
+        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
       return `| ${index + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.profile} | ${(item.viewport ?? DESKTOP).width}x${(item.viewport ?? DESKTOP).height} | ${facts} | ${item.note} |`;
     }),
