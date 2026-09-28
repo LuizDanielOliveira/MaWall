@@ -34,11 +34,13 @@ import {
   DeliveryAccountGate,
   OPEN_DELIVERY_ACCOUNT_GATE,
 } from './delivery-account-gate';
+import { DeliveryRunReceiptCorrectionService } from './delivery-run-receipt-correction.service';
 import {
   DeliveryRunReceiptService,
   STAFF_RECEIPT_SCOPE,
 } from './delivery-run-receipt.service';
 import { DeliveryRunService } from './delivery-run.service';
+import { DeliveryIncidentService } from './delivery-incident.service';
 import { DeliveryService } from './delivery.service';
 import {
   AddressSearchDto,
@@ -47,12 +49,16 @@ import {
   CollectDeliveryRunDto,
   CompleteDeliveryDto,
   ConfirmCourierReturnDto,
+  CorrectRunCountDto,
   CourierSummaryQueryDto,
   CreateCourierDto,
   CreateDeliveryDto,
   DeliveryAddressDto,
   DeliveryQuoteDto,
   DeliveryConfigDto,
+  DeliveryIncidentInstructionDto,
+  DeliveryIncidentListQueryDto,
+  DeliveryIncidentResolveDto,
   DeliveryMapSnapshotQueryDto,
   DispatchDeliveryDto,
   FinanceRunHistoryQueryDto,
@@ -128,7 +134,85 @@ export class DeliveryController {
      * injeta de verdade.
      */
     @Optional() private readonly receipts?: DeliveryRunReceiptService,
+    /*
+     * AS OCORRENCIAS DA ENTREGA (Entregas V3 4.5): ler, dar ciencia, instruir e
+     * resolver. No FIM pelo mesmo contrato de construcao por posicao;
+     * `grafo-de-injecao.spec.ts` confere a injecao.
+     */
+    @Optional() private readonly incidents?: DeliveryIncidentService,
+    /**
+     * A CORRECAO DA CONTAGEM DO RECIBO (Entregas V3 6.5). No FIM da lista,
+     * pelo mesmo contrato; `grafo-de-injecao.spec.ts` confere a injecao real.
+     */
+    @Optional()
+    private readonly receiptCorrections?: DeliveryRunReceiptCorrectionService,
   ) {}
+
+  /*
+   * AS OCORRENCIAS (Entregas V3 4.5, §3) — D8, as permissoes que ja existem:
+   * LER e DAR CIENCIA e `delivery.view` (quem acompanha a Central); INSTRUIR e
+   * RESOLVER sao `delivery.dispatch` (quem manda na rua). Estorno, ajuste de
+   * estoque e baixa NAO moram aqui: sao do dono, no endpoint do dono, com a
+   * permissao dele — a ocorrencia so e encaminhada e fechada com a prova.
+   * As mutacoes passam pelo recibo HTTP da classe; a resposta e so id, estado e
+   * versao (o texto fica na linha e no fio, nunca no recibo).
+   */
+  @RequirePermissions('delivery.view')
+  @Get('incidents')
+  listIncidents(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: DeliveryIncidentListQueryDto,
+  ) {
+    return this.deliveryIncidents().list(this.scope(user), query);
+  }
+
+  @RequirePermissions('delivery.view')
+  @Get('incidents/:incidentId')
+  incident(
+    @CurrentUser() user: JwtPayload,
+    @Param('incidentId') incidentId: string,
+  ) {
+    return this.deliveryIncidents().detail(this.scope(user), incidentId);
+  }
+
+  @RequirePermissions('delivery.view')
+  @Post('incidents/:incidentId/seen')
+  incidentSeen(
+    @CurrentUser() user: JwtPayload,
+    @Param('incidentId') incidentId: string,
+  ) {
+    return this.deliveryIncidents().seen(user, this.scope(user), incidentId);
+  }
+
+  @RequirePermissions('delivery.dispatch')
+  @Post('incidents/:incidentId/instruction')
+  incidentInstruction(
+    @CurrentUser() user: JwtPayload,
+    @Param('incidentId') incidentId: string,
+    @Body() body: DeliveryIncidentInstructionDto,
+  ) {
+    return this.deliveryIncidents().instruction(
+      user,
+      this.scope(user),
+      incidentId,
+      body,
+    );
+  }
+
+  @RequirePermissions('delivery.dispatch')
+  @Post('incidents/:incidentId/resolve')
+  resolveIncident(
+    @CurrentUser() user: JwtPayload,
+    @Param('incidentId') incidentId: string,
+    @Body() body: DeliveryIncidentResolveDto,
+  ) {
+    return this.deliveryIncidents().resolve(
+      user,
+      this.scope(user),
+      incidentId,
+      body,
+    );
+  }
 
   @RequirePermissions('delivery.view')
   @Get('overview')
@@ -602,6 +686,43 @@ export class DeliveryController {
   }
 
   /**
+   * CORRIGIR A CONTAGEM DO RECIBO (Entregas V3 6.5, FIN03, P5). Exige as DUAS
+   * autoridades (`PermissionGuard` e E logico): `delivery.deliver`, de quem
+   * mexe no dinheiro da porta, e `cash_register.adjust`, de quem pode
+   * reescrever o saldo esperado do caixa — corrigir o que foi CONTADO e a
+   * mesma autoridade. Uma revisao nova, so de acrescimo; nada de dinheiro se
+   * move. Mesmo contrato do Recolher: `Idempotency-Key` obrigatorio (400
+   * legivel), `If-Match` com a versao da corrida entre aspas (428 sem ele),
+   * journal de dominio proprio (`delivery.run.receipt.correct`) e o recibo
+   * HTTP herdado de `@RequireTransactionalMutations('delivery')`.
+   */
+  @RequirePermissions('delivery.deliver', 'cash_register.adjust')
+  @Post('runs/:runId/receipt/corrections')
+  correctRunCount(
+    @CurrentUser() user: JwtPayload,
+    @Param('runId') runId: string,
+    @Body() body: CorrectRunCountDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    const key = normalizeIdempotencyKey(idempotencyKey);
+    if (!key) {
+      throw new BadRequestException(
+        'Envie Idempotency-Key (8 a 200 caracteres) para corrigir a contagem.',
+      );
+    }
+    return this.runReceiptCorrections().correct(
+      user.tenantId,
+      this.branch(user),
+      runId,
+      body,
+      user,
+      key,
+      this.deliveryVersion(ifMatch, true, 'corrida')!,
+    );
+  }
+
+  /**
    * RECOLHER. Journal de dominio proprio (`delivery.run.collect`), como a
    * baixa unitaria; `Idempotency-Key` e obrigatorio e recusado com 400 legivel
    * antes de tocar o servico — o interceptor HTTP ja o exige, e esta linha e
@@ -733,6 +854,18 @@ export class DeliveryController {
     return user.branchId;
   }
 
+  private scope(user: JwtPayload) {
+    return { tenantId: user.tenantId, branchId: this.branch(user) };
+  }
+
+  /** Falha alto se alguem construiu o controller sem o servico das ocorrencias. */
+  private deliveryIncidents(): DeliveryIncidentService {
+    if (!this.incidents) {
+      throw new ServiceUnavailableException('Ocorrências indisponíveis');
+    }
+    return this.incidents;
+  }
+
   /** Falha alto se alguem construiu o controller sem o servico do link. */
   private courierLinks(): CourierLinkService {
     if (!this.links) {
@@ -755,6 +888,16 @@ export class DeliveryController {
       throw new ServiceUnavailableException('Recibo da corrida indisponível');
     }
     return this.receipts;
+  }
+
+  /** Falha alto se alguem construiu o controller sem a correcao do recibo. */
+  private runReceiptCorrections(): DeliveryRunReceiptCorrectionService {
+    if (!this.receiptCorrections) {
+      throw new ServiceUnavailableException(
+        'Correção do recibo da corrida indisponível',
+      );
+    }
+    return this.receiptCorrections;
   }
 
   /**

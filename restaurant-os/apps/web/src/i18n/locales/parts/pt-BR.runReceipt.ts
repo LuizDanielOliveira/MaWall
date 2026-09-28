@@ -238,6 +238,40 @@ const ptBRRunReceipt = {
       listAria: "Corridas recolhidas ou fechadas",
       dispatched: "Saiu {{time}}",
     },
+    /*
+     * "Corrigir contagem" (Entregas V3 6.5, FIN03): a correcao e uma revisao
+     * nova, nunca uma reescrita; nao move dinheiro; a diferenca e do servidor.
+     */
+    correction: {
+      title: "Corrigir contagem",
+      open: "Corrigir contagem",
+      intro:
+        "A contagem registrada fica na linha do tempo como foi gravada; a correção entra como uma revisão nova. Nenhum dinheiro é movido: o ajuste da gaveta continua no caixa.",
+      current: "Contado agora",
+      counted: "Valor contado corrigido",
+      reason: "Motivo da correção",
+      reasonPlaceholder: "Ex.: nota de R$ 10 achada na mochila",
+      reasonHint: "Obrigatório, com pelo menos 3 caracteres.",
+      serverDifference:
+        "A diferença é calculada pelo sistema contra o esperado desta revisão.",
+      submit: "Registrar correção",
+      sending: "Registrando…",
+      cancel: "Cancelar",
+      check: "Conferir envio",
+      done: "Correção registrada como R{{seq}}.",
+      uncertain:
+        "Sem confirmação do envio: a correção pode ter sido gravada. O recibo foi relido; confira e toque em “Conferir envio” para repetir o mesmo pedido.",
+      failure: {
+        stale:
+          "O recibo mudou desde que foi aberto. Confira os valores atualizados e corrija de novo.",
+        noChange: "O valor informado é o mesmo da contagem atual.",
+        notCollected: "Esta corrida não tem contagem registrada para corrigir.",
+        forbidden:
+          "Sem permissão para corrigir a contagem (é preciso ajustar caixa e baixar entregas).",
+        invalid: "Confira o valor e o motivo (pelo menos 3 caracteres).",
+        refused: "A correção não foi registrada.",
+      },
+    },
     cashPanel: {
       title: "Corridas com acerto pendente",
       desc: "O entregador já foi recebido na loja; o dinheiro da corrida espera o caixa.",

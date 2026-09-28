@@ -1230,19 +1230,34 @@
       "source": "V3 Anexo A",
       "scenario": "Pagamento parcial",
       "requirement": "Entrega física aceita e saldo/pendência corretos; não completar a diferença como receita ou desconto.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "f99d8b0b",
+          "result": "OK - 53 etapas; unitarios 656/9105; integracao 129/991"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test (dentro do gate)",
+          "sha": "f99d8b0b",
+          "result": "938/938"
+        }
+      ],
       "blockingReason": null,
-      "notes": "4.3 aceita a entrega com pagamento parcial e declara a parte recebida sem completar a diferenca; o Recolher ainda planeja como desconhecido (UNDERPAID_DECLARED). Baixa parcial e ocorrencia entram no 4.4/4.5",
+      "notes": "",
       "paths": [
-        "services/api/src/delivery/door-declaration-write.ts",
-        "services/api/src/delivery/courier-link.service.ts",
-        "services/api/src/delivery/delivery-run-collect.ts",
-        "apps/menu/src/courier/render.ts"
-      ]
+        "services/api/src/delivery/delivery-incident-write.ts",
+        "services/api/src/delivery/delivery-incident.ts",
+        "services/api/src/delivery/delivery-run-collect.ts"
+      ],
+      "tests": [
+        "delivery-incidents.integration: V3-PAY03 recebido em parte 30 de 70 = efeitos fisicos, PAYMENT_PARTIAL; o Recolher lanca os 30 (conta PARTIALLY_PAID), settledAt nulo, pendencia STOP_PARTIALLY_RECEIVED",
+        "door-payment.test: parte recebida com motivo no portal (4.3)"
+      ],
+      "decision": "mudanca financeira do 4.5: a parte recebida entra no razao; o resto vai ao financeiro pela ocorrencia, sem desconto"
     },
     {
       "id": "V3-PAY04",
@@ -1250,18 +1265,34 @@
       "source": "V3 Anexo A",
       "scenario": "Entregue e não recebeu pagamento",
       "requirement": "Ocorrência explícita; zero quitação fictícia; funcionário recebe a pendência contextual.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "f99d8b0b",
+          "result": "OK - 53 etapas; unitarios 656/9105; integracao 129/991"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test (dentro do gate)",
+          "sha": "f99d8b0b",
+          "result": "938/938"
+        }
+      ],
       "blockingReason": null,
-      "notes": "4.3 declara NOT_RECEIVED e o Recolher planeja NOT_RECEIVED sem resolucao (zero quitacao ficticia, testado); a ocorrencia explicita para o funcionario entra no 4.5",
+      "notes": "a ocorrencia PAYMENT_NOT_RECEIVED e o alerta para a equipe existem no servidor e a doca mostra o acerto pendente; o painel da ocorrencia na Central e do 4.8",
       "paths": [
-        "services/api/src/delivery/door-declaration-write.ts",
-        "services/api/src/delivery/courier-link.service.ts",
+        "services/api/src/delivery/delivery-incident-write.ts",
+        "services/api/src/delivery/delivery-incident.ts",
         "services/api/src/delivery/delivery-run-collect.ts",
-        "apps/menu/src/courier/render.ts"
+        "services/api/src/delivery/delivery-incident-alerts.ts"
+      ],
+      "tests": [
+        "delivery-run-collect-door.spec: V3-PAY04 NOT_RECEIVED declarado planeja NOT_RECEIVED sem resolucao",
+        "door-payment.test: V3-PAY04 no portal, 'Concluir sem receber' com motivo",
+        "delivery-incidents.integration: V3-INC07 Recolher com parada nao recebida = acerto pendente, corrida no painel e no portal"
       ]
     },
     {
@@ -1335,13 +1366,28 @@
       "source": "V3 Anexo A",
       "scenario": "Dinheiro efetivamente recebido e pagamento online posterior",
       "requirement": "Ambos os fatos preservados; conciliação/estorno pelo domínio correto, sem apagar evidência.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "f99d8b0b",
+          "result": "OK - 53 etapas; unitarios 656/9105; integracao 129/991"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "door-payment-conflict.integration: V3-PAY07 (a) dinheiro declarado e conta paga online depois = DOUBLE_PAID, tudo em custodia, a venda em dinheiro continua zero",
+        "delivery-run-collect-custody.spec: V3-PAY07 (a) a resolucao do operador nao transforma em venda o dinheiro de uma conta ja paga"
+      ],
+      "paths": [
+        "services/api/src/cash-registers/cash-custody.ts",
+        "services/api/src/delivery/delivery-run-collect.ts"
+      ],
+      "decision": "D3: o dinheiro fica em custodia fora da receita e a ocorrencia PAYMENT_CONFLICT vai ao financeiro; estorno so pelo dominio de quem tem a permissao"
     },
     {
       "id": "V3-PAY08",
@@ -1463,13 +1509,18 @@
       "source": "V3 Anexo A",
       "scenario": "Cliente ausente",
       "requirement": "Ocorrência ligada à tentativa chega à central e portal mostra acompanhamento, não só toast.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "servidor provado (delivery-incidents.integration e e2e V3-INC01: ocorrencia ligada a corrida, tentativa e entregador, notificada depois do commit, a Central lista); o acompanhamento no portal e o painel da Central sao do 4.7 e do 4.8",
+      "paths": [
+        "services/api/src/delivery/delivery-incident-write.ts",
+        "services/api/src/delivery/delivery-incident.ts",
+        "services/api/src/delivery/delivery-run-collect.ts"
+      ]
     },
     {
       "id": "V3-INC02",
@@ -1491,13 +1542,29 @@
       "source": "V3 Anexo A",
       "scenario": "Mercadoria deve voltar",
       "requirement": "Retorno permitido pelo desfecho apropriado sem marcar a parada como entregue.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "f99d8b0b",
+          "result": "OK - 53 etapas; unitarios 656/9105; integracao 129/991"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-incidents.integration: V3-INC03 RETURN_TO_STORE mantem DISPATCHED com attemptEndedAt, sem entregar, sem estoque e sem conta; o Recolher recebe a comida e a parada volta a fila",
+        "delivery-incidents.integration: V3-INC03 cancelar na rua abre a custodia e nenhum SALE_CONSUMPTION",
+        "delivery-incidents.integration: V3-INC03 (concorrencia) Entreguei x volta autorizada e Recolher x volta autorizada, sem 40P01"
+      ],
+      "paths": [
+        "services/api/src/delivery/delivery-incident-write.ts",
+        "services/api/src/delivery/delivery-incident.ts",
+        "services/api/src/delivery/delivery-run-collect.ts"
+      ]
     },
     {
       "id": "V3-INC04",
@@ -1505,13 +1572,18 @@
       "source": "V3 Anexo A",
       "scenario": "Loja envia instrução",
       "requirement": "Motoboy vê a mesma ocorrência/instrução; enviado, recebido e visto não são confundidos.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "servidor provado (delivery-incidents.integration V3-INC04: instrucao, recebida no celular e Entendi em tres estagios distintos); o portal mostrando a instrucao e do 4.7",
+      "paths": [
+        "services/api/src/delivery/delivery-incident-write.ts",
+        "services/api/src/delivery/delivery-incident.ts",
+        "services/api/src/delivery/delivery-run-collect.ts"
+      ]
     },
     {
       "id": "V3-INC05",
@@ -1519,13 +1591,27 @@
       "source": "V3 Anexo A",
       "scenario": "Mesma ocorrência reenviada por rede",
       "requirement": "Um registro por intenção e nenhuma avalanche de alertas.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "f99d8b0b",
+          "result": "OK - 53 etapas; unitarios 656/9105; integracao 129/991"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-incidents.integration: V3-INC05 a mesma chave duas vezes ao mesmo tempo = uma linha e UM alerta; duas intencoes do mesmo tipo = uma ativa e um REPEATED"
+      ],
+      "paths": [
+        "services/api/src/delivery/delivery-incident-write.ts",
+        "services/api/src/delivery/delivery-incident.ts",
+        "services/api/src/delivery/delivery-run-collect.ts"
+      ]
     },
     {
       "id": "V3-INC06",
@@ -1533,13 +1619,33 @@
       "source": "V3 Anexo A",
       "scenario": "Ocorrência pede estorno ou ajuste de estoque",
       "requirement": "Encaminha ao domínio autorizado; portal não recebe poderes financeiros.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "f99d8b0b",
+          "result": "OK - 53 etapas; unitarios 656/9105; integracao 129/991"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "f99d8b0b",
+          "result": "7 suites, 22/22"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-incidents.integration: V3-INC06 pedir estorno + encaminhar ao caixa = zero RefundIntent, PaymentReversal, StockMovement, ExternalPaymentRecord e CashMovement",
+        "delivery-incidents.e2e: V3-INC06 o token do motoboy na Central e 401; a prova inventada e 409"
+      ],
+      "paths": [
+        "services/api/src/delivery/delivery-incident-write.ts",
+        "services/api/src/delivery/delivery-incident.ts",
+        "services/api/src/delivery/delivery-run-collect.ts"
+      ]
     },
     {
       "id": "V3-INC07",
@@ -1547,13 +1653,28 @@
       "source": "V3 Anexo A",
       "scenario": "Pessoa retorna com acerto pendente",
       "requirement": "Presença correta, pendência encontrável e liberação conforme política explícita.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "f99d8b0b",
+          "result": "OK - 53 etapas; unitarios 656/9105; integracao 129/991"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-incidents.integration: V3-INC07 Recolher com parada nao recebida = presenca, acerto pendente, entregador AVAILABLE, corrida no painel e no portal; a conta quitada fecha a ocorrencia na varredura"
+      ],
+      "paths": [
+        "services/api/src/delivery/delivery-incident-write.ts",
+        "services/api/src/delivery/delivery-incident.ts",
+        "services/api/src/delivery/delivery-run-collect.ts"
+      ],
+      "decision": "D7: presenca e dinheiro sao separados; a pessoa e liberada com a pendencia visivel"
     },
     {
       "id": "V3-UX01",
@@ -1823,13 +1944,38 @@
       "source": "V3 Anexo A",
       "scenario": "Acerto posterior à contagem inicial",
       "requirement": "Preserva contagem/motivo originais e mostra revisão sem reescrever a história.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "f99d8b0b",
+          "result": "OK - 53 etapas; unitarios 656/9105; integracao 129/991"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "f99d8b0b",
+          "result": "7 suites, 22/22"
+        },
+        {
+          "command": "cd apps/web && node --test ./src/lib/*.test.mjs (dentro do gate)",
+          "sha": "f99d8b0b",
+          "result": "3543/3543"
+        }
+      ],
       "blockingReason": null,
-      "notes": "historico so de acrescimo com R1 intacto provado (6.1: FIN03a/c); falta o fluxo de correcao e a tela (6.5)"
+      "notes": "",
+      "tests": [
+        "delivery-run-receipt.e2e: V3-FIN03 (6.5) sem cash_register.adjust 403; sem If-Match 428; If-Match velho 409 com o recibo atual; a correcao vira R2 e a mesma chave repete a resposta",
+        "delivery-run-dock.behavior: V3-FIN03 (6.3) a linha do tempo mostra o R1 como foi gravado",
+        "delivery-run-dock.behavior: V3-FIN03 (6.5) um POST com If-Match; o duplo toque faz uma chamada; o R1 fica como foi gravado"
+      ],
+      "paths": [
+        "services/api/src/delivery/delivery-run-receipt-correction.service.ts",
+        "apps/web/src/components/delivery/run-receipt"
+      ]
     },
     {
       "id": "V3-FIN04",

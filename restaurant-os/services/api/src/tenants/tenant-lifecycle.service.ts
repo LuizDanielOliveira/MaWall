@@ -423,6 +423,25 @@ const REDACT_DELIVERY_ORDER = {
   deliveryProofNote: null,
 } satisfies Prisma.DeliveryOrderUpdateManyMutationInput;
 
+/*
+ * A OCORRENCIA DA ENTREGA (Entregas V3 4.4) fica — ela explica a volta da
+ * mercadoria e o conflito de pagamento que o razao registrou —, e o texto
+ * livre sai. Duas escritas porque a CHECK da instrucao exige texto quando ha
+ * instrucao registrada: a nota vira nula em todas; a instrucao vira marcador so
+ * onde havia instrucao.
+ */
+const REDACT_DELIVERY_INCIDENT_NOTE = {
+  note: null,
+} satisfies Prisma.DeliveryIncidentUpdateManyMutationInput;
+
+const REDACT_DELIVERY_INCIDENT_INSTRUCTION = {
+  instruction: M,
+} satisfies Prisma.DeliveryIncidentUpdateManyMutationInput;
+
+const REDACT_DELIVERY_INCIDENT_ENTRY = {
+  body: null,
+} satisfies Prisma.DeliveryIncidentEntryUpdateManyMutationInput;
+
 const REDACT_RESERVATION = {
   name: M,
   phone: null,
@@ -505,6 +524,11 @@ export const TENANT_ANONYMIZATION_COLUMNS: Record<string, readonly string[]> = {
   CustomerNote: ['note', 'createdBy'],
   PublicOrderTicket: Object.keys(REDACT_PUBLIC_ORDER_TICKET),
   DeliveryOrder: Object.keys(REDACT_DELIVERY_ORDER),
+  DeliveryIncident: [
+    ...Object.keys(REDACT_DELIVERY_INCIDENT_NOTE),
+    ...Object.keys(REDACT_DELIVERY_INCIDENT_INSTRUCTION),
+  ],
+  DeliveryIncidentEntry: Object.keys(REDACT_DELIVERY_INCIDENT_ENTRY),
   DeliveryProofPhoto: ['bytes', 'latitude', 'longitude'],
   CourierRunToken: ['lastLatitude', 'lastLongitude', 'tokenHash'],
   CourierDeliveryTrace: ['outbound', 'returning'],
@@ -946,6 +970,22 @@ export class TenantLifecycleService {
       await tx.deliveryOrder.updateMany({
         where: { tenantId },
         data: REDACT_DELIVERY_ORDER,
+      })
+    ).count;
+    rows.DeliveryIncident = (
+      await tx.deliveryIncident.updateMany({
+        where: { tenantId },
+        data: REDACT_DELIVERY_INCIDENT_NOTE,
+      })
+    ).count;
+    await tx.deliveryIncident.updateMany({
+      where: { tenantId, instruction: { not: null } },
+      data: REDACT_DELIVERY_INCIDENT_INSTRUCTION,
+    });
+    rows.DeliveryIncidentEntry = (
+      await tx.deliveryIncidentEntry.updateMany({
+        where: { tenantId },
+        data: REDACT_DELIVERY_INCIDENT_ENTRY,
       })
     ).count;
     rows.Reservation = (

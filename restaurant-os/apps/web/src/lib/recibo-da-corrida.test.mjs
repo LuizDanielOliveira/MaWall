@@ -219,6 +219,9 @@ test("o modelo nao faz aritmetica de dinheiro — so copia o que o servidor mand
     "../components/delivery/run-receipt/RunHistoryList.tsx",
     "../components/delivery/run-receipt/RunHistoryRow.tsx",
     "../components/delivery/run-receipt/CashDeliveryRuns.tsx",
+    // 6.5: a correcao manda o valor digitado; a diferenca e do servidor.
+    "../components/delivery/run-receipt/RunCountCorrection.tsx",
+    "../components/delivery/run-receipt/run-receipt-correction.ts",
   ]) {
     if (!existsSync(new URL(file, import.meta.url))) continue;
     const code = stripped(read(file));
@@ -315,6 +318,9 @@ const LAZY_ONLY = [
   "src/components/delivery/run-receipt/run-receipt-model.ts",
   "src/components/delivery/run-receipt/run-receipt-api.ts",
   "src/components/delivery/run-receipt/run-receipt-text.ts",
+  // 6.5: "Corrigir contagem" chega com o recibo, nunca na abertura da rota.
+  "src/components/delivery/run-receipt/RunCountCorrection.tsx",
+  "src/components/delivery/run-receipt/run-receipt-correction.ts",
   "src/i18n/locales/parts/pt-BR.runReceipt.ts",
   "src/i18n/locales/parts/en-US.runReceipt.ts",
 ];
@@ -362,6 +368,9 @@ test("nada do recibo no fecho estatico de /app/delivery nem de /app/cash", () =>
   // E a propria prova nao olha para o nada: o inspetor (sob demanda) alcanca.
   const inspector = staticClosure(["../components/delivery/run-receipt/RunReceiptView.tsx"]);
   assert.ok(inspector.has("src/components/delivery/run-receipt/run-receipt-model.ts"));
+  // O formulario da correcao viaja no MESMO chunk do recibo (6.5).
+  assert.ok(inspector.has("src/components/delivery/run-receipt/RunCountCorrection.tsx"));
+  assert.ok(inspector.has("src/components/delivery/run-receipt/run-receipt-correction.ts"));
 });
 
 test("o limite do orcamento da rota continua cobrado pelos nomes dos chunks no build", () => {

@@ -1585,7 +1585,10 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // a avisar o canal, a funcao do aviso de revogacao do link e o bloco dos
   // dois gatilhos de CourierRunToken (20260928090000), presos ao arquivo
   // inteiro e a prova PG18 do aviso so depois do COMMIT.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 47);
+  // 47 -> 49 (28/09/2026): Entregas V3 4.4 — a funcao e o bloco dos dois
+  // gatilhos adiados da revisao do portal na tabela NOVA das ocorrencias
+  // (20260928140000), presos ao arquivo inteiro e a prova PG18.
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 49);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

@@ -36,6 +36,32 @@ import {
   safeErrorDescriptor,
 } from '../observability/safe-log';
 import { SettingsService } from '../settings/settings.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import {
+  DELIVERY_INCIDENT_ROUTED_TYPES,
+  paymentPendingAlertInput,
+  paymentPendingIncidents,
+  routedAlertInput,
+  unattendedAlertInput,
+} from '../delivery/delivery-incident-alerts';
+import {
+  ACTIVE_INCIDENT_STATUSES,
+  DELIVERY_INCIDENT_RENOTIFY_AFTER_MS,
+  DELIVERY_INCIDENT_UNSEEN_ALERT_AFTER_MS,
+  PAYMENT_INCIDENT_KINDS,
+} from '../delivery/delivery-incident';
+import { emitIncidentNotices } from '../delivery/delivery-incident.service';
+import {
+  incidentNotice,
+  INCIDENT_ROW_SELECT,
+  type IncidentNotice,
+} from '../delivery/delivery-incident-write';
+import {
+  findDoorPaymentConflicts,
+  findPaidPaymentIncidents,
+  openDoorConflictWithin,
+  settlePaidPaymentIncidentWithin,
+} from '../delivery/door-payment-conflicts';
 import {
   CHANNEL_API_MISUSE,
   CHANNEL_API_MISUSE_WARNING,
@@ -44,6 +70,8 @@ import {
   CHANNEL_ORDER_HELD,
   CHANNEL_POLLING_FAILING,
   CHANNEL_TOKEN_REFRESH_FAILING,
+  DELIVERY_INCIDENT_UNATTENDED,
+  DELIVERY_PAYMENT_PENDING,
   DELIVERY_PHYSICAL_EFFECT_PENDING,
   PRINT_FEED_UNATTENDED,
   PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
@@ -256,6 +284,10 @@ const PUBLIC_LINK_DEFAULT_PREP_MINUTES = 40;
 const DELIVERY_PHYSICAL_PENDING_GRACE_MS = 2 * 60_000;
 const DELIVERY_PHYSICAL_PENDING_LOOKBACK_MS = 30 * 24 * 3_600_000;
 const DELIVERY_PHYSICAL_PENDING_MAX_ALERTS = 25;
+// Pendencias de pagamento de entrega (Entregas V3 4.4): quantas ocorrencias uma
+// passada mantem em alerta. O fechamento reconfere pelo id, entao o teto nunca
+// fecha um alerta cuja ocorrencia continua aberta.
+const DOOR_PAYMENT_PENDING_MAX_ALERTS = 50;
 
 type BranchScanClaim = {
   tenantId: string;
@@ -319,6 +351,11 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     // impressao desassistida e pulada em vez de derrubar a varredura inteira.
     @Optional()
     private readonly printFeedWatch?: PrintFeedWatchService,
+    // Opcional pelo mesmo motivo: sem a sala, a varredura dos conflitos da
+    // porta abre a ocorrencia e o detector reemite o aviso depois (Entregas
+    // V3 4.4). `RealtimeModule` e global; o Nest injeta o real.
+    @Optional()
+    private readonly realtime?: RealtimeService,
   ) {}
 
   onModuleInit() {
@@ -501,6 +538,8 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
             claim,
           );
           await this.checkDeliveryPhysicalEffectsPending(ctx, now, claim);
+          await this.checkDoorPaymentConflicts(ctx, now, claim);
+          await this.checkDeliveryIncidentsUnattended(ctx, now, claim);
           await this.completeBranchScan(claim);
           result.checked += 1;
         } catch (error) {
@@ -2524,6 +2563,275 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       [DELIVERY_PHYSICAL_EFFECT_PENDING],
       'DeliveryOrder',
       reconferir.filter((deliveryId) => !aindaPendentes.has(deliveryId)),
+    );
+  }
+
+  // ---- Conflitos de pagamento da porta (Entregas V3 4.4) ---------------
+
+  /**
+   * `checkDoorPaymentConflicts` (§2.6, PAY07). Duas coisas por passada:
+   *
+   *   1. ABRE o `PAYMENT_CONFLICT` que nenhum comando viu — a porta declarou
+   *      dinheiro e a conta foi paga depois, antes do recolhimento; ou a porta
+   *      ja foi baixada e o Pix ficou preso (`SETTLE_BLOCKED`) depois. Cada
+   *      abertura e UMA transacao de efeito da varredura (cerca da filial) com
+   *      conta -> entrega -> ocorrencia, e reconfere tudo sob as travas;
+   *   2. MANTEM o alerta `DELIVERY_PAYMENT_PENDING` (BILLS) de cada pendencia
+   *      de pagamento ativa, e fecha o das que encerraram.
+   *
+   * Nada e apagado ou estornado daqui: a ocorrencia vai ao financeiro, que
+   * resolve no endpoint dele.
+   */
+  private async checkDoorPaymentConflicts(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const scope = { tenantId: ctx.tenantId, branchId: ctx.branchId };
+    const candidates = await findDoorPaymentConflicts(this.prisma, scope);
+    const notices: IncidentNotice[] = [];
+    for (const candidate of candidates) {
+      const notice = await this.withBranchScanEffect(claim, (tx) =>
+        openDoorConflictWithin(tx, scope, candidate, now),
+      );
+      claim.execution?.signal.throwIfAborted();
+      if (notice) notices.push(notice);
+    }
+    // A PENDENCIA QUE A CONTA QUITOU (Entregas V3 4.5, INC07): o "nao
+    // recebido" e o "recebido em parte" cuja conta zerou fecham sozinhos, com
+    // as travas conta -> entrega -> ocorrencia.
+    for (const paid of await findPaidPaymentIncidents(this.prisma, scope)) {
+      const resolved = await this.withBranchScanEffect(claim, (tx) =>
+        settlePaidPaymentIncidentWithin(tx, scope, paid, now),
+      );
+      claim.execution?.signal.throwIfAborted();
+      notices.push(...resolved);
+    }
+    if (notices.length > 0 && this.realtime) {
+      await emitIncidentNotices(
+        { prisma: this.prisma, realtime: this.realtime, logger: this.logger },
+        scope,
+        notices,
+      );
+    }
+
+    const pending = await paymentPendingIncidents(
+      this.prisma,
+      scope,
+      DOOR_PAYMENT_PENDING_MAX_ALERTS,
+    );
+    for (const incident of pending) {
+      await this.upsertAlert(
+        claim,
+        paymentPendingAlertInput(scope, incident, incident.deliveryCode),
+      );
+    }
+    // Fecha so o que foi RECONFERIDO: o alerta cuja ocorrencia encerrou.
+    const abertos = await this.prisma.operationalAlert.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        type: DELIVERY_PAYMENT_PENDING,
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+        entityId: { not: null },
+      },
+      select: { entityId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: DOOR_PAYMENT_PENDING_MAX_ALERTS * 4,
+    });
+    const alertados = abertos
+      .map((alerta) => alerta.entityId)
+      .filter((id): id is string => id !== null);
+    if (alertados.length > 0) {
+      const ativas = await this.prisma.deliveryIncident.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          id: { in: alertados },
+          status: { in: ['OPEN', 'IN_REVIEW', 'ROUTED'] },
+        },
+        select: { id: true },
+      });
+      const vivas = new Set(ativas.map((row) => row.id));
+      await this.resolveReconfirmedAlerts(
+        claim,
+        [DELIVERY_PAYMENT_PENDING],
+        'DeliveryIncident',
+        alertados.filter((id) => !vivas.has(id)),
+      );
+    }
+  }
+
+  /**
+   * O DETECTOR DAS OCORRENCIAS DA ENTREGA (Entregas V3 4.5, §2.6, D6):
+   *
+   *   1. REEMITE o aviso que nao saiu: ativa, sem `notifiedAt` ha 30 s (o
+   *      carimbo e do caminho do aviso, com a entrada `NOTIFIED`);
+   *   2. ALERTA `DELIVERY_INCIDENT_UNATTENDED` a ativa que ninguem abriu em
+   *      2 min, e fecha o alerta quando alguem abre ou ela encerra;
+   *   3. MANTEM o alerta de ENCAMINHADA no modulo do dono enquanto ela estiver
+   *      `ROUTED` (as de pagamento ja tem `DELIVERY_PAYMENT_PENDING`), e fecha
+   *      quando ela sai de la.
+   *
+   * Um alerta por ocorrencia (entidade), deduplicado pelo indice de alerta
+   * ativo — nenhuma avalanche (INC05). Sem texto livre (D10).
+   */
+  private async checkDeliveryIncidentsUnattended(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const scope = { tenantId: ctx.tenantId, branchId: ctx.branchId };
+    const active = [...ACTIVE_INCIDENT_STATUSES] as string[];
+    const quiet = await this.prisma.deliveryIncident.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        status: { in: active },
+        notifiedAt: null,
+        createdAt: {
+          lte: new Date(now.getTime() - DELIVERY_INCIDENT_RENOTIFY_AFTER_MS),
+        },
+      },
+      select: INCIDENT_ROW_SELECT,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: DOOR_PAYMENT_PENDING_MAX_ALERTS,
+    });
+    if (quiet.length > 0 && this.realtime) {
+      await emitIncidentNotices(
+        { prisma: this.prisma, realtime: this.realtime, logger: this.logger },
+        scope,
+        quiet.map(incidentNotice),
+      );
+    }
+
+    const subject = {
+      id: true,
+      kind: true,
+      severity: true,
+      deliveryId: true,
+      runId: true,
+      routedTo: true,
+      requestedAction: true,
+    } as const;
+    const [unseen, routed] = await Promise.all([
+      this.prisma.deliveryIncident.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          status: { in: active },
+          seenAt: null,
+          createdAt: {
+            lte: new Date(
+              now.getTime() - DELIVERY_INCIDENT_UNSEEN_ALERT_AFTER_MS,
+            ),
+          },
+        },
+        select: subject,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: DOOR_PAYMENT_PENDING_MAX_ALERTS,
+      }),
+      this.prisma.deliveryIncident.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          status: 'ROUTED',
+          kind: { notIn: [...PAYMENT_INCIDENT_KINDS] },
+        },
+        select: subject,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: DOOR_PAYMENT_PENDING_MAX_ALERTS,
+      }),
+    ]);
+    const deliveryIds = [
+      ...new Set(
+        [...unseen, ...routed]
+          .map((row) => row.deliveryId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    const codes =
+      deliveryIds.length === 0
+        ? []
+        : await this.prisma.deliveryOrder.findMany({
+            where: {
+              tenantId: ctx.tenantId,
+              branchId: ctx.branchId,
+              id: { in: deliveryIds },
+            },
+            select: { id: true, code: true },
+          });
+    const codeOf = new Map(codes.map((row) => [row.id, row.code]));
+    const code = (deliveryId: string | null) =>
+      deliveryId ? (codeOf.get(deliveryId) ?? null) : null;
+    for (const incident of unseen) {
+      await this.upsertAlert(
+        claim,
+        unattendedAlertInput(scope, incident, code(incident.deliveryId)),
+      );
+    }
+    for (const incident of routed) {
+      await this.upsertAlert(
+        claim,
+        routedAlertInput(scope, incident, code(incident.deliveryId)),
+      );
+    }
+
+    // Fecha o que foi RECONFERIDO: a ocorrencia que alguem abriu ou encerrou,
+    // e a que saiu de `ROUTED`.
+    const open = await this.prisma.operationalAlert.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        type: {
+          in: [DELIVERY_INCIDENT_UNATTENDED, ...DELIVERY_INCIDENT_ROUTED_TYPES],
+        },
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+        entityId: { not: null },
+      },
+      select: { type: true, entityId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: DOOR_PAYMENT_PENDING_MAX_ALERTS * 4,
+    });
+    if (open.length === 0) return;
+    const referenced = [
+      ...new Set(
+        open
+          .map((alert) => alert.entityId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    const current = await this.prisma.deliveryIncident.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        id: { in: referenced },
+      },
+      select: { id: true, status: true, seenAt: true },
+    });
+    const byId = new Map(current.map((row) => [row.id, row]));
+    const staleUnseen = open
+      .filter((alert) => alert.type === DELIVERY_INCIDENT_UNATTENDED)
+      .map((alert) => alert.entityId as string)
+      .filter((id) => {
+        const row = byId.get(id);
+        return !row || row.seenAt !== null || !active.includes(row.status);
+      });
+    const staleRouted = open
+      .filter((alert) => alert.type !== DELIVERY_INCIDENT_UNATTENDED)
+      .map((alert) => alert.entityId as string)
+      .filter((id) => byId.get(id)?.status !== 'ROUTED');
+    await this.resolveReconfirmedAlerts(
+      claim,
+      [DELIVERY_INCIDENT_UNATTENDED],
+      'DeliveryIncident',
+      [...new Set(staleUnseen)],
+    );
+    await this.resolveReconfirmedAlerts(
+      claim,
+      [...DELIVERY_INCIDENT_ROUTED_TYPES],
+      'DeliveryIncident',
+      [...new Set(staleRouted)],
     );
   }
 

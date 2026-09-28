@@ -73,6 +73,13 @@ export type LockedDoorContext = {
   /** A revisao mais recente da tentativa atual, ou nula. */
   latest: DoorDeclarationRecord | null;
   runCollectedAt: Date | null;
+  /**
+   * "JA RECEBI DO CLIENTE" (Entregas V3 4.4, §1.7): na porta que a vista diz
+   * PAGA, o que o motoboy pode declarar ter recebido e o TOTAL da conta (ou do
+   * pedido, sem conta) — o cliente pagou online e tambem na porta. Nulo quando
+   * a porta nao esta paga ou e de parceiro.
+   */
+  paidConflictDueCents: number | null;
 };
 
 type DoorTx = Pick<
@@ -153,7 +160,11 @@ export async function lockedDoorContextWithin(
     policy,
     runCollectedAt,
   });
-  return { view, policy, latest, runCollectedAt };
+  const paidConflictDueCents =
+    view.state === 'PAID' && policy.refusal === null
+      ? (bill?.totalCents ?? stop.totalCents)
+      : null;
+  return { view, policy, latest, runCollectedAt, paidConflictDueCents };
 }
 
 /** A recusa pura vira a excecao HTTP, com o corpo inteiro (sem PII). */
@@ -188,9 +199,23 @@ export function assertDoorCommandWithin(
     throw doorRefusalException(changed, { payment: context.view });
   }
   if (command.payment === null) return null;
+  /*
+   * A PORTA PAGA COM DINHEIRO RECEBIDO (§1.7, "Ja recebi do cliente"): o
+   * motoboy viu a porta mudar para paga (409 da base) e disse, com uma
+   * intencao nova, que ja tinha recebido o valor inteiro. So `RECEIVED`, so
+   * na correcao nao, e contra o total da conta: o que ele declara vira
+   * custodia no recolhimento, nunca venda, e a ocorrencia de conflito leva o
+   * caso ao financeiro.
+   */
+  const paidConflict =
+    context.view.state === 'PAID' &&
+    context.paidConflictDueCents !== null &&
+    command.basis.state === 'PAID' &&
+    command.payment.outcome === 'RECEIVED' &&
+    options.requireRevision !== true;
   const validation = validateDoorPayment(
     command.payment,
-    context.view.dueCents,
+    paidConflict ? context.paidConflictDueCents : context.view.dueCents,
     context.policy,
   );
   if (!validation.ok) throw doorRefusalException(validation.refusal);
@@ -231,6 +256,8 @@ export async function recordDoorDeclarationWithin(
     dueAtAcceptCents: number | null;
     previous: { id: string; revision: number } | null;
     now: Date;
+    /** A ocorrencia de pagamento que esta revisao abriu (4.4/4.5), ou nula. */
+    incidentId?: string | null;
   },
 ): Promise<{ id: string; revision: number; at: Date }> {
   const { tenantId, branchId, stop, accepted } = input;
@@ -265,6 +292,7 @@ export async function recordDoorDeclarationWithin(
       basisState: input.basis.state,
       basisRevision: input.basis.declarationRevision,
       dueAtAcceptCents: input.dueAtAcceptCents,
+      incidentId: input.incidentId ?? null,
       createdAt: at,
     },
     select: { id: true },

@@ -473,6 +473,9 @@ describe('a parada NAO RECEBIDA (26/09/2026)', () => {
       // O que o sistema diria dela fica guardado para a trilha.
       unknownReason: 'ONLINE_NOT_CONFIRMED',
       declaredTenderedCents: null,
+      // Entregas V3 4.4: nao recebido nao e custodia nem excesso eletronico.
+      custodyCents: 0,
+      electronicExcessCents: 0,
     });
     // Nada e somado, nada e inventado: a especie e a de A mais o fundo, e a
     // parada nao aparece nem em eletronicos, nem em pre-pagos, nem em

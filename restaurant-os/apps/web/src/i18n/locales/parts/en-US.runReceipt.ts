@@ -235,6 +235,36 @@ const enUSRunReceipt = {
       listAria: "Collected or closed runs",
       dispatched: "Left {{time}}",
     },
+    correction: {
+      title: "Correct count",
+      open: "Correct count",
+      intro:
+        "The recorded count stays in the timeline exactly as it was saved; the correction becomes a new revision. No money moves: drawer adjustments stay in the cash register.",
+      current: "Counted now",
+      counted: "Corrected counted amount",
+      reason: "Reason for the correction",
+      reasonPlaceholder: "E.g. a $10 bill found in the courier bag",
+      reasonHint: "Required, at least 3 characters.",
+      serverDifference:
+        "The difference is computed by the system against this revision's expected amount.",
+      submit: "Record correction",
+      sending: "Recording…",
+      cancel: "Cancel",
+      check: "Check submission",
+      done: "Correction recorded as R{{seq}}.",
+      uncertain:
+        "No confirmation from the server: the correction may have been saved. The receipt was reloaded; check it and tap “Check submission” to repeat the same request.",
+      failure: {
+        stale:
+          "The receipt changed since it was opened. Check the updated amounts and correct again.",
+        noChange: "The amount is the same as the current count.",
+        notCollected: "This run has no recorded count to correct.",
+        forbidden:
+          "You are not allowed to correct the count (it takes register adjustment and delivery settlement).",
+        invalid: "Check the amount and the reason (at least 3 characters).",
+        refused: "The correction was not recorded.",
+      },
+    },
     cashPanel: {
       title: "Runs with pending settlement",
       desc: "The courier was already received at the store; the run's cash is waiting for the register.",

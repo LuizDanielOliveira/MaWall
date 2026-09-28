@@ -10,6 +10,7 @@ import {
   publicConfigFingerprint,
   publicConfigInputs,
 } from './public-config-fingerprint.mjs';
+import { minifyPublicScript } from './public-scripts.mjs';
 
 const HERMETIC_VITE_PROFILE_ENV = 'MAWALL_HERMETIC_VITE_PROFILE_JSON';
 const HERMETIC_VITE_DISABLED_ENV_PREFIX = 'MAWALL_VITE_AUTOMATIC_ENV_DISABLED_';
@@ -245,6 +246,38 @@ function headHintsPlugin(apiUrl: string): Plugin {
         bundleFileNames: Object.keys(ctx.bundle ?? {}),
         apiUrl,
       });
+    },
+  };
+}
+
+/**
+ * OS SCRIPTS DE `public/` VAO MINIFICADOS PARA O `dist` (hoje, so `3ds.js`).
+ *
+ * O Vite copia `public/` no `renderStart` e grava o bundle depois; o asset
+ * emitido aqui, com o MESMO nome, e o que fica no disco. Os dois builds (loja
+ * e portal) copiam `public/` para o mesmo `dist`, entao os dois emitem — senao
+ * o do portal, que roda por ultimo, devolveria a copia crua. O porque, e a
+ * prova de que o script minificado se comporta igual, estao em
+ * `./public-scripts.mjs` e em `3ds-challenge-origin.test.mjs`.
+ */
+const PUBLIC_DIR = fileURLToPath(new URL('./public/', import.meta.url));
+
+function publicScriptsPlugin(): Plugin {
+  return {
+    name: 'menu-public-scripts',
+    apply: 'build',
+    generateBundle() {
+      for (const name of readdirSync(PUBLIC_DIR)) {
+        if (!name.endsWith('.js')) continue;
+        this.emitFile({
+          type: 'asset',
+          fileName: name,
+          source: minifyPublicScript(
+            name,
+            readFileSync(`${PUBLIC_DIR}${name}`, 'utf8'),
+          ),
+        });
+      }
     },
   };
 }
@@ -596,6 +629,7 @@ export function menuViteConfig(document: MenuDocument) {
         emitManifest: document === 'store',
       }),
       headHintsPlugin(env.VITE_API_URL ?? ''),
+      publicScriptsPlugin(),
       // No `vite dev`, `/pedir/e/<token>` cai no fallback de SPA e abre a
       // loja; em producao quem serve `courier.html` nessa rota e `serve.mjs`.
       // Este middleware faz o dev se comportar como a producao.
@@ -615,15 +649,51 @@ export function menuViteConfig(document: MenuDocument) {
        * apagar nada: o artefato da loja sai byte a byte igual ao de antes.
        */
       emptyOutDir: document === 'store',
-      ...(document === 'courier'
-        ? {
-            rolldownOptions: {
+      rolldownOptions: {
+        /*
+         * CONSTANTE IMPORTADA VAI INLINE ONDE E USADA (28/09/2026).
+         *
+         * O padrao do Rolldown (`smart`) so troca a referencia pelo valor em
+         * condicao de `if`, ternario e `&&`/`||`/`??`. Com `all`, toda
+         * `export const X = <literal>` importada vira o literal no uso, e a
+         * declaracao some quando nao sobra ninguem lendo. Medido: loja
+         * -143 B brotli (entrada -111), portal sem diferenca. Nao muda
+         * comportamento: so literais primitivos entram, e `const` nao troca de
+         * valor.
+         */
+        optimization: { inlineConst: { mode: 'all' } },
+        ...(document === 'courier'
+          ? {
               input: {
                 courier: fileURLToPath(
                   new URL(`./${COURIER_DOCUMENT}`, import.meta.url),
                 ),
               },
-            },
+            }
+          : {}),
+      },
+      ...(document === 'courier'
+        ? {
+            /*
+             * SEM O POLYFILL DE `modulepreload` NO PORTAL (28/09/2026).
+             *
+             * O Vite injeta na entrada um script que, em navegador sem
+             * `modulepreload` (Firefox < 115, Safari < 17), busca por `fetch`
+             * cada `<link rel="modulepreload">` do documento e observa o DOM
+             * inteiro esperando os que o `__vitePreload` insere antes de um
+             * `import()`. O portal nao tem nenhum dos dois: `courier.html`
+             * nao pre-carrega nada (o portal e um pedaco so) e o codigo dele
+             * nao tem `import()`. O polyfill nunca achava o que buscar — so
+             * pesava 216 B brotli e, nesses navegadores, deixava um
+             * `MutationObserver` olhando cada troca de tela. A loja continua
+             * com ele: la o `index.html` pre-carrega dois pedacos e as telas
+             * sob demanda passam pelo `__vitePreload`.
+             *
+             * Se o portal ganhar um `import()`, o carregamento continua certo
+             * em todo navegador; so a busca antecipada das dependencias dele
+             * deixa de existir nos dois antigos — e esta linha e que decide.
+             */
+            modulePreload: { polyfill: false },
           }
         : {}),
       /*

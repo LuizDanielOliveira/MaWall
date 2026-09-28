@@ -75,7 +75,7 @@ type PortalStop = {
 };
 
 type PortalView = {
-  capabilities?: { doorPaymentV2: boolean };
+  capabilities?: { doorPaymentV2: boolean; incidents?: boolean };
   run: { stops: PortalStop[] };
   command?: { outcome: string };
 };
@@ -158,7 +158,11 @@ describe('Pagamento da porta pelo HTTP (e2e, Entregas V3 4.3)', () => {
     const runToken = await issueLink(f.courierId);
 
     const vista = await readPortal(runToken);
-    expect(vista.capabilities).toEqual({ doorPaymentV2: true });
+    // As ocorrencias (Entregas V3 4.5) sao anunciadas ao lado.
+    expect(vista.capabilities).toEqual({
+      doorPaymentV2: true,
+      incidents: true,
+    });
     const a = stopOf(vista, f.deliveryA);
     const b = stopOf(vista, f.deliveryB);
     expect(a.payment).toMatchObject({

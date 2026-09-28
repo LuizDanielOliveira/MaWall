@@ -37,7 +37,9 @@ describe('plano de encerramento de conta', () => {
     const inventoried = PERSONAL_DATA_MODELS.map((entry) => entry.model).sort();
 
     expect(decided).toEqual(inventoried);
-    expect(decided).toHaveLength(22);
+    // 24 desde 28/09/2026: a ocorrencia da entrega e o fio dela (Entregas V3
+    // 4.4), os dois com texto livre redigido.
+    expect(decided).toHaveLength(24);
   });
 
   it('decide sobre TODA coluna pessoal declarada — tratada ou preservada, nunca esquecida', () => {
@@ -114,6 +116,8 @@ describe('plano de encerramento de conta', () => {
       'CourierRunToken',
       'Customer',
       'CustomerNote',
+      'DeliveryIncident',
+      'DeliveryIncidentEntry',
       'DeliveryOrder',
       'DeliveryProofPhoto',
       'EmailDeliveryAttempt',

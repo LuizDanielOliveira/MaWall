@@ -179,6 +179,39 @@ export const PAYMENT_CHARGE_DISPUTED = 'PAYMENT_CHARGE_DISPUTED';
 export const DELIVERY_PHYSICAL_EFFECT_PENDING =
   'DELIVERY_PHYSICAL_EFFECT_PENDING';
 
+/**
+ * PAGAMENTO DE ENTREGA PENDENTE COM O FINANCEIRO (Entregas V3 4.4/4.5).
+ *
+ * Um por OCORRENCIA de pagamento ativa (`DeliveryIncident`): o conflito
+ * `PAYMENT_CONFLICT` (dinheiro na porta + pagamento online — custodia ou
+ * cobranca presa) desde que nasce, e o "nao recebido" e o "recebido em parte"
+ * depois do recolhimento. Modulo BILLS: quem resolve e quem tem a permissao da
+ * conta e do estorno, no endpoint do dono — a entrega so encaminha (§2.5).
+ * Sem dado pessoal: codigo da entrega, tipo e ids. Resolve sozinho quando a
+ * ocorrencia encerra.
+ */
+export const DELIVERY_PAYMENT_PENDING = 'DELIVERY_PAYMENT_PENDING';
+
+/**
+ * OCORRENCIA DA ENTREGA QUE NINGUEM ABRIU (Entregas V3 4.5, D6): ativa e sem
+ * `seenAt` ha 2 minutos. Modulo SYSTEM, como os de canal: quem abre a
+ * ocorrencia e qualquer pessoa com a Central aberta, nao um cargo. Resolve
+ * sozinho quando alguem abre ou a ocorrencia encerra.
+ */
+export const DELIVERY_INCIDENT_UNATTENDED = 'DELIVERY_INCIDENT_UNATTENDED';
+
+/**
+ * OCORRENCIA ENCAMINHADA AO DONO (Entregas V3 4.5, §2.5, INC06): o alerta
+ * nasce NO MODULO de quem age — o caixa/conta (estorno, pagamento), o
+ * estoque (perda, avaria) —, com o tipo dizendo o destino, porque o modulo e
+ * por tipo. Pedido e canal caem em SYSTEM. A entrega so encaminha: nenhum
+ * estorno ou ajuste sai dela.
+ */
+export const DELIVERY_INCIDENT_ROUTED_BILLS = 'DELIVERY_INCIDENT_ROUTED_BILLS';
+export const DELIVERY_INCIDENT_ROUTED_INVENTORY =
+  'DELIVERY_INCIDENT_ROUTED_INVENTORY';
+export const DELIVERY_INCIDENT_ROUTED = 'DELIVERY_INCIDENT_ROUTED';
+
 export type AlertModule =
   | 'KITCHEN'
   | 'BAR'
@@ -204,6 +237,14 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // A baixa que a entrega deveria ter feito e nao fez: quem age e quem cuida
   // do estoque (entrada do insumo e reaplicacao), nao a Central.
   [DELIVERY_PHYSICAL_EFFECT_PENDING]: 'INVENTORY',
+  // Dinheiro de entrega pendente (conflito, nao recebido, parcial): quem age
+  // e quem cuida da conta e do estorno, nao a Central (Entregas V3 4.4).
+  [DELIVERY_PAYMENT_PENDING]: 'BILLS',
+  // A ocorrencia encaminhada vai para o modulo do dono (Entregas V3 4.5).
+  [DELIVERY_INCIDENT_ROUTED_BILLS]: 'BILLS',
+  [DELIVERY_INCIDENT_ROUTED_INVENTORY]: 'INVENTORY',
+  [DELIVERY_INCIDENT_ROUTED]: 'SYSTEM',
+  [DELIVERY_INCIDENT_UNATTENDED]: 'SYSTEM',
   RESERVATION_UPCOMING: 'RESERVATIONS',
   RESERVATION_ARRIVAL_DELAYED: 'RESERVATIONS',
   RESERVATION_NO_SHOW_SUGGESTED: 'RESERVATIONS',

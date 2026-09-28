@@ -66,6 +66,58 @@ export async function lockDeliveryForUpdate(
   return rows[0] ?? null;
 }
 
+/**
+ * Trava da ocorrencia da entrega (Entregas V3 4.4). Na hierarquia ela vem
+ * DEPOIS da conta e da entrega (conta -> entrega -> ocorrencia): nenhum caminho
+ * segura uma ocorrencia e depois pede a entrega ou a conta. Quem trava varias
+ * trava em ordem de id.
+ */
+export async function lockDeliveryIncidentForUpdate(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  branchId: string,
+  incidentId: string,
+) {
+  const rows = await tx.$queryRaw<LockedRow[]>(Prisma.sql`
+    SELECT "id"
+    FROM "DeliveryIncident"
+    WHERE "id" = ${incidentId}
+      AND "tenantId" = ${tenantId}
+      AND "branchId" = ${branchId}
+    FOR UPDATE
+  `);
+
+  return rows[0] ?? null;
+}
+
+/**
+ * Trava a CORRIDA, e so ela (Entregas V3 6.5): a correcao da contagem do
+ * recibo muda apenas a corrida (versao e `receiptSeq`) e acrescenta uma
+ * revisao, sem tocar conta, entrega, caixa nem insumo. Na hierarquia global a
+ * corrida vem DEPOIS de conta -> entrega -> caixa -> insumos (o recolhimento e
+ * o fechamento pelo caminho unitario so escrevem nela no fim, com o resto ja
+ * travado); quem trava so ela nunca espera por nada que outro caminho segure
+ * antes dela, entao nao ha ciclo. Duas escritas concorrentes na mesma corrida
+ * se enfileiram aqui, e a segunda rele a versao nova.
+ */
+export async function lockDeliveryRunForUpdate(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  branchId: string,
+  runId: string,
+) {
+  const rows = await tx.$queryRaw<LockedRow[]>(Prisma.sql`
+    SELECT "id"
+    FROM "DeliveryRun"
+    WHERE "id" = ${runId}
+      AND "tenantId" = ${tenantId}
+      AND "branchId" = ${branchId}
+    FOR UPDATE
+  `);
+
+  return rows[0] ?? null;
+}
+
 export async function lockCashRegisterForUpdate(
   tx: Prisma.TransactionClient,
   tenantId: string,

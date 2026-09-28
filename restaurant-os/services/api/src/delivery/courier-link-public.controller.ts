@@ -33,6 +33,8 @@ import {
   CourierDeliveredDeclarationDto,
   CourierDeliveryCodeDto,
   CourierDoorPaymentCorrectionDto,
+  CourierIncidentAckDto,
+  CourierIncidentDto,
   CourierReturnDto,
   type CourierCommandIdentityDto,
   type CourierDoorPaymentDto,
@@ -60,6 +62,7 @@ import { CourierPortalNotFoundFilter } from './courier-portal-not-found.filter';
 import { CurrentCourierRun } from './decorators/current-courier-run.decorator';
 import { CourierPositionDto, CourierTrackingDto } from './delivery.dto';
 import type { DoorCommand } from './door-declaration-write';
+import { courierIncidentKeyMismatch } from './delivery-incident';
 import type { DoorPaymentInput } from './door-payment';
 import type {
   CourierJourneyView,
@@ -89,6 +92,11 @@ const COURIER_RUN_IDEMPOTENCY = {
   code: { scope: 'courier-run.code' },
   return: { scope: 'courier-run.return' },
   tracking: { scope: 'courier-run.tracking' },
+  // "Tive um problema" e o "Entendi" da instrucao (Entregas V3 4.5).
+  incident: { scope: 'courier-run.incident' },
+  // A de nivel corrida tem escopo proprio: um escopo, uma rota.
+  runIncident: { scope: 'courier-run.run-incident' },
+  incidentAck: { scope: 'courier-run.incident-ack' },
 } as const;
 
 /**
@@ -153,16 +161,31 @@ function asCourierCodeRefusal(error: unknown): CourierCodeRefusal | null {
  * vista. Um recibo antigo (`{ ok: true }`) ou de outra forma nao lanca — lancar
  * aqui viraria o 503 de "recibo invalido" numa retentativa que so quer a vista.
  */
-type CourierCommandReceipt = { ok: true; outcome?: CourierCommandOutcome };
+type CourierCommandReceipt = {
+  ok: true;
+  outcome?: CourierCommandOutcome;
+  /** A ocorrencia do relato ou do "Entendi" (4.5): so o id, nunca a nota. */
+  incidentId?: string;
+};
+
+const RECEIPT_INCIDENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 function commandReceiptOf(stored: unknown): CourierCommandReceipt {
-  const outcome =
+  const record =
     typeof stored === 'object' && stored !== null
-      ? (stored as { outcome?: unknown }).outcome
-      : undefined;
-  return outcome === 'applied' || outcome === 'already-applied'
-    ? { ok: true, outcome }
-    : { ok: true };
+      ? (stored as { outcome?: unknown; incidentId?: unknown })
+      : {};
+  const receipt: CourierCommandReceipt = { ok: true };
+  if (record.outcome === 'applied' || record.outcome === 'already-applied') {
+    receipt.outcome = record.outcome;
+  }
+  if (
+    typeof record.incidentId === 'string' &&
+    RECEIPT_INCIDENT_ID.test(record.incidentId)
+  ) {
+    receipt.incidentId = record.incidentId;
+  }
+  return receipt;
 }
 
 const PUBLIC_HEADERS = {
@@ -305,6 +328,45 @@ function doorCommandOf(
   };
 }
 
+/**
+ * O RELATO NO FINGERPRINT (4.5): so as chaves que vieram, como os outros. A
+ * nota entra — a mesma chave com outro texto e conflito do kernel —, e o
+ * journal guarda so o hash do pedido, nunca o texto.
+ */
+function incidentRequestOf(body: CourierIncidentDto): Record<string, unknown> {
+  const request: Record<string, unknown> = {
+    intentId: body.intentId,
+    kind: body.kind,
+  };
+  if (body.reasonCode != null) request.reasonCode = body.reasonCode;
+  if (body.note != null) request.note = body.note;
+  if (body.requestedAction != null) {
+    request.requestedAction = body.requestedAction;
+  }
+  return request;
+}
+
+/**
+ * A CHAVE DO RELATO E O CORPO DIZEM A MESMA COISA (§2.4): corrida, parada,
+ * tentativa e intencao. A divergencia e 400 antes do kernel — o recibo de um
+ * relato nunca responde por outro.
+ */
+function assertIncidentKey(
+  key: string | undefined,
+  target: {
+    runId: string | null;
+    deliveryId: string | null;
+    attempt: number;
+    intentId: string;
+  },
+) {
+  const mismatch = courierIncidentKeyMismatch(key ?? '', target);
+  if (mismatch) {
+    const { status, ...body } = mismatch;
+    throw new HttpException(body, status);
+  }
+}
+
 /** O que o envelope v2 do pagamento acrescenta ao fingerprint do kernel. */
 function doorRequestOf(door: DoorCommand | null): Record<string, unknown> {
   if (door === null) return {};
@@ -331,7 +393,8 @@ function commandTarget(
 /**
  * O PORTAL DO ENTREGADOR — a fronteira anonima do motoboy.
  *
- * Nove rotas, todas declaradas em `EXPECTED_PUBLIC_ROUTES` do contrato de
+ * Treze rotas (as tres de ocorrencia entraram no 4.5 das Entregas V3), todas
+ * declaradas em `EXPECTED_PUBLIC_ROUTES` do contrato de
  * inventario. O `@PublicRoute` libera do `JwtAuthGuard` global; quem toma o
  * lugar dele e a dupla de guards, NESSA ordem:
  *
@@ -378,7 +441,8 @@ function commandTarget(
     'conferido em tempo constante, com prazo e revogacao; tenant e filial vem ' +
     'da linha do token. Escreve apenas relatos (chegada, entrega — com a ' +
     'declaracao opcional de como o cliente pagou, que e declaracao e nao ' +
-    'recebimento —, retorno relatado, posicao) em entregas do proprio ' +
+    'recebimento —, retorno relatado, posicao, relato de ocorrencia e ' +
+    'confirmacao de instrucao lida) em entregas do proprio ' +
     'entregador; o acerto do dinheiro e a confirmacao de retorno continuam ' +
     'nas rotas autenticadas do operador (recolhimento). ' +
     'UM desses relatos sai da casa: "Cheguei" grava arrivedAt, e num pedido ' +
@@ -774,6 +838,155 @@ export class CourierLinkPublicController {
   }
 
   /**
+   * "TIVE UM PROBLEMA" NUMA PARADA (Entregas V3 4.5, INC01/INC05). Relato, nao
+   * poder: nenhum dinheiro, nenhum estoque, nenhum estorno sai daqui — o
+   * `requestedAction` e so o pedido do motoboy, que a loja encaminha ao dono
+   * (INC06). A chave e da intencao do gesto e o corpo tem de dizer a mesma
+   * corrida, parada, tentativa e intencao. O recibo guarda `{ outcome,
+   * incidentId }`; a nota nunca.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.incident)
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/stops/:deliveryId/incidents')
+  incident(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Param('deliveryId') deliveryId: string,
+    @Body() body: CourierIncidentDto,
+    @Headers('idempotency-key') key?: string,
+  ): Promise<CourierPortalCommandView> {
+    const identity = identityOf(body);
+    if (identity.attempt == null) {
+      throw new BadRequestException({
+        code: 'COURIER_INCIDENT_ATTEMPT_REQUIRED',
+        message:
+          'O relato veio sem a tentativa da entrega. Atualize a página e relate de novo.',
+      });
+    }
+    assertIncidentKey(key, {
+      runId: identity.runId ?? null,
+      deliveryId,
+      attempt: identity.attempt,
+      intentId: body.intentId,
+    });
+    return this.command(
+      run,
+      COURIER_RUN_IDEMPOTENCY.incident,
+      key,
+      { deliveryId, ...identity, ...incidentRequestOf(body) },
+      commandTarget(deliveryId, identity),
+      () =>
+        this.links.reportIncident(
+          run,
+          deliveryId,
+          {
+            intentId: body.intentId,
+            kind: body.kind,
+            reasonCode: body.reasonCode ?? null,
+            note: body.note ?? null,
+            requestedAction: body.requestedAction ?? null,
+          },
+          identity,
+          new Date(),
+        ),
+    );
+  }
+
+  /**
+   * "NAO CONSIGO SEGUIR" (Entregas V3 4.5, `COURIER_UNABLE`): a ocorrencia da
+   * CORRIDA. `runId` e obrigatorio; a chave e
+   * `courier.v2.incident.<corrida>.run.0.<intencao>`.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.runIncident)
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/incidents')
+  runIncident(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Body() body: CourierIncidentDto,
+    @Headers('idempotency-key') key?: string,
+  ): Promise<CourierPortalCommandView> {
+    const runId = body.runId ?? null;
+    if (runId === null) {
+      throw new BadRequestException({
+        code: 'COURIER_INCIDENT_RUN_REQUIRED',
+        message:
+          'O relato da corrida veio sem a corrida. Atualize a página e relate de novo.',
+      });
+    }
+    assertIncidentKey(key, {
+      runId,
+      deliveryId: null,
+      attempt: 0,
+      intentId: body.intentId,
+    });
+    const scope = identityOf({ runId });
+    return this.command(
+      run,
+      COURIER_RUN_IDEMPOTENCY.runIncident,
+      key,
+      { ...scope, ...incidentRequestOf(body) },
+      commandTarget(null, scope),
+      () =>
+        this.links.reportRunIncident(
+          run,
+          runId,
+          {
+            intentId: body.intentId,
+            kind: body.kind,
+            note: body.note ?? null,
+            requestedAction: body.requestedAction ?? null,
+          },
+          new Date(),
+        ),
+    );
+  }
+
+  /**
+   * "ENTENDI" (Entregas V3 4.5, INC04): o motoboy confirma que leu ESTA
+   * instrucao (`instructionSeq` no CAS). A intencao e o ultimo pedaco da chave.
+   */
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RequireIdempotency(COURIER_RUN_IDEMPOTENCY.incidentAck)
+  @Header(...PUBLIC_HEADERS.cache)
+  @Header(...PUBLIC_HEADERS.robots)
+  @Header(...PUBLIC_HEADERS.referrer)
+  @HttpCode(200)
+  @Post(':token/incidents/:incidentId/ack')
+  incidentAck(
+    @CurrentCourierRun() run: CourierRunContext,
+    @Param('incidentId') incidentId: string,
+    @Body() body: CourierIncidentAckDto,
+    @Headers('idempotency-key') key?: string,
+  ): Promise<CourierPortalCommandView> {
+    assertIntentMatchesKey(body.intentId, key);
+    return this.command(
+      run,
+      COURIER_RUN_IDEMPOTENCY.incidentAck,
+      key,
+      {
+        incidentId,
+        intentId: body.intentId,
+        instructionSeq: body.instructionSeq,
+      },
+      commandTarget(null, {}),
+      () =>
+        this.links.ackIncident(
+          run,
+          incidentId,
+          { intentId: body.intentId, instructionSeq: body.instructionSeq },
+          new Date(),
+        ),
+    );
+  }
+
+  /**
    * "Voltei": relato em toda entrega sem retorno confirmado. Nao libera.
    *
    * Com o corpo do envelope v2 (`{ runId }`, 3.3) o relato fica dentro DESSA
@@ -857,7 +1070,10 @@ export class CourierLinkPublicController {
         serializeResult: (value) =>
           isCourierCodeRefusal(value)
             ? value
-            : commandReceiptOf({ outcome: value.outcome }),
+            : commandReceiptOf({
+                outcome: value.outcome,
+                incidentId: value.incidentId,
+              }),
         replayResult: (stored) =>
           isCourierCodeRefusal(stored) ? stored : commandReceiptOf(stored),
         handler: async () => {
@@ -876,6 +1092,9 @@ export class CourierLinkPublicController {
       outcome: execution.outcome ?? 'replayed',
       target,
     };
+    // A ocorrencia do relato (4.5): do handler ou, na retentativa, do recibo.
+    const incidentId = commandReceiptOf(result).incidentId;
+    if (incidentId) command.incidentId = incidentId;
     const view: CourierPortalView = await this.links.readRun(run);
     return { ...view, command };
   }

@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-09-28.v11';
+export const RETENTION_POLICY_VERSION = '2026-09-28.v12';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -46,10 +46,32 @@ const NO_MONEY_ATTACHED_TICKET =
  * evidencia financeira como a com estorno — a purga do dado pessoal passa por
  * cima dela (a anonimizacao continua valendo), e o `DELETE` nunca tropeca na
  * chave estrangeira.
+ *
+ * A OCORRENCIA (Entregas V3 4.4) tambem restringe a entrega. Ela nao e
+ * dinheiro, e some sozinha 90 dias depois de encerrada (`delivery-incident`),
+ * muito antes dos 730 da entrega; o predicado so segura a entrega cuja
+ * ocorrencia AINDA esta aberta (um conflito de pagamento nao resolvido), para
+ * o `DELETE` nao tropecar na chave `RESTRICT`.
  */
 const NO_MONEY_ATTACHED_DELIVERY =
   'NOT EXISTS (SELECT 1 FROM "RefundIntent" ri WHERE ri."tenantId" = t."tenantId" AND ri."deliveryOrderId" = t."id")' +
-  ' AND NOT EXISTS (SELECT 1 FROM "DeliveryDoorDeclaration" dd WHERE dd."tenantId" = t."tenantId" AND dd."branchId" = t."branchId" AND dd."deliveryId" = t."id")';
+  ' AND NOT EXISTS (SELECT 1 FROM "DeliveryDoorDeclaration" dd WHERE dd."tenantId" = t."tenantId" AND dd."branchId" = t."branchId" AND dd."deliveryId" = t."id")' +
+  ' AND NOT EXISTS (SELECT 1 FROM "DeliveryIncident" di WHERE di."tenantId" = t."tenantId" AND di."branchId" = t."branchId" AND di."deliveryId" = t."id")';
+
+/**
+ * O FIO DA OCORRENCIA E A OCORRENCIA (Entregas V3 4.4, D10). Uma entrada do fio
+ * so e elegivel quando a ocorrencia dela ja encerrou — o texto de uma
+ * ocorrencia aberta nunca sai por relogio. A ocorrencia so e elegivel sem
+ * entrada nenhuma de pe (a chave do fio e `RESTRICT`); na mesma transacao da
+ * purga o fio sai primeiro (ordem da lista) e a ocorrencia depois. Sem virgula
+ * e sem parametro: `SAFE_PREDICATE` so aceita SQL estatico simples.
+ */
+const INCIDENT_CLOSED =
+  'EXISTS (SELECT 1 FROM "DeliveryIncident" di WHERE di."tenantId" = t."tenantId" AND di."branchId" = t."branchId" AND di."id" = t."incidentId" AND (di."status" = \'RESOLVED\' OR di."status" = \'VOID\'))';
+
+const INCIDENT_CLOSED_WITHOUT_THREAD =
+  '(t."status" = \'RESOLVED\' OR t."status" = \'VOID\')' +
+  ' AND NOT EXISTS (SELECT 1 FROM "DeliveryIncidentEntry" de WHERE de."tenantId" = t."tenantId" AND de."branchId" = t."branchId" AND de."incidentId" = t."id")';
 
 /**
  * O mesmo, visto do PEDIDO DE ENTREGADOR — 30/08/2026.
@@ -794,6 +816,49 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'A entrega guarda nome, telefone, endereco, a coordenada da casa e a GEOMETRIA da rota ate a porta. Dois anos e o horizonte em que o restaurante ainda compara desempenho de entrega ano a ano; a NOTA e a conta continuam no Order/Bill, que esta purga nao toca (DeliveryOrder aponta para Order, e nao o contrario). Entrega com estorno vinculado fica de fora pelo predicado.',
   },
   {
+    /*
+     * O FIO DA OCORRENCIA (Entregas V3 4.4, D10). O texto livre do relato e da
+     * instrucao ("portao azul, falar com o porteiro") pode nomear o cliente,
+     * um vizinho ou o proprio entregador. 90 dias, como a foto da porta: a
+     * contestacao de uma entrega morre em semanas, e a
+     * evidencia de dinheiro nao mora aqui (razao, custodia e trilha tem prazo
+     * proprio). A entrada so sai com a ocorrencia encerrada: a aberta nunca e
+     * alcancada.
+     */
+    key: 'delivery-incident-entry',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'DeliveryIncidentEntry',
+    table: 'DeliveryIncidentEntry',
+    timestampColumn: 'createdAt',
+    retentionDays: 90,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    extraPredicate: INCIDENT_CLOSED,
+    rationale:
+      'Fio da ocorrencia da entrega com o texto livre do relato e da instrucao da loja, que pode nomear o cliente ou um terceiro. Cada entrada sai aos 90 dias quando a ocorrencia ja encerrou, antes dela (a chave do fio e RESTRICT); ocorrencia aberta nunca e alcancada.',
+  },
+  {
+    /*
+     * A OCORRENCIA (Entregas V3 4.4). O corte e `updatedAt` e nao `createdAt`:
+     * a ocorrencia vive enquanto esta aberta (um conflito de pagamento pode
+     * durar semanas), e o relogio so comeca quando ela encerra. Sai depois do
+     * fio, sem entrada nenhuma de pe.
+     */
+    key: 'delivery-incident',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'DeliveryIncident',
+    table: 'DeliveryIncident',
+    timestampColumn: 'updatedAt',
+    retentionDays: 90,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    extraPredicate: INCIDENT_CLOSED_WITHOUT_THREAD,
+    rationale:
+      'Ocorrencia da entrega (nota do motoboy, instrucao da loja, quem viu e quem resolveu). 90 dias depois de encerrada, sem fio de pe; aberta nunca sai. A prova de dinheiro de um conflito vive no razao e na custodia, nao aqui.',
+  },
+  {
     key: 'delivery-proof-photo',
     dataClass: 'PERSONAL_INTAKE',
     model: 'DeliveryProofPhoto',
@@ -1279,6 +1344,20 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
     ],
     retentionKey: 'delivery-order',
     note: 'Art. 7 V. 730 dias; entrega com estorno vinculado fica pela obrigacao fiscal. `deliveryProofNote` entrou em 02/09/2026 pela varredura de schema: a prova de entrega em texto livre nomeia quem recebeu — as vezes um terceiro que nunca comprou nada — e ficava fora do REDACT enquanto o endereco e a coordenada da mesma linha saiam. `returnGeometry` entrou em 19/09/2026 no MESMO commit que criou a coluna: o tracado da volta SAI DA PORTA DO CLIENTE e reidentifica a casa exatamente como o da ida — nenhum radical de nome de coluna ("geometry") o denunciaria na varredura, entao a declaracao teve de ser deliberada.',
+  },
+  {
+    model: 'DeliveryIncident',
+    subject: 'CUSTOMER',
+    fields: ['note', 'instruction'],
+    retentionKey: 'delivery-incident',
+    note: 'Art. 7 V e IX (execucao da entrega e legitimo interesse de resolver a porta). Texto livre do relato do motoboy e da instrucao da loja; 90 dias depois de encerrada (D10), nunca em evento, outbox ou recibo de idempotencia. A anonimizacao de conta redige as duas colunas.',
+  },
+  {
+    model: 'DeliveryIncidentEntry',
+    subject: 'CUSTOMER',
+    fields: ['body'],
+    retentionKey: 'delivery-incident-entry',
+    note: 'Art. 7 V e IX. O fio da ocorrencia repete o texto livre de cada relato e instrucao; sai com a ocorrencia, 90 dias depois de encerrada. A anonimizacao de conta anula o texto.',
   },
   {
     model: 'DeliveryProofPhoto',

@@ -214,6 +214,20 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
       'Ultima posicao conhecida do entregador e o segredo do link do portal. O link vive trinta dias e e renovado a cada envio; numa conta encerrada ele nao serve para nada e continua sendo rastro de localizacao de um trabalhador — e uma credencial viva para os enderecos dos clientes daquela conta.',
   },
   {
+    model: 'DeliveryIncident',
+    disposition: 'REDACT',
+    fields: ['note', 'instruction'],
+    rationale:
+      'A ocorrencia da entrega (Entregas V3 4.4) fica: ela explica uma volta de mercadoria ou um conflito de pagamento que o razao e a custodia registraram. O texto livre sai — a nota do motoboy vira nula e a instrucao da loja vira marcador (a CHECK exige texto quando ha instrucao registrada).',
+  },
+  {
+    model: 'DeliveryIncidentEntry',
+    disposition: 'REDACT',
+    fields: ['body'],
+    rationale:
+      'O fio da ocorrencia repete o texto livre de cada relato e instrucao. As entradas ficam (tipo, hora, autor e ids), o texto vira nulo.',
+  },
+  {
     model: 'Reservation',
     disposition: 'REDACT',
     fields: ['name', 'phone', 'notes'],

@@ -104,6 +104,8 @@ describe('a revisao do portal do entregador (integracao)', () => {
       await prisma.courierRunToken.deleteMany({ where: { tenantId } });
       await prisma.publicOrderTicket.deleteMany({ where: { tenantId } });
       await prisma.bill.deleteMany({ where: { tenantId } });
+      await prisma.deliveryIncidentEntry.deleteMany({ where: { tenantId } });
+      await prisma.deliveryIncident.deleteMany({ where: { tenantId } });
       await prisma.tableSession.deleteMany({ where: { tenantId } });
       await prisma.restaurantTable.deleteMany({ where: { tenantId } });
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
@@ -227,6 +229,17 @@ describe('a revisao do portal do entregador (integracao)', () => {
         Bill: { id: f.billId },
         PublicOrderTicket: { id: f.ticketId },
         Courier: { id: f.courierA },
+        DeliveryIncident: { id: f.incidentId },
+      };
+      /*
+       * A OCORRENCIA tem CHECKs que amarram colunas: o desfecho so existe na
+       * resolvida. As duas colunas do desfecho sao medidas numa ocorrencia
+       * RESOLVIDA do mesmo entregador; o resto, na aberta com instrucao e
+       * ciencia (para que cada carimbo da instrucao mude sozinho).
+       */
+      const targetByColumn: Record<string, { id: string }> = {
+        'DeliveryIncident.resolution': { id: f.resolvedIncidentId },
+        'DeliveryIncident.resolvedAt': { id: f.resolvedIncidentId },
       };
       const both = [f.courierA, f.courierB].sort();
       const overrides: Record<string, { set: string; params: unknown[] }> = {
@@ -266,6 +279,35 @@ describe('a revisao do portal do entregador (integracao)', () => {
                 "subtotalCents" = t."subtotalCents" + 1`,
           params: [],
         },
+        // A ocorrencia: vocabulario fechado e o alvo amarrado ao tipo.
+        'DeliveryIncident.courierId': {
+          set: `"courierId" = $2`,
+          params: [f.courierB],
+        },
+        'DeliveryIncident.deliveryId': {
+          set: `"deliveryId" = $2`,
+          params: [f.assignedDeliveryB],
+        },
+        'DeliveryIncident.runId': {
+          set: `"runId" = $2`,
+          params: [f.otherRunId],
+        },
+        'DeliveryIncident.kind': {
+          set: `"kind" = 'WRONG_ADDRESS'`,
+          params: [],
+        },
+        'DeliveryIncident.status': {
+          set: `"status" = 'IN_REVIEW'`,
+          params: [],
+        },
+        'DeliveryIncident.goodsCustody': {
+          set: `"goodsCustody" = 'WITH_COURIER'`,
+          params: [],
+        },
+        'DeliveryIncident.resolution': {
+          set: `"resolution" = 'RETRY_NOW'`,
+          params: [],
+        },
         'PublicOrderTicket.cashChangeCents': {
           set: `"cashChangeCents" = t."cashChangeCents" + 1,
                 "totalCents" = t."totalCents" - 1,
@@ -276,6 +318,7 @@ describe('a revisao do portal do entregador (integracao)', () => {
       const expectedBumps: Record<string, string[]> = {
         'DeliveryOrder.courierId': both,
         'DeliveryRun.courierId': both,
+        'DeliveryIncident.courierId': both,
       };
 
       const results: Array<{
@@ -289,13 +332,14 @@ describe('a revisao do portal do entregador (integracao)', () => {
           const override = overrides[key];
           const set =
             override?.set ?? genericSet(column, columnTypes[table][column]);
+          const id = (targetByColumn[key] ?? target[table]).id;
           const { bumps, changed } = await probe(
             f,
             {
               sql: `UPDATE "${table}" AS t SET ${set} WHERE t."id" = $1`,
-              params: [target[table].id, ...(override?.params ?? [])],
+              params: [id, ...(override?.params ?? [])],
             },
-            { table, id: target[table].id },
+            { table, id },
           );
           results.push({
             column: key,
@@ -403,6 +447,45 @@ describe('a revisao do portal do entregador (integracao)', () => {
         name: 'Bill de MESA.status',
         sql: `UPDATE "Bill" SET "status" = 'PAYMENT_REQUESTED' WHERE "id" = $1`,
         params: [f.dineInBillId],
+      });
+      // A OCORRENCIA fora da vista do portal: a leitura da instrucao (que o
+      // proprio portal carimba), quem viu, quem instruiu, o texto do relato,
+      // o encaminhamento e o `updatedAt`; o fio; e a ocorrencia sem
+      // entregador (a do sistema antes de a entrega ter moto).
+      for (const [column, value] of [
+        ['instructionFetchedAt', `CURRENT_TIMESTAMP`],
+        ['seenBy', `'user:outro'`],
+        ['instructionBy', `'user:outro'`],
+        ['note', `'portao azul'`],
+        ['reportedBy', `'courier:outro'`],
+        ['routedTo', `'BILLS'`],
+        ['resolutionRef', `'{"chargeId":"c1"}'::jsonb`],
+        ['updatedAt', `CURRENT_TIMESTAMP + interval '1 minute'`],
+      ] as const) {
+        writes.push({
+          name: `DeliveryIncident.${column}`,
+          sql: `UPDATE "DeliveryIncident" AS t SET "${column}" = ${value} WHERE t."id" = $1`,
+          params: [f.incidentId],
+        });
+      }
+      writes.push({
+        name: 'DeliveryIncidentEntry INSERT',
+        sql: `INSERT INTO "DeliveryIncidentEntry"
+                ("id", "tenantId", "branchId", "incidentId", "seq", "type",
+                 "actor", "body")
+              VALUES ($1, $2, $3, $4, 99, 'INSTRUCTION', 'user:x', 'Volte')`,
+        params: [randomUUID(), f.tenantId, f.branchId, f.incidentId],
+      });
+      writes.push({
+        name: 'DeliveryIncident INSERT sem entregador',
+        sql: `INSERT INTO "DeliveryIncident"
+                ("id", "tenantId", "branchId", "deliveryId", "runId",
+                 "attemptNo", "courierId", "kind", "source", "reportedBy",
+                 "status", "severity", "updatedAt")
+              VALUES ($1, $2, $3, $4, NULL, 0, NULL, 'PAYMENT_CONFLICT',
+                      'SYSTEM', 'system:teste', 'OPEN', 'CRITICAL',
+                      CURRENT_TIMESTAMP)`,
+        params: [randomUUID(), f.tenantId, f.branchId, f.assignedDeliveryB],
       });
       for (const column of ['phone', 'photoUrl', 'notes']) {
         writes.push({
@@ -708,16 +791,15 @@ describe('a revisao do portal do entregador (integracao)', () => {
           'deliveryCodeReason',
         ],
         // O dinheiro e a previsao da corrida: o recolhimento e o painel leem;
-        // a fase (fechada, volta, recolhida) a vista ja le desde o 3.4.
-        DeliveryRun: [
-          'changeFundCents',
-          'returnDueAt',
-          'settlementPendingReason',
-        ],
+        // a fase (fechada, volta, recolhida) a vista ja le desde o 3.4, e o
+        // motivo do acerto pendente (`settlementPendingReason`) desde o 4.5
+        // (INC07, `run.settlement`) — saiu daqui sozinho, como o contrato diz.
+        DeliveryRun: ['changeFundCents', 'returnDueAt'],
         // A conta fechada/cancelada muda o que a porta cobra junto com o total.
         Bill: ['status'],
         PublicOrderTicket: [],
         Courier: [],
+        DeliveryIncident: [],
       };
       expect(Object.keys(observed).sort()).toEqual(
         Object.keys(COURIER_PORTAL_PROJECTION).sort(),
@@ -814,7 +896,8 @@ describe('a revisao do portal do entregador (integracao)', () => {
             AND c.relnamespace = to_regnamespace(current_schema())::oid
           ORDER BY t.tgname`,
       );
-      expect(shape.rows).toHaveLength(10);
+      // 10 ate o 3.1; +2 da ocorrencia (Entregas V3 4.4).
+      expect(shape.rows).toHaveLength(12);
       for (const row of shape.rows) {
         expect(row).toEqual({
           name: row.name,
@@ -1323,6 +1406,12 @@ type Fixture = {
   spareOrderForDelivery: string;
   spareOrderForBill: string;
   linkId: string;
+  /**
+   * Ocorrencia ABERTA de A na parada D1 (com ciencia e instrucao, para que
+   * cada carimbo mude sozinho) e uma RESOLVIDA de A na mesma parada.
+   */
+  incidentId: string;
+  resolvedIncidentId: string;
 };
 
 const TOTAL = 5_080;
@@ -1529,7 +1618,49 @@ async function seedScope(
     },
     select: { id: true },
   });
+  const incident = (
+    extra: Partial<Prisma.DeliveryIncidentUncheckedCreateInput> &
+      Pick<Prisma.DeliveryIncidentUncheckedCreateInput, 'kind' | 'status'>,
+  ): Prisma.DeliveryIncidentUncheckedCreateInput => ({
+    id: randomUUID(),
+    tenantId,
+    branchId,
+    deliveryId,
+    runId,
+    attemptNo: 1,
+    courierId: courierA,
+    source: 'COURIER',
+    reportedBy: `courier:${courierA}`,
+    intentId: `gesto-${randomUUID()}`,
+    severity: 'WARNING',
+    ...extra,
+  });
+  const incidentOpen = await prisma.deliveryIncident.create({
+    data: incident({
+      kind: 'CUSTOMER_ABSENT',
+      status: 'OPEN',
+      seenAt: saida,
+      seenBy: 'user:operador',
+      instruction: 'Aguarde cinco minutos na portaria',
+      instructionSeq: 1,
+      instructionAt: saida,
+      instructionBy: 'user:operador',
+    }),
+    select: { id: true },
+  });
+  const incidentResolved = await prisma.deliveryIncident.create({
+    data: incident({
+      kind: 'ACCESS_BLOCKED',
+      status: 'RESOLVED',
+      resolution: 'NO_ACTION',
+      resolvedAt: saida,
+      resolvedBy: 'user:operador',
+    }),
+    select: { id: true },
+  });
   return {
+    incidentId: incidentOpen.id,
+    resolvedIncidentId: incidentResolved.id,
     tenantId,
     branchId,
     courierA,

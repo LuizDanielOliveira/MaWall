@@ -22,9 +22,14 @@ import { PublicOrderInboxService } from './public-store/public-order-inbox.servi
 import { CouponsService } from './coupons/coupons.service';
 import { OpaqueCursorCodec } from './common/pagination/cursor-page';
 import { DeliveryController } from './delivery/delivery.controller';
+import { DeliveryRunReceiptCorrectionService } from './delivery/delivery-run-receipt-correction.service';
 import { DeliveryRunReceiptService } from './delivery/delivery-run-receipt.service';
+import { CourierLinkService } from './delivery/courier-link.service';
+import { DeliveryIncidentService } from './delivery/delivery-incident.service';
+import { DeliveryRunService } from './delivery/delivery-run.service';
 import { DeliveryService } from './delivery/delivery.service';
 import { DomainEventsService } from './domain-events/domain-events.service';
+import { IdempotencyService } from './domain-events/idempotency.service';
 import { StockService } from './inventory/stock.service';
 import { OperationalAlertsService } from './operational-alerts/operational-alerts.service';
 import { MetricsService } from './observability/metrics.service';
@@ -218,6 +223,22 @@ describe('o grafo de injecao monta', () => {
       (receipts as { cursors?: unknown } | undefined)?.cursors,
     ).toBeInstanceOf(OpaqueCursorCodec);
     /*
+     * E A CORRECAO DA CONTAGEM (Entregas V3 6.5), com o JOURNAL. Os dois sao
+     * `@Optional()` (specs por posicao): sem o servico a rota responderia 503;
+     * sem o journal a correcao continuaria certa, mas a MESMA chave deixaria
+     * de devolver a mesma resposta — com o boot verde nos dois casos.
+     */
+    const receiptCorrections = (
+      deliveryController as unknown as { receiptCorrections?: unknown }
+    ).receiptCorrections;
+    expect(receiptCorrections).toBeInstanceOf(
+      DeliveryRunReceiptCorrectionService,
+    );
+    expect(
+      (receiptCorrections as { idempotency?: unknown } | undefined)
+        ?.idempotency,
+    ).toBeInstanceOf(IdempotencyService);
+    /*
      * E O GAUGE DO LEGADO DA CORRIDA (Entregas V3, 5.0). `metrics` e
      * `@Optional()` no fim do construtor pelo motivo de sempre; sem ele o
      * instantaneo continua certo e o `/metrics` nunca diz quanto legado resta
@@ -226,6 +247,21 @@ describe('o grafo de injecao monta', () => {
     expect(
       (delivery as unknown as { metrics?: unknown }).metrics,
     ).toBeInstanceOf(MetricsService);
+    /*
+     * E AS OCORRENCIAS DA ENTREGA (Entregas V3 4.4/4.5) CHEGARAM AO PORTAL E
+     * AO RECOLHIMENTO. `incidents` e `@Optional()` no fim dos dois construtores
+     * pelo motivo de sempre; sem ele o conflito de pagamento e o relato do
+     * motoboy continuam gravados, mas a Central nunca e avisada — nem
+     * `notifiedAt` carimbado, e o detector reemitiria para sempre.
+     */
+    const links = modulo.get(CourierLinkService, { strict: false });
+    expect(
+      (links as unknown as { incidents?: unknown }).incidents,
+    ).toBeInstanceOf(DeliveryIncidentService);
+    const runs = modulo.get(DeliveryRunService, { strict: false });
+    expect(
+      (runs as unknown as { incidents?: unknown }).incidents,
+    ).toBeInstanceOf(DeliveryIncidentService);
     await modulo.close();
   }, 120_000);
 

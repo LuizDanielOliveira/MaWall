@@ -224,6 +224,16 @@ export type CourierStop = {
   /** O que o motoboy pode fazer AGORA nesta parada. */
   canArrive: boolean;
   canDeliver: boolean;
+  /**
+   * A MERCADORIA VOLTA (Entregas V3 4.5, §2.3): a loja autorizou a volta
+   * (`RETURN_TO_STORE`) e a parada continua DISPATCHED ate o Recolher
+   * receber a comida. Nao e ativa nem a proxima: nao conta em `remaining` e
+   * nao pede "Cheguei". `canDeliver` continua valendo (D9): se o cliente
+   * aparecer, o fato fisico vence e a loja e avisada.
+   */
+  returningGoods: boolean;
+  /** Quando a loja encerrou a tentativa (nulo fora da volta). */
+  attemptEndedAt: string | null;
   /** Itens em texto curto, so para ele conferir a sacola. Sem preco. */
   items: string[];
 };
@@ -252,6 +262,13 @@ export type DeliveryRow = {
   /** Opcionais para as linhas antigas: ausente vale como "nao relatado". */
   courierReportedDeliveredAt?: Date | null;
   deliveredAt?: Date | null;
+  /**
+   * A TENTATIVA ENCERRADA PELA LOJA (Entregas V3 4.5). O portal a le da
+   * OCORRENCIA que a autorizou (resolvida com `RETURN_TO_STORE`, mercadoria
+   * com o entregador), nao da coluna da entrega: e a ocorrencia que o gatilho
+   * da revisao do portal observa. Ausente = tentativa em curso.
+   */
+  attemptEndedAt?: Date | null;
   items: unknown;
 };
 
@@ -276,6 +293,10 @@ export function buildCourierRunView(input: {
     })
     .map((delivery) => {
       const reported = delivery.courierReportedDeliveredAt ?? null;
+      const returningGoods =
+        delivery.status === 'DISPATCHED' &&
+        reported === null &&
+        (delivery.attemptEndedAt ?? null) !== null;
       return {
         deliveryId: delivery.id,
         code: delivery.code,
@@ -298,8 +319,14 @@ export function buildCourierRunView(input: {
         canArrive:
           delivery.status === 'DISPATCHED' &&
           delivery.arrivedAt === null &&
-          reported === null,
+          reported === null &&
+          !returningGoods,
+        // D9: a volta autorizada nao tira o "Entreguei" — o fato fisico vence.
         canDeliver: delivery.status === 'DISPATCHED' && reported === null,
+        returningGoods,
+        attemptEndedAt: returningGoods
+          ? (delivery.attemptEndedAt?.toISOString() ?? null)
+          : null,
         items: readItemNames(delivery.items),
       };
     });
@@ -308,10 +335,12 @@ export function buildCourierRunView(input: {
     courierName: input.courierName,
     origin: input.origin,
     stops,
+    // A parada cuja mercadoria volta nao e mais "a fazer" na rua (4.5).
     remaining: stops.filter(
       (stop) =>
         OPEN_DELIVERY_STATUS.has(stop.status) &&
-        stop.courierReportedDeliveredAt === null,
+        stop.courierReportedDeliveredAt === null &&
+        !stop.returningGoods,
     ).length,
   };
 }
@@ -546,6 +575,15 @@ export type ReturnRow = {
   returnDueAt: Date | null;
   returnedAt: Date | null;
   courierReportedReturnAt: Date | null;
+  /**
+   * O "VOLTEI" RELAXADO (Entregas V3 4.5, §2.3): a parada despachada sem
+   * relato NAO segura a volta quando a loja ja encerrou a tentativa
+   * (`attemptEndedAt`) ou quando ha ocorrencia aberta que nao e de pagamento
+   * — o motoboy volta com a comida antes de a loja responder, e o Recolher
+   * decide (`INCIDENT_OPEN` -> `GOODS_RETURNED`). Ausentes = regra de sempre.
+   */
+  attemptEndedAt?: Date | null;
+  openIncident?: boolean;
 };
 
 /**
@@ -587,7 +625,10 @@ export function readReturnState(
     (row) => row.courierReportedReturnAt === null,
   );
   const unreported = pending.filter(
-    (row) => row.status === 'DISPATCHED' && !row.courierReportedDeliveredAt,
+    (row) =>
+      row.status === 'DISPATCHED' &&
+      !row.courierReportedDeliveredAt &&
+      !returnMayCarryGoods(row),
   );
   // A previsao e a da frente que ainda espera a volta; so quando nao ha mais
   // nenhuma ela pode falar pelo que ficou pendente de confirmacao.
@@ -623,6 +664,18 @@ export function readReturnState(
     returnedAt: returned?.toISOString() ?? null,
     courierReportedReturnAt: reported?.toISOString() ?? null,
   };
+}
+
+/**
+ * A parada despachada sem relato que NAO segura o "Voltei" (4.5): tentativa
+ * encerrada pela loja, ou ocorrencia aberta que nao e de pagamento. A MESMA
+ * pergunta da guarda do servidor (`reportReturn`) e do botao da tela.
+ */
+export function returnMayCarryGoods(row: {
+  attemptEndedAt?: Date | null;
+  openIncident?: boolean;
+}): boolean {
+  return (row.attemptEndedAt ?? null) !== null || row.openIncident === true;
 }
 
 /**

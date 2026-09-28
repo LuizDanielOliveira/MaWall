@@ -53,13 +53,15 @@ test("migration drill cleanup checks exact private-directory ownership", () => {
   );
 });
 
-test("twenty-two reviewed findings bind the complete migration including replacement protection", async () => {
+test("twenty-four reviewed findings bind the complete migration including replacement protection", async () => {
   const reviewed = REVIEWED_BETA_MIGRATION_EXCEPTIONS.filter(
     (item) => item.migrationSha256,
   );
   // 19 -> 22 (28/09/2026): the three findings of the Entregas V3 3.6 notify
   // migration, bound to its whole file.
-  assert.equal(reviewed.length, 22);
+  // 22 -> 24 (28/09/2026): the function and the DO block of the Entregas V3
+  // 4.4 incident migration, bound to its whole file.
+  assert.equal(reviewed.length, 24);
   const mutations = {
     "20260826135000_money01_caixa_zerado": ['"amountCents" <> 0', "true"],
     "20260922121000_retention_personal_classes": [
@@ -91,6 +93,12 @@ test("twenty-two reviewed findings bind the complete migration including replace
     "20260928090000_courier_portal_notify": [
       "SET LOCAL lock_timeout = '5s';",
       "SET LOCAL lock_timeout = '60s';",
+    ],
+    // Letting the portal's own read stamp into the observed columns (or any
+    // table/CHECK change) reblocks the incident function and DO block.
+    "20260928140000_ocorrencias_da_entrega": [
+      '"instructionAt", "instructionAckAt", "resolution", "resolvedAt",',
+      '"instructionAt", "instructionFetchedAt", "resolution", "resolvedAt",',
     ],
   };
   for (const [migration, [needle, replacement]] of Object.entries(mutations)) {
@@ -534,6 +542,205 @@ test("Entregas V3 3.6: the notify migration exceptions are exactly the findings 
   assert.equal(notify.failure.waitingOn, "CourierRunToken");
   assert.equal(notify.failure.rollbackRestoresPreviousBumpDefinition, true);
   assert.equal(notify.failure.retryAfterFailureApplied, true);
+  assert.equal(
+    evidence.compatibility.entregasV3.deploy.freshEmptyDatabase
+      .secondDeployLedgerUnchanged,
+    true,
+  );
+});
+
+test("Entregas V3 4.4: the incident migration exceptions are exactly the findings of the bytes the PG18 proof executed", async () => {
+  const read = async (name) =>
+    JSON.parse(
+      await readFile(
+        join(process.cwd(), `docs/releases/evidence/${name}`),
+        "utf8",
+      ),
+    );
+  const evidence = await read(
+    "migration-entregas-v3-ocorrencias-local-2026-09-28.json",
+  );
+  const before = await read(
+    "migration-entregas-v3-ocorrencias-local-2026-09-28-attempt-1.json",
+  );
+  for (const proof of [evidence, before]) {
+    assert.equal(proof.schema, "mawall-migration-review/1");
+    assert.equal(proof.status, "LOCAL_MIGRATION_BEHAVIOR_VERIFIED");
+    assert.equal(proof.cleanup, "STOPPED_AND_REMOVED");
+    assert.match(proof.postgres, /PostgreSQL\) 18\./);
+    assert.ok(proof.checks.every((check) => check.status === "PASS"));
+    for (const name of [
+      "entregas-v3-n1-schema-from-committed-migration-history",
+      "courier-portal-notify-only-after-commit-ids-only-never-on-rollback",
+      "delivery-incident-additive-no-backfill-and-portal-bump-once-at-commit",
+      "delivery-incident-rerun-fails-closed-and-lock-timeout-rolls-back-everything",
+      "delivery-incident-null-shapes-refused-by-named-checks-and-write-path-shapes-accepted",
+      "entregas-v3-prisma-deploy-applies-original-migrations-once",
+    ])
+      assert.ok(
+        proof.checks.some((check) => check.name === name),
+        `${name} must be in the proof`,
+      );
+  }
+  // The same committed SQL and the same runner in both executions; only the
+  // verifier changed (the two exceptions below).
+  assert.equal(evidence.sourceHead, before.sourceHead);
+  assert.equal(evidence.runnerSha256, before.runnerSha256);
+  assert.notEqual(
+    evidence.entregasV3PolicyEvaluation.verifierSha256,
+    before.entregasV3PolicyEvaluation.verifierSha256,
+  );
+  const keys = [
+    "courierPortal",
+    "courierPortalTriggers",
+    "receipt",
+    "receiptCodeIndex",
+    "courierPortalNotify",
+    "doorDeclaration",
+    "incidents",
+  ];
+  // Before: the seven-file V3 window blocked by exactly the two findings of
+  // the incident migration (4.1's door declaration has none).
+  assert.equal(before.entregasV3PolicyEvaluation.status, "BLOCKED");
+  assert.deepEqual(
+    before.entregasV3PolicyEvaluation.findings.map(
+      ({ path, rule, statementSha256 }) => ({ path, rule, statementSha256 }),
+    ),
+    before.migrations.incidents.statementFindingsWithoutExceptions.map(
+      (finding) => ({ path: before.migrations.incidents.path, ...finding }),
+    ),
+    "the window blocked on the incident migration alone",
+  );
+  assert.deepEqual(
+    before.entregasV3PolicyEvaluation.findings.map(({ rule }) => rule).sort(),
+    ["do-block", "function-or-procedure"],
+  );
+  assert.deepEqual(
+    before.migrations.doorDeclaration.statementFindingsWithoutExceptions,
+    [],
+  );
+  assert.equal(evidence.entregasV3PolicyEvaluation.status, "PASS");
+  assert.equal(evidence.entregasV3PolicyEvaluation.findings, 0);
+  assert.deepEqual(
+    evidence.entregasV3PolicyEvaluation.filesInspected,
+    keys.map((key) => evidence.migrations[key].path),
+  );
+  // The five earlier V3 migrations are the bytes the 3.6 proof executed.
+  const canal = await read("migration-entregas-v3-canal-local-2026-09-28.json");
+  for (const key of keys.slice(0, 5))
+    assert.equal(
+      evidence.migrations[key].migrationSha256,
+      canal.migrations[key].migrationSha256,
+      key,
+    );
+  const proven = evidence.migrations.incidents;
+  const sql = await readFile(join(process.cwd(), proven.path), "utf8");
+  assert.equal(
+    createHash("sha256")
+      .update(sql.replace(/\r\n/gu, "\n"), "utf8")
+      .digest("hex"),
+    proven.migrationSha256,
+    "committed bytes are the bytes the proof executed",
+  );
+  const raw = migrationPolicyFindings([
+    { path: `${proven.path}#sem-excecao`, sql },
+  ]).map(({ rule, statementSha256 }) => ({ rule, statementSha256 }));
+  assert.equal(raw.length, 2);
+  assert.deepEqual(raw, proven.statementFindingsWithoutExceptions);
+  assert.deepEqual(
+    REVIEWED_BETA_MIGRATION_EXCEPTIONS.filter(
+      (exception) => exception.path === proven.path,
+    ).map(({ rule, statementSha256, migrationSha256 }) => ({
+      rule,
+      statementSha256,
+      migrationSha256,
+    })),
+    raw.map((finding) => ({
+      ...finding,
+      migrationSha256: proven.migrationSha256,
+    })),
+    "one exact exception per finding, never more",
+  );
+  assert.deepEqual(migrationPolicyFindings([{ path: proven.path, sql }]), []);
+  // The shape: one BEGIN ... COMMIT with the 5 s lock_timeout; the function
+  // and the DO block act only on the NEW table; the three DeliveryOrder
+  // columns come last, nullable, without default.
+  const entries = splitSqlStatements(sql).map((statement) =>
+    classifyStatement(statement),
+  );
+  const rules = entries.map((entry) => entry.rule);
+  assert.equal(rules[0], "transaction-control");
+  assert.equal(rules.at(-1), "transaction-control");
+  assert.equal(entries[1].statement, "SET LOCAL lock_timeout = '5s'");
+  assert.deepEqual(rules.slice(-4, -1), [
+    "add-column",
+    "add-column",
+    "add-column",
+  ]);
+  for (const entry of entries.slice(-4, -1))
+    assert.match(
+      entry.statement,
+      /ALTER TABLE "DeliveryOrder" ADD COLUMN "attemptEnd\w+" (TIMESTAMP\(3\)|TEXT)$/u,
+    );
+  const fn = entries.find((entry) => entry.rule === "function-or-procedure");
+  const block = entries.find((entry) => entry.rule === "do-block");
+  assert.match(fn.statement, /courier_portal_bump\(NEW\."tenantId"/u);
+  assert.match(fn.statement, /courier_portal_bump_pair\(/u);
+  assert.doesNotMatch(fn.statement, /notify/iu);
+  assert.equal(
+    (block.statement.match(/CREATE CONSTRAINT TRIGGER/gu) ?? []).length,
+    2,
+  );
+  assert.equal(
+    (block.statement.match(/ON "DeliveryIncident"/gu) ?? []).length,
+    2,
+  );
+  assert.match(block.statement, /DEFERRABLE INITIALLY DEFERRED/u);
+  assert.doesNotMatch(
+    block.statement,
+    /instructionFetchedAt|seenBy|updatedAt/u,
+  );
+  // What the proof observed, not only what it executed.
+  const incidents = evidence.compatibility.entregasV3.incidents;
+  assert.equal(incidents.migration, "20260928140000_ocorrencias_da_entrega");
+  assert.equal(incidents.installMovesNoRevisionAndSendsNothing, true);
+  assert.equal(incidents.existingDeliveriesOnlyGainNullAttemptColumns, true);
+  assert.equal(incidents.n1DeliveryWriterKeepsWorking, true);
+  assert.equal(incidents.observedColumns.length, 17);
+  assert.deepEqual(incidents.reportThreadRepeatAndStopWriteOneTransaction, {
+    notificationsWhileOpen: 0,
+    revisionsAtCommit: 1,
+    notificationsAtCommit: 1,
+  });
+  assert.equal(incidents.rolledBackTransactionNotifications, 0);
+  assert.equal(incidents.rolledBackSavepointNotifications, 0);
+  assert.equal(incidents.eachObservedColumnBumpsOnce, true);
+  assert.equal(incidents.courierChangeBumpsBoth, true);
+  assert.ok(
+    incidents.silentWrites.includes("DeliveryIncident.instructionFetchedAt"),
+  );
+  assert.ok(
+    incidents.silentWrites.includes("DeliveryIncident INSERT without courier"),
+  );
+  assert.equal(incidents.idsOnly, true);
+  assert.equal(incidents.rerun.wholeFileRerunSqlstate, "42P07");
+  assert.equal(incidents.rerun.wholeFileRerunChangesNothing, true);
+  assert.equal(
+    incidents.rerun.functionAndDoBlockRerunAreNoopWithSameOids,
+    true,
+  );
+  assert.equal(incidents.failure.sqlstate, "55P03");
+  assert.equal(
+    incidents.failure.writerHolder.lockMode,
+    "ShareRowExclusiveLock",
+  );
+  assert.equal(incidents.failure.readerHolder.lockMode, "AccessExclusiveLock");
+  assert.equal(
+    incidents.failure.failureRollsBackTablesFunctionTriggersAndColumns,
+    true,
+  );
+  assert.equal(incidents.failure.retryAfterFailureApplied, true);
+  assert.equal(incidents.checks.checkEvaluatesNullForSomeNulledColumn, 0);
   assert.equal(
     evidence.compatibility.entregasV3.deploy.freshEmptyDatabase
       .secondDeployLedgerUnchanged,

@@ -102,9 +102,11 @@ export type RunStopDoorFields = {
   }>;
 };
 
-/** O motivo gravado no `CashMovement IN` de custodia (`cash-custody.ts`, 4.4). */
-export const DELIVERY_CUSTODY_REASON =
-  'DELIVERY_DOUBLE_PAYMENT_CUSTODY' as const;
+/**
+ * O motivo gravado no `CashMovement IN` de custodia. Mora em `cash-custody.ts`
+ * (4.4), o unico escritor; este contrato o reexporta para nao haver dois.
+ */
+export { DELIVERY_CUSTODY_REASON } from '../cash-registers/cash-custody';
 
 export type CollectCustodyLine = {
   deliveryId: string;

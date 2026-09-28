@@ -85,6 +85,10 @@ describe('identidade da corrida e estado fisico (integracao, Entregas V3 5.1)', 
     await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
     await tenantFixture.runInTenant(async () => {
       await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
+      // As ocorrencias (Entregas V3 4.5) apontam para a entrega com chave
+      // RESTRICT: o fio e a ocorrencia saem antes dela.
+      await prisma.deliveryIncidentEntry.deleteMany({ where: { tenantId } });
+      await prisma.deliveryIncident.deleteMany({ where: { tenantId } });
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
       await prisma.deliveryRun.deleteMany({ where: { tenantId } });
       await prisma.idempotencyKey.deleteMany({ where: { tenantId } });

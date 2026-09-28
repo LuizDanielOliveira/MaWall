@@ -35,9 +35,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PREFIX = "mawall-migration-review-";
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 // Entregas V3 (27/09/2026): everything before the first new migration is the
-// N-1 schema; the merge base with main is the window of exactly the new five
+// N-1 schema; the merge base with main is the window of exactly the new seven
 // (the portal revision is split: column/table first, triggers after; the 3.6
-// change channel adds the NOTIFY migration last).
+// change channel adds the NOTIFY migration; 4.1 the door declaration table,
+// with no finding; 4.4 the delivery incident tables and their portal
+// triggers, last).
 const ENTREGAS_V3_FIRST = "20260927180000";
 const ENTREGAS_V3_BASE = "b88e662d8533f7a503d4a66a8c8f45eddef02f7a";
 const N1_DATABASE = "mawall_review_n1";
@@ -60,6 +62,10 @@ const MIGRATIONS = {
   receiptCodeIndex: "20260927200100_recibo_da_corrida_codigo_da_parada",
   // Entregas V3 3.6 (28/09/2026): the change channel's NOTIFY.
   courierPortalNotify: "20260928090000_courier_portal_notify",
+  // Entregas V3 4.1 (28/09/2026): the door declaration (no function, no DO).
+  doorDeclaration: "20260928120000_declaracao_da_porta",
+  // Entregas V3 4.4 (28/09/2026): delivery incidents and the ended attempt.
+  incidents: "20260928140000_ocorrencias_da_entrega",
   promiseIndex: "20260714120100_onda3_delivery_promise_index",
 };
 const ENTREGAS_V3_KEYS = [
@@ -68,6 +74,8 @@ const ENTREGAS_V3_KEYS = [
   "receipt",
   "receiptCodeIndex",
   "courierPortalNotify",
+  "doorDeclaration",
+  "incidents",
 ];
 // Synthetic N-1 rows written with N-1 column lists only. Two tenants, three
 // couriers with stops, a delivery bill, a counter bill without delivery, a
@@ -295,7 +303,7 @@ async function main() {
     proof.entregasV3PolicyEvaluation.verifierSha256 =
       proof.policyEvaluation.verifierSha256;
     proof.entregasV3PolicyEvaluation.boundary =
-      "Merge base with main before the five Entregas V3 migrations; committed SQL with current working verifier; not full release preflight or promotion";
+      "Merge base with main before the seven Entregas V3 migrations; committed SQL with current working verifier; not full release preflight or promotion";
     directory = await mkdtemp(join(tmpdir(), PREFIX));
     if (process.platform === "win32") {
       const sid = (
@@ -2947,8 +2955,10 @@ async function main() {
           assert.deepEqual(await portalObjects(client), {
             table: '"CourierPortalRevision"',
             attemptNo: 1,
-            functions: 6,
-            triggers: 10,
+            // 4.4: + courier_portal_delivery_incident_changed and its two
+            // triggers on DeliveryIncident.
+            functions: 7,
+            triggers: 12,
             notifyingFunctions: 1,
           });
           // 3.6: the retry also applied the notify migration.
@@ -4213,6 +4223,793 @@ async function main() {
         }
       },
     );
+    // ===== ENTREGAS V3 4.4 (28/09/2026): delivery incidents =====
+    // `20260928140000_ocorrencias_da_entrega` creates two tables, one trigger
+    // function and a DO block with two deferred constraint triggers on the NEW
+    // table (the portal revision of the courier the incident froze), and adds
+    // three NULL columns to DeliveryOrder last. Every earlier Entregas V3
+    // migration runs first, in order, with its original bytes.
+    const applyV3Before = async (client, key) => {
+      for (const earlier of ENTREGAS_V3_KEYS.slice(
+        0,
+        ENTREGAS_V3_KEYS.indexOf(key),
+      ))
+        await client.query(sql[earlier]);
+    };
+    const incidentObjects = async (client) => ({
+      tables: (
+        await client.query(
+          `SELECT c.relname AS name FROM pg_class c WHERE c.relname IN ('DeliveryIncident', 'DeliveryIncidentEntry') AND c.relkind = 'r' AND c.relnamespace = to_regnamespace(current_schema())::oid ORDER BY 1`,
+        )
+      ).rows.map((row) => row.name),
+      attemptColumns: (
+        await client.query(
+          `SELECT column_name::text AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'DeliveryOrder' AND column_name IN ('attemptEndedAt', 'attemptEndedBy', 'attemptEndIncidentId') ORDER BY 1`,
+        )
+      ).rows.map((row) => row.name),
+      functions: await scalar(
+        client,
+        `SELECT count(*)::int AS n FROM pg_proc WHERE proname = 'courier_portal_delivery_incident_changed'`,
+      ),
+      triggers: (
+        await client.query(
+          `SELECT t.tgname AS name, t.tgconstraint <> 0 AS "constraint", t.tgdeferrable AS deferrable, t.tginitdeferred AS deferred, (t.tgtype & 1) = 1 AS "rowLevel" FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgrelid = to_regclass('"DeliveryIncident"') ORDER BY t.tgname`,
+        )
+      ).rows,
+    });
+    const INCIDENTS_ABSENT = {
+      tables: [],
+      attemptColumns: [],
+      functions: 0,
+      triggers: [],
+    };
+    const INCIDENT_TRIGGER_SHAPE = {
+      constraint: true,
+      deferrable: true,
+      deferred: true,
+      rowLevel: true,
+    };
+    const INCIDENTS_INSTALLED = {
+      tables: ["DeliveryIncident", "DeliveryIncidentEntry"],
+      attemptColumns: [
+        "attemptEndIncidentId",
+        "attemptEndedAt",
+        "attemptEndedBy",
+      ],
+      functions: 1,
+      triggers: [
+        {
+          name: "DeliveryIncident_courier_portal_insert",
+          ...INCIDENT_TRIGGER_SHAPE,
+        },
+        {
+          name: "DeliveryIncident_courier_portal_update",
+          ...INCIDENT_TRIGGER_SHAPE,
+        },
+      ],
+    };
+    // The 17 columns the portal view reads from an incident: exactly the
+    // UPDATE trigger's column list (the 3.1 inventory contract, in PG18).
+    const INCIDENT_OBSERVED = [
+      "attemptNo",
+      "courierId",
+      "deliveryId",
+      "goodsCustody",
+      "instruction",
+      "instructionAckAt",
+      "instructionAt",
+      "instructionSeq",
+      "intentId",
+      "kind",
+      "notifiedAt",
+      "resolution",
+      "resolvedAt",
+      "runId",
+      "seenAt",
+      "status",
+      "version",
+    ];
+    const insertIncident = (client, id, extra = {}) => {
+      const row = {
+        id,
+        tenantId: "tenant-a",
+        branchId: "branch-a",
+        deliveryId: "delivery-a1",
+        runId: "run-a",
+        attemptNo: 1,
+        courierId: "courier-a",
+        kind: "CUSTOMER_ABSENT",
+        source: "COURIER",
+        reportedBy: "courier:courier-a",
+        intentId: `gesto-${id}`,
+        status: "OPEN",
+        severity: "WARNING",
+        updatedAt: new Date(),
+        ...extra,
+      };
+      const names = Object.keys(row);
+      return client.query(
+        `INSERT INTO "DeliveryIncident" (${names.map((name) => `"${name}"`).join(", ")}) VALUES (${names.map((_, index) => `$${index + 1}`).join(", ")})`,
+        names.map((name) =>
+          row[name] !== null &&
+          typeof row[name] === "object" &&
+          !(row[name] instanceof Date)
+            ? JSON.stringify(row[name])
+            : row[name],
+        ),
+      );
+    };
+    const insertEntry = (client, id, incidentId, seq) =>
+      client.query(
+        `INSERT INTO "DeliveryIncidentEntry" (id, "tenantId", "branchId", "incidentId", seq, type, actor, body) VALUES ($1, 'tenant-a', 'branch-a', $2, $3, 'INSTRUCTION', 'user:fixture', 'Volte para a loja')`,
+        [id, incidentId, seq],
+      );
+    const incidentPayload = (courier, revisionsNow) =>
+      `tenant-a:branch-a:${courier}:${revisionsNow[courier]}`;
+    await check(
+      "delivery-incident-additive-no-backfill-and-portal-bump-once-at-commit",
+      async () => {
+        const [client, writer, listener] = await freshN1("incident_bump", 3);
+        try {
+          await applyV3Before(client, "incidents");
+          const drain = await listen(listener);
+          assert.deepEqual(await incidentObjects(client), INCIDENTS_ABSENT);
+          const deliveries = async () =>
+            (
+              await client.query(
+                `SELECT to_jsonb(d) AS row FROM "DeliveryOrder" d ORDER BY id`,
+              )
+            ).rows.map((row) => row.row);
+          const deliveriesBefore = await deliveries();
+          const revisionsBefore = await revisions(client);
+          await client.query(sql.incidents);
+          assert.deepEqual(await incidentObjects(client), INCIDENTS_INSTALLED);
+          // No backfill: the existing deliveries only gained three NULL keys;
+          // installing moved no revision and sent nothing.
+          const deliveriesAfter = await deliveries();
+          const attemptKeys = [
+            "attemptEndedAt",
+            "attemptEndedBy",
+            "attemptEndIncidentId",
+          ];
+          assert.ok(
+            deliveriesAfter.every((row) =>
+              attemptKeys.every((key) => key in row && row[key] === null),
+            ),
+          );
+          assert.deepEqual(
+            deliveriesAfter.map((row) =>
+              Object.fromEntries(
+                Object.entries(row).filter(
+                  ([key]) => !attemptKeys.includes(key),
+                ),
+              ),
+            ),
+            deliveriesBefore,
+          );
+          assert.deepEqual(await revisions(client), revisionsBefore);
+          assert.deepEqual(await drain(), []);
+          // The catalog observes exactly the 17 columns the view reads.
+          const observed = (
+            await client.query(
+              `SELECT array(SELECT a.attname::text FROM unnest(t.tgattr::int2[]) AS k(attnum) JOIN pg_attribute a ON a.attrelid = t.tgrelid AND a.attnum = k.attnum ORDER BY a.attname) AS columns FROM pg_trigger t WHERE t.tgname = 'DeliveryIncident_courier_portal_update'`,
+            )
+          ).rows[0].columns;
+          assert.deepEqual(observed, INCIDENT_OBSERVED);
+          // An N-1 DeliveryOrder writer (no attempt columns) keeps working.
+          await client.query(N1_DELIVERY_INSERT, [
+            "incident-n1",
+            "#D-80",
+            "courier-c",
+            null,
+          ]);
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "DeliveryOrder" WHERE id = 'incident-n1' AND "attemptEndedAt" IS NULL AND "attemptEndedBy" IS NULL AND "attemptEndIncidentId" IS NULL`,
+            ),
+            1,
+          );
+          await drain();
+          const heard = [];
+          const expectNotified = async (label, action, expected) => {
+            const before = await revisions(client);
+            await action();
+            const after = await revisions(client);
+            const got = await drain();
+            heard.push(...got);
+            const wanted =
+              typeof expected === "function"
+                ? expected(after, before)
+                : expected;
+            assert.deepEqual(got, [...wanted].sort(), label);
+            return { before, after };
+          };
+          // (1) Report + thread entry + repeat + an observed stop write in
+          // ONE transaction: nothing while open, one revision and one
+          // notification at COMMIT.
+          await writer.query("BEGIN");
+          await insertIncident(writer, "inc-1");
+          await insertEntry(writer, "entry-1", "inc-1", 1);
+          await writer.query(
+            `UPDATE "DeliveryIncident" SET version = version + 1 WHERE id = 'inc-1'`,
+          );
+          await writer.query(
+            `UPDATE "DeliveryOrder" SET "routeSeq" = 7 WHERE id = 'delivery-a1'`,
+          );
+          assert.deepEqual(await drain(), [], "nothing before COMMIT");
+          const reported = await expectNotified(
+            "report-one-commit",
+            () => writer.query("COMMIT"),
+            (after) => [incidentPayload("courier-a", after)],
+          );
+          assert.deepEqual(delta(reported.before, reported.after), {
+            "courier-a": 1,
+          });
+          // (2) ROLLBACK and a rolled-back savepoint: nothing.
+          await expectNotified(
+            "rollback",
+            async () => {
+              await writer.query("BEGIN");
+              await insertIncident(writer, "inc-rolled-back", {
+                kind: "WRONG_ADDRESS",
+              });
+              await writer.query(
+                `UPDATE "DeliveryIncident" SET status = 'IN_REVIEW' WHERE id = 'inc-1'`,
+              );
+              await writer.query("ROLLBACK");
+            },
+            [],
+          );
+          await expectNotified(
+            "savepoint-rolled-back",
+            async () => {
+              await writer.query("BEGIN");
+              await writer.query("SAVEPOINT incident");
+              await writer.query(
+                `UPDATE "DeliveryIncident" SET "notifiedAt" = now() WHERE id = 'inc-1'`,
+              );
+              await writer.query("ROLLBACK TO SAVEPOINT incident");
+              await writer.query(
+                `UPDATE "DeliveryIncident" SET "updatedAt" = now() WHERE id = 'inc-1'`,
+              );
+              await writer.query("COMMIT");
+            },
+            [],
+          );
+          // Give inc-1 a seen stamp and an instruction (so every stamp below
+          // changes alone) and add a RESOLVED one for the outcome columns.
+          await expectNotified(
+            "instruction",
+            async () => {
+              await client.query(
+                `UPDATE "DeliveryIncident" SET "seenAt" = now(), "seenBy" = 'user:fixture', instruction = 'Aguarde na portaria', "instructionSeq" = 1, "instructionAt" = now(), "instructionBy" = 'user:fixture' WHERE id = 'inc-1'`,
+              );
+              await insertIncident(client, "inc-2", {
+                kind: "ACCESS_BLOCKED",
+                status: "RESOLVED",
+                resolution: "NO_ACTION",
+                resolvedAt: new Date(),
+                resolvedBy: "user:fixture",
+              });
+            },
+            // Two autocommit writes: two commits, two revisions.
+            (after) => [
+              `tenant-a:branch-a:courier-a:${after["courier-a"] - 1}`,
+              incidentPayload("courier-a", after),
+            ],
+          );
+          // (3) Each observed column, alone, bumps the right courier(s) ONCE
+          // (measured with SET CONSTRAINTS ALL IMMEDIATE inside a rolled-back
+          // transaction, so each starts from the same row).
+          const observedWrites = {
+            attemptNo: [`"attemptNo" = "attemptNo" + 1`],
+            courierId: [`"courierId" = 'courier-b'`],
+            deliveryId: [`"deliveryId" = 'delivery-a2'`],
+            goodsCustody: [`"goodsCustody" = 'WITH_COURIER'`],
+            instruction: [`instruction = 'Volte para a loja agora'`],
+            instructionAckAt: [`"instructionAckAt" = now()`],
+            instructionAt: [
+              `"instructionAt" = "instructionAt" + interval '1 minute'`,
+            ],
+            instructionSeq: [`"instructionSeq" = "instructionSeq" + 1`],
+            intentId: [`"intentId" = 'gesto-outra-intencao'`],
+            kind: [`kind = 'WRONG_ADDRESS'`],
+            notifiedAt: [`"notifiedAt" = now()`],
+            resolution: [`resolution = 'RETRY_NOW'`, "inc-2"],
+            resolvedAt: [
+              `"resolvedAt" = "resolvedAt" + interval '1 minute'`,
+              "inc-2",
+            ],
+            runId: [`"runId" = 'run-a2'`],
+            seenAt: [`"seenAt" = "seenAt" + interval '1 minute'`],
+            status: [`status = 'IN_REVIEW'`],
+            version: [`version = version + 1`],
+          };
+          assert.deepEqual(Object.keys(observedWrites), INCIDENT_OBSERVED);
+          const probe = async (statement) => {
+            await writer.query("BEGIN");
+            try {
+              const before = await revisions(writer);
+              await writer.query(statement);
+              await writer.query("SET CONSTRAINTS ALL IMMEDIATE");
+              return delta(before, await revisions(writer));
+            } finally {
+              await writer.query("ROLLBACK");
+            }
+          };
+          const bumps = {};
+          for (const [column, [set, id = "inc-1"]] of Object.entries(
+            observedWrites,
+          ))
+            bumps[column] = await probe(
+              `UPDATE "DeliveryIncident" SET ${set} WHERE id = '${id}'`,
+            );
+          assert.deepEqual(
+            bumps,
+            Object.fromEntries(
+              INCIDENT_OBSERVED.map((column) => [
+                column,
+                column === "courierId"
+                  ? { "courier-a": 1, "courier-b": 1 }
+                  : { "courier-a": 1 },
+              ]),
+            ),
+          );
+          // (4) Everything the view does not read stays silent: the portal's
+          // own read stamp, who saw/instructed/resolved, the report text, the
+          // routing, the reference, updatedAt; the same-value write; the
+          // thread; an incident without courier; and DeliveryOrder's attempt
+          // columns ALONE (boundary: every writer of attemptEndedAt writes an
+          // observed column in the same transaction).
+          const silent = {
+            "DeliveryIncident.instructionFetchedAt": `UPDATE "DeliveryIncident" SET "instructionFetchedAt" = now() WHERE id = 'inc-1'`,
+            "DeliveryIncident.seenBy": `UPDATE "DeliveryIncident" SET "seenBy" = 'user:outro' WHERE id = 'inc-1'`,
+            "DeliveryIncident.instructionBy": `UPDATE "DeliveryIncident" SET "instructionBy" = 'user:outro' WHERE id = 'inc-1'`,
+            "DeliveryIncident.resolvedBy": `UPDATE "DeliveryIncident" SET "resolvedBy" = 'user:outro' WHERE id = 'inc-2'`,
+            "DeliveryIncident.note": `UPDATE "DeliveryIncident" SET note = 'portao azul' WHERE id = 'inc-1'`,
+            "DeliveryIncident.reportedBy": `UPDATE "DeliveryIncident" SET "reportedBy" = 'courier:outro' WHERE id = 'inc-1'`,
+            "DeliveryIncident.reasonCode": `UPDATE "DeliveryIncident" SET "reasonCode" = 'OTHER' WHERE id = 'inc-1'`,
+            "DeliveryIncident.requestedAction": `UPDATE "DeliveryIncident" SET "requestedAction" = 'REDELIVER' WHERE id = 'inc-1'`,
+            "DeliveryIncident.severity": `UPDATE "DeliveryIncident" SET severity = 'CRITICAL' WHERE id = 'inc-1'`,
+            "DeliveryIncident.routedTo": `UPDATE "DeliveryIncident" SET "routedTo" = 'BILLS' WHERE id = 'inc-1'`,
+            "DeliveryIncident.resolutionRef": `UPDATE "DeliveryIncident" SET "resolutionRef" = '{"chargeId":"c1"}' WHERE id = 'inc-1'`,
+            "DeliveryIncident.updatedAt": `UPDATE "DeliveryIncident" SET "updatedAt" = now() + interval '1 minute' WHERE id = 'inc-1'`,
+            "DeliveryIncident.status (same value)": `UPDATE "DeliveryIncident" SET status = status, version = version WHERE id = 'inc-1'`,
+            "DeliveryIncidentEntry INSERT": `INSERT INTO "DeliveryIncidentEntry" (id, "tenantId", "branchId", "incidentId", seq, type, actor) VALUES ('entry-silent', 'tenant-a', 'branch-a', 'inc-1', 9, 'SEEN', 'user:fixture')`,
+            "DeliveryIncident INSERT without courier": `INSERT INTO "DeliveryIncident" (id, "tenantId", "branchId", "deliveryId", "attemptNo", kind, source, "reportedBy", status, severity, "updatedAt") VALUES ('inc-system', 'tenant-a', 'branch-a', 'delivery-free', 0, 'PAYMENT_CONFLICT', 'SYSTEM', 'system:fixture', 'OPEN', 'CRITICAL', now())`,
+            "DeliveryOrder.attemptEndedAt alone": `UPDATE "DeliveryOrder" SET "attemptEndedAt" = now(), "attemptEndedBy" = 'user:fixture', "attemptEndIncidentId" = 'inc-1' WHERE id = 'delivery-a1'`,
+          };
+          const silentBumps = {};
+          for (const [name, statement] of Object.entries(silent))
+            silentBumps[name] = await probe(statement);
+          assert.deepEqual(
+            silentBumps,
+            Object.fromEntries(Object.keys(silent).map((name) => [name, {}])),
+          );
+          // Every probe rolled back: nothing was ever sent.
+          assert.deepEqual(await drain(), []);
+          // (5) Reassign committed: both couriers, once each.
+          await expectNotified(
+            "reassign",
+            () =>
+              client.query(
+                `UPDATE "DeliveryIncident" SET "courierId" = 'courier-c' WHERE id = 'inc-1'`,
+              ),
+            (after) => [
+              incidentPayload("courier-a", after),
+              incidentPayload("courier-c", after),
+            ],
+          );
+          for (const message of heard) {
+            assert.match(message, IDS_ONLY);
+            for (const text of [
+              "Aguarde",
+              "portaria",
+              "CUSTOMER_ABSENT",
+              "gesto-",
+              "Cliente sintetico",
+            ])
+              assert.ok(!message.includes(text), message);
+          }
+          v3.incidents = {
+            migration: MIGRATIONS.incidents,
+            installMovesNoRevisionAndSendsNothing: true,
+            existingDeliveriesOnlyGainNullAttemptColumns: true,
+            n1DeliveryWriterKeepsWorking: true,
+            observedColumns: INCIDENT_OBSERVED,
+            reportThreadRepeatAndStopWriteOneTransaction: {
+              notificationsWhileOpen: 0,
+              revisionsAtCommit: 1,
+              notificationsAtCommit: 1,
+            },
+            rolledBackTransactionNotifications: 0,
+            rolledBackSavepointNotifications: 0,
+            eachObservedColumnBumpsOnce: true,
+            courierChangeBumpsBoth: true,
+            silentWrites: Object.keys(silent),
+            attemptEndedAtAloneIsSilent:
+              "boundary: DeliveryOrder trigger unchanged; every attemptEndedAt writer also writes an observed column in the same transaction",
+            payloadsObserved: heard.length,
+            idsOnly: true,
+          };
+        } finally {
+          await release([client, writer, listener]);
+        }
+      },
+    );
+    await check(
+      "delivery-incident-rerun-fails-closed-and-lock-timeout-rolls-back-everything",
+      async () => {
+        const statements = splitSqlStatements(sql.incidents);
+        const rules = statements.map(
+          (statement) => classifyStatement(statement).rule,
+        );
+        assert.equal(rules[0], "transaction-control");
+        assert.equal(rules.at(-1), "transaction-control");
+        assert.deepEqual(statements.slice(1, 3), [
+          "SET LOCAL lock_timeout = '5s'",
+          "SET LOCAL statement_timeout = '15min'",
+        ]);
+        assert.equal(
+          rules.filter((rule) => rule === "function-or-procedure").length,
+          1,
+        );
+        assert.equal(rules.filter((rule) => rule === "do-block").length, 1);
+        const functionIndex = rules.indexOf("function-or-procedure");
+        const doIndex = rules.indexOf("do-block");
+        const firstForeignKey = statements.findIndex((statement) =>
+          /REFERENCES "DeliveryOrder"/u.test(statement),
+        );
+        const firstAddColumn = rules.indexOf("add-column");
+        assert.ok(
+          statements
+            .slice(firstAddColumn, -1)
+            .every((statement) =>
+              /ALTER TABLE "DeliveryOrder" ADD COLUMN "attemptEnd/u.test(
+                statement,
+              ),
+            ),
+        );
+        assert.ok(firstForeignKey > 2 && firstAddColumn > doIndex);
+        assert.equal(firstAddColumn, statements.length - 4);
+        const [client, listener] = await freshN1("incident_rerun", 2);
+        try {
+          await applyV3Before(client, "incidents");
+          await client.query(sql.incidents);
+          await insertIncident(client, "inc-rerun");
+          const catalog = async () => ({
+            objects: await incidentObjects(client),
+            tables: (
+              await client.query(
+                `SELECT c.oid::int AS oid, c.relname AS name FROM pg_class c WHERE c.relname IN ('DeliveryIncident', 'DeliveryIncidentEntry') ORDER BY 2`,
+              )
+            ).rows,
+            triggers: (
+              await client.query(
+                `SELECT t.oid::int AS oid, pg_get_triggerdef(t.oid) AS definition FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgrelid = to_regclass('"DeliveryIncident"') ORDER BY t.tgname`,
+              )
+            ).rows,
+            function: (
+              await client.query(
+                `SELECT p.oid::int AS oid, md5(pg_get_functiondef(p.oid)) AS definition FROM pg_proc p WHERE p.proname = 'courier_portal_delivery_incident_changed'`,
+              )
+            ).rows,
+            incidents: await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "DeliveryIncident"`,
+            ),
+            revisions: await revisions(client),
+          });
+          const drain = await listen(listener);
+          const installed = await catalog();
+          // The whole file again fails CLOSED on the first CREATE TABLE and
+          // changes nothing (one BEGIN ... COMMIT envelope).
+          await rejectsSql(client, sql.incidents, "42P07");
+          await client.query("ROLLBACK");
+          assert.deepEqual(await catalog(), installed);
+          // The idempotent pieces alone (function OR REPLACE, the DO block
+          // guarded by pg_trigger) are no-ops with the same OIDs.
+          await client.query(statements[functionIndex]);
+          await client.query(statements[doIndex]);
+          assert.deepEqual(await catalog(), installed);
+          assert.deepEqual(await drain(), []);
+          v3.incidents.rerun = {
+            statementRules: rules,
+            wholeFileRerunSqlstate: "42P07",
+            wholeFileRerunChangesNothing: true,
+            functionAndDoBlockRerunAreNoopWithSameOids: true,
+            notificationsSent: 0,
+          };
+        } finally {
+          await release([client, listener]);
+        }
+        // (a) A DeliveryOrder WRITER holds its row: the first composite FK
+        // (SHARE ROW EXCLUSIVE on DeliveryOrder) waits, readers pass, a new
+        // writer queues and is refused by its own lock_timeout, and at 5 s the
+        // whole migration rolls back.
+        const [migrator, holder, reader, writer] = await freshN1(
+          "incident_lock_writer",
+          4,
+        );
+        let writerWaitMs;
+        try {
+          await applyV3Before(migrator, "incidents");
+          await holder.query("BEGIN");
+          await holder.query(
+            `UPDATE "DeliveryOrder" SET "etaMinutes" = 9 WHERE id = 'delivery-a1'`,
+          );
+          for (const statement of statements.slice(0, firstForeignKey))
+            await migrator.query(statement);
+          const started = Date.now();
+          const pending = migrator.query(statements[firstForeignKey]).then(
+            () => null,
+            (error) => error,
+          );
+          await waitForLockWait(reader, migrator.processID);
+          assert.deepEqual(
+            (
+              await reader.query(
+                `SELECT c.relname AS relation, l.mode, l.granted FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE l.pid = $1 AND c.relname = 'DeliveryOrder' ORDER BY l.mode`,
+                [migrator.processID],
+              )
+            ).rows,
+            [
+              {
+                relation: "DeliveryOrder",
+                mode: "ShareRowExclusiveLock",
+                granted: false,
+              },
+            ],
+          );
+          await reader.query("SET lock_timeout = '150ms'");
+          assert.ok(
+            (await scalar(
+              reader,
+              `SELECT count(*)::int AS n FROM "DeliveryOrder"`,
+            )) > 0,
+          );
+          await reader.query("SET lock_timeout = 0");
+          await writer.query("SET lock_timeout = '150ms'");
+          await rejectsSql(
+            writer,
+            `UPDATE "DeliveryOrder" SET "etaMinutes" = 3 WHERE id = 'delivery-b1'`,
+            "55P03",
+          );
+          await writer.query("SET lock_timeout = 0");
+          const failure = await pending;
+          writerWaitMs = Date.now() - started;
+          assert.equal(failure?.code, "55P03");
+          assert.ok(writerWaitMs >= 4500 && writerWaitMs < 15000);
+          await migrator.query("ROLLBACK");
+          await holder.query("COMMIT");
+          assert.deepEqual(await incidentObjects(reader), INCIDENTS_ABSENT);
+          await migrator.query(sql.incidents);
+          assert.deepEqual(await incidentObjects(reader), INCIDENTS_INSTALLED);
+        } finally {
+          await release([migrator, holder, reader, writer]);
+        }
+        // (b) A long DeliveryOrder READER: everything before the three
+        // ADD COLUMN applies, the first ADD COLUMN waits for ACCESS EXCLUSIVE
+        // and new readers queue behind it (the boundary lock_timeout bounds),
+        // then the whole migration — tables, function, triggers — rolls back.
+        const [migratorB, holderB, readerB] = await freshN1(
+          "incident_lock_reader",
+          3,
+        );
+        let readerWaitMs;
+        try {
+          await applyV3Before(migratorB, "incidents");
+          await holderB.query("BEGIN");
+          await holderB.query(`SELECT count(*) FROM "DeliveryOrder"`);
+          for (const statement of statements.slice(0, firstAddColumn))
+            await migratorB.query(statement);
+          const started = Date.now();
+          const pending = migratorB.query(statements[firstAddColumn]).then(
+            () => null,
+            (error) => error,
+          );
+          await waitForLockWait(readerB, migratorB.processID);
+          assert.deepEqual(
+            (
+              await readerB.query(
+                `SELECT l.mode, l.granted FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE l.pid = $1 AND c.relname = 'DeliveryOrder' AND NOT l.granted`,
+                [migratorB.processID],
+              )
+            ).rows,
+            [{ mode: "AccessExclusiveLock", granted: false }],
+          );
+          await readerB.query("SET lock_timeout = '150ms'");
+          await rejectsSql(
+            readerB,
+            `SELECT count(*) FROM "DeliveryOrder"`,
+            "55P03",
+          );
+          await readerB.query("SET lock_timeout = 0");
+          const failure = await pending;
+          readerWaitMs = Date.now() - started;
+          assert.equal(failure?.code, "55P03");
+          assert.ok(readerWaitMs >= 4500 && readerWaitMs < 15000);
+          await migratorB.query("ROLLBACK");
+          await holderB.query("COMMIT");
+          assert.deepEqual(await incidentObjects(readerB), INCIDENTS_ABSENT);
+          await migratorB.query(sql.incidents);
+          assert.deepEqual(await incidentObjects(readerB), INCIDENTS_INSTALLED);
+        } finally {
+          await release([migratorB, holderB, readerB]);
+        }
+        v3.incidents.failure = {
+          singleTransactionEnvelope: true,
+          migrationLockTimeoutMs: 5000,
+          sqlstate: "55P03",
+          writerHolder: {
+            waitingOn: "DeliveryOrder",
+            lockMode: "ShareRowExclusiveLock",
+            readersPassedWithLockTimeoutMs: 150,
+            newWriterRefusedSqlstate: "55P03",
+            observedWaitMs: Math.round(writerWaitMs / 100) * 100,
+          },
+          readerHolder: {
+            waitingOn: "DeliveryOrder",
+            lockMode: "AccessExclusiveLock",
+            newReadersQueueBehindPendingAddColumnAtMostLockTimeoutMs: 5000,
+            observedWaitMs: Math.round(readerWaitMs / 100) * 100,
+          },
+          failureRollsBackTablesFunctionTriggersAndColumns: true,
+          retryAfterFailureApplied: true,
+        };
+      },
+    );
+    await check(
+      "delivery-incident-null-shapes-refused-by-named-checks-and-write-path-shapes-accepted",
+      async () => {
+        const [client] = await freshN1("incident_checks", 1);
+        try {
+          await applyV3Before(client, "incidents");
+          await client.query(sql.incidents);
+          const now = new Date();
+          await insertIncident(client, "ok-thread", { attemptNo: 50 });
+          await insertEntry(client, "entry-ok", "ok-thread", 1);
+          const accepted = [
+            {},
+            { deliveryId: null, kind: "COURIER_UNABLE" },
+            {
+              kind: "PAYMENT_CONFLICT",
+              source: "SYSTEM",
+              reportedBy: "system:fixture",
+              intentId: null,
+              courierId: null,
+              status: "ROUTED",
+              routedTo: "BILLS",
+              severity: "CRITICAL",
+              resolutionRef: { chargeId: "charge-1" },
+            },
+            {
+              kind: "WRONG_ADDRESS",
+              status: "IN_REVIEW",
+              seenAt: now,
+              seenBy: "user:fixture",
+              instruction: "Volte para a loja",
+              instructionSeq: 1,
+              instructionAt: now,
+              instructionBy: "user:fixture",
+              instructionFetchedAt: now,
+              instructionAckAt: now,
+            },
+            {
+              kind: "STORE_CANCELLED_IN_ROUTE",
+              source: "OPERATOR",
+              reportedBy: "user:fixture",
+              intentId: null,
+              status: "RESOLVED",
+              resolution: "CANCELLED",
+              resolvedAt: now,
+              resolvedBy: "user:fixture",
+              goodsCustody: "WITH_COURIER",
+            },
+          ];
+          for (const [index, extra] of accepted.entries())
+            await insertIncident(client, `ok-${index}`, {
+              attemptNo: 10 + index,
+              ...extra,
+            });
+          const refused = [
+            [{ kind: "OUTRO" }, "vocabulary_check"],
+            [{ deliveryId: null }, "target_check"],
+            [{ intentId: null }, "report_check"],
+            [{ note: "x".repeat(141) }, "report_check"],
+            [{ seenAt: now }, "seen_check"],
+            [{ instructionAckAt: now }, "instruction_check"],
+            [{ status: "RESOLVED" }, "resolution_check"],
+            [{ status: "ROUTED" }, "resolution_check"],
+          ];
+          const refusals = [];
+          for (const [index, [extra, name]] of refused.entries()) {
+            const error = await insertIncident(client, `no-${index}`, {
+              attemptNo: 100 + index,
+              ...extra,
+            }).then(
+              () => null,
+              (caught) => caught,
+            );
+            refusals.push({ code: error?.code, constraint: error?.constraint });
+            assert.deepEqual(refusals.at(-1), {
+              code: "23514",
+              constraint: `DeliveryIncident_${name}`,
+            });
+          }
+          // INC05 in the catalog: a second ACTIVE report of the same kind in
+          // the same attempt collides on the partial unique index.
+          const second = await insertIncident(client, "no-second", {
+            attemptNo: 10,
+          }).then(
+            () => null,
+            (caught) => caught,
+          );
+          assert.equal(second?.code, "23505");
+          assert.equal(second?.constraint, "DeliveryIncident_active_stop_key");
+          // NULL never passes: each column nulled over a valid shape makes
+          // every installed CHECK TRUE or FALSE, never NULL.
+          const nulls = [];
+          for (const table of ["DeliveryIncident", "DeliveryIncidentEntry"]) {
+            const checks = (
+              await client.query(
+                `SELECT conname AS name, pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = $1::regclass AND contype = 'c' ORDER BY conname`,
+                [`"${table}"`],
+              )
+            ).rows;
+            const columns = (
+              await client.query(
+                `SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type FROM pg_attribute a WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`,
+                [`"${table}"`],
+              )
+            ).rows;
+            const bases = (
+              await client.query(
+                `SELECT to_jsonb(t) AS row FROM "${table}" t ORDER BY id`,
+              )
+            ).rows.map((row) => row.row);
+            assert.ok(bases.length > 0);
+            const select = columns
+              .map(
+                (column, index) =>
+                  `$${index + 1}::${column.type} AS "${column.name}"`,
+              )
+              .join(", ");
+            for (const base of bases)
+              for (const nulled of columns)
+                for (const constraint of checks) {
+                  const values = columns.map((column) => {
+                    if (column.name === nulled.name) return null;
+                    const value = base[column.name];
+                    return value !== null && typeof value === "object"
+                      ? JSON.stringify(value)
+                      : value;
+                  });
+                  const expression = constraint.def
+                    .replace(/^CHECK\s*/u, "")
+                    .replace(/\s+NOT VALID$/u, "");
+                  const result = await client.query(
+                    `SELECT (${expression}) AS ok FROM (SELECT ${select}) AS t`,
+                    values,
+                  );
+                  if (result.rows[0].ok === null)
+                    nulls.push(`${constraint.name}:${nulled.name}`);
+                }
+          }
+          assert.deepEqual(nulls, []);
+          v3.incidents.checks = {
+            writePathShapesAccepted: accepted.length,
+            refusedByNamedCheck: refusals.length,
+            secondActiveSameKindSameAttempt:
+              "23505 DeliveryIncident_active_stop_key",
+            checkEvaluatesNullForSomeNulledColumn: 0,
+          };
+        } finally {
+          await release([client]);
+        }
+      },
+    );
     await check(
       "entregas-v3-prisma-deploy-applies-original-migrations-once",
       async () => {
@@ -4241,8 +5038,8 @@ async function main() {
           assert.deepEqual(await portalObjects(client), {
             table: '"CourierPortalRevision"',
             attemptNo: 1,
-            functions: 6,
-            triggers: 10,
+            functions: 7,
+            triggers: 12,
             notifyingFunctions: 1,
           });
           assert.deepEqual(await notifyObjects(client), {
@@ -4250,6 +5047,7 @@ async function main() {
             linkFunction: 1,
             linkTriggers: LINK_TRIGGERS,
           });
+          assert.deepEqual(await incidentObjects(client), INCIDENTS_INSTALLED);
           assert.equal(
             await scalar(
               client,
@@ -4312,8 +5110,8 @@ async function main() {
           assert.deepEqual(await portalObjects(fresh), {
             table: '"CourierPortalRevision"',
             attemptNo: 1,
-            functions: 6,
-            triggers: 10,
+            functions: 7,
+            triggers: 12,
             notifyingFunctions: 1,
           });
           assert.deepEqual(await notifyObjects(fresh), {
@@ -4321,6 +5119,7 @@ async function main() {
             linkFunction: 1,
             linkTriggers: LINK_TRIGGERS,
           });
+          assert.deepEqual(await incidentObjects(fresh), INCIDENTS_INSTALLED);
           await prismaDeploy(
             join(directory, "all-migrations"),
             "entregas_fresh",
