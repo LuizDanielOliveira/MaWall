@@ -177,6 +177,47 @@ export const ct = {
   },
 
   /*
+   * O RECIBO DA CORRIDA (Entregas V3 6.6 e 6.7). DOIS BLOCOS IRMAOS: o
+   * dinheiro da loja (a custodia: esperado, vendas, fundo, contado) e o ganho
+   * dele — nunca somados nem compensados. "Esperado" nao e "contado": o
+   * contado so aparece quando a loja contou. E o ganho nunca diz "pago": nao
+   * ha registro de repasse (`paid: NOT_TRACKED`).
+   */
+  fin: {
+    title: (code: string) => `Dinheiro da loja · corrida ${code}`,
+    expected: "Esperado pela loja",
+    sales: "Vendas em dinheiro",
+    fund: "Fundo de troco a devolver",
+    counted: "Contado pela loja",
+    diff: "Diferença",
+    unknown: (n: number) =>
+      n === 1
+        ? "A loja confere 1 parada na volta"
+        : `A loja confere ${n} paradas na volta`,
+    missing: "não recebido",
+    pending: "Recolhida · acerto pendente na loja",
+    state: {
+      NOT_COLLECTED: "Aguardando recolhimento",
+      SETTLED: "Acerto concluído na loja",
+      SETTLED_NOTHING_TO_RECEIVE: "Nada a receber na porta",
+      CLOSED_BY_STOP_SETTLEMENT: "Fechada por baixas de cada entrega",
+    } as Record<string, string>,
+    failed: "Resumo do dinheiro indisponível agora.",
+    runs: "Suas corridas · 30 dias",
+    show: "Ver corridas",
+    more: "Mais corridas",
+    empty: "Nenhuma corrida recolhida nos últimos 30 dias.",
+    earn: "Seu ganho nesta corrida",
+    earned: {
+      CALCULATED: "Calculado. Não sai do dinheiro da loja.",
+      ESTIMATED: "Estimado até a volta ser registrada.",
+      PARTIAL: "Calculado em parte: falta valor em alguma entrega.",
+      UNAVAILABLE: "Ainda sem valor.",
+      NOT_APPLICABLE: "Sem entrega para calcular.",
+    } as Record<string, string>,
+  },
+
+  /*
    * A ROTA ATUALIZADA PELA LOJA (Entregas V3 5.7). A proxima parada ja vale na
    * hora; "Entendi" nunca e condicao para agir. A parada tirada diz o que NAO
    * fazer e, com a sacola a bordo, o que fazer com ela.

@@ -32,9 +32,13 @@ import {
   COURIER_DECLARED_METHODS,
   CourierRunError,
   fetchChanges,
+  fetchReceipt,
   fetchRun,
+  fetchRuns,
   fetchJourney,
   newIntentId,
+  parseReceipt,
+  parseRuns,
   postCommand,
   setTracking,
   reportArrived,
@@ -111,6 +115,8 @@ export type CourierAppDeps = Readonly<{
     fetchChanges?: typeof fetchChanges;
     stampPlan?: typeof stampPlan;
     postCommand?: typeof postCommand;
+    fetchReceipt?: typeof fetchReceipt;
+    fetchRuns?: typeof fetchRuns;
   }>;
   store?: MemoryStore | null;
   geolocation?: GeolocationLike | null;
@@ -436,6 +442,23 @@ export function mountCourierApp(
       name: view.branch.name,
       phone: view.branch.phone,
     });
+    /*
+     * O RECIBO DA CORRIDA NA TELA (Entregas V3 6.6): so na volta (o cartao
+     * do "Voltei" aparece) ou com o acerto pendente de uma recolhida — na
+     * rua o foco e a proxima parada. Lido de novo quando a revisao da vista
+     * muda, e so entao.
+     */
+    const run = view.run;
+    const target =
+      (run.canReturn || run.courierReportedReturnAt || run.returnedAt) && run.id
+        ? run.id
+        : (run.settlement?.runId ?? null);
+    const revision = view.sync?.revision ?? null;
+    if (
+      target &&
+      (state.receipt?.runId !== target || state.receipt.revision !== revision)
+    )
+      void loadReceipt(target, revision);
     syncPosition();
     listen();
     for (const command of [...state.commands]) {
@@ -470,6 +493,84 @@ export function mountCourierApp(
       startedEpoch,
     });
     admitted(view);
+  }
+
+  /** O recibo de uma corrida, cru do servidor e lido aqui; falha = `null`. */
+  async function receiptOf(runId: string) {
+    try {
+      return parseReceipt(
+        await (api.fetchReceipt ?? fetchReceipt)(token, runId, {
+          signal: requests.signal,
+        }),
+      );
+    } catch {
+      // Um 404 aqui e a corrida sem resumo, nunca o link vencido: quem diz
+      // isso e a leitura da vista.
+      return null;
+    }
+  }
+
+  async function loadReceipt(runId: string, revision: number | null) {
+    // O resumo que ja estava na tela fica enquanto o novo chega.
+    dispatch({
+      type: "fin",
+      patch: {
+        receipt: {
+          runId,
+          revision,
+          data:
+            state.receipt?.runId === runId ? state.receipt.data : undefined,
+        },
+      },
+    });
+    const data = await receiptOf(runId);
+    if (
+      !destroyed &&
+      state.receipt?.runId === runId &&
+      state.receipt.revision === revision
+    )
+      dispatch({ type: "fin", patch: { receipt: { runId, revision, data } } });
+  }
+
+  /** "Suas corridas" (6.6): a primeira pagina, ou a seguinte pelo cursor. */
+  async function loadRuns(more: boolean) {
+    const before = more ? state.runs : null;
+    if (state.runs?.busy) return;
+    dispatch({
+      type: "fin",
+      patch: { runs: { ...before, items: before?.items ?? [], next: null, busy: true } },
+    });
+    try {
+      const page = parseRuns(
+        await (api.fetchRuns ?? fetchRuns)(token, before?.next ?? null, {
+          signal: requests.signal,
+        }),
+      );
+      dispatch({
+        type: "fin",
+        patch: {
+          runs: {
+            ...state.runs,
+            items: [...(before?.items ?? []), ...page.items],
+            next: page.next,
+            busy: false,
+          },
+        },
+      });
+    } catch {
+      dispatch({
+        type: "fin",
+        patch: {
+          runs: {
+            ...state.runs,
+            items: state.runs?.items ?? [],
+            next: before?.next ?? null,
+            busy: false,
+            failed: true,
+          },
+        },
+      });
+    }
   }
 
   function gone(): void {
@@ -1127,6 +1228,28 @@ export function mountCourierApp(
         // O botao se apaga enquanto a leitura viaja (`sync.loadingSnapshot`).
         void readSnapshot();
         return;
+      case "runs":
+        void loadRuns(id === "more");
+        return;
+      case "run": {
+        // O detalhe de uma corrida: abre (e le o recibo dela) ou fecha.
+        const runs = state.runs;
+        if (!runs) return;
+        const open = runs.open === id ? null : id;
+        dispatch({
+          type: "fin",
+          patch: { runs: { ...runs, open, detail: undefined } },
+        });
+        if (open)
+          void receiptOf(open).then((detail) => {
+            if (state.runs?.open === open)
+              dispatch({
+                type: "fin",
+                patch: { runs: { ...state.runs, detail } },
+              });
+          });
+        return;
+      }
       case "plan-ack": {
         // "Entendi" (5.7): a chave e da revisao, entao o toque repetido so
         // repete o recibo; a leitura seguinte tira o botao.

@@ -41,6 +41,8 @@ const plan = () => (memo ??= planDictionaryKeys());
 /** Os objetos cujas chaves sao DADO — codigos do servidor ou lidos por colchete. */
 const KEPT = [
   "ct.back.why",
+  "ct.fin.earned",
+  "ct.fin.state",
   "ct.inc.done",
   "ct.inc.kinds",
   "ct.inc.stage",

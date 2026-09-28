@@ -17,7 +17,12 @@
  * so no botao principal e no traco do titulo.
  */
 
-import type { CourierIncident, CourierRunView, CourierStop } from "./api.ts";
+import type {
+  CourierIncident,
+  CourierReceipt,
+  CourierRunView,
+  CourierStop,
+} from "./api.ts";
 import {
   agreedNote,
   declarationPlan,
@@ -1256,6 +1261,10 @@ function renderReturn(
     `<div class="crun-ret__timing">${icon(awaitingReturn ? ICON.clock : ICON.check, 22)}<div>${head}</div></div>` +
     summaryLine +
     goodsList +
+    // O dinheiro da loja desta volta, pelo recibo do servidor (6.6).
+    (state.receipt && state.receipt.runId === run.id
+      ? renderCustody(state.receipt.data)
+      : "") +
     button +
     renderUnsettled(state, null) +
     cardError(state, "return", null) +
@@ -1271,7 +1280,7 @@ function renderReturn(
  * nenhuma soma aqui, e nenhuma palavra de "pago" ou "encerrada": a presenca
  * foi registrada, o dinheiro nao.
  */
-function renderSettlement(view: CourierRunView): string {
+function renderSettlement(state: AppState, view: CourierRunView): string {
   const settlement = view.run.settlement;
   return settlement
     ? `<section class="crun-card crun-stl" data-key="stl"><h2>${ct.back.pending}</h2>` +
@@ -1293,8 +1302,120 @@ function renderSettlement(view: CourierRunView): string {
                   .join(" · "),
               )}</li>`,
           )
-          .join("")}</ul></section>`
+          .join("")}</ul>${
+          state.receipt?.runId === settlement.runId
+            ? renderCustody(state.receipt.data)
+            : ""
+        }</section>`
     : "";
+}
+
+/** O estado do dinheiro da corrida, pelo servidor — pendente nunca e "encerrada". */
+const moneyState = (financial: string) =>
+  financial.startsWith("PENDING")
+    ? ct.fin.pending
+    : (ct.fin.state[financial] ?? financial);
+
+/**
+ * O DINHEIRO DA LOJA NESTA CORRIDA (Entregas V3 6.6, FIN06) — a custodia do
+ * recibo do servidor, VERBATIM: esperado, vendas em dinheiro, fundo e, depois
+ * do recolhimento, o contado e a diferenca que a LOJA registrou; os
+ * eletronicos e os nao recebidos por parada. "Esperado" nulo (parada sem
+ * forma) vira frase, nunca numero. Nenhuma conta aqui. Lendo: nada; sem
+ * resposta: a frase de indisponivel.
+ */
+function renderCustody(receipt: CourierReceipt | null | undefined): string {
+  if (receipt === undefined) return "";
+  if (receipt === null) return `<p class="crun-fine">${ct.fin.failed}</p>`;
+  const row = (label: string, cents: number | null) =>
+    cents === null ? "" : `<dt>${label}</dt><dd>${esc(formatMoney(cents))}</dd>`;
+  const lines = [
+    ...receipt.electronic.map((entry) => [
+      entry.stopCode,
+      ct.declare.method(entry.method),
+      formatMoney(entry.cents),
+    ]),
+    ...receipt.notReceived.map((entry) => [
+      entry.stopCode,
+      ct.fin.missing,
+      formatMoney(entry.remainingCents),
+    ]),
+  ];
+  return (
+    `<div class="crun-cst" data-section="custody"><p class="crun-kicker">${esc(ct.fin.title(receipt.code))}</p><dl>` +
+    row(ct.fin.expected, receipt.expectedCashCents) +
+    row(ct.fin.sales, receipt.cashSalesCents) +
+    row(ct.fin.fund, receipt.changeFundCents) +
+    row(ct.fin.counted, receipt.countedCashCents) +
+    row(ct.fin.diff, receipt.differenceCents) +
+    `</dl>` +
+    (receipt.expectedCashCents === null
+      ? `<p>${esc(ct.fin.unknown(receipt.unknown))}</p>`
+      : "") +
+    (lines.length
+      ? `<ul>${lines.map((line) => `<li>${esc(line.join(" · "))}</li>`).join("")}</ul>`
+      : "") +
+    `<p class="crun-fine">${esc(moneyState(receipt.financial))}</p></div>`
+  );
+}
+
+/**
+ * O GANHO DELE NESTA CORRIDA (6.7, FIN07) — bloco IRMAO da custodia, nunca
+ * dentro dela nem somado a ela. O valor so aparece quando o servidor o
+ * calculou (em parte, com a frase que diz que e parte); e nunca "pago": nao
+ * ha registro de repasse.
+ */
+function renderEarnings(receipt: CourierReceipt | null | undefined): string {
+  if (!receipt) return "";
+  const cents = receipt.earn.cents ?? receipt.earn.calculatedCents;
+  return (
+    `<div class="crun-earn" data-section="earnings"><p class="crun-kicker">${ct.fin.earn}</p>` +
+    (cents === null
+      ? ""
+      : `<p class="crun-hero crun-hero--pay">${esc(formatMoney(cents))}</p>`) +
+    `<p class="crun-fine">${esc(ct.fin.earned[receipt.earn.state] ?? receipt.earn.state)}</p></div>`
+  );
+}
+
+/**
+ * "SUAS CORRIDAS" (Entregas V3 6.6, P8) — fora do caminho critico: nada e
+ * lido ate o toque, e cada pagina vem pelo cursor do servidor. Uma linha por
+ * corrida (codigo, dia, estado do dinheiro); o toque abre o recibo dela com
+ * os dois blocos separados.
+ */
+function renderRuns(
+  state: AppState,
+  serverMs: number,
+  options: FormatOptions,
+): string {
+  const runs = state.runs;
+  const more = (id: string, label: string) =>
+    `<button type="button" class="crun-btn" data-action="runs"${id ? ` data-id="${id}"` : ""}${runs?.busy ? " disabled" : ""}>${label}</button>`;
+  return (
+    `<section class="crun-card crun-runs" data-key="runs"><h2 class="crun-sect">${ct.fin.runs}</h2>` +
+    (!runs
+      ? more("", ct.fin.show)
+      : (runs.items.length
+          ? `<ul>${runs.items
+              .map(
+                (row) =>
+                  `<li><button type="button" data-action="run" data-id="${esc(row.runId)}" aria-expanded="${runs.open === row.runId}">` +
+                  `<b>${esc(row.code)}</b> ${esc(
+                    `${historyDayLabel({ dispatchedAt: row.dispatchedAt } as never, serverMs, options)} ${formatTime(row.dispatchedAt, options)}`,
+                  )}<span>${esc(moneyState(row.financial))}</span></button>` +
+                  (runs.open === row.runId
+                    ? renderCustody(runs.detail) + renderEarnings(runs.detail)
+                    : "") +
+                  `</li>`,
+              )
+              .join("")}</ul>`
+          : runs.busy
+            ? ""
+            : `<p class="crun-empty__hint">${ct.fin.empty}</p>`) +
+        (runs.failed ? `<p class="crun-fine">${ct.fin.failed}</p>` : "") +
+        (runs.next ? more("more", ct.fin.more) : "")) +
+    `</section>`
+  );
 }
 
 /**
@@ -1552,13 +1673,14 @@ export function renderApp(state: AppState, env: RenderEnv): string {
   let main = "";
   if (state.tab === "agora") {
     const returnPanel = renderReturn(state, view, env, options);
-    main = `<main class="crun-main" data-key="main:agora">${renderRouteOverview(state, view, options)}${renderPlan(view, options)}${returnPanel}${renderSettlement(view)}${renderStops(state, view, options)}${renderReservation(view)}</main>`;
+    main = `<main class="crun-main" data-key="main:agora">${renderRouteOverview(state, view, options)}${renderPlan(view, options)}${returnPanel}${renderSettlement(state, view)}${renderStops(state, view, options)}${renderReservation(view)}</main>`;
   } else if (state.tab === "hoje") {
     main =
       `<main class="crun-main" data-key="main:hoje">` +
       renderPeriodSwitch(state.period) +
       renderTotals(state, view, env, options) +
       renderHistory(state, view, env, options) +
+      renderRuns(state, serverNowMs(view, state.receivedAt, env.nowPerf), options) +
       `</main>`;
   } else {
     main = `<main class="crun-main" data-key="main:posicao">${renderPosition(state, view, env)}</main>`;

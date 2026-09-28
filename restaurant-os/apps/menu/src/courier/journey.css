@@ -471,6 +471,75 @@
     font-size: var(--store-text-label);
   }
 
+  /*
+   * O RECIBO DA CORRIDA (Entregas V3 6.6/6.7): o dinheiro da loja e o ganho
+   * dele em DOIS blocos, cada um com borda propria — nunca um so quadro que
+   * pareca uma conta so. Rotulo a esquerda, valor tabular a direita.
+   */
+  .crun-cst,
+  .crun-earn {
+    display: grid;
+    gap: var(--store-space-2);
+    margin-top: var(--store-space-3);
+    padding: var(--store-space-3);
+    border: 1px solid var(--store-border-ui);
+    border-radius: var(--store-radius-sm);
+    background: var(--store-surface);
+    color: var(--store-text);
+  }
+
+  .crun-cst :is(p, dl, ul),
+  .crun-earn p {
+    margin: 0;
+  }
+
+  .crun-cst dl {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--store-space-1) var(--store-space-3);
+  }
+
+  .crun-cst dd {
+    margin: 0;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  .crun-cst ul {
+    display: grid;
+    gap: var(--store-space-1);
+    padding-inline-start: var(--store-space-5);
+  }
+
+  .crun-runs ul {
+    display: grid;
+    gap: var(--store-space-2);
+    margin: var(--store-space-3) 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .crun-runs li > button {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--store-space-1) var(--store-space-2);
+    align-items: baseline;
+    inline-size: 100%;
+    min-block-size: 3rem;
+    padding: var(--store-space-2) var(--store-space-3);
+    border-radius: var(--store-radius-sm);
+    background: var(--store-chip);
+    color: var(--store-text);
+    text-align: start;
+  }
+
+  .crun-runs li > button span {
+    inline-size: 100%;
+    color: var(--store-text-muted);
+    font-weight: 600;
+  }
+
   .crun-route-section > span {
     display: grid;
     place-items: center;

@@ -34,7 +34,9 @@ import {
   type CommandKind,
   type CourierDeclaredMethod,
   type CourierDeliveredDeclaration,
+  type CourierReceipt,
   type CourierRunFailureKind,
+  type CourierRunRow,
   type CourierRunView,
   type CourierStop,
 } from "./api.ts";
@@ -293,6 +295,26 @@ export type AppState = Readonly<{
     reason?: string | null;
     note?: string | null;
   }> | null;
+  /**
+   * O RECIBO DA CORRIDA NA TELA (Entregas V3 6.6): a da volta, ou a recolhida
+   * com acerto pendente. De qual corrida, lido em qual revisao da vista, e o
+   * que veio — `undefined` lendo, `null` indisponivel. Relido quando a revisao
+   * muda; nunca montado pela tela.
+   */
+  receipt: Readonly<{
+    runId: string;
+    revision: number | null;
+    data?: CourierReceipt | null;
+  }> | null;
+  /** "Suas corridas" (6.6): so depois do toque, pagina a pagina. */
+  runs: Readonly<{
+    items: readonly CourierRunRow[];
+    next: string | null;
+    busy?: boolean;
+    failed?: boolean;
+    open?: string | null;
+    detail?: CourierReceipt | null;
+  }> | null;
 }>;
 
 export type Action =
@@ -366,6 +388,11 @@ export type Action =
   | Readonly<{ type: "pay"; stopId: string; field: string; value: string }>
   /** "Tive um problema" (4.7): um campo do rascunho (`kind`, `reason`, `note`). */
   | Readonly<{ type: "inc"; stopId: string; field: string; value: string }>
+  /** O recibo e "Suas corridas" (6.6): o que a leitura sob demanda trouxe. */
+  | Readonly<{
+      type: "fin";
+      patch: Partial<Pick<AppState, "receipt" | "runs">>;
+    }>
   | Readonly<{ type: "notice"; notice: Notice }>
   | Readonly<{ type: "position-consent"; consent: boolean }>
   | Readonly<{ type: "position-status"; status: PositionStatus; at?: number }>;
@@ -411,6 +438,8 @@ export function initialState(
     declarationError: null,
     codeOk: null,
     incident: null,
+    receipt: null,
+    runs: null,
   };
 }
 
@@ -647,6 +676,8 @@ export function reduce(state: AppState, action: Action): AppState {
         declarationError: null,
         codeOk: null,
         incident: null,
+        receipt: null,
+        runs: null,
         position: { ...state.position, status: "off" },
       };
     case "connection":
@@ -1020,6 +1051,8 @@ export function reduce(state: AppState, action: Action): AppState {
         } as AppState["incident"],
       };
     }
+    case "fin":
+      return state.phase === "gone" ? state : { ...state, ...action.patch };
     case "notice":
       return { ...state, notice: action.notice };
     case "position-consent":
