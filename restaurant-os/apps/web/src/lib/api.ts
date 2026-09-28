@@ -214,7 +214,12 @@ function tryRefresh(): Promise<boolean> {
   return refreshPromise;
 }
 
-async function apiFetch<T>(
+/*
+ * Exportado (Entregas V3 6.3) para modulos SOB DEMANDA fazerem as proprias
+ * leituras sem crescer o objeto `api`, que viaja no fecho estatico de toda
+ * rota do painel (ver `components/delivery/run-receipt/run-receipt-api.ts`).
+ */
+export async function apiFetch<T>(
   path: string,
   options: ApiOptions = {},
   retried = false,
@@ -6423,95 +6428,12 @@ export type DeliveryRunCollectResult = {
   }>;
 };
 
-/** Uma parcela gravada no recibo (`PlannedPart` do servidor). */
-export type DeliveryRunReceiptPart = {
-  method: DeliveryRunResolutionMethod;
-  amountCents: number;
-  tenderedCents: number;
-  changeCents: number;
-};
-
-/**
- * O RECIBO v1 GRAVADO (`CollectionSummaryJson` do servidor, schema 1): o que
- * foi CONTADO e acertado no recolhimento, nao o resumo de antes dele.
- * `expectedCashCents` aqui e sempre numero — o recolhimento so grava depois
- * de resolver toda parada desconhecida. `closed`, `settlement` e
- * `settlementPendingReason` sao relidos da linha da corrida a cada leitura.
+/*
+ * O RECIBO DA CORRIDA (v2, Entregas V3 6.3) nao tem tipo nem metodo aqui: a
+ * leitura e os tipos moram em `components/delivery/run-receipt/
+ * run-receipt-api.ts`, que viaja so com o chunk que desenha o recibo. Este
+ * arquivo esta no fecho estatico de toda rota do painel.
  */
-export type DeliveryRunCollectionSummary = {
-  schema: 1;
-  receiptId: string;
-  previousReceiptIds: string[];
-  /** Recolhimentos anteriores da mesma corrida, do mais antigo ao mais recente. */
-  previousCollections: Array<{
-    receiptId: string;
-    collectedAt: string;
-    collectedBy: string | null;
-    expectedCashCents: number;
-    receivedCashCents: number;
-    differenceCents: number;
-    note: string | null;
-    settlementPendingReason: string | null;
-  }>;
-  runId: string;
-  collectedAt: string;
-  collectedBy: string | null;
-  returnedAt: string;
-  settlement: "SETTLED" | "PENDING";
-  settlementPendingReason: string | null;
-  summaryVersion: string;
-  expectedCashCents: number;
-  receivedCashCents: number;
-  differenceCents: number;
-  note: string | null;
-  cashSalesCents: number;
-  changeFundCents: number;
-  prepaidCents: number;
-  alreadySettledCents: number;
-  electronic: Array<{
-    deliveryId: string;
-    method: string;
-    cents: number;
-    declared: boolean;
-  }>;
-  /** Paradas que o operador declarou NAO RECEBIDAS: devem, sem acerto. */
-  notReceived: Array<{ deliveryId: string; remainingCents: number }>;
-  stops: Array<{
-    deliveryId: string;
-    code: string;
-    kind:
-      | "SETTLED"
-      | "CANCELLED"
-      | "PREPAID"
-      | "CASH"
-      | "ELECTRONIC"
-      | "UNKNOWN"
-      | "NOT_RECEIVED";
-    remainingCents: number;
-    parts: DeliveryRunReceiptPart[];
-    declared: boolean;
-    declaredTenderedCents: number | null;
-    settled: boolean;
-    paymentStatus: string;
-    receivedCents: number | null;
-    changeCents: number;
-    paymentId: string | null;
-  }>;
-  closed: boolean;
-  legacyMaterialized: boolean;
-};
-
-/** `GET /delivery/runs/:runId/receipt` (v1). */
-export type DeliveryRunReceipt = {
-  receiptId: string;
-  runId: string;
-  collectedAt: string;
-  /** O `sub` do operador — um id, nunca um nome: a tela nao o pinta. */
-  collectedBy: string | null;
-  closedAt: string | null;
-  settlementPendingReason: string | null;
-  summary: DeliveryRunCollectionSummary;
-};
 
 /*
  * A SINAPSE NA DOCA (26/09/2026): a sugestao de SAIDA calculada no servidor.
@@ -10319,17 +10241,6 @@ export const api = {
         headers: { "If-Match": `"${options.version}"` },
         signal: options.signal,
       },
-    );
-  },
-  /** O recibo do recolhimento: quem recebeu, quando e o resumo conferido. */
-  deliveryRunReceipt(
-    token: string,
-    runId: string,
-    options: { signal?: AbortSignal } = {},
-  ) {
-    return apiFetch<DeliveryRunReceipt>(
-      `/delivery/runs/${encodeURIComponent(runId)}/receipt`,
-      { token, signal: options.signal },
     );
   },
   /**

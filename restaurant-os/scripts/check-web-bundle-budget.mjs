@@ -120,6 +120,19 @@ const partsOf = (section) => {
   const part = SECTION_LOCALE_PART[section];
   return part ? (Array.isArray(part) ? part : [part]) : [];
 };
+/**
+ * O RECIBO DA CORRIDA E SOB DEMANDA (Entregas V3 6.3/6.4). O recibo canonico e
+ * o historico de corridas chegam com o inspetor da Central e com o painel do
+ * Caixa, depois de um toque ou so quando ha o que mostrar — nunca na abertura
+ * da rota: `/app/delivery` encosta no teto de 400 KiB, e a regra do projeto e
+ * "a rota nao cresce". Estes chunks precisam EXISTIR no build (senao a prova
+ * olharia para o nada: `byPrefix` reprova) e ficar FORA do fecho estatico das
+ * duas rotas. A mesma fronteira e cobrada na fonte por
+ * `apps/web/src/lib/recibo-da-corrida.test.mjs`.
+ */
+const LAZY_RUN_RECEIPT_CHUNKS = ["RunReceiptView-", "RunHistoryList-"];
+const LAZY_RUN_RECEIPT_ROUTES = new Set(["delivery", "cash"]);
+
 const budgets = [
   { label: "entry JS", value: entryGzip, max: 165 * KIB, file: entryLabel },
   /*
@@ -297,7 +310,10 @@ async function routeScriptTransfers() {
         : [null];
 
     let worst = null;
-    const lazyOnly = (LAZY_ONLY_BY_SECTION[id] ?? []).map((prefix) => {
+    const lazyOnly = [
+      ...(LAZY_ONLY_BY_SECTION[id] ?? []),
+      ...(LAZY_RUN_RECEIPT_ROUTES.has(id) ? LAZY_RUN_RECEIPT_CHUNKS : []),
+    ].map((prefix) => {
       graph.byPrefix(prefix);
       return { prefix, leaked: false };
     });

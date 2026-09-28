@@ -84,6 +84,7 @@ import {
   type PaymentMethod,
 } from "../../lib/api";
 import { RealtimeConnectionContext } from "../../realtime/use-realtime";
+import type { InspectorView } from "./RunInspector";
 import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { emberPointerDown } from "../../ui/press-ember";
@@ -253,11 +254,16 @@ const IfoodDriverModal = retryableLazyComponent(
 const RunCard = retryableLazyComponent(() =>
   import("./RunCard").then((module) => ({ default: module.RunCard })),
 );
-const RunInspector = retryableLazyComponent(() =>
-  import("./RunInspector").then((module) => ({
-    default: module.RunInspector,
-  })),
+// O recibo e o historico de corridas (Entregas V3 6.3) chegam com o
+// inspetor, junto com o texto deles (`runReceipt`).
+const RunInspector = retryableLazyComponent(
+  withLocalePart("runReceipt", () =>
+    import("./RunInspector").then((module) => ({
+      default: module.RunInspector,
+    })),
+  ),
 );
+
 /*
  * A SINAPSE NA DOCA (26/09/2026): o cartao "Sair agora com X · N pedidos" da
  * vista "Saidas" chega por import() pelo mesmo motivo dos de cima — a rota
@@ -463,13 +469,11 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     useState<DeliveryStatusFilter>("PENDING");
   /*
    * O INSPETOR DA CORRIDA (26/09/2026): UM painel, aberto no contexto de um
-   * cartao, nunca modal sobre modal. `receiptId` o poe no modo recibo. O
-   * botao que o abriu fica guardado para o foco voltar a ele ao fechar.
+   * cartao, nunca modal sobre modal — com a corrida, o recibo dela ou o
+   * historico de corridas (`InspectorView`). O botao que o abriu fica
+   * guardado para o foco voltar a ele ao fechar.
    */
-  const [inspector, setInspector] = useState<{
-    runId: string;
-    receiptId: string | null;
-  } | null>(null);
+  const [inspector, setInspector] = useState<InspectorView | null>(null);
   const inspectorTriggerRef = useRef<HTMLElement | null>(null);
   /*
    * A ABA "SAIDAS" COMO PORTO DO FOCO: quando o cartao da Sinapse some depois
@@ -491,20 +495,11 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     [],
   );
   /*
-   * OS RECIBOS DESTA SESSAO. A corrida recolhida sai de `runs[]` no refetch
-   * seguinte (esta fechada), e com ela sairia o unico caminho ate o recibo.
-   * A lista curta em "Recolher" mantem o caminho aberto ate o operador
-   * fechar a tela; nada aqui e persistido.
+   * "Recolhidas nesta sessao" SAIU (Entregas V3 6.3): a lista vivia so na
+   * memoria da tela e sumia no reload. O caminho ate o recibo de uma corrida
+   * que ja saiu da doca e o "Historico de corridas" (cabecalho de Recolher e
+   * de Entregues), lido do servidor.
    */
-  const [recentReceipts, setRecentReceipts] = useState<
-    Array<{
-      runId: string;
-      receiptId: string;
-      courierId: string;
-      courierName: string | null;
-      collectedAt: string;
-    }>
-  >([]);
   /*
    * ANCORAGEM: enquanto o ponteiro esta apertado sobre a doca, a lista nao
    * reordena debaixo do dedo (com selecao ou inspetor aberto tambem nao). O
@@ -1312,16 +1307,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           status: "done",
           receiptId: result.receiptId,
         });
-        setRecentReceipts((current) => [
-          {
-            runId: value.dock.id,
-            receiptId: result.receiptId,
-            courierId: value.dock.courierId,
-            courierName: value.dock.courierName,
-            collectedAt: result.collectedAt,
-          },
-          ...current.filter((entry) => entry.runId !== value.dock.id),
-        ]);
         toast.success(
           t("delivery.collect.doneToast", {
             courier: value.dock.courierName ?? t("delivery.routes.noCourier"),
@@ -1409,38 +1394,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               receiptId: run.collectionReceiptId,
             });
           } else {
+            /*
+             * P18 (27/09/2026): recolhida e acertada, a corrida FECHA e sai
+             * de "Recolher" — nenhum instantaneo atrasado a traz de volta.
+             * O caminho ate o recibo gravado e o historico de corridas.
+             */
             setCollectState(runId, {
               status: "done",
               receiptId: run.collectionReceiptId,
             });
-            /*
-             * P18 (27/09/2026): recolhida e acertada, a corrida FECHA e sai
-             * de "Recolher" — nenhum instantaneo atrasado a traz de volta.
-             * O caminho ate o recibo fica, como no sucesso direto: em
-             * "Recolhidas nesta sessao", e so com o id que o servidor gravou.
-             */
-            const receiptId = run.collectionReceiptId;
-            const collectedAt = run.collectedAt;
-            if (receiptId) {
-              const courierName =
-                queryClient
-                  .getQueriesData<DeliveryOverview>({
-                    queryKey: ["delivery", "map-snapshot"],
-                  })
-                  .flatMap(([, snapshot]) => snapshot?.couriers ?? [])
-                  .find((courier) => courier.id === run.courierId)?.name ??
-                null;
-              setRecentReceipts((current) => [
-                {
-                  runId,
-                  receiptId,
-                  courierId: run.courierId,
-                  courierName,
-                  collectedAt,
-                },
-                ...current.filter((entry) => entry.runId !== runId),
-              ]);
-            }
           }
         } else {
           const changed = collectBaseChanged(collectBases.get(runId), run);
@@ -1462,7 +1424,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       collectAttempts,
       collectBases,
       invalidate,
-      queryClient,
       setCollectState,
       token,
     ],
@@ -1966,18 +1927,26 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     revealPending.current = null;
     setSelectedId(id);
   }, []);
-  const toggleInspector = useCallback((runId: string) => {
-    inspectorTriggerRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    setRoutePlanningId(null);
-    setInspector((current) =>
-      current?.runId === runId && current.receiptId === null
-        ? null
-        : { runId, receiptId: null },
-    );
-  }, []);
+  const openInspector = useCallback(
+    (next: (current: InspectorView | null) => InspectorView | null) => {
+      inspectorTriggerRef.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      setRoutePlanningId(null);
+      setInspector(next);
+    },
+    [],
+  );
+  const toggleInspector = useCallback(
+    (runId: string) =>
+      openInspector((current) =>
+        current?.mode === "run" && current.runId === runId
+          ? null
+          : { mode: "run", runId },
+      ),
+    [openInspector],
+  );
   const closeInspector = useCallback(() => setInspector(null), []);
   // Estavel: uma seta por ficha no render renderizava TODAS as fichas
   // (memo) a cada render da Central (60 no perfil pico).
@@ -1986,14 +1955,22 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       setCourierFilter((value) => (value === courierId ? "" : courierId)),
     );
   }, []);
-  const openReceipt = useCallback((runId: string, receiptId: string) => {
-    inspectorTriggerRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    setRoutePlanningId(null);
-    setInspector({ runId, receiptId });
-  }, []);
+  const openReceipt = useCallback(
+    (runId: string, receiptId: string) =>
+      openInspector(() => ({ mode: "receipt", runId, receiptId })),
+    [openInspector],
+  );
+  // O historico de corridas (Entregas V3 6.3): o mesmo botao abre e fecha.
+  // Escolher uma corrida troca o painel para o recibo dela, com volta
+  // (`onNavigate`, dentro do inspetor sob demanda).
+  const openHistory = useCallback(
+    () =>
+      openInspector((current) =>
+        current?.mode === "history" ? null : { mode: "history" },
+      ),
+    [openInspector],
+  );
+
   /*
    * `collectRun` TEM IDENTIDADE ESTAVEL (27/09/2026). Ele depende de
    * `collectStates` so para a guarda de duplo envio, e ate aqui isso entrava
@@ -2034,13 +2011,8 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   const inspectorDock = inspector
     ? (dockRuns.find((run) => run.id === inspector.runId) ?? null)
     : null;
-  const inspectorReceipt = inspector
-    ? (recentReceipts.find((entry) => entry.runId === inspector.runId) ?? null)
-    : null;
-  const inspectorCourier = inspector
-    ? (couriersById.get(
-        inspectorDock?.courierId ?? inspectorReceipt?.courierId ?? "",
-      ) ?? null)
+  const inspectorCourier = inspectorDock
+    ? (couriersById.get(inspectorDock.courierId) ?? null)
     : null;
   /*
    * O inspetor fecha sozinho quando a corrida que ele mostrava saiu do
@@ -2049,7 +2021,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * vazio sem saber por que.
    */
   useEffect(() => {
-    if (inspector && !inspectorDock && !inspector.receiptId) setInspector(null);
+    if (inspector?.mode === "run" && !inspectorDock) setInspector(null);
   }, [inspector, inspectorDock]);
   /*
    * A LINHA DE CADA PARADA DENTRO DO INSPETOR e a `ActiveRow` de sempre, com
@@ -2387,15 +2359,16 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         {inspector && !routePlanningId && (
           <Suspense fallback={null}>
             <RunInspector
-              runId={inspector.runId}
+              view={inspector}
               dock={inspectorDock}
               courier={inspectorCourier}
-              receiptId={inspector.receiptId}
+              couriers={couriers}
               token={token}
               selectedStopId={selectedId}
               reportTextFor={reportTextFor}
               renderStop={renderInspectorStop}
               onClose={closeInspector}
+              onNavigate={setInspector}
               returnFocusRef={inspectorTriggerRef}
             />
           </Suspense>
@@ -2844,7 +2817,6 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               runStopSlots={runStopSlots}
               couriersById={couriersById}
               collectStates={collectStates}
-              recentReceipts={recentReceipts}
               inspectorRunId={inspector?.runId ?? null}
               anchorFrozen={anchorFrozen}
               apiUnavailable={apiUnavailable}
@@ -2874,6 +2846,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               onCollect={collectRun}
               onConfirmAgain={confirmAgain}
               onOpenReceipt={openReceipt}
+              onOpenHistory={openHistory}
               onAssign={assign}
               onCancel={giveUp}
               onWaiveCode={waiveCode}
@@ -4173,14 +4146,6 @@ function moveFocusInList(event: ReactKeyboardEvent<HTMLElement>) {
   cards[next]?.focus();
 }
 
-interface RecentReceipt {
-  runId: string;
-  receiptId: string;
-  courierId: string;
-  courierName: string | null;
-  collectedAt: string;
-}
-
 interface DeliveryListsProps {
   deliveries: DeliveryDto[];
   /** `stats` do overview: as contagens do historico vem daqui, nunca da pagina. */
@@ -4190,7 +4155,6 @@ interface DeliveryListsProps {
   runStopSlots: ReadonlyMap<string, RunStopSlot>;
   couriersById: ReadonlyMap<string, DeliveryCourier>;
   collectStates: Record<string, RunCollectUiState>;
-  recentReceipts: RecentReceipt[];
   inspectorRunId: string | null;
   anchorFrozen: boolean;
   apiUnavailable: boolean;
@@ -4222,6 +4186,8 @@ interface DeliveryListsProps {
   onCollect: (dock: DockRun, body: DeliveryRunCollectBody) => void;
   onConfirmAgain: (runId: string) => void;
   onOpenReceipt: (runId: string, receiptId: string) => void;
+  /** Abre (ou fecha) o historico de corridas no inspetor. */
+  onOpenHistory: () => void;
   onAssign: (id: string, courierId: string) => void;
   onCancel: (id: string, reason: string) => void;
   onWaiveCode: (id: string, reason: string) => void;
@@ -4245,7 +4211,6 @@ const DeliveryLists = memo(function DeliveryLists({
   runStopSlots,
   couriersById,
   collectStates,
-  recentReceipts,
   inspectorRunId,
   anchorFrozen,
   apiUnavailable,
@@ -4275,6 +4240,7 @@ const DeliveryLists = memo(function DeliveryLists({
   onCollect,
   onConfirmAgain,
   onOpenReceipt,
+  onOpenHistory,
   onAssign,
   onCancel,
   onWaiveCode,
@@ -4287,6 +4253,20 @@ const DeliveryLists = memo(function DeliveryLists({
 }: DeliveryListsProps) {
   const { t } = useTranslation();
   const nowMs = useDeliveryClock(clock, sort === "urgency");
+  // O HISTORICO DE CORRIDAS (Entregas V3 6.3): um botao ao lado do fio de
+  // Recolher e de Entregues — fora do titulo, que continua so texto. Nada e
+  // lido ate o toque (V2-P30).
+  const historyButton = (
+    <button
+      type="button"
+      className="rd-btn rd-band-history"
+      onPointerDown={emberPointerDown}
+      onClick={onOpenHistory}
+    >
+      <Clock3 size={12} aria-hidden="true" />
+      {t("delivery.run.history")}
+    </button>
+  );
   /*
    * A COMPOSICAO (26/09/2026): quatro vistas, uma por vez. "Saidas" e a vista
    * de casa — a FILA DE SAIDA (pendentes E atribuidas — a atribuida ainda nao
@@ -4602,56 +4582,27 @@ const DeliveryLists = memo(function DeliveryLists({
           data-band="collect"
           onKeyDown={moveFocusInList}
         >
-          <h3 className="rd-band-head">
-            <span className="ros-sr-only">
-              {t("delivery.routes.tabCollect")}
-            </span>
-            <b>{runsHead(collectFiltered, collectAll)}</b>
-            {/* O SERVIDOR CONTA O ATRASO, a faixa so repete.
-                `awaitingReturnLate` e quantos passaram do previsto + 10 min
-                sem confirmacao, medido no relogio dele; a tela nunca subtrai
-                datas para chegar a esse numero. */}
-            {counts && counts.awaitingReturnLate > 0 && (
-              <em className="rd-band-late">
-                {t("delivery.routes.bandReturnLate", {
-                  count: counts.awaitingReturnLate,
-                })}
-              </em>
-            )}
-            <i aria-hidden="true" />
-          </h3>
-          {/* OS RECIBOS DESTA SESSAO: a corrida recolhida saiu da vista, o
-              caminho ate o recibo fica. */}
-          {recentReceipts.length > 0 && (
-            <section
-              className="rd-recent-receipts"
-              aria-label={t("delivery.run.receipt.recentTitle")}
-            >
-              <span className="rd-eyebrow">
-                {t("delivery.run.receipt.recentTitle")}
+          <div className="rd-band-bar">
+            <h3 className="rd-band-head">
+              <span className="ros-sr-only">
+                {t("delivery.routes.tabCollect")}
               </span>
-              <ul>
-                {recentReceipts.map((entry) => (
-                  <li key={entry.receiptId}>
-                    <span>
-                      {entry.courierName ?? t("delivery.routes.noCourier")}
-                    </span>
-                    <small>{formatTime(entry.collectedAt)}</small>
-                    <button
-                      type="button"
-                      className="rd-btn"
-                      onPointerDown={emberPointerDown}
-                      onClick={() =>
-                        onOpenReceipt(entry.runId, entry.receiptId)
-                      }
-                    >
-                      {t("delivery.run.receipt.view")}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+              <b>{runsHead(collectFiltered, collectAll)}</b>
+              {/* O SERVIDOR CONTA O ATRASO, a faixa so repete.
+                  `awaitingReturnLate` e quantos passaram do previsto + 10 min
+                  sem confirmacao, medido no relogio dele; a tela nunca subtrai
+                  datas para chegar a esse numero. */}
+              {counts && counts.awaitingReturnLate > 0 && (
+                <em className="rd-band-late">
+                  {t("delivery.routes.bandReturnLate", {
+                    count: counts.awaitingReturnLate,
+                  })}
+                </em>
+              )}
+              <i aria-hidden="true" />
+            </h3>
+            {historyButton}
+          </div>
           {newChip(collectAnchored)}
           <Suspense fallback={<RunListLoading />}>
             {collectAnchored.items.map((dock) => runCard(dock, "collect"))}
@@ -4675,13 +4626,16 @@ const DeliveryLists = memo(function DeliveryLists({
           data-band="delivered"
           onKeyDown={moveFocusInList}
         >
-          <h3 className="rd-band-head">
-            <span className="ros-sr-only">
-              {t("delivery.routes.tabDelivered")}
-            </span>
-            {counts && <b>{bandCount(done.length, counts.deliveredToday)}</b>}
-            <i aria-hidden="true" />
-          </h3>
+          <div className="rd-band-bar">
+            <h3 className="rd-band-head">
+              <span className="ros-sr-only">
+                {t("delivery.routes.tabDelivered")}
+              </span>
+              {counts && <b>{bandCount(done.length, counts.deliveredToday)}</b>}
+              <i aria-hidden="true" />
+            </h3>
+            {historyButton}
+          </div>
           {done.map((d) => activeRow(d))}
           {done.length === 0 && (
             <div className="rd-empty" data-empty="delivered">
