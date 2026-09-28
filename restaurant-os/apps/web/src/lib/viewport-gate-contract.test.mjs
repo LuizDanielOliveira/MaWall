@@ -263,6 +263,29 @@ test("V3-UX10: a Central de Entregas abre inteira com zoom de 200% e so ela", as
   assert.equal(isSmallScreenSection("delivery"), false, "nao e consulta");
 });
 
+test("V3-UX10: a troca de secao de dentro do painel avisa a trava — Pedidos nao abre a 720 px pela barra da Central", async () => {
+  const gate = await import("./viewport-gate.js");
+  const dashboard = await read("../pages/OperationalDashboard.tsx");
+  assert.equal(
+    gate.DASHBOARD_NAVIGATION_EVENT,
+    "restaurant-os:dashboard-navigation",
+  );
+  // O `navigateDashboard` e o caminho de toda troca de secao (rail, barra de
+  // baixo, "Mais", alertas). Logo depois do pushState/replaceState, o aviso.
+  const start = dashboard.indexOf("const navigateDashboard = useCallback(");
+  assert.ok(start > 0, "navigateDashboard existe");
+  const body = dashboard.slice(start, dashboard.indexOf("setIntegrationRoute(null);", start));
+  assert.match(
+    body,
+    /window\.history\[method\]\([^)]*\);\s*(?:\/\/[^\n]*\n\s*)*window\.dispatchEvent\(new Event\(DASHBOARD_NAVIGATION_EVENT\)\);/,
+  );
+  // O hook escuta o aviso e o voltar do navegador, e larga os dois.
+  assert.match(hook, /addEventListener\(DASHBOARD_NAVIGATION_EVENT, route\)/);
+  assert.match(hook, /removeEventListener\(DASHBOARD_NAVIGATION_EVENT, route\)/);
+  assert.match(hook, /addEventListener\("popstate", route\)/);
+  assert.match(hook, /removeEventListener\("popstate", route\)/);
+});
+
 test("KDS e plataforma são superfícies de tela grande", () => {
   for (const pathname of ["/kds", "/kds?queue=kitchen", "/platform"]) {
     const access = resolveViewportAccess({ width: PHONE, pathname });

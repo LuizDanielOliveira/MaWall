@@ -1616,6 +1616,23 @@ const CASES = [
     note: "Entre 600 e 767 px so a Central abre (piso da janela do zoom). A folha aberta cobre a pagina, a fila tem piso de 12rem e a folha rola; nenhum controle textual encoberto (medido).",
     run: openSheet,
   },
+  /*
+   * A NAVEGACAO DE DENTRO DO PAINEL: com zoom de 200%, o toque em "Pedidos" na
+   * barra de baixo da Central troca de secao por `history.pushState`. A trava
+   * tem de valer tambem ai, e nao so na carga da URL.
+   */
+  {
+    id: "zoom-200-navegar-pedidos",
+    title: "Zoom de 200% (720x450): da Central, o toque em Pedidos na barra de baixo",
+    profile: "operacao",
+    viewport: ZOOM_1440,
+    reducedMotion: true,
+    note: "A secao muda dentro do painel (pushState). Pedidos exige 768 px: o aviso de largura minima tem de aparecer, como na carga direta de /app/orders (caso 67).",
+    run: async (page) => {
+      await clickSelector(page, '.ros-bottom-bar a[href="/app/orders"]');
+      await delay(1_500);
+    },
+  },
 ];
 
 /**

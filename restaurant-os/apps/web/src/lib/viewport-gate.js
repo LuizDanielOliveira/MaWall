@@ -195,3 +195,13 @@ export const ADMIN_MIN_WIDTH_QUERY = `(min-width: ${ADMIN_MIN_WIDTH}px)`;
 
 /** O piso da Central com zoom, para o hook reavaliar ao cruza-lo. */
 export const ZOOMED_MIN_WIDTH_QUERY = `(min-width: ${ZOOMED_MIN_WIDTH}px)`;
+
+/**
+ * O PAINEL AVISA QUE TROCOU DE SECAO (V3-UX10, 28/09/2026). A trava depende da
+ * rota, e o painel troca de secao por `history.pushState`, que nao dispara
+ * evento nenhum. Sem este aviso, quem abriu a Central com zoom (720 px)
+ * tocava em "Pedidos" na barra de baixo e via Pedidos espremido, sem a trava
+ * de 768. O `navigateDashboard` dispara o evento, e o `useViewportAccess`
+ * reavalia (o voltar do navegador chega por `popstate`).
+ */
+export const DASHBOARD_NAVIGATION_EVENT = "restaurant-os:dashboard-navigation";

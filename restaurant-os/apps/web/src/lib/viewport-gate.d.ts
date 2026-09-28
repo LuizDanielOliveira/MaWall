@@ -12,6 +12,9 @@ export const ZOOMED_MIN_WIDTH: 600;
 /** Media query do piso da Central com zoom. */
 export const ZOOMED_MIN_WIDTH_QUERY: string;
 
+/** O evento que o painel dispara ao trocar de seção por `pushState`. */
+export const DASHBOARD_NAVIGATION_EVENT: string;
+
 /** Seções de consulta que continuam abrindo abaixo do limiar. */
 export const SMALL_SCREEN_SECTIONS: readonly DashboardSection[];
 

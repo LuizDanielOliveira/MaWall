@@ -95,6 +95,7 @@ import {
 } from "../lib/section-access";
 import { shouldWarmModules } from "../lib/should-warm-modules";
 import { warmOnFirstGesture } from "../lib/first-gesture-warm";
+import { DASHBOARD_NAVIGATION_EVENT } from "../lib/viewport-gate";
 import { SectionAccessDenied } from "../components/errors/SectionAccessDenied";
 import { RemoteDataBoundary } from "../components/remote-data/RemoteDataBoundary";
 import { getOperationalProfile } from "./operational-shared";
@@ -610,6 +611,10 @@ export function OperationalDashboard() {
       if (window.location.pathname !== nextPath) {
         const method = options.replace ? "replaceState" : "pushState";
         window.history[method]({ restaurantOsDashboard: true }, "", nextPath);
+        // A trava de largura depende da secao (V3-UX10): abaixo de 768 px a
+        // Central abre com zoom e Pedidos nao. O `pushState` nao avisa
+        // ninguem; este evento faz o App reavaliar a trava.
+        window.dispatchEvent(new Event(DASHBOARD_NAVIGATION_EVENT));
       }
       setIntegrationRoute(null);
       startSectionTransition(() => {
