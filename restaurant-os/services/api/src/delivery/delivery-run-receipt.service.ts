@@ -67,6 +67,23 @@ export type RunHistoryPage = CursorPage<RunHistoryItem> & {
 
 export const RUN_HISTORY_DEFAULT_LIMIT = 30;
 
+/** O historico do entregador (6.6, P8): 30 dias, 20 por pagina. */
+export const COURIER_RUN_HISTORY_DAYS = 30;
+export const COURIER_RUN_HISTORY_LIMIT = 20;
+
+/**
+ * A linha do historico NO PORTAL: a da equipe sem o entregador (e ele mesmo)
+ * e sem id de recibo. Os numeros sao os da mesma linha (`runHistoryItemOf`).
+ */
+export type CourierRunHistoryItem = Omit<
+  RunHistoryItem,
+  'courier' | 'revisionCount' | 'latestReceiptId' | 'legacy'
+>;
+
+export type CourierRunHistoryPage = CursorPage<CourierRunHistoryItem> & {
+  pendingCount: number;
+};
+
 /**
  * A busca pelo codigo da corrida ou do recibo e por SUFIXO de id — sem
  * indice. Ela fica presa ao periodo pedido e, sem periodo, aos ultimos 31
@@ -154,6 +171,112 @@ export class DeliveryRunReceiptService {
     runKey: string,
     scope: ReceiptScope,
   ): Promise<StaffRunReceipt | CourierRunReceiptView> {
+    const { projection, head } = await this.project(
+      tenantId,
+      branchId,
+      runKey,
+      scope,
+      false,
+    );
+    // 6. A reducao do entregador, ou o recibo da equipe com os campos v1.
+    if (scope.kind === 'COURIER') return toCourierView(projection);
+    return {
+      ...projection,
+      ...receiptV1FieldsOf(head, projection.current.receiptId),
+    };
+  }
+
+  /**
+   * O RECIBO VISTO PELO ENTREGADOR (Entregas V3 6.6, FIN06) — a MESMA projecao
+   * da doca e do caixa, reduzida por `toCourierView` (sem operador, sem texto
+   * do motivo, sem referencias do razao). Duas diferencas da leitura da
+   * equipe, e so elas:
+   *
+   *   - A CORRIDA DE OUTRO ENTREGADOR E O MESMO 404 da inexistente (o
+   *     `courierId` do token entra no `where`).
+   *   - ANTES DO RECOLHIMENTO, a parte pre-recolhimento da mesma projecao (o
+   *     resumo ao vivo, `buildCollectSummary`): e o que ele apresenta a loja
+   *     na volta. Nenhum numero e calculado fora da projecao. Corrida FECHADA
+   *     sem recibo registrado continua 404 — o resumo ao vivo de uma corrida
+   *     fechada nao e recibo de nada.
+   *
+   * Chave legada ou fora do formato: o mesmo 404 (o portal nao distingue).
+   */
+  async courierReceipt(
+    tenantId: string,
+    branchId: string,
+    courierId: string,
+    runKey: string,
+  ): Promise<CourierRunReceiptView> {
+    if (parseRunKey(runKey)?.kind !== 'PERSISTED') {
+      throw new NotFoundException('Corrida não encontrada');
+    }
+    const { projection } = await this.project(
+      tenantId,
+      branchId,
+      runKey,
+      { kind: 'COURIER', courierId },
+      true,
+    );
+    return toCourierView(projection);
+  }
+
+  /**
+   * AS CORRIDAS DO PROPRIO ENTREGADOR (Entregas V3 6.6, P8): as recolhidas ou
+   * fechadas dos ultimos 30 dias, pela MESMA leitura do historico da equipe
+   * (a linha de `runHistoryItemOf`), com o entregador do token e a janela
+   * fixos — o cursor assinado prende os dois. A linha sai sem o entregador
+   * (e ele mesmo) e sem id de recibo.
+   */
+  async courierRuns(
+    tenantId: string,
+    branchId: string,
+    courierId: string,
+    cursor: string | undefined,
+    now: Date = new Date(),
+  ): Promise<CourierRunHistoryPage> {
+    const page = await this.list(
+      tenantId,
+      branchId,
+      {
+        courierId,
+        cursor,
+        limit: COURIER_RUN_HISTORY_LIMIT,
+        sinceDays: COURIER_RUN_HISTORY_DAYS,
+      },
+      now,
+    );
+    return {
+      ...page,
+      items: page.items.map((item) => ({
+        runId: item.runId,
+        code: item.code,
+        dispatchedAt: item.dispatchedAt,
+        returnedAt: item.returnedAt,
+        collectedAt: item.collectedAt,
+        closedAt: item.closedAt,
+        stopCount: item.stopCount,
+        financialState: item.financialState,
+        pendingReason: item.pendingReason,
+        expectedCashCents: item.expectedCashCents,
+        countedCashCents: item.countedCashCents,
+        differenceCents: item.differenceCents,
+      })),
+    };
+  }
+
+  /**
+   * A LEITURA UNICA do recibo: cabeca, revisoes, paradas, filial e nomes, e a
+   * projecao pura. `live` (so o do entregador) aceita a corrida ainda nao
+   * recolhida — o resumo ao vivo da mesma projecao.
+   */
+  private async project(
+    tenantId: string,
+    branchId: string,
+    runKey: string,
+    scope: ReceiptScope,
+    live: boolean,
+  ): Promise<{ projection: RunReceiptProjection; head: RunReceiptHead }> {
     const parsed = parseRunKey(runKey);
     if (!parsed) throw new BadRequestException('Chave de corrida inválida.');
     if (parsed.kind === 'LEGACY') {
@@ -176,7 +299,7 @@ export class DeliveryRunReceiptService {
       },
     });
     if (!run) throw new NotFoundException('Corrida não encontrada');
-    if (!run.collectedAt && !run.closedAt) {
+    if (!live && !run.collectedAt && !run.closedAt) {
       throw new NotFoundException('Esta corrida ainda não foi recolhida');
     }
     // 2 e 3. As revisoes, na ordem, e as paradas (com a regua da filial).
@@ -245,18 +368,16 @@ export class DeliveryRunReceiptService {
           : undefined,
       },
     });
-    if (projection.current.source === 'LIVE') {
+    if (
+      projection.current.source === 'LIVE' &&
+      (!live || run.collectedAt || run.closedAt)
+    ) {
       // Fechada sem recolhimento e sem revisao (antes da tabela), ou um recibo
       // ilegivel: nao ha recibo registrado, e o resumo ao vivo de uma corrida
       // fechada nao e recibo de nada.
       throw new NotFoundException('Esta corrida não tem recibo registrado');
     }
-    // 6. A reducao do entregador, ou o recibo da equipe com os campos v1.
-    if (scope.kind === 'COURIER') return toCourierView(projection);
-    return {
-      ...projection,
-      ...receiptV1FieldsOf(head, projection.current.receiptId),
-    };
+    return { projection, head };
   }
 
   /**
@@ -269,7 +390,11 @@ export class DeliveryRunReceiptService {
   async list(
     tenantId: string,
     branchId: string,
-    query: RunHistoryQueryDto & { cashRegisterId?: string },
+    query: RunHistoryQueryDto & {
+      cashRegisterId?: string;
+      /** Janela movel do entregador (6.6), medida do `asOf` do cursor. */
+      sinceDays?: number;
+    },
     now: Date = new Date(),
   ): Promise<RunHistoryPage> {
     const cursors = this.cursorCodec();
@@ -280,6 +405,7 @@ export class DeliveryRunReceiptService {
       to: query.to ?? null,
       q: normalizeRunSearch(query.q),
       cashRegisterId: query.cashRegisterId ?? null,
+      sinceDays: query.sinceDays ?? null,
     };
     const request = cursors.prepare(
       { cursor: query.cursor, limit: query.limit ?? RUN_HISTORY_DEFAULT_LIMIT },
@@ -333,6 +459,17 @@ export class DeliveryRunReceiptService {
       ...scoped,
     ];
     if (window.from) conditions.push({ dispatchedAt: { gte: window.from } });
+    // A janela do portal conta do `asOf` do cursor, e nao do relogio de cada
+    // pagina: a pagina 2 ve a mesma janela da 1.
+    if (filters.sinceDays !== null) {
+      conditions.push({
+        dispatchedAt: {
+          gte: new Date(
+            request.asOf.getTime() - filters.sinceDays * 24 * 60 * 60 * 1_000,
+          ),
+        },
+      });
+    }
     if (window.to) conditions.push({ dispatchedAt: { lte: window.to } });
     if (filters.q) {
       conditions.push(

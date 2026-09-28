@@ -1733,7 +1733,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": "servidor provado (delivery-incidents.integration e e2e V3-INC01: ocorrencia ligada a corrida, tentativa e entregador, notificada depois do commit, a Central lista); o acompanhamento no portal e o painel da Central sao do 4.7 e do 4.8",
+      "notes": "servidor provado (delivery-incidents.integration e e2e V3-INC01: ocorrencia ligada a corrida, tentativa e entregador, notificada depois do commit, a Central lista); o acompanhamento no portal e o painel da Central sao do 4.7 e do 4.8; o portal do 4.7 ja mostra acompanhamento e instrucao (#389); falta a Central do 4.8",
       "paths": [
         "services/api/src/delivery/delivery-incident-write.ts",
         "services/api/src/delivery/delivery-incident.ts",
@@ -1796,7 +1796,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": "servidor provado (delivery-incidents.integration V3-INC04: instrucao, recebida no celular e Entendi em tres estagios distintos); o portal mostrando a instrucao e do 4.7",
+      "notes": "servidor provado (delivery-incidents.integration V3-INC04: instrucao, recebida no celular e Entendi em tres estagios distintos); o portal mostrando a instrucao e do 4.7; o portal do 4.7 ja mostra acompanhamento e instrucao (#389); falta a Central do 4.8",
       "paths": [
         "services/api/src/delivery/delivery-incident-write.ts",
         "services/api/src/delivery/delivery-incident.ts",
@@ -2063,13 +2063,31 @@
       "source": "V3 Anexo A",
       "scenario": "Retorno, recolhido e acerto pendente",
       "requirement": "Textos distinguem entrega, presença e dinheiro; não ressuscitam confirmação redundante de entrega.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c10e715",
+          "result": "OK - 53 etapas; unitarios 668/9269; integracao 134/1038; menu 981/981; web 3597/3597"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "fbb58d7d",
+          "result": "9 suites, 29/29 (3c10e715 so muda o build do menu)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "capturas em evidencias/portal-depois-4.7/",
+      "tests": [
+        "ocorrencias.test (portal): V3-UX08 a entrega relatada nao pede confirmacao do restaurante; a volta distingue entrega, presenca e dinheiro"
+      ],
+      "paths": [
+        "apps/menu/src/courier/render.ts",
+        "apps/menu/src/courier/strings.ts"
+      ]
     },
     {
       "id": "V3-UX09",
@@ -2268,13 +2286,34 @@
       "source": "V3 Anexo A",
       "scenario": "Resumo visto no portal versus resumo da central",
       "requirement": "Mesma projeção canônica limitada por permissão; nenhuma calculadora paralela divergente.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c10e715",
+          "result": "OK - 53 etapas; unitarios 668/9269; integracao 134/1038; menu 981/981; web 3597/3597"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "fbb58d7d",
+          "result": "9 suites, 29/29 (3c10e715 so muda o build do menu)"
+        }
+      ],
       "blockingReason": null,
-      "notes": "lado da equipe provado (snapshot = GET runs/:id = recibo); falta o resumo do portal (6.6)"
+      "notes": "o portal le a mesma projecao do recibo (6.2) reduzida para o entregador, por GET proprio fora da vista",
+      "tests": [
+        "courier-portal-receipt.e2e: V3-FIN06 o recibo da propria corrida e a reducao do entregador; o de outro entregador e 404 e fica fora da lista; o link revogado e 404",
+        "recibo.test (portal): V3-FIN06 na volta, o cartao mostra a custodia do SERVIDOR (esperado, vendas, fundo e os eletronicos por parada)",
+        "recibo.test (portal): V3-FIN06 esperado nulo vira frase, nunca numero"
+      ],
+      "paths": [
+        "services/api/src/delivery/delivery-run-receipt.service.ts",
+        "services/api/src/delivery/courier-link.service.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-FIN07",
@@ -2282,13 +2321,33 @@
       "source": "V3 Anexo A",
       "scenario": "Ganhos do motoboy e dinheiro da loja",
       "requirement": "Remuneração calculada/paga e custódia não se misturam nem se compensam sem política.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c10e715",
+          "result": "OK - 53 etapas; unitarios 668/9269; integracao 134/1038; menu 981/981; web 3597/3597"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "fbb58d7d",
+          "result": "9 suites, 29/29 (3c10e715 so muda o build do menu)"
+        }
+      ],
       "blockingReason": null,
-      "notes": "custodia e remuneracao blocos irmaos, paid NOT_TRACKED (6.2); falta o portal com ganhos pelo fato fisico (6.7)"
+      "notes": "",
+      "tests": [
+        "recibo.test (portal): V3-FIN07 ganho sem valor ou em parte nunca vira numero cheio",
+        "recibo.test (portal): V3-FIN07 o ganho do Hoje segue a entrega; a linha estimada diz que e estimada",
+        "quanto-pagar-no-periodo.spec: o pagamento do entregador segue a entrega feita (prende a regra da Central que o portal passou a seguir)"
+      ],
+      "paths": [
+        "services/api/src/delivery/courier-link.service.ts",
+        "apps/menu/src/courier/render.ts"
+      ]
     },
     {
       "id": "V3-PER01",

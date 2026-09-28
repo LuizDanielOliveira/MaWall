@@ -209,10 +209,25 @@ const DEV_PORTAL_ORIGIN = 'http://localhost:5176';
 export type CourierPortalPay = { model: CourierPayModel } & CourierPayTotal;
 
 export type CourierPortalPeriod = {
-  /** Entregas BAIXADAS pelo operador na janela. */
+  /**
+   * Entregas FEITAS na janela: `DELIVERED` com `deliveredAt` nela — o fato
+   * fisico, pelo toque dele ou pela baixa (Entregas V3 6.7, FIN07). E a mesma
+   * coorte do pagamento na Central (`courierSummary`). Ate o 6.7 so contava a
+   * entrega ja ACERTADA, e o ganho dele ficava refem do caixa.
+   */
   delivered: number;
-  /** Entregas que o motoboy relatou e o operador ainda nao baixou. */
+  /**
+   * Das feitas, as que ele relatou e a loja ainda nao acertou — "relatada e
+   * nao acertada". Desde o 6.7 ja contam em `delivered` e no pagamento: o
+   * acerto e dinheiro da loja, nao o ganho dele.
+   */
   reported: number;
+  /**
+   * Das entregas com valor, quantas ainda sem a volta registrada: o valor
+   * delas e ESTIMADO (a volta pode mudar o km). Com a volta, CALCULADO —
+   * com ou sem acerto. Nunca "pago": nao ha livro de repasse.
+   */
+  estimated: number;
   /** Km rodados nas baixadas (ida+volta quando medida; so ida quando nao). */
   km: number;
   pay: CourierPortalPay;
@@ -532,7 +547,16 @@ export type CourierPortalHistoryItem = {
   kmIncludesReturn: boolean;
   payCents: number | null;
   payReason: string | null;
+  /**
+   * O estado do valor desta entrega (6.7, FIN07): `ESTIMATED` ate a volta
+   * registrada (`returnedAt`), `CALCULATED` depois — independe do acerto do
+   * dinheiro —, `UNAVAILABLE` sem valor (o motivo em `payReason`). Nenhum
+   * estado quer dizer "pago".
+   */
+  payState: CourierPortalPayState;
 };
+
+export type CourierPortalPayState = 'ESTIMATED' | 'CALCULATED' | 'UNAVAILABLE';
 
 /**
  * O QUE O PORTAL MOSTRA. Chaves fixas, em qualquer estado — a tela do celular
@@ -835,11 +859,13 @@ export const COURIER_PORTAL_PROJECTION = {
       // As paradas que a loja tirou da corrida na rua (inc. 5).
       COURIER_PORTAL_REMOVED_SELECT,
     ],
+    // `settledAt` saiu dos filtros no 6.7 (FIN07): o historico e o ganho
+    // seguem a entrega, nao o acerto. Continua LIDO nas paradas (`settled`,
+    // "relatada e nao acertada"), e por isso continua observado.
     filters: [
       'courierId',
       'status',
       'returnedAt',
-      'settledAt',
       'deliveredAt',
       'runId',
       'dispatchedAt',
@@ -938,6 +964,19 @@ type HistoryRow = {
   totalTravelMeters: number | null;
   deliveryFeeCents: number | null;
 };
+
+/**
+ * O ESTADO DO VALOR DE UMA ENTREGA NO PORTAL (6.7, FIN07), com a mesma regra
+ * do recibo (`remunerationOf`): a volta registrada fecha o km, entao antes
+ * dela o valor e estimado. O acerto do dinheiro NAO entra aqui (P6).
+ */
+function payStateOf(
+  row: Pick<HistoryRow, 'returnedAt'>,
+  pay: CourierPayResult,
+): CourierPortalPayState {
+  if (!pay.calculado) return 'UNAVAILABLE';
+  return row.returnedAt ? 'CALCULATED' : 'ESTIMATED';
+}
 
 type PayConfig = {
   payModel: CourierPayModel;
@@ -1397,7 +1436,7 @@ export class CourierLinkService {
         regionalization,
       );
     const localDay = resolveBranchDateRange({ timeZone: branch.timezone, now });
-    // As entregas de hoje ja baixadas mas ainda nao retornadas estao em
+    // As entregas de hoje ja feitas mas ainda nao retornadas estao em
     // `active` E em `closed` (status DELIVERED nos dois): o mapa por id
     // impede que contem duas vezes.
     const closedById = new Map(closed.map((row) => [row.id, row]));
@@ -1426,10 +1465,14 @@ export class CourierLinkService {
         (sum, row) => sum + travelledMeters(row),
         0,
       );
-      const total = courierPayTotal(delivered.map(payFor));
+      const pays = delivered.map(payFor);
+      const total = courierPayTotal(pays);
       return {
         delivered: delivered.length,
         reported,
+        estimated: delivered.filter(
+          (row, index) => payStateOf(row, pays[index]) === 'ESTIMATED',
+        ).length,
         km: kilometres(meters),
         pay: { model: courier.payModel, ...total },
       };
@@ -1443,6 +1486,12 @@ export class CourierLinkService {
      * Estas linhas ja vieram em `closed`: filtra-las custa zero consulta e
      * nenhuma PII a mais (`HISTORY_SELECT` nao tem nome, telefone nem
      * endereco), e so alimentam `readReturnState`, nunca as paradas.
+     *
+     * Desde o 6.7 (`closed` segue a entrega, nao o acerto) entra aqui tambem a
+     * volta registrada com o dinheiro PENDENTE (recolhida com acerto
+     * pendente, ou a volta confirmada antes da baixa): a presenca dele e fato
+     * da loja, e a tela diz "retorno confirmado" ao lado do bloco do acerto
+     * pendente (`run.settlement`) — nunca "encerrada" nem "pago".
      */
     const justReturned = closed.filter(
       (row) =>
@@ -1510,6 +1559,7 @@ export class CourierLinkService {
             row.totalTravelMeters != null || row.returnDistanceMeters != null,
           payCents: pay.calculado ? pay.cents : null,
           payReason: pay.calculado ? null : pay.motivo,
+          payState: payStateOf(row, pay),
         };
       }),
       // O canal de mudancas existe nesta API (3.6): a tela pode liga-lo.
@@ -1565,16 +1615,20 @@ export class CourierLinkService {
               tenantId: run.tenantId,
               branchId: run.branchId,
               courierId: run.courierId,
+              /*
+               * A ENTREGA FEITA, NAO A ACERTADA (Entregas V3 6.7, FIN07).
+               *
+               * Ate o 6.7 esta consulta exigia `settledAt`: so contava — e so
+               * dava valor a — a entrega que a loja ja tinha conferido, com
+               * medo de um numero "nascido do bolso de quem vai receber". O
+               * preco era o ganho dele refem do caixa (a corrida com o acerto
+               * pendente sumia do bolso dele) e duas coortes para a mesma
+               * pergunta: a Central paga pela hora da PORTA. O que protege o
+               * numero agora e o ESTADO de cada linha (`payState`): estimado
+               * ate a volta registrada, calculado depois — e nunca "pago".
+               * O dinheiro da loja mora em outro bloco, o recibo (6.6).
+               */
               status: 'DELIVERED',
-              // "FECHADO" QUER DIZER QUE A LOJA CONFERIU, e quem responde isso
-              // e `settledAt`. Antes do toque do motoboy o status bastava,
-              // porque so a baixa do operador produzia DELIVERED. Agora o
-              // proprio entregador produz esse status, e sem esta linha o
-              // portal passaria a contar como fechada — e a EXIBIR VALOR A
-              // RECEBER por — uma corrida que a loja ainda nao conferiu.
-              // Numero de dinheiro que nasce do proprio bolso de quem vai
-              // receber e briga marcada no fim do dia.
-              settledAt: { not: null },
               deliveredAt: { gte: new Date(now.getTime() - 30 * DAY_MS) },
             },
             select: COURIER_PORTAL_HISTORY_SELECT,

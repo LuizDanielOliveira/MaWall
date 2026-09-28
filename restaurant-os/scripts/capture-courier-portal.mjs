@@ -10,6 +10,10 @@
  * o duble responde a leitura e, quando o caso pede, os comandos. Os estados
  * que dependem de um gesto (o envio que falha) sao alcancados por clique.
  *
+ * Desde a 4.7/6.6 (28/09/2026) um caso tambem pode responder as leituras com
+ * sufixo (`get(sufixo)`: o recibo da corrida e "Suas corridas"), abrir numa
+ * aba (`hash`) e nomear o bloco que mostra (`focus`, lido para o indice).
+ *
  * Saida: `<out>/<nn>-<caso>-<tema>-<largura>.jpg` e `indice.md`.
  * Flags: --only=a,b --out=<dir> (padrao: evidencias da V3, pasta `portal-antes`).
  *
@@ -214,7 +218,467 @@ const CASES = [
       await delay(400);
     },
   },
+  /*
+   * ENTREGAS V3 4.7, 6.6 E 6.7 (28/09/2026): as telas do portal que leem as
+   * ocorrencias (4.5), a correcao da declaracao (4.3), o recibo da corrida
+   * (6.6) e o ganho pela entrega (6.7). A leitura e de uma API 4.5+
+   * (`v3()`); o recibo e "Suas corridas" respondem pelo `get` do caso.
+   */
+  {
+    id: "ocorrencia-relato",
+    title:
+      "4.7 / V3-INC01: 'Tive um problema' aberto na parada atual — motivo escolhido e observacao digitada, antes do envio",
+    view: v3,
+    focus: '[data-stop="del-1042"]',
+    run: async (page) => {
+      await clickSelector(page, 'details[data-detail="inc:del-1042"] > summary');
+      await delay(300);
+      await clickSelector(
+        page,
+        '[data-action="inc"][data-id="del-1042"][data-method="kind:CUSTOMER_ABSENT"]',
+      );
+      await delay(300);
+      await typeInto(
+        page,
+        'input[data-action="inc-note"][data-id="del-1042"]',
+        "Interfone não atende",
+      );
+      await scrollTo(page, 'details[data-detail="inc:del-1042"]', "start");
+    },
+    widths: [PHONE, SMALL],
+  },
+  {
+    id: "ocorrencia-instrucao",
+    title:
+      "4.7 / V3-INC04: o acompanhamento no cartao (em analise pela loja) e a instrucao da loja com 'Entendi'",
+    view: (base) => {
+      v3(base);
+      stop(base, "del-1042").incidents = [
+        incident({
+          status: "IN_REVIEW",
+          stage: "SEEN",
+          notifiedAt: minutesAgo(base, 4),
+          seenAt: minutesAgo(base, 3),
+          instruction: {
+            text: "Toque o interfone 2 e aguarde na portaria",
+            seq: 1,
+            at: minutesAgo(base, 1),
+            acked: false,
+            ackedAt: null,
+          },
+        }),
+      ];
+      return base;
+    },
+    focus: '[data-stop="del-1042"]',
+    run: (page) => scrollTo(page, '[data-stop="del-1042"]', "start"),
+    widths: [PHONE, SMALL],
+  },
+  {
+    id: "ocorrencia-incerta",
+    title:
+      "4.7 / V3-INC05: o relato enviado e a conexao caiu — incerto no cartao, painel travado no que foi enviado, 'Conferir envio'",
+    view: v3,
+    post: { drop: true },
+    focus: '[data-stop="del-1042"]',
+    run: async (page) => {
+      await clickSelector(page, 'details[data-detail="inc:del-1042"] > summary');
+      await delay(300);
+      await clickSelector(
+        page,
+        '[data-action="inc"][data-id="del-1042"][data-method="kind:WRONG_ADDRESS"]',
+      );
+      await delay(300);
+      await clickSelector(page, '[data-action="report"][data-id="del-1042"]');
+      await delay(2_500);
+      await scrollTo(page, 'details[data-detail="inc:del-1042"]', "center");
+    },
+  },
+  {
+    id: "corrida-problema",
+    title:
+      "4.7 / V3-INC01: 'Tive um problema na corrida' (nivel corrida, sem parada) aberto no resumo da rota",
+    view: v3,
+    focus: 'details[data-detail="inc:run"]',
+    run: async (page) => {
+      await clickSelector(page, 'details[data-detail="inc:run"] > summary');
+      await delay(300);
+      await clickSelector(
+        page,
+        '[data-action="inc"][data-id="run"][data-method="kind:COURIER_UNABLE"]',
+      );
+      await delay(300);
+      await scrollTo(page, 'details[data-detail="inc:run"]', "center");
+    },
+  },
+  {
+    id: "volta-mercadoria",
+    title:
+      "4.7 / V3-INC03 + 6.6 / V3-FIN06: a volta autorizada vira 'Voltar com a mercadoria'; o cartao da volta lista a mercadoria e o dinheiro da loja pelo recibo do servidor",
+    view: (base) => {
+      v3(base);
+      const back = stop(base, "del-1042");
+      back.returningGoods = true;
+      back.attemptEndedAt = minutesAgo(base, 2);
+      back.canArrive = false;
+      back.incidents = [
+        incident({
+          status: "RESOLVED",
+          stage: "RESOLVED",
+          resolution: { code: "RETURN_TO_STORE", at: minutesAgo(base, 2) },
+          goodsCustody: "WITH_COURIER",
+        }),
+      ];
+      const last = stop(base, "del-1045");
+      last.courierReportedDeliveredAt = minutesAgo(base, 1);
+      last.canDeliver = false;
+      base.run.canReturn = true;
+      base.run.returnDueAt = new Date(
+        Date.parse(base.serverNow) + 12 * 60_000,
+      ).toISOString();
+      base.run.goodsToReturn = [
+        {
+          deliveryId: "del-1042",
+          code: "#D-1042",
+          reason: "RETURN_AUTHORIZED",
+          incidentId: "inc-1",
+        },
+      ];
+      return base;
+    },
+    get: (suffix) =>
+      suffix === `/runs/${V3_RUN}/receipt`
+        ? courierReceipt({
+            custody: {
+              expectedCashCents: 3_000,
+              cashSalesCents: 0,
+              changeFundCents: 3_000,
+            },
+          })
+        : null,
+    focus: ".crun-ret",
+    run: (page) => scrollTo(page, ".crun-ret", "start"),
+    widths: [PHONE, SMALL],
+  },
+  {
+    id: "correcao-declaracao",
+    title:
+      "4.7 / D2: a parada relatada diz o que foi informado; 'Corrigir pagamento' aberto com Pix escolhido",
+    view: declaredStop,
+    focus: '[data-stop="del-1041"]',
+    run: async (page) => {
+      await clickSelector(page, 'details[data-detail="fix:del-1041"] > summary');
+      await delay(300);
+      // O Pix mora em "Pagou de outra forma": abre antes de escolher.
+      await clickSelector(page, 'details[data-detail="pay:del-1041"] > summary');
+      await delay(300);
+      await clickSelector(
+        page,
+        '[data-action="pay"][data-id="del-1041"][data-method="method:PIX_EXTERNAL"]',
+      );
+      await delay(300);
+      await scrollTo(page, '[data-stop="del-1041"]', "start");
+    },
+    widths: [PHONE, SMALL],
+  },
+  {
+    id: "acerto-pendente",
+    title:
+      "4.7 / V3-INC07 + 6.6 / V3-FIN05-06: recolhida com acerto pendente — retorno confirmado, o que a conta deve e o dinheiro contado pela loja, sem 'encerrada' nem 'pago'",
+    view: (base) => {
+      v3(base);
+      // Sem saida na tela o servidor nao manda o id da corrida (`runIdentityView`).
+      base.run.id = null;
+      base.run.stops = [];
+      base.run.canReturn = false;
+      base.run.returnedAt = minutesAgo(base, 6);
+      base.run.settlement = {
+        runId: V3_RUN,
+        collectedAt: minutesAgo(base, 6),
+        reason: "STOP_NOT_RECEIVED",
+        pending: [
+          {
+            deliveryId: "del-1042",
+            code: "#D-1042",
+            kind: "PAYMENT_NOT_RECEIVED",
+            incidentId: "inc-7",
+            openCents: 8_490,
+          },
+        ],
+      };
+      return base;
+    },
+    get: (suffix) =>
+      suffix === `/runs/${V3_RUN}/receipt`
+        ? courierReceipt({
+            financial: "PENDING_NOT_RECEIVED",
+            source: "REVISION",
+            custody: {
+              expectedCashCents: 3_000,
+              cashSalesCents: 0,
+              changeFundCents: 3_000,
+              count: { countedCashCents: 2_000, differenceCents: -1_000 },
+            },
+            notReceived: [{ stopCode: "#D-1042", remainingCents: 8_490 }],
+          })
+        : null,
+    focus: '[data-key="stl"]',
+    run: (page) => scrollTo(page, '[data-key="stl"]', "start"),
+    widths: [PHONE, SMALL],
+  },
+  {
+    id: "hoje-ganhos",
+    title:
+      "6.7 / V3-FIN07: 'Hoje' conta a entrega feita — a linha ainda sem volta diz 'estimado', a legenda conta as estimadas, a relatada espera so o acerto",
+    view: (base) => {
+      v3(base);
+      base.today = {
+        delivered: 3,
+        reported: 1,
+        estimated: 1,
+        km: 10.5,
+        pay: {
+          model: "FIXED_PER_DELIVERY",
+          estado: "completo",
+          cents: 2_100,
+          calculadas: 3,
+          pendentes: 0,
+          motivos: [],
+        },
+      };
+      base.history = [
+        historyRow(base, "#D-1041", 2.1, "ESTIMATED", 7),
+        historyRow(base, "#D-1038", 4.2, "CALCULATED", 40),
+        historyRow(base, "#D-1035", 3.6, "CALCULATED", 75),
+      ];
+      return base;
+    },
+    hash: "#hoje",
+    focus: ".crun-stats",
+    widths: [PHONE, SMALL],
+  },
+  {
+    id: "corridas-recibo",
+    title:
+      "6.6 / V3-FIN06 + 6.7 / V3-FIN07: 'Suas corridas' aberta, o detalhe de uma corrida — dinheiro da loja e ganho dele em blocos separados, falta e ganho lado a lado",
+    view: v3,
+    hash: "#hoje",
+    get: (suffix) => {
+      if (suffix === "/runs")
+        return {
+          items: [
+            {
+              runId: V3_RUN,
+              code: "9B8A71",
+              dispatchedAt: "2026-09-18T22:30:00.000Z",
+              financialState: "PENDING_NOT_RECEIVED",
+            },
+            {
+              runId: "run-captura-anterior",
+              code: "4C2E10",
+              dispatchedAt: "2026-09-17T21:10:00.000Z",
+              financialState: "SETTLED",
+            },
+          ],
+          nextCursor: "cursor-2",
+        };
+      if (suffix === `/runs/${V3_RUN}/receipt`)
+        return courierReceipt({
+          financial: "PENDING_NOT_RECEIVED",
+          source: "REVISION",
+          custody: {
+            expectedCashCents: 11_490,
+            cashSalesCents: 8_490,
+            changeFundCents: 3_000,
+            count: { countedCashCents: 10_490, differenceCents: -1_000 },
+          },
+          earn: { state: "CALCULATED", cents: 1_200 },
+        });
+      return null;
+    },
+    focus: '[data-key="runs"]',
+    run: async (page) => {
+      await scrollTo(page, '[data-key="runs"]', "start");
+      await clickSelector(page, '[data-action="runs"]');
+      await delay(800);
+      await clickSelector(page, `[data-action="run"][data-id="${V3_RUN}"]`);
+      await delay(800);
+      await scrollTo(page, '[data-key="runs"]', "start");
+    },
+    widths: [PHONE, SMALL],
+  },
 ];
+
+/** A corrida das capturas do 4.7/6.6/6.7: so o id, sintetico. */
+const V3_RUN = "run-captura-4-7";
+
+const minutesAgo = (base, minutes) =>
+  new Date(Date.parse(base.serverNow) - minutes * 60_000).toISOString();
+
+/**
+ * A leitura de uma API 4.5+ (como `ocorrencias.test.ts`): revisao, tentativa
+ * e as capacidades anunciadas, sem ocorrencia nenhuma ainda.
+ */
+function v3(base) {
+  base.sync = { revision: 10, channel: null };
+  base.capabilities = { doorPaymentV2: true, incidents: true };
+  base.run.id = V3_RUN;
+  base.run.dispatchedAt = minutesAgo(base, 28);
+  base.run.legacy = false;
+  base.run.incidents = [];
+  base.run.goodsToReturn = [];
+  base.run.settlement = null;
+  for (const item of base.run.stops) {
+    item.attempt = { runId: V3_RUN, no: 1 };
+    item.incidents = [];
+    item.returningGoods = false;
+    item.attemptEndedAt = null;
+  }
+  return base;
+}
+
+/** A ocorrencia como a vista do servidor a manda (`courierIncidentView`). */
+function incident(fields = {}) {
+  return {
+    id: "inc-1",
+    intentId: "0".repeat(32),
+    kind: "CUSTOMER_ABSENT",
+    status: "OPEN",
+    stage: "SENT",
+    notifiedAt: null,
+    seenAt: null,
+    instruction: null,
+    resolution: null,
+    goodsCustody: null,
+    version: 1,
+    ...fields,
+  };
+}
+
+/** A primeira parada, relatada em dinheiro, com a declaracao corrigivel (D2). */
+function declaredStop(base) {
+  v3(base);
+  const door = stop(base, "del-1041");
+  door.payment = {
+    method: "CASH_ON_DELIVERY",
+    changeForCents: null,
+    totalCents: 7_000,
+    declared: null,
+    needsDeclaration: false,
+    state: "DUE",
+    dueCents: 7_000,
+    expected: "CASH_ON_DELIVERY",
+    allowedMethods: ["CASH", "DEBIT_MACHINE", "PIX_EXTERNAL"],
+    basis: { dueCents: 7_000, state: "DUE", declarationRevision: 1 },
+    proven: { paidCents: 0, online: "NONE" },
+    declaration: {
+      id: "decl-1",
+      revision: 1,
+      outcome: "RECEIVED",
+      reasonCode: null,
+      parts: [{ method: "CASH", amountCents: 7_000, tenderedCents: 10_000 }],
+      receivedCents: 7_000,
+      changeCents: 3_000,
+      at: door.courierReportedDeliveredAt,
+      correctable: true,
+    },
+  };
+  return base;
+}
+
+/** Uma linha de "Hoje" como o servidor do 6.7 a manda (`payState`). */
+function historyRow(base, code, km, payState, minutes) {
+  return {
+    deliveryId: `del-${code.slice(3)}`,
+    code,
+    neighborhood: "Pinheiros",
+    dispatchedAt: minutesAgo(base, minutes + 20),
+    deliveredAt: minutesAgo(base, minutes),
+    km,
+    kmIncludesReturn: payState === "CALCULATED",
+    payCents: 700,
+    payReason: null,
+    payState,
+  };
+}
+
+/** O recibo da corrida na visao do entregador (`toCourierView`), sintetico. */
+function courierReceipt({
+  financial = "NOT_COLLECTED",
+  source = "LIVE",
+  custody = {},
+  notReceived = [],
+  earn = {},
+} = {}) {
+  return {
+    schema: 2,
+    scope: "COURIER",
+    legacy: false,
+    run: {
+      id: V3_RUN,
+      code: "9B8A71",
+      dispatchedAt: "2026-09-18T22:30:00.000Z",
+      dispatchedBy: { kind: "USER" },
+      phase: "RETURNING",
+      stopCount: 3,
+      version: 3,
+    },
+    state: { financial, settlement: null, pendingReason: null },
+    current: {
+      source,
+      custody: {
+        expectedCashCents: null,
+        cashSalesCents: null,
+        changeFundCents: null,
+        changeFundReturnedCents: null,
+        count: null,
+        ...custody,
+      },
+      electronic: [
+        {
+          deliveryId: "del-1045",
+          stopCode: "#D-1045",
+          method: "CREDIT_MACHINE",
+          cents: 12_990,
+          source: "COURIER_DECLARED",
+          settled: false,
+        },
+      ],
+      prepaid: [],
+      notReceived,
+      unknown: [],
+      stops: [],
+    },
+    revisions: [],
+    remuneration: {
+      state: "ESTIMATED",
+      cents: 2_100,
+      calculatedCents: null,
+      model: "FIXED_PER_DELIVERY",
+      perStop: [],
+      reasons: [],
+      paid: "NOT_TRACKED",
+      ...earn,
+    },
+  };
+}
+
+async function scrollTo(page, selector, block) {
+  await evaluate(
+    page,
+    `document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: ${JSON.stringify(block)} })`,
+  );
+  await delay(400);
+}
+
+/** Digita como o teclado: valor e o evento `input` que a tela escuta. */
+async function typeInto(page, selector, value) {
+  await evaluate(
+    page,
+    `(() => { const field = document.querySelector(${JSON.stringify(selector)}); field.focus(); field.value = ${JSON.stringify(value)}; field.dispatchEvent(new Event("input", { bubbles: true })); return "ok"; })()`,
+  );
+  await delay(300);
+}
 
 /** A corrida da captura da rota atualizada (5.7): so o id, sintetico. */
 const CAPTURE_RUN = "run-captura-5-7";
@@ -285,11 +749,14 @@ function serve(port, responders) {
     if (api) {
       const answer = responders.get(api[1]);
       const isRead = request.method === "GET" && !api[2];
+      // As leituras com sufixo (6.6): o recibo da corrida e "Suas corridas".
       const payload = !answer
         ? null
         : isRead
           ? answer.read()
-          : answer.post(api[2] ?? "");
+          : request.method === "GET"
+            ? answer.get(api[2])
+            : answer.post(api[2] ?? "");
       if (payload?.drop) {
         request.socket.destroy();
         return;
@@ -360,7 +827,7 @@ async function capture(context, testCase, theme, viewport, outDir, index) {
       source: `globalThis.__capturaErros = []; addEventListener("error", (e) => globalThis.__capturaErros.push(String(e.message)));`,
     });
     await page.send("Page.navigate", {
-      url: `${origin}/pedir/e/${tokenOf(testCase.id)}`,
+      url: `${origin}/pedir/e/${tokenOf(testCase.id)}${testCase.hash ?? ""}`,
     });
     await waitForDocument(page);
     await waitCount(page, "#root > *", (n) => n > 0, 10_000);
@@ -377,6 +844,8 @@ async function capture(context, testCase, theme, viewport, outDir, index) {
           // A rota atualizada (5.7): o banner e o anunciador.
           plan: (document.querySelector(".crun-plan")?.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 200),
           announce: (document.querySelector('[data-key="announce"]')?.textContent ?? "").trim(),
+          // O bloco que o caso mostra (4.7/6.6/6.7), como a pagina o escreveu.
+          detail: ${JSON.stringify(testCase.focus ?? "")} ? (document.querySelector(${JSON.stringify(testCase.focus ?? "body")})?.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 320) : "",
           horizontalOverflowPx: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
           documentHeightPx: document.documentElement.scrollHeight,
           errors: globalThis.__capturaErros.length,
@@ -435,6 +904,10 @@ async function main() {
         },
         post: () =>
           item.post ?? { status: 200, body: item.view(structuredClone(base)) },
+        get: (suffix) => {
+          const body = item.get?.(suffix) ?? null;
+          return body ? { status: 200, body } : null;
+        },
       },
     ]),
   );
@@ -533,7 +1006,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- |",
     ...results.map((item, position) => {
       const facts = item.facts
-        ? `paradas ${item.facts.stops}, acoes habilitadas [${item.facts.actions.join(", ")}]${item.facts.notice ? `, aviso: "${item.facts.notice}"` : ""}${item.facts.plan ? `, banner: "${item.facts.plan}"` : ""}${item.facts.announce ? `, anunciador: "${item.facts.announce}"` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, altura ${item.facts.documentHeightPx} px, erros de runtime ${item.facts.errors}`
+        ? `paradas ${item.facts.stops}, acoes habilitadas [${item.facts.actions.join(", ")}]${item.facts.notice ? `, aviso: "${item.facts.notice}"` : ""}${item.facts.plan ? `, banner: "${item.facts.plan}"` : ""}${item.facts.announce ? `, anunciador: "${item.facts.announce}"` : ""}${item.facts.detail ? `, bloco: "${item.facts.detail.replace(/\|/g, "/")}"` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, altura ${item.facts.documentHeightPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
       return `| ${position + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.theme === "dark" ? "escuro" : "claro"} | ${item.viewport.width}x${item.viewport.height} @${item.viewport.scale}x | ${facts} |`;
     }),

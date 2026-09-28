@@ -41,12 +41,18 @@ export const ct = {
      * relatada passa para "aguardando o restaurante" ate a baixa. Contar so
      * paradas deixava o elemento mais alto da tela imovel a rota inteira.
      */
+    /*
+     * V3-UX08 (4.7): a relatada JA E ENTREGUE — o toque dele marca a entrega
+     * desde 19/09/2026. "Aguardando o restaurante" ressuscitava uma
+     * confirmacao de entrega que nao existe; o que espera a loja e o dinheiro
+     * (recolhimento), e isso e dito no cartao dela.
+     */
     onRoute: (toDeliver: number, awaiting: number) =>
       awaiting > 0
-        ? `Em rota · ${toDeliver} a entregar · ${awaiting} aguardando o restaurante`
+        ? `Em rota · ${toDeliver} a entregar · ${awaiting} ${awaiting === 1 ? "entregue" : "entregues"}`
         : `Em rota · ${toDeliver} a entregar`,
     returning: "Voltando",
-    returnReported: "Retorno relatado · aguardando a loja",
+    returnReported: "Retorno informado · aguardando recolhimento",
     returnLate: "Retorno atrasado",
     available: "Na loja · disponível",
     offline: "Fora de turno",
@@ -60,7 +66,12 @@ export const ct = {
     closed: "Encerrada",
     reported: (time: string) => `Entreguei ${time}`,
     confirmed: (time: string) => `Entregue ${time}`,
-    restaurantConfirms: "o restaurante confirma",
+    /*
+     * OS DOIS EIXOS DA PARADA ENTREGUE (V3-UX08): a entrega fechou no toque; o
+     * que falta e o dinheiro, que a loja recolhe na volta. Depois da baixa
+     * (`settled`), a confirmacao e financeira e continua legitima.
+     */
+    restaurantConfirms: "aguardando recolhimento",
     restaurantConfirmed: "confirmada pelo restaurante",
     call: "Ligar",
     callTo: (name: string) => `Ligar para ${name}`,
@@ -96,6 +107,114 @@ export const ct = {
     noneHint: "Quando o restaurante despachar, ela aparece aqui.",
     /** A reserva da proxima saida (3.4): nao e parada desta corrida. */
     reservation: "Próxima saída — retirar na loja",
+    /** A loja encerrou a tentativa (4.5): a comida volta com ele. */
+    returning: "Voltar com a mercadoria",
+  },
+
+  /*
+   * "TIVE UM PROBLEMA" (Entregas V3 4.7). O relato vai para a loja e o
+   * cartao acompanha o que o SERVIDOR diz dele — enviado, avisada, em
+   * analise, a instrucao, a resolucao —, nunca um toast que some. A ordem dos
+   * tipos e a da tela: os cinco da parada e, por ultimo, o da corrida; os de
+   * sistema so aparecem no acompanhamento.
+   */
+  inc: {
+    open: "Tive um problema",
+    run: "Tive um problema na corrida",
+    kinds: {
+      CUSTOMER_ABSENT: "Cliente não atende",
+      WRONG_ADDRESS: "Endereço errado",
+      ACCESS_BLOCKED: "Não consigo entrar",
+      ORDER_PROBLEM: "Problema com o pedido",
+      PAYMENT_PROBLEM: "Problema no pagamento",
+      COURIER_UNABLE: "Não consigo seguir",
+      PAYMENT_NOT_RECEIVED: "Pagamento não recebido",
+      PAYMENT_PARTIAL: "Pagamento em parte",
+      PAYMENT_CONFLICT: "Pagamento em conflito",
+      STORE_CANCELLED_IN_ROUTE: "Cancelada pela loja",
+    } as Record<string, string>,
+    note: "Observação (opcional)",
+    send: "Enviar à loja",
+    /** A etapa que o servidor escolheu (`stage`): tres fatos, tres frases. */
+    stage: {
+      SENT: "Enviado à loja",
+      NOTIFIED: "Loja avisada",
+      SEEN: "Em análise pela loja",
+      ROUTED: "A loja está resolvendo",
+      RESOLVED: "Resolvida pela loja",
+      VOID: "Cancelada",
+    } as Record<string, string>,
+    /** Como terminou (`resolution.code`). */
+    done: {
+      RETRY_NOW: "Loja: tente de novo",
+      RETURN_TO_STORE: "Loja: volte com a mercadoria",
+      NO_ACTION: "Encerrada pela loja",
+      ADDRESS_CORRECTED: "Endereço corrigido pela loja",
+      CANCELLED: "Entrega cancelada pela loja",
+      DELIVERED: "Encerrada com a entrega",
+      PAYMENT_SETTLED: "Conta quitada na loja",
+    } as Record<string, string>,
+    store: (text: string) => `Loja: “${text}”`,
+    acked: (time: string) => `Você confirmou às ${time}`,
+    sent: "Ocorrência enviada à loja.",
+    ackOk: "Instrução confirmada.",
+  },
+
+  /*
+   * A VOLTA COM A MERCADORIA E O ACERTO PENDENTE (4.7). Presenca e dinheiro
+   * sao eixos separados: a comida volta para a loja; o que a conta ainda deve
+   * e do servidor, e nada aqui diz "pago" nem "encerrada".
+   */
+  back: {
+    goods: "Mercadoria para devolver na loja",
+    why: {
+      RETURN_AUTHORIZED: "volta autorizada",
+      CANCELLED_IN_ROUTE: "cancelada pela loja",
+    } as Record<string, string>,
+    pending: "Acerto pendente com a loja",
+    closed: "O caixa da loja estava fechado no recolhimento.",
+    open: (value: string) => `em aberto ${value}`,
+  },
+
+  /*
+   * O RECIBO DA CORRIDA (Entregas V3 6.6 e 6.7). DOIS BLOCOS IRMAOS: o
+   * dinheiro da loja (a custodia: esperado, vendas, fundo, contado) e o ganho
+   * dele — nunca somados nem compensados. "Esperado" nao e "contado": o
+   * contado so aparece quando a loja contou. E o ganho nunca diz "pago": nao
+   * ha registro de repasse (`paid: NOT_TRACKED`).
+   */
+  fin: {
+    title: (code: string) => `Dinheiro da loja · corrida ${code}`,
+    expected: "Esperado pela loja",
+    sales: "Vendas em dinheiro",
+    fund: "Fundo de troco a devolver",
+    counted: "Contado pela loja",
+    diff: "Diferença",
+    unknown: (n: number) =>
+      n === 1
+        ? "A loja confere 1 parada na volta"
+        : `A loja confere ${n} paradas na volta`,
+    missing: "não recebido",
+    pending: "Recolhida · acerto pendente na loja",
+    state: {
+      NOT_COLLECTED: "Aguardando recolhimento",
+      SETTLED: "Acerto concluído na loja",
+      SETTLED_NOTHING_TO_RECEIVE: "Nada a receber na porta",
+      CLOSED_BY_STOP_SETTLEMENT: "Fechada por baixas de cada entrega",
+    } as Record<string, string>,
+    failed: "Resumo do dinheiro indisponível agora.",
+    runs: "Suas corridas · 30 dias",
+    show: "Ver corridas",
+    more: "Mais corridas",
+    empty: "Nenhuma corrida recolhida nos últimos 30 dias.",
+    earn: "Seu ganho nesta corrida",
+    earned: {
+      CALCULATED: "Calculado. Não sai do dinheiro da loja.",
+      ESTIMATED: "Estimado até a volta ser registrada.",
+      PARTIAL: "Calculado em parte: falta valor em alguma entrega.",
+      UNAVAILABLE: "Ainda sem valor.",
+      NOT_APPLICABLE: "Sem entrega para calcular.",
+    } as Record<string, string>,
   },
 
   /*
@@ -229,6 +348,14 @@ export const ct = {
     refused: "A loja não aceita este pagamento. Confira a forma e o valor.",
     /** V3-CMD04: o codigo passou e a conclusao ainda nao. */
     code: "Código conferido · conclusão pendente",
+    /*
+     * A CORRECAO DA DECLARACAO (4.3, D2; tela no 4.7): o que ele informou fica
+     * dito no cartao, e o botao da correcao diz o que a nova revisao declara
+     * (os rotulos do "Concluir", com o verbo trocado).
+     */
+    fix: "Corrigir pagamento",
+    told: (what: string) => `Informado: ${what}`,
+    fixed: "Correção enviada à loja.",
     modes: {
       split: "Dividir em duas formas",
       partial: "Recebi só uma parte",
@@ -242,12 +369,18 @@ export const ct = {
       PAY_LATER: "Vai pagar depois",
       NO_CHANGE: "Sem troco",
       OTHER: "Outro motivo",
+      // Os sub-motivos do "Problema com o pedido" (4.7): a mesma lista de
+      // rotulos, porque "Cliente recusou" vale nos dois.
+      ITEM_MISSING: "Falta item",
+      WRONG_ITEM: "Item errado",
+      DAMAGED: "Pedido danificado",
     } as Record<string, string>,
   },
 
   ret: {
     kicker: "Volta prevista",
-    awaitingConfirmation: "Aguardando confirmação da loja",
+    // V3-UX08: depois do "Voltei" a acao dele acabou; o que falta e da loja.
+    awaitingConfirmation: "Aguardando recolhimento",
     /**
      * O RESUMO CURTO DA VOLTA (26/09/2026): quantas entregas esta rota tem
      * relatadas e quantas ja levam a forma de pagamento informada. So o que a
@@ -280,7 +413,7 @@ export const ct = {
      */
     notYet: "Toque quando chegar na loja",
     reportedAt: (time: string) =>
-      `Relatado às ${time} · o restaurante confirma`,
+      `Retorno informado às ${time} · aguardando recolhimento`,
     confirmed: (time: string) => `Retorno confirmado às ${time}`,
   },
 
@@ -289,12 +422,19 @@ export const ct = {
     today: "Hoje",
     days7: "7 dias",
     days30: "30 dias",
-    delivered: "entregas confirmadas",
+    /*
+     * V3-FIN07 (6.7): o servidor conta a entrega FEITA — o toque dele ou a
+     * baixa —, nao a acertada, e a relatada ja esta no total e no ganho. O
+     * que ainda espera a loja e o acerto do dinheiro: e isso que a linha diz,
+     * sem prometer que algo "entra" depois.
+     */
+    delivered: "entregas feitas",
     km: "de rota prevista",
-    reportedNow: (n: number) =>
-      n === 1
-        ? "+1 relatada agora · entra quando o restaurante confirmar"
-        : `+${n} relatadas agora · entram quando o restaurante confirmar`,
+    reportedNow: (n: number) => `${n} ainda sem acerto com a loja`,
+    /** A linha cujo valor ainda espera a volta registrada (o km pode mudar). */
+    estimated: "estimado",
+    estimatedLegend: (n: number) =>
+      ` · ${n} ${n === 1 ? "estimada" : "estimadas"} até a volta`,
     /*
      * O BLOCO DE PAGAMENTO FALA COM O MOTOBOY, NAO COM O SISTEMA.
      *
@@ -440,7 +580,7 @@ export const ct = {
       canReturn
         ? `${delivered(target)} Foi a última parada — toque em Voltei ao chegar na loja.`
         : `${delivered(target)} Foi a última parada.`,
-    returnOk: "Retorno relatado. O restaurante confirma.",
+    returnOk: "Retorno informado. Aguardando recolhimento.",
     /**
      * O 409 do "Voltei": o servidor conta as paradas e diz que ainda falta uma.
      * A frase manda olhar para cima, onde a parada pendente esta — e a tela se

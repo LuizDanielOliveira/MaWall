@@ -253,6 +253,19 @@ const EXPECTED_PUBLIC_ROUTES = [
    * idempotencia.
    */
   'GET /public/v1/run/:token/changes',
+  /*
+   * 28/09/2026 (Entregas V3 6.6, FIN06) — o RECIBO DA CORRIDA no portal. Duas
+   * leituras anonimas novas, com a justificativa ao lado: o motoboy ve, das
+   * PROPRIAS corridas (a de outro entregador e o mesmo 404 da inexistente), a
+   * mesma projecao canonica que a doca e o caixa leem, reduzida por
+   * `toCourierView` — especie esperada, fundo, eletronicos por parada,
+   * contado e diferenca, estado e a remuneracao num bloco separado. Nada de
+   * operador, texto do motivo, pagamento, conta ou caixa. A lista e dos
+   * ultimos 30 dias, por cursor assinado com o entregador e a janela. GET sem
+   * efeito: nenhuma politica de idempotencia.
+   */
+  'GET /public/v1/run/:token/runs',
+  'GET /public/v1/run/:token/runs/:runId/receipt',
   // Funil público de signup self-service (ONB-SELF-001). DEFAULT-OFF em três
   // camadas: `SELF_SIGNUP_ENABLED` nasce false, o `SelfSignupGuard` responde
   // 404 indistinguível de rota inexistente enquanto a flag não for true, e o

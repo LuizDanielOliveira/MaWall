@@ -32,9 +32,14 @@ import {
   COURIER_DECLARED_METHODS,
   CourierRunError,
   fetchChanges,
+  fetchReceipt,
   fetchRun,
+  fetchRuns,
   fetchJourney,
   newIntentId,
+  parseReceipt,
+  parseRuns,
+  postCommand,
   setTracking,
   reportArrived,
   reportDelivered,
@@ -109,6 +114,9 @@ export type CourierAppDeps = Readonly<{
     setTracking?: typeof setTracking;
     fetchChanges?: typeof fetchChanges;
     stampPlan?: typeof stampPlan;
+    postCommand?: typeof postCommand;
+    fetchReceipt?: typeof fetchReceipt;
+    fetchRuns?: typeof fetchRuns;
   }>;
   store?: MemoryStore | null;
   geolocation?: GeolocationLike | null;
@@ -153,6 +161,7 @@ export function mountCourierApp(
     setTracking,
     fetchChanges,
     stampPlan,
+    postCommand,
   };
   const store = deps.store === undefined ? defaultStore() : deps.store;
   const geolocation =
@@ -433,6 +442,23 @@ export function mountCourierApp(
       name: view.branch.name,
       phone: view.branch.phone,
     });
+    /*
+     * O RECIBO DA CORRIDA NA TELA (Entregas V3 6.6): so na volta (o cartao
+     * do "Voltei" aparece) ou com o acerto pendente de uma recolhida — na
+     * rua o foco e a proxima parada. Lido de novo quando a revisao da vista
+     * muda, e so entao.
+     */
+    const run = view.run;
+    const target =
+      (run.canReturn || run.courierReportedReturnAt || run.returnedAt) && run.id
+        ? run.id
+        : (run.settlement?.runId ?? null);
+    const revision = view.sync?.revision ?? null;
+    if (
+      target &&
+      (state.receipt?.runId !== target || state.receipt.revision !== revision)
+    )
+      void loadReceipt(target, revision);
     syncPosition();
     listen();
     for (const command of [...state.commands]) {
@@ -467,6 +493,84 @@ export function mountCourierApp(
       startedEpoch,
     });
     admitted(view);
+  }
+
+  /** O recibo de uma corrida, cru do servidor e lido aqui; falha = `null`. */
+  async function receiptOf(runId: string) {
+    try {
+      return parseReceipt(
+        await (api.fetchReceipt ?? fetchReceipt)(token, runId, {
+          signal: requests.signal,
+        }),
+      );
+    } catch {
+      // Um 404 aqui e a corrida sem resumo, nunca o link vencido: quem diz
+      // isso e a leitura da vista.
+      return null;
+    }
+  }
+
+  async function loadReceipt(runId: string, revision: number | null) {
+    // O resumo que ja estava na tela fica enquanto o novo chega.
+    dispatch({
+      type: "fin",
+      patch: {
+        receipt: {
+          runId,
+          revision,
+          data:
+            state.receipt?.runId === runId ? state.receipt.data : undefined,
+        },
+      },
+    });
+    const data = await receiptOf(runId);
+    if (
+      !destroyed &&
+      state.receipt?.runId === runId &&
+      state.receipt.revision === revision
+    )
+      dispatch({ type: "fin", patch: { receipt: { runId, revision, data } } });
+  }
+
+  /** "Suas corridas" (6.6): a primeira pagina, ou a seguinte pelo cursor. */
+  async function loadRuns(more: boolean) {
+    const before = more ? state.runs : null;
+    if (state.runs?.busy) return;
+    dispatch({
+      type: "fin",
+      patch: { runs: { ...before, items: before?.items ?? [], next: null, busy: true } },
+    });
+    try {
+      const page = parseRuns(
+        await (api.fetchRuns ?? fetchRuns)(token, before?.next ?? null, {
+          signal: requests.signal,
+        }),
+      );
+      dispatch({
+        type: "fin",
+        patch: {
+          runs: {
+            ...state.runs,
+            items: [...(before?.items ?? []), ...page.items],
+            next: page.next,
+            busy: false,
+          },
+        },
+      });
+    } catch {
+      dispatch({
+        type: "fin",
+        patch: {
+          runs: {
+            ...state.runs,
+            items: state.runs?.items ?? [],
+            next: before?.next ?? null,
+            busy: false,
+            failed: true,
+          },
+        },
+      });
+    }
   }
 
   function gone(): void {
@@ -689,7 +793,21 @@ export function mountCourierApp(
                 (envelope.body as Readonly<{ code: string }>).code,
                 deps,
               )
-            : api.reportReturn(token, id, deps));
+            : kind === "return"
+              ? api.reportReturn(token, id, deps)
+              : /*
+                 * OS COMANDOS DO 4.7: o relato (da parada ou da corrida), o
+                 * "Entendi" (alvo = a ocorrencia) e a correcao da declaracao.
+                 */
+                (api.postCommand ?? postCommand)(
+                  token,
+                  kind === "ack"
+                    ? `/incidents/${encodeURIComponent(id)}/ack`
+                    : id === "run"
+                      ? "/incidents"
+                      : `/stops/${encodeURIComponent(id)}/${kind === "payment" ? "payment" : "incidents"}`,
+                  deps,
+                ));
       if (destroyed || generation !== state.sync.generation) return "done";
       const shown = withTracking(view, revision);
       dispatch({
@@ -992,7 +1110,8 @@ export function mountCourierApp(
       case "arrive":
         startCommand("arrive", id);
         return;
-      case "deliver": {
+      case "deliver":
+      case "payment": {
         /*
          * O CORPO DO TOQUE NASCE DO PLANO E DO RASCUNHO (`declarationRequest`):
          * sem seletor, ou sem escolha, o POST sobe sem corpo como sempre. O
@@ -1007,7 +1126,7 @@ export function mountCourierApp(
         const stop = state.view?.run.stops.find(
           (entry) => entry.deliveryId === id,
         );
-        if (stop && state.view?.doorV2) {
+        if (stop && (state.view?.doorV2 || action === "payment")) {
           /*
            * A PORTA v2 (4.3): o corpo leva a base vista no toque e o
            * pagamento que o botao DIZ. A base mudou entre encostar e soltar,
@@ -1029,7 +1148,8 @@ export function mountCourierApp(
             dispatch({ type: "declare-invalid", stopId: id, text: refusal });
             return;
           }
-          startCommand("deliver", id, {
+          // A correcao (4.7) e o mesmo gesto: outro comando, mesma base.
+          startCommand(action, id, {
             paymentBasis: JSON.parse(basis) as unknown,
             ...(choice.payment ? { payment: choice.payment } : {}),
           });
@@ -1045,14 +1165,42 @@ export function mountCourierApp(
         startCommand("deliver", id, request.declaration);
         return;
       }
-      case "pay": {
-        // A porta v2: o campo e o valor vem do proprio botao, e so os campos
-        // de escolha — o DOM nao e fonte de chave livre.
+      case "pay":
+      case "inc": {
+        // A porta v2 e "Tive um problema" (4.7): o campo e o valor vem do
+        // proprio botao, e so os campos de escolha de cada painel — o DOM nao
+        // e fonte de chave livre.
         const [field, value] = (control.getAttribute("data-method") ?? "").split(
           ":",
         );
-        if (value && /^(method2?|mode|reason)$/.test(field ?? ""))
-          dispatch({ type: "pay", stopId: id, field: field!, value });
+        if (
+          value &&
+          (action === "pay" ? /^(method2?|mode|reason)$/ : /^(kind|reason)$/).test(
+            field ?? "",
+          )
+        )
+          dispatch({ type: action, stopId: id, field: field!, value });
+        return;
+      }
+      case "report": {
+        // "Enviar a loja": o corpo nasce do rascunho da parada (ou da corrida)
+        // e fica congelado no envelope. Sem tipo, nada sai.
+        const draft = state.incident?.stopId === id ? state.incident : null;
+        if (draft?.kind)
+          startCommand("incident", id, {
+            kind: draft.kind,
+            ...(draft.reason ? { reasonCode: draft.reason } : {}),
+            ...(draft.note?.trim() ? { note: draft.note.trim() } : {}),
+          });
+        return;
+      }
+      case "ack": {
+        // "Entendi": a instrucao que a tela mostra (o numero entra no CAS).
+        const said = [
+          ...(state.view?.run.incidents ?? []),
+          ...(state.view?.run.stops ?? []).flatMap((stop) => stop.incidents ?? []),
+        ].find((entry) => entry.id === id)?.instruction;
+        if (said) startCommand("ack", id, { instructionSeq: said.seq });
         return;
       }
       case "declare": {
@@ -1080,6 +1228,28 @@ export function mountCourierApp(
         // O botao se apaga enquanto a leitura viaja (`sync.loadingSnapshot`).
         void readSnapshot();
         return;
+      case "runs":
+        void loadRuns(id === "more");
+        return;
+      case "run": {
+        // O detalhe de uma corrida: abre (e le o recibo dela) ou fecha.
+        const runs = state.runs;
+        if (!runs) return;
+        const open = runs.open === id ? null : id;
+        dispatch({
+          type: "fin",
+          patch: { runs: { ...runs, open, detail: undefined } },
+        });
+        if (open)
+          void receiptOf(open).then((detail) => {
+            if (state.runs?.open === open)
+              dispatch({
+                type: "fin",
+                patch: { runs: { ...state.runs, detail } },
+              });
+          });
+        return;
+      }
       case "plan-ack": {
         // "Entendi" (5.7): a chave e da revisao, entao o toque repetido so
         // repete o recibo; a leitura seguinte tira o botao.
@@ -1124,6 +1294,16 @@ export function mountCourierApp(
         type: "pay",
         stopId: target.getAttribute("data-id") ?? "",
         field: "amount",
+        value: target.value,
+      });
+      return;
+    }
+    if (target.getAttribute("data-action") === "inc-note") {
+      // A observacao da ocorrencia (4.7): so o rascunho, sem redesenhar.
+      quietly({
+        type: "inc",
+        stopId: target.getAttribute("data-id") ?? "",
+        field: "note",
         value: target.value,
       });
       return;
@@ -1254,7 +1434,9 @@ export function mountCourierApp(
   const onPointerDown = (event: Event) => {
     const control =
       event.target instanceof Element
-        ? event.target.closest<HTMLElement>('[data-action="deliver"]')
+        ? event.target.closest<HTMLElement>(
+            '[data-action="deliver"],[data-action="payment"]',
+          )
         : null;
     const id = control?.getAttribute("data-id") ?? "";
     armed = control ? { id, basis: basisOf(id) } : null;

@@ -112,9 +112,8 @@ test("Agora prioriza paradas a fazer sem mudar a sequência operacional", () => 
   const html = nbsp(renderApp(ready(), env()));
   assert.ok(html.includes("Cantina da Vila · Pinheiros"));
   assert.ok(html.includes('<h1 class="crun-hd__name">João Pedro</h1>'));
-  assert.ok(
-    html.includes("Em rota · 2 a entregar · 1 aguardando o restaurante"),
-  );
+  // V3-UX08 (4.7): a relatada e "entregue" (ver `model.test.ts`).
+  assert.ok(html.includes("Em rota · 2 a entregar · 1 entregue"));
   assert.ok(
     html.includes('<nav class="crun-nav" aria-label="Seções do portal">'),
   );
@@ -155,7 +154,10 @@ test("relatada e nao baixada: a marca do relato fica, o endereco e o 'Ligar' tam
   );
   const card = reportedCard(html);
   assert.ok(card.includes("Entreguei 19:51"));
-  assert.ok(card.includes("o restaurante confirma"));
+  // V3-UX08 (4.7): a entrega fechou no toque; o eixo que falta e o do
+  // dinheiro. "o restaurante confirma" pedia uma confirmacao de entrega que
+  // nao existe mais. A marca continua na cara do cartao.
+  assert.ok(card.includes("aguardando recolhimento"));
   assert.ok(
     card.includes("Rua Aspicuelta, 88 · apto 31"),
     "para onde ir continua na tela",
@@ -224,7 +226,8 @@ test("o toque do motoboy marca a entrega e NAO diz que o restaurante conferiu", 
       : stop,
   );
   const card = reportedCard(renderApp(ready(tocada), env()));
-  assert.ok(card.includes("o restaurante confirma"), card);
+  // V3-UX08 (4.7): a marca do relato e o eixo do dinheiro.
+  assert.ok(card.includes("aguardando recolhimento"), card);
   assert.equal(card.includes("confirmada pelo restaurante"), false);
   // E o para-onde-ir continua na tela: a comida pode estar na mochila.
   assert.ok(card.includes("Rua Aspicuelta, 88 · apto 31"));
@@ -416,9 +419,13 @@ test("depois de 'Voltei' a nota diz a hora do relato; confirmado, a do retorno",
     },
   };
   const html = renderApp(ready(reported), env());
-  assert.ok(html.includes("Retorno relatado · aguardando a loja"));
+  // V3-UX08 (4.7): "retorno informado" (presenca relatada) e "aguardando
+  // recolhimento" (o gesto da loja), e nao "o restaurante confirma".
+  assert.ok(html.includes("Retorno informado · aguardando recolhimento"));
   assert.equal(html.includes("Em rota ·"), false);
-  assert.ok(html.includes("Relatado às 20:12 · o restaurante confirma"));
+  assert.ok(
+    html.includes("Retorno informado às 20:12 · aguardando recolhimento"),
+  );
   assert.equal(html.includes('data-action="return"'), false);
   // O estado fica na caixa: e por ele que o portao confirma, de fora, que o
   // POST do retorno foi aceito.
@@ -454,10 +461,13 @@ test("o relato de retorno encerra o atraso e impede repetir Voltei enquanto a lo
       '<section class="crun-ret" data-state="reported" tabindex="-1">',
     ),
   );
-  assert.ok(html.includes("Aguardando confirmação da loja"));
-  assert.ok(html.includes("Seu retorno foi relatado"));
+  // V3-UX08 (4.7): os mesmos fatos, nos eixos certos.
+  assert.ok(html.includes("Aguardando recolhimento"));
+  assert.ok(html.includes("Seu retorno foi informado"));
   assert.equal(html.includes("Hora de voltar à loja"), false);
-  assert.ok(html.includes("Relatado às 20:12 · o restaurante confirma"));
+  assert.ok(
+    html.includes("Retorno informado às 20:12 · aguardando recolhimento"),
+  );
   assert.doesNotMatch(
     html,
     /data-action="return"|Passou \d+ min|Retorno atrasado|Volta prevista|O restaurante está esperando sua confirmação/,
@@ -529,9 +539,18 @@ test("uma linha do historico sem hora de saida nao derruba a tela", () => {
 
 test("Hoje: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e MOTIVO", () => {
   const html = nbsp(renderApp(ready(view, { tab: "hoje" }), env()));
+  /*
+   * COPIA TROCADA NO 6.7 (V3-FIN07), com o servidor: `delivered` passou a
+   * contar a entrega FEITA (o toque ou a baixa), nao a acertada — "entregas
+   * confirmadas" dizia uma conferencia que o numero nao exige mais. E a
+   * relatada ja esta no total e no ganho: "+3 ... entram quando o
+   * restaurante confirmar" prometia um acrescimo que nao vem. O que ela ainda
+   * espera e o acerto do dinheiro com a loja, e e isso que a linha diz agora.
+   * A prova do comportamento novo esta em `recibo.test.ts` (V3-FIN07).
+   */
   assert.ok(
     html.includes(
-      '<span class="crun-big">7</span><span class="crun-lbl">entregas confirmadas</span>',
+      '<span class="crun-big">7</span><span class="crun-lbl">entregas feitas</span>',
     ),
   );
   assert.ok(
@@ -539,9 +558,8 @@ test("Hoje: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e M
       '<span class="crun-big">31,4 km</span><span class="crun-lbl">de rota prevista</span>',
     ),
   );
-  assert.ok(
-    html.includes("+3 relatadas agora · entram quando o restaurante confirmar"),
-  );
+  assert.ok(html.includes("3 ainda sem acerto com a loja"));
+  assert.equal(html.includes("restaurante confirmar"), false);
   // `centsCalculados` NAO e o total do periodo, e o kicker colado no numero
   // diz isso: sem "até agora" o heroi anuncia como fechado um valor que ainda
   // tem entrega de fora.
@@ -603,9 +621,10 @@ test("Hoje: com NADA calculado o heroi NAO imprime moeda — diz o motivo e de q
   );
   // As tres entregas continuam na lista, cada uma dizendo "sem valor".
   assert.equal(count(html, "<b>sem valor</b>"), 3);
+  // "entregas feitas" desde o 6.7 (V3-FIN07): ver o caso do PARCIAL acima.
   assert.ok(
     html.includes(
-      '<span class="crun-big">3</span><span class="crun-lbl">entregas confirmadas</span>',
+      '<span class="crun-big">3</span><span class="crun-lbl">entregas feitas</span>',
     ),
   );
 });
@@ -845,8 +864,9 @@ test("acessibilidade: botoes reais com type, icones escondidos, nomes nos contro
 test("o 'Entreguei' NAO apaga o carimbo do 'Cheguei': a nota conta os dois relatos", () => {
   // A parada 1 do fixture ja tem os dois carimbos: chegada 19:49, relato 19:51.
   const card = reportedCard(renderApp(ready(), env()));
+  // V3-UX08 (4.7): a mesma linha do tempo, com o eixo do dinheiro no fim.
   assert.ok(
-    card.includes("Cheguei 19:49 · Entreguei 19:51 · o restaurante confirma"),
+    card.includes("Cheguei 19:49 · Entreguei 19:51 · aguardando recolhimento"),
     card,
   );
   // Baixada pelo operador vira historico, e a regra de PII manda encolher: a

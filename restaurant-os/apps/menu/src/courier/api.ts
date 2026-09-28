@@ -231,9 +231,52 @@ export type CourierStop = Readonly<{
    * preso so a entrega, como sempre foi.
    */
   attempt?: CourierStopAttempt | null;
+  /**
+   * AS OCORRENCIAS DESTA TENTATIVA e a volta com a mercadoria (Entregas V3
+   * 4.5, lidas pelo 4.7). Ausentes numa API anterior: vazio e falso.
+   */
+  incidents?: readonly CourierIncident[];
+  returningGoods?: boolean;
 }>;
 
 export type CourierStopAttempt = Readonly<{ runId: string | null; no: number }>;
+
+/**
+ * UMA OCORRENCIA COMO O PORTAL A LE (`courierIncidentView` do servidor, 4.5):
+ * a etapa que o servidor escolheu (`SENT`, `NOTIFIED`, `SEEN`, `ROUTED`,
+ * `RESOLVED`), a instrucao da loja com o "Entendi" dele, e o codigo da
+ * resolucao. Tres fatos separados — avisada, vista, resolvida — e a tela nao
+ * deduz nenhum do outro. `intentId` e o do relato: e por ele que um envio
+ * incerto se confirma sem reenviar (INC05).
+ */
+export type CourierIncident = Readonly<{
+  id: string;
+  intentId: string | null;
+  kind: string;
+  stage: string;
+  instruction: Readonly<{
+    text: string;
+    seq: number;
+    acked: boolean;
+    ackedAt: string | null;
+  }> | null;
+  resolution: string | null;
+}>;
+
+/**
+ * O ACERTO PENDENTE da corrida recolhida (INC07): o motivo e o que cada conta
+ * ainda deve, pelo servidor. Nenhum numero daqui e somado na tela.
+ */
+export type CourierSettlement = Readonly<{
+  /** A corrida recolhida: e dela o recibo que o bloco mostra (6.6). */
+  runId: string | null;
+  reason: string;
+  pending: readonly Readonly<{
+    code: string | null;
+    kind: string;
+    openCents: number | null;
+  }>[];
+}>;
 
 /**
  * A REVISAO DA VIEW (Entregas V3): um contador por entregador, mantido pelo
@@ -317,6 +360,8 @@ export type CourierPay =
 export type CourierTotals = Readonly<{
   delivered: number;
   reported: number;
+  /** Das entregas com valor, as ainda sem a volta registrada (6.7). */
+  estimated?: number;
   km: number;
   pay: CourierPay;
 }>;
@@ -337,6 +382,12 @@ export type CourierHistoryEntry = Readonly<{
   kmIncludesReturn: boolean;
   payCents: number | null;
   payReason: string | null;
+  /**
+   * ESTIMATED ate a volta registrada, CALCULATED depois, UNAVAILABLE sem
+   * valor (6.7, FIN07). Nulo numa API anterior. Nenhum estado quer dizer
+   * "pago".
+   */
+  payState?: string | null;
 }>;
 
 export type CourierRun = Readonly<{
@@ -359,6 +410,13 @@ export type CourierRun = Readonly<{
    * tambem id e bairro, que a tela nao usa). Ausente numa API anterior: vazio.
    */
   removedStops?: readonly CourierRemovedStop[];
+  /**
+   * A CORRIDA NO 4.5: as ocorrencias dela (`COURIER_UNABLE`), a mercadoria
+   * que volta para a loja e o acerto pendente. Ausentes numa API anterior.
+   */
+  incidents?: readonly CourierIncident[];
+  goodsToReturn?: readonly Readonly<{ code: string | null; reason: string }>[];
+  settlement?: CourierSettlement | null;
 }>;
 
 export type CourierRemovedStop = Readonly<{
@@ -428,6 +486,11 @@ export type CourierRunView = Readonly<{
    * anterior, que recusaria os campos novos.
    */
   doorV2?: boolean;
+  /**
+   * A API recebe "Tive um problema" e o "Entendi" (`capabilities.incidents`,
+   * 4.5): so entao a tela oferece o painel. Falso numa API anterior.
+   */
+  canReport?: boolean;
 }>;
 
 /**
@@ -652,8 +715,19 @@ export function newIntentId(): string {
         .slice(2, 12)}`;
 }
 
-/** Os quatro comandos do portal. A posicao nao e comando: e leitura. */
-export type CommandKind = "arrive" | "deliver" | "code" | "return";
+/**
+ * Os comandos do portal. A posicao nao e comando: e leitura. Os tres ultimos
+ * (Entregas V3 4.7) so existem no envelope v2: o relato da ocorrencia, o
+ * "Entendi" da instrucao e a correcao da declaracao da porta.
+ */
+export type CommandKind =
+  | "arrive"
+  | "deliver"
+  | "code"
+  | "return"
+  | "incident"
+  | "ack"
+  | "payment";
 
 /**
  * A TENTATIVA QUE O GESTO QUER ATINGIR (envelope v2, Entregas V3 3.3): a
@@ -1004,6 +1078,52 @@ function parseStop(value: unknown, field: string): CourierStop {
         : bool(value.requiresCode, `${field}.requiresCode`),
     payment: parsePayment(value.payment, `${field}.payment`),
     attempt: parseAttempt(value.attempt, `${field}.attempt`),
+    incidents: parseIncidents(value.incidents, field),
+    returningGoods: value.returningGoods === true,
+  };
+}
+
+/**
+ * As ocorrencias (4.5), conferidas com o mesmo rigor do resto; a mensagem
+ * cita so o bloco — a leitura torta vira `malformed` do mesmo jeito.
+ */
+function parseIncidents(value: unknown, field: string): CourierIncident[] {
+  return list(value ?? [], field).map((row) => {
+    if (!isRecord(row)) throw new TypeError(field);
+    const said = row.instruction;
+    return {
+      id: str(row.id, field),
+      intentId: strOrNull(row.intentId, field),
+      kind: str(row.kind, field),
+      stage: str(row.stage, field),
+      instruction: isRecord(said)
+        ? {
+            text: str(said.text, field),
+            seq: int(said.seq, field),
+            acked: said.acked === true,
+            ackedAt: strOrNull(said.ackedAt, field),
+          }
+        : null,
+      resolution: isRecord(row.resolution)
+        ? str(row.resolution.code, field)
+        : null,
+    };
+  });
+}
+
+function parseSettlement(value: unknown): CourierSettlement | null {
+  if (!isRecord(value)) return null;
+  return {
+    runId: strOrNull(value.runId, "settlement"),
+    reason: str(value.reason, "settlement"),
+    pending: list(value.pending, "settlement").map((row) => {
+      if (!isRecord(row)) throw new TypeError("settlement");
+      return {
+        code: strOrNull(row.code, "settlement"),
+        kind: str(row.kind, "settlement"),
+        openCents: numOrNull(row.openCents, "settlement"),
+      };
+    }),
   };
 }
 
@@ -1066,6 +1186,7 @@ function parseTotals(value: unknown, field: string): CourierTotals {
   return {
     delivered: num(value.delivered, `${field}.delivered`),
     reported: num(value.reported, `${field}.reported`),
+    estimated: value.estimated == null ? 0 : num(value.estimated, field),
     km: num(value.km, `${field}.km`),
     pay: parsePay(value.pay, `${field}.pay`),
   };
@@ -1086,6 +1207,7 @@ function parseHistory(value: unknown, field: string): CourierHistoryEntry {
         ? null
         : num(value.payCents, `${field}.payCents`),
     payReason: strOrNull(value.payReason, `${field}.payReason`),
+    payState: strOrNull(value.payState, field),
   };
 }
 
@@ -1100,6 +1222,7 @@ export function parseRunView(value: unknown): CourierRunView {
   const branch = value.branch;
   const run = value.run;
   const period = value.period;
+  const caps = isRecord(value.capabilities) ? value.capabilities : {};
   if (!isRecord(courier)) throw new TypeError("courier: object");
   if (!isRecord(branch)) throw new TypeError("branch: object");
   if (!isRecord(run)) throw new TypeError("run: object");
@@ -1143,6 +1266,17 @@ export function parseRunView(value: unknown): CourierRunView {
           };
         },
       ),
+      incidents: parseIncidents(run.incidents, "run.incidents"),
+      goodsToReturn: list(run.goodsToReturn ?? [], "goodsToReturn").map(
+        (row) => {
+          if (!isRecord(row)) throw new TypeError("goodsToReturn");
+          return {
+            code: strOrNull(row.code, "goodsToReturn"),
+            reason: str(row.reason, "goodsToReturn"),
+          };
+        },
+      ),
+      settlement: parseSettlement(run.settlement),
     },
     reservation: parseReservation(value.reservation),
     planUpdate: parsePlanUpdate(value.planUpdate),
@@ -1151,8 +1285,8 @@ export function parseRunView(value: unknown): CourierRunView {
       days7: parseTotals(period.days7, "period.days7"),
       days30: parseTotals(period.days30, "period.days30"),
     },
-    doorV2:
-      isRecord(value.capabilities) && value.capabilities.doorPaymentV2 === true,
+    doorV2: caps.doorPaymentV2 === true,
+    canReport: caps.incidents === true,
     history: list(value.history, "history").map((entry, index) =>
       parseHistory(entry, `history[${index}]`),
     ),
@@ -1481,6 +1615,157 @@ export function reportReturn(
     ENDPOINT_TIMEOUT_MS.command,
     deps,
     idempotencyKeyFor("return", lastDeliveryId),
+  );
+}
+
+/**
+ * O RECIBO DA CORRIDA NO PORTAL (Entregas V3 6.6, FIN06): a projecao canonica
+ * do servidor (`toCourierView`), no que a tela mostra — a custodia (o dinheiro
+ * da loja) e, irmao dela, o ganho dele. Os numeros vem prontos: nenhum e
+ * somado, subtraido ou deduzido aqui.
+ */
+export type CourierReceipt = Readonly<{
+  runId: string;
+  code: string;
+  financial: string;
+  expectedCashCents: number | null;
+  cashSalesCents: number | null;
+  changeFundCents: number | null;
+  countedCashCents: number | null;
+  differenceCents: number | null;
+  /** Quantas paradas a loja ainda confere (sem forma): o esperado e nulo. */
+  unknown: number;
+  electronic: readonly Readonly<{
+    stopCode: string;
+    method: string;
+    cents: number;
+  }>[];
+  notReceived: readonly Readonly<{ stopCode: string; remainingCents: number }>[];
+  earn: Readonly<{
+    state: string;
+    cents: number | null;
+    calculatedCents: number | null;
+  }>;
+}>;
+
+/** Uma linha de "Suas corridas": a corrida, o dia e o estado do dinheiro. */
+export type CourierRunRow = Readonly<{
+  runId: string;
+  code: string;
+  dispatchedAt: string;
+  financial: string;
+}>;
+
+const rows = <T>(value: unknown, read: (row: Record<string, unknown>) => T) =>
+  list(value, "receipt").map((row) => {
+    if (!isRecord(row)) throw new TypeError("receipt");
+    return read(row);
+  });
+
+export function parseReceipt(raw: unknown): CourierReceipt {
+  const field = "receipt";
+  if (
+    !isRecord(raw) ||
+    !isRecord(raw.run) ||
+    !isRecord(raw.state) ||
+    !isRecord(raw.current) ||
+    !isRecord(raw.current.custody) ||
+    !isRecord(raw.remuneration)
+  )
+    throw new TypeError(field);
+  const custody = raw.current.custody;
+  const count = isRecord(custody.count) ? custody.count : {};
+  const earn = raw.remuneration;
+  return {
+    runId: str(raw.run.id, field),
+    code: str(raw.run.code, field),
+    financial: str(raw.state.financial, field),
+    expectedCashCents: numOrNull(custody.expectedCashCents, field),
+    cashSalesCents: numOrNull(custody.cashSalesCents, field),
+    changeFundCents: numOrNull(custody.changeFundCents, field),
+    countedCashCents: numOrNull(count.countedCashCents, field),
+    differenceCents: numOrNull(count.differenceCents, field),
+    unknown: list(raw.current.unknown, field).length,
+    electronic: rows(raw.current.electronic, (row) => ({
+      stopCode: str(row.stopCode, field),
+      method: str(row.method, field),
+      cents: num(row.cents, field),
+    })),
+    notReceived: rows(raw.current.notReceived, (row) => ({
+      stopCode: str(row.stopCode, field),
+      remainingCents: num(row.remainingCents, field),
+    })),
+    earn: {
+      state: str(earn.state, field),
+      cents: numOrNull(earn.cents, field),
+      calculatedCents: numOrNull(earn.calculatedCents, field),
+    },
+  };
+}
+
+export function parseRuns(
+  raw: unknown,
+): Readonly<{ items: CourierRunRow[]; next: string | null }> {
+  if (!isRecord(raw)) throw new TypeError("runs");
+  return {
+    items: rows(raw.items, (row) => ({
+      runId: str(row.runId, "runs"),
+      code: str(row.code, "runs"),
+      dispatchedAt: str(row.dispatchedAt, "runs"),
+      financial: str(row.financialState, "runs"),
+    })),
+    next: strOrNull(raw.nextCursor, "runs"),
+  };
+}
+
+/**
+ * `GET /run/:token/runs/:runId/receipt` e `GET /run/:token/runs?cursor=` (6.6):
+ * o corpo CRU — quem le e `parseReceipt`/`parseRuns`, e uma resposta torta vira
+ * "resumo indisponivel", nunca a rota apagada. Um 404 aqui NAO e o link
+ * vencido: e a corrida que ainda nao tem resumo.
+ */
+export function fetchReceipt(
+  token: string,
+  runId: string,
+  deps: CourierRunClientDeps = {},
+): Promise<unknown> {
+  return requestRaw(
+    runPath(token, `/runs/${encodeURIComponent(runId)}/receipt`),
+    { method: "GET" },
+    ENDPOINT_TIMEOUT_MS.read,
+    deps,
+  );
+}
+
+export function fetchRuns(
+  token: string,
+  cursor: string | null,
+  deps: CourierRunClientDeps = {},
+): Promise<unknown> {
+  return requestRaw(
+    runPath(token, `/runs${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+    { method: "GET" },
+    ENDPOINT_TIMEOUT_MS.read,
+    deps,
+  );
+}
+
+/**
+ * OS COMANDOS SO DO ENVELOPE v2 (Entregas V3 4.7): `POST .../stops/:id/incidents`
+ * e `.../incidents` (o relato), `.../incidents/:id/ack` (o "Entendi") e
+ * `.../stops/:id/payment` (a correcao da declaracao, 4.3). A chave e o corpo
+ * sao os do envelope (`deps`), congelados no gesto: esta funcao so leva.
+ */
+export function postCommand(
+  token: string,
+  suffix: string,
+  deps: CourierRunClientDeps = {},
+): Promise<CourierRunView> {
+  return request(
+    runPath(token, suffix),
+    { method: "POST" },
+    ENDPOINT_TIMEOUT_MS.command,
+    deps,
   );
 }
 

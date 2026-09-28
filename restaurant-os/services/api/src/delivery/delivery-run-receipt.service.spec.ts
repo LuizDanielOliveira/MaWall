@@ -625,3 +625,185 @@ describe('o historico de corridas', () => {
     expect(prisma.deliveryRun.findMany).not.toHaveBeenCalled();
   });
 });
+
+describe('o recibo e as corridas no portal (Entregas V3 6.6, FIN06)', () => {
+  const NOW = new Date('2026-09-27T12:00:00.000Z');
+
+  it('antes do recolhimento: a parte pre-recolhimento da MESMA projecao, so da propria corrida e sem nomes', async () => {
+    const prisma = fakePrisma({ run: runRow({ returnedAt: null }) });
+    const visao = await service(prisma).courierReceipt(
+      TENANT,
+      BRANCH,
+      COURIER_ID,
+      RUN_ID,
+    );
+    expect(prisma.deliveryRun.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: RUN_ID,
+          tenantId: TENANT,
+          branchId: BRANCH,
+          courierId: COURIER_ID,
+        },
+      }),
+    );
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+    expect(visao.scope).toBe('COURIER');
+    expect(visao.current.source).toBe('LIVE');
+    expect(visao.state.financial).toBe('NOT_COLLECTED');
+    // O fundo e a especie esperada vem do resumo do recolhimento, e nao ha
+    // contagem antes dele.
+    expect(visao.current.custody).toMatchObject({
+      expectedCashCents: 3_000,
+      changeFundCents: 3_000,
+      count: null,
+    });
+    // E a leitura da equipe da MESMA corrida, nessa hora, continua 404.
+    await expect(
+      service(prisma).receipt(TENANT, BRANCH, RUN_ID, STAFF_RECEIPT_SCOPE),
+    ).rejects.toThrow('Esta corrida ainda não foi recolhida');
+  });
+
+  it('depois do recolhimento: o mesmo recibo da equipe, reduzido', async () => {
+    const prisma = fakePrisma({
+      run: runRow({
+        collectedAt: new Date('2026-09-26T20:00:00.000Z'),
+        collectedBy: OPERATOR,
+        collectionReceiptId: 'cmd-1',
+        settlementPendingReason: 'CASH_REGISTER_CLOSED',
+        receiptSeq: 1,
+      }),
+      revisions: [revisionRow()],
+    });
+    const leitura = service(prisma);
+    const portal = await leitura.courierReceipt(
+      TENANT,
+      BRANCH,
+      COURIER_ID,
+      RUN_ID,
+    );
+    const equipe = await leitura.receipt(TENANT, BRANCH, RUN_ID, {
+      kind: 'COURIER',
+      courierId: COURIER_ID,
+    });
+    expect(portal).toEqual(equipe);
+    expect(portal.current.custody.count).toMatchObject({
+      countedCashCents: 9_000,
+      differenceCents: -1_000,
+    });
+    expect(JSON.stringify(portal)).not.toContain('Faltou uma nota de 10');
+  });
+
+  it('404 para a corrida de outro entregador, a chave legada, a chave torta e a fechada sem recibo', async () => {
+    const outro = fakePrisma({ run: null });
+    await expect(
+      service(outro).courierReceipt(TENANT, BRANCH, 'outro', RUN_ID),
+    ).rejects.toThrow('Corrida não encontrada');
+    const aberta = fakePrisma({ run: runRow() });
+    for (const key of [
+      `legacy:${COURIER_ID}@2026-09-26T19:00:00.000Z`,
+      'id com espaco',
+    ]) {
+      await expect(
+        service(aberta).courierReceipt(TENANT, BRANCH, COURIER_ID, key),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    }
+    expect(aberta.deliveryRun.findFirst).not.toHaveBeenCalled();
+    const fechada = fakePrisma({
+      run: runRow({ closedAt: new Date('2026-09-26T21:00:00.000Z') }),
+    });
+    await expect(
+      service(fechada).courierReceipt(TENANT, BRANCH, COURIER_ID, RUN_ID),
+    ).rejects.toThrow('Esta corrida não tem recibo registrado');
+  });
+
+  it('as corridas: so as do entregador do token, 30 dias contados do cursor, 20 por pagina, sem o entregador na linha', async () => {
+    const prisma = fakePrisma({ run: null });
+    const row = (id: string, dispatchedAt: Date) => ({
+      id,
+      dispatchedAt,
+      returnedAt: null,
+      collectedAt: new Date(dispatchedAt.getTime() + 30 * 60_000),
+      closedAt: null,
+      settlementPendingReason: 'CASH_REGISTER_CLOSED',
+      collectionSummary: null,
+      courier: { id: COURIER_ID, name: 'Joao da moto' },
+      receiptRevisions: [],
+      stops: [{ id: `${id}-s1` }],
+    });
+    prisma.deliveryRun.findMany.mockResolvedValue([
+      row('run-b', new Date('2026-09-27T10:00:00.000Z')),
+    ]);
+    const leitura = service(prisma, codec());
+    const pagina = await leitura.courierRuns(
+      TENANT,
+      BRANCH,
+      COURIER_ID,
+      undefined,
+      NOW,
+    );
+    expect(pagina.items).toEqual([
+      {
+        runId: 'run-b',
+        code: expect.any(String) as unknown,
+        dispatchedAt: '2026-09-27T10:00:00.000Z',
+        returnedAt: null,
+        collectedAt: '2026-09-27T10:30:00.000Z',
+        closedAt: null,
+        stopCount: 1,
+        financialState: 'PENDING_REGISTER_CLOSED',
+        pendingReason: 'CASH_REGISTER_CLOSED',
+        expectedCashCents: null,
+        countedCashCents: null,
+        differenceCents: null,
+      },
+    ]);
+    const [[args]] = prisma.deliveryRun.findMany.mock.calls as unknown as [
+      [{ where: { AND: unknown[] }; take: number }],
+    ];
+    expect(args.take).toBe(21);
+    expect(args.where.AND).toEqual(
+      expect.arrayContaining([
+        { courierId: COURIER_ID },
+        {
+          dispatchedAt: {
+            gte: new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1_000),
+          },
+        },
+      ]),
+    );
+    // O cursor fica preso ao entregador e a janela do portal.
+    prisma.deliveryRun.findMany.mockResolvedValue(
+      Array.from({ length: 21 }, (_, index) =>
+        row(`run-${index}`, new Date(NOW.getTime() - (index + 1) * 60_000)),
+      ),
+    );
+    const cheia = await leitura.courierRuns(
+      TENANT,
+      BRANCH,
+      COURIER_ID,
+      undefined,
+      NOW,
+    );
+    expect(cheia.items).toHaveLength(20);
+    expect(cheia.nextCursor).toEqual(expect.any(String));
+    await expect(
+      leitura.courierRuns(
+        TENANT,
+        BRANCH,
+        'outro-entregador',
+        cheia.nextCursor ?? '',
+        NOW,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    // Nem a rota da equipe com o MESMO entregador (sem a janela do portal).
+    await expect(
+      leitura.list(
+        TENANT,
+        BRANCH,
+        { courierId: COURIER_ID, limit: 20, cursor: cheia.nextCursor ?? '' },
+        NOW,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

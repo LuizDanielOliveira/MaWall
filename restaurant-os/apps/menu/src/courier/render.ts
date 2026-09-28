@@ -17,7 +17,12 @@
  * so no botao principal e no traco do titulo.
  */
 
-import type { CourierRunView, CourierStop } from "./api.ts";
+import type {
+  CourierIncident,
+  CourierReceipt,
+  CourierRunView,
+  CourierStop,
+} from "./api.ts";
 import {
   agreedNote,
   declarationPlan,
@@ -43,6 +48,7 @@ import {
   stopStates,
   telHref,
   timeZoneFor,
+  toldText,
   totalsFor,
   type FormatOptions,
   type Period,
@@ -280,7 +286,11 @@ function renderNavigation(
   return `<div class="crun-navigate${contact ? " crun-navigate--contact" : ""}" aria-label="Navegar até o endereço"><a href="${esc(links.google)}" aria-label="${esc(`Google Maps${destinationLabel}`)}" ${external}>${icon(ICON.pin)}Google Maps</a>${links.waze ? `<a href="${esc(links.waze)}" aria-label="${esc(`Waze${destinationLabel}`)}" ${external}>${icon(ICON.target)}Waze</a>` : ""}${contact}${place.address ? `<button type="button" data-action="copy-address" data-id="${esc(id)}" aria-label="Copiar endereço">Copiar endereço</button>` : ""}</div>`;
 }
 
-function renderRouteOverview(view: CourierRunView): string {
+function renderRouteOverview(
+  state: AppState,
+  view: CourierRunView,
+  options: FormatOptions,
+): string {
   const stops = view.run.stops.filter((stop) => stop.status !== "CANCELLED");
   const done = stops.filter(
     (stop) => stop.courierReportedDeliveredAt || stop.deliveredAt,
@@ -293,11 +303,21 @@ function renderRouteOverview(view: CourierRunView): string {
     !stops.length || view.run.returnedAt
       ? "Pronto para a próxima"
       : view.run.courierReportedReturnAt
-        ? "Seu retorno foi relatado"
+        ? "Seu retorno foi informado"
         : done === stops.length
           ? "Hora de voltar à loja"
           : "Sua próxima entrega";
-  return `<section class="crun-route-overview" data-key="ov"><div><h2>${title}</h2></div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div><p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}</section>`;
+  /*
+   * A OCORRENCIA DA CORRIDA (4.7, `COURIER_UNABLE`): o acompanhamento dela e,
+   * com a corrida na rua e a API recebendo, o "Tive um problema na corrida".
+   */
+  const runPanel =
+    view.canReport && view.run.id && stops.length && !view.run.returnedAt
+      ? renderReport(state, "run", ["COURIER_UNABLE"]) +
+        renderUnsettled(state, "run") +
+        cardError(state, null, "run")
+      : "";
+  return `<section class="crun-route-overview" data-key="ov"><div><h2>${title}</h2></div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div><p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}${renderIncidents(state, view.run.incidents, options)}${runPanel}</section>`;
 }
 
 function renderReturnNavigation(view: CourierRunView): string {
@@ -320,6 +340,8 @@ function stateLabel(state: StopState): string {
       return ct.stop.onTheWay;
     case "closed":
       return ct.stop.closed;
+    case "returning":
+      return ct.stop.returning;
     default:
       return ct.stop.next;
   }
@@ -351,9 +373,33 @@ function stateLabel(state: StopState): string {
 function renderReportedStop(
   stop: CourierStop,
   position: number,
+  app: AppState,
   options: FormatOptions,
 ): string {
   const settled = stop.settled;
+  /*
+   * O QUE ELE INFORMOU NA PORTA e, enquanto a loja nao recolheu, a CORRECAO
+   * (4.3/D2, tela no 4.7): o mesmo bloco da conclusao, com a revisao da
+   * declaracao na base que vai no corpo.
+   */
+  const told = stop.payment?.declaration;
+  const fix =
+    settled || !told
+      ? ""
+      : `<p class="crun-stop__note">${esc(ct.pay.told(toldText(told)))}</p>` +
+        (app.view?.doorV2 && told.correctable && doorDue(stop) !== null
+          ? `<details class="crun-stop-details" data-detail="fix:${esc(stop.deliveryId)}"><summary>${ct.pay.fix}</summary>` +
+            renderPay(
+              stop,
+              app,
+              blocked(app, "payment", stop.deliveryId),
+              sending(app, "payment", stop.deliveryId),
+              "payment",
+            ) +
+            `</details>` +
+            renderUnsettled(app, stop.deliveryId) +
+            cardError(app, null, stop.deliveryId)
+          : "");
   const confirmed = settled;
   const when = formatTime(
     stop.courierReportedDeliveredAt ?? stop.deliveredAt,
@@ -395,6 +441,8 @@ function renderReportedStop(
     `<div class="crun-stop__meta"><b>${position}</b><span>${esc(stop.customerName)}</span>` +
     `<span class="crun-stop__state">${icon(ICON.check)}${esc(label)}</span></div>` +
     `<p class="crun-stop__note">${esc(mark)}</p>` +
+    renderIncidents(app, stop.incidents, options) +
+    fix +
     `<details class="crun-stop-details" data-detail="reported:${esc(stop.deliveryId)}"><summary>Detalhes da entrega</summary>` +
     `<p class="crun-stop__note">${note}</p>` +
     (!settled
@@ -422,6 +470,127 @@ function renderPayment(stop: CourierStop): string {
   return (
     `<p class="crun-stop__pay" aria-label="${ct.stop.payment}">${icon(ICON.cash)}` +
     `<span>${parts.join(" · ")}</span></p>`
+  );
+}
+
+/**
+ * "LIGAR PARA <LOJA>" — o telefone da FILIAL (da view, ou do cache da tela
+ * "Vencido"), ou nada quando nao ha numero: a tela nunca manda ligar para um
+ * telefone que ela nao tem. O codigo travado e "Tive um problema" o usam.
+ */
+function callStore(state: AppState, tone = ""): string {
+  const branch = state.view?.branch ?? state.goneBranch;
+  const tel = branch ? telHref(branch.phone) : null;
+  return branch && tel
+    ? `<a class="crun-btn${tone}" href="${esc(tel)}">${icon(ICON.phone, 20)}${esc(ct.gone.call(branch.name))}</a>`
+    : "";
+}
+
+/**
+ * AS FICHAS DE ESCOLHA (`aria-pressed`) da porta v2 e de "Tive um problema":
+ * o campo e o valor viajam no proprio botao (`data-method="campo:valor"`), e
+ * `app.ts` so aceita os campos de cada painel.
+ */
+function chips(
+  action: string,
+  id: string,
+  field: string,
+  values: readonly string[],
+  label: (value: string) => string,
+  held: unknown,
+  off: boolean,
+): string {
+  return (
+    `<div class="crun-declare__seg" role="group">` +
+    values
+      .map(
+        (value) =>
+          `<button type="button" data-action="${action}" data-id="${esc(id)}" data-method="${field}:${value}" ` +
+          `aria-pressed="${held === value}"${off ? " disabled" : ""}>${esc(label(value))}</button>`,
+      )
+      .join("") +
+    `</div>`
+  );
+}
+
+/**
+ * O ACOMPANHAMENTO DA OCORRENCIA (Entregas V3 4.7, INC01/INC04) — dentro do
+ * cartao, com identidade propria (`i:<ocorrencia>`), e nao um toast: fica ate
+ * o servidor dizer outra coisa. A etapa e a que o servidor escolheu (enviado,
+ * avisada, em analise, resolvendo) ou, resolvida, a resolucao. A instrucao da
+ * loja vem com "Entendi", que nunca e condicao para agir; confirmada, a hora
+ * da confirmacao dele. Enviado, recebido e visto sao fatos do servidor, e a
+ * tela nao deduz um do outro.
+ */
+function renderIncidents(
+  app: AppState,
+  list: readonly CourierIncident[] | undefined,
+  options: FormatOptions,
+): string {
+  return (list ?? [])
+    .map((entry) => {
+      const said = entry.instruction;
+      const id = esc(entry.id);
+      return (
+        `<div class="crun-inc" data-key="i:${id}"><p><b>${esc(ct.inc.kinds[entry.kind] ?? entry.kind)}</b> · ${esc(
+          (entry.resolution && ct.inc.done[entry.resolution]) ??
+            ct.inc.stage[entry.stage] ??
+            entry.stage,
+        )}</p>` +
+        (said
+          ? `<p class="crun-inc__say">${esc(ct.inc.store(said.text))}</p>` +
+            (said.acked
+              ? `<p class="crun-fine">${esc(ct.inc.acked(formatTime(said.ackedAt, options)))}</p>`
+              : `<button type="button" class="crun-btn" data-action="ack" data-id="${id}"${blocked(app, "ack", entry.id) ? " disabled" : ""}>${ct.plan.ack}</button>`)
+          : "") +
+        renderUnsettled(app, entry.id) +
+        `</div>`
+      );
+    })
+    .join("");
+}
+
+/**
+ * "TIVE UM PROBLEMA" (Entregas V3 4.7): uma divulgacao dentro do cartao
+ * ativo — ou da corrida (`id: "run"`) —, com chave propria no `<details>`:
+ * tipo (alvos grandes), sub-motivo quando o tipo tem, observacao opcional,
+ * "Enviar a loja" e o telefone dela. Sem envio sem tipo. Com o relato sem
+ * desfecho, o painel mostra o que FOI enviado e nao aceita dedo: outra
+ * escolha agora seria outra intencao por cima de uma incerta.
+ */
+function renderReport(app: AppState, id: string, kinds: readonly string[]): string {
+  const sent = sentBody(app, "incident", id) as Readonly<{
+    kind?: string;
+    reasonCode?: string;
+    note?: string;
+  }> | null;
+  const draft = sent
+    ? { kind: sent.kind, reason: sent.reasonCode, note: sent.note }
+    : app.incident?.stopId === id
+      ? app.incident
+      : null;
+  const off = !!sent || blocked(app, "incident", id);
+  const busy = sending(app, "incident", id);
+  const reasons =
+    draft?.kind === "ORDER_PROBLEM"
+      ? ["ITEM_MISSING", "WRONG_ITEM", "DAMAGED", "CUSTOMER_REFUSED"]
+      : draft?.kind === "PAYMENT_PROBLEM"
+        ? PAY_REASONS
+        : [];
+  const label = (value: string) =>
+    ct.inc.kinds[value] ?? ct.pay.reasons[value] ?? value;
+  return (
+    `<details class="crun-stop-details crun-report" data-detail="inc:${esc(id)}"><summary>${id === "run" ? ct.inc.run : ct.inc.open}</summary>` +
+    chips("inc", id, "kind", kinds, label, draft?.kind, off) +
+    (reasons.length
+      ? chips("inc", id, "reason", reasons, label, draft?.reason, off)
+      : "") +
+    `<label class="crun-declare__tendered"><span>${ct.inc.note}</span><input class="crun-declare__field" type="text" maxlength="140" autocomplete="off" ` +
+    `data-action="inc-note" data-id="${esc(id)}" value="${esc(draft?.note ?? "")}"${sent ? " disabled" : ""}/></label>` +
+    `<button type="button" class="crun-btn crun-btn--primary" data-action="report" data-id="${esc(id)}"` +
+    `${off || !draft?.kind ? " disabled" : ""}${busy ? ' aria-busy="true"' : ""}>${busy ? ct.status.sending : ct.inc.send}</button>` +
+    callStore(app) +
+    `</details>`
   );
 }
 
@@ -474,16 +643,11 @@ function renderCodeField(stop: CourierStop, state: AppState): string {
    *
    * SEM TELEFONE NA VIEW, A TELA DIZ QUE NAO SABE.
    */
-  const branch: Readonly<{ name: string; phone: string | null }> | null =
-    state.view?.branch ?? state.goneBranch;
-  const branchTel = branch ? telHref(branch.phone) : null;
+  const call = callStore(state, " crun-btn--primary");
   const callBranch = !locked
     ? ""
-    : branch && branchTel
-      ? `<div class="crun-code__row">` +
-        `<a class="crun-btn crun-btn--primary" href="${esc(branchTel)}">` +
-        `${icon(ICON.phone, 20)}${esc(ct.gone.call(branch.name))}</a>` +
-        `</div>`
+    : call
+      ? `<div class="crun-code__row">${call}</div>`
       : `<p class="crun-fine">${icon(ICON.info)}<span>${ct.code.lockedNoPhone}</span></p>`;
   /*
    * ID FIXO, e ele pode ser fixo: so a parada ATIVA desenha este bloco, e so
@@ -620,12 +784,15 @@ function renderPay(
   app: AppState,
   locked: boolean,
   busy: boolean,
+  // A CORRECAO DA DECLARACAO (4.7) e o mesmo bloco: o botao e `payment`, e o
+  // rotulo diz "Corrigir" onde a conclusao diz "Concluir".
+  action = "deliver",
 ): string {
   const id = esc(stop.deliveryId);
   const button = (label: string, method = "", danger = false, off = false) =>
-    `<button type="button" class="crun-btn crun-btn--primary${danger ? " crun-btn--danger" : ""}" data-action="deliver" data-id="${id}"` +
+    `<button type="button" class="crun-btn crun-btn--primary${danger ? " crun-btn--danger" : ""}" data-action="${action}" data-id="${id}"` +
     `${method ? ` data-method="${method}"` : ""}${locked || off ? " disabled" : ""}${busy ? ' aria-busy="true"' : ""}>` +
-    `${busy ? ct.status.sending : esc(label)}</button>`;
+    `${busy ? ct.status.sending : esc(action === "deliver" ? label : label.replace("Concluir", "Corrigir"))}</button>`;
   const due = doorDue(stop);
   if (due === null) return button(ct.pay.done);
   const draft =
@@ -635,25 +802,16 @@ function renderPay(
   const mode = draft?.mode ?? null;
   const choice = payChoice(stop, draft);
   const allowed = stop.payment?.allowedMethods ?? [];
-  const chips = (
+  const pick = (
     field: string,
     values: readonly string[],
     label: (value: string) => string,
     held: string | null | undefined,
-  ) =>
-    `<div class="crun-declare__seg" role="group">` +
-    values
-      .map(
-        (value) =>
-          `<button type="button" data-action="pay" data-id="${id}" data-method="${field}:${value}" ` +
-          `aria-pressed="${held === value}"${locked ? " disabled" : ""}>${esc(label(value))}</button>`,
-      )
-      .join("") +
-    `</div>`;
-  const field = (action: string, value: string, label: string) =>
+  ) => chips("pay", stop.deliveryId, field, values, label, held, locked);
+  const field = (kind: string, value: string, label: string) =>
     `<label class="crun-declare__tendered"><span>${esc(label)}</span>` +
     `<input class="crun-declare__field" type="text" inputmode="decimal" autocomplete="off" ` +
-    `data-action="${action}" data-id="${id}" value="${esc(value)}"${locked ? " disabled" : ""}/></label>`;
+    `data-action="${kind}" data-id="${id}" value="${esc(value)}"${locked ? " disabled" : ""}/></label>`;
   const method = choice.method ?? draft?.method ?? null;
   const note = agreedNote(stop);
   // Cartao sem escolha: um "Concluir" por bandeira aceita (credito x debito).
@@ -666,13 +824,13 @@ function renderPay(
   const typed = parseTendered(draft?.amount ?? "");
   const cents = typed.kind === "cents" && typed.cents < due ? typed.cents : null;
   const inner =
-    chips("method", allowed, ct.declare.method, draft?.method) +
-    chips("mode", Object.keys(ct.pay.modes), (value) => ct.pay.modes[value] ?? value, mode) +
+    pick("method", allowed, ct.declare.method, draft?.method) +
+    pick("mode", Object.keys(ct.pay.modes), (value) => ct.pay.modes[value] ?? value, mode) +
     (mode === "split" || mode === "partial"
       ? field("pay-amount", draft?.amount ?? "", ct.pay.value)
       : "") +
     (mode === "split"
-      ? chips(
+      ? pick(
           "method2",
           allowed.filter((option) => option !== method),
           ct.declare.method,
@@ -686,7 +844,7 @@ function renderPay(
       ? `<p class="crun-declare__hint">${ct.pay.left(formatMoney(due - cents))}</p>`
       : "") +
     (mode === "partial" || mode === "none"
-      ? chips("reason", PAY_REASONS, (value) => ct.pay.reasons[value] ?? value, draft?.reason)
+      ? pick("reason", PAY_REASONS, (value) => ct.pay.reasons[value] ?? value, draft?.reason)
       : "") +
     (mode === "none" ? `<p class="crun-declare__hint">${ct.pay.noneHint}</p>` : "");
   const failure =
@@ -748,7 +906,9 @@ function renderOpenStop(
     ? ct.stop.atDoorSince(arrivedTime)
     : stateLabel(state);
   let actions = "";
-  if (isActive) {
+  // D9 (4.5): a volta autorizada nao tira a conclusao — se o cliente
+  // aparecer, o fato fisico vence. Ela fica dentro de "Ver esta entrega".
+  if (isActive || state === "returning") {
     const stamp =
       stop.arrivedAt !== null
         ? `<div class="crun-stop__done">${icon(ICON.check)}${esc(ct.stop.arrivedAt(formatTime(stop.arrivedAt, options)))}</div>`
@@ -787,7 +947,16 @@ function renderOpenStop(
         ? `<div class="crun-stop__actions">${arrive}${declare}${deliver}</div>`
         : "") +
       renderUnsettled(app, stop.deliveryId) +
-      cardError(app, null, stop.deliveryId);
+      cardError(app, null, stop.deliveryId) +
+      // "Tive um problema" sempre encontravel na parada ativa (4.7), quando a
+      // API recebe o relato.
+      (isActive && app.view?.canReport
+        ? renderReport(
+            app,
+            stop.deliveryId,
+            Object.keys(ct.inc.kinds).slice(0, 5),
+          )
+        : "");
   }
   return (
     `<article class="crun-stop" data-state="${state}" aria-label="${esc(ct.stop.ariaOpen(position, stateText))}" data-stop="${esc(stop.deliveryId)}" tabindex="-1"${stopKey(stop)}>` +
@@ -800,6 +969,8 @@ function renderOpenStop(
       ? `<p class="crun-stop__hood">${esc(stop.neighborhood)}</p>`
       : "") +
     `</div></div>` +
+    // A instrucao da loja logo abaixo do destino: e ela que muda o que fazer.
+    renderIncidents(app, stop.incidents, options) +
     (!isActive
       ? `<details class="crun-stop-details crun-next-details" data-detail="next:${esc(stop.deliveryId)}"><summary>Ver esta entrega</summary>`
       : "") +
@@ -849,7 +1020,8 @@ function renderStops(
   const groups: ReadonlyArray<
     Readonly<{ title: string; states: readonly StopState[] }>
   > = [
-    { title: "Agora", states: ["active", "arrived"] },
+    // A parada cuja comida volta (4.5) fica junto da ativa: e o que ele leva.
+    { title: "Agora", states: ["active", "arrived", "returning"] },
     { title: "Depois desta", states: ["next"] },
     { title: "Finalizadas nesta rota", states: ["reported", "closed"] },
   ];
@@ -873,7 +1045,7 @@ function renderStops(
               const position = index + 1;
               const stopState = states[index] ?? "next";
               if (stopState === "reported")
-                return renderReportedStop(stop, position, options);
+                return renderReportedStop(stop, position, state, options);
               if (stopState === "closed")
                 return renderClosedStop(stop, position);
               return renderOpenStop(
@@ -1072,15 +1244,176 @@ function renderReturn(
     !confirmed && summary.reported > 0
       ? `<p class="crun-ret__summary">${esc(ct.ret.summary(summary.reported, summary.declared))}</p>`
       : "";
+  // A COMIDA QUE VOLTA COM ELE (4.5, INC03): volta autorizada ou parada
+  // cancelada na rua, pelo servidor. So codigo — nada de cliente.
+  const goods = run.goodsToReturn ?? [];
+  const goodsList = goods.length
+    ? `<p class="crun-ret__summary">${ct.back.goods}</p><ul class="crun-ret__goods">${goods
+        .map(
+          (entry) =>
+            `<li>${esc(`${entry.code ?? ""} · ${ct.back.why[entry.reason] ?? entry.reason}`)}</li>`,
+        )
+        .join("")}</ul>`
+    : "";
   return (
     `<section class="crun-ret" data-state="${retState}"${late ? ' aria-live="polite"' : ""} tabindex="-1">` +
     (awaitingReturn ? renderReturnNavigation(view) : "") +
     `<div class="crun-ret__timing">${icon(awaitingReturn ? ICON.clock : ICON.check, 22)}<div>${head}</div></div>` +
     summaryLine +
+    goodsList +
+    // O dinheiro da loja desta volta, pelo recibo do servidor (6.6).
+    (state.receipt && state.receipt.runId === run.id
+      ? renderCustody(state.receipt.data)
+      : "") +
     button +
     renderUnsettled(state, null) +
     cardError(state, "return", null) +
     `<p class="crun-ret__note">${icon(ICON.info)}${esc(note)}</p>` +
+    `</section>`
+  );
+}
+
+/**
+ * O ACERTO PENDENTE (Entregas V3 4.5/4.7, INC07 e FIN05): a corrida ja foi
+ * recolhida e a loja ainda nao fechou o dinheiro. Regiao propria
+ * (`data-key="stl"`), com o que cada conta ainda deve COMO O SERVIDOR DIZ —
+ * nenhuma soma aqui, e nenhuma palavra de "pago" ou "encerrada": a presenca
+ * foi registrada, o dinheiro nao.
+ */
+function renderSettlement(state: AppState, view: CourierRunView): string {
+  const settlement = view.run.settlement;
+  return settlement
+    ? `<section class="crun-card crun-stl" data-key="stl"><h2>${ct.back.pending}</h2>` +
+        (settlement.reason === "CASH_REGISTER_CLOSED"
+          ? `<p>${ct.back.closed}</p>`
+          : "") +
+        `<ul>${settlement.pending
+          .map(
+            (entry) =>
+              `<li>${esc(
+                [
+                  entry.code,
+                  ct.inc.kinds[entry.kind] ?? entry.kind,
+                  entry.openCents === null
+                    ? ""
+                    : ct.back.open(formatMoney(entry.openCents)),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              )}</li>`,
+          )
+          .join("")}</ul>${
+          state.receipt?.runId === settlement.runId
+            ? renderCustody(state.receipt.data)
+            : ""
+        }</section>`
+    : "";
+}
+
+/** O estado do dinheiro da corrida, pelo servidor — pendente nunca e "encerrada". */
+const moneyState = (financial: string) =>
+  financial.startsWith("PENDING")
+    ? ct.fin.pending
+    : (ct.fin.state[financial] ?? financial);
+
+/**
+ * O DINHEIRO DA LOJA NESTA CORRIDA (Entregas V3 6.6, FIN06) — a custodia do
+ * recibo do servidor, VERBATIM: esperado, vendas em dinheiro, fundo e, depois
+ * do recolhimento, o contado e a diferenca que a LOJA registrou; os
+ * eletronicos e os nao recebidos por parada. "Esperado" nulo (parada sem
+ * forma) vira frase, nunca numero. Nenhuma conta aqui. Lendo: nada; sem
+ * resposta: a frase de indisponivel.
+ */
+function renderCustody(receipt: CourierReceipt | null | undefined): string {
+  if (receipt === undefined) return "";
+  if (receipt === null) return `<p class="crun-fine">${ct.fin.failed}</p>`;
+  const row = (label: string, cents: number | null) =>
+    cents === null ? "" : `<dt>${label}</dt><dd>${esc(formatMoney(cents))}</dd>`;
+  const lines = [
+    ...receipt.electronic.map((entry) => [
+      entry.stopCode,
+      ct.declare.method(entry.method),
+      formatMoney(entry.cents),
+    ]),
+    ...receipt.notReceived.map((entry) => [
+      entry.stopCode,
+      ct.fin.missing,
+      formatMoney(entry.remainingCents),
+    ]),
+  ];
+  return (
+    `<div class="crun-cst" data-section="custody"><p class="crun-kicker">${esc(ct.fin.title(receipt.code))}</p><dl>` +
+    row(ct.fin.expected, receipt.expectedCashCents) +
+    row(ct.fin.sales, receipt.cashSalesCents) +
+    row(ct.fin.fund, receipt.changeFundCents) +
+    row(ct.fin.counted, receipt.countedCashCents) +
+    row(ct.fin.diff, receipt.differenceCents) +
+    `</dl>` +
+    (receipt.expectedCashCents === null
+      ? `<p>${esc(ct.fin.unknown(receipt.unknown))}</p>`
+      : "") +
+    (lines.length
+      ? `<ul>${lines.map((line) => `<li>${esc(line.join(" · "))}</li>`).join("")}</ul>`
+      : "") +
+    `<p class="crun-fine">${esc(moneyState(receipt.financial))}</p></div>`
+  );
+}
+
+/**
+ * O GANHO DELE NESTA CORRIDA (6.7, FIN07) — bloco IRMAO da custodia, nunca
+ * dentro dela nem somado a ela. O valor so aparece quando o servidor o
+ * calculou (em parte, com a frase que diz que e parte); e nunca "pago": nao
+ * ha registro de repasse.
+ */
+function renderEarnings(receipt: CourierReceipt | null | undefined): string {
+  if (!receipt) return "";
+  const cents = receipt.earn.cents ?? receipt.earn.calculatedCents;
+  return (
+    `<div class="crun-earn" data-section="earnings"><p class="crun-kicker">${ct.fin.earn}</p>` +
+    (cents === null
+      ? ""
+      : `<p class="crun-hero crun-hero--pay">${esc(formatMoney(cents))}</p>`) +
+    `<p class="crun-fine">${esc(ct.fin.earned[receipt.earn.state] ?? receipt.earn.state)}</p></div>`
+  );
+}
+
+/**
+ * "SUAS CORRIDAS" (Entregas V3 6.6, P8) — fora do caminho critico: nada e
+ * lido ate o toque, e cada pagina vem pelo cursor do servidor. Uma linha por
+ * corrida (codigo, dia, estado do dinheiro); o toque abre o recibo dela com
+ * os dois blocos separados.
+ */
+function renderRuns(
+  state: AppState,
+  serverMs: number,
+  options: FormatOptions,
+): string {
+  const runs = state.runs;
+  const more = (id: string, label: string) =>
+    `<button type="button" class="crun-btn" data-action="runs"${id ? ` data-id="${id}"` : ""}${runs?.busy ? " disabled" : ""}>${label}</button>`;
+  return (
+    `<section class="crun-card crun-runs" data-key="runs"><h2 class="crun-sect">${ct.fin.runs}</h2>` +
+    (!runs
+      ? more("", ct.fin.show)
+      : (runs.items.length
+          ? `<ul>${runs.items
+              .map(
+                (row) =>
+                  `<li><button type="button" data-action="run" data-id="${esc(row.runId)}" aria-expanded="${runs.open === row.runId}">` +
+                  `<b>${esc(row.code)}</b> ${esc(
+                    `${historyDayLabel({ dispatchedAt: row.dispatchedAt } as never, serverMs, options)} ${formatTime(row.dispatchedAt, options)}`,
+                  )}<span>${esc(moneyState(row.financial))}</span></button>` +
+                  (runs.open === row.runId
+                    ? renderCustody(runs.detail) + renderEarnings(runs.detail)
+                    : "") +
+                  `</li>`,
+              )
+              .join("")}</ul>`
+          : runs.busy
+            ? ""
+            : `<p class="crun-empty__hint">${ct.fin.empty}</p>`) +
+        (runs.failed ? `<p class="crun-fine">${ct.fin.failed}</p>` : "") +
+        (runs.next ? more("more", ct.fin.more) : "")) +
     `</section>`
   );
 }
@@ -1157,7 +1490,9 @@ function renderTotals(
     `<div class="crun-pay" data-pay="${block.kind}">` +
     `<span class="crun-kicker">${esc(block.kicker)}</span>` +
     `<span class="crun-hero crun-hero--${block.kind === "money" ? "pay" : "txt"}">${esc(block.hero)}</span>` +
-    `<span class="crun-legend">${esc(block.legend)}</span>` +
+    // Quantas do total ainda esperam a volta registrada (6.7): o servidor
+    // conta, a tela so diz.
+    `<span class="crun-legend">${esc(block.legend + (totals.estimated ? ct.today.estimatedLegend(totals.estimated) : ""))}</span>` +
     `</div>` +
     note +
     `</section>`
@@ -1181,6 +1516,8 @@ function renderHistory(
   const rows = entries
     .map((entry) => {
       const pending = entry.payCents === null;
+      // O valor ainda sem a volta registrada (6.7, FIN07): estimado, e dito.
+      const estimated = !pending && entry.payState === "ESTIMATED";
       const day =
         state.period === "today"
           ? ""
@@ -1193,11 +1530,11 @@ function renderHistory(
       // no servidor, e uma hora que falta e dita, nunca fingida.
       const times = `${formatTime(entry.dispatchedAt, options) || "—"} → ${formatTime(entry.deliveredAt, options) || "—"}`;
       return (
-        `<li${pending ? ' data-pay="pending"' : ""}>` +
+        `<li${pending ? ' data-pay="pending"' : estimated ? ' data-pay="estimated"' : ""}>` +
         `<div class="crun-hist__l"><b>${esc(entry.code)}</b>${left ? `<span>${left}</span>` : ""}</div>` +
         `<div class="crun-hist__m">${esc(times)}</div>` +
         `<div class="crun-hist__r"><b>${pending ? ct.today.noValue : esc(formatMoney(entry.payCents ?? 0))}</b>` +
-        `<span>${entry.km > 0 ? esc(formatKm(entry.km)) : ct.today.noKm}</span></div>` +
+        `<span>${entry.km > 0 ? esc(formatKm(entry.km)) : ct.today.noKm}</span>${estimated ? `<span>${ct.today.estimated}</span>` : ""}</div>` +
         (entry.deliveryId ? journeyButton(entry.deliveryId) : "") +
         `</li>`
       );
@@ -1340,13 +1677,14 @@ export function renderApp(state: AppState, env: RenderEnv): string {
   let main = "";
   if (state.tab === "agora") {
     const returnPanel = renderReturn(state, view, env, options);
-    main = `<main class="crun-main" data-key="main:agora">${renderRouteOverview(view)}${renderPlan(view, options)}${returnPanel}${renderStops(state, view, options)}${renderReservation(view)}</main>`;
+    main = `<main class="crun-main" data-key="main:agora">${renderRouteOverview(state, view, options)}${renderPlan(view, options)}${returnPanel}${renderSettlement(state, view)}${renderStops(state, view, options)}${renderReservation(view)}</main>`;
   } else if (state.tab === "hoje") {
     main =
       `<main class="crun-main" data-key="main:hoje">` +
       renderPeriodSwitch(state.period) +
       renderTotals(state, view, env, options) +
       renderHistory(state, view, env, options) +
+      renderRuns(state, serverNowMs(view, state.receivedAt, env.nowPerf), options) +
       `</main>`;
   } else {
     main = `<main class="crun-main" data-key="main:posicao">${renderPosition(state, view, env)}</main>`;
