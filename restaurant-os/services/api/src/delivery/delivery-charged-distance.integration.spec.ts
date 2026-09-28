@@ -101,6 +101,8 @@ describe('distancia cobrada x distancia de planejamento', () => {
       expect(depoisDoAssign.distanceMeters).toBe(COBRADA);
       expect(depoisDoAssign.plannedLegMeters).toBeGreaterThan(0);
       expect(depoisDoAssign.routeSeq).toBe(1);
+      // Atribuir nao e sair: nenhuma tentativa ainda (Entregas V3).
+      expect(depoisDoAssign.attemptNo).toBe(0);
 
       await delivery.dispatch(
         fixture.tenantId,
@@ -119,6 +121,13 @@ describe('distancia cobrada x distancia de planejamento', () => {
       expect(depoisDoDispatch.plannedLegMeters).toBe(MEDIDA_NO_DESPACHO);
       expect(depoisDoDispatch.etaMinutes).toBe(15);
       expect(depoisDoDispatch.status).toBe('DISPATCHED');
+      // O DESPACHO E A PRIMEIRA TENTATIVA, gravada na mesma escrita que a
+      // corrida (Entregas V3 3.1).
+      expect(depoisDoDispatch.attemptNo).toBe(1);
+      const corrida = await prisma.deliveryRun.findFirstOrThrow({
+        where: { tenantId, courierId: fixture.courierId },
+      });
+      expect(depoisDoDispatch.runId).toBe(corrida.id);
     },
   );
 

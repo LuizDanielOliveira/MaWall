@@ -295,6 +295,166 @@ describe('Recibo da corrida (e2e HTTP)', () => {
     });
   });
 
+  /*
+   * 6.2 — O RECIBO CANONICO E O HISTORICO PELAS DUAS PORTAS (FIN02, P3).
+   *
+   * Cada papel com a permissao MINIMA e login de verdade: a doca
+   * (`delivery.view`) le a operacao e e barrada no caixa; o caixa
+   * (`cash_register.view`) le o financeiro e e barrado na operacao; e o que
+   * as duas leem e o MESMO objeto. Outro tenant, com as duas permissoes, nao
+   * ve a corrida: 404, e nao 403 — a existencia dela nao vaza.
+   */
+  it('V3-FIN02 / P3: delivery.view le as rotas da operacao e leva 403 no caixa; cash_register.view o contrario; o recibo e o MESMO; outro tenant 404', async () => {
+    const f = await seedRun();
+    const shown = await readRun(f.runId);
+    const collected = await collect(f.runId, shown.version, {
+      summaryVersion: shown.collect.summaryVersion,
+      expectedCashCents:
+        shown.collect.cashSalesCents +
+        shown.collect.changeFundCents +
+        (shown.collect.unknown[0]?.remainingCents ?? 0),
+      resolutions: [
+        {
+          deliveryId: f.deliveryB,
+          paymentMethod: 'CASH',
+          tenderedCents: B_TOTAL,
+        },
+      ],
+    });
+    expect(outcome(collected)).toMatchObject({ status: 201 });
+    const receiptId = (collected.body as { receiptId: string }).receiptId;
+
+    const viewer = await seedRoleUser(tenantId, branchId, ['delivery.view']);
+    const cashier = await seedRoleUser(tenantId, branchId, [
+      'cash_register.view',
+    ]);
+    const otherTenant = randomUUID();
+    const otherBranch = randomUUID();
+    await seedTenant(otherTenant, otherBranch);
+    const outsider = await seedRoleUser(otherTenant, otherBranch, [
+      'delivery.view',
+      'cash_register.view',
+    ]);
+
+    const get = (who: Session, path: string) =>
+      request(app.getHttpServer())
+        .get(`/api${path}`)
+        .set('Authorization', who.authorization);
+
+    // A operacao: a doca le; o caixa nao.
+    const docaRecibo = await get(viewer, `/delivery/runs/${f.runId}/receipt`);
+    expect(outcome(docaRecibo)).toMatchObject({
+      status: 200,
+      body: {
+        schema: 2,
+        scope: 'STAFF',
+        run: { id: f.runId },
+        state: { financial: 'SETTLED', settlement: 'SETTLED' },
+        current: { receiptId, seq: 1 },
+        times: {
+          collectedBy: {
+            kind: 'USER',
+            id: operatorId,
+            name: 'Operadora da Central',
+          },
+        },
+        // v1 (P1): a doca de hoje continua lendo.
+        receiptId,
+        runId: f.runId,
+        summary: { schema: 1, expectedCashCents: A_TOTAL + FUNDO + B_TOTAL },
+      },
+    });
+    const docaLista = await get(viewer, '/delivery/runs');
+    expect(outcome(docaLista)).toMatchObject({ status: 200 });
+    const docaItem = (
+      docaLista.body as { items: Array<{ runId: string }> }
+    ).items.find((item) => item.runId === f.runId);
+    expect(docaItem).toMatchObject({
+      runId: f.runId,
+      latestReceiptId: receiptId,
+      financialState: 'SETTLED',
+      expectedCashCents: A_TOTAL + FUNDO + B_TOTAL,
+      countedCashCents: A_TOTAL + FUNDO + B_TOTAL,
+      differenceCents: 0,
+    });
+    for (const path of [
+      '/delivery/finance/runs',
+      `/delivery/finance/runs/${f.runId}/receipt`,
+    ]) {
+      const barrado = await get(viewer, path);
+      expect({ path, status: barrado.status }).toEqual({ path, status: 403 });
+    }
+
+    // O caixa: le o financeiro; a operacao nao.
+    const caixaRecibo = await get(
+      cashier,
+      `/delivery/finance/runs/${f.runId}/receipt`,
+    );
+    expect(outcome(caixaRecibo)).toMatchObject({ status: 200 });
+    // A MESMA resposta pelas duas portas (P3).
+    expect(caixaRecibo.body).toEqual(docaRecibo.body);
+    const caixaLista = await get(
+      cashier,
+      `/delivery/finance/runs?cashRegisterId=${cashRegisterId}&state=CLOSED`,
+    );
+    expect(outcome(caixaLista)).toMatchObject({ status: 200 });
+    expect(
+      (caixaLista.body as { items: Array<{ runId: string }> }).items.map(
+        (item) => item.runId,
+      ),
+    ).toContain(f.runId);
+    expect(
+      (caixaLista.body as { items: unknown[] }).items.find(
+        (item) => (item as { runId: string }).runId === f.runId,
+      ),
+    ).toEqual(docaItem);
+    for (const path of [
+      '/delivery/runs',
+      `/delivery/runs/${f.runId}/receipt`,
+      `/delivery/runs/${f.runId}`,
+    ]) {
+      const barrado = await get(cashier, path);
+      expect({ path, status: barrado.status }).toEqual({ path, status: 403 });
+    }
+
+    // Outro tenant, com as duas permissoes: a corrida nao existe para ele.
+    for (const path of [
+      `/delivery/runs/${f.runId}/receipt`,
+      `/delivery/finance/runs/${f.runId}/receipt`,
+    ]) {
+      const fora = await get(outsider, path);
+      expect({ path, status: fora.status }).toEqual({ path, status: 404 });
+    }
+    const listaDeFora = await get(outsider, '/delivery/runs');
+    expect(outcome(listaDeFora)).toMatchObject({
+      status: 200,
+      body: { items: [], pendingCount: 0 },
+    });
+
+    // A chave legada: um grupo legado nunca foi recolhido.
+    const legada = await get(
+      viewer,
+      `/delivery/runs/${encodeURIComponent(
+        `legacy:${f.courierId}@2026-09-26T19:00:00.000Z`,
+      )}/receipt`,
+    );
+    expect(legada.status).toBe(404);
+
+    // A query e fechada: campo do caixa na rota da operacao, busca fora do
+    // alfabeto de codigo e limite fora de 1..100 sao 400.
+    for (const path of [
+      `/delivery/runs?cashRegisterId=${cashRegisterId}`,
+      '/delivery/runs?q=Rua%20das%20Flores%2C%2012',
+      `/delivery/runs?q=${'A'.repeat(41)}`,
+      '/delivery/runs?limit=101',
+      '/delivery/runs?state=QUALQUER',
+      '/delivery/runs?from=27-09-2026',
+    ]) {
+      const recusado = await get(viewer, path);
+      expect({ path, status: recusado.status }).toEqual({ path, status: 400 });
+    }
+  });
+
   // -----------------------------------------------------------------------
 
   async function readRun(runId: string): Promise<RunDto> {
@@ -352,6 +512,102 @@ describe('Recibo da corrida (e2e HTTP)', () => {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+  }
+
+  /**
+   * Um usuario de verdade, com senha argon2 no banco descartavel e UM papel
+   * com as permissoes pedidas — e so elas. A credencial sai de
+   * `AuthService.login`, como a do operador; nada e assinado aqui.
+   */
+  async function seedRoleUser(
+    tenant: string,
+    branch: string,
+    keys: readonly string[],
+  ): Promise<Session> {
+    const id = randomUUID();
+    const email = `papel.${id}@mawall.invalid`;
+    const password = randomBytes(18).toString('base64url');
+    const passwordHash = await argon2.hash(password);
+    await tenantContext.runWithSystemScope(
+      {
+        name: 'test-fixture',
+        owner: 'TenantIsolationTestHarness',
+        reason: 'Semear papel minimo do e2e do recibo da corrida',
+      },
+      async () => {
+        await prisma.user.create({
+          data: {
+            id,
+            tenantId: tenant,
+            branchId: branch,
+            name: `Papel ${keys.join(' + ')}`,
+            email,
+            passwordHash,
+            passwordConfiguredAt: new Date(),
+            authVersion: 1,
+            status: UserStatus.ACTIVE,
+          },
+        });
+        const role = await prisma.role.create({
+          data: {
+            tenantId: tenant,
+            key: `recibo-papel-${randomUUID().slice(0, 8)}`,
+            name: `Papel ${keys.join(' + ')}`,
+          },
+        });
+        for (const key of keys) {
+          const permission = await prisma.permission.upsert({
+            where: { key },
+            update: {},
+            create: { key, name: key, module: key.split('.')[0] },
+          });
+          await prisma.rolePermission.create({
+            data: { roleId: role.id, permissionId: permission.id },
+          });
+        }
+        await prisma.userRole.create({
+          data: { tenantId: tenant, userId: id, roleId: role.id },
+        });
+      },
+    );
+    const auth = app.get(AuthService);
+    const result = await tenantContext.runWithTenant(tenant, () =>
+      auth.login(email, password),
+    );
+    if (result.mfaRequired) {
+      throw new Error('o papel do e2e nao tem segundo fator cadastrado');
+    }
+    return { authorization: `Bearer ${result.accessToken}` };
+  }
+
+  /** Outro tenant, com filial: o vizinho que nao pode ver a corrida. */
+  async function seedTenant(tenant: string, branch: string) {
+    await tenantContext.runWithSystemScope(
+      {
+        name: 'test-fixture',
+        owner: 'TenantIsolationTestHarness',
+        reason: 'Semear o outro tenant do e2e do recibo da corrida',
+      },
+      async () => {
+        await prisma.tenant.create({
+          data: {
+            id: tenant,
+            name: 'Vizinho do recibo E2E',
+            slug: `recibo-vizinho-e2e-${randomUUID()}`,
+          },
+        });
+        await prisma.branch.create({
+          data: {
+            id: branch,
+            tenantId: tenant,
+            name: 'Loja vizinha E2E',
+            slug: `recibo-vizinha-e2e-${randomUUID()}`,
+            latitude: -23.56,
+            longitude: -46.64,
+          },
+        });
+      },
+    );
   }
 
   /** O operador da central: `delivery.view` + `delivery.deliver` + `delivery.return`, senha real. */

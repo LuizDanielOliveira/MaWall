@@ -48,6 +48,12 @@ describe('DeliveryController permissions', () => {
     // A corrida (26/09/2026): ler a ficha e o recibo e leitura, como o mapa.
     ['readRun', 'delivery.view'],
     ['runReceipt', 'delivery.view'],
+    // O historico e o recibo canonico (Entregas V3 6.2): a MESMA leitura por
+    // duas portas — a da operacao (`delivery.view`) e a do caixa
+    // (`cash_register.view`, P3). Nenhuma das duas exige a outra.
+    ['listRuns', 'delivery.view'],
+    ['listFinanceRuns', 'cash_register.view'],
+    ['financeRunReceipt', 'cash_register.view'],
   ] as Array<[keyof DeliveryController, string]>)(
     '%s requires %s',
     (method, permission) => {
@@ -77,9 +83,11 @@ describe('DeliveryController permissions', () => {
           name !== 'constructor' &&
           name !== 'branch' &&
           name !== 'deliveryVersion' &&
-          // Ajudantes privados do link do entregador e da corrida, nao rotas.
+          // Ajudantes privados do link do entregador, da corrida e do recibo,
+          // nao rotas.
           name !== 'courierLinks' &&
-          name !== 'deliveryRuns',
+          name !== 'deliveryRuns' &&
+          name !== 'runReceipts',
       )
       .map((name) => name as keyof DeliveryController);
 

@@ -788,6 +788,9 @@ model Tenant {
   billingPayments         BillingPayment[]
   billingEventReceipts    BillingEventReceipt[]
   featureFlagEvents       TenantFeatureFlagEvent[]
+  /// O recibo da corrida, revisao a revisao (Entregas V3 6.1): evidencia de
+  /// dinheiro, RESTRICT como a fatura e o pagamento.
+  runReceiptRevisions     DeliveryRunReceiptRevision[]
 
   @@index([lifecycleStatus])
 }
@@ -2656,6 +2659,37 @@ model CourierRunToken {
   @@index([courierId, revokedAt, expiresAt])
 }
 
+/// A REVISAO DO PORTAL DO ENTREGADOR (Entregas V3 3.1, 27/09/2026).
+///
+/// Um contador por entregador, mantido pelo BANCO: gatilhos de restricao
+/// adiados em `DeliveryOrder`, `DeliveryRun`, `Bill`, `PublicOrderTicket` e
+/// `Courier` (ver as migrations `20260927180000_courier_portal_revision` e
+/// `20260927180100_courier_portal_revision_triggers`) somam 1 no COMMIT de toda
+/// transacao que muda uma coluna que a vista do portal le. Nenhum aviso sai
+/// por NOTIFY ainda: o canal de mudancas chega no 3.6, junto com quem o escuta.
+/// A aplicacao NUNCA escreve aqui: um escritor esquecido nao pode deixar uma
+/// leitura atrasada parecer nova.
+///
+/// ORDENA, e so isso. `readRun` le esta linha e a vista no MESMO retrato
+/// (RepeatableRead), entao a revisao que desce e exatamente a do conteudo; a
+/// tela nunca aceita uma revisao menor que a que ja mostra (V3-SYN01/SYN03).
+/// Por entregador, e nao por corrida: a troca de corrida tambem e ordenada.
+///
+/// `Int`, e nao BigInt, para o JSON do portal nunca receber um BigInt. Sem
+/// chave estrangeira de proposito: o gatilho roda no COMMIT, e uma FK faria a
+/// transacao que apaga o entregador (ou a conta) falhar por causa de uma
+/// revisao enfileirada antes do DELETE. Posicao GPS, `lastSeenAt` e tracking
+/// NAO sobem esta revisao (V3-SYN09).
+model CourierPortalRevision {
+  tenantId  String
+  branchId  String
+  courierId String
+  revision  Int      @default(0)
+  updatedAt DateTime @default(now())
+
+  @@id([tenantId, branchId, courierId])
+}
+
 /// Bounded observed GPS segments, separate from route quotes and courier pay.
 /// Deleted after 30 days from first recording, regardless of later activity.
 model CourierDeliveryTrace {
@@ -2952,6 +2986,20 @@ model DeliveryOrder {
   /// fato inventado.
   runId String?
 
+  /// ===== A TENTATIVA desta parada (Entregas V3, 27/09/2026) =====
+  ///
+  /// Quantas vezes esta entrega SAIU da loja: o despacho soma 1 na MESMA
+  /// escrita que grava `runId` e `DISPATCHED`, e a nova tentativa (incremento
+  /// 4) soma de novo. `runId` identifica a saida; `attemptNo` numera as saidas
+  /// da MESMA entrega, que e o que separa o relato da tentativa antiga do da
+  /// nova quando o `deliveryId` e o mesmo (V3-RUN03).
+  ///
+  /// ZERO QUER DIZER LEGADO, e nao "tentativa zero": nenhum backfill. Uma
+  /// linha despachada antes desta coluna fica em 0, e o portal a trata como
+  /// entrega sem numero de tentativa conhecido — inventar "1" afirmaria um
+  /// historico que ninguem contou.
+  attemptNo Int @default(0)
+
   /// ===== O QUE O MOTOBOY DECLAROU NA PORTA (26/09/2026) =====
   ///
   /// Capturado no "Entreguei", no mesmo contexto da entrega, so quando a
@@ -2995,6 +3043,9 @@ model DeliveryOrder {
   /// pagina por (`updatedAt`, `id`) a partir do checkpoint. Sem este indice a
   /// retomada vira seq scan a cada tick conforme a tabela cresce.
   @@index([updatedAt, id], map: "DeliveryOrder_updatedAt_id_idx")
+  /// A busca do historico de corridas pelo codigo da parada (Entregas V3 6.1,
+  /// usada a partir do 6.2).
+  @@index([tenantId, branchId, code])
 }
 
 /// A CORRIDA (26/09/2026): UMA saida de UM entregador com N paradas encadeadas,
@@ -3071,14 +3122,88 @@ model DeliveryRun {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  /// A ULTIMA revisao do recibo (`DeliveryRunReceiptRevision.seq`), zero antes
+  /// do primeiro recolhimento (Entregas V3 6.1). Sobe na MESMA escrita que
+  /// acrescenta a revisao; a lista do historico diz "revisado" sem join.
+  receiptSeq Int @default(0)
+
   // RESTRICT nas duas: uma corrida e historico de dinheiro e de presenca.
   branch  Branch  @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "DeliveryRun_tenantId_branchId_fkey")
   courier Courier @relation(fields: [courierId], references: [id], onDelete: Restrict)
   stops   DeliveryOrder[]
+  /// O recibo, revisao a revisao (Entregas V3 6.1).
+  receiptRevisions DeliveryRunReceiptRevision[]
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId, courierId, closedAt])
   @@index([tenantId, branchId, dispatchedAt])
+}
+
+/// O RECIBO DA CORRIDA, REVISAO A REVISAO (Entregas V3 6.1).
+///
+/// SO DE ACRESCIMO: um gatilho recusa UPDATE, DELETE e TRUNCATE. Cada fato de
+/// dinheiro da corrida — o recolhimento (COLLECT), o acerto da pendencia
+/// (SETTLEMENT), o fechamento pelo caminho unitario (STOP_SETTLEMENT /
+/// STOP_CLOSURE) e, a partir do 6.5, a correcao da contagem — acrescenta UMA
+/// linha, na mesma transacao do fato. A revisao anterior nunca e reescrita: o
+/// que foi contado na primeira volta continua legivel depois do acerto.
+///
+/// A revisao DESCREVE dinheiro que ja foi gravado (`ExternalPaymentRecord`,
+/// conta, parada). Ela nao move nada; apaga-la nao desfaria pagamento algum.
+///
+/// Por categoria, e de proposito sem total geral: especie esperada, vendas em
+/// especie, fundo, pre-pago, eletronico e nao recebido nao se somam.
+model DeliveryRunReceiptRevision {
+  /// = id do recibo. No recolhimento, o id do comando do journal.
+  id       String @id
+  tenantId String
+  branchId String
+  runId    String
+
+  /// 1..n, sem buraco. Dois escritores concorrentes colidem no unique.
+  seq          Int
+  /// COLLECT | SETTLEMENT | STOP_SETTLEMENT | STOP_CLOSURE | COUNT_CORRECTION.
+  kind         String
+  /// A revisao anterior (nula so na primeira).
+  supersedesId String?
+  /// O id do journal do comando que escreveu a revisao. E por ele que a
+  /// recuperacao de uma resposta perdida acha o recibo DO PROPRIO GESTO.
+  commandId    String?  @unique
+  /// `sub` do usuario (ou `courier:`/`system:`), quando houver.
+  actorId      String?
+  createdAt    DateTime @default(now())
+
+  /// SETTLED | PENDING, e o motivo da pendencia.
+  settlement              String
+  settlementPendingReason String?
+
+  /// A especie que devia voltar (vendas em especie + fundo).
+  expectedCashCents Int?
+  /// CONFIRMED_EXPECTED | COUNTED | NOT_APPLICABLE | CARRIED | CORRECTED | NONE.
+  countKind         String
+  countedCashCents  Int?
+  differenceCents   Int?
+  /// Texto livre do operador sobre a diferenca: pode nomear alguem. Mesma
+  /// classe da nota de `delivery.run.difference` (ver retention-policy.ts).
+  countReason       String?
+
+  cashSalesCents   Int
+  changeFundCents  Int?
+  prepaidCents     Int
+  electronicCents  Int
+  notReceivedCents Int
+
+  /// Os caixas dos pagamentos que esta revisao descreve pela primeira vez
+  /// (os gravados no proprio fato). Indice GIN.
+  cashRegisterIds String[] @default([])
+  /// `schema: 2`. Por parada: codigo, plano, parcelas e `paymentIds`. Sem PII.
+  body            Json
+
+  run    DeliveryRun @relation(fields: [tenantId, branchId, runId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryRunReceiptRevision_tenantId_branchId_runId_fkey")
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict, map: "DeliveryRunReceiptRevision_tenantId_fkey")
+
+  @@unique([tenantId, branchId, runId, seq], map: "DeliveryRunReceiptRevision_run_seq_key")
+  @@index([cashRegisterIds], type: Gin, map: "DeliveryRunReceiptRevision_cashRegisterIds_idx")
 }
 
 /**

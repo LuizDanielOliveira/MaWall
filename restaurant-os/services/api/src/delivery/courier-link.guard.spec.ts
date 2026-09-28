@@ -89,7 +89,7 @@ describe('CourierLinkGuard', () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
 
     expect(request.courierRun).toEqual({
-      runId: 'run-1',
+      linkId: 'run-1',
       tenantId: 'tenant-1',
       branchId: 'branch-1',
       courierId: 'courier-1',

@@ -1477,13 +1477,16 @@ test("o codigo NUNCA aparece em rotulo, aviso ou aria — so no campo que ele di
  */
 test("o erro do toque aparece DENTRO do cartao do alvo, e o anunciador existe sempre", () => {
   const emVoo = tocado(view, "deliver", "del-1042");
+  // Uma RECUSA do servidor (409 sem codigo). Desde Entregas V3 3.3 a queda de
+  // rede nao e erro, e incerteza — ver o teste do "Sem confirmacao" abaixo.
   const falha = reduce(emVoo, {
     type: "command-failed",
     intentId: emVoo.commands[0]!.envelope.intentId,
-    kind: "network",
+    kind: "conflict",
+    status: 409,
   });
   const html = renderApp(falha, env());
-  const texto = "Não foi registrado. Confira a internet e toque de novo.";
+  const texto = "Isso mudou no restaurante. Atualizei a tela.";
   assert.ok(
     cartaoAtivo(html).includes(`<p class="crun-stop__err">${texto}</p>`),
     "o erro mora no cartao que falhou, debaixo do botao",
@@ -1561,6 +1564,126 @@ test("o erro do 'Voltei' fica no cartao da volta; o do codigo continua na faixa 
   const codigo = renderApp(errou, env());
   assert.equal(count(codigo, "crun-stop__err"), 0);
   assert.ok(codigo.includes("Código errado. Restam 3 tentativas."));
+});
+
+/*
+ * ENTREGAS V3 3.3 — "SEM CONFIRMACAO DO ENVIO", no cartao do alvo.
+ */
+test("envio sem desfecho: a faixa e o 'Conferir envio' moram no cartao do alvo, o alvo trava mostrando o que foi ENVIADO", () => {
+  const base = ready(ativaCom({ method: "UNKNOWN" }));
+  const envelope = buildEnvelope(
+    base,
+    {
+      kind: "deliver",
+      deliveryId: "del-1042",
+      body: { paymentMethod: "DEBIT_MACHINE" },
+    },
+    "0123456789abcdef0123456789abcdef",
+  );
+  const emVoo = reduce(base, { type: "command-start", envelope });
+  // O rascunho muda depois do toque; a tela mostra o que FOI enviado.
+  const mexeu = reduce(emVoo, {
+    type: "declare-method",
+    stopId: "del-1042",
+    method: "CREDIT_MACHINE",
+  });
+  const incerto = reduce(mexeu, {
+    type: "command-failed",
+    intentId: envelope.intentId,
+    kind: "network",
+  });
+  const html = renderApp(incerto, env());
+  const card = cartaoAtivo(html);
+  const faixa =
+    '<div class="crun-unsettled" data-phase="uncertain"><p>';
+  assert.equal(count(html, "crun-unsettled"), 1, "so no cartao do alvo");
+  assert.ok(card.includes(faixa));
+  assert.ok(
+    card.includes(
+      "<span>Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.</span>",
+    ),
+  );
+  assert.ok(
+    card.includes(
+      `<button type="button" class="crun-btn" data-action="reconcile" data-id="${envelope.intentId}">Conferir envio</button>`,
+    ),
+  );
+  // O alvo trava: "Entreguei" e o seletor, com a forma ENVIADA marcada.
+  assert.match(card, /<button[^>]*data-action="deliver"[^>]* disabled/);
+  assert.match(
+    card,
+    /data-method="DEBIT_MACHINE" aria-pressed="true" disabled/,
+  );
+  assert.match(
+    card,
+    /data-method="CREDIT_MACHINE" aria-pressed="false" disabled/,
+  );
+  // A frase antiga, que afirmava sem saber, nao existe mais.
+  assert.equal(html.includes("Não foi registrado"), false);
+  assert.equal(count(html, "crun-stop__err"), 0, "incerto nao e erro");
+
+  // Conferindo: a frase muda e o botao espera, sem sair do lugar.
+  const conferindo = reduce(incerto, {
+    type: "command-reconcile",
+    intentId: envelope.intentId,
+  });
+  const agora = cartaoAtivo(renderApp(conferindo, env()));
+  assert.ok(agora.includes('data-phase="reconciling"'));
+  assert.ok(agora.includes("<span>Conferindo com o restaurante…</span>"));
+  assert.ok(
+    agora.includes(
+      `data-action="reconcile" data-id="${envelope.intentId}" disabled aria-busy="true">Conferir envio</button>`,
+    ),
+  );
+
+  // O codigo incerto: o campo trava com os digitos ENVIADOS, e so nele.
+  const pede = ready(pedeCodigo);
+  const codigo = buildEnvelope(
+    pede,
+    { kind: "code", deliveryId: "del-1042", body: { code: "482915" } },
+    "fedcba9876543210fedcba9876543210",
+  );
+  const semResposta = reduce(
+    reduce(
+      reduce(pede, { type: "command-start", envelope: codigo }),
+      { type: "code-draft", stopId: "del-1042", value: "4" },
+    ),
+    { type: "command-failed", intentId: codigo.intentId, kind: "unavailable" },
+  );
+  const campo = renderApp(semResposta, env());
+  assert.match(campo, /data-action="code" data-id="del-1042" value="482915"[^>]* disabled\/>/);
+  assert.equal(count(campo, "482915"), 1, "o codigo so no proprio campo");
+  assert.ok(cartaoAtivo(campo).includes('class="crun-unsettled"'));
+});
+
+test("o 'Voltei' sem desfecho mostra a faixa no cartao da volta", () => {
+  const voltando = ready({
+    ...allReported,
+    run: { ...allReported.run, canReturn: true },
+  });
+  const envelope = buildEnvelope(
+    voltando,
+    { kind: "return", deliveryId: "del-1045", body: null },
+    "00112233445566778899aabbccddeeff",
+  );
+  const incerto = reduce(
+    reduce(voltando, { type: "command-start", envelope }),
+    {
+      type: "command-failed",
+      intentId: envelope.intentId,
+      kind: "conflict",
+      code: "IDEMPOTENCY_COMMAND_PENDING",
+      status: 409,
+    },
+  );
+  const html = renderApp(incerto, env());
+  const ret = html.slice(
+    html.indexOf('class="crun-ret"'),
+    html.indexOf("</section>", html.indexOf('class="crun-ret"')),
+  );
+  assert.ok(ret.includes('class="crun-unsettled" data-phase="uncertain"'));
+  assert.match(ret, /<button[^>]*data-action="return" disabled/);
+  assert.equal(count(html, "crun-unsettled"), 1);
 });
 
 test("a pilula do GPS e uma regiao so dela, em todos os estados", () => {

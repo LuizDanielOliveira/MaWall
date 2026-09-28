@@ -1,4 +1,6 @@
 import type { Prisma } from '@prisma/client';
+import type { SettledStopInput } from './delivery-run-receipt';
+import { appendClosureRevisionWithin } from './delivery-run-receipt-revisions';
 
 /**
  * O RETORNO DO ENTREGADOR — as escritas que confirmam a PRESENCA dele na
@@ -171,6 +173,13 @@ export async function markRunReturnedWithin(
  * retorno traz a versao RESULTANTE (`version`), para o chamador avisar o
  * painel (`delivery.run.updated`) com o numero certo depois do commit; `null`
  * quando a corrida nao existe.
+ *
+ * O FECHAMENTO DEIXA RECIBO (Entregas V3 6.1, D-C). Ate aqui a corrida fechava
+ * por este caminho e a pendencia sumia sem dizer como foi acertada. Agora, na
+ * mesma escrita que fecha, `receiptSeq` sobe e uma revisao e acrescentada
+ * (`STOP_SETTLEMENT` na corrida recolhida, `STOP_CLOSURE` na que nunca foi).
+ * `settledStop` e a baixa que aconteceu NESTA transacao (a unitaria ou a do
+ * parceiro), com as referencias exatas; o retorno unitario nao passa nada.
  */
 export async function refreshRunClosureWithin(
   tx: Prisma.TransactionClient,
@@ -180,6 +189,7 @@ export async function refreshRunClosureWithin(
     runId: string;
     now: Date;
     actorId: string | null;
+    settledStop?: SettledStopInput;
   },
 ): Promise<{
   closed: boolean;
@@ -245,9 +255,23 @@ export async function refreshRunClosureWithin(
         closedAt: params.now,
         settlementPendingReason: null,
         version: { increment: 1 },
+        receiptSeq: { increment: 1 },
       },
     });
     closed = closedNow.count === 1;
+    if (closed) {
+      // A linha da corrida ja esta travada pela escrita acima: a revisao le o
+      // `receiptSeq` que ela mesma acabou de subir.
+      await appendClosureRevisionWithin(tx, {
+        tenantId: params.tenantId,
+        branchId: params.branchId,
+        runId: params.runId,
+        now: params.now,
+        actorId: params.actorId,
+        resolvedPendingReason: run.settlementPendingReason,
+        settledStop: params.settledStop,
+      });
+    }
   } else if (returnedPromoted) {
     await tx.deliveryRun.updateMany({
       where: {

@@ -20,6 +20,9 @@ import { RefundIntentService } from './payments/refund-intent.service';
 import { PublicStoreController } from './public-store/public-store.controller';
 import { PublicOrderInboxService } from './public-store/public-order-inbox.service';
 import { CouponsService } from './coupons/coupons.service';
+import { OpaqueCursorCodec } from './common/pagination/cursor-page';
+import { DeliveryController } from './delivery/delivery.controller';
+import { DeliveryRunReceiptService } from './delivery/delivery-run-receipt.service';
 import { DeliveryService } from './delivery/delivery.service';
 import { DomainEventsService } from './domain-events/domain-events.service';
 import { StockService } from './inventory/stock.service';
@@ -197,6 +200,22 @@ describe('o grafo de injecao monta', () => {
     ).physical;
     expect(physical?.stock).toBeInstanceOf(StockService);
     expect(physical?.alerts).toBeInstanceOf(OperationalAlertsService);
+    /*
+     * E O RECIBO DA CORRIDA (Entregas V3 6.2) CHEGOU AO CONTROLLER, COM O
+     * CURSOR. `receipts` e o ultimo parametro `@Optional()` do
+     * `DeliveryController` (specs constroem por posicao), e o codec e
+     * `@Optional()` na leitura: sem um, a doca e o caixa responderiam 503 no
+     * recibo; sem o outro, 503 no historico — com o boot verde.
+     */
+    const deliveryController = modulo.get(DeliveryController, {
+      strict: false,
+    });
+    const receipts = (deliveryController as unknown as { receipts?: unknown })
+      .receipts;
+    expect(receipts).toBeInstanceOf(DeliveryRunReceiptService);
+    expect(
+      (receipts as { cursors?: unknown } | undefined)?.cursors,
+    ).toBeInstanceOf(OpaqueCursorCodec);
     await modulo.close();
   }, 120_000);
 

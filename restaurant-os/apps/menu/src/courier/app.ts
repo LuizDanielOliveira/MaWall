@@ -24,6 +24,9 @@
  */
 
 import {
+  ATTEMPT_STALE_CODE,
+  CLIENT_OUTDATED_CODE,
+  COMMAND_PENDING_CODE,
   COURIER_DECLARED_METHODS,
   CourierRunError,
   fetchRun,
@@ -54,7 +57,9 @@ import {
   initialState,
   isTab,
   normalizarCodigoDigitado,
+  observeCommand,
   reduce,
+  uncertainFailure,
   type Action,
   type AppState,
   type CommandBody,
@@ -75,6 +80,12 @@ import { TRACKING_CONSENT_VERSION } from "./journey-types.ts";
 export const REFRESH_INTERVAL_MS = 60_000;
 /** O "ha N s" da posicao anda sozinho, sem re-render da pagina inteira. */
 const LIVE_TICK_MS = 1_000;
+/**
+ * A CONFERENCIA DE UM COMANDO INCERTO que o kernel ainda segura
+ * (`IDEMPOTENCY_COMMAND_PENDING`): o MESMO envelope sai de novo depois de 1, 2,
+ * 4 e 8 s — cinco envios no maximo — e, sem desfecho, volta a incerto.
+ */
+export const RECONCILE_BACKOFF_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000];
 
 export type CourierAppDeps = Readonly<{
   api?: Readonly<{
@@ -90,6 +101,8 @@ export type CourierAppDeps = Readonly<{
   store?: MemoryStore | null;
   geolocation?: GeolocationLike | null;
   now?: () => number;
+  /** A espera entre reenvios da conferencia (os testes a controlam). */
+  wait?: (ms: number) => Promise<void>;
   timeZone?: string;
   mapToken?: string | null;
 }>;
@@ -127,6 +140,9 @@ export function mountCourierApp(
         null)
       : deps.geolocation;
   const now = deps.now ?? (() => performance.now());
+  const wait =
+    deps.wait ??
+    ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const visible = () => document.visibilityState !== "hidden";
 
   let state = initialState({
@@ -366,7 +382,11 @@ export function mountCourierApp(
       : view;
   }
 
-  /** Depois de uma view ADMITIDA: a filial para a tela "Vencido", e o GPS. */
+  /**
+   * Depois de uma view ADMITIDA: a filial para a tela "Vencido", o GPS e a
+   * conferencia SEM REDE dos comandos incertos — a view que ja mostra o efeito
+   * (ou outra tentativa) resolve o incerto sem reenviar nada.
+   */
   function admitted(view: CourierRunView): void {
     if (state.view !== view) return;
     writeBranchCache(store, {
@@ -374,6 +394,15 @@ export function mountCourierApp(
       phone: view.branch.phone,
     });
     syncPosition();
+    for (const command of [...state.commands]) {
+      if (command.phase !== "uncertain") continue;
+      const verdict = observeCommand(state.view, command.envelope);
+      if (verdict !== "unknown")
+        dispatch({
+          type: verdict === "applied" ? "command-observed" : "command-stale",
+          intentId: command.envelope.intentId,
+        });
+    }
   }
 
   /**
@@ -577,14 +606,27 @@ export function mountCourierApp(
   }
 
   /**
-   * O ENVELOPE VAI COMO ESTA — chave e corpo dele, sem reler rascunho nenhum.
-   * A resposta tambem e uma leitura e passa pela regua; o desfecho fala do
-   * alvo do envelope, nunca da parada que esta ativa quando ele volta.
+   * O ENVELOPE VAI COMO ESTA — chave e corpo dele (`key`, `json`), sem reler
+   * rascunho nenhum: o primeiro envio e cada reenvio da conferencia levam os
+   * mesmos bytes. A resposta tambem e uma leitura e passa pela regua; o
+   * desfecho fala do alvo do envelope, nunca da parada que esta ativa quando
+   * ele volta.
+   *
+   * Devolve o desfecho para a conferencia (`reconcile`): `pending` so existe
+   * nela — o `IDEMPOTENCY_COMMAND_PENDING` de um reenvio espera a proxima
+   * volta do intervalo em vez de virar incerto no meio da conferencia.
    */
-  async function sendEnvelope(envelope: CommandEnvelope): Promise<void> {
+  async function sendEnvelope(
+    envelope: CommandEnvelope,
+    reconciling = false,
+  ): Promise<"done" | "uncertain" | "pending"> {
     const { kind, target, generation } = envelope;
     const id = target.deliveryId ?? "";
-    const deps = { signal: requests.signal, idempotencyKey: envelope.key };
+    const deps = {
+      signal: requests.signal,
+      idempotencyKey: envelope.key,
+      body: envelope.json,
+    };
     const revision = trackingRevision;
     try {
       const view = await (kind === "arrive"
@@ -606,7 +648,7 @@ export function mountCourierApp(
                 deps,
               )
             : api.reportReturn(token, id, deps));
-      if (destroyed || generation !== state.sync.generation) return;
+      if (destroyed || generation !== state.sync.generation) return "done";
       const shown = withTracking(view, revision);
       dispatch({
         type: "command-response",
@@ -630,23 +672,34 @@ export function mountCourierApp(
         nextStep?.focus({ preventScroll: true });
         nextStep?.scrollIntoView?.({ block: "start", behavior: "auto" });
       }
+      return "done";
     } catch (error) {
-      if (destroyed || generation !== state.sync.generation) return;
+      if (destroyed || generation !== state.sync.generation) return "done";
       const failure =
         error instanceof CourierRunError
           ? error
           : new CourierRunError("other", 0);
       if (failure.kind === "gone") {
         gone();
-        return;
+        return "done";
       }
+      if (reconciling && failure.code === COMMAND_PENDING_CODE) return "pending";
       dispatch({
         type: "command-failed",
         intentId: envelope.intentId,
         kind: failure.kind,
         code: failure.code,
         restantes: failure.restantes,
+        status: failure.status,
       });
+      /*
+       * SEM DESFECHO, NADA MAIS ACONTECE: o envelope fica, o campo fica com o
+       * que foi enviado, e ninguem rele a rota como se o servidor tivesse
+       * respondido. So a conferencia (foco, aba visivel, "Conferir envio")
+       * resolve.
+       */
+      if (uncertainFailure(failure.kind, failure.code, failure.status))
+        return "uncertain";
       /*
        * O CODIGO ERRADO LIMPA O CAMPO — a unica escrita de `value` num campo
        * que pode estar focado, e ela e o desfecho do proprio Enter dele. O
@@ -662,14 +715,81 @@ export function mountCourierApp(
       /*
        * CONFLITO E DESACORDO SOBRE O ESTADO, e quem tem razao e o servidor: o
        * "Voltei" so e recusado quando ele conta uma parada sem relato que esta
-       * tela nao mostrava. Reler e a unica resposta que encerra o desacordo.
+       * tela nao mostrava, e a tentativa velha (V3-RUN03) quando a entrega ja
+       * saiu de novo. Reler e a unica resposta que encerra o desacordo.
        *
-       * O CODIGO NAO RELE: um 409 dele e o servidor respondendo sobre o codigo
-       * que ele acabou de digitar, nao um desacordo sobre a rota — reler so
-       * apagaria a frase antes de ele ter tempo de ler.
+       * O CODIGO SO RELE NA TENTATIVA VELHA: fora dela, um 409 do codigo e o
+       * servidor respondendo sobre os digitos que ele acabou de mandar, nao um
+       * desacordo sobre a rota — reler so apagaria a frase antes de ele ler.
        */
-      if (failure.kind === "conflict" && kind !== "code") void readSnapshot();
+      if (
+        failure.kind === "conflict" &&
+        (kind !== "code" ||
+          failure.code === ATTEMPT_STALE_CODE ||
+          failure.code === CLIENT_OUTDATED_CODE)
+      )
+        void readSnapshot();
+      return "done";
     }
+  }
+
+  /**
+   * "CONFERIR ENVIO" — o desfecho de um comando incerto, sem nunca criar uma
+   * segunda intencao (Entregas V3 3.3, V3-CMD01).
+   *
+   *   1. A view ADMITIDA ja mostra o efeito na mesma tentativa: confirmado por
+   *      observacao, nada sai do aparelho.
+   *   2. A parada ja e outra tentativa ou corrida: recusado, nada sai.
+   *   3. Senao, o MESMO envelope (mesma chave, mesmos bytes) vai de novo. O
+   *      servidor que ja gravou responde o recibo; o que nao recebeu grava
+   *      agora — uma vez so. Se o kernel ainda segura o primeiro envio
+   *      (`IDEMPOTENCY_COMMAND_PENDING`), a conferencia espera 1, 2, 4 e 8 s
+   *      entre cinco envios e, sem desfecho, volta a incerto.
+   *
+   * Roda no foco, na aba visivel e no botao. Um comando que ja esta sendo
+   * conferido nao e conferido duas vezes (so `uncertain` entra).
+   */
+  async function reconcile(intentId: string): Promise<void> {
+    const current = () =>
+      state.commands.find((entry) => entry.envelope.intentId === intentId);
+    const command = current();
+    if (destroyed || state.phase !== "ready" || command?.phase !== "uncertain")
+      return;
+    const verdict = observeCommand(state.view, command.envelope);
+    if (verdict !== "unknown") {
+      dispatch({
+        type: verdict === "applied" ? "command-observed" : "command-stale",
+        intentId,
+      });
+      return;
+    }
+    const { envelope } = command;
+    for (let send = 0; ; send++) {
+      dispatch({ type: "command-reconcile", intentId });
+      if ((await sendEnvelope(envelope, true)) !== "pending") return;
+      if (send >= RECONCILE_BACKOFF_MS.length) break;
+      await wait(RECONCILE_BACKOFF_MS[send]!);
+      if (
+        destroyed ||
+        envelope.generation !== state.sync.generation ||
+        !current()
+      )
+        return;
+    }
+    dispatch({
+      type: "command-failed",
+      intentId,
+      kind: "conflict",
+      code: COMMAND_PENDING_CODE,
+      status: 409,
+    });
+  }
+
+  /** A conferencia de todo comando incerto, um por vez (foco, aba visivel). */
+  async function reconcileAll(): Promise<void> {
+    for (const command of [...state.commands])
+      if (command.phase === "uncertain")
+        await reconcile(command.envelope.intentId);
   }
 
   /**
@@ -840,6 +960,10 @@ export function mountCourierApp(
         // O botao se apaga enquanto a leitura viaja (`sync.loadingSnapshot`).
         void readSnapshot();
         return;
+      case "reconcile":
+        // "Conferir envio": o `data-id` e a intencao, nunca um alvo novo.
+        void reconcile(id);
+        return;
       case "dismiss":
         dispatch({ type: "notice", notice: null });
         return;
@@ -934,13 +1058,18 @@ export function mountCourierApp(
   const onHashChange = () =>
     dispatch({ type: "tab", tab: tabFromHash(location.hash) });
 
+  /*
+   * VOLTAR A TELA E A HORA DE CONFERIR (Entregas V3 3.3): a leitura vem
+   * primeiro — ela sozinha confirma o que ja aparece (`admitted`) — e so o
+   * que continua incerto sai de novo, com o mesmo envelope.
+   */
   const onVisibility = () => {
     syncPosition();
-    if (visible()) void readSnapshot();
+    if (visible()) void readSnapshot().then(reconcileAll);
   };
 
   const onFocus = () => {
-    if (visible()) void readSnapshot();
+    if (visible()) void readSnapshot().then(reconcileAll);
   };
 
   const onPageHide = () => sharer.stop();

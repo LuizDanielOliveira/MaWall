@@ -26,6 +26,7 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import { purgeDeliveryRunReceiptRevisionsForTest } from '../testing/delivery-run-receipt-revisions';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
@@ -100,6 +101,9 @@ describe('conclusao fisica concorrente (integracao, V3-PHY06)', () => {
   });
 
   afterEach(async () => {
+    // O recibo da corrida (Entregas V3 6.1) e so de acrescimo e RESTRICT para
+    // a corrida: sai antes dela, pelo atalho que so existe no banco descartavel.
+    await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
     await tenantFixture.runInTenant(async () => {
       const prisma = prismaB;
       // Os casos da retirada gravam o journal DE VERDADE (a retratacao precisa
@@ -358,7 +362,7 @@ describe('conclusao fisica concorrente (integracao, V3-PHY06)', () => {
             key: chave,
             request: { deliveryId, courierId: run.courierId },
             resourceType: 'CourierRunToken',
-            resourceId: corrida.runId,
+            resourceId: corrida.linkId,
             serializeResult: () => ({ ok: true }),
             replayResult: () => ({ ok: true }),
             handler,

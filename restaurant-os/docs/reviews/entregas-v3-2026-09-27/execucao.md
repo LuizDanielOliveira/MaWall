@@ -269,6 +269,93 @@ não mudaram (o gate de navegador do portal registra as mesmas chaves).
 - 3.7: descartar o rascunho de pagamento quando a base muda.
 - Teclado virtual e IME reais: bloqueado sem aparelho (V3-UX03).
 
+## Incremento 3 — subpasso 3.3: tentativa no servidor, envelope v2 e envio incerto
+
+Commits `cd9766e0` (API), `da1df500` (portal) e `63931e5b` (captura).
+
+**Servidor**
+- Os corpos de "Cheguei", "Entreguei", código e "Voltei" aceitam `runId`
+  (uuid) e `attempt` (inteiro), opcionais. Os dois entram no fingerprint do
+  kernel só quando vêm, então o fingerprint do portal antigo não muda. O
+  código da porta continua fora do fingerprint.
+- `assertCurrentAttempt` roda depois da leitura da própria entrega (que agora
+  lê `attemptNo`):
+  - tentativa ou corrida diferente: 409 `COURIER_STOP_ATTEMPT_STALE` com
+    `current: {runId, attempt}`, mesmo com o token válido (V3-RUN03);
+  - toque sem tentativa numa saída seguinte (`attemptNo > 1`): 409
+    `COURIER_CLIENT_OUTDATED`. Linha legada (0) e primeira saída (1)
+    continuam valendo sem o campo.
+- "Entreguei": a guarda roda de novo sob a trava da entrega, e o CAS (e o do
+  empate com a baixa) só casa a tentativa conferida. O segundo aparelho na
+  mesma tentativa recebe `already-applied` com a vista (V3-CMD08). Ordem de
+  travas e avisos pós-commit do incremento 2 intactos.
+- "Cheguei" e os dois CAS do código também só escrevem na tentativa
+  conferida. O código de uma tentativa velha é recusado antes de gastar
+  tentativa.
+- "Voltei" com `runId` fica dentro da corrida (bloqueio de parada pendente e
+  carimbo). Sem `runId`, como sempre.
+- `command.target` devolve a corrida e a tentativa que o toque disse (nulas no
+  portal antigo).
+
+**Portal**
+- Chave da intenção
+  `courier.v2.<tipo>.<corrida|legacy>.<entrega|run>.<tentativa>.<gesto>` e
+  corpo com `runId`/`attempt`, montados uma vez e congelados no envelope. Todo
+  reenvio da mesma intenção leva a mesma chave e os mesmos bytes.
+- Só quando a view anuncia a tentativa (`sync` e `stop.attempt`). Contra a API
+  anterior, chave e corpo de antes, byte a byte. Supõe que a API 3.1 e a 3.3
+  sobem juntas: nenhuma das duas está na `main`.
+- Rede, timeout, 5xx, `IDEMPOTENCY_COMMAND_PENDING`, 2xx ilegível e exceção
+  sem status deixam o comando **incerto**, com o envelope intacto. O cartão do
+  alvo diz "Sem confirmação do envio. Ainda não sabemos se o restaurante
+  recebeu." e oferece **Conferir envio**. O alvo trava mostrando o que foi
+  enviado.
+- A frase "Não foi registrado. Confira a internet e toque de novo." saiu do
+  portal.
+- A conferência roda no foco, na aba visível e no botão (e, sem rede, depois
+  de toda view admitida):
+  1. a view admitida já mostra o efeito na mesma tentativa: confirmado por
+     observação, sem reenvio e com um anúncio só;
+  2. outra tentativa ou corrida (ou a parada sumiu ou foi cancelada): recusado,
+     "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.",
+     sem reenvio;
+  3. senão o mesmo envelope sai de novo, com 1, 2, 4 e 8 s entre cinco envios
+     enquanto o kernel responder `PENDING`, e depois volta a incerto.
+- Nada do envelope vai para o armazenamento do aparelho.
+
+**Vermelho → verde**
+- API: com a guarda desligada, V3-RUN03 e o caso da tela desatualizada de
+  `courier-portal-commands.integration.spec.ts` falham (2 de 6).
+- Portal: com o código do portal da base e os testes novos, V3-CMD01 falha em
+  "Sem confirmação" (a base mostrava "Não foi registrado"), e também CMD02
+  (reenvio), CMD05, observação, tentativa velha e backoff. CMD06 passa na base
+  e fica como guarda.
+
+**Mudanças que valem revisão**
+- Oito testes existentes afirmavam a frase antiga ou a retentativa tocando
+  "Entreguei" de novo. Eles passaram a afirmar o incerto e a retentativa pelo
+  "Conferir envio" (com a mesma chave e o mesmo corpo). Os dois de erro no
+  cartão usam agora uma recusa do servidor (409), porque a queda de rede não
+  produz mais erro.
+- `CourierDeliveryCodeDto` mudou de `delivery.dto.ts` para
+  `courier-link.dto.ts` (só o portal o usa).
+- O gate de navegador não mudou: a fixture dele é a da API anterior, então ele
+  percorre o envelope legado. O envelope v2 é provado nos testes jsdom.
+
+**Evidência**
+- [`evidencias/portal-depois-3.3/`](evidencias/portal-depois-3.3/indice.md):
+  em `17-envio-caiu` e `15-servidor-fora` a faixa de incerto e o "Conferir
+  envio" ficam no cartão, logo abaixo do "Entreguei" travado, dentro da tela.
+  Em `portal-antes/17` o aviso antigo tinha rolado para fora.
+- Peso do JS do portal: 82.890 → 87.637 bytes (brotli 23.996 → 25.197). Todo
+  o JS do `dist` do menu: 150.995 → 152.196 de 155.648 bytes brotli.
+
+**Ainda não feito, com o subpasso em que entra**
+- 3.4: agrupar a vista pela corrida ativa (V3-RUN01).
+- 3.6: canal de mudanças (a conferência ainda não acorda por ele).
+- 3.7: `paymentBasis` no corpo e a intenção combinada código → entrega
+  (V3-CMD04).
+
 ## Incremento 6, subpasso 6.0: defeitos do Recolher e do recibo corrigidos antes da feature
 
 Commits `45a8e13`, `a058b55` e `e03d85a`.
@@ -586,3 +673,118 @@ minificada ficou idêntica. Depois entrou no gate do `b0dee39`.
   lá, previsão vencida só é reconhecida exatamente na virada do minuto.
 - `blockedBy` na dica da cozinha.
 - Matriz do provedor rotulada em produção, que liga o `ARC_ESTIMATED`.
+
+## Incremento 3, subpassos 3.0 e 3.1: revisão do portal no servidor
+
+- **3.0.** `CourierRunContext.runId` virou `linkId`. Era o id do token do
+  link, não o da corrida. Só renomeação.
+- **3.1, migração aditiva, em duas partes:**
+  - `20260927180000_courier_portal_revision` cria a tabela
+    `CourierPortalRevision` e a coluna `DeliveryOrder.attemptNo` (padrão 0,
+    sem backfill; o despacho soma 1).
+  - `20260927180100_courier_portal_revision_triggers` cria dez gatilhos
+    adiados, em DeliveryOrder, DeliveryRun, Bill, PublicOrderTicket e Courier.
+    Eles sobem a revisão do entregador uma vez por transação e só por coluna
+    que a visão do portal lê. GPS, presença e rastro ficam de fora.
+  - A troca de entregador sobe os dois, travando em ordem de chave.
+  - Nenhum `pg_notify` por enquanto: o canal chega no 3.6 junto com quem o
+    escuta.
+- **Leitura.** `readRun` lê a revisão e o conteúdo num único snapshot
+  RepeatableRead. O comando grava só `{outcome}` no recibo, e a visão é lida
+  depois do commit real, tanto na primeira resposta quanto no replay.
+- **DTO.** Ganhou `sync.revision`, `run {id, dispatchedAt, legacy}`,
+  `stop.attempt` e `command`, todos opcionais para o portal antigo.
+- **Vermelho → verde:**
+  - Travar a troca cruzada de entregador na ordem ingênua dá deadlock
+    (`40P01`); com a ordem de chave, as duas transações passam.
+  - Com ReadCommitted, a leitura devolvia a revisão velha junto do pagamento
+    novo; com RepeatableRead, revisão e conteúdo casam.
+- **Custo do gatilho na conta:**
+  - conta de salão: zero (a condição do gatilho já a exclui);
+  - conta de entrega: de 41,6 para 58,2 µs por linha em lote, e de 772 para
+    848 µs numa transação por linha.
+
+## Revisão das migrações da V3 em PostgreSQL 18 (política de release)
+
+A política de release (`scripts/lib/release-candidate.mjs`) só aceita
+function, trigger e DO block com exceção revisada, presa ao hash do statement e
+ao da migração. O processo foi o do repositório: o drill
+`scripts/drill-migration-review-local.mjs` em PostgreSQL 18.4, com binários de
+`@embedded-postgres/linux-x64` fora do projeto, rodando como usuário comum.
+
+**A primeira revisão achou problemas nas próprias migrações.** Como elas
+ainda não tinham ido para a `main` nem para produção, foram corrigidas na
+origem:
+- Os `CHECK`s do recibo aceitavam linhas proibidas, porque um `CHECK` que dá
+  `NULL` passa: comando nulo em COLLECT, diferença nula com contagem, corpo sem
+  `schema`. Isso importa porque a tabela é só de acréscimo e uma linha ruim
+  nunca mais sairia. Agora 8 formatos inválidos são recusados pelo `CHECK` que
+  os nomeia, e os 12 formatos que o código grava continuam aceitos.
+- A migração do portal foi separada em duas: a coluna entra sozinha, e os
+  gatilhos vêm em outra, com `SET LOCAL lock_timeout = '5s'` (o padrão de 44
+  migrações do repositório). Isso diminui a janela de trava no deploy.
+- O `pg_notify` foi retirado: ninguém escutava, e ele serializava commits.
+- Um comentário errado sobre linhas congeladas foi corrigido.
+
+**Resultado da revisão final**
+- 30 grupos de verificação passaram em PG18.4, partindo do histórico real de
+  264 migrações aplicado por `prisma migrate deploy`.
+- Janela de migrações da V3 (`b88e662d..HEAD`): **PASS, 0 achados sem
+  revisão**.
+- 9 exceções exatas, sem curinga.
+- Evidência: `docs/releases/evidence/migration-entregas-v3-local-2026-09-27.json`
+  e a nota `migration-entregas-v3-review-2026-09-27.md`.
+
+**Limites conhecidos (registrados, não escondidos)**
+- **Deadlock entre entregadores.** Duas transações que mexem em entregadores
+  diferentes em ordem cruzada podem colidir no commit. A que perde volta
+  inteira (`40P01`).
+- **Deploy.** Se a migração dos gatilhos esgotar o `lock_timeout`, é preciso
+  rodar `prisma migrate resolve --rolled-back
+  20260927180100_courier_portal_revision_triggers` antes de repetir o deploy.
+  Os leitores de `DeliveryOrder` esperam no máximo 5 s por trava.
+
+**Fora da V3 e não resolvido aqui.** A janela maior do manifesto de release
+(`1dcb53ba..HEAD`) continua com 21 achados que vêm de antes deste trabalho:
+- 20 dependem de refazer a prova de convergência;
+- 1 é a migração `20260925140000_operational_snapshot_drop_short_index`, que
+  nunca foi revisada.
+
+Isso ficou numa tarefa separada.
+
+## Incremento 6, subpassos 6.1 e 6.2: recibo com histórico e leitura única
+
+**6.1**
+- Nova tabela `DeliveryRunReceiptRevision`, só de acréscimo: um gatilho
+  recusa UPDATE, DELETE e TRUNCATE. Ganhou também `DeliveryRun.receiptSeq`.
+- Recolher e acerto acrescentam uma revisão; o fechamento pela baixa unitária
+  grava `STOP_SETTLEMENT` ou `STOP_CLOSURE`.
+- Uma nova contagem não apaga mais a anterior.
+- **Vermelho → verde (B03):** repetir a chave do primeiro envio depois do
+  segundo recolhimento dava `ConflictException`. Agora devolve exatamente o R1.
+- Pagamento dividido guarda todos os `paymentIds`.
+- A regra do fundo de troco virou função pura, com a mesma saída de antes.
+
+**6.2**
+- Uma projeção canônica pura, com sete estados financeiros explícitos.
+  Custódia e remuneração são blocos irmãos que nunca se somam, e o pagamento
+  ao entregador aparece como `paid: 'NOT_TRACKED'`.
+- Um único serviço de leitura atende as rotas da doca (`delivery.view`) e as
+  do caixa (`cash_register.view`), provado por e2e com login real e papéis
+  mínimos.
+- Histórico paginado por cursor, com **5 consultas fixas** tanto para 10
+  quanto para 10.000 corridas (V2-P30).
+- O teste de carga pegou um agregado que levava 115 ms, e 70 s sem
+  estatísticas no banco. Foi trocado.
+
+**Ainda sem tela:** a doca, o inspetor e o caixa ganham o recibo no 6.3 e no
+6.4; a correção de contagem vem no 6.5 e o portal no 6.6.
+
+### Gate desta combinação
+
+`pnpm gate:local -- --required --fail-fast` no `3c19b574` (3.0, 3.1, 3.3,
+6.1, 6.2 e as migrações revisadas): **OK, 53 etapas verdes**.
+- Unitários: 647 suítes, 9.003 testes.
+- Integração: 119 suítes, 923 testes.
+- `pnpm test:e2e`: 17/17.
+- Peso: `/app/delivery` 399,20 KiB; Configurações 389,98 KiB.

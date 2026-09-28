@@ -15,12 +15,17 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import type { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import { purgeDeliveryRunReceiptRevisionsForTest } from '../testing/delivery-run-receipt-revisions';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
   type TenantScopedFixture,
 } from '../testing/tenant-integration-harness';
 import { legacyRunKey } from './delivery-run-collect';
+import {
+  DeliveryRunReceiptService,
+  STAFF_RECEIPT_SCOPE,
+} from './delivery-run-receipt.service';
 import { DeliveryRunService } from './delivery-run.service';
 import type { CollectDeliveryRunDto } from './delivery.dto';
 import { DeliveryService } from './delivery.service';
@@ -86,6 +91,9 @@ describe('o recolhimento da corrida (integracao)', () => {
   });
 
   afterEach(async () => {
+    // O recibo da corrida (6.1) e so de acrescimo e RESTRICT para a corrida:
+    // sai antes dela, pelo atalho que so existe no banco descartavel.
+    await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
     await tenantFixture.runInTenant(async () => {
       // O razao financeiro nao e destrutivel por efeito colateral (RESTRICT em
       // recebimento -> conta, recebimento -> chave, parada -> corrida,
@@ -115,7 +123,7 @@ describe('o recolhimento da corrida (integracao)', () => {
     'um clique: duas paradas baixadas, um recebimento de 70 com nota de 100, fundo devolvido, retorno e corrida fechada',
     async () => {
       const f = await seedRun(prisma, tenantId);
-      const { runs, realtime } = buildServices(prisma);
+      const { runs, receipts, realtime } = buildServices(prisma);
 
       const antes = await runs.readRun(tenantId, f.branchId, f.runId);
       expect(antes).toMatchObject({
@@ -246,7 +254,12 @@ describe('o recolhimento da corrida (integracao)', () => {
       const depois = await runs.readRun(tenantId, f.branchId, f.runId);
       expect(depois.phase).toBe('CLOSED');
       expect(depois.collect.eligible).toBe(false);
-      const recibo = await runs.receipt(tenantId, f.branchId, f.runId);
+      const recibo = await receipts.receipt(
+        tenantId,
+        f.branchId,
+        f.runId,
+        STAFF_RECEIPT_SCOPE,
+      );
       expect(recibo.receiptId).toBe(resultado.receiptId);
       expect(recibo.summary).toMatchObject({
         schema: 1,
@@ -558,7 +571,7 @@ describe('o recolhimento da corrida (integracao)', () => {
     'pix online nao confirmado: "nao recebido" deixa a parada devendo, a corrida PENDENTE por ela, e o recibo le o fechamento da LINHA (26/09/2026)',
     async () => {
       const f = await seedRun(prisma, tenantId, { onlineUnconfirmed: true });
-      const { runs, delivery } = buildServices(prisma);
+      const { runs, receipts, delivery } = buildServices(prisma);
 
       // O painel ve a parada B como desconhecida, com a razao.
       const antes = await runs.readRun(tenantId, f.branchId, f.runId);
@@ -676,7 +689,12 @@ describe('o recolhimento da corrida (integracao)', () => {
         settlement: 'PENDING',
         closed: false,
       });
-      const recibo = await runs.receipt(tenantId, f.branchId, f.runId);
+      const recibo = await receipts.receipt(
+        tenantId,
+        f.branchId,
+        f.runId,
+        STAFF_RECEIPT_SCOPE,
+      );
       expect(recibo).toMatchObject({
         receiptId: recolhido.receiptId,
         closedAt: run2.closedAt?.toISOString(),
@@ -1075,7 +1093,9 @@ function buildServices(
     realtime as unknown as RealtimeService,
     new IdempotencyService(runPrisma),
   );
-  return { delivery, runs, audit, realtime };
+  // A leitura do recibo (Entregas V3 6.2): a unica, a mesma das rotas.
+  const receipts = new DeliveryRunReceiptService(runPrisma, delivery);
+  return { delivery, runs, receipts, audit, realtime };
 }
 
 function billsService(prisma: PrismaService) {

@@ -132,6 +132,8 @@ type HarnessOptions = {
   token?: string;
   /** O armazenamento do aparelho, compartilhado entre duas aberturas (D02). */
   stored?: Map<string, string>;
+  /** A espera entre reenvios da conferencia (V3 3.3). */
+  wait?: (ms: number) => Promise<void>;
 };
 
 async function mount(options: HarnessOptions = {}) {
@@ -204,6 +206,7 @@ async function mount(options: HarnessOptions = {}) {
     },
     geolocation: options.geolocation ?? null,
     now: () => 1000,
+    ...(options.wait ? { wait: options.wait } : {}),
     timeZone: "America/Sao_Paulo",
     mapToken: "pk.test-public-mapbox-token",
   });
@@ -361,12 +364,14 @@ function withPayment(
 test("a payment choice rides on Entreguei, survives a failed tap and is re-sent unchanged on retry", async () => {
   const view = withPayment(makeView(), "del-1042", { method: "UNKNOWN" });
   const sent: unknown[] = [];
+  const keys: unknown[] = [];
   let offline = true;
   const h = await mount({
     view,
     api: {
-      reportDelivered: async (_token, _id, declaration) => {
+      reportDelivered: async (_token, _id, declaration, deps) => {
         sent.push(declaration);
+        keys.push(deps?.idempotencyKey);
         if (offline) throw new CourierRunError("network", 0);
         return structuredClone(view);
       },
@@ -388,18 +393,26 @@ test("a payment choice rides on Entreguei, survives a failed tap and is re-sent 
     // Offline: the choice stays on screen, the stop stays active, and the
     // retry sends the SAME declaration (same key inside api.ts).
     assert.ok(h.root.querySelector('[role="alert"]'));
+    // Entregas V3 3.3: the drop is UNCERTAIN, not "not registered" — the card
+    // says so and offers "Conferir envio", which is now the retry gesture.
+    assert.equal(
+      h.root.querySelector(".crun-unsettled span")?.textContent,
+      "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
+    );
     assert.equal(h.root.querySelector(debit)?.getAttribute("aria-pressed"), "true");
     assert.equal(
       h.root.querySelector('.crun-stop[data-state="active"]')?.getAttribute("data-stop"),
       "del-1042",
     );
     offline = false;
-    h.click('[data-action="deliver"][data-id="del-1042"]');
+    h.click('[data-action="reconcile"]');
     await tick();
     assert.deepEqual(sent, [
       { paymentMethod: "DEBIT_MACHINE" },
       { paymentMethod: "DEBIT_MACHINE" },
     ]);
+    assert.equal(keys.length, 2);
+    assert.equal(keys[1], keys[0], "the retry is the SAME intention: same key");
   } finally {
     h.close();
   }
@@ -457,9 +470,12 @@ test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link f
     });
 
     // A loja revogou este link (ou gerou outro) enquanto ele estava sem rede.
+    // Desde Entregas V3 3.3 a retentativa do envio incerto e o "Conferir
+    // envio" (o MESMO envelope); o "Entreguei" fica travado ate o desfecho.
     server.offline = false;
     server.revoked.add(TOKEN);
-    h.click(deliver);
+    assert.ok(h.root.querySelector(`${deliver}[disabled]`));
+    h.click('[data-action="reconcile"]');
     await tick();
     assert.equal(deliveredCalls.length, 2);
     assert.deepEqual(
@@ -676,7 +692,16 @@ test("a failed delivery keeps its controls and does not advance to a new destina
     (h.root.querySelector(action) as HTMLElement).focus();
     h.click(action);
     await tick();
-    assert.ok(h.root.querySelector(`${action}:not([disabled])`));
+    /*
+     * Entregas V3 3.3: a failure without an answer is UNCERTAIN. The card
+     * keeps its "Entreguei" (locked until the outcome is known, so no second
+     * intention goes out on top of it) and the control that acts now is
+     * "Conferir envio", enabled, in the same card. The page says it does not
+     * know — never "not registered".
+     */
+    assert.ok(h.root.querySelector(`${action}[disabled]`));
+    const card = h.root.querySelector('.crun-stop[data-stop="del-1042"]');
+    assert.ok(card?.querySelector('[data-action="reconcile"]:not([disabled])'));
     assert.equal(
       h.root
         .querySelector('.crun-stop[data-state="active"]')
@@ -684,7 +709,11 @@ test("a failed delivery keeps its controls and does not advance to a new destina
       "del-1042",
     );
     assert.equal(h.root.querySelector(".crun-ret"), null);
-    assert.ok(h.root.querySelector('[role="alert"]'));
+    assert.equal(
+      h.root.querySelector('[role="status"][data-key="announce"]')?.textContent,
+      "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
+    );
+    assert.doesNotMatch(h.root.textContent ?? "", /Não foi registrado/);
   } finally {
     h.close();
   }
@@ -1859,6 +1888,520 @@ test("V3-SYN05: a leitura de 60 s passa com o dedo no campo do codigo, sem perde
         "data-stop",
       ),
       "del-1042",
+    );
+  } finally {
+    h.close();
+  }
+});
+
+/*
+ * ENTREGAS V3 3.3 — O ENVELOPE V2, O INCERTO E A CONFERENCIA.
+ *
+ * O servidor destes casos e um duble com RECIBO: a chave de idempotencia que
+ * ele ja viu devolve o desfecho gravado, sem gravar de novo — o comportamento
+ * do kernel de verdade, provado do lado da API em
+ * `courier-portal-commands.integration.spec.ts`. A view e a da API V3
+ * (`sync`, `run.id`, `stop.attempt`), que e o que liga o envelope v2.
+ */
+const RUN_A = "5d7b3c2a-1f4e-4c8b-9a6d-2e1f0c9b8a71";
+const RUN_B = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
+const UNCERTAIN =
+  "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.";
+const DELIVERED_NEXT = "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros";
+const STALE =
+  "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.";
+
+function v3(
+  view: CourierRunView,
+  revision = 10,
+  runId = RUN_A,
+  attempt = 1,
+): CourierRunView {
+  return {
+    ...view,
+    sync: { revision, channel: null },
+    run: {
+      ...view.run,
+      id: runId,
+      dispatchedAt: "2026-09-18T22:30:00.000Z",
+      legacy: false,
+      stops: view.run.stops.map((stop) => ({
+        ...stop,
+        attempt: { runId, no: attempt },
+      })),
+    },
+  };
+}
+
+type Sent = { key: string; body: string | null | undefined; payload: unknown };
+
+const unsettledText = (root: HTMLElement) =>
+  root.querySelector(".crun-unsettled span")?.textContent ?? null;
+const announced = (root: HTMLElement) =>
+  root.querySelector('[role="status"][data-key="announce"]')?.textContent;
+const activeStop = (root: HTMLElement) =>
+  root
+    .querySelector('.crun-stop[data-state="active"]')
+    ?.getAttribute("data-stop");
+
+test("V3-CMD01: o Entreguei commitou e a resposta se perdeu — 'Sem confirmacao', e o Conferir envio leva a MESMA chave e o MESMO corpo e confirma", async () => {
+  const before = v3(makeView());
+  const after = v3(deliveredFirstStop(makeView()), 11);
+  // O servidor: a primeira chamada GRAVA e a resposta se perde no caminho (o
+  // celular estoura a espera); a mesma chave depois devolve o recibo.
+  const server = { facts: 0, receipts: new Map<string, CourierRunView>() };
+  const sent: Sent[] = [];
+  let reads = 0;
+  const h = await mount({
+    view: before,
+    api: {
+      fetchRun: async () => {
+        reads += 1;
+        return structuredClone(server.facts > 0 ? after : before);
+      },
+      reportDelivered: async (_token, _id, declaration, deps) => {
+        const key = deps?.idempotencyKey ?? "";
+        sent.push({ key, body: deps?.body, payload: declaration });
+        const receipt = server.receipts.get(key);
+        if (receipt)
+          return {
+            ...structuredClone(receipt),
+            command: {
+              outcome: "replayed",
+              target: { deliveryId: "del-1042", runId: RUN_A, attempt: 1 },
+            },
+          };
+        server.facts += 1;
+        server.receipts.set(key, after);
+        throw new CourierRunError("network", 0);
+      },
+    },
+  });
+  try {
+    const deliver = '[data-action="deliver"][data-id="del-1042"]';
+    h.click(deliver);
+    await tick();
+    assert.equal(server.facts, 1, "o servidor gravou");
+    // A tela NAO sabe — e diz isso, no cartao, sem mentir para nenhum lado.
+    assert.equal(unsettledText(h.root), UNCERTAIN);
+    assert.equal(announced(h.root), UNCERTAIN);
+    assert.doesNotMatch(h.root.textContent ?? "", /Não foi registrado/);
+    assert.ok(h.root.querySelector(`${deliver}[disabled]`), "Entreguei trava");
+    assert.equal(activeStop(h.root), "del-1042", "nada adiantado");
+    // O envelope v2: chave da intencao, corpo com a tentativa.
+    assert.match(
+      sent[0]!.key,
+      new RegExp(`^courier\\.v2\\.deliver\\.${RUN_A}\\.del-1042\\.1\\.[0-9a-f]{32}$`),
+    );
+    assert.deepEqual(JSON.parse(sent[0]!.body!), { runId: RUN_A, attempt: 1 });
+
+    // "Conferir envio" — tocado duas vezes: sai UM reenvio, identico.
+    h.click('[data-action="reconcile"]');
+    h.click('[data-action="reconcile"]');
+    await tick();
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1]!.key, sent[0]!.key, "a mesma chave");
+    assert.equal(sent[1]!.body, sent[0]!.body, "os mesmos bytes");
+    assert.equal(server.facts, 1, "efeito unico");
+    // Confirmado pelo recibo: a parada seguinte e a da vez.
+    assert.equal(h.root.querySelector(".crun-unsettled"), null);
+    assert.equal(activeStop(h.root), "del-1045");
+    assert.equal(announced(h.root), DELIVERED_NEXT);
+    assert.deepEqual(h.app.state().commands, []);
+    assert.equal(reads, 1, "o recibo resolveu, sem leitura a mais");
+    // O envelope nunca foi para o aparelho: so a filial fica guardada.
+    assert.deepEqual([...h.stored.keys()], ["courier:branch:v1"]);
+  } finally {
+    h.close();
+  }
+});
+
+test("V3-CMD02 (reenvio): a MESMA intencao, reenviada ate dar certo, e sempre a mesma chave e o mesmo corpo — e nenhum toque cria outra por cima", async () => {
+  const before = withPayment(v3(makeView()), "del-1042", { method: "UNKNOWN" });
+  const after = v3(deliveredFirstStop(makeView()), 11);
+  const sent: Sent[] = [];
+  let failures = 3;
+  const h = await mount({
+    view: before,
+    api: {
+      reportDelivered: async (_token, _id, declaration, deps) => {
+        sent.push({
+          key: deps?.idempotencyKey ?? "",
+          body: deps?.body,
+          payload: declaration,
+        });
+        if (failures-- > 0) throw new CourierRunError("unavailable", 503);
+        return structuredClone(after);
+      },
+    },
+  });
+  try {
+    const deliver = '[data-action="deliver"][data-id="del-1042"]';
+    h.click('[data-action="declare"][data-method="PIX_EXTERNAL"]');
+    h.click(deliver);
+    await tick();
+    assert.equal(unsettledText(h.root), UNCERTAIN, "503 nao prova que nao gravou");
+    // Mudar de ideia depois do toque nao muda o que esta em voo, e um toque
+    // que escape do `disabled` nao vira outra intencao.
+    h.click('[data-action="declare"][data-method="CASH"]');
+    const stale = h.root.querySelector(deliver) as HTMLElement;
+    stale.removeAttribute("disabled");
+    stale.dispatchEvent(new h.window.MouseEvent("click", { bubbles: true }));
+    await tick();
+    assert.equal(sent.length, 1);
+    for (let round = 0; round < 3; round += 1) {
+      h.click('[data-action="reconcile"]');
+      await tick();
+    }
+    assert.equal(sent.length, 4);
+    assert.equal(new Set(sent.map((call) => call.key)).size, 1);
+    assert.equal(new Set(sent.map((call) => call.body)).size, 1);
+    assert.deepEqual(JSON.parse(sent[0]!.body!), {
+      runId: RUN_A,
+      attempt: 1,
+      paymentMethod: "PIX_EXTERNAL",
+    });
+    assert.equal(activeStop(h.root), "del-1045");
+  } finally {
+    h.close();
+  }
+});
+
+test("V3-CMD05: o codigo errado reenviado (mesma intencao) recebe a MESMA recusa sem gastar tentativa; um gesto novo e outra chave", async () => {
+  const view = v3(pedindoCodigo(makeView()));
+  // O servidor: conta a tentativa na primeira vez que ve a chave e guarda a
+  // recusa no recibo; a primeira resposta se perde na rede.
+  const server = {
+    attempts: 0,
+    receipts: new Map<string, CourierRunError>(),
+    dropNext: true,
+  };
+  const sent: Sent[] = [];
+  const h = await mount({
+    view,
+    api: {
+      verifyDeliveryCode: async (_token, _id, code, deps) => {
+        const key = deps?.idempotencyKey ?? "";
+        sent.push({ key, body: deps?.body, payload: code });
+        const known = server.receipts.get(key);
+        if (known) throw known;
+        server.attempts += 1;
+        const refusal = new CourierRunError(
+          "other",
+          400,
+          null,
+          "DELIVERY_CODE_WRONG",
+          5 - server.attempts,
+        );
+        server.receipts.set(key, refusal);
+        if (server.dropNext) {
+          server.dropNext = false;
+          throw new CourierRunError("network", 0);
+        }
+        throw refusal;
+      },
+    },
+  });
+  const field = () =>
+    h.root.querySelector(
+      'input[data-action="code"][data-id="del-1042"]',
+    ) as HTMLInputElement;
+  const type = (value: string) => {
+    field().value = value;
+    field().dispatchEvent(new h.window.Event("input", { bubbles: true }));
+  };
+  const submit = () =>
+    h.root
+      .querySelector("form[data-code]")!
+      .dispatchEvent(
+        new h.window.Event("submit", { bubbles: true, cancelable: true }),
+      );
+  const refusal = () => h.root.querySelector(".crun-code__err")?.textContent;
+  try {
+    type("111111");
+    submit();
+    await tick();
+    // Sem resposta: o campo trava mostrando o que FOI enviado.
+    assert.equal(unsettledText(h.root), UNCERTAIN);
+    assert.equal(field().disabled, true);
+    assert.equal(field().value, "111111");
+    assert.equal(refusal(), "", "nao se sabe se estava errado");
+
+    // A conferencia reenvia a MESMA intencao: a MESMA recusa, do recibo.
+    h.click('[data-action="reconcile"]');
+    await tick();
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1]!.key, sent[0]!.key);
+    assert.equal(sent[1]!.body, sent[0]!.body);
+    assert.equal(server.attempts, 1, "o reenvio nao gastou outra tentativa");
+    assert.equal(refusal(), "Código errado. Restam 4 tentativas.");
+    assert.equal(field().disabled, false);
+    assert.equal(field().value, "", "quem errou redigita");
+
+    // Um GESTO NOVO e outra intencao: chave nova, tentativa nova — o erro
+    // novo nao fica preso no recibo antigo.
+    type("222222");
+    submit();
+    await tick();
+    assert.equal(sent.length, 3);
+    assert.notEqual(sent[2]!.key, sent[0]!.key);
+    assert.match(
+      sent[2]!.key,
+      new RegExp(`^courier\\.v2\\.code\\.${RUN_A}\\.del-1042\\.1\\.[0-9a-f]{32}$`),
+    );
+    assert.deepEqual(JSON.parse(sent[2]!.body!), {
+      runId: RUN_A,
+      attempt: 1,
+      code: "222222",
+    });
+    assert.equal(server.attempts, 2);
+    assert.equal(refusal(), "Código errado. Restam 3 tentativas.");
+    // O codigo nunca sai da memoria da aba: nem aparelho, nem URL, nem chave.
+    assert.doesNotMatch([...h.stored.values()].join(" "), /111111|222222/);
+    assert.doesNotMatch(h.window.location.href, /111111|222222/);
+    for (const call of sent) assert.doesNotMatch(call.key, /111111|222222/);
+  } finally {
+    h.close();
+  }
+});
+
+test("V3-CMD06: digitar (ou colar) os seis digitos nao confere nem entrega nada — so o gesto explicito", async () => {
+  const view = v3(pedindoCodigo(makeView()));
+  let codes = 0;
+  let delivers = 0;
+  const h = await mount({
+    view,
+    api: {
+      verifyDeliveryCode: async () => {
+        codes += 1;
+        return structuredClone(view);
+      },
+      reportDelivered: async () => {
+        delivers += 1;
+        return structuredClone(view);
+      },
+    },
+  });
+  try {
+    const field = h.root.querySelector(
+      'input[data-action="code"][data-id="del-1042"]',
+    ) as HTMLInputElement;
+    for (const typed of ["4", "48", "482", "4829", "48291", "482915", "482 915"]) {
+      field.value = typed;
+      field.dispatchEvent(new h.window.Event("input", { bubbles: true }));
+    }
+    // O tempo passa, a aba volta, a recarga roda: nada sai.
+    h.interval(REFRESH_INTERVAL_MS);
+    h.window.dispatchEvent(new h.window.Event("focus"));
+    h.window.document.dispatchEvent(new h.window.Event("visibilitychange"));
+    await tick();
+    await tick();
+    assert.equal(field.value, "482915");
+    assert.equal(codes, 0, "o sexto digito nao confere sozinho");
+    assert.equal(delivers, 0, "e muito menos entrega");
+    assert.deepEqual(h.app.state().commands, []);
+    // So o gesto explicito ("Conferir"/Enter) manda — e conferir nao entrega.
+    h.root
+      .querySelector("form[data-code]")!
+      .dispatchEvent(
+        new h.window.Event("submit", { bubbles: true, cancelable: true }),
+      );
+    await tick();
+    assert.equal(codes, 1);
+    assert.equal(delivers, 0);
+  } finally {
+    h.close();
+  }
+});
+
+test("conferencia por observacao: a leitura da volta ao foco ja mostra o Entreguei na mesma tentativa — confirmado sem reenviar, anunciado uma vez", async () => {
+  const before = v3(makeView());
+  const after = v3(deliveredFirstStop(makeView()), 11);
+  let delivers = 0;
+  let committed = false;
+  const h = await mount({
+    view: before,
+    api: {
+      fetchRun: async () => structuredClone(committed ? after : before),
+      reportDelivered: async () => {
+        delivers += 1;
+        committed = true;
+        throw new CourierRunError("network", 0);
+      },
+    },
+  });
+  try {
+    h.click('[data-action="deliver"][data-id="del-1042"]');
+    await tick();
+    assert.equal(unsettledText(h.root), UNCERTAIN);
+    const announcer = h.root.querySelector('[data-key="announce"]')!;
+    const changes: MutationRecord[] = [];
+    const watcher = new h.window.MutationObserver((records: MutationRecord[]) =>
+      changes.push(...records),
+    );
+    watcher.observe(announcer, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    // Ele volta para a pagina: a leitura mostra o efeito na MESMA tentativa.
+    h.window.dispatchEvent(new h.window.Event("focus"));
+    await tick();
+    await tick();
+    assert.equal(delivers, 1, "nada foi reenviado");
+    assert.deepEqual(h.app.state().commands, []);
+    assert.equal(h.root.querySelector(".crun-unsettled"), null);
+    assert.equal(activeStop(h.root), "del-1045");
+    assert.equal(announced(h.root), DELIVERED_NEXT);
+    // A leitura seguinte (a mesma verdade) nao repete o desfecho.
+    h.interval(REFRESH_INTERVAL_MS);
+    await tick();
+    await tick();
+    watcher.disconnect();
+    assert.equal(changes.length, 1, "um desfecho, um anuncio");
+  } finally {
+    h.close();
+  }
+});
+
+test("conferencia com a entrega ja em OUTRA tentativa: recusado sem reenviar, a tela diz por que, e o toque novo e da tentativa nova", async () => {
+  const before = v3(makeView());
+  const again = v3(makeView(), 11, RUN_B, 2);
+  let moved = false;
+  const sent: Sent[] = [];
+  const h = await mount({
+    view: before,
+    api: {
+      fetchRun: async () => structuredClone(moved ? again : before),
+      reportDelivered: async (_token, _id, declaration, deps) => {
+        sent.push({
+          key: deps?.idempotencyKey ?? "",
+          body: deps?.body,
+          payload: declaration,
+        });
+        throw new CourierRunError("network", 0);
+      },
+    },
+  });
+  try {
+    const deliver = '[data-action="deliver"][data-id="del-1042"]';
+    h.click(deliver);
+    await tick();
+    assert.equal(unsettledText(h.root), UNCERTAIN);
+    // A loja tirou a entrega da corrida e despachou de novo (tentativa 2).
+    moved = true;
+    h.window.document.dispatchEvent(new h.window.Event("visibilitychange"));
+    await tick();
+    await tick();
+    assert.equal(sent.length, 1, "a intencao velha nao sai de novo");
+    assert.deepEqual(h.app.state().commands, []);
+    assert.equal(
+      h.root
+        .querySelector('.crun-stop[data-stop="del-1042"] .crun-stop__err')
+        ?.textContent,
+      STALE,
+    );
+    assert.equal(announced(h.root), STALE);
+    // O gesto novo e da tentativa NOVA.
+    assert.ok(h.root.querySelector(`${deliver}:not([disabled])`));
+    h.click(deliver);
+    await tick();
+    assert.match(
+      sent[1]!.key,
+      new RegExp(`^courier\\.v2\\.deliver\\.${RUN_B}\\.del-1042\\.2\\.`),
+    );
+  } finally {
+    h.close();
+  }
+
+  // O servidor e quem descobre (a view ainda nao sabia): 409 da tentativa
+  // velha no reenvio — recusado, relido, e nada mais sai.
+  let reads = 0;
+  let calls = 0;
+  const g = await mount({
+    view: before,
+    api: {
+      fetchRun: async () => {
+        reads += 1;
+        return structuredClone(reads > 1 ? again : before);
+      },
+      reportDelivered: async () => {
+        calls += 1;
+        throw calls === 1
+          ? new CourierRunError("network", 0)
+          : new CourierRunError(
+              "conflict",
+              409,
+              null,
+              "COURIER_STOP_ATTEMPT_STALE",
+            );
+      },
+    },
+  });
+  try {
+    g.click('[data-action="deliver"][data-id="del-1042"]');
+    await tick();
+    g.click('[data-action="reconcile"]');
+    await tick();
+    await tick();
+    assert.equal(calls, 2);
+    assert.equal(reads, 2, "a recusa da tentativa velha rele a rota");
+    assert.deepEqual(g.app.state().commands, []);
+    assert.equal(announced(g.root), STALE);
+  } finally {
+    g.close();
+  }
+});
+
+test("conferencia com o kernel ainda segurando o envio: 1, 2, 4 e 8 s entre cinco envios, 'Conferindo…' no meio, e volta a incerto", async () => {
+  const before = v3(makeView());
+  const waits: number[] = [];
+  const gates: Array<{ resolve: (value: void) => void }> = [];
+  let calls = 0;
+  const keys = new Set<string>();
+  const h = await mount({
+    view: before,
+    wait: (ms) => {
+      waits.push(ms);
+      const gate = deferred<void>();
+      gates.push(gate);
+      return gate.promise;
+    },
+    api: {
+      reportDelivered: async (_token, _id, _declaration, deps) => {
+        calls += 1;
+        keys.add(deps?.idempotencyKey ?? "");
+        throw new CourierRunError(
+          "conflict",
+          409,
+          null,
+          "IDEMPOTENCY_COMMAND_PENDING",
+        );
+      },
+    },
+  });
+  try {
+    h.click('[data-action="deliver"][data-id="del-1042"]');
+    await tick();
+    // PENDING no primeiro envio: incerto, nunca recusa.
+    assert.equal(unsettledText(h.root), UNCERTAIN);
+    h.click('[data-action="reconcile"]');
+    await tick();
+    // Esperando o primeiro intervalo: a faixa diz que esta conferindo.
+    assert.deepEqual(waits, [1_000]);
+    assert.equal(unsettledText(h.root), "Conferindo com o restaurante…");
+    assert.ok(h.root.querySelector('[data-action="reconcile"][disabled]'));
+    for (let index = 0; index < 4; index += 1) {
+      gates[index]!.resolve();
+      await tick();
+    }
+    assert.deepEqual(waits, [1_000, 2_000, 4_000, 8_000]);
+    assert.equal(calls, 6, "o toque e cinco envios da conferencia");
+    assert.equal(keys.size, 1, "todos com a mesma chave");
+    assert.equal(h.app.state().commands[0]?.phase, "uncertain");
+    assert.equal(unsettledText(h.root), UNCERTAIN);
+    assert.ok(
+      h.root.querySelector('[data-action="reconcile"]:not([disabled])'),
     );
   } finally {
     h.close();

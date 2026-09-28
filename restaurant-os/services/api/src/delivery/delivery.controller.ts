@@ -34,6 +34,10 @@ import {
   DeliveryAccountGate,
   OPEN_DELIVERY_ACCOUNT_GATE,
 } from './delivery-account-gate';
+import {
+  DeliveryRunReceiptService,
+  STAFF_RECEIPT_SCOPE,
+} from './delivery-run-receipt.service';
 import { DeliveryRunService } from './delivery-run.service';
 import { DeliveryService } from './delivery.service';
 import {
@@ -51,8 +55,10 @@ import {
   DeliveryConfigDto,
   DeliveryMapSnapshotQueryDto,
   DispatchDeliveryDto,
+  FinanceRunHistoryQueryDto,
   IssueCourierLinkDto,
   ReassignDeliveryDto,
+  RunHistoryQueryDto,
   UpdateCourierDto,
   UpdateCourierStatusDto,
   WaiveDeliveryCodeDto,
@@ -115,6 +121,13 @@ export class DeliveryController {
      * mao sem ele, a rota responde 503 `IDEMPOTENCY_KERNEL_UNAVAILABLE`.
      */
     @Optional() private readonly idempotency?: IdempotencyService,
+    /*
+     * O RECIBO CANONICO E O HISTORICO (Entregas V3 6.2): a unica leitura do
+     * recibo, para a doca e para o caixa. No FIM da lista pelo contrato de
+     * construcao por posicao; `grafo-de-injecao.spec.ts` confere que o Nest o
+     * injeta de verdade.
+     */
+    @Optional() private readonly receipts?: DeliveryRunReceiptService,
   ) {}
 
   @RequirePermissions('delivery.view')
@@ -523,6 +536,29 @@ export class DeliveryController {
    * `runId` aceita o id persistido ou a chave legada `legacy:<courier>@<iso>`
    * (codificada na URL; o Nest decodifica o parametro).
    */
+  /*
+   * O HISTORICO E O RECIBO CANONICO (Entregas V3 6.2) — uma leitura so
+   * (`DeliveryRunReceiptService`), duas portas com a MESMA resposta:
+   *
+   *   - a da OPERACAO, `delivery.view`: `GET runs` e `GET runs/:runId/receipt`
+   *     (o recibo v2, com os campos v1 que a doca de hoje le);
+   *   - a do CAIXA, `cash_register.view`: `GET finance/runs` (com o filtro por
+   *     caixa) e `GET finance/runs/:runId/receipt`.
+   *
+   * Duas rotas, e nao uma com "uma OU outra": `PermissionGuard` exige TODAS
+   * as chaves listadas. E as do caixa moram AQUI porque um controller de
+   * caixa importando o modulo de entregas fecharia um ciclo (Delivery importa
+   * Bills, que importa CashRegisters).
+   */
+  @RequirePermissions('delivery.view')
+  @Get('runs')
+  listRuns(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: RunHistoryQueryDto,
+  ) {
+    return this.runReceipts().list(user.tenantId, this.branch(user), query);
+  }
+
   @RequirePermissions('delivery.view')
   @Get('runs/:runId')
   readRun(@CurrentUser() user: JwtPayload, @Param('runId') runId: string) {
@@ -532,7 +568,35 @@ export class DeliveryController {
   @RequirePermissions('delivery.view')
   @Get('runs/:runId/receipt')
   runReceipt(@CurrentUser() user: JwtPayload, @Param('runId') runId: string) {
-    return this.deliveryRuns().receipt(user.tenantId, this.branch(user), runId);
+    return this.runReceipts().receipt(
+      user.tenantId,
+      this.branch(user),
+      runId,
+      STAFF_RECEIPT_SCOPE,
+    );
+  }
+
+  @RequirePermissions('cash_register.view')
+  @Get('finance/runs')
+  listFinanceRuns(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: FinanceRunHistoryQueryDto,
+  ) {
+    return this.runReceipts().list(user.tenantId, this.branch(user), query);
+  }
+
+  @RequirePermissions('cash_register.view')
+  @Get('finance/runs/:runId/receipt')
+  financeRunReceipt(
+    @CurrentUser() user: JwtPayload,
+    @Param('runId') runId: string,
+  ) {
+    return this.runReceipts().receipt(
+      user.tenantId,
+      this.branch(user),
+      runId,
+      STAFF_RECEIPT_SCOPE,
+    );
   }
 
   /**
@@ -681,6 +745,14 @@ export class DeliveryController {
       throw new ServiceUnavailableException('Corrida indisponível');
     }
     return this.runs;
+  }
+
+  /** Falha alto se alguem construiu o controller sem a leitura do recibo. */
+  private runReceipts(): DeliveryRunReceiptService {
+    if (!this.receipts) {
+      throw new ServiceUnavailableException('Recibo da corrida indisponível');
+    }
+    return this.receipts;
   }
 
   /**

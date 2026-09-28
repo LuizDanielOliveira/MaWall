@@ -20,12 +20,17 @@
  */
 
 import {
+  ATTEMPT_STALE_CODE,
+  CLIENT_OUTDATED_CODE,
+  COMMAND_PENDING_CODE,
+  commandBody,
   commandKey,
   DELIVERY_CODE_LOCKED,
   DELIVERY_CODE_REQUIRED,
   DELIVERY_CODE_RETRY,
   DELIVERY_CODE_WRONG,
   STOPS_PENDING_CODE,
+  type CommandIdentity,
   type CommandKind,
   type CourierDeclaredMethod,
   type CourierDeliveredDeclaration,
@@ -150,13 +155,25 @@ export type CommandTarget = Readonly<{
   code: string;
 }>;
 
+/**
+ * O CONTEUDO DO TOQUE (a declaracao do "Entreguei", o codigo) — e, no
+ * envelope v2, a tentativa junto (`runId`, `attempt`).
+ */
 export type CommandBody =
-  CourierDeliveredDeclaration | Readonly<{ code: string }> | null;
+  | (CourierDeliveredDeclaration & Partial<Readonly<{ runId: string; attempt: number }>>)
+  | Readonly<{ code: string; runId?: string; attempt?: number }>
+  | Readonly<{ runId?: string; attempt?: number }>
+  | null;
 
 /**
  * O COMANDO COMO SAIU: intencao, alvo, chave e corpo, CONGELADOS no gesto.
  * Mexer no rascunho depois do toque nao muda o que esta em voo (V3-CMD03).
  * Nada daqui vai para `storage.ts`: depois de um F5 quem decide e a view.
+ *
+ * `json` e o corpo serializado UMA vez: todo envio desta intencao — o
+ * primeiro e cada reenvio do "Conferir envio" — leva estes bytes e esta
+ * chave (V3-CMD01/02). O codigo da porta mora aqui so enquanto a intencao
+ * vive, na memoria da aba: nunca em storage, URL, aviso ou log.
  */
 export type CommandEnvelope = Readonly<{
   intentId: string;
@@ -164,6 +181,7 @@ export type CommandEnvelope = Readonly<{
   target: CommandTarget;
   key: string;
   body: CommandBody;
+  json: string | null;
   baseRevision: number | null;
   generation: number;
 }>;
@@ -288,7 +306,15 @@ export type Action =
       code?: string | null;
       /** As tentativas restantes do codigo, quando o servidor as CONTOU. */
       restantes?: number | null;
+      /** O status HTTP (0 = a resposta nao chegou). */
+      status?: number;
     }>
+  /** "Conferir envio": o MESMO envelope vai de novo (fase `reconciling`). */
+  | Readonly<{ type: "command-reconcile"; intentId: string }>
+  /** A view admitida ja mostra o efeito do toque incerto: confirmado. */
+  | Readonly<{ type: "command-observed"; intentId: string }>
+  /** A parada ja e outra tentativa ou corrida: recusado, sem reenvio. */
+  | Readonly<{ type: "command-stale"; intentId: string }>
   | Readonly<{ type: "code-draft"; stopId: string; value: string }>
   | Readonly<{ type: "code-blank"; stopId: string }>
   | Readonly<{ type: "code-busy"; stopId: string }>
@@ -366,6 +392,8 @@ export function failureMessage(
     case "conflict":
       if (options.code === STOPS_PENDING_CODE) return ct.status.returnPending;
       if (options.code === DELIVERY_CODE_REQUIRED) return ct.code.required;
+      if (options.code === ATTEMPT_STALE_CODE) return ct.command.stale;
+      if (options.code === CLIENT_OUTDATED_CODE) return ct.command.outdated;
       return ct.status.conflict;
     case "unusable":
       // O servidor descartou a posicao. Nao ha o que dizer ao motoboy: ele
@@ -429,17 +457,36 @@ export function codeMessage(
     case DELIVERY_CODE_REQUIRED:
       return { text: ct.code.required, locked: false, clears: false };
     default:
-      // Nao foi o codigo que o servidor recusou — foi a viagem. A frase e a
-      // mesma dos outros toques que nao chegaram, e o que ele digitou fica.
+      // Nao foi o codigo que o servidor recusou — foi outra recusa (a
+      // tentativa velha, o limite de envios). O que ele digitou fica. A queda
+      // de rede nem chega aqui: ela e incerta, nao recusa (`uncertainFailure`).
       return {
-        text:
-          kind === "network" || kind === "other"
-            ? ct.status.actionFailed
-            : failureMessage(kind),
+        text: failureMessage(kind, { code }),
         locked: false,
         clears: false,
       };
   }
+}
+
+/**
+ * A FALHA QUE NAO E DESFECHO (Entregas V3 3.3): rede, timeout, 5xx, o
+ * `IDEMPOTENCY_COMMAND_PENDING` do kernel, a resposta 2xx que nao se le e a
+ * excecao sem status. Nenhuma delas prova que o servidor NAO gravou — o
+ * comando fica incerto, com o envelope intacto, ate a conferencia. Qualquer
+ * outra (4xx com codigo de dominio, 429, 404) e a resposta do servidor.
+ */
+export function uncertainFailure(
+  kind: CourierRunFailureKind,
+  code: string | null = null,
+  status = 0,
+): boolean {
+  return (
+    code === COMMAND_PENDING_CODE ||
+    kind === "network" ||
+    kind === "unavailable" ||
+    kind === "malformed" ||
+    (kind === "other" && code === null && status === 0)
+  );
 }
 
 export function reduce(state: AppState, action: Action): AppState {
@@ -641,6 +688,9 @@ export function reduce(state: AppState, action: Action): AppState {
         announce: text,
       };
     }
+    case "command-reconcile":
+    case "command-observed":
+    case "command-stale":
     case "command-failed": {
       const cmd = state.commands.find(
         (entry) => entry.envelope.intentId === action.intentId,
@@ -648,6 +698,71 @@ export function reduce(state: AppState, action: Action): AppState {
       if (!cmd || state.phase === "gone") return state;
       const rest = state.commands.filter((entry) => entry !== cmd);
       const stopId = cmd.envelope.target.deliveryId ?? "";
+      if (action.type === "command-reconcile")
+        return {
+          ...state,
+          commands: state.commands.map((entry) =>
+            entry === cmd
+              ? { ...cmd, phase: "reconciling", tries: cmd.tries + 1 }
+              : entry,
+          ),
+        };
+      if (action.type === "command-observed") {
+        /*
+         * CONFIRMADO POR OBSERVACAO: a view que ja esta na tela (admitida pela
+         * regua) mostra o efeito na MESMA tentativa. Nada e reenviado; a frase
+         * de sucesso aparece uma vez, como teria aparecido na resposta.
+         */
+        const text = successText(cmd.envelope, state.view);
+        return {
+          ...state,
+          commands: rest,
+          notice: { tone: "info", text },
+          cardError: null,
+          announce: text,
+        };
+      }
+      if (
+        action.type === "command-failed" &&
+        uncertainFailure(action.kind, action.code ?? null, action.status)
+      )
+        /*
+         * INCERTO: o envelope fica INTACTO (mesma chave, mesmo corpo) e o alvo
+         * fica travado mostrando o que foi enviado, ate a conferencia dizer o
+         * desfecho. O rascunho nao e tocado — e o codigo errado nao limpa
+         * nada, porque nao se sabe se foi errado.
+         */
+        return {
+          ...state,
+          commands: state.commands.map((entry) =>
+            entry === cmd
+              ? {
+                  ...cmd,
+                  phase: "uncertain",
+                  error: { kind: action.kind, code: action.code ?? null },
+                }
+              : entry,
+          ),
+          cardError: null,
+          announce: ct.command.uncertain,
+        };
+      if (action.type === "command-stale" && cmd.envelope.kind !== "code") {
+        const text = ct.command.stale;
+        return {
+          ...state,
+          commands: rest,
+          notice: { tone: "error", text },
+          cardError: { kind: cmd.envelope.kind, stopId, text },
+          announce: text,
+        };
+      }
+      if (action.type === "command-stale")
+        return {
+          ...state,
+          commands: rest,
+          codeError: { stopId, text: ct.command.stale, locked: false },
+          announce: ct.command.stale,
+        };
       if (cmd.envelope.kind === "code") {
         /*
          * A RECUSA DO CODIGO e da parada, nao da pagina: diz se ainda ha
@@ -666,12 +781,12 @@ export function reduce(state: AppState, action: Action): AppState {
             message.clears && state.codeDraft?.stopId === stopId
               ? null
               : state.codeDraft,
+          // Anunciado se nao era a primeira viagem: a recusa chegou por uma
+          // conferencia, e nao debaixo do Enter que ele acabou de apertar.
+          announce: cmd.tries > 1 ? message.text : state.announce,
         };
       }
-      const text =
-        action.kind === "network" || action.kind === "other"
-          ? ct.status.actionFailed
-          : failureMessage(action.kind, { code: action.code ?? null });
+      const text = failureMessage(action.kind, { code: action.code ?? null });
       return {
         ...state,
         commands: rest,
@@ -1024,32 +1139,109 @@ export function commandTarget(
     ? { deliveryId, runId: view?.run.id ?? null, attempt: null, code: "" }
     : {
         deliveryId,
-        runId: stop?.attempt?.runId ?? view?.run.id ?? null,
+        // A corrida DA PARADA quando a API a diz (inclusive nula: a parada
+        // ainda sem saida nao e da corrida que esta na rua).
+        runId: stop?.attempt ? stop.attempt.runId : (view?.run.id ?? null),
         attempt: stop?.attempt?.no ?? null,
         code: stop?.code ?? "",
       };
 }
 
 /**
+ * A TENTATIVA QUE VAI NO ENVELOPE — ou `null` para o envelope legado.
+ *
+ * Decidida pelo que a VIEW anuncia, e nunca por palpite: a API que manda
+ * `sync` (Entregas V3) e, na parada, `attempt` aceita a corrida e a tentativa
+ * no corpo; uma API anterior recusaria esses campos (400 de campo a mais), e
+ * para ela o comando sai exatamente como antes. O "Voltei" e da corrida: vai
+ * com `run.id` quando a view V3 tem uma.
+ */
+export function commandIdentity(
+  view: CourierRunView | null,
+  kind: CommandKind,
+  deliveryId: string,
+): CommandIdentity | null {
+  if (!view?.sync) return null;
+  if (kind === "return") return { runId: view.run.id ?? null, attempt: null };
+  const attempt = view.run.stops.find(
+    (entry) => entry.deliveryId === deliveryId,
+  )?.attempt;
+  return attempt ? { runId: attempt.runId, attempt: attempt.no } : null;
+}
+
+/**
  * PREPARAR O COMANDO — puro: o mesmo gesto, a mesma tela e a mesma intencao
- * produzem o mesmo envelope. A chave e o corpo sao os de HOJE, byte a byte
- * (`commandKey`); o corpo e congelado para que nenhum rascunho o altere depois
- * do toque. `deliveryId` do "Voltei" e a ultima parada da rota (a chave dele).
+ * produzem o mesmo envelope. Chave (`commandKey`) e corpo (`commandBody`) sao
+ * os do envelope v2 quando a view anuncia a tentativa, e os de antes, byte a
+ * byte, quando nao. O corpo e congelado e serializado AQUI, uma vez: nenhum
+ * rascunho o altera depois do toque, e todo reenvio leva os mesmos bytes.
+ * `deliveryId` do "Voltei" e a ultima parada da rota (a chave legada dele).
  */
 export function buildEnvelope(
   state: AppState,
   input: Readonly<{ kind: CommandKind; deliveryId: string; body: CommandBody }>,
   intentId: string,
 ): CommandEnvelope {
+  const identity = commandIdentity(state.view, input.kind, input.deliveryId);
+  const body = commandBody(input.kind, identity, input.body);
   return Object.freeze({
     intentId,
     kind: input.kind,
     target: Object.freeze(
       commandTarget(state.view, input.kind, input.deliveryId),
     ),
-    key: commandKey(input.kind, input.deliveryId, intentId),
-    body: input.body === null ? null : Object.freeze({ ...input.body }),
+    key: commandKey(input.kind, input.deliveryId, intentId, identity),
+    body: body === null ? null : (Object.freeze({ ...body }) as CommandBody),
+    json: body === null ? null : JSON.stringify(body),
     baseRevision: state.sync.revision,
     generation: state.sync.generation,
   });
+}
+
+/**
+ * A CONFERENCIA SEM REDE (Entregas V3 3.3): o que a view ADMITIDA diz sobre um
+ * comando incerto.
+ *
+ *   applied .. o efeito esta la, na MESMA tentativa: confirmado por
+ *              observacao, nada e reenviado;
+ *   stale .... a parada saiu da vista, foi cancelada ou ja e outra tentativa ou
+ *              corrida (o "Voltei", outra corrida): a intencao nao vale mais, e
+ *              reenvia-la seria atingir outra coisa;
+ *   unknown .. nada prova nem desmente — so o reenvio do MESMO envelope
+ *              responde, pelo recibo do servidor.
+ *
+ * Sem tentativa numa das pontas (API antiga) a comparacao e so pela entrega.
+ */
+export function observeCommand(
+  view: CourierRunView | null,
+  envelope: CommandEnvelope,
+): "applied" | "stale" | "unknown" {
+  if (!view) return "unknown";
+  const { target } = envelope;
+  if (envelope.kind === "return") {
+    if (view.run.courierReportedReturnAt || view.run.returnedAt)
+      return "applied";
+    return target.runId !== null && view.run.id && view.run.id !== target.runId
+      ? "stale"
+      : "unknown";
+  }
+  const stop = view.run.stops.find(
+    (entry) => entry.deliveryId === target.deliveryId,
+  );
+  if (
+    !stop ||
+    stop.status === "CANCELLED" ||
+    (target.attempt !== null &&
+      stop.attempt &&
+      (stop.attempt.no !== target.attempt ||
+        stop.attempt.runId !== target.runId))
+  )
+    return "stale";
+  const done =
+    envelope.kind === "arrive"
+      ? stop.arrivedAt !== null
+      : envelope.kind === "code"
+        ? !stop.requiresCode
+        : stop.courierReportedDeliveredAt !== null;
+  return done ? "applied" : "unknown";
 }

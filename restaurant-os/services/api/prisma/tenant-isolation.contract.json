@@ -73,12 +73,14 @@
       "CouponRedemption",
       "Courier",
       "CourierDeliveryTrace",
+      "CourierPortalRevision",
       "CourierRunToken",
       "Customer",
       "CustomerNote",
       "DeliveryOrder",
       "DeliveryProofPhoto",
       "DeliveryRun",
+      "DeliveryRunReceiptRevision",
       "ExternalPaymentRecord",
       "FiscalDocumentMirror",
       "FloorArea",
@@ -311,6 +313,22 @@
         "id"
       ],
       "constraint": "DeliveryOrder_tenantId_branchId_runId_fkey"
+    },
+    {
+      "model": "DeliveryRunReceiptRevision",
+      "field": "run",
+      "target": "DeliveryRun",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "runId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryRunReceiptRevision_tenantId_branchId_runId_fkey"
     },
     {
       "model": "DeliveryRun",
@@ -1206,6 +1224,7 @@
   "requiredValidatedConstraints": [
     "DeliveryOrder_tenantId_branchId_runId_fkey",
     "DeliveryRun_tenantId_branchId_fkey",
+    "DeliveryRunReceiptRevision_tenantId_branchId_runId_fkey",
     "IntegrationProductionGrant_scope_fkey",
     "OperationalMetricCaptureCheckpoint_tenantId_branchId_fkey",
     "OperationalMetricCaptureCheckpoint_time_check",

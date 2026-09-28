@@ -69,7 +69,7 @@ describe('a tentativa errada fica cobrada', () => {
     tenantId: 't1',
     branchId: 'b1',
     courierId: 'c1',
-    runId: 'r1',
+    linkId: 'r1',
   } as never;
 
   function controlador(
@@ -82,6 +82,8 @@ describe('a tentativa errada fica cobrada', () => {
         // servico real faz, e e o que o rollback apagaria.
         estado.tentativas += 1;
         await verify();
+        // O acerto devolve o desfecho, como o servico real (3.1).
+        return { ok: true, restantes: 5, outcome: 'applied' };
       },
       readRun() {
         return Promise.resolve({ corrida: 'vista inteira' });
@@ -187,6 +189,13 @@ describe('a tentativa errada fica cobrada', () => {
       'courier.code.aaaa1111',
     );
     expect(vista).toMatchObject({ corrida: 'vista inteira' });
+    // E o desfecho do comando, com o alvo que foi tocado (Entregas V3 3.1).
+    expect(vista).toMatchObject({
+      command: {
+        outcome: 'applied',
+        target: { deliveryId: 'd1', runId: null, attempt: null },
+      },
+    });
     expect(estado.commits).toBe(1);
   });
 
@@ -204,7 +213,7 @@ describe('a tentativa errada fica cobrada', () => {
     };
     const links = {
       verifyDeliveryCode() {
-        return Promise.resolve();
+        return Promise.resolve({ ok: true, restantes: 5, outcome: 'applied' });
       },
       readRun() {
         return Promise.resolve({});

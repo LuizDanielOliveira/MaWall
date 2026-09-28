@@ -41,6 +41,29 @@ redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes
 #   CREATE DATABASE restaurant_os_test OWNER restaurant;
 ```
 
+### Máquina nova (sessão paralela na nuvem)
+
+Receita testada nesta execução. Rode a partir de `restaurant-os/`:
+
+```bash
+# Node exato do engines (22.23.2), conferido pelo SHASUMS oficial
+mkdir -p ~/node22232 && cd ~/node22232 \
+  && curl -sS -O https://nodejs.org/dist/v22.23.2/node-v22.23.2-linux-x64.tar.xz \
+  && curl -sS -O https://nodejs.org/dist/v22.23.2/SHASUMS256.txt \
+  && grep ' node-v22.23.2-linux-x64.tar.xz$' SHASUMS256.txt | sha256sum -c - \
+  && tar -xJf node-v22.23.2-linux-x64.tar.xz && cd -
+export PATH=~/node22232/node-v22.23.2-linux-x64/bin:$PATH
+pnpm install --offline --frozen-lockfile || pnpm install --frozen-lockfile   # nunca muda o lockfile
+node scripts/build-injected-deps.mjs            # pacotes do workspace (o orçamento de lint depende deles)
+DATABASE_URL=postgresql://x:x@127.0.0.1:5432/x pnpm --filter api exec prisma generate
+```
+
+Para a revisão de migração em PostgreSQL 18 (`scripts/drill-migration-review-local.mjs`):
+- Os binários vêm de `npm pack @embedded-postgres/linux-x64@18.4.0-beta.17`,
+  extraídos fora do repositório. Isso não cria dependência no projeto.
+- Rode como usuário comum, porque o Postgres recusa root:
+  `unshare --user --map-user=1000 …`.
+
 ## Comandos reais de validação
 
 | O quê | Comando (a partir de `restaurant-os/`) |

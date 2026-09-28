@@ -359,13 +359,38 @@
       "source": "V3 Anexo A",
       "scenario": "Nova tentativa do mesmo deliveryId",
       "requirement": "A intenção antiga é recusada para a nova tentativa, sem bloquear a nova intenção legítima.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c19b574",
+          "result": "OK - 53 etapas; unitarios 647/9003; integracao 119/923"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal)",
+          "sha": "3c19b574",
+          "result": "904/904"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "3c19b574",
+          "result": "5 suites, 17/17"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "courier-portal-commands.integration: RUN03 tentativa velha recebe 409 mesmo com token valido",
+        "journey-app: recusa por tentativa velha atualiza a tela sem reenviar"
+      ],
+      "paths": [
+        "services/api/src/delivery/courier-link.service.ts",
+        "apps/menu/src/courier/app.ts"
+      ],
+      "decision": "attemptNo por despacho; assertCurrentAttempt antes e sob a trava; COURIER_STOP_ATTEMPT_STALE e COURIER_CLIENT_OUTDATED"
     },
     {
       "id": "V3-RUN04",
@@ -532,20 +557,34 @@
       "source": "V3 Anexo A",
       "scenario": "GET iniciado depois lê réplica atrasada",
       "requirement": "Revisão operacional, e não apenas requestId local, impede regressão.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c19b574",
+          "result": "OK - 53 etapas; unitarios 647/9003; integracao 119/923"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal)",
+          "sha": "3c19b574",
+          "result": "904/904"
+        }
+      ],
       "blockingReason": null,
-      "notes": "regra do cliente pronta e testada (state: V3-SYN03); falta a revisao operacional do servidor (subpasso 3.1)",
+      "notes": "",
       "paths": [
         "apps/menu/src/courier/state.ts",
-        "apps/menu/src/courier/app.ts",
-        "apps/menu/src/courier/patch.ts",
-        "apps/menu/src/courier/api.ts",
-        "apps/menu/src/courier/render.ts"
-      ]
+        "services/api/src/delivery/courier-link.service.ts",
+        "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql"
+      ],
+      "tests": [
+        "state: V3-SYN03 (leitura que saiu depois com revisao menor e descartada)",
+        "courier-portal-revision.integration: RepeatableRead — revisao e conteudo casam com escritor segurando a transacao"
+      ],
+      "decision": "revisao por entregador mantida pelo banco (gatilhos adiados) e lida no mesmo snapshot do conteudo; o cliente admite por revisao"
     },
     {
       "id": "V3-SYN04",
@@ -651,20 +690,33 @@
       "source": "V3 Anexo A",
       "scenario": "Somente GPS muda",
       "requirement": "Revisão de posição não invalida resumo monetário, pedido, permissão ou geometria estável.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c19b574",
+          "result": "OK - 53 etapas; unitarios 647/9003; integracao 119/923"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal)",
+          "sha": "3c19b574",
+          "result": "904/904"
+        }
+      ],
       "blockingReason": null,
-      "notes": "cliente so toca a regiao do GPS (journey-app: V3-UX04 / V3-SYN09); exclusao do GPS da revisao do servidor no subpasso 3.1",
+      "notes": "",
       "paths": [
-        "apps/menu/src/courier/state.ts",
-        "apps/menu/src/courier/app.ts",
-        "apps/menu/src/courier/patch.ts",
-        "apps/menu/src/courier/api.ts",
-        "apps/menu/src/courier/render.ts"
-      ]
+        "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
+        "apps/menu/src/courier/patch.ts"
+      ],
+      "tests": [
+        "courier-portal-revision.integration: tabela de colunas — GPS, rastro e lastSeenAt nao sobem a revisao",
+        "journey-app: V3-UX04 / V3-SYN09: so a pilula do GPS e tocada"
+      ],
+      "decision": "GPS fora da revisao operacional no servidor e regiao propria no cliente"
     },
     {
       "id": "V3-SYN10",
@@ -714,13 +766,39 @@
       "source": "V3 Anexo A",
       "scenario": "Timeout após commit de Concluir entrega",
       "requirement": "Recibo recuperado; não criar segunda intenção nem dizer que definitivamente falhou.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c19b574",
+          "result": "OK - 53 etapas; unitarios 647/9003; integracao 119/923"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal)",
+          "sha": "3c19b574",
+          "result": "904/904"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "3c19b574",
+          "result": "5 suites, 17/17"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "journey-app: V3-CMD01 servidor grava, cliente perde a resposta -> Sem confirmacao, Conferir envio reenvia chave e corpo identicos, confirmado",
+        "courier-portal-commands.integration: CMD01 replay devolve o recibo"
+      ],
+      "paths": [
+        "apps/menu/src/courier/app.ts",
+        "apps/menu/src/courier/state.ts",
+        "services/api/src/delivery/courier-link-public.controller.ts"
+      ],
+      "decision": "resultado incerto nunca vira 'nao foi registrado'; reconciliacao por observacao antes de reenviar"
     },
     {
       "id": "V3-CMD02",
@@ -728,20 +806,32 @@
       "source": "V3 Anexo A",
       "scenario": "Mesma intenção reenviada",
       "requirement": "Mesma chave e corpo imutável, mesma tentativa e efeito único.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c19b574",
+          "result": "OK - 53 etapas; unitarios 647/9003; integracao 119/923"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal)",
+          "sha": "3c19b574",
+          "result": "904/904"
+        }
+      ],
       "blockingReason": null,
-      "notes": "toque duplo e Enter repetido fazem uma chamada (journey-app: V3-CMD02); reenvio da mesma intencao com chave/corpo identicos apos incerteza no subpasso 3.3",
+      "notes": "",
       "paths": [
         "apps/menu/src/courier/state.ts",
-        "apps/menu/src/courier/app.ts",
-        "apps/menu/src/courier/patch.ts",
-        "apps/menu/src/courier/api.ts",
-        "apps/menu/src/courier/render.ts"
-      ]
+        "apps/menu/src/courier/api.ts"
+      ],
+      "tests": [
+        "journey-app: V3-CMD02 toque duplo e Enter fazem uma chamada; reenvio da mesma intencao com bytes identicos"
+      ],
+      "decision": "envelope congelado com intentId por gesto"
     },
     {
       "id": "V3-CMD03",
@@ -749,20 +839,32 @@
       "source": "V3 Anexo A",
       "scenario": "Pagamento/rascunho alterado com intenção ainda incerta",
       "requirement": "Novo conteúdo não substitui envelope em voo; desfecho anterior é reconciliado primeiro.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c19b574",
+          "result": "OK - 53 etapas; unitarios 647/9003; integracao 119/923"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal)",
+          "sha": "3c19b574",
+          "result": "904/904"
+        }
+      ],
       "blockingReason": null,
-      "notes": "envelope congelado testado (state: V3-CMD03); reconciliacao do desfecho anterior no subpasso 3.3",
+      "notes": "",
       "paths": [
-        "apps/menu/src/courier/state.ts",
-        "apps/menu/src/courier/app.ts",
-        "apps/menu/src/courier/patch.ts",
-        "apps/menu/src/courier/api.ts",
-        "apps/menu/src/courier/render.ts"
-      ]
+        "apps/menu/src/courier/state.ts"
+      ],
+      "tests": [
+        "state: V3-CMD03 rascunho mexido com comando em voo nao muda o envelope",
+        "journey-app: alvo travado mostra o que foi enviado ate reconciliar"
+      ],
+      "decision": "canStart falso enquanto ha comando incerto no mesmo alvo"
     },
     {
       "id": "V3-CMD04",
@@ -770,13 +872,13 @@
       "source": "V3 Anexo A",
       "scenario": "Código correto seguido de falha no envio da conclusão",
       "requirement": "Estado intermediário explícito e retry seguro; não contar outra tentativa nem concluir outro alvo.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "codigo e entrega como uma intencao so e o estado intermediario explicito entram no subpasso 3.7"
     },
     {
       "id": "V3-CMD05",
@@ -784,13 +886,33 @@
       "source": "V3 Anexo A",
       "scenario": "Código errado, replay do envio e nova tentativa legítima",
       "requirement": "Replay não consome de novo; erro novo pode ser corrigido sem ficar preso em recibo antigo.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c19b574",
+          "result": "OK - 53 etapas; unitarios 647/9003; integracao 119/923"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal)",
+          "sha": "3c19b574",
+          "result": "904/904"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "journey-app: V3-CMD05 replay do codigo errado da a mesma recusa; nova submissao usa chave nova",
+        "courier-portal-commands.integration: CMD05"
+      ],
+      "paths": [
+        "apps/menu/src/courier/app.ts",
+        "services/api/src/delivery/courier-link.service.ts"
+      ],
+      "decision": "codigo fora de log, storage, URL e fingerprint; recusa por tentativa velha antes de cobrar tentativa"
     },
     {
       "id": "V3-CMD06",
@@ -798,13 +920,31 @@
       "source": "V3 Anexo A",
       "scenario": "Digitar sexto dígito sem gesto de concluir",
       "requirement": "Nenhuma entrega física automática.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c19b574",
+          "result": "OK - 53 etapas; unitarios 647/9003; integracao 119/923"
+        },
+        {
+          "command": "pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal)",
+          "sha": "3c19b574",
+          "result": "904/904"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "journey-app: V3-CMD06 digitar seis digitos nao faz chamada"
+      ],
+      "paths": [
+        "apps/menu/src/courier/app.ts"
+      ],
+      "decision": "conclusao so por gesto explicito"
     },
     {
       "id": "V3-CMD07",
@@ -848,13 +988,26 @@
       "source": "V3 Anexo A",
       "scenario": "Dois dispositivos concluem a mesma tentativa com chaves diferentes",
       "requirement": "Invariante de domínio impede dois fatos/efeitos; ambos recebem estado recuperável.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c19b574",
+          "result": "OK - 53 etapas; unitarios 647/9003; integracao 119/923"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "courier-portal-commands.integration: CMD08 duas chaves concorrentes, um fato"
+      ],
+      "paths": [
+        "services/api/src/delivery/courier-link.service.ts"
+      ],
+      "decision": "attemptNo no WHERE do CAS do Entreguei; o segundo recebe already-applied com a visao"
     },
     {
       "id": "V3-PAY01",
@@ -1332,7 +1485,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": "o recibo nao pinta mais o id do operador (web: 6.0: o recibo nunca pinta o id do operador, a058b55); nome do operador, historico paginado e leitura fora do snapshot no subpasso 6.2",
+      "notes": "leitura pelo id persistente pronta e provada (6.2: recibos da doca e do caixa iguais, corrida fora do snapshot); falta a tela (6.3)",
       "paths": [
         "apps/web/src/components/delivery/RunInspector.tsx"
       ]
@@ -1343,13 +1496,13 @@
       "source": "V3 Anexo A",
       "scenario": "Acerto posterior à contagem inicial",
       "requirement": "Preserva contagem/motivo originais e mostra revisão sem reescrever a história.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "historico so de acrescimo com R1 intacto provado (6.1: FIN03a/c); falta o fluxo de correcao e a tela (6.5)"
     },
     {
       "id": "V3-FIN04",
@@ -1357,13 +1510,13 @@
       "source": "V3 Anexo A",
       "scenario": "Tudo pré-pago e caixa fechado",
       "requirement": "Fechamento operacional sem recebimento fictício ou exigência indevida de espécie.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "estado SETTLED_NOTHING_TO_RECEIVE e countKind NOT_APPLICABLE provados na projecao (6.2); falta a tela"
     },
     {
       "id": "V3-FIN05",
@@ -1377,7 +1530,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": "depois de recarregar, o cartao mostra 'Acertar agora' e o recibo pelos campos do servidor (web: V3-FIN05 (6.0), a058b55); estados financeiros explicitos e painel do caixa nos subpassos 6.2/6.4",
+      "notes": "PENDING_REGISTER_CLOSED e varredura sem falso SETTLED provados na projecao (6.2); falta painel do caixa (6.4)",
       "paths": [
         "apps/web/src/components/delivery/RunCard.tsx"
       ]
@@ -1388,13 +1541,13 @@
       "source": "V3 Anexo A",
       "scenario": "Resumo visto no portal versus resumo da central",
       "requirement": "Mesma projeção canônica limitada por permissão; nenhuma calculadora paralela divergente.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "lado da equipe provado (snapshot = GET runs/:id = recibo); falta o resumo do portal (6.6)"
     },
     {
       "id": "V3-FIN07",
@@ -1402,13 +1555,13 @@
       "source": "V3 Anexo A",
       "scenario": "Ganhos do motoboy e dinheiro da loja",
       "requirement": "Remuneração calculada/paga e custódia não se misturam nem se compensam sem política.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "custodia e remuneracao blocos irmaos, paid NOT_TRACKED (6.2); falta o portal com ganhos pelo fato fisico (6.7)"
     },
     {
       "id": "V3-PER01",
@@ -1759,13 +1912,13 @@
       "source": "V3 Anexo A",
       "scenario": "Migrations e backfill repetidos",
       "requirement": "Dry-run e execução isolada idempotentes, sem alterar fatos históricos indevidamente.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "migracoes da V3 reaplicaveis sem efeito (drill PG18) e reparo do legado idempotente (PHY08); falta a materializacao do legado de corridas (5.8)"
     },
     {
       "id": "V3-MIG04",
@@ -2041,13 +2194,26 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Duplo clique/timeout após commit",
       "requirement": "Um recibo e um conjunto de efeitos financeiros.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c19b574",
+          "result": "OK - 53 etapas; unitarios 647/9003; integracao 119/923"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-run-receipt.integration: B03 retomar K1 depois de R2 devolve R1"
+      ],
+      "paths": [
+        "services/api/src/delivery/delivery-run.service.ts"
+      ],
+      "decision": "recoverCollect le a revisao pelo commandId"
     },
     {
       "id": "V2-B04",
@@ -2083,13 +2249,13 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Todos os pedidos pré-pagos",
       "requirement": "Não criar recebimento na porta nem espécie inexistente.",
-      "implementation": "unknown",
-      "integration": "unknown",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "mesmo estado do V3-FIN04 na projecao; falta a tela"
     },
     {
       "id": "V2-B07",
@@ -3514,13 +3680,26 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Histórico de 10 mil registros",
       "requirement": "Paginação/agregação; não inflar carregamento/polling da central.",
-      "implementation": "unknown",
-      "integration": "unknown",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "3c19b574",
+          "result": "OK - 53 etapas; unitarios 647/9003; integracao 119/923"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "delivery-run-receipt.service integration: P30 list() com 10 e 10.000 corridas faz as mesmas 5 consultas"
+      ],
+      "paths": [
+        "services/api/src/delivery/delivery-run-receipt.service.ts"
+      ],
+      "decision": "historico por cursor keyset; a central nao carrega historico no mapa"
     },
     {
       "id": "V2-P31",

@@ -25,6 +25,7 @@ import { KitchenService } from '../kitchen/kitchen.service';
 import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import { purgeDeliveryRunReceiptRevisionsForTest } from '../testing/delivery-run-receipt-revisions';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
@@ -97,6 +98,9 @@ describe('Entreguei conclui o pedido e o estoque antes do recolhimento (integrac
   });
 
   afterEach(async () => {
+    // O recibo da corrida (Entregas V3 6.1) e so de acrescimo e RESTRICT para
+    // a corrida: sai antes dela, pelo atalho que so existe no banco descartavel.
+    await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
     await tenantFixture.runInTenant(async () => {
       await prisma.stockMovement.deleteMany({ where: { tenantId } });
       await prisma.operationalAlert.deleteMany({ where: { tenantId } });
@@ -391,22 +395,35 @@ describe('Entreguei conclui o pedido e o estoque antes do recolhimento (integrac
       const run = await courierRun(s.links, f);
       const chave = `courier.delivered.${f.deliveryId}`;
 
-      await s.portal.delivered(run, f.deliveryId, {}, chave);
+      const primeiro = await s.portal.delivered(run, f.deliveryId, {}, chave);
       const depoisDoPrimeiro = await snapshot(prisma, tenantId, f);
       expect(depoisDoPrimeiro.movimentos).toBe(1);
+      // O desfecho de quem executou (Entregas V3 3.1).
+      expect(primeiro.command.outcome).toBe('applied');
 
       // A RETENTATIVA DO MESMO TOQUE: o kernel rele o recibo; o handler nao
       // roda.
       const handler = jest.spyOn(s.links, 'reportDelivered');
-      await s.portal.delivered(run, f.deliveryId, {}, chave);
+      const replay = await s.portal.delivered(run, f.deliveryId, {}, chave);
       expect(handler).not.toHaveBeenCalled();
       expect(await snapshot(prisma, tenantId, f)).toEqual(depoisDoPrimeiro);
+      expect(replay.command.outcome).toBe('replayed');
 
       // OUTRA CHAVE (outro aparelho, tela recarregada): o handler roda, mas a
       // parada ja relatada nao reabre nada.
-      await s.portal.delivered(run, f.deliveryId, {}, `outra-${randomUUID()}`);
+      const outra = await s.portal.delivered(
+        run,
+        f.deliveryId,
+        {},
+        `outra-${randomUUID()}`,
+      );
       expect(handler).toHaveBeenCalledTimes(1);
       expect(await snapshot(prisma, tenantId, f)).toEqual(depoisDoPrimeiro);
+      expect(outra.command.outcome).toBe('already-applied');
+      // Nada mudou depois do primeiro toque: as tres respostas carregam a
+      // MESMA revisao, lida depois de cada commit.
+      expect(replay.sync.revision).toBe(primeiro.sync.revision);
+      expect(outra.sync.revision).toBe(primeiro.sync.revision);
       handler.mockRestore();
     },
   );
@@ -430,7 +447,7 @@ describe('Entreguei conclui o pedido e o estoque antes do recolhimento (integrac
             key: chave,
             request: { deliveryId: f.deliveryId, courierId: f.courierId },
             resourceType: 'CourierRunToken',
-            resourceId: run.runId,
+            resourceId: run.linkId,
             serializeResult: () => ({ ok: true }),
             replayResult: () => ({ ok: true }),
             handler,

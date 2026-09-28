@@ -4,6 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  commandBody,
   commandKey,
   CourierRunError,
   DELIVERY_CODE_LOCKED,
@@ -933,4 +934,104 @@ test("o envelope do comando leva a MESMA chave de hoje; o sinal cancela a chamad
     assert.equal(error.kind, "network");
     return true;
   });
+});
+
+/*
+ * ENTREGAS V3 3.3 — O ENVELOPE V2: chave da intencao e corpo com a tentativa.
+ */
+test("envelope v2: a chave e da intencao (tipo, corrida, entrega, tentativa, gesto) e cabe no alfabeto do kernel", () => {
+  const run = "5d7b3c2a-1f4e-4c8b-9a6d-2e1f0c9b8a71";
+  const intent = newIntentId();
+  const identity = { runId: run, attempt: 2 };
+  const keys = [
+    commandKey("arrive", "del-1042", intent, identity),
+    commandKey("deliver", "del-1042", intent, identity),
+    commandKey("code", "del-1042", intent, identity),
+    commandKey("return", "del-1045", intent, { runId: run, attempt: null }),
+    commandKey("deliver", "del-1042", intent, { runId: null, attempt: 0 }),
+  ];
+  assert.deepEqual(keys, [
+    `courier.v2.arrive.${run}.del-1042.2.${intent}`,
+    `courier.v2.deliver.${run}.del-1042.2.${intent}`,
+    `courier.v2.code.${run}.del-1042.2.${intent}`,
+    `courier.v2.return.${run}.run.0.${intent}`,
+    `courier.v2.deliver.legacy.del-1042.0.${intent}`,
+  ]);
+  for (const key of keys) {
+    assert.match(key, IDEMPOTENCY_KEY_PATTERN);
+    assert.ok(key.length <= 200);
+  }
+  // Um gesto novo e outra chave; o mesmo gesto, a mesma.
+  assert.notEqual(
+    commandKey("deliver", "del-1042", newIntentId(), identity),
+    keys[1],
+  );
+  assert.equal(commandKey("deliver", "del-1042", intent, identity), keys[1]);
+  // Texto do servidor fora do alfabeto (ou o ponto separador) nao quebra a
+  // chave: vira hifen, e o tamanho fica dentro dos 200.
+  const torta = commandKey("deliver", "del/10.42#x", intent, {
+    runId: "r".repeat(300),
+    attempt: 1,
+  });
+  assert.match(torta, IDEMPOTENCY_KEY_PATTERN);
+  assert.equal(torta.split(".").length, 7);
+  // Sem tentativa anunciada: a chave de antes, byte a byte.
+  assert.equal(
+    commandKey("deliver", "del-1042", intent),
+    idempotencyKeyFor("delivered", "del-1042"),
+  );
+});
+
+test("envelope v2: o corpo leva a tentativa junto do toque; o legado e o de antes; o corpo do envelope e o que viaja", async () => {
+  const run = "5d7b3c2a-1f4e-4c8b-9a6d-2e1f0c9b8a71";
+  const identity = { runId: run, attempt: 2 };
+  assert.deepEqual(commandBody("arrive", identity, null), {
+    runId: run,
+    attempt: 2,
+  });
+  assert.deepEqual(
+    commandBody("deliver", identity, { paymentMethod: "CASH", tenderedCents: 5000 }),
+    { runId: run, attempt: 2, paymentMethod: "CASH", tenderedCents: 5000 },
+  );
+  assert.deepEqual(commandBody("code", identity, { code: "482915" }), {
+    runId: run,
+    attempt: 2,
+    code: "482915",
+  });
+  // A parada sem corrida diz so o numero; o "Voltei" so a corrida.
+  assert.deepEqual(
+    commandBody("arrive", { runId: null, attempt: 0 }, null),
+    { attempt: 0 },
+  );
+  assert.deepEqual(commandBody("return", { runId: run, attempt: null }, null), {
+    runId: run,
+  });
+  assert.equal(commandBody("return", { runId: null, attempt: null }, null), null);
+  // Legado: exatamente o corpo de antes.
+  assert.equal(commandBody("arrive", null, null), null);
+  assert.deepEqual(commandBody("code", null, { code: "482915" }), {
+    code: "482915",
+  });
+
+  // O CORPO DO ENVELOPE vence o corpo legado da rota — e sai byte a byte.
+  const { fetcher, calls } = fetcherOf(() => ok());
+  const json = JSON.stringify(commandBody("arrive", identity, null));
+  await reportArrived(TOKEN, "del-1042", {
+    fetcher,
+    idempotencyKey: "courier.v2.arrive.x.del-1042.2.abcdef0123456789",
+    body: json,
+  });
+  await reportDelivered(TOKEN, "del-1042", { paymentMethod: "CASH" }, {
+    fetcher,
+    body: null,
+  });
+  assert.equal(calls[0]?.init.body, json);
+  assert.equal(headerOf(calls[0]!, "content-type"), "application/json");
+  assert.equal(
+    headerOf(calls[0]!, "idempotency-key"),
+    "courier.v2.arrive.x.del-1042.2.abcdef0123456789",
+  );
+  // `null` e "sem corpo", nem a declaracao legada.
+  assert.equal(calls[1]?.init.body, undefined);
+  assert.equal(headerOf(calls[1]!, "content-type"), null);
 });

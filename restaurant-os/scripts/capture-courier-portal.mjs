@@ -159,8 +159,10 @@ const CASES = [
   },
   {
     id: "envio-caiu",
+    // Ate a 3.3 o portal afirmava "Nao foi registrado" aqui, sem saber; a
+    // captura `portal-antes/17-envio-caiu` guarda essa tela.
     title:
-      "Entreguei enviado e a conexao caiu sem resposta: o portal afirma que nao foi registrado sem saber (V3-CMD01)",
+      "Entreguei enviado e a conexao caiu sem resposta: o desfecho e incerto e o cartao oferece conferir o envio (V3-CMD01)",
     view: atTheDoor,
     post: { drop: true },
     run: tapDelivered,

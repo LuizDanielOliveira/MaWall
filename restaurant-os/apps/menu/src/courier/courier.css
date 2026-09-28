@@ -585,6 +585,27 @@
   .crun-code__err:empty {
     display: none;
   }
+  /* SEM CONFIRMACAO DO ENVIO (Entregas V3 3.3): atencao, e nao erro — o toque
+     pode ter sido gravado. A faixa mora no cartao do alvo, debaixo do botao
+     tocado, com o "Conferir envio" logo abaixo dela; as cores sao as da
+     pilula de atencao, que a sonda de contraste ja mede. */
+  .crun-unsettled {
+    margin-top: 0.625rem;
+    padding: 0.625rem 0.75rem 0.75rem;
+    border-radius: var(--store-radius-sm);
+    background: var(--crun-warning-soft);
+    color: var(--store-warning);
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  .crun-unsettled p {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+  }
+  .crun-unsettled .crun-btn {
+    margin-top: 0.625rem;
+  }
   /* O ANUNCIADOR: fora da vista, dentro da arvore de acessibilidade. Existe
      sempre, para o leitor de tela anunciar a MUDANCA do desfecho — uma regiao
      viva que ja nasce com texto nem sempre e lida. */

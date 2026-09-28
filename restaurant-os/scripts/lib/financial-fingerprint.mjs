@@ -231,6 +231,35 @@ export const FINANCIAL_TABLES = Object.freeze(
       money: ["changeFundCents", "collectedCashCents"],
       group: null,
     },
+    /*
+     * O RECIBO DA CORRIDA, REVISAO A REVISAO (Entregas V3 6.1), logo abaixo da
+     * corrida cujo dinheiro ele historia — a mesma vizinhanca do livro do
+     * repasse com o vinculo. A corrida guarda o contado de AGORA; esta tabela
+     * guarda cada contagem, cada acerto e cada fechamento, na ordem. Um restore
+     * que devolvesse a corrida sem as revisoes devolveria um contado que bate e
+     * uma historia que sumiu.
+     *
+     * As oito colunas de centavos entram inteiras: esperado, contado e
+     * diferenca (a custodia), e as categorias da composicao. `group: "kind"`
+     * quebra o total por fato (recolhimento, acerto, fechamento): "o total bate
+     * mas todo COLLECT virou SETTLEMENT" e um restore quebrado com soma intacta.
+     */
+    {
+      table: "DeliveryRunReceiptRevision",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: [
+        "expectedCashCents",
+        "countedCashCents",
+        "differenceCents",
+        "cashSalesCents",
+        "changeFundCents",
+        "prepaidCents",
+        "electronicCents",
+        "notReceivedCents",
+      ],
+      group: "kind",
+    },
     {
       table: "ChannelOrderLink",
       scope: ["tenantId", "branchId"],

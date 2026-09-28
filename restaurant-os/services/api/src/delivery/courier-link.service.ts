@@ -18,6 +18,7 @@ import {
   lockBillForUpdate,
   lockDeliveryForUpdate,
 } from '../database/transaction-locks';
+import { internalError } from '../observability/safe-log';
 import { publicStoreTokenKeyring } from '../public-store/public-store-token-keyring';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { CourierRunContext } from './courier-link.guard';
@@ -193,6 +194,142 @@ export type CourierPortalStop = {
   requiresCode: boolean;
   canArrive: boolean;
   canDeliver: boolean;
+  /**
+   * A TENTATIVA desta parada (Entregas V3): a corrida em que ela saiu e quantas
+   * vezes a entrega ja saiu da loja. `no: 0` e LEGADO (despachada antes da
+   * coluna existir) ou ainda nao despachada; `runId` nulo e parada que ainda
+   * nao saiu, ou linha legada sem corrida.
+   */
+  attempt: CourierPortalStopAttempt;
+};
+
+export type CourierPortalStopAttempt = { runId: string | null; no: number };
+
+/**
+ * A REVISAO QUE ORDENA A VISTA (Entregas V3). `revision` vem da linha de
+ * `CourierPortalRevision`, lida no MESMO retrato (RepeatableRead) que o resto
+ * da vista: o numero e exatamente o do conteudo. Zero = nenhuma mudanca desde
+ * a migracao. `channel` fica nulo ate o canal de mudancas existir (3.6): a
+ * tela nova nunca liga um canal que a API nao anunciou.
+ */
+export type CourierPortalSync = {
+  revision: number;
+  channel: 'changes-v1' | null;
+};
+
+/**
+ * A IDENTIDADE DA CORRIDA na vista — identidade, nao ordem (quem ordena e
+ * `sync.revision`).
+ *
+ * `id` so existe quando TODAS as paradas que ja sairam da loja pertencem a UMA
+ * `DeliveryRun`; `dispatchedAt` e o da corrida. `legacy: true` diz que a vista
+ * nao tem essa identidade unica: paradas despachadas antes da `DeliveryRun`
+ * (sem `runId`, agrupadas pelo adaptador legado `courierId + dispatchedAt`) ou
+ * paradas de mais de uma corrida misturadas — o agrupamento pela corrida ativa
+ * e o passo 3.4. Nenhuma parada fora da loja: nada a identificar, nada de
+ * legado.
+ */
+export type CourierPortalRunIdentity = {
+  id: string | null;
+  dispatchedAt: string | null;
+  legacy: boolean;
+};
+
+/**
+ * O DESFECHO DE UM COMANDO DO PORTAL, como o servico o decide.
+ *
+ *   applied ........... o efeito nasceu agora.
+ *   already-applied ... o comando rodou e nao havia o que aplicar: o efeito ja
+ *                       estava la (outro toque, outro aparelho, a loja) ou nao
+ *                       cabe naquele estado da parada.
+ *
+ * `replayed` nao nasce aqui: e o controller que o diz, quando o kernel devolve
+ * um recibo sem executar o handler.
+ */
+export type CourierCommandOutcome = 'applied' | 'already-applied';
+export type CourierCommandReport = { outcome: CourierCommandOutcome };
+
+/**
+ * A TENTATIVA QUE O TOQUE QUIS ATINGIR (Entregas V3 3.3): a corrida e o numero
+ * da tentativa que a tela mostrava no gesto. Ausentes = portal antigo, que nao
+ * distingue tentativa (ver `assertCurrentAttempt`).
+ */
+export type CourierCommandIdentity = {
+  runId?: string | null;
+  attempt?: number | null;
+};
+
+/**
+ * A TENTATIVA DO TOQUE CONTRA A DA ENTREGA — a guarda de V3-RUN03.
+ *
+ * A chave de idempotencia e do GESTO, e o token e da PESSOA: nenhum dos dois
+ * sabe que a entrega voltou para a loja e saiu de novo. Quem sabe e a linha
+ * (`runId` muda a cada despacho, `attemptNo` soma um). Entao:
+ *
+ *   - o toque disse a tentativa e ela nao e a atual (outro numero OU outra
+ *     corrida): 409 `COURIER_STOP_ATTEMPT_STALE`, com a tentativa atual para a
+ *     tela se reconciliar — mesmo com o token valido. A intencao antiga nao
+ *     atinge a tentativa nova, e a nova intencao legitima (com o numero novo)
+ *     passa normalmente;
+ *   - o toque NAO disse a tentativa (portal anterior a 3.3) e a entrega ja
+ *     esta numa saida seguinte (`attemptNo > 1`): 409
+ *     `COURIER_CLIENT_OUTDATED`. `0` e a linha legada (despachada antes da
+ *     coluna) e `1` a primeira saida — as duas continuam valendo sem o campo,
+ *     que e a convivencia de versoes do roteiro (secao 22).
+ *
+ * `runId` ausente com `attempt` presente vale como "sem corrida" (a parada
+ * legada, ou ainda nao despachada, desce com `attempt.runId` nulo).
+ */
+export function assertCurrentAttempt(
+  delivery: { runId: string | null; attemptNo: number },
+  command: CourierCommandIdentity,
+): void {
+  const attempt = command.attempt ?? null;
+  const runId = command.runId ?? null;
+  if (attempt === null && runId === null) {
+    if (delivery.attemptNo > 1) {
+      throw new ConflictException({
+        code: 'COURIER_CLIENT_OUTDATED',
+        message:
+          'Esta tela está desatualizada para esta entrega. Recarregue a página.',
+      });
+    }
+    return;
+  }
+  if (
+    runId !== delivery.runId ||
+    (attempt !== null && attempt !== delivery.attemptNo)
+  ) {
+    throw new ConflictException({
+      code: 'COURIER_STOP_ATTEMPT_STALE',
+      message:
+        'Esta entrega mudou (outra tentativa ou corrida). Atualize a tela.',
+      current: { runId: delivery.runId, attempt: delivery.attemptNo },
+    });
+  }
+  if (attempt === null && delivery.attemptNo > 1) {
+    throw new ConflictException({
+      code: 'COURIER_CLIENT_OUTDATED',
+      message:
+        'Esta tela está desatualizada para esta entrega. Recarregue a página.',
+    });
+  }
+}
+
+/**
+ * O BLOCO `command` DAS RESPOSTAS DE POST. `target` nomeia o alvo do toque —
+ * a entrega (nula no "Voltei", que e da corrida) e, desde o envelope v2
+ * (3.3), a corrida e a tentativa QUE O TOQUE DISSE. Um toque do portal antigo
+ * nao as diz, e elas descem nulas: o servidor nao inventa a tentativa que o
+ * toque quis atingir.
+ */
+export type CourierPortalCommand = {
+  outcome: CourierCommandOutcome | 'replayed';
+  target: {
+    deliveryId: string | null;
+    runId: string | null;
+    attempt: number | null;
+  };
 };
 
 export type CourierPortalHistoryItem = {
@@ -234,10 +371,17 @@ export type CourierPortalView = {
   run: {
     stops: CourierPortalStop[];
     remaining: number;
-  } & CourierReturnState;
+  } & CourierReturnState &
+    CourierPortalRunIdentity;
   today: CourierPortalPeriod;
   period: { days7: CourierPortalPeriod; days30: CourierPortalPeriod };
   history: CourierPortalHistoryItem[];
+  sync: CourierPortalSync;
+};
+
+/** A vista das respostas de POST: a mesma, lida DEPOIS do commit, e o desfecho. */
+export type CourierPortalCommandView = CourierPortalView & {
+  command: CourierPortalCommand;
 };
 
 /**
@@ -251,6 +395,124 @@ export type CourierPositionReceipt = {
   serverNow: string;
 };
 
+/*
+ * ===== O QUE A VISTA DO PORTAL LE (Entregas V3 3.1) =====
+ *
+ * Cada `select` de `readRun` mora numa constante exportada, e nao inline, por
+ * um motivo so: a revisao do portal (`CourierPortalRevision`) e mantida por
+ * gatilhos de banco sobre uma LISTA de colunas, e o contrato de inventario da
+ * integracao (`courier-portal-revision.integration.spec.ts`) compara o que
+ * estas constantes leem com o que os gatilhos observam. Uma coluna nova na
+ * vista sem a coluna no gatilho seria uma leitura que muda sem a revisao
+ * subir — a tela descartaria a mudanca como "mais velha", em silencio.
+ */
+
+/** O entregador: nome, estado e o modelo de pagamento dos totais da vista. */
+export const COURIER_PORTAL_COURIER_SELECT = {
+  name: true,
+  status: true,
+  isActive: true,
+  payModel: true,
+  payFixedCents: true,
+  payPerKmCents: true,
+  payPercentBps: true,
+  payZoneCents: true,
+} satisfies Prisma.CourierSelect;
+
+/**
+ * A filial. Fica FORA da revisao de proposito (ver
+ * `COURIER_PORTAL_UNREVISIONED`): cadastro da loja, e nao estado da corrida.
+ */
+export const COURIER_PORTAL_BRANCH_SELECT = {
+  name: true,
+  publicStoreContactPhone: true,
+  addressLabel: true,
+  latitude: true,
+  longitude: true,
+  deliveryConfig: true,
+  timezone: true,
+  currency: true,
+  locale: true,
+} satisfies Prisma.BranchSelect;
+
+/** As paradas em aberto: o minimo do cliente, a porta, o codigo e a tentativa. */
+export const COURIER_PORTAL_STOP_SELECT = {
+  id: true,
+  orderId: true,
+  code: true,
+  routeSeq: true,
+  customerName: true,
+  phone: true,
+  addressLine: true,
+  neighborhood: true,
+  latitude: true,
+  longitude: true,
+  status: true,
+  items: true,
+  totalCents: true,
+  paymentStatus: true,
+  paymentMethod: true,
+  // O QUE ELE DECLAROU NA PORTA (26/09/2026): entra em `payment.declared`, e
+  // e o que faz `needsDeclaration` cair depois do toque em vez de a tela
+  // perguntar de novo.
+  courierDeclaredPaymentMethod: true,
+  courierDeclaredTenderedCents: true,
+  courierDeclaredAt: true,
+  arrivedAt: true,
+  courierReportedDeliveredAt: true,
+  courierReportedReturnAt: true,
+  returnDueAt: true,
+  deliveredAt: true,
+  // O ESTADO DO CODIGO DA PORTA — nunca o codigo em si. Ver a nota de
+  // `requiresCode` em `CourierPortalStop`.
+  deliveryCode: true,
+  deliveryCodeVerifiedAt: true,
+  deliveryCodeWaivedAt: true,
+  // O CARIMBO QUE SEPARA "EU AVISEI" DE "A LOJA CONFERIU". Depois que o toque
+  // passou a marcar a entrega, o status nao consegue mais fazer essa
+  // distincao sozinho: os dois lados estao em DELIVERED.
+  settledAt: true,
+  returnedAt: true,
+  dispatchedAt: true,
+  distanceMeters: true,
+  plannedLegMeters: true,
+  returnDistanceMeters: true,
+  totalTravelMeters: true,
+  deliveryFeeCents: true,
+  returnRouteDurationSec: true,
+  // A CORRIDA e a TENTATIVA (Entregas V3): `stop.attempt` e `run.id`.
+  runId: true,
+  attemptNo: true,
+} satisfies Prisma.DeliveryOrderSelect;
+
+/** A corrida unica da vista, quando ha uma: identidade e hora de saida. */
+export const COURIER_PORTAL_RUN_SELECT = {
+  id: true,
+  dispatchedAt: true,
+} satisfies Prisma.DeliveryRunSelect;
+
+/** O ticket do pedido publico: como o cliente paga e o recado da porta. */
+export const COURIER_PORTAL_TICKET_SELECT = {
+  orderId: true,
+  paymentIntent: true,
+  // O QUE O CLIENTE VAI ESTENDER NA MAO, e nao o troco.
+  //
+  // `cashChangeCents` continua vindo porque e o numero que a loja usa; quem
+  // fala com o motoboy e `cashTenderedCents`. Ver a nota de `changeForCents`
+  // em `stopPayment`.
+  cashTenderedCents: true,
+  cashChangeCents: true,
+  customerNote: true,
+  addressReference: true,
+} satisfies Prisma.PublicOrderTicketSelect;
+
+/** O que falta da conta do pedido — e o que decide "cobrar" ou "pago". */
+export const COURIER_PORTAL_BILL_SELECT = {
+  orderId: true,
+  totalCents: true,
+  paidCents: true,
+} satisfies Prisma.BillSelect;
+
 /**
  * A projecao das entregas ENCERRADAS: nunca nome, telefone nem endereco.
  *
@@ -259,7 +521,7 @@ export type CourierPositionReceipt = {
  * lida para o historico e para os agregados, e carimbo de volta nao e dado de
  * cliente — e o trabalho do proprio entregador.
  */
-const HISTORY_SELECT = {
+export const COURIER_PORTAL_HISTORY_SELECT = {
   id: true,
   code: true,
   neighborhood: true,
@@ -276,6 +538,54 @@ const HISTORY_SELECT = {
   totalTravelMeters: true,
   deliveryFeeCents: true,
 } satisfies Prisma.DeliveryOrderSelect;
+
+/**
+ * O INVENTARIO DA PROJECAO: por tabela, as colunas que `readRun` LE (os
+ * `select` acima) e as que ele FILTRA (os `where`, alem de tenant e filial).
+ * E a lista que os gatilhos da revisao precisam cobrir.
+ */
+export const COURIER_PORTAL_PROJECTION = {
+  Courier: {
+    selects: [COURIER_PORTAL_COURIER_SELECT],
+    filters: [],
+  },
+  DeliveryOrder: {
+    selects: [COURIER_PORTAL_STOP_SELECT, COURIER_PORTAL_HISTORY_SELECT],
+    filters: ['courierId', 'status', 'returnedAt', 'settledAt', 'deliveredAt'],
+  },
+  DeliveryRun: {
+    selects: [COURIER_PORTAL_RUN_SELECT],
+    filters: ['courierId'],
+  },
+  PublicOrderTicket: {
+    selects: [COURIER_PORTAL_TICKET_SELECT],
+    filters: ['orderId'],
+  },
+  Bill: {
+    selects: [COURIER_PORTAL_BILL_SELECT],
+    filters: ['orderId'],
+  },
+} as const;
+
+/**
+ * O QUE A VISTA LE E DE PROPOSITO NAO SOBE A REVISAO — com o motivo.
+ *
+ * O contrato de inventario exige que estas tabelas NAO tenham gatilho de
+ * revisao: aparecer aqui e uma decisao, nao um esquecimento.
+ */
+export const COURIER_PORTAL_UNREVISIONED = {
+  Branch:
+    'Cadastro da loja (nome, telefone, fuso, endereco, taxas). Nao e estado da corrida e nao decide comando nenhum; muda raramente e a proxima leitura o traz.',
+  CourierRunToken:
+    'Posicao, presenca (lastSeenAt) e tracking evoluem separados da operacao (V3-SYN09): cada batida de GPS subindo a revisao invalidaria dinheiro, pedido e permissao a cada 30 s. O portal ordena o tracking pelo proprio trackingRevision.',
+} as const;
+
+/**
+ * De quanto em quanto tempo abrir o portal regrava `lastSeenAt`. A batida de
+ * posicao ja carimba a presenca a cada 30 s com a pagina aberta; a leitura so
+ * precisa dizer "abriu", e nao escrever uma linha a cada GET.
+ */
+export const COURIER_PORTAL_SEEN_THROTTLE_MS = 60_000;
 
 type HistoryRow = {
   id: string;
@@ -389,7 +699,7 @@ export class CourierLinkService {
     const expiresAt = new Date(now.getTime() + COURIER_LINK_TTL_MS);
 
     const live = await this.liveRun(user.tenantId, branchId, courier.id, now);
-    let runId: string;
+    let linkId: string;
     let token: string;
     let sentCount: number;
     if (live) {
@@ -436,15 +746,15 @@ export class CourierLinkService {
           message: 'O link deste entregador mudou. Tente de novo.',
         });
       }
-      runId = live.id;
+      linkId = live.id;
       token = derived.token;
       sentCount = live.sentCount + 1;
     } else {
-      runId = randomUUID();
-      const derived = derivedCourierLinkToken(runId, keyring.current);
+      linkId = randomUUID();
+      const derived = derivedCourierLinkToken(linkId, keyring.current);
       await this.prisma.courierRunToken.create({
         data: {
-          id: runId,
+          id: linkId,
           tenantId: user.tenantId,
           branchId,
           courierId: courier.id,
@@ -495,7 +805,7 @@ export class CourierLinkService {
       userId: user.sub,
       action: 'courier.link.sent',
       entity: 'CourierRunToken',
-      entityId: runId,
+      entityId: linkId,
       metadata: {
         courierId: courier.id,
         sentVia: via,
@@ -571,176 +881,72 @@ export class CourierLinkService {
   // O PORTAL: ler e relatar
   // ======================================================================
 
-  /** A vista inteira do portal. Toca `lastSeenAt` — foi aberto agora. */
+  /**
+   * A vista inteira do portal, com a REVISAO que a ordena (Entregas V3 3.1).
+   *
+   * ===== UM RETRATO SO =====
+   *
+   * A parte operacional — revisao, entregador, filial, paradas, historico,
+   * corrida, ticket e conta — e lida numa transacao `RepeatableRead`: todas as
+   * consultas veem o MESMO instante do banco. Antes eram seis consultas
+   * soltas, e uma conta paga entre a leitura das paradas e a da conta saia na
+   * vista como "cobrar R$ 50,80" ao lado de uma parada ja conferida — nenhuma
+   * versao do mundo tinha as duas coisas juntas. Com o retrato, a
+   * `sync.revision` que desce e EXATAMENTE a do conteudo: os gatilhos sobem a
+   * revisao no COMMIT de quem escreveu, e o retrato ve o commit inteiro
+   * (conteudo e revisao) ou nada dele. Uma leitura que comecou depois mas leu
+   * um estado anterior carrega a revisao anterior, e a tela a descarta
+   * (V3-SYN03).
+   *
+   * O tracking fica fora do retrato de proposito: GPS evolui separado
+   * (V3-SYN09) e tem a sua propria regua (`trackingRevision`).
+   *
+   * ===== NUNCA DENTRO DE UMA TRANSACAO AMBIENTE =====
+   *
+   * Dentro do kernel de idempotencia, `$transaction` reaproveitaria o tx do
+   * comando (ReadCommitted) e leria a escrita do proprio comando ANTES de o
+   * gatilho subir a revisao, que so sobe no COMMIT: conteudo novo com revisao
+   * velha, exatamente a mentira que a revisao existe para impedir. As
+   * respostas de POST leem a vista DEPOIS do commit (ver `command` no
+   * controller), e este metodo recusa ser chamado de outro jeito.
+   *
+   * `lastSeenAt` e gravado DEPOIS do retrato, fora dele e com teto de uma
+   * escrita por minuto: presenca nao e projecao, e uma escrita por GET era
+   * uma linha a mais no WAL a cada abertura da tela.
+   */
   async readRun(
     run: CourierRunContext,
     now: Date = new Date(),
   ): Promise<CourierPortalView> {
-    const [courier, branch, active, closed, tracking] = await Promise.all([
-      this.prisma.courier.findFirst({
-        where: {
-          id: run.courierId,
-          tenantId: run.tenantId,
-          branchId: run.branchId,
-        },
-        select: {
-          name: true,
-          status: true,
-          isActive: true,
-          payModel: true,
-          payFixedCents: true,
-          payPerKmCents: true,
-          payPercentBps: true,
-          payZoneCents: true,
-        },
-      }),
-      this.prisma.branch.findFirst({
-        where: { id: run.branchId, tenantId: run.tenantId },
-        select: {
-          name: true,
-          publicStoreContactPhone: true,
-          addressLabel: true,
-          latitude: true,
-          longitude: true,
-          deliveryConfig: true,
-          timezone: true,
-          currency: true,
-          locale: true,
-        },
-      }),
-      this.prisma.deliveryOrder.findMany({
-        where: {
-          tenantId: run.tenantId,
-          branchId: run.branchId,
-          courierId: run.courierId,
-          OR: [
-            { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
-            { status: 'DELIVERED', returnedAt: null },
-          ],
-        },
-        select: {
-          id: true,
-          orderId: true,
-          code: true,
-          routeSeq: true,
-          customerName: true,
-          phone: true,
-          addressLine: true,
-          neighborhood: true,
-          latitude: true,
-          longitude: true,
-          status: true,
-          items: true,
-          totalCents: true,
-          paymentStatus: true,
-          paymentMethod: true,
-          // O QUE ELE DECLAROU NA PORTA (26/09/2026): entra em
-          // `payment.declared`, e e o que faz `needsDeclaration` cair depois
-          // do toque em vez de a tela perguntar de novo.
-          courierDeclaredPaymentMethod: true,
-          courierDeclaredTenderedCents: true,
-          courierDeclaredAt: true,
-          arrivedAt: true,
-          courierReportedDeliveredAt: true,
-          courierReportedReturnAt: true,
-          returnDueAt: true,
-          deliveredAt: true,
-          // O ESTADO DO CODIGO DA PORTA — nunca o codigo em si. Ver a nota de
-          // `requiresCode` em `CourierPortalStop`.
-          deliveryCode: true,
-          deliveryCodeVerifiedAt: true,
-          deliveryCodeWaivedAt: true,
-          // O CARIMBO QUE SEPARA "EU AVISEI" DE "A LOJA CONFERIU". Depois que
-          // o toque passou a marcar a entrega, o status nao consegue mais
-          // fazer essa distincao sozinho: os dois lados estao em DELIVERED.
-          settledAt: true,
-          returnedAt: true,
-          dispatchedAt: true,
-          distanceMeters: true,
-          plannedLegMeters: true,
-          returnDistanceMeters: true,
-          totalTravelMeters: true,
-          deliveryFeeCents: true,
-          returnRouteDurationSec: true,
-        },
-      }),
-      this.prisma.deliveryOrder.findMany({
-        where: {
-          tenantId: run.tenantId,
-          branchId: run.branchId,
-          courierId: run.courierId,
-          status: 'DELIVERED',
-          // "FECHADO" QUER DIZER QUE A LOJA CONFERIU, e quem responde isso e
-          // `settledAt`. Antes do toque do motoboy o status bastava, porque so
-          // a baixa do operador produzia DELIVERED. Agora o proprio entregador
-          // produz esse status, e sem esta linha o portal passaria a contar
-          // como fechada — e a EXIBIR VALOR A RECEBER por — uma corrida que a
-          // loja ainda nao conferiu. Numero de dinheiro que nasce do proprio
-          // bolso de quem vai receber e briga marcada no fim do dia.
-          settledAt: { not: null },
-          deliveredAt: { gte: new Date(now.getTime() - 30 * DAY_MS) },
-        },
-        select: HISTORY_SELECT,
-        orderBy: [{ deliveredAt: 'desc' }, { id: 'asc' }],
-        take: PERIOD_ROWS,
-      }),
+    if (this.prisma.hasAmbientTransaction()) {
+      throw internalError(
+        'COURIER_PORTAL_READ_INSIDE_TRANSACTION',
+        'A vista do portal e lida depois do commit, nunca dentro da transacao de um comando.',
+      );
+    }
+    const [snapshot, tracking] = await Promise.all([
+      this.readPortalSnapshot(run, now),
       this.journeys.tracking(run),
     ]);
+    const {
+      revision,
+      courier,
+      branch,
+      active,
+      closed,
+      identity,
+      deliveryRun,
+      tickets,
+      bills,
+    } = snapshot;
     // Entregador apagado ou desativado depois do envio: o link morre com o
     // mesmo 404 do token inexistente.
     if (!courier || !courier.isActive || !branch) {
       throw new NotFoundException('Link não encontrado');
     }
 
-    await this.prisma.courierRunToken.updateMany({
-      where: { id: run.runId, tenantId: run.tenantId, branchId: run.branchId },
-      data: { lastSeenAt: now },
-    });
+    await this.markSeen(run, now);
 
-    /*
-     * COMO CADA PARADA PAGA (decisao do dono, 18/09/2026). O troco PROMETIDO
-     * e a intencao de pagamento moram no ticket do pedido publico; o que
-     * falta da conta mora na `Bill`. DUAS consultas separadas, escopadas por
-     * tenant+filial, e nenhum `include`: o guard de runtime do Prisma so
-     * inspeciona linhas de topo, e uma linha trazida por travessia passaria
-     * direto — a mesma regra do storefront, aplicada aqui por convencao.
-     */
-    const orderIds = active
-      .map((row) => row.orderId)
-      .filter((value): value is string => value !== null);
-    const [tickets, bills] =
-      orderIds.length === 0
-        ? [[], []]
-        : await Promise.all([
-            this.prisma.publicOrderTicket.findMany({
-              where: {
-                tenantId: run.tenantId,
-                branchId: run.branchId,
-                orderId: { in: orderIds },
-              },
-              select: {
-                orderId: true,
-                paymentIntent: true,
-                // O QUE O CLIENTE VAI ESTENDER NA MAO, e nao o troco.
-                //
-                // `cashChangeCents` continua vindo porque e o numero que a
-                // loja usa; quem fala com o motoboy e `cashTenderedCents`.
-                // Ver a nota de `changeForCents` em `stopPayment`.
-                cashTenderedCents: true,
-                cashChangeCents: true,
-                customerNote: true,
-                addressReference: true,
-              },
-            }),
-            this.prisma.bill.findMany({
-              where: {
-                tenantId: run.tenantId,
-                branchId: run.branchId,
-                orderId: { in: orderIds },
-              },
-              select: { orderId: true, totalCents: true, paidCents: true },
-            }),
-          ]);
     const ticketByOrder = new Map(tickets.map((row) => [row.orderId, row]));
     const billByOrder = new Map(bills.map((row) => [row.orderId, row]));
 
@@ -791,6 +997,7 @@ export class CourierLinkService {
         requiresCode: row ? codigoPendente(row) : false,
         canArrive: stop.canArrive,
         canDeliver: stop.canDeliver,
+        attempt: { runId: row?.runId ?? null, no: row?.attemptNo ?? 0 },
       };
     });
 
@@ -887,6 +1094,7 @@ export class CourierLinkService {
         stops,
         remaining: view.remaining,
         ...readReturnState([...active, ...justReturned], now),
+        ...runIdentityView(identity, deliveryRun),
       },
       today: period(localDay.startAt),
       period: {
@@ -908,7 +1116,164 @@ export class CourierLinkService {
           payReason: pay.calculado ? null : pay.motivo,
         };
       }),
+      // O canal de mudancas (3.6) ainda nao existe: `null` e a unica verdade.
+      sync: { revision, channel: null },
     };
+  }
+
+  /**
+   * O RETRATO: revisao e conteudo operacional na mesma transacao
+   * `RepeatableRead` (ver `readRun`). A revisao e a PRIMEIRA leitura — e ela
+   * que fixa o instante do retrato — e todas as outras consultas saem do
+   * mesmo `tx`, escopadas por tenant e filial, sem `include` (o guard de
+   * runtime do Prisma so inspeciona linhas de topo).
+   */
+  private readPortalSnapshot(run: CourierRunContext, now: Date) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const revisionRow = await tx.courierPortalRevision.findFirst({
+          where: {
+            tenantId: run.tenantId,
+            branchId: run.branchId,
+            courierId: run.courierId,
+          },
+          select: { revision: true },
+        });
+        const [courier, branch, active, closed] = await Promise.all([
+          tx.courier.findFirst({
+            where: {
+              id: run.courierId,
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+            },
+            select: COURIER_PORTAL_COURIER_SELECT,
+          }),
+          tx.branch.findFirst({
+            where: { id: run.branchId, tenantId: run.tenantId },
+            select: COURIER_PORTAL_BRANCH_SELECT,
+          }),
+          tx.deliveryOrder.findMany({
+            where: {
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              courierId: run.courierId,
+              OR: [
+                { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
+                { status: 'DELIVERED', returnedAt: null },
+              ],
+            },
+            select: COURIER_PORTAL_STOP_SELECT,
+          }),
+          tx.deliveryOrder.findMany({
+            where: {
+              tenantId: run.tenantId,
+              branchId: run.branchId,
+              courierId: run.courierId,
+              status: 'DELIVERED',
+              // "FECHADO" QUER DIZER QUE A LOJA CONFERIU, e quem responde isso
+              // e `settledAt`. Antes do toque do motoboy o status bastava,
+              // porque so a baixa do operador produzia DELIVERED. Agora o
+              // proprio entregador produz esse status, e sem esta linha o
+              // portal passaria a contar como fechada — e a EXIBIR VALOR A
+              // RECEBER por — uma corrida que a loja ainda nao conferiu.
+              // Numero de dinheiro que nasce do proprio bolso de quem vai
+              // receber e briga marcada no fim do dia.
+              settledAt: { not: null },
+              deliveredAt: { gte: new Date(now.getTime() - 30 * DAY_MS) },
+            },
+            select: COURIER_PORTAL_HISTORY_SELECT,
+            orderBy: [{ deliveredAt: 'desc' }, { id: 'asc' }],
+            take: PERIOD_ROWS,
+          }),
+        ]);
+
+        const identity = portalRunIdentity(active);
+        const deliveryRun = identity.runId
+          ? await tx.deliveryRun.findFirst({
+              where: {
+                id: identity.runId,
+                tenantId: run.tenantId,
+                branchId: run.branchId,
+                courierId: run.courierId,
+              },
+              select: COURIER_PORTAL_RUN_SELECT,
+            })
+          : null;
+
+        /*
+         * COMO CADA PARADA PAGA (decisao do dono, 18/09/2026). O troco
+         * PROMETIDO e a intencao de pagamento moram no ticket do pedido
+         * publico; o que falta da conta mora na `Bill`. DUAS consultas
+         * separadas, escopadas por tenant+filial, e nenhum `include` — a mesma
+         * regra do storefront, aplicada aqui por convencao.
+         */
+        const orderIds = active
+          .map((row) => row.orderId)
+          .filter((value): value is string => value !== null);
+        const [tickets, bills] =
+          orderIds.length === 0
+            ? [[], []]
+            : await Promise.all([
+                tx.publicOrderTicket.findMany({
+                  where: {
+                    tenantId: run.tenantId,
+                    branchId: run.branchId,
+                    orderId: { in: orderIds },
+                  },
+                  select: COURIER_PORTAL_TICKET_SELECT,
+                }),
+                tx.bill.findMany({
+                  where: {
+                    tenantId: run.tenantId,
+                    branchId: run.branchId,
+                    orderId: { in: orderIds },
+                  },
+                  select: COURIER_PORTAL_BILL_SELECT,
+                }),
+              ]);
+        return {
+          revision: revisionRow?.revision ?? 0,
+          courier,
+          branch,
+          active,
+          closed,
+          identity,
+          deliveryRun,
+          tickets,
+          bills,
+        };
+      },
+      {
+        isolationLevel: 'RepeatableRead',
+        maxWait: 5_000,
+        timeout: 10_000,
+      },
+    );
+  }
+
+  /**
+   * "Abriu o portal" — no maximo uma escrita por minuto por link, e nunca
+   * voltando no tempo (a leitura de um relogio mais antigo nao apaga a
+   * presenca mais nova). Fora do retrato: presenca nao e projecao, e esta
+   * coluna nao sobe a revisao (V3-SYN09).
+   */
+  private async markSeen(run: CourierRunContext, now: Date) {
+    await this.prisma.courierRunToken.updateMany({
+      where: {
+        id: run.linkId,
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        OR: [
+          { lastSeenAt: null },
+          {
+            lastSeenAt: {
+              lt: new Date(now.getTime() - COURIER_PORTAL_SEEN_THROTTLE_MS),
+            },
+          },
+        ],
+      },
+      data: { lastSeenAt: now },
+    });
   }
 
   /**
@@ -944,7 +1309,7 @@ export class CourierLinkService {
       });
     }
     await this.prisma.courierRunToken.updateMany({
-      where: { id: run.runId, tenantId: run.tenantId, branchId: run.branchId },
+      where: { id: run.linkId, tenantId: run.tenantId, branchId: run.branchId },
       data: {
         lastLatitude: position.latitude,
         lastLongitude: position.longitude,
@@ -987,13 +1352,24 @@ export class CourierLinkService {
    * `apps/menu/src/courier/api.ts`) e o kernel de idempotencia responde o
    * replay relendo a vista, sem reentrar neste metodo. O 409 so aparece para
    * um "Cheguei" genuinamente fora de ordem.
+   *
+   * DEVOLVE SO O DESFECHO (Entregas V3 3.1): quem monta a vista e o controller,
+   * DEPOIS do commit — lida aqui dentro, ela sairia com a revisao de antes do
+   * proprio toque. `applied` quando a chegada nasceu agora; `already-applied`
+   * na repeticao (ou numa parada que nao esta na rua).
+   *
+   * A TENTATIVA (3.3): o toque que disse outra tentativa e recusado antes de
+   * qualquer escrita (`assertCurrentAttempt`), e o CAS so grava na tentativa
+   * que a guarda conferiu.
    */
   async reportArrived(
     run: CourierRunContext,
     deliveryId: string,
     now: Date = new Date(),
-  ) {
+    identity: CourierCommandIdentity = {},
+  ): Promise<CourierCommandReport> {
     const delivery = await this.findOwnDelivery(run, deliveryId);
+    assertCurrentAttempt(delivery, identity);
     if (delivery.arrivedAt === null && delivery.courierReportedDeliveredAt) {
       throw new ConflictException({
         code: 'COURIER_RUN_STOP_ALREADY_REPORTED',
@@ -1008,7 +1384,7 @@ export class CourierLinkService {
     ) {
       const link = await this.prisma.courierRunToken.findFirst({
         where: {
-          id: run.runId,
+          id: run.linkId,
           tenantId: run.tenantId,
           branchId: run.branchId,
         },
@@ -1033,6 +1409,7 @@ export class CourierLinkService {
           courierId: run.courierId,
           status: 'DISPATCHED',
           arrivedAt: null,
+          attemptNo: delivery.attemptNo,
         },
         data: {
           arrivedAt: now,
@@ -1047,9 +1424,10 @@ export class CourierLinkService {
           run.branchId,
           delivery.id,
         );
+        return { outcome: 'applied' };
       }
     }
-    return this.readRun(run, now);
+    return { outcome: 'already-applied' };
   }
 
   /**
@@ -1077,14 +1455,28 @@ export class CourierLinkService {
    * incrementa a tentativa ANTES de responder, na mesma escrita que a consome,
    * e quando ele afeta zero linhas a resposta e recusa — nunca "deixa passar
    * porque o banco nao respondeu".
+   *
+   * O ACERTO devolve o desfecho (Entregas V3 3.1): `applied` quando esta
+   * conferencia gravou `deliveryCodeVerifiedAt`; `already-applied` quando nao
+   * havia o que conferir ou outro toque conferiu no mesmo instante.
+   *
+   * A TENTATIVA (3.3) e conferida antes do codigo: um "Conferir" de uma saida
+   * anterior recebe o 409 da tentativa velha e NAO gasta uma das cinco
+   * tentativas da saida atual. Os dois CAS so escrevem na tentativa conferida.
    */
   async verifyDeliveryCode(
     run: CourierRunContext,
     deliveryId: string,
     codigoDigitado: string,
     now: Date = new Date(),
-  ) {
+    identity: CourierCommandIdentity = {},
+  ): Promise<{
+    ok: true;
+    restantes: number;
+    outcome: CourierCommandOutcome;
+  }> {
     const delivery = await this.findOwnDelivery(run, deliveryId);
+    assertCurrentAttempt(delivery, identity);
 
     // Ja liberada pela loja, ja conferida, ou nunca exigiu: a tela nao deveria
     // ter chegado aqui, e responder "ok" e mais honesto que inventar um erro.
@@ -1093,7 +1485,11 @@ export class CourierLinkService {
       delivery.deliveryCodeVerifiedAt !== null ||
       delivery.deliveryCodeWaivedAt !== null
     ) {
-      return { ok: true as const, restantes: MAX_TENTATIVAS };
+      return {
+        ok: true as const,
+        restantes: MAX_TENTATIVAS,
+        outcome: 'already-applied',
+      };
     }
 
     if (delivery.deliveryCodeAttempts >= MAX_TENTATIVAS) {
@@ -1113,6 +1509,7 @@ export class CourierLinkService {
           branchId: run.branchId,
           courierId: run.courierId,
           deliveryCodeVerifiedAt: null,
+          attemptNo: delivery.attemptNo,
         },
         data: { deliveryCodeVerifiedAt: now },
       });
@@ -1129,7 +1526,11 @@ export class CourierLinkService {
         run.branchId,
         delivery.id,
       );
-      return { ok: true as const, restantes: MAX_TENTATIVAS };
+      return {
+        ok: true as const,
+        restantes: MAX_TENTATIVAS,
+        outcome: aceito.count === 1 ? 'applied' : 'already-applied',
+      };
     }
 
     /*
@@ -1149,6 +1550,7 @@ export class CourierLinkService {
         courierId: run.courierId,
         deliveryCodeAttempts: delivery.deliveryCodeAttempts,
         deliveryCodeVerifiedAt: null,
+        attemptNo: delivery.attemptNo,
       },
       data: { deliveryCodeAttempts: { increment: 1 } },
     });
@@ -1252,14 +1654,32 @@ export class CourierLinkService {
    *
    * O DINHEIRO CONTINUA INTOCADO: nada de `settledAt`, `ExternalPaymentRecord`,
    * caixa ou recebimento — a baixa e o Recolher cuidam disso.
+   *
+   * DEVOLVE SO O DESFECHO (Entregas V3 3.1): `applied` quando o relato foi
+   * registrado agora (inclusive o bilhete do empate com a baixa);
+   * `already-applied` no toque repetido. A vista e lida pelo controller DEPOIS
+   * do commit do kernel — aqui dentro ela sairia com a revisao de antes deste
+   * toque, porque a revisao so sobe no COMMIT.
+   *
+   * ===== A TENTATIVA (Entregas V3 3.3) =====
+   *
+   * O toque que disse outra tentativa (ou o portal antigo numa saida seguinte)
+   * e recusado ANTES de tudo, e de novo SOB A TRAVA da entrega: um redespacho
+   * que commitou entre a leitura e a trava tambem recusa, em vez de o toque
+   * velho concluir a saida nova. O CAS so casa a tentativa conferida — o
+   * segundo aparelho na MESMA tentativa perde o CAS e recebe
+   * `already-applied` com a vista (V3-CMD08): um fato so, duas respostas
+   * recuperaveis.
    */
   async reportDelivered(
     run: CourierRunContext,
     deliveryId: string,
     now: Date = new Date(),
     declaration?: CourierDeliveredDeclaration,
-  ) {
+    identity: CourierCommandIdentity = {},
+  ): Promise<CourierCommandReport> {
     const delivery = await this.findOwnDelivery(run, deliveryId);
+    assertCurrentAttempt(delivery, identity);
     /*
      * A GUARDA DO CODIGO, E ELA VEM ANTES DE TUDO.
      *
@@ -1313,7 +1733,7 @@ export class CourierLinkService {
       delivery.status !== 'DISPATCHED' ||
       delivery.courierReportedDeliveredAt !== null
     ) {
-      return this.readRun(run, now);
+      return { outcome: 'already-applied' };
     }
     const actor = courierDomainActor(run);
     const outcome = await this.prisma.$transaction(async (tx) => {
@@ -1361,12 +1781,17 @@ export class CourierLinkService {
           deliveryCodeVerifiedAt: true,
           deliveryCodeWaivedAt: true,
           settledAt: true,
+          runId: true,
+          attemptNo: true,
           order: { select: { bill: { select: { id: true } } } },
         },
       });
       // Tirada deste entregador entre a leitura e a trava: a de outro
       // entregador recebe o mesmo 404 da inexistente.
       if (!locked) throw new NotFoundException('Entrega não encontrada');
+      // A tentativa, RELIDA sob a trava: o redespacho que commitou depois da
+      // primeira leitura tambem recusa o toque velho.
+      assertCurrentAttempt(locked, identity);
       if ((locked.order?.bill?.id ?? null) !== billId) {
         throw new ConflictException({
           code: 'DELIVERY_BILL_CHANGED',
@@ -1390,6 +1815,8 @@ export class CourierLinkService {
           courierId: run.courierId,
           status: 'DISPATCHED',
           courierReportedDeliveredAt: null,
+          // SO A TENTATIVA CONFERIDA SOB A TRAVA (V3-CMD08, V3-RUN03).
+          attemptNo: locked.attemptNo,
         },
         data: {
           status: 'DELIVERED',
@@ -1455,6 +1882,7 @@ export class CourierLinkService {
               status: 'DELIVERED',
               settledAt: { not: null },
               courierReportedDeliveredAt: null,
+              attemptNo: locked.attemptNo,
             },
             data: { courierReportedDeliveredAt: now, ...declarationData },
           })
@@ -1529,7 +1957,7 @@ export class CourierLinkService {
       }
       await tx.courierRunToken.updateMany({
         where: {
-          id: run.runId,
+          id: run.linkId,
           tenantId: run.tenantId,
           branchId: run.branchId,
         },
@@ -1555,7 +1983,7 @@ export class CourierLinkService {
       );
       this.delivery.physical.announce(outcome.effects);
     }
-    return this.readRun(run, now);
+    return { outcome: outcome.registrado ? 'applied' : 'already-applied' };
   }
 
   /**
@@ -1565,8 +1993,25 @@ export class CourierLinkService {
    * NAO grava `returnedAt` — o operador confirma, no recolhimento. Com parada
    * despachada sem relato, e contradicao (voltou com comida na mochila) e a
    * rota recusa com 409.
+   *
+   * Devolve so o desfecho (Entregas V3 3.1): `applied` quando carimbou alguma
+   * parada agora, `already-applied` no "Voltei" repetido.
+   *
+   * A CORRIDA (Entregas V3 3.3): com `scope.runId`, o bloqueio de parada
+   * pendente e o carimbo ficam dentro DESTA corrida — o "Voltei" de uma volta
+   * nao e barrado pela corrida seguinte ja atribuida, nem carimba paradas de
+   * outra saida. Sem ela (portal antigo), todas as paradas do entregador
+   * ainda sem volta confirmada, como sempre.
    */
-  async reportReturn(run: CourierRunContext, now: Date = new Date()) {
+  async reportReturn(
+    run: CourierRunContext,
+    now: Date = new Date(),
+    scope: { runId?: string | null } = {},
+  ): Promise<CourierCommandReport> {
+    const runId = scope.runId ?? null;
+    // So a corrida pedida, quando o toque a disse. Filtro de CORRIDA, nunca de
+    // tenant: tenant e filial continuam literais em cada consulta abaixo.
+    const ofRun = runId === null ? {} : { runId };
     // `tenantId`/`branchId` LITERAIS em cada consulta, e nao num objeto
     // espalhado: o gate de escopo por tenant le o argumento como texto.
     const unreported = await this.prisma.deliveryOrder.count({
@@ -1576,6 +2021,7 @@ export class CourierLinkService {
         courierId: run.courierId,
         status: 'DISPATCHED',
         courierReportedDeliveredAt: null,
+        ...ofRun,
       },
     });
     if (unreported > 0) {
@@ -1593,6 +2039,7 @@ export class CourierLinkService {
         status: { in: ['DISPATCHED', 'DELIVERED'] },
         returnedAt: null,
         courierReportedReturnAt: null,
+        ...ofRun,
       },
       data: { courierReportedReturnAt: now },
     });
@@ -1605,6 +2052,7 @@ export class CourierLinkService {
           courierId: run.courierId,
           courierReportedReturnAt: now,
           returnedAt: null,
+          ...ofRun,
         },
         select: { id: true, runId: true },
       });
@@ -1639,8 +2087,9 @@ export class CourierLinkService {
       for (const row of touched) {
         this.delivery.announceCourierReport(run.tenantId, run.branchId, row.id);
       }
+      return { outcome: 'applied' };
     }
-    return this.readRun(run, now);
+    return { outcome: 'already-applied' };
   }
 
   // ======================================================================
@@ -1704,6 +2153,9 @@ export class CourierLinkService {
         // A CORRIDA a que a parada pertence (26/09/2026): e nela que o relato
         // da ultima parada carimba a volta prevista. Nula na linha legada.
         runId: true,
+        // A TENTATIVA (Entregas V3 3.3): com `runId`, e o que
+        // `assertCurrentAttempt` compara com o que o toque disse.
+        attemptNo: true,
         // COMO A PORTA PAGA, para recusar uma declaracao onde nao ha o que
         // receber (pre-pago, cortesia). `orderId` puxa ticket e conta so
         // quando uma declaracao de fato chegou.
@@ -1760,7 +2212,7 @@ export class CourierLinkService {
 
   private async touch(run: CourierRunContext, now: Date) {
     await this.prisma.courierRunToken.updateMany({
-      where: { id: run.runId, tenantId: run.tenantId, branchId: run.branchId },
+      where: { id: run.linkId, tenantId: run.tenantId, branchId: run.branchId },
       data: { lastSeenAt: now },
     });
   }
@@ -1845,6 +2297,85 @@ function normalizeDeclaration(
     });
   }
   return { paymentMethod, tenderedCents };
+}
+
+/**
+ * A CORRIDA DA VISTA, decidida pelas paradas que JA SAIRAM da loja
+ * (despachadas ou entregues sem volta confirmada). A parada so atribuida ainda
+ * nao e de corrida nenhuma — e a proxima reserva.
+ *
+ *   - uma `DeliveryRun` so, sem parada legada: essa e a corrida (`runId`);
+ *   - tudo legado (sem `runId`): `legacy`, e a hora de saida comum quando ha
+ *     uma so (o par `courierId + dispatchedAt` do adaptador legado);
+ *   - corridas misturadas, ou legado com corrida: `legacy` sem identidade. O
+ *     agrupamento pela corrida ativa e o passo 3.4; ate la a vista diz que nao
+ *     tem uma identidade unica em vez de escolher uma.
+ */
+type PortalRunIdentity = {
+  runId: string | null;
+  legacy: boolean;
+  legacyDispatchedAt: Date | null;
+};
+
+function portalRunIdentity(
+  active: ReadonlyArray<{
+    status: string;
+    runId: string | null;
+    dispatchedAt: Date | null;
+  }>,
+): PortalRunIdentity {
+  const out = active.filter(
+    (row) => row.status === 'DISPATCHED' || row.status === 'DELIVERED',
+  );
+  if (out.length === 0) {
+    return { runId: null, legacy: false, legacyDispatchedAt: null };
+  }
+  const runIds = new Set(
+    out
+      .map((row) => row.runId)
+      .filter((value): value is string => value !== null),
+  );
+  const legacyRows = out.filter((row) => row.runId === null);
+  if (legacyRows.length === 0 && runIds.size === 1) {
+    return { runId: [...runIds][0], legacy: false, legacyDispatchedAt: null };
+  }
+  const departures = new Set(
+    legacyRows.map((row) => row.dispatchedAt?.getTime() ?? null),
+  );
+  const [departure] = [...departures];
+  return {
+    runId: null,
+    legacy: true,
+    legacyDispatchedAt:
+      runIds.size === 0 && departures.size === 1 && departure != null
+        ? new Date(departure)
+        : null,
+  };
+}
+
+/**
+ * A identidade que desce. A corrida que as paradas apontam mas que o retrato
+ * nao achou (nao deveria acontecer: a chave estrangeira e RESTRICT) vira
+ * legado sem identidade, e nao um id que o banco nao confirma.
+ */
+function runIdentityView(
+  identity: PortalRunIdentity,
+  deliveryRun: { id: string; dispatchedAt: Date } | null,
+): CourierPortalRunIdentity {
+  if (identity.runId !== null) {
+    return deliveryRun
+      ? {
+          id: deliveryRun.id,
+          dispatchedAt: deliveryRun.dispatchedAt.toISOString(),
+          legacy: false,
+        }
+      : { id: null, dispatchedAt: null, legacy: true };
+  }
+  return {
+    id: null,
+    dispatchedAt: identity.legacyDispatchedAt?.toISOString() ?? null,
+    legacy: identity.legacy,
+  };
 }
 
 /** Ida + volta quando medida; so a ida quando a volta ainda nao existe. */
