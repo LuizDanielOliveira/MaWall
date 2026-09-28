@@ -5066,3 +5066,37 @@ iguais às da final.
 
 O `gate:local` completo não foi rodado, como pedido. Não houve benchmark de
 tempo.
+
+### Integração do visual e acessibilidade do incremento 7 na branch
+
+Os cinco commits da frente entraram por cherry-pick sobre o `579a96fd`.
+
+**Conflitos resolvidos:**
+- **`scripts/capture-delivery-evidence.mjs`, com a Sinapse:** ficaram as duas
+  listas de casos. O último caso da Sinapse ganhou o `},` que era comum aos
+  dois lados. Na linha de fatos, o trecho do inc. 7 (`screenGate` e
+  `covered`) entrou antes de `stageRows`, como no ramo dele.
+- **Documentos:** as duas seções ficaram.
+
+**Gate:** `pnpm gate:local -- --required --fail-fast` no `2294ed57`, OK, 53
+etapas verdes em 26,2 min.
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários | 671 suítes, 9.331 testes |
+| Integração | 136 suítes, 1.059 testes |
+| Menu | 992/992 |
+| Web | 3.671/3.671 |
+| `pnpm test:e2e` | 11 suítes, 34/34 |
+| `/app/delivery` | 396,85 KiB de 400 |
+
+**Matriz: 172 aprovados.** Entraram V3-UX01, UX05, UX07, UX09 e UX10, e os
+herdados V2-U08, U09 e U14. Nos que dependem de leitor de tela, a nota diz que
+a prova é pelo jsdom e pela árvore de acessibilidade, e que o leitor real
+segue bloqueado.
+
+Ficam parciais:
+- **V3-UX02:** as capturas mostram que nada é cortado, mas não há teste
+  dedicado;
+- **V2-U17:** o teclado virtual exige aparelho;
+- **V2-F02:** falta o leitor de tela real.

@@ -1958,13 +1958,33 @@
       "source": "V3 Anexo A",
       "scenario": "Primeira dobra em 360×800 com tarefa ativa",
       "requirement": "Endereço, navegação e ação útil possuem hierarquia clara; dados secundários não dominam.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "2294ed57",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 992/992; web 3671/3671"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "2294ed57",
+          "result": "11 suites, 34/34"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "medido: 'Cheguei' termina em 718 px e 'Concluir' em 786 a 360x800 (antes 890 e 958). Com endereco corrigido o 'Concluir' fica 20 px abaixo; a 320x640 o 'Cheguei' fica a uma rolagem",
+      "tests": [
+        "refinamento.test (portal): V3-UX01 na parada da vez, endereco, navegacao, o que cobrar e a acao vem antes dos itens",
+        "refinamento.test (portal): V3-UX01 com a API de hoje, a acao principal na primeira dobra de 360x800"
+      ],
+      "paths": [
+        "apps/menu/src/courier/render.ts",
+        "apps/menu/src/courier/courier.css",
+        "apps/menu/src/courier/journey.css"
+      ]
     },
     {
       "id": "V3-UX02",
@@ -1978,7 +1998,7 @@
       "acceptance": "not_evaluated",
       "evidence": [],
       "blockingReason": null,
-      "notes": ""
+      "notes": "com texto a 130% e endereco longo a acao desce e nada e cortado nas capturas do inc. 7 (evidencias/inc7-visual), mas sem teste dedicado"
     },
     {
       "id": "V3-UX03",
@@ -2057,13 +2077,33 @@
       "source": "V3 Anexo A",
       "scenario": "Concluir A com movimento habilitado e reduzido",
       "requirement": "B disponível imediatamente após confirmação; animação não segura a ação nem o relógio.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "2294ed57",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 992/992; web 3671/3671"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "2294ed57",
+          "result": "11 suites, 34/34"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "",
+      "tests": [
+        "refinamento.test (portal): V3-UX05 concluir A com movimento ligado e reduzido, B disponivel na hora",
+        "refinamento.test (portal): V3-UX05 a enfase A->B e so cor, ate 220 ms e so com movimento ligado; nunca segura ponteiro nem foco"
+      ],
+      "paths": [
+        "apps/menu/src/courier/render.ts",
+        "apps/menu/src/courier/courier.css",
+        "apps/menu/src/courier/journey.css"
+      ]
     },
     {
       "id": "V3-UX06",
@@ -2107,13 +2147,33 @@
       "source": "V3 Anexo A",
       "scenario": "Leitor de tela e teclado",
       "requirement": "Resultado e próxima tarefa anunciados sem narrar todos os segundos ou substituir a lista inteira na região viva.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "2294ed57",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 992/992; web 3671/3671"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "2294ed57",
+          "result": "11 suites, 34/34"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "provado por jsdom e pela arvore de acessibilidade do Chromium (1 regiao viva em vez de 3 ou 4); leitor de tela real bloqueado neste ambiente",
+      "tests": [
+        "refinamento.test (portal): V3-UX07 o desfecho de A e a proxima tarefa sao ditos UMA vez, numa regiao pequena",
+        "refinamento.test (portal): V3-UX07/V2-U14 o relogio anda sem ser narrado"
+      ],
+      "paths": [
+        "apps/menu/src/courier/render.ts",
+        "apps/menu/src/courier/courier.css",
+        "apps/menu/src/courier/journey.css"
+      ]
     },
     {
       "id": "V3-UX08",
@@ -2153,13 +2213,32 @@
       "source": "V3 Anexo A",
       "scenario": "Tema claro/escuro e texto ampliado",
       "requirement": "Legibilidade e semântica equivalentes; nenhum componente indistinguível.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "2294ed57",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 992/992; web 3671/3671"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "2294ed57",
+          "result": "11 suites, 34/34"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "temas claro e escuro nas capturas de evidencias/inc7-visual",
+      "tests": [
+        "refinamento.test (portal): V3-UX09 no alto contraste do sistema, a escolha feita, a aba atual e o cartao continuam distinguiveis"
+      ],
+      "paths": [
+        "apps/menu/src/courier/render.ts",
+        "apps/menu/src/courier/courier.css",
+        "apps/menu/src/courier/journey.css"
+      ]
     },
     {
       "id": "V3-UX10",
@@ -2167,13 +2246,33 @@
       "source": "V3 Anexo A",
       "scenario": "Central em zoom 200% e portal em 320 px",
       "requirement": "Controles textuais operáveis, sem bloqueio global por largura mínima ou sobreposição de cabeçalho.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "2294ed57",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 992/992; web 3671/3671"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "2294ed57",
+          "result": "11 suites, 34/34"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "a Central abre em 720 px CSS (1440 com zoom de 200%) sem bloqueio global; as outras rotas mantem o aviso de 768 px, sem sobreposicao do titulo",
+      "tests": [
+        "viewport-gate-navegacao.behavior: V3-UX10 com zoom de 200%, sair da Central para Pedidos por dentro do painel mostra o aviso, e voltar reabre a Central",
+        "viewport-gate-contract: piso de 600 px so na secao delivery",
+        "delivery-run-dock.behavior: V3-UX10 a folha da doca na janela estreita"
+      ],
+      "paths": [
+        "apps/web/src/lib/viewport-gate.js",
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
+      ]
     },
     {
       "id": "V3-FIN01",
@@ -4730,7 +4829,7 @@
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial: temas e movimento reduzido provados; ACHADO (fora do codigo de Entregas, ja visto na V2 e confirmado neste SHA): com zoom de 200% num monitor de 1440x900 (720x450 px CSS) o painel cai no aviso 'A operacao abre no tablet ou no computador'; o titulo do aviso fica sobreposto ao cabecalho da marca e a linha 'Largura atual 720px' fica por cima do cartao 'Relatorios'. Reproduz com node scripts/capture-delivery-evidence.mjs --only=zoom-200 --out=<dir> (captura 16-zoom-200). Falta tambem leitor de tela real e comparacao automatica de pixels antes/depois.",
+      "notes": "o achado do zoom de 200% foi corrigido no inc. 7 (V3-UX10); temas, movimento reduzido e arvore de acessibilidade provados; falta leitor de tela real",
       "tests": [
         "capture-delivery-evidence: saidas claro e escuro, notebook, tablet, zoom 200%, celular",
         "delivery-map-performance: contraste WCAG do texto apagado sobre o vidro nos dois temas",
@@ -4986,19 +5085,28 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: a-doca-reconstroi-do-servidor.behavior.test.mjs, delivery-run-dock.behavior.test.mjs",
           "sha": "f2db1e95",
           "result": "a-doca-reconstroi-do-servidor.behavior 7/7; delivery-run-dock.behavior 54/54 (a corrida que sai debaixo do dedo nao passa o clique a vizinha; a selecao congela a ordem)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "2294ed57",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 992/992; web 3671/3671"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "2294ed57",
+          "result": "11 suites, 34/34"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial: falta o teste de comportamento do congelamento pelo ponteiro apertado (pointerActive em RoutesDeliveries): reordenar a lista durante um pointerdown sem selecao e conferir que o pointerup cai na mesma corrida.",
+      "notes": "vermelho por mutacao (tirando o congelamento do dedo)",
       "tests": [
-        "a-doca-reconstroi-do-servidor.behavior: M11 (roteiro)",
-        "delivery-run-dock.behavior: M05/M06 a ordem congela"
+        "delivery-run-dock.behavior: V2-U08 com o dedo apertado a ordem nao muda; o pointerup e o clique caem na mesma corrida"
       ],
       "paths": [
         "apps/web/src/components/delivery/RoutesDeliveries.tsx"
@@ -5013,18 +5121,31 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: delivery-run-dock.behavior.test.mjs",
           "sha": "f2db1e95",
           "result": "delivery-run-dock.behavior 54/54 (a ordem congela com a selecao; o foco volta ao botao da corrida mostrada)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "2294ed57",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 992/992; web 3671/3671"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "2294ed57",
+          "result": "11 suites, 34/34"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial: falta afirmar que, depois de uma atualizacao do cartao selecionado, selecao, foco, expansao e rolagem continuam.",
+      "notes": "prende o comportamento (passa por construcao; o vermelho por mutacao nao foi demonstrado)",
       "tests": [
-        "delivery-run-dock.behavior: M05/M06, M06b e U03b"
+        "delivery-run-dock.behavior: V2-U09 o cartao selecionado recebe atualizacao: o mesmo no, o foco, a selecao, o inspetor aberto e a rolagem continuam"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx"
       ]
     },
     {
@@ -5133,19 +5254,33 @@
       "implementation": "implemented",
       "integration": "integrated",
       "verification": "passed",
-      "acceptance": "not_evaluated",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: delivery-run-dock.behavior.test.mjs, map-engine-lifecycle.test.mjs",
           "sha": "f2db1e95",
           "result": "delivery-run-dock.behavior 54/54; map-engine-lifecycle 6/6 (teclado anda pelos cartoes sem comandar nada; os pinos leves tem lista textual)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "2294ed57",
+          "result": "OK - 53 etapas; unitarios 671/9331; integracao 136/1059; menu 992/992; web 3671/3671"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "2294ed57",
+          "result": "11 suites, 34/34"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial: teclado e alternativa ao mapa provados. Falta leitor de tela real e um teste que afirme que o 'saiu ha N min' nao esta em regiao viva (hoje so a ausencia de aria-live no codigo da doca).",
+      "notes": "teclado e alternativa ao mapa ja provados; leitor de tela real bloqueado",
       "tests": [
-        "delivery-run-dock.behavior: U23 setas, Home, End, Enter e Escape",
-        "map-engine-lifecycle: H2.3 lista textual dos pinos leves"
+        "delivery-run-dock.behavior: V2-U14 o 'saiu ha N min' anda sem mexer em regiao viva",
+        "refinamento.test (portal): V3-UX07/V2-U14 o relogio anda sem ser narrado"
+      ],
+      "paths": [
+        "apps/web/src/components/delivery/RoutesDeliveries.tsx",
+        "apps/menu/src/courier/render.ts"
       ]
     },
     {
@@ -5225,7 +5360,7 @@
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial: ACHADO (fora do codigo de Entregas, ja visto na V2 e confirmado neste SHA): com zoom de 200% num monitor de 1440x900 (720x450 px CSS) o painel cai no aviso 'A operacao abre no tablet ou no computador'; o titulo do aviso fica sobreposto ao cabecalho da marca e a linha 'Largura atual 720px' fica por cima do cartao 'Relatorios'. Reproduz com node scripts/capture-delivery-evidence.mjs --only=zoom-200 --out=<dir> (captura 16-zoom-200). Teclado virtual e foco aprisionado nao foram testados na central (o portal do entregador e o V3-UX10).",
+      "notes": "o zoom de 200% foi corrigido no inc. 7 (V3-UX10, sem bloqueio e sem sobreposicao); falta o teclado virtual, que exige aparelho fisico",
       "tests": [
         "capture-delivery-evidence: zoom 200% e celular 390x844"
       ]
