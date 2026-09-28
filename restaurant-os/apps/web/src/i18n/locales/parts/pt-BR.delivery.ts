@@ -402,113 +402,6 @@ const ptBRDelivery = {
       mapQualityLiteActive: "Modo leve ativo neste aparelho.",
     },
     /*
-     * A SINAPSE NA DOCA (26/09/2026): a sugestão de saída calculada no
-     * servidor. Nenhuma frase aqui afirma o que a conta não trouxe: a fonte
-     * da matriz e o que faltou aparecem sempre; qualidade desconhecida é
-     * "sem dado", nunca "ok"; "Preparar despacho" não despacha.
-     */
-    sinapse: {
-      aria: "Sugestão de saída da Sinapse",
-      eyebrow: "A Sinapse sugere",
-      departNow_one: "Sair agora com {{courier}} · {{count}} pedido",
-      departNow_other: "Sair agora com {{courier}} · {{count}} pedidos",
-      departAt_one: "Sair às {{time}} com {{courier}} · {{count}} pedido",
-      departAt_other: "Sair às {{time}} com {{courier}} · {{count}} pedidos",
-      departWhenReady_one:
-        "Sair com {{courier}} quando ficar pronto · {{count}} pedido",
-      departWhenReady_other:
-        "Sair com {{courier}} quando ficar pronto · {{count}} pedidos",
-      noCourier: "Sem entregador disponível",
-      courierFallback: "entregador",
-      stopFallback: "pedido fora do instantâneo",
-      customerFallback: "cliente não informado",
-      waitingTitle: "aguardando:",
-      waitingItem: "{{code}} · pronto ~{{time}}",
-      waitingItemNoTime: "{{code}} · sem previsão de prontidão",
-      matrix: {
-        provider: "matriz: roteirizador",
-        estimate: "matriz: estimada",
-        mixed: "matriz: mista",
-      },
-      withoutReadyAt_one: "{{count}} parada sem prontidão",
-      withoutReadyAt_other: "{{count}} paradas sem prontidão",
-      withoutPromise_one: "{{count}} parada sem promessa",
-      withoutPromise_other: "{{count}} paradas sem promessa",
-      missingArcs_one: "{{count}} trecho sem medida",
-      missingArcs_other: "{{count}} trechos sem medida",
-      noPlanData: "sem plano do servidor",
-      planStatus: {
-        FEASIBLE: "plano viável",
-        PARTIAL: "plano parcial",
-        INFEASIBLE: "plano inviável",
-      },
-      missing: "Sem dado: {{list}}",
-      viewPlan: "Ver plano",
-      planStop: "{{index}}. {{code}} · {{customer}}",
-      planArrive: "chegada ~{{time}}",
-      planArriveUnknown: "chegada sem previsão",
-      planLate: "atraso previsto {{minutes}} min",
-      planLateUnknown: "atraso sem previsão",
-      planOnTime: "sem atraso previsto",
-      quality: {
-        low: "baixa",
-        attention: "atenção",
-        high: "alta",
-        unknown: "sem dado",
-      },
-      qualityLabel: "confiança da previsão: {{quality}}",
-      prepare: "Preparar despacho",
-      notNow: "Agora não",
-      reasonTitle: "Por que não agora?",
-      reason: {
-        KITCHEN_LATE: "cozinha atrasada",
-        COURIER_BUSY: "entregador ocupado",
-        CUSTOMER_TIME: "cliente pediu horário",
-        OTHER: "outro",
-      },
-      closeReasons: "Fechar sem motivo",
-      expired: "plano expirado, atualizando",
-      alreadyAccepted: "Estas paradas já foram aceitas em outra sugestão",
-      loadError: "Não foi possível carregar a sugestão de saída.",
-      retry: "tentar de novo",
-      actionError: "Não foi possível registrar a decisão.",
-      // R2-B6: os motivos como codigo, traduzidos aqui; a hora vem formatada
-      // no fuso da filial e os ids viram codigo do pedido/nome do motoboy.
-      reasonCode: {
-        WAIT_READY: "aguardando {{code}} (pronto ~{{time}})",
-        WAIT_COURIER: "{{courier}} livre às {{time}}",
-        COURIER_RETURN_OVERDUE:
-          "{{courier}} devia voltar às {{time}} e segue em rota",
-        COURIER_AVAILABILITY_UNKNOWN: "{{courier}} sem hora para ficar livre",
-        READY_UNKNOWN: "{{code}} sem previsão de prontidão",
-        ARC_ESTIMATED_one: "{{count}} trecho estimado",
-        ARC_ESTIMATED_other: "{{count}} trechos estimados",
-        ARC_MISSING:
-          "sem tempo de viagem {{from}} → {{code}}: horários dali em diante não são estimativa",
-        store: "loja",
-        PREFIX_LOCKED_one: "{{count}} parada já feita mantida",
-        PREFIX_LOCKED_other: "{{count}} paradas já feitas mantidas",
-        TIME_BUDGET: "cálculo parou no limite de tempo",
-        NO_COURIER: "nenhum entregador disponível",
-        DEPART_NOW_one: "{{count}} pedido pronto e {{courier}} na loja",
-        DEPART_NOW_other: "{{count}} pedidos prontos e {{courier}} na loja",
-        STOP_UNPLACED: {
-          CAPACITY: "{{code}} fora do plano: não cabe na carga",
-          MAX_STOPS: "{{code}} fora do plano: limite de paradas por corrida",
-          NOT_READY: "{{code}} fora do plano: não fica pronto a tempo",
-          MISSING_ARC: "{{code}} fora do plano: sem tempo de viagem",
-        },
-      },
-      missingStops: {
-        truncated_one: "{{count}} parada acima do teto do cálculo",
-        truncated_other: "{{count}} paradas acima do teto do cálculo",
-        scheduled_one: "{{count}} agendada antes do preparo",
-        scheduled_other: "{{count}} agendadas antes do preparo",
-        partnerLogistics_one: "{{count}} com entregador do parceiro",
-        partnerLogistics_other: "{{count}} com entregador do parceiro",
-      },
-    },
-    /*
      * A DOCA DIZ O QUE SABE, COM A UNIDADE (26/09/2026). Contadores lêem a
      * mesma projeção que a lista ("3 corridas · 7 paradas", nunca "3 na rua"
      * solto); carregamento, vazio confirmado, dado velho e servidor fora do
@@ -753,6 +646,15 @@ const ptBRDelivery = {
       cancel: "Cancelar",
       dispatching: "Despachando…",
       confirm: "Confirmar saída nesta rota",
+      // A composicao da saida (Entregas V3 5.6, V2-U05).
+      leaves_one: "Sai nesta corrida ({{count}} entrega)",
+      leaves_other: "Saem nesta corrida ({{count}} entregas)",
+      stays: "Ficam na bancada",
+      stayReason: {
+        ORDER_NOT_READY: "pedido ainda não está pronto",
+        PARTNER_LOGISTICS: "a entrega é do parceiro",
+        SCHEDULED_NOT_DUE: "agendado, ainda fora da janela",
+      },
     },
     /*
      * O ENSAIO DE ROTA — a lupa que o dono pediu.

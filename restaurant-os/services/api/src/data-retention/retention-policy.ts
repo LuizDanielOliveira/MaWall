@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-09-28.v12';
+export const RETENTION_POLICY_VERSION = '2026-09-28.v13';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -859,6 +859,47 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'Ocorrencia da entrega (nota do motoboy, instrucao da loja, quem viu e quem resolveu). 90 dias depois de encerrada, sem fio de pe; aberta nunca sai. A prova de dinheiro de um conflito vive no razao e na custodia, nao aqui.',
   },
   {
+    /*
+     * O PLANO DA CORRIDA (Entregas V3 5.2). O documento de cada revisao guarda
+     * o tracado ate a porta dos clientes (`legs`) e, no replanejamento, pode
+     * guardar a posicao GPS do entregador (`startPoint`). Mesmo prazo e mesma
+     * classe da `DeliveryOrder` de onde as pernas saem: dois anos. A purga do
+     * plano nunca esbarra em chave estrangeira — nenhuma tabela aponta para a
+     * revisao; ela aponta para a corrida (RESTRICT), que fica.
+     */
+    key: 'delivery-run-plan-revision',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'DeliveryRunPlanRevision',
+    table: 'DeliveryRunPlanRevision',
+    timestampColumn: 'createdAt',
+    retentionDays: 730,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Plano publicado de cada corrida: tracado ate a porta dos clientes e, no replanejamento, a posicao do entregador. Mesmo horizonte da DeliveryOrder (730 dias), de onde as pernas saem.',
+  },
+  {
+    /*
+     * A PREVIA QUE NINGUEM APLICOU. Ela e calculada para o operador decidir,
+     * vale 5 minutos e carrega o mesmo tracado e a mesma posicao do plano
+     * aplicado. Nao publicada, ela nao e historico de nada: sai em 7 dias
+     * (margem para investigar um conflito de replanejamento no mesmo turno).
+     */
+    key: 'delivery-run-plan-preview',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'DeliveryRunPlanRevision',
+    table: 'DeliveryRunPlanRevision',
+    timestampColumn: 'createdAt',
+    retentionDays: 7,
+    disposition: 'DELETE',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    extraPredicate: `t."state" <> 'APPLIED'`,
+    rationale:
+      'Previa de replanejamento nao aplicada: tracado e posicao do entregador calculados para uma decisao que nao foi tomada. Sete dias cobrem a investigacao do conflito no mesmo turno.',
+  },
+  {
     key: 'delivery-proof-photo',
     dataClass: 'PERSONAL_INTAKE',
     model: 'DeliveryProofPhoto',
@@ -1340,6 +1381,8 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       'arrivedLongitude',
       'routeGeometry',
       'returnGeometry',
+      'legTargetLatitude',
+      'legTargetLongitude',
       'deliveryProofNote',
     ],
     retentionKey: 'delivery-order',
@@ -1358,6 +1401,13 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
     fields: ['body'],
     retentionKey: 'delivery-incident-entry',
     note: 'Art. 7 V e IX. O fio da ocorrencia repete o texto livre de cada relato e instrucao; sai com a ocorrencia, 90 dias depois de encerrada. A anonimizacao de conta anula o texto.',
+  },
+  {
+    model: 'DeliveryRunPlanRevision',
+    subject: 'CUSTOMER',
+    fields: ['startPoint', 'legs', 'reasonNote'],
+    retentionKey: 'delivery-run-plan-revision',
+    note: 'Art. 7 V. 730 dias, o prazo da DeliveryOrder de onde as pernas saem; previa nao aplicada sai em 7 dias (delivery-run-plan-preview). `legs` e o tracado ate a porta dos clientes; `startPoint` pode ser a posicao GPS do entregador no replanejamento (Entregas V3 5.2).',
   },
   {
     model: 'DeliveryProofPhoto',

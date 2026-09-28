@@ -241,6 +241,10 @@ function bancada(
           create: jest.fn().mockResolvedValue(undefined),
           findMany: jest.fn().mockResolvedValue([]),
         },
+        // A revisao 1 do plano nasce junto com a corrida (Entregas V3 5.2).
+        deliveryRunPlanRevision: {
+          create: jest.fn().mockResolvedValue(undefined),
+        },
       }),
     ),
   };

@@ -30,6 +30,7 @@ registerTsxHooks({
 const { createElement } = await import("react");
 const {
   compareDepartureHints,
+  departureHintNote,
   departureHintReadable,
   departureHintsByOrder,
   departureHintsExpired,
@@ -312,6 +313,30 @@ test("selo bloqueando: par de atencao E a frase 'a corrida espera este pedido'",
   assert.match(markup, /class="kds-ticket-departure is-blocking" aria-label=/);
   assert.doesNotMatch(markup, /kds-ticket-departure[^>]*role="status"/);
   assert.match(markup, /<small>a corrida espera este pedido<\/small>/);
+});
+
+test("8.2: quem segura e o ENTREGADOR (blockedBy COURIER) — a cozinha ouve 'a corrida espera o entregador', nunca 'espera este pedido'", async () => {
+  assert.equal(
+    departureHintNote({ blocking: true, blockedBy: "COURIER" }),
+    "waitingCourier",
+  );
+  assert.equal(
+    departureHintNote({ blocking: true, blockedBy: "KITCHEN" }),
+    "blocking",
+  );
+  assert.equal(
+    departureHintNote({ blocking: false, blockedBy: "UNKNOWN" }),
+    null,
+  );
+  // Servidor anterior a 8.2, sem `blockedBy`: a regra de sempre.
+  assert.equal(departureHintNote({ blocking: true }), "blocking");
+  const hints = departureHintsByOrder(
+    dto([hint({ blocking: true, blockedBy: "COURIER" })]),
+    NOW,
+  );
+  const markup = await mount(hints);
+  assert.match(markup, /<small>a corrida espera o entregador<\/small>/);
+  assert.doesNotMatch(markup, /a corrida espera este pedido/);
 });
 
 test("dica com hora ilegivel injetada no contexto NAO derruba o cartao: sem selo, ticket inteiro", async () => {

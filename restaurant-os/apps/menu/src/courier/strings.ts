@@ -99,6 +99,19 @@ export const ct = {
   },
 
   /*
+   * A ROTA ATUALIZADA PELA LOJA (Entregas V3 5.7). A proxima parada ja vale na
+   * hora; "Entendi" nunca e condicao para agir. A parada tirada diz o que NAO
+   * fazer e, com a sacola a bordo, o que fazer com ela.
+   */
+  plan: {
+    updated: (time: string) => `Rota atualizada pela loja · ${time}`,
+    removed: (code: string, goodsOnBoard: boolean) =>
+      `${code} foi cancelada — não vá até lá.${goodsOnBoard ? " Traga o pedido de volta." : ""}`,
+    ack: "Entendi",
+    announce: "Rota atualizada pela loja.",
+  },
+
+  /*
    * O CODIGO DA PORTA — as frases de quem esta parado na calcada.
    *
    * CADA DESFECHO TEM FRASE PROPRIA porque cada um pede uma acao diferente

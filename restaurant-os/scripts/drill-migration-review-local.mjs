@@ -35,14 +35,28 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PREFIX = "mawall-migration-review-";
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 // Entregas V3 (27/09/2026): everything before the first new migration is the
-// N-1 schema; the merge base with main is the window of exactly the new seven
+// N-1 schema; the merge base with main is the window of exactly the new nine
 // (the portal revision is split: column/table first, triggers after; the 3.6
-// change channel adds the NOTIFY migration; 4.1 the door declaration table,
-// with no finding; 4.4 the delivery incident tables and their portal
-// triggers, last).
+// change channel adds the NOTIFY migration; 5.2 the run plan columns, 4.1 the
+// door declaration table, both with no finding; 4.4 the delivery incident
+// tables and their portal triggers; and 5.5 the two plan-revision portal
+// triggers, last — the two 20260928140000 files sort by name).
 const ENTREGAS_V3_FIRST = "20260927180000";
 const ENTREGAS_V3_BASE = "b88e662d8533f7a503d4a66a8c8f45eddef02f7a";
 const N1_DATABASE = "mawall_review_n1";
+// Entregas V3 8.3 (28/09/2026): the Sinapse Chegada branch config table and,
+// alone in its own file, the new tenant feature-flag enum value; 8.4 adds the
+// courier capacity columns and 8.5 the quality tables. Their window starts at
+// the branch base (the V3 migrations are N-1 for them) and is told apart BY
+// NAME (`_sinapse_chegada_`), not by timestamp: the base's 4.1
+// `20260928120000_declaracao_da_porta` shares the first Sinapse timestamp.
+const SINAPSE_BASE = "4700860c66680fb5417f503a4328328696188eee";
+const isSinapseMigration = (name) => /_sinapse_chegada_/u.test(name);
+// Joined with increments 4.4 and 5 (28/09/2026): the 4.1
+// `20260928120000_declaracao_da_porta` is IN the V3 window (`doorDeclaration`
+// in ENTREGAS_V3_KEYS, as both sibling branches already reviewed it), so the
+// only files the V3 window leaves out are the Sinapse ones, by name.
+const inV3Window = (name) => !isSinapseMigration(name);
 const MIGRATIONS = {
   cash: "20260826135000_money01_caixa_zerado",
   release: "20260826170000_pagar_antes_de_a_loja_ver",
@@ -62,20 +76,37 @@ const MIGRATIONS = {
   receiptCodeIndex: "20260927200100_recibo_da_corrida_codigo_da_parada",
   // Entregas V3 3.6 (28/09/2026): the change channel's NOTIFY.
   courierPortalNotify: "20260928090000_courier_portal_notify",
-  // Entregas V3 4.1 (28/09/2026): the door declaration (no function, no DO).
+  // Entregas V3 5.2 and 4.1 (28/09/2026): additive, no finding.
+  planoDaCorrida: "20260928100000_plano_da_corrida",
   doorDeclaration: "20260928120000_declaracao_da_porta",
   // Entregas V3 4.4 (28/09/2026): delivery incidents and the ended attempt.
   incidents: "20260928140000_ocorrencias_da_entrega",
+  // Entregas V3 5.5 (28/09/2026): the replan wakes the portal.
+  planoNoPortal: "20260928140000_revisao_do_plano_no_portal",
   promiseIndex: "20260714120100_onda3_delivery_promise_index",
+  sinapseConfig: "20260928120000_sinapse_chegada_config_da_filial",
+  sinapseFlag: "20260928120100_sinapse_chegada_chave_do_tenant",
+  sinapseCapacity: "20260928130000_sinapse_chegada_capacidade",
+  sinapseQuality: "20260928140000_sinapse_chegada_qualidade",
+  sinapseMatrix: "20260928150000_sinapse_chegada_roteirizador",
 };
+const SINAPSE_KEYS = [
+  "sinapseConfig",
+  "sinapseFlag",
+  "sinapseCapacity",
+  "sinapseQuality",
+  "sinapseMatrix",
+];
 const ENTREGAS_V3_KEYS = [
   "courierPortal",
   "courierPortalTriggers",
   "receipt",
   "receiptCodeIndex",
   "courierPortalNotify",
+  "planoDaCorrida",
   "doorDeclaration",
   "incidents",
+  "planoNoPortal",
 ];
 // Synthetic N-1 rows written with N-1 column lists only. Two tenants, three
 // couriers with stops, a delivery bill, a counter bill without delivery, a
@@ -222,7 +253,7 @@ async function main() {
         ]),
       };
     }
-    for (const key of [...ENTREGAS_V3_KEYS, "promiseIndex"]) {
+    for (const key of [...ENTREGAS_V3_KEYS, "promiseIndex", ...SINAPSE_KEYS]) {
       const { path } = proof.migrations[key];
       // The same policy function, under a path no reviewed exception names:
       // the exact statements an exception must bind, independent of the list.
@@ -273,11 +304,16 @@ async function main() {
     );
     proof.policyEvaluation.boundary =
       "Committed SQL with current working verifier; not full release preflight or promotion";
-    const v3Files = await candidateMigrationFiles({
+    const v3Window = await candidateMigrationFiles({
       baseSha: ENTREGAS_V3_BASE,
       headSha: proof.sourceHead,
       git: sourceGit,
     });
+    // The V3 window is the V3 files only: what the increment 8 (Sinapse)
+    // adds has its own window below, and other increments' files are theirs.
+    const v3Files = v3Window.filter((file) =>
+      inV3Window(file.path.split("/").at(-2)),
+    );
     assert.deepEqual(
       v3Files.map((file) => file.path).sort(),
       ENTREGAS_V3_KEYS.map((key) => proof.migrations[key].path),
@@ -303,7 +339,42 @@ async function main() {
     proof.entregasV3PolicyEvaluation.verifierSha256 =
       proof.policyEvaluation.verifierSha256;
     proof.entregasV3PolicyEvaluation.boundary =
-      "Merge base with main before the seven Entregas V3 migrations; committed SQL with current working verifier; not full release preflight or promotion";
+      "Merge base with main before the nine Entregas V3 migrations; committed SQL with current working verifier; not full release preflight or promotion";
+    // Exactly the Sinapse files since the branch base, by name: the base's
+    // own later migrations (merged into this branch) are not Sinapse's.
+    const sinapseFiles = (
+      await candidateMigrationFiles({
+        baseSha: SINAPSE_BASE,
+        headSha: proof.sourceHead,
+        git: sourceGit,
+      })
+    ).filter((file) => isSinapseMigration(file.path.split("/").at(-2)));
+    assert.deepEqual(
+      sinapseFiles.map((file) => file.path).sort(),
+      SINAPSE_KEYS.map((key) => proof.migrations[key].path).sort(),
+    );
+    try {
+      const passed = verifyCandidateMigrationPolicy(sinapseFiles);
+      proof.sinapsePolicyEvaluation = {
+        baseSha: SINAPSE_BASE,
+        sourceHead: proof.sourceHead,
+        status: "PASS",
+        filesInspected: passed.filesInspected,
+        findings: passed.findings,
+      };
+    } catch (error) {
+      if (!error.summary) throw error;
+      proof.sinapsePolicyEvaluation = {
+        baseSha: SINAPSE_BASE,
+        sourceHead: proof.sourceHead,
+        status: "BLOCKED",
+        ...error.summary,
+      };
+    }
+    proof.sinapsePolicyEvaluation.verifierSha256 =
+      proof.policyEvaluation.verifierSha256;
+    proof.sinapsePolicyEvaluation.boundary =
+      "Branch base before the Sinapse Chegada migrations (8.3 config and flag, 8.4 capacity, 8.5 quality, 8.6 router), selected by name; committed SQL with current working verifier; not full release preflight or promotion";
     directory = await mkdtemp(join(tmpdir(), PREFIX));
     if (process.platform === "win32") {
       const sid = (
@@ -1729,9 +1800,11 @@ async function main() {
           .map((entry) => entry.name)
           .sort();
         assert.deepEqual(
-          names.filter((name) => name >= ENTREGAS_V3_FIRST),
+          names.filter((name) => name >= ENTREGAS_V3_FIRST && inV3Window(name)),
           ENTREGAS_V3_KEYS.map((key) => MIGRATIONS[key]),
         );
+        for (const key of SINAPSE_KEYS)
+          assert.ok(names.includes(MIGRATIONS[key]), key);
         const history = names.filter((name) => name < ENTREGAS_V3_FIRST);
         await writeFile(
           datasourceSchema,
@@ -2956,9 +3029,10 @@ async function main() {
             table: '"CourierPortalRevision"',
             attemptNo: 1,
             // 4.4: + courier_portal_delivery_incident_changed and its two
-            // triggers on DeliveryIncident.
+            // triggers on DeliveryIncident; 5.5: the two plan-revision
+            // triggers of planoNoPortal (no function).
             functions: 7,
-            triggers: 12,
+            triggers: 14,
             notifyingFunctions: 1,
           });
           // 3.6: the retry also applied the notify migration.
@@ -4223,6 +4297,573 @@ async function main() {
         }
       },
     );
+    // ===== SINAPSE CHEGADA 8.3 (28/09/2026) =====
+    // N-1 for these two files is the V3 schema: clone the V3 template and
+    // execute the ORIGINAL V3 bytes, then the ORIGINAL Sinapse bytes. The
+    // enum value is proven against a Prisma client generated from the enum
+    // at the branch base (the N-1 reader/writer of the flag ledger).
+    const sinapse = {};
+    proof.compatibility.sinapseChegada = sinapse;
+    await check(
+      "sinapse-chegada-branch-config-table-checks-fk-cascade",
+      async () => {
+        const [client] = await freshN1("sinapse_config", 1);
+        try {
+          await applyPortal(client);
+          await client.query(sql.receipt);
+          await client.query(sql.receiptCodeIndex);
+          const before = await scalar(
+            client,
+            `SELECT count(*)::int AS n FROM "Branch"`,
+          );
+          await client.query(sql.sinapseConfig);
+          assert.equal(
+            await scalar(client, `SELECT count(*)::int AS n FROM "Branch"`),
+            before,
+          );
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "SinapseArrivalBranchConfig"`,
+            ),
+            0,
+            "no backfill",
+          );
+          // Defaults are the pre-8.3 constants.
+          await client.query(
+            `INSERT INTO "SinapseArrivalBranchConfig" (id, "tenantId", "branchId", "updatedAt") VALUES ('cfg-a', 'tenant-a', 'branch-a', now())`,
+          );
+          assert.deepEqual(
+            (
+              await client.query(
+                `SELECT revision, mode::text AS mode, "waitAtStoreForReadyMaxSec" AS wait, "serviceSec" AS service, "pickupSlackSec" AS slack, "returnToStore" AS back, "stationParallelism" AS par, "prepFallbackMinutes" AS fallback, "estimateSpeedKmh" AS speed FROM "SinapseArrivalBranchConfig" WHERE id='cfg-a'`,
+              )
+            ).rows[0],
+            {
+              revision: 1,
+              mode: "OBSERVE",
+              wait: 900,
+              service: 180,
+              slack: 120,
+              back: true,
+              par: 2,
+              fallback: 15,
+              speed: 25,
+            },
+          );
+          // One row per branch.
+          await rejectsSql(
+            client,
+            `INSERT INTO "SinapseArrivalBranchConfig" (id, "tenantId", "branchId", "updatedAt") VALUES ('cfg-dup', 'tenant-a', 'branch-a', now())`,
+            "23505",
+          );
+          // Never another tenant's branch: composite FK.
+          await rejectsSql(
+            client,
+            `INSERT INTO "SinapseArrivalBranchConfig" (id, "tenantId", "branchId", "updatedAt") VALUES ('cfg-cross', 'tenant-a', 'branch-b', now())`,
+            "23503",
+          );
+          const refused = {};
+          for (const [column, value, constraint] of [
+            ["revision", 0, "SinapseArrivalBranchConfig_revision_check"],
+            [
+              "waitAtStoreForReadyMaxSec",
+              3601,
+              "SinapseArrivalBranchConfig_wait_check",
+            ],
+            ["serviceSec", 29, "SinapseArrivalBranchConfig_service_check"],
+            ["pickupSlackSec", 901, "SinapseArrivalBranchConfig_slack_check"],
+            [
+              "stationParallelism",
+              0,
+              "SinapseArrivalBranchConfig_parallelism_check",
+            ],
+            [
+              "prepFallbackMinutes",
+              121,
+              "SinapseArrivalBranchConfig_fallback_check",
+            ],
+            ["estimateSpeedKmh", 4, "SinapseArrivalBranchConfig_speed_check"],
+          ]) {
+            await assert.rejects(
+              client.query(
+                `UPDATE "SinapseArrivalBranchConfig" SET "${column}"=$1 WHERE id='cfg-a'`,
+                [value],
+              ),
+              (error) =>
+                error.code === "23514" && error.constraint === constraint,
+            );
+            refused[column] = constraint;
+          }
+          await rejectsSql(
+            client,
+            `UPDATE "SinapseArrivalBranchConfig" SET mode='AUTO' WHERE id='cfg-a'`,
+            "22P02",
+          );
+          // Re-running the file fails closed on the existing type, and
+          // changes nothing (one transaction).
+          await rejectsSql(client, sql.sinapseConfig, "42710");
+          // The file's own BEGIN left the session in an aborted block.
+          await client.query("ROLLBACK");
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "SinapseArrivalBranchConfig"`,
+            ),
+            1,
+          );
+          // The config goes with its branch (preference, not history).
+          await client.query(
+            `INSERT INTO "Branch" (id, "tenantId", name, slug, "updatedAt") VALUES ('branch-gone', 'tenant-a', 'Filial temporaria', 'filial-temporaria', now())`,
+          );
+          await client.query(
+            `INSERT INTO "SinapseArrivalBranchConfig" (id, "tenantId", "branchId", "updatedAt", mode) VALUES ('cfg-gone', 'tenant-a', 'branch-gone', now(), 'OFF')`,
+          );
+          await client.query(`DELETE FROM "Branch" WHERE id='branch-gone'`);
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "SinapseArrivalBranchConfig" WHERE id='cfg-gone'`,
+            ),
+            0,
+          );
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT convalidated FROM pg_constraint WHERE conname='SinapseArrivalBranchConfig_tenantId_branchId_fkey'`,
+            ),
+            true,
+          );
+          sinapse.config = {
+            noBackfill: true,
+            defaultsArePre83Constants: true,
+            uniquePerBranchSqlstate: "23505",
+            crossTenantBranchSqlstate: "23503",
+            fkValidated: true,
+            refusedByNamedCheck: refused,
+            unknownModeSqlstate: "22P02",
+            rerunSqlstate: "42710",
+            cascadesWithBranch: true,
+          };
+        } finally {
+          await release([client]);
+        }
+      },
+    );
+    await check(
+      "sinapse-chegada-tenant-flag-enum-value-n1-reader-writer",
+      async () => {
+        // Only the enum block: the whole schema exceeds the runner's output cap.
+        const source = await git([
+          "grep",
+          "-h",
+          "-A",
+          "12",
+          "-e",
+          "^enum TenantFeatureFlagKey {",
+          SINAPSE_BASE,
+          "--",
+          // Root-relative, like the `git show <rev>:<path>` reads above.
+          ":(top)restaurant-os/services/api/prisma/schema.prisma",
+        ]);
+        const match = source.match(
+          /^enum TenantFeatureFlagKey \{([\s\S]*?)^\}/m,
+        );
+        assert.ok(match);
+        const historicalEnum = match[0];
+        assert.ok(!historicalEnum.includes("SINAPSE_ARRIVAL_ASSIST_ENABLED"));
+        // Every N-1 read of the ledger filters by the reader's own key.
+        const readerSource = await git([
+          "show",
+          `${SINAPSE_BASE}:restaurant-os/services/api/src/feature-flags/feature-flags.service.ts`,
+        ]);
+        const reads = [
+          ...readerSource.matchAll(
+            /tenantFeatureFlagEvent\.(findFirst|findMany|findUnique|count|aggregate|groupBy)\(\{[\s\S]*?where: \{([^}]*)\}/g,
+          ),
+        ];
+        assert.ok(reads.length >= 3);
+        for (const read of reads) assert.match(read[2], /\bkey\b/);
+        const [client] = await freshN1("sinapse_flag", 1);
+        const minimal = `generator client {\n provider = "prisma-client-js"\n output = "./sinapse-flag-client"\n}\ndatasource db {\n provider = "postgresql"\n}\n${historicalEnum}\nmodel TenantFeatureFlagEvent {\n id String @id\n tenantId String\n key TenantFeatureFlagKey\n beforeEnabled Boolean\n afterEnabled Boolean\n revision Int\n actorId String\n reason String\n createdAt DateTime @default(now())\n}\n`;
+        const schemaPath = join(directory, "sinapse-flag-historical.prisma");
+        const configPath = join(directory, "sinapse-flag-prisma.config.mjs");
+        await writeFile(schemaPath, minimal, { flag: "wx", mode: 0o600 });
+        await writeFile(
+          configPath,
+          `export default {schema:${JSON.stringify(schemaPath)}};\n`,
+          { flag: "wx", mode: 0o600 },
+        );
+        const generated = await runProcess(
+          process.execPath,
+          [
+            req.resolve("prisma/build/index.js"),
+            "generate",
+            "--config",
+            configPath,
+          ],
+          {
+            env: {
+              ...environment,
+              PRISMA_GENERATE_SKIP_AUTOINSTALL: "true",
+              CHECKPOINT_DISABLE: "1",
+            },
+            timeoutMs: 40000,
+          },
+        );
+        if (generated.exitCode !== 0)
+          throw new Error("HISTORICAL_CLIENT_GENERATION_FAILED");
+        const { PrismaClient } = req(
+          join(directory, "sinapse-flag-client/index.js"),
+        );
+        const { PrismaPg } = req("@prisma/adapter-pg");
+        const old = new PrismaClient({
+          adapter: new PrismaPg({ ...config, database: "sinapse_flag" }),
+        });
+        try {
+          await applyPortal(client);
+          await client.query(sql.receipt);
+          await client.query(sql.receiptCodeIndex);
+          await client.query(sql.sinapseConfig);
+          await client.query(
+            `INSERT INTO "TenantFeatureFlagEvent" (id, "tenantId", key, "beforeEnabled", "afterEnabled", revision, "actorId", reason) VALUES ('flag-1', 'tenant-a', 'HELP_CENTER_ENABLED', false, true, 1, 'fixture', 'fixture')`,
+          );
+          const readOld = () =>
+            old.tenantFeatureFlagEvent.findFirst({
+              where: { tenantId: "tenant-a", key: "HELP_CENTER_ENABLED" },
+              orderBy: { revision: "desc" },
+              select: { afterEnabled: true, revision: true },
+            });
+          const beforeRead = await readOld();
+          const enumBefore = await scalar(
+            client,
+            `SELECT array_agg(enumlabel ORDER BY enumsortorder)::text AS labels FROM pg_enum WHERE enumtypid='"TenantFeatureFlagKey"'::regtype`,
+          );
+          await client.query(sql.sinapseFlag);
+          const labels = async () =>
+            scalar(
+              client,
+              `SELECT array_agg(enumlabel ORDER BY enumsortorder)::text AS labels FROM pg_enum WHERE enumtypid='"TenantFeatureFlagKey"'::regtype`,
+            );
+          const enumAfter = await labels();
+          assert.equal(
+            enumAfter,
+            enumBefore.replace(/\}$/, ",SINAPSE_ARRIVAL_ASSIST_ENABLED}"),
+          );
+          // Idempotent (IF NOT EXISTS): re-running changes nothing.
+          await client.query(sql.sinapseFlag);
+          assert.equal(await labels(), enumAfter);
+          // Old rows and the N-1 keyed read are unchanged.
+          assert.deepEqual(await readOld(), beforeRead);
+          // N-1 writer on its own key still works.
+          await old.tenantFeatureFlagEvent.create({
+            data: {
+              id: "flag-2",
+              tenantId: "tenant-a",
+              key: "HELP_CENTER_ENABLED",
+              beforeEnabled: true,
+              afterEnabled: false,
+              revision: 2,
+              actorId: "old-writer",
+              reason: "old writer",
+            },
+          });
+          // The N writer of the new key (what FeatureFlagsService writes).
+          await client.query(
+            `INSERT INTO "TenantFeatureFlagEvent" (id, "tenantId", key, "beforeEnabled", "afterEnabled", revision, "actorId", reason) VALUES ('flag-3', 'tenant-a', 'SINAPSE_ARRIVAL_ASSIST_ENABLED', false, true, 1, 'owner', 'piloto')`,
+          );
+          // With a new-key row present, every N-1 keyed read is unaffected.
+          assert.deepEqual(await readOld(), {
+            afterEnabled: false,
+            revision: 2,
+          });
+          // Negative control only: an UNFILTERED read (which no N-1 path
+          // performs, proven above) meets the unknown value.
+          let unknownValueBehavior;
+          try {
+            const all = await old.tenantFeatureFlagEvent.findMany({
+              where: { tenantId: "tenant-a" },
+            });
+            assert.ok(
+              all.some((row) => row.key === "SINAPSE_ARRIVAL_ASSIST_ENABLED"),
+            );
+            unknownValueBehavior = "READS_UNKNOWN_STRING";
+          } catch (error) {
+            if (error.code === "ERR_ASSERTION") throw error;
+            assert.match(
+              String(error.message),
+              /SINAPSE_ARRIVAL_ASSIST_ENABLED[\s\S]*enum|enum[\s\S]*SINAPSE_ARRIVAL_ASSIST_ENABLED/,
+            );
+            unknownValueBehavior = "REJECTS_UNKNOWN_ENUM";
+          }
+          sinapse.flag = {
+            baseSha: SINAPSE_BASE,
+            enumSourceSha256: hash(historicalEnum),
+            generatedProjectionSha256: hash(minimal),
+            prismaVersion: req("@prisma/client/package.json").version,
+            valueAppendedLast: true,
+            idempotentRerun: true,
+            oldRowsAndKeyedReadsUnchanged: true,
+            oldWriterSucceeds: true,
+            newKeyWritable: true,
+            n1ReadsFilterByKey: reads.length,
+            unfilteredOldReaderBehavior: unknownValueBehavior,
+            mode: "Historical enum in a minimal model projection generated with installed Prisma; not the full historical application",
+          };
+        } finally {
+          await old.$disconnect();
+          await release([client]);
+        }
+      },
+    );
+    await check(
+      "sinapse-chegada-quality-tables-checks-composite-fk-restrict",
+      async () => {
+        const [client] = await freshN1("sinapse_quality", 1);
+        try {
+          await applyPortal(client);
+          await client.query(sql.receipt);
+          await client.query(sql.receiptCodeIndex);
+          await client.query(sql.sinapseConfig);
+          // A branch config written BEFORE 8.5 gets the default policies.
+          await client.query(
+            `INSERT INTO "SinapseArrivalBranchConfig" (id, "tenantId", "branchId", "updatedAt") VALUES ('cfg-q', 'tenant-a', 'branch-a', now())`,
+          );
+          await client.query(sql.sinapseCapacity);
+          await client.query(sql.sinapseQuality);
+          assert.deepEqual(
+            (
+              await client.query(
+                `SELECT "qualityLimitPolicy"::text AS quality, "loadCompatibilityPolicy"::text AS load FROM "SinapseArrivalBranchConfig" WHERE id='cfg-q'`,
+              )
+            ).rows[0],
+            { quality: "WARN", load: "WARN" },
+          );
+          for (const table of ["SinapsePackagingProfile", "SinapseQualityRule"])
+            assert.equal(
+              await scalar(client, `SELECT count(*)::int AS n FROM "${table}"`),
+              0,
+              `${table}: no backfill`,
+            );
+          await client.query(
+            `INSERT INTO "SinapsePackagingProfile" (id, "tenantId", "branchId", name, "maxMinutesAfterReady", tags, "incompatibleTags", "updatedAt") VALUES ('pack-hot', 'tenant-a', 'branch-a', 'Caixa termica', 20, ARRAY['QUENTE'], ARRAY['CONGELADO'], now())`,
+          );
+          await client.query(
+            `INSERT INTO "SinapseQualityRule" (id, "tenantId", "branchId", "targetType", "targetId", "packagingProfileId", "updatedAt") VALUES ('rule-a', 'tenant-a', 'branch-a', 'CATEGORY', 'cat-a', 'pack-hot', now())`,
+          );
+          const refused = {};
+          for (const [label, statement, constraint] of [
+            [
+              "packagingLimitZero",
+              `UPDATE "SinapsePackagingProfile" SET "maxMinutesAfterReady"=0 WHERE id='pack-hot'`,
+              "SinapsePackagingProfile_limit_check",
+            ],
+            [
+              "packagingNineTags",
+              `UPDATE "SinapsePackagingProfile" SET tags=ARRAY['A','B','C','D','E','F','G','H','I'] WHERE id='pack-hot'`,
+              "SinapsePackagingProfile_tags_check",
+            ],
+            [
+              "packagingBlankName",
+              `UPDATE "SinapsePackagingProfile" SET name='   ' WHERE id='pack-hot'`,
+              "SinapsePackagingProfile_name_check",
+            ],
+            [
+              "ruleLimitAbove240",
+              `UPDATE "SinapseQualityRule" SET "maxMinutesAfterReady"=241 WHERE id='rule-a'`,
+              "SinapseQualityRule_limit_check",
+            ],
+            [
+              "ruleSaysNothing",
+              `INSERT INTO "SinapseQualityRule" (id, "tenantId", "branchId", "targetType", "targetId", "updatedAt") VALUES ('rule-empty', 'tenant-a', 'branch-a', 'PRODUCT', 'prod-a', now())`,
+              "SinapseQualityRule_says_something_check",
+            ],
+            [
+              "ruleSaysNothingWithNullTags",
+              `INSERT INTO "SinapseQualityRule" (id, "tenantId", "branchId", "targetType", "targetId", tags, "updatedAt") VALUES ('rule-null', 'tenant-a', 'branch-a', 'PRODUCT', 'prod-b', NULL, now())`,
+              "SinapseQualityRule_says_something_check",
+            ],
+          ]) {
+            await assert.rejects(
+              client.query(statement),
+              (error) =>
+                error.code === "23514" && error.constraint === constraint,
+            );
+            refused[label] = constraint;
+          }
+          // One rule per target per branch.
+          await rejectsSql(
+            client,
+            `INSERT INTO "SinapseQualityRule" (id, "tenantId", "branchId", "targetType", "targetId", "maxMinutesAfterReady", "updatedAt") VALUES ('rule-dup', 'tenant-a', 'branch-a', 'CATEGORY', 'cat-a', 10, now())`,
+            "23505",
+          );
+          // The rule's packaging is of the SAME branch: composite FK.
+          await client.query(
+            `INSERT INTO "Branch" (id, "tenantId", name, slug, "updatedAt") VALUES ('branch-a2', 'tenant-a', 'Filial dois', 'filial-dois', now())`,
+          );
+          await rejectsSql(
+            client,
+            `INSERT INTO "SinapseQualityRule" (id, "tenantId", "branchId", "targetType", "targetId", "packagingProfileId", "updatedAt") VALUES ('rule-cross', 'tenant-a', 'branch-a2', 'CATEGORY', 'cat-b', 'pack-hot', now())`,
+            "23503",
+          );
+          // Never another tenant's branch.
+          await rejectsSql(
+            client,
+            `INSERT INTO "SinapsePackagingProfile" (id, "tenantId", "branchId", name, "updatedAt") VALUES ('pack-cross', 'tenant-a', 'branch-b', 'Alheia', now())`,
+            "23503",
+          );
+          // The packaging does not vanish under a rule (RESTRICT). PostgreSQL
+          // 18 reports it as restrict_violation (23001), not the generic
+          // foreign_key_violation (23503) of NO ACTION.
+          await rejectsSql(
+            client,
+            `DELETE FROM "SinapsePackagingProfile" WHERE id='pack-hot'`,
+            "23001",
+          );
+          // Re-running fails closed on the existing type; one transaction.
+          await rejectsSql(client, sql.sinapseQuality, "42710");
+          await client.query("ROLLBACK");
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT count(*)::int AS n FROM "SinapseQualityRule"`,
+            ),
+            1,
+          );
+          // Both go with their branch (preference, not history).
+          await client.query(
+            `INSERT INTO "SinapsePackagingProfile" (id, "tenantId", "branchId", name, "updatedAt") VALUES ('pack-a2', 'tenant-a', 'branch-a2', 'Da filial dois', now())`,
+          );
+          await client.query(
+            `INSERT INTO "SinapseQualityRule" (id, "tenantId", "branchId", "targetType", "targetId", "packagingProfileId", "updatedAt") VALUES ('rule-a2', 'tenant-a', 'branch-a2', 'CATEGORY', 'cat-b', 'pack-a2', now())`,
+          );
+          await client.query(`DELETE FROM "Branch" WHERE id='branch-a2'`);
+          assert.equal(
+            await scalar(
+              client,
+              `SELECT ((SELECT count(*) FROM "SinapsePackagingProfile" WHERE "branchId"='branch-a2') + (SELECT count(*) FROM "SinapseQualityRule" WHERE "branchId"='branch-a2'))::int AS n`,
+            ),
+            0,
+          );
+          const validated = (
+            await client.query(
+              `SELECT conname AS name, convalidated AS valid FROM pg_constraint WHERE conname IN ('SinapsePackagingProfile_tenantId_branchId_fkey','SinapseQualityRule_tenantId_branchId_fkey','SinapseQualityRule_packaging_fkey') ORDER BY conname`,
+            )
+          ).rows;
+          assert.deepEqual(validated, [
+            {
+              name: "SinapsePackagingProfile_tenantId_branchId_fkey",
+              valid: true,
+            },
+            { name: "SinapseQualityRule_packaging_fkey", valid: true },
+            { name: "SinapseQualityRule_tenantId_branchId_fkey", valid: true },
+          ]);
+          sinapse.quality = {
+            noBackfill: true,
+            existingConfigGetsWarnPolicies: true,
+            refusedByNamedCheck: refused,
+            uniqueTargetPerBranchSqlstate: "23505",
+            ruleToOtherBranchPackagingSqlstate: "23503",
+            crossTenantBranchSqlstate: "23503",
+            packagingDeleteUnderRuleSqlstate: "23001",
+            rerunSqlstate: "42710",
+            cascadesWithBranch: true,
+            fksValidated: validated.length,
+          };
+        } finally {
+          await release([client]);
+        }
+      },
+    );
+    await check(
+      "sinapse-chegada-router-columns-off-by-default-budget-checks",
+      async () => {
+        const [client] = await freshN1("sinapse_router", 1);
+        try {
+          await applyPortal(client);
+          await client.query(sql.receipt);
+          await client.query(sql.receiptCodeIndex);
+          await client.query(sql.sinapseConfig);
+          await client.query(sql.sinapseCapacity);
+          await client.query(sql.sinapseQuality);
+          // A branch config written BEFORE 8.6 stays OFF with budget 0.
+          await client.query(
+            `INSERT INTO "SinapseArrivalBranchConfig" (id, "tenantId", "branchId", "updatedAt") VALUES ('cfg-r', 'tenant-a', 'branch-a', now())`,
+          );
+          await client.query(sql.sinapseMatrix);
+          assert.deepEqual(
+            (
+              await client.query(
+                `SELECT "matrixProvider"::text AS provider, "matrixDailyElementBudget" AS budget FROM "SinapseArrivalBranchConfig" WHERE id='cfg-r'`,
+              )
+            ).rows[0],
+            { provider: "OFF", budget: 0 },
+          );
+          const refused = {};
+          for (const [label, statement, constraint] of [
+            [
+              "mapboxWithoutBudget",
+              `UPDATE "SinapseArrivalBranchConfig" SET "matrixProvider"='MAPBOX' WHERE id='cfg-r'`,
+              "SinapseArrivalBranchConfig_matrix_provider_budget_check",
+            ],
+            [
+              "budgetAbove100000",
+              `UPDATE "SinapseArrivalBranchConfig" SET "matrixDailyElementBudget"=100001 WHERE id='cfg-r'`,
+              "SinapseArrivalBranchConfig_matrix_budget_check",
+            ],
+            [
+              "negativeBudget",
+              `UPDATE "SinapseArrivalBranchConfig" SET "matrixDailyElementBudget"=-1 WHERE id='cfg-r'`,
+              "SinapseArrivalBranchConfig_matrix_budget_check",
+            ],
+          ]) {
+            await assert.rejects(
+              client.query(statement),
+              (error) =>
+                error.code === "23514" && error.constraint === constraint,
+            );
+            refused[label] = constraint;
+          }
+          await client.query(
+            `UPDATE "SinapseArrivalBranchConfig" SET "matrixProvider"='MAPBOX', "matrixDailyElementBudget"=500 WHERE id='cfg-r'`,
+          );
+          await rejectsSql(
+            client,
+            `UPDATE "SinapseArrivalBranchConfig" SET "matrixProvider"='WAZE' WHERE id='cfg-r'`,
+            "22P02",
+          );
+          await rejectsSql(client, sql.sinapseMatrix, "42710");
+          await client.query("ROLLBACK");
+          assert.deepEqual(
+            (
+              await client.query(
+                `SELECT conname AS name, convalidated AS valid FROM pg_constraint WHERE conname IN ('SinapseArrivalBranchConfig_matrix_budget_check','SinapseArrivalBranchConfig_matrix_provider_budget_check') ORDER BY conname`,
+              )
+            ).rows,
+            [
+              {
+                name: "SinapseArrivalBranchConfig_matrix_budget_check",
+                valid: true,
+              },
+              {
+                name: "SinapseArrivalBranchConfig_matrix_provider_budget_check",
+                valid: true,
+              },
+            ],
+          );
+          sinapse.router = {
+            existingConfigStaysOffWithZeroBudget: true,
+            refusedByNamedCheck: refused,
+            mapboxWithBudgetAccepted: true,
+            unknownProviderSqlstate: "22P02",
+            rerunSqlstate: "42710",
+            checksValidated: 2,
+          };
+        } finally {
+          await release([client]);
+        }
+      },
+    );
     // ===== ENTREGAS V3 4.4 (28/09/2026): delivery incidents =====
     // `20260928140000_ocorrencias_da_entrega` creates two tables, one trigger
     // function and a DO block with two deferred constraint triggers on the NEW
@@ -5010,6 +5651,449 @@ async function main() {
         }
       },
     );
+    // ===== ENTREGAS V3 5.5 (28/09/2026): the replan wakes the portal =====
+    // `20260928140000_revisao_do_plano_no_portal` adds two NEW deferred
+    // constraint triggers, on DeliveryOrder.legPlanRevision and
+    // DeliveryRun.planRevision, that call the SAME 3.1 functions. No function
+    // is created or replaced. The schema under test is the 3.1 portal, the 3.6
+    // notify and the 5.2 plan columns; then the original bytes.
+    const applyPlanPrerequisites = async (client) => {
+      await applyPortal(client);
+      await client.query(sql.courierPortalNotify);
+      await client.query(sql.planoDaCorrida);
+    };
+    const planTriggers = async (client) =>
+      (
+        await client.query(
+          `SELECT c.relname AS "table", t.tgname AS name, p.proname AS fn, array(SELECT a.attname::text FROM unnest(t.tgattr::int2[]) AS k(attnum) JOIN pg_attribute a ON a.attrelid = t.tgrelid AND a.attnum = k.attnum ORDER BY a.attname) AS columns, t.tgconstraint <> 0 AS "constraint", t.tgdeferrable AS deferrable, t.tginitdeferred AS deferred, (t.tgtype & 1) = 1 AS "rowLevel", (t.tgtype & 2) = 0 AND (t.tgtype & 64) = 0 AS after, t.tgenabled AS enabled FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_proc p ON p.oid = t.tgfoid WHERE NOT t.tgisinternal AND t.tgname LIKE '%\\_courier\\_portal\\_plan\\_update' ORDER BY t.tgname`,
+        )
+      ).rows;
+    const planTrigger = (table, column, fn) => ({
+      table,
+      name: `${table}_courier_portal_plan_update`,
+      fn,
+      columns: [column],
+      constraint: true,
+      deferrable: true,
+      deferred: true,
+      rowLevel: true,
+      after: true,
+      enabled: "O",
+    });
+    const PLAN_TRIGGERS = [
+      planTrigger(
+        "DeliveryOrder",
+        "legPlanRevision",
+        "courier_portal_delivery_order_changed",
+      ),
+      planTrigger(
+        "DeliveryRun",
+        "planRevision",
+        "courier_portal_delivery_run_changed",
+      ),
+    ];
+    const courierFunctions = async (client) =>
+      (
+        await client.query(
+          `SELECT p.oid::int AS oid, p.proname AS name, md5(pg_get_functiondef(p.oid)) AS definition FROM pg_proc p WHERE p.proname LIKE 'courier\\_%' ORDER BY p.proname`,
+        )
+      ).rows;
+    await check(
+      "plano-no-portal-plan-revisions-bump-once-and-plan-rows-stay-silent",
+      async () => {
+        const [client, writer, listener] = await freshN1("plano_portal", 3);
+        try {
+          await applyPlanPrerequisites(client);
+          const drain = await listen(listener);
+          // Before the migration a write of the plan columns alone (what a
+          // replan can be) moves no revision and wakes nobody.
+          await client.query(
+            `UPDATE "DeliveryOrder" SET "legPlanRevision"=2 WHERE id='delivery-a1'`,
+          );
+          await client.query(
+            `UPDATE "DeliveryRun" SET "planRevision"=2 WHERE id='run-a2'`,
+          );
+          assert.deepEqual(await revisions(client), {});
+          assert.deepEqual(await drain(), []);
+          assert.deepEqual(await planTriggers(client), []);
+          const functionsBefore = await courierFunctions(client);
+          assert.equal(functionsBefore.length, 7);
+          await client.query(sql.planoNoPortal);
+          assert.deepEqual(await planTriggers(client), PLAN_TRIGGERS);
+          assert.deepEqual(await portalObjects(client), {
+            table: '"CourierPortalRevision"',
+            attemptNo: 1,
+            functions: 6,
+            triggers: 12,
+            notifyingFunctions: 1,
+          });
+          // No function created or replaced: same OIDs, same definitions.
+          assert.deepEqual(await courierFunctions(client), functionsBefore);
+          // Installing sends nothing and bumps nothing.
+          assert.deepEqual(await drain(), []);
+          assert.deepEqual(await revisions(client), {});
+          const heard = [];
+          const payload = (
+            courier,
+            revisionsNow,
+            tenant = "tenant-a",
+            branch = "branch-a",
+          ) => `${tenant}:${branch}:${courier}:${revisionsNow[courier]}`;
+          const expectNotified = async (label, action, expected) => {
+            const before = await revisions(client);
+            await action();
+            const after = await revisions(client);
+            const got = await drain();
+            heard.push(...got);
+            const wanted =
+              typeof expected === "function"
+                ? expected(after, before)
+                : expected;
+            assert.deepEqual(got, [...wanted].sort(), label);
+            if (wanted.length === 0)
+              assert.deepEqual(after, before, `${label}: revisions`);
+            return { before, after };
+          };
+          // (1) The stop's plan revision alone: its courier, once.
+          const stop = await expectNotified(
+            "stop-plan-revision",
+            () =>
+              client.query(
+                `UPDATE "DeliveryOrder" SET "legPlanRevision"=3 WHERE id='delivery-a2'`,
+              ),
+            (after) => [payload("courier-a", after)],
+          );
+          assert.deepEqual(delta(stop.before, stop.after), { "courier-a": 1 });
+          // (2) The run's plan revision alone (a replan that keeps no stop).
+          const run = await expectNotified(
+            "run-plan-revision",
+            () =>
+              client.query(
+                `UPDATE "DeliveryRun" SET "planRevision"=3 WHERE id='run-b'`,
+              ),
+            (after) => [payload("courier-b", after)],
+          );
+          assert.deepEqual(delta(run.before, run.after), { "courier-b": 1 });
+          // (3) The replan transaction: the run head and every kept stop with
+          // the new leg. Nothing while it is open; ONE bump and ONE
+          // notification at COMMIT.
+          await writer.query("BEGIN");
+          for (const statement of [
+            `UPDATE "DeliveryRun" SET "planRevision"=4, "planAppliedAt"=now(), "planReason"='STOP_CANCELLED', "planStartState"='UNCERTAIN' WHERE id='run-a2'`,
+            `UPDATE "DeliveryOrder" SET "legPlanRevision"=4, "legFromKind"='STOP', "legFromDeliveryId"='delivery-a1', "legTargetLatitude"=-23.5, "legTargetLongitude"=-46.6, "routeGeometry"='[[-46.6,-23.5],[-46.61,-23.51]]' WHERE id='delivery-a2'`,
+            `UPDATE "DeliveryOrder" SET "legPlanRevision"=4, "legFromKind"='STOP', "legFromDeliveryId"='delivery-a2', "legTargetLatitude"=-23.5, "legTargetLongitude"=-46.6 WHERE id='delivery-a1'`,
+          ])
+            await writer.query(statement);
+          assert.deepEqual(await drain(), [], "nothing before COMMIT");
+          const replan = await expectNotified(
+            "replan-one-commit",
+            () => writer.query("COMMIT"),
+            (after) => [payload("courier-a", after)],
+          );
+          assert.deepEqual(delta(replan.before, replan.after), {
+            "courier-a": 1,
+          });
+          // (4) Dispatch writes the status (3.1 trigger) and revision 1 of
+          // the leg (5.5 trigger) on the SAME row: still once.
+          const dispatch = await expectNotified(
+            "dispatch-both-triggers-same-row",
+            () =>
+              client.query(
+                `UPDATE "DeliveryOrder" SET status='DISPATCHED', "dispatchedAt"=now(), "legPlanRevision"=1, "legFromKind"='STORE' WHERE id='delivery-c1'`,
+              ),
+            (after) => [payload("courier-c", after)],
+          );
+          assert.deepEqual(delta(dispatch.before, dispatch.after), {
+            "courier-c": 1,
+          });
+          // (5) ROLLBACK and a rolled-back savepoint: nothing.
+          await expectNotified(
+            "rollback",
+            async () => {
+              await writer.query("BEGIN");
+              await writer.query(
+                `UPDATE "DeliveryRun" SET "planRevision"=5 WHERE id='run-a2'`,
+              );
+              await writer.query(
+                `UPDATE "DeliveryOrder" SET "legPlanRevision"=5 WHERE id='delivery-a2'`,
+              );
+              await writer.query("ROLLBACK");
+            },
+            [],
+          );
+          await expectNotified(
+            "savepoint-rolled-back",
+            async () => {
+              await writer.query("BEGIN");
+              await writer.query("SAVEPOINT plan");
+              await writer.query(
+                `UPDATE "DeliveryOrder" SET "legPlanRevision"=6 WHERE id='delivery-b1'`,
+              );
+              await writer.query("ROLLBACK TO SAVEPOINT plan");
+              await writer.query(
+                `UPDATE "DeliveryOrder" SET "etaMinutes"=12 WHERE id='delivery-b1'`,
+              );
+              await writer.query("COMMIT");
+            },
+            [],
+          );
+          // (6) Silence: same-value writes, the plan columns that always
+          // travel WITH a revision, a stop without courier, and every write
+          // of the plan document table (preview, expiry, received and
+          // acknowledged stamps of 5.7).
+          await expectNotified(
+            "silent-plan-writes",
+            async () => {
+              await client.query(
+                `UPDATE "DeliveryOrder" SET "legPlanRevision"="legPlanRevision" WHERE id='delivery-a1'`,
+              );
+              await client.query(
+                `UPDATE "DeliveryRun" SET "planRevision"="planRevision" WHERE id='run-a2'`,
+              );
+              await client.query(
+                `UPDATE "DeliveryOrder" SET "legFromKind"='POINT', "legFromDeliveryId"=NULL, "legTargetLatitude"=-23.51, "legTargetLongitude"=-46.61, "returnRouteSource"='osrm' WHERE id='delivery-a1'`,
+              );
+              await client.query(
+                `UPDATE "DeliveryRun" SET "planAppliedAt"=now(), "planReason"='OPERATOR', "planStartState"='ON_PLAN' WHERE id='run-a2'`,
+              );
+              await client.query(
+                `UPDATE "DeliveryOrder" SET "legPlanRevision"=2 WHERE id='delivery-free'`,
+              );
+              await client.query(
+                `INSERT INTO "DeliveryRunPlanRevision" (id, "tenantId", "branchId", "runId", "courierId", "baseRevision", state, reason, "startPoint", sequence, legs, "validUntil") VALUES ('plan-preview', 'tenant-a', 'branch-a', 'run-a2', 'courier-a', 4, 'PREVIEW', 'OPERATOR', '{"kind":"STORE"}', '[]', '[]', now() + interval '5 minutes')`,
+              );
+              await client.query(
+                `UPDATE "DeliveryRunPlanRevision" SET state='EXPIRED' WHERE id='plan-preview'`,
+              );
+              await client.query(
+                `INSERT INTO "DeliveryRunPlanRevision" (id, "tenantId", "branchId", "runId", "courierId", revision, "baseRevision", state, reason, "startPoint", sequence, legs, "appliedAt") VALUES ('plan-applied', 'tenant-a', 'branch-a', 'run-a2', 'courier-a', 4, 3, 'APPLIED', 'STOP_CANCELLED', '{"kind":"STORE"}', '[]', '[]', now())`,
+              );
+              await client.query(
+                `UPDATE "DeliveryRunPlanRevision" SET "portalReceivedAt"=now() WHERE id='plan-applied'`,
+              );
+              await client.query(
+                `UPDATE "DeliveryRunPlanRevision" SET "portalAcknowledgedAt"=now(), "acknowledgedVia"='PORTAL' WHERE id='plan-applied'`,
+              );
+            },
+            [],
+          );
+          // (7) Another tenant: its own ids.
+          await expectNotified(
+            "other-tenant",
+            () =>
+              client.query(
+                `UPDATE "DeliveryRun" SET "planRevision"=2 WHERE id='run-x'`,
+              ),
+            (after) => [payload("courier-x", after, "tenant-b", "branch-b")],
+          );
+          // (8) The 3.1 triggers are untouched: a routeSeq write bumps once.
+          await expectNotified(
+            "portal-3-1-trigger-unchanged",
+            () =>
+              client.query(
+                `UPDATE "DeliveryOrder" SET "routeSeq"=7 WHERE id='delivery-b1'`,
+              ),
+            (after) => [payload("courier-b", after)],
+          );
+          for (const message of heard) assert.match(message, IDS_ONLY);
+          v3.planoNoPortal = {
+            migration: MIGRATIONS.planoNoPortal,
+            planOnlyWriteBeforeMigrationSilent: true,
+            triggers: PLAN_TRIGGERS.map(({ table, name, fn, columns }) => ({
+              table,
+              name,
+              fn,
+              columns,
+            })),
+            deferredConstraintRowAfter: true,
+            functionsCreatedOrReplaced: 0,
+            installSendsNothingAndBumpsNothing: true,
+            stopPlanRevisionBumpsItsCourierOnce: true,
+            runPlanRevisionBumpsItsCourierOnce: true,
+            notificationsWhileReplanOpen: 0,
+            replanTransactionNotifications: 1,
+            dispatchBothTriggersSameRowBumpsOnce: true,
+            rolledBackTransactionNotifications: 0,
+            rolledBackSavepointNotifications: 0,
+            silentWrites: [
+              "same-value-plan-revisions",
+              "plan-columns-without-revision",
+              "stop-without-courier",
+              "plan-preview-insert-and-expiry",
+              "portal-received-and-acknowledged-stamps",
+            ],
+            otherTenantCarriesOwnIds: true,
+            portal31TriggersUnchanged: true,
+            payloadsObserved: heard.length,
+            idsOnly: true,
+          };
+        } finally {
+          await release([client, writer, listener]);
+        }
+      },
+    );
+    await check(
+      "plano-no-portal-idempotent-rerun-and-lock-timeout-rollback",
+      async () => {
+        const [client, listener] = await freshN1("plano_portal_rerun", 2);
+        try {
+          await applyPlanPrerequisites(client);
+          await client.query(sql.planoNoPortal);
+          await client.query(
+            `UPDATE "DeliveryOrder" SET "legPlanRevision"=2 WHERE id='delivery-a1'`,
+          );
+          const catalog = async () => ({
+            triggers: (
+              await client.query(
+                `SELECT t.oid::int AS oid, t.tgname AS name, pg_get_triggerdef(t.oid) AS definition FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgname LIKE '%\\_courier\\_portal\\_%' ORDER BY t.tgname`,
+              )
+            ).rows,
+            functions: await courierFunctions(client),
+            revisions: await revisions(client),
+          });
+          const drain = await listen(listener);
+          const installed = await catalog();
+          assert.equal(installed.triggers.length, 12);
+          assert.deepEqual(installed.revisions, { "courier-a": 1 });
+          await client.query(sql.planoNoPortal);
+          for (const statement of splitSqlStatements(sql.planoNoPortal))
+            await client.query(statement);
+          assert.deepEqual(await catalog(), installed);
+          assert.deepEqual(await drain(), []);
+          v3.planoNoPortal.rerun = {
+            wholeFileAndStatementByStatementRerunsAreNoop: true,
+            triggerOidsAndDefinitionsUnchanged: true,
+            functionOidsAndDefinitionsUnchanged: true,
+            revisionsUnchanged: true,
+            notificationsSent: 0,
+          };
+        } finally {
+          await release([client, listener]);
+        }
+        const [migrator, holder, reader, writer, listenerB] = await freshN1(
+          "plano_portal_failure",
+          5,
+        );
+        try {
+          await applyPlanPrerequisites(migrator);
+          const statements = splitSqlStatements(sql.planoNoPortal);
+          const rules = statements.map(
+            (statement) => classifyStatement(statement).rule,
+          );
+          assert.deepEqual(rules, [
+            "transaction-control",
+            "session-setting",
+            "session-setting",
+            "do-block",
+            "transaction-control",
+          ]);
+          assert.deepEqual(statements.slice(1, 3), [
+            "SET LOCAL lock_timeout = '5s'",
+            "SET LOCAL statement_timeout = '60s'",
+          ]);
+          const drain = await listen(listenerB);
+          // A run writer holds DeliveryRun (an unobserved column: silent).
+          // The block takes DeliveryOrder first, then waits for DeliveryRun.
+          await holder.query("BEGIN");
+          await holder.query(
+            `UPDATE "DeliveryRun" SET "updatedAt"=now() WHERE id='run-b'`,
+          );
+          const doIndex = rules.indexOf("do-block");
+          for (const statement of statements.slice(0, doIndex))
+            await migrator.query(statement);
+          const started = Date.now();
+          const pending = migrator.query(statements[doIndex]).then(
+            () => null,
+            (error) => error,
+          );
+          await waitForLockWait(reader, migrator.processID);
+          const locks = (
+            await reader.query(
+              `SELECT c.relname AS relation, l.mode, l.granted FROM pg_locks l JOIN pg_class c ON c.oid=l.relation WHERE l.pid=$1 AND c.relname IN ('DeliveryOrder', 'DeliveryRun', 'DeliveryRunPlanRevision', 'CourierPortalRevision', 'Bill', 'PublicOrderTicket', 'Courier', 'CourierRunToken') ORDER BY c.relname, l.mode`,
+              [migrator.processID],
+            )
+          ).rows;
+          assert.deepEqual(locks, [
+            {
+              relation: "DeliveryOrder",
+              mode: "ShareRowExclusiveLock",
+              granted: true,
+            },
+            {
+              relation: "DeliveryRun",
+              mode: "ShareRowExclusiveLock",
+              granted: false,
+            },
+          ]);
+          // Reads of both tables pass while the migration waits.
+          await reader.query("SET lock_timeout='150ms'");
+          assert.equal(
+            await scalar(
+              reader,
+              `SELECT count(*)::int AS n FROM "DeliveryOrder"`,
+            ),
+            5,
+          );
+          assert.equal(
+            await scalar(
+              reader,
+              `SELECT count(*)::int AS n FROM "DeliveryRun"`,
+            ),
+            4,
+          );
+          await reader.query("SET lock_timeout=0");
+          // A stop writer waits behind the lock the block already holds, and
+          // its own lock_timeout refuses it: the window is bounded by 5 s.
+          await writer.query("SET lock_timeout='150ms'");
+          await rejectsSql(
+            writer,
+            `UPDATE "DeliveryOrder" SET "routeSeq"=11 WHERE id='delivery-a1'`,
+            "55P03",
+          );
+          await writer.query("SET lock_timeout=0");
+          const failure = await pending;
+          const waitedMs = Date.now() - started;
+          assert.equal(failure?.code, "55P03");
+          assert.ok(waitedMs >= 4500 && waitedMs < 15000);
+          await migrator.query("ROLLBACK");
+          await holder.query("COMMIT");
+          // All of it rolled back: no plan trigger, the ten of 3.1.
+          assert.deepEqual(await planTriggers(reader), []);
+          assert.equal((await portalObjects(reader)).triggers, 10);
+          assert.deepEqual(await revisions(reader), {});
+          assert.deepEqual(await drain(), []);
+          // The stop writer goes through once the migration is gone.
+          await writer.query(
+            `UPDATE "DeliveryOrder" SET "routeSeq"=11 WHERE id='delivery-a1'`,
+          );
+          assert.deepEqual(await drain(), ["tenant-a:branch-a:courier-a:1"]);
+          // The retry after the holder is gone applies both triggers.
+          await migrator.query(sql.planoNoPortal);
+          assert.deepEqual(await planTriggers(reader), PLAN_TRIGGERS);
+          await writer.query(
+            `UPDATE "DeliveryOrder" SET "legPlanRevision"=2 WHERE id='delivery-a1'`,
+          );
+          assert.deepEqual(await drain(), ["tenant-a:branch-a:courier-a:2"]);
+          v3.planoNoPortal.failure = {
+            statementRules: rules,
+            singleTransactionEnvelope: true,
+            lockOrder: ["DeliveryOrder", "DeliveryRun"],
+            waitingOn: "DeliveryRun",
+            heldWhileWaiting: "DeliveryOrder",
+            lockMode: "ShareRowExclusiveLock",
+            readersPassedWithLockTimeoutMs: 150,
+            stopWriterRefusedWhileWaitingSqlstate: "55P03",
+            sqlstate: "55P03",
+            migrationLockTimeoutMs: 5000,
+            observedWaitMs: Math.round(waitedMs / 100) * 100,
+            rollbackLeavesNoPlanTrigger: true,
+            retryAfterFailureApplied: true,
+          };
+        } finally {
+          await release([migrator, holder, reader, writer, listenerB]);
+        }
+      },
+    );
     await check(
       "entregas-v3-prisma-deploy-applies-original-migrations-once",
       async () => {
@@ -5038,8 +6122,10 @@ async function main() {
           assert.deepEqual(await portalObjects(client), {
             table: '"CourierPortalRevision"',
             attemptNo: 1,
+            // 4.4: the incident function and its two triggers; 5.5: the two
+            // plan-revision triggers of planoNoPortal.
             functions: 7,
-            triggers: 12,
+            triggers: 14,
             notifyingFunctions: 1,
           });
           assert.deepEqual(await notifyObjects(client), {
@@ -5110,8 +6196,10 @@ async function main() {
           assert.deepEqual(await portalObjects(fresh), {
             table: '"CourierPortalRevision"',
             attemptNo: 1,
+            // 4.4: the incident function and its two triggers; 5.5: the two
+            // plan-revision triggers of planoNoPortal.
             functions: 7,
-            triggers: 12,
+            triggers: 14,
             notifyingFunctions: 1,
           });
           assert.deepEqual(await notifyObjects(fresh), {

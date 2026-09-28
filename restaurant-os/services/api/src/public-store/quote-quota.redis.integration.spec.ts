@@ -1,6 +1,6 @@
 import Redis from 'ioredis';
 import { randomUUID } from 'node:crypto';
-import { RedisQuoteQuotaStore } from './quote-quota.store';
+import { RedisQuoteQuotaStore } from '../common/quota-window.store';
 
 /**
  * O TETO ATRAVESSA INSTANCIAS — provado contra um Redis de verdade.
@@ -85,6 +85,35 @@ describe('quota de cotacao com Redis real', () => {
 
     // E a leitura de painel enxerga o mesmo numero das duas pontas.
     expect((await b.peek(key)).used).toBe(limite);
+  });
+
+  it('reserva de N (os elementos da matriz da Sinapse, 8.6): inteira ou nada, somada no mesmo contador', async () => {
+    const chave = `${key}:elementos`;
+    const a = instancia();
+    const b = instancia();
+    await expect(a.reserve(chave, 20, 60_000, 9)).resolves.toMatchObject({
+      allowed: true,
+      used: 9,
+    });
+    // 9 + 12 > 20: recusada inteira, nada somado.
+    await expect(b.reserve(chave, 20, 60_000, 12)).resolves.toMatchObject({
+      allowed: false,
+      used: 9,
+    });
+    await expect(b.reserve(chave, 20, 60_000, 11)).resolves.toMatchObject({
+      allowed: true,
+      used: 20,
+    });
+    expect(Number(await inspector.get(chave))).toBe(20);
+    expect(await inspector.pttl(chave)).toBeGreaterThan(0);
+    // Maior que o teto numa janela vazia: recusada, sem criar a chave.
+    const vazia = `${key}:grande`;
+    await expect(a.reserve(vazia, 8, 60_000, 9)).resolves.toMatchObject({
+      allowed: false,
+      used: 0,
+    });
+    expect(await inspector.exists(vazia)).toBe(0);
+    await inspector.del(chave);
   });
 
   it('cai para memoria local, e ADMITE, quando o Redis nao responde', async () => {

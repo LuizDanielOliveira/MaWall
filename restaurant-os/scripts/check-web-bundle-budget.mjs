@@ -114,6 +114,11 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
     "DispatchPresenceConfirm-",
     "RouteSimulationPanel-",
     "pt-BR.deliveryOnDemand-",
+    // O replanejamento da corrida (Entregas V3 5.6): o painel da previa, o
+    // cartao de corrida que desenha o chip e o texto dos dois.
+    "RunReplanPanel-",
+    "RunCard-",
+    "pt-BR.deliveryRun-",
   ],
 });
 const partsOf = (section) => {

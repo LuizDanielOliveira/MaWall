@@ -60,6 +60,7 @@ const [
   adjustments,
   waiterCheckout,
   deliverySettlement,
+  deliveryScreen,
   courierOperations,
   reports,
 ] = await Promise.all([
@@ -74,6 +75,8 @@ const [
   read("../components/table-action/PaymentPanel.tsx"),
   read("../components/billing/BillAdjustmentsPanel.tsx"),
   read("../waiter/routes/WaiterCheckout.tsx"),
+  // O acerto de contas saiu da tela para um chunk proprio (Entregas V3 5.4).
+  read("../components/delivery/DeliverySettlementModal.tsx"),
   read("../components/delivery/RoutesDeliveries.tsx"),
   read("../components/delivery/CourierOperationsModal.tsx"),
   read("../components/reports/ReportsCenter.tsx"),
@@ -262,6 +265,11 @@ test("financial inputs expose numeric keyboards and never use ad-hoc money parse
   assert.match(adjustments, /parseMoneyInput\(reversalAmount/);
   assert.match(waiterCheckout, /const amountResult = parseMoneyInput/);
   assert.match(deliverySettlement, /const tenderedResult = parseMoneyInput/);
+  // A tela de onde o acerto saiu continua sem parser de dinheiro proprio.
+  assert.doesNotMatch(deliveryScreen, /toFixed\(2\).*replace/);
+  assert.doesNotMatch(deliveryScreen, /new Intl\.NumberFormat\(/);
+  assert.doesNotMatch(deliveryScreen, /currency:\s*["']BRL["']/);
+  assert.doesNotMatch(deliveryScreen, /replace\(\/\\\.\/g,\s*["']["']\)/);
   assert.match(courierOperations, /const fixedResult = parseMoneyInput/);
   assert.doesNotMatch(reports, /new Intl\.NumberFormat\([^)]*currency/);
 });

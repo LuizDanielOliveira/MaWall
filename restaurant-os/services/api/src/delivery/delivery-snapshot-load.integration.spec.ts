@@ -130,6 +130,8 @@ describe('P34: leitura do instantaneo de entregas em carga (integracao)', () => 
       await prisma.channelOrderLink.deleteMany({ where: { tenantId } });
       await prisma.integrationConnection.deleteMany({ where: { tenantId } });
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+      // O plano da corrida (Entregas V3 5.2) restringe a exclusao da corrida.
+      await prisma.deliveryRunPlanRevision.deleteMany({ where: { tenantId } });
       await prisma.deliveryRun.deleteMany({ where: { tenantId } });
       await prisma.publicOrderTicket.deleteMany({ where: { tenantId } });
       await prisma.bill.deleteMany({ where: { tenantId } });

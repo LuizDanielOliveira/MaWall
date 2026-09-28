@@ -1980,17 +1980,23 @@ test("M01b: sem instantaneo E com falha, o erro e a unica coisa na doca; 'Tentar
   assert.match(text(view.$(".rd-empty")), /Fila limpa/);
 });
 
-test("M01c: servidor anterior (sem runs) — a corrida nasce legada, sem codigo inventado e sem valor inventado", async (t) => {
+test("M01c: servidor anterior (sem runs) — a parada nasce solo, sem codigo inventado e sem valor inventado", async (t) => {
+  /*
+   * Desde o 5.4 (Entregas V3, D10) o navegador nao agrupa mais paradas sem
+   * corrida do servidor (o C2 foi apagado): cada parada na rua sem `runs[]`
+   * vira um cartao SOLO (`solo:<id>`), legado e sem resumo. O que M01c
+   * guarda continua igual: nenhum codigo e nenhum valor inventados.
+   */
   const data = snapshot();
   delete data.runs;
   for (const delivery of data.deliveries) delivery.runId = null;
   const view = await mount(t, { data });
   await view.tab("collect");
-  // Carla relatou a volta: e a unica corrida com fato de presenca.
+  // Carla relatou a volta: e a unica parada com fato de presenca.
   const cards = view.$$(".rd-run-card");
   assert.deepEqual(
     cards.map((card) => card.dataset.runId),
-    [`legacy:courier-c@${iso(40)}`],
+    ["solo:s4"],
   );
   const card = cards[0];
   assert.equal(text(card.querySelector(".rd-run-code")), "legado");
@@ -2001,9 +2007,11 @@ test("M01c: servidor anterior (sem runs) — a corrida nasce legada, sem codigo 
   );
   assert.equal(card.querySelector(".rd-collect-summary"), null, "nenhum numero sem resumo");
   await view.tab("dispatched");
+  // As duas paradas de Ana (s1, s2) NAO viram uma corrida inventada aqui:
+  // cada uma aparece sozinha, como o servidor as deixou.
   assert.deepEqual(
     view.$$(".rd-run-card").map((card) => card.dataset.runId).sort(),
-    [`legacy:courier-a@${iso(30)}`, `legacy:courier-b@${iso(8)}`].sort(),
+    ["solo:s1", "solo:s2", "solo:s3"].sort(),
   );
 });
 

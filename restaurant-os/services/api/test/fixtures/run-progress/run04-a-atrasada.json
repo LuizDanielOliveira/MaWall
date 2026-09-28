@@ -1,0 +1,139 @@
+{
+  "scenario": "Saida 20:00; A entregue as 20:18 (atrasada). A->B abre as 20:18; B nao aparece concluida nem chegada por relogio.",
+  "criteria": [
+    "V3-RUN04"
+  ],
+  "run": {
+    "dispatchedAt": "2026-09-28T20:00:00.000Z",
+    "planRevision": 1,
+    "planAppliedAt": null,
+    "planStartState": null,
+    "returnedAt": null,
+    "courierReportedReturnAt": null,
+    "closedAt": null
+  },
+  "stops": [
+    {
+      "id": "A",
+      "code": "1001",
+      "status": "DELIVERED",
+      "routeSeq": 1,
+      "attemptNo": 1,
+      "latitude": -23.56,
+      "longitude": -46.64,
+      "dispatchedAt": "2026-09-28T20:00:00.000Z",
+      "arrivedAt": "2026-09-28T20:18:00.000Z",
+      "deliveredAt": "2026-09-28T20:18:00.000Z",
+      "courierReportedDeliveredAt": "2026-09-28T20:18:00.000Z",
+      "cancelledAt": null,
+      "returnedAt": null,
+      "legFromKind": "STORE",
+      "legFromDeliveryId": null,
+      "legTargetLatitude": -23.56,
+      "legTargetLongitude": -46.64,
+      "routeSource": "osrm",
+      "routeDurationSec": 600,
+      "routeGeometry": [
+        [
+          -46.63,
+          -23.55
+        ],
+        [
+          -46.63400000000001,
+          -23.556
+        ],
+        [
+          -46.64,
+          -23.56
+        ]
+      ],
+      "returnRouteSource": null,
+      "returnRouteDurationSec": null,
+      "returnGeometry": null
+    },
+    {
+      "id": "B",
+      "code": "1002",
+      "status": "DISPATCHED",
+      "routeSeq": 2,
+      "attemptNo": 1,
+      "latitude": -23.57,
+      "longitude": -46.65,
+      "dispatchedAt": "2026-09-28T20:00:00.000Z",
+      "arrivedAt": null,
+      "deliveredAt": null,
+      "courierReportedDeliveredAt": null,
+      "cancelledAt": null,
+      "returnedAt": null,
+      "legFromKind": "STOP",
+      "legFromDeliveryId": "A",
+      "legTargetLatitude": -23.57,
+      "legTargetLongitude": -46.65,
+      "routeSource": "osrm",
+      "routeDurationSec": 360,
+      "routeGeometry": [
+        [
+          -46.64,
+          -23.56
+        ],
+        [
+          -46.642999999999994,
+          -23.566999999999997
+        ],
+        [
+          -46.65,
+          -23.57
+        ]
+      ],
+      "returnRouteSource": "osrm",
+      "returnRouteDurationSec": 540,
+      "returnGeometry": [
+        [
+          -46.65,
+          -23.57
+        ],
+        [
+          -46.636,
+          -23.564000000000004
+        ],
+        [
+          -46.63,
+          -23.55
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "planRevision": 1,
+    "reference": {
+      "kind": "STOP_COMPLETED",
+      "deliveryId": "A",
+      "at": "2026-09-28T20:18:00.000Z"
+    },
+    "next": {
+      "kind": "STOP",
+      "deliveryId": "B"
+    },
+    "activeLeg": {
+      "kind": "TO_STOP",
+      "toDeliveryId": "B",
+      "from": {
+        "kind": "STOP",
+        "deliveryId": "A"
+      },
+      "startsAt": "2026-09-28T20:18:00.000Z",
+      "startsAtBasis": "STOP_COMPLETED",
+      "geometry": {
+        "deliveryId": "B",
+        "column": "route"
+      },
+      "geometryQuality": "ROUTED",
+      "durationSec": 360,
+      "positionState": "ON_PLAN"
+    },
+    "removed": [],
+    "divergence": [],
+    "needsReview": false,
+    "returnEstimate": null
+  }
+}

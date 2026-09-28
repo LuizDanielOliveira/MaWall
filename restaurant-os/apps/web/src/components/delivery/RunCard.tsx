@@ -31,6 +31,7 @@ import {
 } from "../../ui/formatters";
 import type { DockRun } from "./delivery-dock-views";
 import { RunLine } from "./RunLine";
+import { RunPlanLine } from "./RunPlanLine";
 import {
   buildCollectBody,
   collectCta,
@@ -110,6 +111,7 @@ export const RunCard = memo(function RunCard({
   selectedStopId,
   inspectorOpen,
   canCollect,
+  canReplan,
   apiUnavailable,
   collectState,
   clock,
@@ -119,6 +121,7 @@ export const RunCard = memo(function RunCard({
   onCollect,
   onConfirmAgain,
   onOpenReceipt,
+  onReplan,
 }: {
   dock: DockRun;
   courier: DeliveryCourier | null;
@@ -127,6 +130,8 @@ export const RunCard = memo(function RunCard({
   inspectorOpen: boolean;
   /** `delivery.deliver` E `delivery.return`: sem as duas o botao nao nasce. */
   canCollect: boolean;
+  /** `delivery.dispatch`: o "Revisar a corrida" so nasce com ela (D12). */
+  canReplan: boolean;
   /** A ultima consulta falhou por rede/servidor: nenhum comando sai daqui. */
   apiUnavailable: boolean;
   collectState: RunCollectUiState;
@@ -137,6 +142,8 @@ export const RunCard = memo(function RunCard({
   onCollect: (dock: DockRun, body: DeliveryRunCollectBody) => void;
   onConfirmAgain: (runId: string) => void;
   onOpenReceipt: (runId: string, receiptId: string) => void;
+  /** Abre a previa do plano novo no inspetor (Entregas V3 5.6). */
+  onReplan: (runId: string) => void;
 }) {
   const { t } = useTranslation();
   // Folha do relogio: so "saiu ha N min" envelhece aqui, e so este cartao
@@ -335,6 +342,12 @@ export const RunCard = memo(function RunCard({
           </span>
         )}
       </p>
+
+      <RunPlanLine
+        dock={dock}
+        canReplan={canReplan && !apiUnavailable}
+        onReplan={onReplan}
+      />
 
       {view === "collect" && (
         <CollectSection

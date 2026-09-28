@@ -19,14 +19,21 @@ import {
 import {
   ArrivalService,
   deriveSuggestion,
+  isCourierPresent,
+  runBlockedBy,
   SINAPSE_ARRIVAL_ACTOR,
   SINAPSE_ARRIVAL_DECISION_TYPE,
   SINAPSE_ARRIVAL_MODE_ENV,
   SINAPSE_PLAN_EXPIRED,
   SINAPSE_STOPS_ALREADY_ACCEPTED,
   withArcProvenance,
+  withQualityWarnings,
 } from './arrival.service';
 import { isPiiKey, type DecisionRecord } from './decision-log';
+import {
+  profileIdOf,
+  type EffectiveQualityProfile,
+} from './arrival-quality-profile';
 
 const NOW = new Date('2026-09-26T12:00:00.000Z');
 const NOW_ISO = NOW.toISOString();
@@ -36,6 +43,15 @@ const ORIGIN = { lat: -23.55, lng: -46.63 };
 
 const at = (minutes: number): string =>
   new Date(NOW.getTime() + minutes * 60_000).toISOString();
+
+/** Parada sem regra de qualidade (o caso de antes de 8.5). */
+const NO_QUALITY: ArrivalStopSnapshot['quality'] = {
+  packagingIds: [],
+  qualityLimitSec: null,
+  loadTags: [],
+  incompatibleLoadTags: [],
+  incompatibleInStop: [],
+};
 
 function stop(
   id: string,
@@ -47,9 +63,11 @@ function stop(
     position: { lat: -23.551, lng: -46.631 },
     readyAt: at(-5),
     readyBasis: 'observed',
+    forecastExpired: false,
     promisedAt: at(40),
     units: 1,
     categoryIds: ['cat-pizza'],
+    quality: NO_QUALITY,
     providerLeg: null,
     notes: [],
     ...partial,
@@ -67,6 +85,8 @@ function courier(
     availableBasis: 'now',
     capacityUnits: 6,
     maxStops: 4,
+    capacitySource: 'SYSTEM',
+    maxStopsSource: 'SYSTEM',
     ...partial,
   };
 }
@@ -91,6 +111,14 @@ function snapshot(
           computedAt: NOW_ISO,
         })
       : null,
+    qualityProfiles: [],
+    matrixProvider: {
+      status: 'DISABLED',
+      disabledBy: 'BRANCH',
+      until: null,
+      oldestCellAgeSec: null,
+      profile: 'driving',
+    },
     missing: [],
     notes: ['nota de teste'],
     ...partial,
@@ -124,9 +152,43 @@ function jsonPathEquals(data: unknown, filter: unknown): boolean {
  * como `tx`) e `$queryRaw` (a trava). Guarda as linhas para o dedupe ser
  * testado de verdade, e registra os `where` para provar o recorte por filial.
  */
-function fakePrisma(seed: StoredRow[] = []) {
+/** As camadas de modo que o falso responde (8.3): chave do tenant e filial. */
+interface ModeSeed {
+  tenantAssist: boolean;
+  branchMode: 'OFF' | 'OBSERVE' | 'ASSIST' | null;
+  /** Regras da filial gravadas (8.3); ausentes, os padroes. */
+  rules?: Record<string, unknown>;
+}
+
+/** A linha de configuracao com os padroes da migration. */
+const BRANCH_CONFIG_DEFAULTS = {
+  id: 'cfg-1',
+  tenantId: 'tenant-sinapse',
+  branchId: 'branch-sinapse',
+  revision: 1,
+  waitAtStoreForReadyMaxSec: 900,
+  serviceSec: 180,
+  pickupSlackSec: 120,
+  returnToStore: true,
+  stationParallelism: 2,
+  prepFallbackMinutes: 15,
+  estimateSpeedKmh: 25,
+  defaultCapacityUnits: 6,
+  defaultMaxStops: 4,
+  qualityLimitPolicy: 'WARN',
+  loadCompatibilityPolicy: 'WARN',
+  updatedBy: null,
+  createdAt: new Date('2026-09-26T00:00:00.000Z'),
+  updatedAt: new Date('2026-09-26T00:00:00.000Z'),
+};
+
+function fakePrisma(
+  seed: StoredRow[] = [],
+  modeSeed: ModeSeed = { tenantAssist: true, branchMode: 'ASSIST' },
+) {
   const rows: StoredRow[] = [...seed];
   const wheres: unknown[] = [];
+  const tenantWheres: Array<Record<string, unknown>> = [];
   let sequence = 0;
   const aiDecisionLog = {
     findMany: jest.fn(
@@ -207,6 +269,29 @@ function fakePrisma(seed: StoredRow[] = []) {
   let lockChain: Promise<unknown> = Promise.resolve();
   const prisma = {
     aiDecisionLog,
+    tenantFeatureFlagEvent: {
+      findFirst: jest.fn((args: { where: Record<string, unknown> }) => {
+        // A chave e do TENANT: escopo de tenant, sem filial.
+        tenantWheres.push(args.where);
+        return Promise.resolve(
+          modeSeed.tenantAssist ? { afterEnabled: true } : null,
+        );
+      }),
+    },
+    sinapseArrivalBranchConfig: {
+      findFirst: jest.fn((args: { where: Record<string, unknown> }) => {
+        wheres.push(args.where);
+        return Promise.resolve(
+          modeSeed.branchMode === null
+            ? null
+            : {
+                ...BRANCH_CONFIG_DEFAULTS,
+                mode: modeSeed.branchMode,
+                ...(modeSeed.rules ?? {}),
+              },
+        );
+      }),
+    },
     $queryRaw: jest.fn(() => Promise.resolve([{ locked: false }])),
     $transaction: jest.fn(<T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
       const run = lockChain.then(() => fn(prisma));
@@ -214,7 +299,7 @@ function fakePrisma(seed: StoredRow[] = []) {
       return run;
     }),
   };
-  return { rows, wheres, prisma };
+  return { rows, wheres, tenantWheres, prisma };
 }
 
 function config(mode: string | undefined): ConfigService {
@@ -225,13 +310,18 @@ function config(mode: string | undefined): ConfigService {
   } as unknown as ConfigService;
 }
 
-/** `mode: null` = variavel de ambiente ausente. */
+/**
+ * `mode: null` = variavel de ambiente ausente. Com o ambiente em ASSIST as
+ * outras duas camadas (8.3) tambem ficam em ASSIST por padrao — o que estes
+ * testes chamam de "modo ASSIST" e o modo EFETIVO; `modeSeed` muda isso.
+ */
 function build(
   snap: ArrivalBranchSnapshot,
   mode: string | null = 'ASSIST',
   seed: StoredRow[] = [],
+  modeSeed?: ModeSeed,
 ) {
-  const fake = fakePrisma(seed);
+  const fake = fakePrisma(seed, modeSeed);
   const loadSnapshot = jest.fn().mockResolvedValue(snap);
   const data = {
     loadBranchSnapshot: loadSnapshot,
@@ -633,7 +723,9 @@ describe('ArrivalService — modo, registro e dedupe', () => {
   });
 
   it('toda consulta ao registro leva tenantId e branchId no where', async () => {
-    const { service, wheres } = build(snapshot([stop('a')], [courier('k1')]));
+    const { service, wheres, tenantWheres } = build(
+      snapshot([stop('a')], [courier('k1')]),
+    );
     const out = await service.departures(TENANT, BRANCH, NOW);
     await service.recordAction(
       TENANT,
@@ -647,6 +739,14 @@ describe('ArrivalService — modo, registro e dedupe', () => {
     expect(wheres.length).toBeGreaterThan(0);
     for (const where of wheres) {
       expect(where).toMatchObject({ tenantId: TENANT, branchId: BRANCH });
+    }
+    // 8.3: a chave do tenant e lida pelo tenant e pela chave, e so.
+    expect(tenantWheres.length).toBeGreaterThan(0);
+    for (const where of tenantWheres) {
+      expect(where).toEqual({
+        tenantId: TENANT,
+        key: 'SINAPSE_ARRIVAL_ASSIST_ENABLED',
+      });
     }
   });
 });
@@ -984,10 +1084,17 @@ describe('ArrivalService — R2-B6 motivos como codigo (27/09/2026)', () => {
     const tooBig = await grande.departures(TENANT, BRANCH, NOW);
     expect(tooBig.plan?.runs).toEqual([]);
     expect(tooBig.suggestion?.kind).toBe('WAIT_FOR_READY');
+    // 8.4: com a carga da parada e o maior limite da frota, na unidade.
     expect(tooBig.suggestion?.reasonCodes).toEqual([
       {
         code: 'STOP_UNPLACED',
-        params: { violation: 'CAPACITY', stopId: 'a' },
+        params: {
+          violation: 'CAPACITY',
+          stopId: 'a',
+          unit: 'ITEMS_APPROX',
+          units: 10,
+          limit: 6,
+        },
       },
     ]);
   });
@@ -1181,6 +1288,11 @@ describe('ArrivalService — R3-M7 computacao compartilhada (27/09/2026)', () =>
         ),
       },
       publicOrderTicket: { findMany: jest.fn(() => Promise.resolve([])) },
+      // Sem regra de qualidade na filial (8.5).
+      sinapseQualityRule: { findMany: jest.fn(() => Promise.resolve([])) },
+      sinapsePackagingProfile: {
+        findMany: jest.fn(() => Promise.resolve([])),
+      },
     };
     const service = new ArrivalService(
       prisma as never,
@@ -1718,5 +1830,585 @@ describe('ArrivalService — 8.1 DEPART_NOW so com prontidao OBSERVADA (V3-AI04)
     );
     const same = withArcProvenance(plan, measured, ['a']);
     expect(same.runs[0].reasonCodes).toEqual(plan.runs[0].reasonCodes);
+  });
+});
+
+describe('ArrivalService — 8.2 fiacao de dados do AI04', () => {
+  const OFF_MINUTE = new Date(NOW.getTime() + 30_000);
+
+  it('forecastExpired do retrato FORA da virada do minuto: a previsao presa no proximo minuto e bloqueio KITCHEN_FORECAST_EXPIRED, e o DTO diz que venceu', async () => {
+    // Retrato das 12:00:30: a previsao venceu, e o retrato a prende em
+    // ceil(max(previsao, agora)) = 12:01 — pela hora ela ainda seria futura.
+    const { service } = build(
+      snapshot(
+        [
+          stop('a'),
+          stop('b', {
+            readyAt: at(1),
+            readyBasis: 'forecast',
+            forecastExpired: true,
+          }),
+        ],
+        [courier('k1', { availableAt: OFF_MINUTE.toISOString() })],
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, OFF_MINUTE);
+    expect(out.suggestion).toMatchObject({
+      kind: 'WAIT_FOR_READY',
+      waitingForStopIds: ['b'],
+      applicable: false,
+      blockers: [{ kind: 'KITCHEN_FORECAST_EXPIRED', stopId: 'b', at: at(1) }],
+    });
+    expect(out.stops.find((s) => s.id === 'b')?.forecastExpired).toBe(true);
+    expect(out.stops.find((s) => s.id === 'a')?.forecastExpired).toBe(false);
+    const hints = await service.departureHints(TENANT, BRANCH, OFF_MINUTE);
+    expect(hints.hints.find((h) => h.deliveryId === 'b')).toMatchObject({
+      blocking: true,
+      blockedBy: 'KITCHEN',
+    });
+  });
+
+  it('presenca pela corrida devolvida (returned) conta como na loja: DEPART_NOW aplicavel em ASSIST', async () => {
+    expect(isCourierPresent({ availableBasis: 'returned' })).toBe(true);
+    expect(isCourierPresent({ availableBasis: 'now' })).toBe(true);
+    expect(isCourierPresent({ availableBasis: 'run.returnDueAt' })).toBe(false);
+    expect(isCourierPresent({ availableBasis: null })).toBe(false);
+    const { service } = build(
+      snapshot(
+        [stop('a'), stop('b')],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            availableAt: NOW_ISO,
+            availableBasis: 'returned',
+          }),
+        ],
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.suggestion).toMatchObject({
+      kind: 'DEPART_NOW',
+      courierId: 'k1',
+      applicable: true,
+      blockers: [],
+    });
+    expect(out.suggestion?.reasons[0]).toContain('retorno registrado');
+  });
+
+  it('previsao vencida E entregador com retorno vencido: WAIT com os dois bloqueios; a cozinha ouve que quem segura e o ENTREGADOR', async () => {
+    const { service } = build(
+      snapshot(
+        [
+          stop('a', {
+            readyAt: at(1),
+            readyBasis: 'forecast',
+            forecastExpired: true,
+          }),
+        ],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            availableAt: at(-5),
+            availableBasis: 'run.returnDueAt',
+          }),
+        ],
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, OFF_MINUTE);
+    expect(out.suggestion?.kind).toBe('WAIT_FOR_READY');
+    expect(out.suggestion?.applicable).toBe(false);
+    expect(out.suggestion?.blockers.map((b) => b.kind)).toEqual([
+      'KITCHEN_FORECAST_EXPIRED',
+      'COURIER_RETURN_OVERDUE',
+    ]);
+    const hints = await service.departureHints(TENANT, BRANCH, OFF_MINUTE);
+    expect(hints.hints).toHaveLength(1);
+    expect(hints.hints[0].blockedBy).toBe('COURIER');
+  });
+
+  it('blockedBy, tabela pura: presente -> KITCHEN; ausente com volta vencida ou sem hora -> COURIER; volta prevista vs cozinha -> quem e mais tardio; sem hora comparavel -> UNKNOWN', () => {
+    const run = (ids: string[]) =>
+      ({
+        courierId: 'k1',
+        stops: ids.map((id, i) => ({ id, sequence: i + 1 })),
+      }) as unknown as Parameters<typeof runBlockedBy>[0];
+    const nowMs = NOW.getTime();
+    const cases: Array<{
+      name: string;
+      stops: ArrivalStopSnapshot[];
+      courier: ArrivalCourierSnapshot | undefined;
+      expected: 'KITCHEN' | 'COURIER' | 'UNKNOWN';
+    }> = [
+      {
+        name: 'presente, cozinha prevista',
+        stops: [stop('a', { readyAt: at(6), readyBasis: 'forecast' })],
+        courier: courier('k1'),
+        expected: 'KITCHEN',
+      },
+      {
+        name: 'volta registrada, cozinha sem hora',
+        stops: [stop('a', { readyAt: null, readyBasis: 'unknown' })],
+        courier: courier('k1', { availableBasis: 'returned' }),
+        expected: 'KITCHEN',
+      },
+      {
+        name: 'volta vencida',
+        stops: [stop('a', { readyAt: at(6), readyBasis: 'forecast' })],
+        courier: courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: at(-5),
+          availableBasis: 'run.returnDueAt',
+        }),
+        expected: 'COURIER',
+      },
+      {
+        name: 'sem hora de volta',
+        stops: [stop('a', { readyAt: at(6), readyBasis: 'forecast' })],
+        courier: courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: null,
+          availableBasis: null,
+        }),
+        expected: 'COURIER',
+      },
+      {
+        name: 'volta 12:20 depois da cozinha 12:06',
+        stops: [stop('a', { readyAt: at(6), readyBasis: 'forecast' })],
+        courier: courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: at(20),
+          availableBasis: 'run.returnDueAt',
+        }),
+        expected: 'COURIER',
+      },
+      {
+        name: 'volta 12:03 antes da cozinha 12:06',
+        stops: [stop('a', { readyAt: at(6), readyBasis: 'forecast' })],
+        courier: courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: at(3),
+          availableBasis: 'stop.returnDueAt',
+        }),
+        expected: 'KITCHEN',
+      },
+      {
+        name: 'volta prevista e cozinha sem hora',
+        stops: [stop('a', { readyAt: null, readyBasis: 'unknown' })],
+        courier: courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: at(10),
+          availableBasis: 'run.returnDueAt',
+        }),
+        expected: 'UNKNOWN',
+      },
+      {
+        name: 'volta prevista e previsao vencida',
+        stops: [
+          stop('a', {
+            readyAt: at(1),
+            readyBasis: 'forecast',
+            forecastExpired: true,
+          }),
+        ],
+        courier: courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: at(10),
+          availableBasis: 'run.returnDueAt',
+        }),
+        expected: 'UNKNOWN',
+      },
+    ];
+    for (const c of cases) {
+      const byId = new Map(c.stops.map((s) => [s.id, s]));
+      const waiting = new Set(c.stops.map((s) => s.id));
+      expect({
+        name: c.name,
+        blockedBy: runBlockedBy(
+          run(c.stops.map((s) => s.id)),
+          byId,
+          c.courier,
+          waiting,
+          nowMs,
+        ),
+      }).toEqual({ name: c.name, blockedBy: c.expected });
+    }
+  });
+});
+
+describe('ArrivalService — 8.3 modo em tres camadas e regras da filial (V3-AI09)', () => {
+  it('ambiente OFF: nada lido alem do modo, nada gravado, doca e cozinha vazias', async () => {
+    const { service, rows, loadSnapshot, prisma } = build(
+      snapshot([stop('a')], [courier('k1')]),
+      'OFF',
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out).toMatchObject({
+      mode: 'OFF',
+      plan: null,
+      suggestion: null,
+      decisionId: null,
+      stops: [],
+      missing: ['sinapse:off'],
+    });
+    const hints = await service.departureHints(TENANT, BRANCH, NOW);
+    expect(hints.hints).toEqual([]);
+    expect(loadSnapshot).not.toHaveBeenCalled();
+    expect(prisma.aiDecisionLog.create).not.toHaveBeenCalled();
+    expect(prisma.sinapseArrivalBranchConfig.findFirst).not.toHaveBeenCalled();
+    expect(rows).toHaveLength(0);
+  });
+
+  it('filial em OFF com o ambiente em ASSIST: OFF, nenhum registro', async () => {
+    const { service, rows, loadSnapshot } = build(
+      snapshot([stop('a')], [courier('k1')]),
+      'ASSIST',
+      [],
+      { tenantAssist: true, branchMode: 'OFF' },
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.mode).toBe('OFF');
+    expect(loadSnapshot).not.toHaveBeenCalled();
+    expect(rows).toHaveLength(0);
+  });
+
+  it('PD6: ambiente ASSIST sem a chave do tenant e sem linha da filial cai para OBSERVE — registra, nao mostra', async () => {
+    const { service, rows } = build(
+      snapshot([stop('a')], [courier('k1')]),
+      'ASSIST',
+      [],
+      { tenantAssist: false, branchMode: null },
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.mode).toBe('OBSERVE');
+    expect(out.suggestion).toBeNull();
+    expect(rows).toHaveLength(1);
+    expect((rows[0].decisionData as DecisionRecord).mode).toBe('OBSERVE');
+  });
+
+  it('/action: com a Sinapse desligada e 409 SINAPSE_MODE_OFF; decisao registrada em OBSERVE e 409 SINAPSE_DECISION_NOT_SHOWN — nada gravado', async () => {
+    const seedObserve = build(
+      snapshot([stop('a')], [courier('k1')]),
+      'OBSERVE',
+    );
+    const observed = await seedObserve.service.departures(TENANT, BRANCH, NOW);
+    expect(observed.decisionId).toEqual(expect.any(String));
+    // A mesma decisao OBSERVE, agora com a filial em ASSIST.
+    const assist = build(
+      snapshot([stop('a')], [courier('k1')]),
+      'ASSIST',
+      seedObserve.rows,
+    );
+    for (const action of ['ACCEPTED', 'OVERRIDDEN', 'IGNORED'] as const) {
+      const pending = assist.service.recordAction(
+        TENANT,
+        BRANCH,
+        observed.decisionId!,
+        action,
+        action === 'OVERRIDDEN' ? 'cozinha atrasada' : undefined,
+        'u1',
+        NOW,
+      );
+      await expect(pending).rejects.toBeInstanceOf(ConflictException);
+      await pending.catch((error: ConflictException) =>
+        expect(error.getResponse()).toMatchObject({
+          code: 'SINAPSE_DECISION_NOT_SHOWN',
+          mode: 'OBSERVE',
+        }),
+      );
+    }
+    expect(assist.prisma.aiDecisionLog.updateMany).not.toHaveBeenCalled();
+
+    const off = build(
+      snapshot([stop('a')], [courier('k1')]),
+      'OFF',
+      seedObserve.rows,
+    );
+    const refused = off.service.recordAction(
+      TENANT,
+      BRANCH,
+      observed.decisionId!,
+      'IGNORED',
+      undefined,
+      'u1',
+      NOW,
+    );
+    await expect(refused).rejects.toMatchObject({
+      response: { code: 'SINAPSE_MODE_OFF', limitedBy: 'ENV' },
+    });
+    expect(off.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('as regras da filial entram no calculo: atendimento, espera e volta no plano; folga de coleta na dica; paralelismo, fallback e velocidade no retrato', async () => {
+    const stops = [
+      stop('a'),
+      stop('b', { readyAt: at(10), readyBasis: 'forecast' }),
+    ];
+    const padrao = build(snapshot(stops, [courier('k1')]));
+    const antes = await padrao.service.departures(TENANT, BRANCH, NOW);
+    const custom = build(snapshot(stops, [courier('k1')]), 'ASSIST', [], {
+      tenantAssist: true,
+      branchMode: 'ASSIST',
+      rules: {
+        serviceSec: 600,
+        returnToStore: false,
+        pickupSlackSec: 300,
+        stationParallelism: 4,
+        prepFallbackMinutes: 9,
+        estimateSpeedKmh: 30,
+      },
+    });
+    const depois = await custom.service.departures(TENANT, BRANCH, NOW);
+    expect(custom.loadSnapshot).toHaveBeenCalledWith(
+      TENANT,
+      BRANCH,
+      NOW,
+      expect.objectContaining({
+        stationParallelism: 4,
+        prepFallbackMinutes: 9,
+        estimateSpeedKmh: 30,
+      }),
+    );
+    // Sem volta: a corrida nao tem hora de retorno. Atendimento maior: a
+    // segunda parada sai mais tarde que no padrao.
+    expect(antes.plan?.runs[0].returnAt).not.toBeNull();
+    expect(depois.plan?.runs[0].returnAt).toBeNull();
+    const segunda = (dto: typeof antes) =>
+      Date.parse(dto.plan!.runs[0].stops[1].arriveAt!);
+    expect(segunda(depois)).toBeGreaterThan(segunda(antes));
+    // Regras diferentes, pergunta diferente: outro registro, outro digest.
+    const digest = (row: StoredRow) =>
+      (row.decisionData as DecisionRecord).inputsDigest;
+    expect(digest(custom.rows[0])).not.toBe(digest(padrao.rows[0]));
+    // A folga de coleta da filial: pronto ate saida - 5 min.
+    const hints = await custom.service.departureHints(TENANT, BRANCH, NOW);
+    const dica = hints.hints.find((h) => h.deliveryId === 'b')!;
+    expect(Date.parse(dica.departAt) - Date.parse(dica.readyBy)).toBe(300_000);
+  });
+});
+
+describe('ArrivalService — 8.5 qualidade na chegada (V3-AI05 / V3-AI06)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const profile = (
+    limitMinutes: number | null,
+    tags: string[],
+    incompatibleTags: string[] = [],
+  ): EffectiveQualityProfile => ({
+    id: profileIdOf(limitMinutes, tags, incompatibleTags),
+    limitMinutes,
+    tags,
+    incompatibleTags,
+  });
+  const withProfile = (p: EffectiveQualityProfile) => ({
+    packagingIds: [p.id],
+    qualityLimitSec: p.limitMinutes === null ? null : p.limitMinutes * 60,
+    loadTags: p.tags,
+    incompatibleLoadTags: p.incompatibleTags,
+    incompatibleInStop: [],
+  });
+
+  it('AI06: sem regra da loja o risco e UNKNOWN, fonte NONE, sem limite e sem taxa — nunca numero inventado', async () => {
+    const { service, rows } = build(snapshot([stop('a')], [courier('k1')]));
+    const res = await service.departures(TENANT, BRANCH, NOW);
+    expect(res.stops[0].quality).toBe('UNKNOWN');
+    const { minutesAfterReady, ...rest } = res.stops[0].qualityDetail;
+    expect(typeof minutesAfterReady).toBe('number');
+    expect(rest).toEqual({
+      level: 'UNKNOWN',
+      source: 'NONE',
+      confidence: 'INSUFFICIENT',
+      limitMinutes: null,
+      sampleSize: 0,
+      minSamples: 20,
+      observedIssueRate: null,
+      incompatibleTags: [],
+    });
+    const record = rows[0].decisionData as DecisionRecord;
+    expect(record.inputsVersion).toBe('sinapse.arrival.run-plan.v4');
+    expect(record.dataQuality).toMatchObject({
+      quality: {
+        profiles: 0,
+        stopsWithProfile: 0,
+        limitPolicy: 'WARN',
+        loadPolicy: 'WARN',
+      },
+    });
+  });
+
+  it('AI05: regra de 3 min com a parada pronta ha 5: risco ALTO pela regra (sem taxa), e WARN anota a corrida sem mudar o plano', async () => {
+    const hot = profile(3, ['QUENTE']);
+    const planSpy = jest.spyOn(runPlanner, 'planRuns');
+    const { service, rows } = build(
+      snapshot([stop('a', { quality: withProfile(hot) })], [courier('k1')], {
+        qualityProfiles: [hot],
+      }),
+    );
+    const res = await service.departures(TENANT, BRANCH, NOW);
+    expect(res.stops[0].qualityDetail).toMatchObject({
+      level: 'HIGH',
+      source: 'CONFIG',
+      confidence: 'RULE',
+      limitMinutes: 3,
+      sampleSize: 0,
+      minSamples: 20,
+      observedIssueRate: null,
+    });
+    expect(res.stops[0].qualityDetail.minutesAfterReady).toBeGreaterThan(3);
+    // O planejador recebeu a regra, mas sem trava (WARN).
+    const input = planSpy.mock.calls[0][0];
+    expect(input.stops[0]).toMatchObject({
+      qualityLimitSec: 180,
+      loadTags: ['QUENTE'],
+      incompatibleLoadTags: [],
+    });
+    expect(input.config.enforceQualityLimit).toBe(false);
+    expect(input.config.separateIncompatibleLoads).toBe(false);
+    // O plano segue com a parada, e a corrida diz por que ela preocupa.
+    const run = res.plan!.runs[0];
+    expect(run.stops.map((x) => x.id)).toEqual(['a']);
+    const warn = run.reasonCodes.find((r) => r.code === 'QUALITY_LIMIT_WARN');
+    expect(warn?.params).toMatchObject({ stopId: 'a', limitMinutes: 3 });
+    expect(Number(warn?.params.minutesAfterReady)).toBeGreaterThan(3);
+    expect(run.reasons).toHaveLength(run.reasonCodes.length);
+    expect(res.suggestion?.reasonCodes).toContainEqual(warn);
+    expect((rows[0].decisionData as DecisionRecord).dataQuality).toMatchObject({
+      quality: { profiles: 1, stopsWithProfile: 1 },
+    });
+  });
+
+  it('AI05: ENFORCE muda o plano — a parada que ja passou do limite fica de fora com STOP_UNPLACED QUALITY_LIMIT e o limite', async () => {
+    const hot = profile(3, ['QUENTE']);
+    const planSpy = jest.spyOn(runPlanner, 'planRuns');
+    const { service } = build(
+      snapshot([stop('a', { quality: withProfile(hot) })], [courier('k1')], {
+        qualityProfiles: [hot],
+      }),
+      'ASSIST',
+      [],
+      {
+        tenantAssist: true,
+        branchMode: 'ASSIST',
+        rules: { qualityLimitPolicy: 'ENFORCE' },
+      },
+    );
+    const res = await service.departures(TENANT, BRANCH, NOW);
+    expect(planSpy.mock.calls[0][0].config.enforceQualityLimit).toBe(true);
+    expect(res.plan!.runs).toEqual([]);
+    expect(res.plan!.unassigned.map((u) => u.id)).toEqual(['a']);
+    expect(res.suggestion?.reasonCodes).toContainEqual({
+      code: 'STOP_UNPLACED',
+      params: { violation: 'QUALITY_LIMIT', stopId: 'a', limitMinutes: 3 },
+    });
+    expect(res.plan!.violations.some((v) => v.code === 'QUALITY_LIMIT')).toBe(
+      true,
+    );
+  });
+
+  it('AI05: QUENTE e CONGELADO na mesma corrida — WARN anota; SEPARATE separa (com um entregador, uma fica de fora nomeada)', async () => {
+    const hot = profile(null, ['QUENTE'], ['CONGELADO']);
+    const cold = profile(null, ['CONGELADO'], ['QUENTE']);
+    const stops = [
+      stop('a', { quality: withProfile(hot) }),
+      stop('b', {
+        quality: withProfile(cold),
+        position: { lat: -23.552, lng: -46.632 },
+      }),
+    ];
+    const snap = snapshot(stops, [courier('k1')], {
+      qualityProfiles: [hot, cold],
+    });
+    const warn = await build(snap).service.departures(TENANT, BRANCH, NOW);
+    expect(warn.plan!.runs).toHaveLength(1);
+    expect(warn.plan!.runs[0].stops).toHaveLength(2);
+    const clash = warn.plan!.runs[0].reasonCodes.find(
+      (r) => r.code === 'LOAD_INCOMPATIBLE_WARN',
+    );
+    expect(clash?.params.tags).toBe('CONGELADO,QUENTE');
+
+    const separate = await build(snap, 'ASSIST', [], {
+      tenantAssist: true,
+      branchMode: 'ASSIST',
+      rules: { loadCompatibilityPolicy: 'SEPARATE' },
+    }).service.departures(TENANT, BRANCH, NOW);
+    const planned = separate.plan!.runs.flatMap((r) =>
+      r.stops.map((x) => x.id),
+    );
+    expect(planned).toHaveLength(1);
+    expect(separate.plan!.unassigned).toHaveLength(1);
+    expect(
+      separate.plan!.violations.some((v) => v.code === 'LOAD_INCOMPATIBLE'),
+    ).toBe(true);
+    expect(
+      separate.plan!.runs.flatMap((r) => r.reasonCodes).map((r) => r.code),
+    ).not.toContain('LOAD_INCOMPATIBLE_WARN');
+  });
+
+  it('a regra que muda, muda a pergunta: outro digest, outro registro', async () => {
+    const three = profile(3, ['QUENTE']);
+    const four = profile(4, ['QUENTE']);
+    const a = build(
+      snapshot([stop('a', { quality: withProfile(three) })], [courier('k1')], {
+        qualityProfiles: [three],
+      }),
+    );
+    const b = build(
+      snapshot([stop('a', { quality: withProfile(four) })], [courier('k1')], {
+        qualityProfiles: [four],
+      }),
+    );
+    await a.service.departures(TENANT, BRANCH, NOW);
+    await b.service.departures(TENANT, BRANCH, NOW);
+    const digest = (row: StoredRow) =>
+      (row.decisionData as DecisionRecord).inputsDigest;
+    expect(digest(a.rows[0])).not.toBe(digest(b.rows[0]));
+  });
+
+  it('withQualityWarnings puro: sem limite, sem prontidao ou sem chegada nao se mede; ENFORCE/SEPARATE nao anotam', () => {
+    const hot = profile(3, ['QUENTE'], ['CONGELADO']);
+    const cold = profile(null, ['CONGELADO']);
+    const plan = {
+      runs: [
+        {
+          courierId: 'k1',
+          departAt: at(0),
+          stops: [
+            { id: 'a', arriveAt: at(10) },
+            { id: 'b', arriveAt: null },
+            { id: 'c', arriveAt: at(12) },
+          ],
+          reasons: [],
+          reasonCodes: [],
+        },
+      ],
+    } as never;
+    const stops = [
+      stop('a', { readyAt: at(0), quality: withProfile(hot) }),
+      stop('b', { readyAt: at(0), quality: withProfile(hot) }),
+      stop('c', { readyAt: null, quality: withProfile(cold) }),
+    ];
+    const warned = withQualityWarnings(plan, stops, {
+      qualityLimitPolicy: 'WARN',
+      loadCompatibilityPolicy: 'WARN',
+    }) as unknown as { runs: Array<{ reasonCodes: unknown[] }> };
+    expect(warned.runs[0].reasonCodes).toEqual([
+      {
+        code: 'QUALITY_LIMIT_WARN',
+        params: { stopId: 'a', minutesAfterReady: 10, limitMinutes: 3 },
+      },
+      {
+        code: 'LOAD_INCOMPATIBLE_WARN',
+        params: { stopId: 'c', otherStopId: 'a', tags: 'CONGELADO' },
+      },
+      {
+        code: 'LOAD_INCOMPATIBLE_WARN',
+        params: { stopId: 'c', otherStopId: 'b', tags: 'CONGELADO' },
+      },
+    ]);
+    expect(
+      withQualityWarnings(plan, stops, {
+        qualityLimitPolicy: 'ENFORCE',
+        loadCompatibilityPolicy: 'SEPARATE',
+      }),
+    ).toBe(plan);
   });
 });

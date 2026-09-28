@@ -41,6 +41,11 @@ const semComentarios = (texto) =>
 const tela = semComentarios(
   ler(lib, "..", "components", "delivery", "RoutesDeliveries.tsx"),
 );
+// O modal de acerto saiu da tela para um chunk proprio (Entregas V3 5.4):
+// as mesmas perguntas, feitas ao arquivo dele.
+const modalAcerto = semComentarios(
+  ler(lib, "..", "components", "delivery", "DeliverySettlementModal.tsx"),
+);
 const telaDaCentral = tela;
 const clienteApi = semComentarios(ler(lib, "api.ts"));
 const folha = ler(lib, "..", "components", "delivery", "delivery-v2.css");
@@ -330,9 +335,8 @@ test("o fixture do portao tem uma entrega ATRIBUIDA e versao em todas", () => {
  */
 
 test("o modal de acerto pede o RESTANTE, nunca o total do pedido", () => {
-  const modal = tela.slice(
-    tela.indexOf("function DeliverySettlementModal("),
-    tela.indexOf("const ActiveRow = memo("),
+  const modal = modalAcerto.slice(
+    modalAcerto.indexOf("function DeliverySettlementModal("),
   );
   assert.ok(modal.length > 0, "o modal de acerto sumiu do arquivo");
 
@@ -664,7 +668,7 @@ const triagemTipos = ler(
 );
 const linhaPendente = tela.slice(
   tela.indexOf("const DeliveryRow = memo("),
-  tela.indexOf("function DeliverySettlementModal("),
+  tela.indexOf("const ActiveRow = memo("),
 );
 const listas = tela.slice(
   tela.indexOf("const DeliveryLists = memo("),
@@ -1456,10 +1460,12 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
    *
    * A TELA INCLUI O PAINEL DO ENSAIO, que virou modulo proprio sob demanda em
    * 28/09/2026 (`RouteSimulationPanel.tsx`, Entregas V3 5.6): o `.rd-sim-close`
-   * dele continua desenhado por esta folha.
+   * dele continua desenhado por esta folha. E o modal de acerto, que saiu
+   * para um chunk proprio no 5.4 (`DeliverySettlementModal.tsx`).
    */
   const tela = [
     telaDaCentral,
+    modalAcerto,
     semComentarios(
       ler(lib, "..", "components", "delivery", "RouteSimulationPanel.tsx"),
     ),
@@ -1899,7 +1905,7 @@ test("os quatro dialogos nascem no toque, na mola do sistema, e param sem movime
   const gancho =
     /useLayoutEffect\(\(\) => \{\s*if \(dialogRef\.current\) applyPressOrigin\(dialogRef\.current\);\s*\}, \[\]\);/;
   for (const [nome, fonte] of [
-    ["acerto de contas", tela],
+    ["acerto de contas", modalAcerto],
     ["entregadores", entregadores],
     ["entregador do iFood", ifood],
     ["nova entrega", novaEntrega],
@@ -1973,8 +1979,8 @@ test("os quatro dialogos nascem no toque, na mola do sistema, e param sem movime
 
 test("o acerto de contas e superficie plana por token, com o total em mono e o metodo no tom", () => {
   /* O tom vem do `data-method` que a tela emite; um tom por metodo. */
-  assert.match(tela, /data-method=\{option\.tone\}/);
-  assert.match(tela, /aria-pressed=\{selected\}/);
+  assert.match(modalAcerto, /data-method=\{option\.tone\}/);
+  assert.match(modalAcerto, /aria-pressed=\{selected\}/);
   for (const metodo of ["cash", "pix", "card", "voucher", "prepaid"]) {
     assert.match(
       folha,
@@ -2015,7 +2021,7 @@ test("o acerto de contas e superficie plana por token, com o total em mono e o m
   }
   assert.equal(
     (
-      tela.match(
+      modalAcerto.match(
         /className="rd-settlement-action(?: is-primary)?"\s*onPointerDown=\{emberPointerDown\}/g,
       ) ?? []
     ).length,

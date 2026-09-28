@@ -55,6 +55,10 @@ describe('DeliveryController permissions', () => {
     ['listRuns', 'delivery.view'],
     ['listFinanceRuns', 'cash_register.view'],
     ['financeRunReceipt', 'cash_register.view'],
+    // O replanejamento da corrida (Entregas V3 5.5): a mesma autoridade de
+    // quem monta a saida (D12), na previa e na aplicacao.
+    ['replanPreview', 'delivery.dispatch'],
+    ['replanApply', 'delivery.dispatch'],
   ] as Array<[keyof DeliveryController, string]>)(
     '%s requires %s',
     (method, permission) => {
@@ -176,14 +180,15 @@ describe('DeliveryController permissions', () => {
           name !== 'constructor' &&
           name !== 'branch' &&
           name !== 'deliveryVersion' &&
-          // Ajudantes privados do link do entregador, da corrida, do recibo e
-          // das ocorrencias, nao rotas.
+          // Ajudantes privados do link do entregador, da corrida, do recibo,
+          // das ocorrencias e do replanejamento, nao rotas.
           name !== 'courierLinks' &&
           name !== 'deliveryRuns' &&
           name !== 'runReceipts' &&
           name !== 'scope' &&
           name !== 'deliveryIncidents' &&
-          name !== 'runReceiptCorrections',
+          name !== 'runReceiptCorrections' &&
+          name !== 'runReplans',
       )
       .map((name) => name as keyof DeliveryController);
 

@@ -35,7 +35,7 @@ import type {
 import { PublicStoreResolverService } from './public-store-resolver.service';
 import { PublicStoreController } from './public-store.controller';
 import { QuoteQuotaService } from './quote-quota.service';
-import { MemoryQuoteQuotaStore } from './quote-quota.store';
+import { MemoryQuoteQuotaStore } from '../common/quota-window.store';
 import { StorefrontAdminService } from './storefront-admin.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
 import {

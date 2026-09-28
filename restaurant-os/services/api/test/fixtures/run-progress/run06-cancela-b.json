@@ -1,0 +1,183 @@
+{
+  "scenario": "loja->A->B->C: A as 20:07, B cancelada na rua as 20:09. Referencia A, proxima C, a perna B->C recusada (STOP_REMOVED), relogio desde a mudanca do plano.",
+  "criteria": [
+    "V3-RUN06"
+  ],
+  "run": {
+    "dispatchedAt": "2026-09-28T20:00:00.000Z",
+    "planRevision": 1,
+    "planAppliedAt": null,
+    "planStartState": null,
+    "returnedAt": null,
+    "courierReportedReturnAt": null,
+    "closedAt": null
+  },
+  "stops": [
+    {
+      "id": "A",
+      "code": "1001",
+      "status": "DELIVERED",
+      "routeSeq": 1,
+      "attemptNo": 1,
+      "latitude": -23.56,
+      "longitude": -46.64,
+      "dispatchedAt": "2026-09-28T20:00:00.000Z",
+      "arrivedAt": "2026-09-28T20:07:00.000Z",
+      "deliveredAt": "2026-09-28T20:07:00.000Z",
+      "courierReportedDeliveredAt": "2026-09-28T20:07:00.000Z",
+      "cancelledAt": null,
+      "returnedAt": null,
+      "legFromKind": "STORE",
+      "legFromDeliveryId": null,
+      "legTargetLatitude": -23.56,
+      "legTargetLongitude": -46.64,
+      "routeSource": "osrm",
+      "routeDurationSec": 600,
+      "routeGeometry": [
+        [
+          -46.63,
+          -23.55
+        ],
+        [
+          -46.63400000000001,
+          -23.556
+        ],
+        [
+          -46.64,
+          -23.56
+        ]
+      ],
+      "returnRouteSource": null,
+      "returnRouteDurationSec": null,
+      "returnGeometry": null
+    },
+    {
+      "id": "B",
+      "code": "1002",
+      "status": "CANCELLED",
+      "routeSeq": 2,
+      "attemptNo": 1,
+      "latitude": -23.57,
+      "longitude": -46.65,
+      "dispatchedAt": "2026-09-28T20:00:00.000Z",
+      "arrivedAt": null,
+      "deliveredAt": null,
+      "courierReportedDeliveredAt": null,
+      "cancelledAt": "2026-09-28T20:09:00.000Z",
+      "returnedAt": null,
+      "legFromKind": "STOP",
+      "legFromDeliveryId": "A",
+      "legTargetLatitude": -23.57,
+      "legTargetLongitude": -46.65,
+      "routeSource": "osrm",
+      "routeDurationSec": 360,
+      "routeGeometry": [
+        [
+          -46.64,
+          -23.56
+        ],
+        [
+          -46.642999999999994,
+          -23.566999999999997
+        ],
+        [
+          -46.65,
+          -23.57
+        ]
+      ],
+      "returnRouteSource": null,
+      "returnRouteDurationSec": null,
+      "returnGeometry": null
+    },
+    {
+      "id": "C",
+      "code": "1003",
+      "status": "DISPATCHED",
+      "routeSeq": 3,
+      "attemptNo": 1,
+      "latitude": -23.575,
+      "longitude": -46.62,
+      "dispatchedAt": "2026-09-28T20:00:00.000Z",
+      "arrivedAt": null,
+      "deliveredAt": null,
+      "courierReportedDeliveredAt": null,
+      "cancelledAt": null,
+      "returnedAt": null,
+      "legFromKind": "STOP",
+      "legFromDeliveryId": "B",
+      "legTargetLatitude": -23.575,
+      "legTargetLongitude": -46.62,
+      "routeSource": "osrm",
+      "routeDurationSec": 300,
+      "routeGeometry": [
+        [
+          -46.65,
+          -23.57
+        ],
+        [
+          -46.632,
+          -23.575499999999998
+        ],
+        [
+          -46.62,
+          -23.575
+        ]
+      ],
+      "returnRouteSource": "osrm",
+      "returnRouteDurationSec": 540,
+      "returnGeometry": [
+        [
+          -46.62,
+          -23.575
+        ],
+        [
+          -46.621,
+          -23.5665
+        ],
+        [
+          -46.63,
+          -23.55
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "planRevision": 1,
+    "reference": {
+      "kind": "STOP_COMPLETED",
+      "deliveryId": "A",
+      "at": "2026-09-28T20:07:00.000Z"
+    },
+    "next": {
+      "kind": "STOP",
+      "deliveryId": "C"
+    },
+    "activeLeg": {
+      "kind": "TO_STOP",
+      "toDeliveryId": "C",
+      "from": {
+        "kind": "STOP",
+        "deliveryId": "A"
+      },
+      "startsAt": "2026-09-28T20:09:00.000Z",
+      "startsAtBasis": "PLAN_CHANGED",
+      "geometry": null,
+      "geometryQuality": "NONE",
+      "durationSec": null,
+      "positionState": "UNCERTAIN"
+    },
+    "removed": [
+      {
+        "deliveryId": "B",
+        "reason": "CANCELLED",
+        "visited": false,
+        "goodsOnBoard": true
+      }
+    ],
+    "divergence": [
+      "STOP_REMOVED"
+    ],
+    "needsReview": true,
+    "returnEstimate": null
+  }
+}

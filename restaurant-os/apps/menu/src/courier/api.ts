@@ -78,6 +78,7 @@ import {
   type CourierJourney,
   type CourierTracking,
 } from "./journey-types.ts";
+import { bool, isRecord, str, strOrNull } from "./parse.ts";
 
 export type CourierStatus = "ON_ROUTE" | "AVAILABLE" | "OFFLINE" | string;
 export type StopStatus = "DISPATCHED" | "DELIVERED" | string;
@@ -352,6 +353,31 @@ export type CourierRun = Readonly<{
   id?: string | null;
   dispatchedAt?: string | null;
   legacy?: boolean | null;
+  /**
+   * AS PARADAS QUE A LOJA TIROU DA CORRIDA NA RUA (Entregas V3 5.3/5.7): o
+   * portal le so o codigo e se a sacola ainda esta com ele (o servidor manda
+   * tambem id e bairro, que a tela nao usa). Ausente numa API anterior: vazio.
+   */
+  removedStops?: readonly CourierRemovedStop[];
+}>;
+
+export type CourierRemovedStop = Readonly<{
+  code: string;
+  goodsOnBoard: boolean;
+}>;
+
+/**
+ * A ROTA ATUALIZADA PELA LOJA (Entregas V3 5.7): a revisao publicada depois
+ * da saida. `receivedAt` sobe sozinho quando a tela aplica esta vista;
+ * `acknowledgedAt`, no "Entendi". Ausente numa API anterior: `null`.
+ */
+export type CourierPlanUpdate = Readonly<{
+  runId: string;
+  revision: number;
+  appliedAt: string;
+  ackRequired: boolean;
+  receivedAt: string | null;
+  acknowledgedAt: string | null;
 }>;
 
 /**
@@ -386,6 +412,7 @@ export type CourierRunView = Readonly<{
   }>;
   run: CourierRun;
   reservation?: CourierReservation | null;
+  planUpdate?: CourierPlanUpdate | null;
   today: CourierTotals;
   period: Readonly<{ days7: CourierTotals; days30: CourierTotals }>;
   history: readonly CourierHistoryEntry[];
@@ -710,29 +737,10 @@ export function commandBody(
   return Object.keys(body).length > 0 ? body : null;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function str(value: unknown, field: string): string {
-  if (typeof value !== "string") throw new TypeError(`${field}: string`);
-  return value;
-}
-
-function strOrNull(value: unknown, field: string): string | null {
-  if (value === null || value === undefined) return null;
-  return str(value, field);
-}
-
 function num(value: unknown, field: string): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new TypeError(`${field}: number`);
   }
-  return value;
-}
-
-function bool(value: unknown, field: string): boolean {
-  if (typeof value !== "boolean") throw new TypeError(`${field}: boolean`);
   return value;
 }
 
@@ -806,6 +814,19 @@ function parseCommand(value: unknown): CourierCommandResult | null {
 function list(value: unknown, field: string): readonly unknown[] {
   if (!Array.isArray(value)) throw new TypeError(`${field}: array`);
   return value;
+}
+
+function parsePlanUpdate(value: unknown): CourierPlanUpdate | null {
+  if (value == null) return null;
+  if (!isRecord(value)) throw new TypeError("planUpdate: object");
+  return {
+    runId: str(value.runId, "planUpdate.runId"),
+    revision: int(value.revision, "planUpdate.revision"),
+    appliedAt: str(value.appliedAt, "planUpdate.appliedAt"),
+    ackRequired: bool(value.ackRequired, "planUpdate.ackRequired"),
+    receivedAt: strOrNull(value.receivedAt, "planUpdate.receivedAt"),
+    acknowledgedAt: strOrNull(value.acknowledgedAt, "planUpdate.acknowledgedAt"),
+  };
 }
 
 function parseReservation(value: unknown): CourierReservation | null {
@@ -1112,8 +1133,19 @@ export function parseRunView(value: unknown): CourierRunView {
       id: strOrNull(run.id, "run.id"),
       dispatchedAt: strOrNull(run.dispatchedAt, "run.dispatchedAt"),
       legacy: run.legacy == null ? null : bool(run.legacy, "run.legacy"),
+      removedStops: list(run.removedStops ?? [], "removedStops").map(
+        (stop, index) => {
+          const field = `removedStops[${index}]`;
+          if (!isRecord(stop)) throw new TypeError(`${field}: object`);
+          return {
+            code: str(stop.code, `${field}.code`),
+            goodsOnBoard: bool(stop.goodsOnBoard, `${field}.goodsOnBoard`),
+          };
+        },
+      ),
     },
     reservation: parseReservation(value.reservation),
+    planUpdate: parsePlanUpdate(value.planUpdate),
     today: parseTotals(value.today, "today"),
     period: {
       days7: parseTotals(period.days7, "period.days7"),
@@ -1302,6 +1334,30 @@ export function fetchRun(
     { method: "GET" },
     ENDPOINT_TIMEOUT_MS.read,
     deps,
+  );
+}
+
+/**
+ * `POST /run/:token/plan/received` e `.../plan/ack` (Entregas V3 5.7): o
+ * recebido (sozinho, quando a tela aplica a vista com a revisao nova) e o
+ * "Entendi". A chave e deterministica por tipo, corrida e revisao: reenvio,
+ * F5 e duplo toque repetem o recibo, e o primeiro carimbo vence no servidor.
+ */
+export function stampPlan(
+  token: string,
+  kind: "received" | "ack",
+  plan: Pick<CourierPlanUpdate, "runId" | "revision">,
+  deps: CourierRunClientDeps = {},
+): Promise<CourierRunView> {
+  return request(
+    runPath(token, `/plan/${kind}`),
+    {
+      method: "POST",
+      body: JSON.stringify({ runId: plan.runId, revision: plan.revision }),
+    },
+    ENDPOINT_TIMEOUT_MS.command,
+    deps,
+    `courier.v2.plan-${kind}.${keySegment(plan.runId)}.${plan.revision}`,
   );
 }
 

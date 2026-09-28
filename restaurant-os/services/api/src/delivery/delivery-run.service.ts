@@ -59,6 +59,7 @@ import type {
   CompleteDeliveryDto,
 } from './delivery.dto';
 import { DeliveryService, type SettlementOutcome } from './delivery.service';
+import { readRunProgress } from './run-progress-reader';
 import { userDomainActor } from '../auth/domain-actor';
 import {
   autoResolveStopIncidentsWithin,
@@ -1907,12 +1908,22 @@ export class DeliveryRunService {
       stops.map((stop) => stop.orderId).filter((id): id is string => !!id),
       client,
     );
-    return buildDeliveryRunDto(
+    const dto = buildDeliveryRunDto(
       { ...run, id: run.id },
       stops.map((stop) =>
         toRunStopInput(stop, stop.orderId ? tickets.get(stop.orderId) : null),
       ),
     );
+    // O plano e a referencia (Entregas V3 5.3), no mesmo cliente (a
+    // transacao do comando, quando houver): a mesma implementacao do painel.
+    const progress = await readRunProgress(client, {
+      tenantId,
+      branchId,
+      runId,
+    });
+    return progress
+      ? { ...dto, plan: progress.plan, progress: progress.progress }
+      : dto;
   }
 
   /**

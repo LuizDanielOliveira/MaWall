@@ -83,6 +83,7 @@
       "DeliveryOrder",
       "DeliveryProofPhoto",
       "DeliveryRun",
+      "DeliveryRunPlanRevision",
       "DeliveryRunReceiptRevision",
       "ExternalPaymentRecord",
       "FiscalDocumentMirror",
@@ -132,6 +133,9 @@
       "Reservation",
       "RestaurantTable",
       "Shift",
+      "SinapseArrivalBranchConfig",
+      "SinapsePackagingProfile",
+      "SinapseQualityRule",
       "StockMovement",
       "StorefrontHourlyVisit",
       "Supplier",
@@ -318,6 +322,22 @@
       "constraint": "DeliveryOrder_tenantId_branchId_runId_fkey"
     },
     {
+      "model": "DeliveryRunPlanRevision",
+      "field": "run",
+      "target": "DeliveryRun",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "runId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryRunPlanRevision_tenantId_branchId_runId_fkey"
+    },
+    {
       "model": "DeliveryRunReceiptRevision",
       "field": "run",
       "target": "DeliveryRun",
@@ -426,6 +446,38 @@
       "fields": ["tenantId", "branchId"],
       "references": ["tenantId", "id"],
       "constraint": "OperationalMetricCaptureCheckpoint_tenantId_branchId_fkey"
+    },
+    {
+      "model": "SinapseArrivalBranchConfig",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "SinapseArrivalBranchConfig_tenantId_branchId_fkey"
+    },
+    {
+      "model": "SinapsePackagingProfile",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "SinapsePackagingProfile_tenantId_branchId_fkey"
+    },
+    {
+      "model": "SinapseQualityRule",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "SinapseQualityRule_tenantId_branchId_fkey"
+    },
+    {
+      "model": "SinapseQualityRule",
+      "field": "packaging",
+      "target": "SinapsePackagingProfile",
+      "fields": ["tenantId", "branchId", "packagingProfileId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "SinapseQualityRule_packaging_fkey"
     },
     {
       "model": "OperationalMetricSnapshot",
@@ -1273,8 +1325,13 @@
     }
   ],
   "requiredValidatedConstraints": [
+    "SinapseArrivalBranchConfig_tenantId_branchId_fkey",
+    "SinapsePackagingProfile_tenantId_branchId_fkey",
+    "SinapseQualityRule_tenantId_branchId_fkey",
+    "SinapseQualityRule_packaging_fkey",
     "DeliveryOrder_tenantId_branchId_runId_fkey",
     "DeliveryRun_tenantId_branchId_fkey",
+    "DeliveryRunPlanRevision_tenantId_branchId_runId_fkey",
     "DeliveryRunReceiptRevision_tenantId_branchId_runId_fkey",
     "IntegrationProductionGrant_scope_fkey",
     "OperationalMetricCaptureCheckpoint_tenantId_branchId_fkey",

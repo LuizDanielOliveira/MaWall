@@ -13,6 +13,7 @@ import { DeliveryIncidentService } from './delivery-incident.service';
 import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
 import { DeliveryRunReceiptCorrectionService } from './delivery-run-receipt-correction.service';
 import { DeliveryRunReceiptService } from './delivery-run-receipt.service';
+import { DeliveryRunReplanService } from './delivery-run-replan.service';
 import { DeliveryRunService } from './delivery-run.service';
 import { DeliveryService } from './delivery.service';
 import { RoutingProvider } from './routing-provider';
@@ -100,6 +101,11 @@ import { OperationalAlertsModule } from '../operational-alerts/operational-alert
      * so alcanca quem constroi o controller a mao num spec.
      */
     DeliveryRunService,
+    /*
+     * O REPLANEJAMENTO DA CORRIDA (Entregas V3 5.5): previa e aplicacao, sobre
+     * a referencia operacional (`run-progress`) e o roteirizador.
+     */
+    DeliveryRunReplanService,
     /*
      * O RECIBO CANONICO E O HISTORICO (Entregas V3 6.2): a unica leitura do
      * recibo da corrida, para a doca e para o caixa. O cursor assinado do

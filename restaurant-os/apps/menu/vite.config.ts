@@ -649,6 +649,32 @@ export function menuViteConfig(document: MenuDocument) {
        * apagar nada: o artefato da loja sai byte a byte igual ao de antes.
        */
       emptyOutDir: document === 'store',
+      ...(document === 'courier'
+        ? {
+            /*
+             * SEM O POLYFILL DE `modulepreload` NO PORTAL (Entregas V3 5.7 e
+             * folga do menu de 28/09/2026 — os dois ramos chegaram aqui).
+             *
+             * O Vite injeta na entrada um script que, em navegador sem
+             * `modulepreload` (Firefox < 115, Safari < 17), busca por `fetch`
+             * cada `<link rel="modulepreload">` do documento e observa o DOM
+             * inteiro esperando os que o `__vitePreload` insere antes de um
+             * `import()`. O portal nao tem nenhum dos dois: `courier.html`
+             * nao pre-carrega nada (o portal e um pedaco so) e o codigo dele
+             * nao tem `import()`. O polyfill nunca achava o que buscar — so
+             * pesava 216 B brotli e, nesses navegadores, deixava um
+             * `MutationObserver` olhando cada troca de tela. A loja continua
+             * com ele: la o `index.html` pre-carrega dois pedacos e as telas
+             * sob demanda passam pelo `__vitePreload`.
+             *
+             * Se o portal ganhar um `import()`, `courier-bundle.test.mjs`
+             * falha e a decisao volta a mesa. Este ramo vem ANTES de
+             * `rolldownOptions` porque aquele teste le o primeiro ramo
+             * `...(document === 'courier'` da fabrica e exige o flag nele.
+             */
+            modulePreload: { polyfill: false },
+          }
+        : {}),
       rolldownOptions: {
         /*
          * CONSTANTE IMPORTADA VAI INLINE ONDE E USADA (28/09/2026).
@@ -672,30 +698,6 @@ export function menuViteConfig(document: MenuDocument) {
             }
           : {}),
       },
-      ...(document === 'courier'
-        ? {
-            /*
-             * SEM O POLYFILL DE `modulepreload` NO PORTAL (28/09/2026).
-             *
-             * O Vite injeta na entrada um script que, em navegador sem
-             * `modulepreload` (Firefox < 115, Safari < 17), busca por `fetch`
-             * cada `<link rel="modulepreload">` do documento e observa o DOM
-             * inteiro esperando os que o `__vitePreload` insere antes de um
-             * `import()`. O portal nao tem nenhum dos dois: `courier.html`
-             * nao pre-carrega nada (o portal e um pedaco so) e o codigo dele
-             * nao tem `import()`. O polyfill nunca achava o que buscar — so
-             * pesava 216 B brotli e, nesses navegadores, deixava um
-             * `MutationObserver` olhando cada troca de tela. A loja continua
-             * com ele: la o `index.html` pre-carrega dois pedacos e as telas
-             * sob demanda passam pelo `__vitePreload`.
-             *
-             * Se o portal ganhar um `import()`, o carregamento continua certo
-             * em todo navegador; so a busca antecipada das dependencias dele
-             * deixa de existir nos dois antigos — e esta linha e que decide.
-             */
-            modulePreload: { polyfill: false },
-          }
-        : {}),
       /*
        * CSS DIVIDIDO POR CHUNK (PERF-003, auditoria de 02/09/2026).
        *

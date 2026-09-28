@@ -394,6 +394,26 @@
     font-size: var(--store-text-label);
   }
 
+  /* A rota atualizada pela loja e as paradas tiradas (Entregas V3 5.7). */
+  .crun-plan {
+    display: grid;
+    gap: var(--store-space-2);
+    background: var(--crun-warning-soft);
+  }
+
+  .crun-plan :is(h2, p) {
+    margin: 0;
+  }
+
+  .crun-plan h2 {
+    font-size: var(--store-text-label);
+  }
+
+  /* A parada tirada: o que NAO fazer, em destaque. */
+  .crun-plan p {
+    font-weight: 600;
+  }
+
   .crun-route-section > span {
     display: grid;
     place-items: center;

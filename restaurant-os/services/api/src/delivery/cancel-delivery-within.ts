@@ -86,6 +86,15 @@ export const ROUTE_LEG_RESET = {
   // O RELOGIO da volta sai; os METROS dela ficam (ver o docblock). Um e
   // promessa de corrida, o outro e trabalho feito.
   returnRouteDurationSec: null,
+  // A PROVENIENCIA da perna e da volta (Entregas V3 5.2) sai junto com elas:
+  // origem de um tracado que nao existe mais nao descreve nada. O historico
+  // do plano continua na revisao (`DeliveryRunPlanRevision`).
+  returnRouteSource: null,
+  legFromKind: null,
+  legFromDeliveryId: null,
+  legPlanRevision: null,
+  legTargetLatitude: null,
+  legTargetLongitude: null,
 } as const satisfies Prisma.DeliveryOrderUpdateInput;
 
 export type CancelDeliveryScope = {

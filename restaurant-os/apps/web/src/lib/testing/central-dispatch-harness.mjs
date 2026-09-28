@@ -128,6 +128,8 @@ export async function loadCentral({ stubs = {} } = {}) {
           body: init.body === undefined ? undefined : JSON.parse(init.body),
           rawBody: init.body,
           key: init.headers?.["Idempotency-Key"] ?? null,
+          // O replanejamento (5.6) publica com a revisao da base.
+          ifMatch: init.headers?.["If-Match"] ?? null,
         };
         requests.push(request);
         if (request.method === "GET" && request.path === "/delivery/map-snapshot")
@@ -216,6 +218,15 @@ export async function loadCentral({ stubs = {} } = {}) {
             new dom.window.KeyboardEvent("keydown", { key, bubbles: true }),
           ),
         );
+        await flush();
+      },
+      /**
+       * Uma releitura COMUM (o que o tempo real ou o foco pedem): invalida as
+       * consultas e deixa o snapshot ser lido de novo. V2-M11 no 5.8.
+       */
+      refetch: async () => {
+        await React.act(async () => client.invalidateQueries());
+        await flush();
         await flush();
       },
       dispatches: () =>

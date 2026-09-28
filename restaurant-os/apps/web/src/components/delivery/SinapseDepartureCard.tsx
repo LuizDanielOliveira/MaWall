@@ -23,10 +23,13 @@ import {
   departureState,
   lateMinutes,
   matrixSourceKey,
+  missingReasonKey,
   missingStopsKey,
   newerDepartures,
   overrideReasonKey,
   qualityKey,
+  reasonCatalogKey,
+  waitingItemKey,
   type DepartureReason,
   type DepartureSnapshot,
   type OverrideReason,
@@ -292,6 +295,13 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
   const dataParts: string[] = [];
   if (card.dataQuality) {
     dataParts.push(t(matrixSourceKey(card.dataQuality.matrixSource)));
+    // 8.6: tempos do roteirizador sao de CARRO; buscando, a matriz e estimada.
+    if ((card.dataQuality.providerArcs ?? 0) > 0) {
+      dataParts.push(t("delivery.sinapse.matrixProfile"));
+    }
+    if (card.dataQuality.providerPending) {
+      dataParts.push(t("delivery.sinapse.matrixPending"));
+    }
     dataParts.push(
       t("delivery.sinapse.withoutReadyAt", {
         count: card.dataQuality.stopsWithoutReadyAt,
@@ -346,14 +356,19 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
     code ?? t("delivery.sinapse.stopFallback");
   const reasonText = (reason: DepartureReason) =>
     t(
-      `delivery.sinapse.reasonCode.${reason.code}${
-        reason.violation ? `.${reason.violation}` : ""
-      }`,
+      reasonCatalogKey(reason),
       {
         code: stopCodeText(reason.stopCode),
         courier: reason.courierName ?? t("delivery.sinapse.courierFallback"),
         time: reason.at ? formatTime(reason.at) : "",
         count: reason.count ?? undefined,
+        units: reason.units ?? undefined,
+        limit: reason.limit ?? undefined,
+        maxStops: reason.maxStops ?? undefined,
+        minutes: reason.minutesAfterReady ?? undefined,
+        limitMinutes: reason.limitMinutes ?? undefined,
+        other: stopCodeText(reason.otherStopCode),
+        tags: reason.tags ?? undefined,
         from:
           reason.from === "origin"
             ? t("delivery.sinapse.reasonCode.store")
@@ -364,7 +379,9 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
   // ganham frase; o resto segue como o servidor mandou.
   const missingText = card.missing.map((entry) => {
     const counted = missingStopsKey(entry);
-    return counted ? t(counted.key, { count: counted.count }) : entry;
+    if (counted) return t(counted.key, { count: counted.count });
+    const reason = missingReasonKey(entry);
+    return reason ? t(reason) : entry;
   });
   const reasons = card.reasonCodes
     ? card.reasonCodes.map(reasonText)
@@ -395,6 +412,18 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
       </header>
 
       {/* A VERDADE SOBRE A CONTA, sempre: fonte da matriz e contagens. */}
+      {/* A carga da corrida sugerida contra o limite do entregador, com a
+          unidade (8.4): "itens (aprox.)" e soma de quantidades, nao volume. */}
+      {card.capacity && (
+        <p className="rd-sinapse-data">
+          {t("delivery.sinapse.capacityLine", {
+            load: card.capacity.load,
+            limit: card.capacity.limit,
+            stops: card.capacity.stops,
+            maxStops: card.capacity.maxStops,
+          })}
+        </p>
+      )}
       <p className="rd-sinapse-data">{dataParts.join(" · ")}</p>
       {missingText.length > 0 && (
         <p className="rd-sinapse-missing">
@@ -408,14 +437,10 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
           <ul>
             {card.waitingFor.map((stop) => (
               <li key={stop.id}>
-                {stop.readyAt
-                  ? t("delivery.sinapse.waitingItem", {
-                      code: stop.code ?? t("delivery.sinapse.stopFallback"),
-                      time: formatTime(stop.readyAt),
-                    })
-                  : t("delivery.sinapse.waitingItemNoTime", {
-                      code: stop.code ?? t("delivery.sinapse.stopFallback"),
-                    })}
+                {t(waitingItemKey(stop), {
+                  code: stop.code ?? t("delivery.sinapse.stopFallback"),
+                  time: stop.readyAt ? formatTime(stop.readyAt) : "",
+                })}
               </li>
             ))}
           </ul>
@@ -472,6 +497,19 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
                     {t("delivery.sinapse.qualityLabel", {
                       quality: t(qualityKey(stop.quality)),
                     })}
+                    {stop.qualityLimitMinutes !== null && (
+                      <>
+                        {" · "}
+                        {stop.minutesAfterReady !== null
+                          ? t("delivery.sinapse.qualityLimit", {
+                              limit: stop.qualityLimitMinutes,
+                              minutes: stop.minutesAfterReady,
+                            })
+                          : t("delivery.sinapse.qualityLimitNoTime", {
+                              limit: stop.qualityLimitMinutes,
+                            })}
+                      </>
+                    )}
                   </em>
                 </li>
               );

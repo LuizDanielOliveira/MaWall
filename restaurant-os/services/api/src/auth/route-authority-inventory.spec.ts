@@ -334,7 +334,14 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // 26/09/2026 — SINAPSE CHEGADA. Ler o plano de saidas e `delivery.view`,
   // como o mapa: e leitura de estado (ids de parada e horas), sem nome,
   // telefone nem endereco. A capability e a do modulo de entregas.
+  // 28/09/2026 (Entregas V3 8.3) — a configuracao da Sinapse da filial: modo
+  // efetivo, as tres camadas e as regras de espera. Leitura como a doca.
+  'GET /delivery/sinapse/config | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/sinapse/departures | delivery.view | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.5) — embalagens e regras de qualidade da
+  // filial, com os nomes das categorias e produtos para escolher o alvo.
+  // Leitura como a doca: regra operacional, sem dado de cliente.
+  'GET /delivery/sinapse/quality | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/summary | delivery.view | ReleaseCapabilityGuard',
   'GET /documents/bar-ticket/:ticketId | document.print_bar',
   'GET /documents/bar-ticket/:ticketId/escpos | document.print_bar',
@@ -740,10 +747,19 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // caixa — corrigir o que foi CONTADO na volta do motoboy e a mesma coisa.
   // Nao move dinheiro: acrescenta uma revisao ao recibo e sobe a versao.
   'POST /delivery/runs/:runId/receipt/corrections | delivery.deliver+cash_register.adjust | ReleaseCapabilityGuard',
+  // 28/09/2026 — Entregas V3 5.5: REPLANEJAR a corrida na rua (previa e
+  // aplicacao) e `delivery.dispatch` (D12): quem monta a saida e quem
+  // reordena o que falta dela. Nao move dinheiro nem troca parada.
+  'POST /delivery/runs/:runId/replan/apply | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /delivery/runs/:runId/replan/preview | delivery.dispatch | ReleaseCapabilityGuard',
   // 26/09/2026 — SINAPSE CHEGADA: dizer o que fez com a sugestao (aceitou,
   // sobrepos, ignorou) e `delivery.dispatch` — quem pode despachar e quem
   // responde pela decisao de sair ou esperar. Nao move entrega nenhuma.
   'POST /delivery/sinapse/decisions/:decisionId/action | delivery.dispatch | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.5) — criar embalagem e regra de qualidade da
+  // Sinapse: `delivery.config.manage`, como a configuracao da filial.
+  'POST /delivery/sinapse/quality/packaging | delivery.config.manage | ReleaseCapabilityGuard',
+  'POST /delivery/sinapse/quality/rules | delivery.config.manage | ReleaseCapabilityGuard',
   'POST /documents/print-log | document.view',
   // 29/08/2026 — o batimento do vigia, mesma permissao da leitura ao lado.
   'POST /edge-print/watch/heartbeat | order.view',
@@ -862,6 +878,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // da ocorrencia, na entrega/corrida do proprio entregador.
   'POST /public/v1/run/:token/incidents | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/incidents/:incidentId/ack | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  // Entregas V3 5.7: o recebido e a ciencia da rota atualizada pela loja —
+  // mesma dupla de guards; carimbos na revisao do plano da corrida ATIVA do
+  // proprio entregador, nunca dinheiro nem status.
+  'POST /public/v1/run/:token/plan/ack | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/plan/received | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/position | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/return | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
@@ -915,6 +936,14 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PUT /bills/:id/splits | bill.payment.register',
   'PUT /channel-prices/connections/:publicId/products/:productId | menu.manage+product.view',
   'PUT /channel-shipping/external-order/:deliveryOrderId | delivery.manage | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.3) — mudar o modo e as regras da Sinapse da
+  // filial e configurar a entrega: `delivery.config.manage`, a mesma das
+  // zonas e da taxa. If-Match da revisao e trilha na mesma transacao.
+  'PUT /delivery/sinapse/config | delivery.config.manage | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.5) — mudar ou desativar embalagem e regra de
+  // qualidade: a mesma permissao, If-Match da revisao da linha.
+  'PUT /delivery/sinapse/quality/packaging/:id | delivery.config.manage | ReleaseCapabilityGuard',
+  'PUT /delivery/sinapse/quality/rules/:id | delivery.config.manage | ReleaseCapabilityGuard',
   'PUT /floor-maps/:id/layout | floor_map.edit',
   'PUT /floor-maps/:id/studio | floor_map.edit',
   'PUT /integrations/connections/:publicId/authority | settings.manage | ReleaseCapabilityGuard',

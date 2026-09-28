@@ -24,6 +24,14 @@ import type {
  * dela (`stopIds`) tambem ficam no empate — o cartao soma paradas e resumo da
  * mesma era. Uma parada que chegou com versao MAIOR continua vencendo.
  *
+ * E A PARADA LEVA A CORRIDA (Entregas V3 5.4, a fusao SIMETRICA): quando uma
+ * parada fica do cache (versao estritamente maior), a corrida dela tambem
+ * fica, salvo se a que chegou for estritamente mais nova. O relato numa
+ * parada sobe a versao DELA, nao necessariamente a da corrida — e o
+ * `progress` da corrida (a referencia do servidor) e da era das paradas com
+ * que ele foi calculado. Juntar a parada nova com a corrida velha poria a
+ * moto a caminho de uma casa ja entregue.
+ *
  * AUSENCIA SEGUE O SERVIDOR: uma corrida (ou entrega) que o instantaneo novo
  * nao traz saiu dele (fechou, foi devolvida, mudou de filtro) — guardar a do
  * cache ressuscitaria corrida fechada. So o que existe nos DOIS e comparado.
@@ -61,6 +69,22 @@ export function monotonicSnapshot(
 ): DeliveryOverview {
   if (!cached || cached === incoming) return incoming;
 
+  const cachedDeliveries = Array.isArray(cached.deliveries)
+    ? cached.deliveries
+    : [];
+  // As paradas que ficam do cache POR VERSAO propria (estritamente maior).
+  const newerStopIds = new Set<string>();
+  if (Array.isArray(incoming.deliveries) && cachedDeliveries.length > 0) {
+    const arrived = new Map(
+      incoming.deliveries.map((delivery) => [delivery.id, delivery]),
+    );
+    for (const old of cachedDeliveries) {
+      const delivery = arrived.get(old.id);
+      if (delivery && old !== delivery && isStrictlyNewer(old, delivery))
+        newerStopIds.add(old.id);
+    }
+  }
+
   const keptStopIds = new Set<string>();
   let runs = incoming.runs;
   const cachedRuns = Array.isArray(cached.runs) ? cached.runs : [];
@@ -69,7 +93,13 @@ export function monotonicSnapshot(
     let changed = false;
     const next = incoming.runs.map((run): DeliveryRunDto => {
       const old = byId.get(run.id);
-      if (!old || !isStrictlyNewer(old, run)) return run;
+      if (!old || old === run) return run;
+      const stopKept = [...(old.stopIds ?? []), ...(run.stopIds ?? [])].some(
+        (stopId) => newerStopIds.has(stopId),
+      );
+      const keep =
+        isStrictlyNewer(old, run) || (stopKept && !isStrictlyNewer(run, old));
+      if (!keep) return run;
       changed = true;
       for (const stopId of old.stopIds ?? []) keptStopIds.add(stopId);
       return old;
@@ -78,9 +108,6 @@ export function monotonicSnapshot(
   }
 
   let deliveries = incoming.deliveries;
-  const cachedDeliveries = Array.isArray(cached.deliveries)
-    ? cached.deliveries
-    : [];
   if (Array.isArray(incoming.deliveries) && cachedDeliveries.length > 0) {
     const byId = new Map(
       cachedDeliveries.map((delivery) => [delivery.id, delivery]),

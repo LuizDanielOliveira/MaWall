@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
+import { serverRunsOf } from "./testing/server-runs.mjs";
 
 registerTsxHooks();
 
@@ -208,6 +209,12 @@ const courier = (id, name, vehicle = "MOTO") => ({
 });
 /** Ana: perna de 4 min; Bruno: 20 min; os dois sairam 1 min antes de `at`. */
 function data(at) {
+  const snapshot = paradas(at);
+  // Desde o 5.4 o motor recebe as corridas do SERVIDOR (`runs[]`), aqui
+  // pela mesma funcao dele.
+  return { ...snapshot, runs: serverRunsOf(snapshot.deliveries) };
+}
+function paradas(at) {
   const left = new Date(at - 60_000).toISOString();
   return {
     origin: { ...ORIGIN, name: "Matriz", addressLabel: null },

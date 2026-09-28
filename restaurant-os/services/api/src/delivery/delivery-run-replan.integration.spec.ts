@@ -1,0 +1,1537 @@
+import { randomUUID } from 'node:crypto';
+import { Client } from 'pg';
+import type { ExecutionContext } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import type { AuditLogService } from '../audit/audit.service';
+import type { JwtPayload } from '../auth/auth.types';
+import { BillsService } from '../bills/bills.service';
+import type { CashWalletService } from '../cash-registers/cash-wallet.service';
+import { lockDeliveryForUpdate } from '../database/transaction-locks';
+import { PrismaService } from '../database/prisma.service';
+import type { TenantContextService } from '../database/tenant-context.service';
+import { NOOP_DOMAIN_EVENTS } from '../domain-events/domain-events.service';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import { StockService } from '../inventory/stock.service';
+import type { RealtimeService } from '../realtime/realtime.service';
+import type { SettingsService } from '../settings/settings.service';
+import { purgeDeliveryRunReceiptRevisionsForTest } from '../testing/delivery-run-receipt-revisions';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
+import { CourierLinkPublicController } from './courier-link-public.controller';
+import {
+  CourierLinkGuard,
+  type CourierRunContext,
+  type CourierRunRequest,
+} from './courier-link.guard';
+import { CourierLinkService } from './courier-link.service';
+import type { DeliveryRunDto } from './delivery-run-collect';
+import { DeliveryRunReplanService } from './delivery-run-replan.service';
+import { DeliveryController } from './delivery.controller';
+import { DeliveryService } from './delivery.service';
+import type { ReturnLegOutcome } from './run-return-leg';
+
+jest.setTimeout(120_000);
+
+let guardContext: TenantContextService;
+
+/**
+ * O REPLANEJAMENTO DA CORRIDA CONTRA O POSTGRES DE VERDADE (Entregas V3 5.5),
+ * com os horarios do roteiro: saida 20:00, loja->A 10 min, A->B 6 min, B->C
+ * 5 min, volta de C 9 min.
+ *
+ * Tudo pelo caminho real: o despacho do servico, o "Entreguei" pelo controller
+ * publico com o contexto que o guard resolve de um link emitido, o
+ * cancelamento, a previa e a aplicacao pelo controller da Central, os dois
+ * comandos pelo kernel transacional de idempotencia. O relogio e falso so no
+ * `Date`.
+ *
+ *   - V3-RUN06: cancelar B em loja->A->B->C. A referencia recusa B->C; a
+ *     previa e a aplicacao dao a revisao 2 com a perna de C saindo de A (ou do
+ *     GPS fresco); B continua na corrida; a revisao 1 guarda B->C; dinheiro e
+ *     promessa intactos.
+ *   - V3-RUN07: a ultima cancelada (volta de B, incerta desde o cancelamento)
+ *     e tudo cancelado na rua (a corrida fica voltando, nenhuma volta
+ *     inventada, a presenca fecha o laco).
+ *   - V3-RUN08: a previa e a aplicacao sob mudanca concorrente: 409 legivel,
+ *     banco identico, nova previa aplica; mesma chave repete; duas aplicacoes
+ *     dao uma revisao; "Entreguei" concorrente sem deadlock; rollback forcado
+ *     sem aviso.
+ */
+describe('replanejamento da corrida (integracao, Entregas V3 5.5)', () => {
+  let prisma: PrismaService;
+  let tenantId: string;
+  const harness = new TenantIntegrationHarness();
+  guardContext = harness.tenantContext;
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
+
+  beforeAll(async () => {
+    const databaseUrl = process.env.DATABASE_URL;
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
+      throw new Error('Disposable test database context is required');
+    }
+    prisma = harness.createPrisma(configService(databaseUrl));
+    await prisma.onModuleInit();
+  });
+
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: 'Replanejamento da corrida',
+        slug: `run-replan-${randomUUID()}`,
+      },
+    });
+  });
+
+  afterEach(async () => {
+    jest.useRealTimers();
+    await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
+    await tenantFixture.runInTenant(async () => {
+      // Cancelar na rua abre a custodia da mercadoria (Entregas V3 4.5), e a
+      // ocorrencia aponta para a entrega com chave RESTRICT: o fio e a
+      // ocorrencia saem antes dela (juncao do inc. 5 com o 4.5).
+      await prisma.deliveryIncidentEntry.deleteMany({ where: { tenantId } });
+      await prisma.deliveryIncident.deleteMany({ where: { tenantId } });
+      await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+      await prisma.deliveryRunPlanRevision.deleteMany({ where: { tenantId } });
+      await prisma.deliveryRun.deleteMany({ where: { tenantId } });
+      await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
+      await prisma.courierDeliveryTrace.deleteMany({ where: { tenantId } });
+      await prisma.courierRunToken.deleteMany({ where: { tenantId } });
+      await prisma.courierPortalRevision.deleteMany({ where: { tenantId } });
+      await prisma.courier.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.onModuleDestroy();
+  });
+
+  // =======================================================================
+  // V3-RUN06
+  // =======================================================================
+
+  ti(
+    'V3-RUN06: cancelar B em loja->A->B->C — B->C recusada; previa e aplicacao dao a revisao 2 com C saindo de A, incerta desde a aplicacao; nada de dinheiro muda',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { a, b, c, runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      relogio('20:07');
+      await s.portal.delivered(run, a, {}, `courier.delivered.${a}`);
+      relogio('20:09');
+      await s.controller.cancel(actor(w), b, { reason: 'Cliente desistiu' });
+
+      // A referencia: A as 20:07, proxima C, a perna B->C recusada.
+      const antes = await corrida(s.delivery, w, runId);
+      expect(antes.progress?.reference).toEqual({
+        kind: 'STOP_COMPLETED',
+        deliveryId: a,
+        at: t('20:07').toISOString(),
+      });
+      expect(antes.progress?.next).toEqual({ kind: 'STOP', deliveryId: c });
+      expect(antes.progress?.activeLeg?.geometry).toBeNull();
+      expect(antes.progress?.divergence).toContain('STOP_REMOVED');
+      expect(antes.progress?.needsReview).toBe(true);
+      const dinheiro = await colunasDeDinheiro(prisma, w, [a, b, c]);
+      const registros = await registrosDeDinheiro(prisma, w);
+      const portalAntes = await revisaoDoPortal(prisma, w);
+      const seqDeC = (await linha(prisma, w, c)).routeSeq;
+
+      relogio('20:10');
+      const previa = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'STOP_CANCELLED' },
+        `replan.preview.${runId}.1`,
+      );
+      expect(previa.keep.map((item) => item.deliveryId)).toEqual([c]);
+      expect(previa.remove).toEqual([
+        {
+          deliveryId: b,
+          code: (await linha(prisma, w, b)).code,
+          reason: 'CANCELLED',
+          disposition: 'RETURN_GOODS',
+        },
+      ]);
+      expect(previa.startPoint).toMatchObject({
+        kind: 'STOP',
+        deliveryId: a,
+        at: t('20:07').toISOString(),
+      });
+      // Depois de A ele ia para B (cancelada): incerto, contado da aplicacao.
+      expect(previa.planStartState).toBe('UNCERTAIN');
+      expect(previa.legs.map((leg) => [leg.from, leg.to])).toEqual([
+        [
+          { kind: 'STOP', deliveryId: a },
+          { kind: 'STOP', deliveryId: c },
+        ],
+        [{ kind: 'STOP', deliveryId: c }, { kind: 'STORE' }],
+      ]);
+      expect(previa.legs.map((leg) => leg.durationSec)).toEqual([420, 540]);
+      expect(previa.estimates).toEqual([
+        {
+          deliveryId: c,
+          etaAt: t('20:17').toISOString(),
+          promisedAt: null,
+          lateSec: null,
+        },
+      ]);
+      expect(previa.returnEtaAt).toBe(t('20:26').toISOString());
+      expect(previa.money).toMatchObject({
+        priceChanged: false,
+        remunerationChanged: false,
+      });
+      // A previa nao mexe na corrida nem acorda o portal.
+      expect((await cabeca(prisma, w, runId)).planRevision).toBe(1);
+      expect(await revisaoDoPortal(prisma, w)).toBe(portalAntes);
+
+      const aplicado = await s.controller.replanApply(
+        actor(w),
+        runId,
+        { previewId: previa.previewId, basisHash: previa.basisHash },
+        `replan.apply.${previa.previewId}`,
+        '"1"',
+      );
+      expect(aplicado).toMatchObject({
+        ok: true,
+        revision: 2,
+        planStartState: 'UNCERTAIN',
+        keep: [c],
+        remove: [b],
+      });
+
+      const head = await cabeca(prisma, w, runId);
+      expect(head).toMatchObject({
+        planRevision: 2,
+        planReason: 'STOP_CANCELLED',
+        planStartState: 'UNCERTAIN',
+      });
+      expect(head.planAppliedAt?.toISOString()).toBe(t('20:10').toISOString());
+      const paradaC = await linha(prisma, w, c);
+      expect(paradaC).toMatchObject({
+        legFromKind: 'STOP',
+        legFromDeliveryId: a,
+        legPlanRevision: 2,
+        routeSource: 'osrm',
+        routeDurationSec: 420,
+        returnRouteSource: 'osrm',
+        returnRouteDurationSec: 540,
+      });
+      expect(paradaC.routeGeometry).toEqual(geometria(w.a, w.c));
+      expect(paradaC.returnGeometry).toEqual(geometria(w.c, w.loja));
+      // O portal acorda UMA vez. Em C nenhuma coluna dos gatilhos do 3.1
+      // mudou (a sequencia e a volta de 9 min sao as mesmas): quem sobe a
+      // revisao e `legPlanRevision`/`planRevision`
+      // (`20260928140000_revisao_do_plano_no_portal`).
+      expect(paradaC.routeSeq).toBe(seqDeC);
+      expect(await revisaoDoPortal(prisma, w)).toBe(portalAntes + 1);
+      // B continua na corrida, cancelada.
+      expect(await linha(prisma, w, b)).toMatchObject({
+        runId,
+        status: 'CANCELLED',
+      });
+      // A revisao 1 guarda B->C; a 2 e a aplicada.
+      const revisoes = await prisma.deliveryRunPlanRevision.findMany({
+        where: { tenantId, branchId: w.branchId, runId },
+        orderBy: { revision: 'asc' },
+      });
+      expect(revisoes.map((r) => [r.revision, r.state])).toEqual([
+        [1, 'APPLIED'],
+        [2, 'APPLIED'],
+      ]);
+      const pernasDa1 = revisoes[0].legs as Array<{
+        from: { kind: string; deliveryId?: string };
+        to: { kind: string; deliveryId?: string };
+      }>;
+      expect(pernasDa1).toContainEqual(
+        expect.objectContaining({
+          from: { kind: 'STOP', deliveryId: b },
+          to: { kind: 'STOP', deliveryId: c },
+        }),
+      );
+      // Dinheiro, distancia paga e promessa: intactos.
+      expect(await colunasDeDinheiro(prisma, w, [a, b, c])).toEqual(dinheiro);
+      // E nenhuma linha de dinheiro do tenant nasceu ou mudou com a previa e
+      // a publicacao (V2-C05: o estorno, quando ha, e do cancelamento).
+      expect(await registrosDeDinheiro(prisma, w)).toEqual(registros);
+
+      // A referencia do plano novo: a perna de C sai de A, com a rua medida,
+      // incerta desde a aplicacao; nada mais a revisar.
+      const depois = await corrida(s.delivery, w, runId);
+      expect(depois.progress?.reference.kind).toBe('REPLAN_START');
+      expect(depois.progress?.activeLeg).toMatchObject({
+        toDeliveryId: c,
+        from: { kind: 'STOP', deliveryId: a },
+        geometry: { deliveryId: c, column: 'route' },
+        geometryQuality: 'ROUTED',
+        positionState: 'UNCERTAIN',
+        startsAt: t('20:10').toISOString(),
+        durationSec: 420,
+      });
+      expect(depois.progress?.divergence).toEqual([]);
+      expect(depois.progress?.removed).toEqual([
+        {
+          deliveryId: b,
+          reason: 'CANCELLED',
+          visited: false,
+          goodsOnBoard: true,
+        },
+      ]);
+      expect(depois.plan).toMatchObject({
+        revision: 2,
+        reason: 'STOP_CANCELLED',
+      });
+
+      // Os avisos, depois do commit: a corrida e a parada tocada.
+      expect(s.eventos('delivery.run.updated')).toContainEqual({
+        runId,
+        version: head.version,
+      });
+      expect(s.eventos('delivery.updated')).toContainEqual({
+        deliveryOrderId: c,
+        transition: 'replan',
+      });
+      expect(s.auditorias('delivery.run.replanned')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'V3-RUN06 com GPS fresco: a perna de C sai do ponto observado, no plano desde a observacao',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { a, b, c, runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      relogio('20:07');
+      await s.portal.delivered(run, a, {}, `courier.delivered.${a}`);
+      relogio('20:09');
+      await s.controller.cancel(actor(w), b, { reason: 'Cliente desistiu' });
+      await prisma.courierRunToken.updateMany({
+        where: { tenantId, courierId: w.courierId },
+        data: {
+          lastLatitude: w.gps.lat,
+          lastLongitude: w.gps.lng,
+          lastPositionAt: new Date(t('20:09').getTime() + 50_000),
+        },
+      });
+
+      relogio('20:10');
+      const previa = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'STOP_CANCELLED' },
+        `replan.preview.${runId}.gps`,
+      );
+      expect(previa.startPoint).toMatchObject({
+        kind: 'POINT',
+        at: new Date(t('20:09').getTime() + 50_000).toISOString(),
+        ageSec: 10,
+        lat: w.gps.lat,
+        lng: w.gps.lng,
+      });
+      expect(previa.planStartState).toBe('ON_PLAN');
+      await s.controller.replanApply(
+        actor(w),
+        runId,
+        { previewId: previa.previewId, basisHash: previa.basisHash },
+        `replan.apply.${previa.previewId}`,
+        '"1"',
+      );
+      expect(await linha(prisma, w, c)).toMatchObject({
+        legFromKind: 'POINT',
+        legFromDeliveryId: null,
+        legPlanRevision: 2,
+      });
+      const depois = await corrida(s.delivery, w, runId);
+      expect(depois.progress?.activeLeg).toMatchObject({
+        toDeliveryId: c,
+        from: { kind: 'POINT' },
+        geometry: { deliveryId: c, column: 'route' },
+        positionState: 'ON_PLAN',
+        startsAt: new Date(t('20:09').getTime() + 50_000).toISOString(),
+      });
+    },
+  );
+
+  // =======================================================================
+  // V3-RUN07
+  // =======================================================================
+
+  ti(
+    'V3-RUN07 (a): a ultima cancelada — a volta sai de B, incerta desde o cancelamento; C nao foi visitada; o entregador segue na rua',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      const derivacoes = capturaDerivacoes(s.delivery);
+      relogio('20:00');
+      const { a, b, c, runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      relogio('20:07');
+      await s.portal.delivered(run, a, {}, `courier.delivered.${a}`);
+      relogio('20:15');
+      await s.portal.delivered(run, b, {}, `courier.delivered.${b}`);
+      relogio('20:16');
+      await s.controller.cancel(actor(w), c, { reason: 'Cliente desistiu' });
+      expect(await derivacoes.ultima()).toBe('DERIVED');
+
+      const agora = await corrida(s.delivery, w, runId);
+      expect(agora.progress?.reference).toEqual({
+        kind: 'STOP_COMPLETED',
+        deliveryId: b,
+        at: t('20:15').toISOString(),
+      });
+      expect(agora.progress?.next).toEqual({ kind: 'RETURN' });
+      expect(agora.progress?.activeLeg).toMatchObject({
+        kind: 'RETURN',
+        from: { kind: 'STOP', deliveryId: b },
+        geometry: { deliveryId: b, column: 'return' },
+        positionState: 'UNCERTAIN',
+        startsAt: t('20:16').toISOString(),
+        startsAtBasis: 'PLAN_CHANGED',
+      });
+      expect(agora.progress?.removed).toEqual([
+        {
+          deliveryId: c,
+          reason: 'CANCELLED',
+          visited: false,
+          goodsOnBoard: true,
+        },
+      ]);
+      expect((await linha(prisma, w, c)).arrivedAt).toBeNull();
+      expect((await linha(prisma, w, b)).returnRouteSource).toBe('osrm');
+      expect(
+        (
+          await prisma.courier.findFirstOrThrow({
+            where: { id: w.courierId, tenantId },
+          })
+        ).status,
+      ).toBe('ON_ROUTE');
+
+      // Replanejar agora: so a volta, de B.
+      relogio('20:17');
+      const previa = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'STOP_CANCELLED' },
+        `replan.preview.${runId}.volta`,
+      );
+      expect(previa.keep).toEqual([]);
+      expect(previa.legs.map((leg) => [leg.from, leg.to])).toEqual([
+        [{ kind: 'STOP', deliveryId: b }, { kind: 'STORE' }],
+      ]);
+      expect(previa.remove.map((item) => item.deliveryId)).toEqual([c]);
+
+      // Aplicar sem parada mantida: nenhuma perna carimbada, a volta de B
+      // igual a derivada. O portal acorda pela revisao do plano da corrida.
+      const portalAntes = await revisaoDoPortal(prisma, w);
+      const aplicado = await s.controller.replanApply(
+        actor(w),
+        runId,
+        { previewId: previa.previewId, basisHash: previa.basisHash },
+        `replan.apply.${previa.previewId}`,
+        '"1"',
+      );
+      expect(aplicado).toMatchObject({ revision: 2, keep: [], remove: [c] });
+      expect((await linha(prisma, w, b)).returnRouteDurationSec).toBe(480);
+      expect(await revisaoDoPortal(prisma, w)).toBe(portalAntes + 1);
+    },
+  );
+
+  ti(
+    'V3-RUN07 (b): tudo cancelado na rua — corrida voltando com as tiradas, nenhuma volta inventada; a presenca fecha o laco',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      const derivacoes = capturaDerivacoes(s.delivery);
+      relogio('20:00');
+      const { a, b, c, runId } = await despachaABC(s.delivery, w);
+      relogio('20:05');
+      for (const id of [a, b, c]) {
+        await s.controller.cancel(actor(w), id, { reason: 'Pedido cancelado' });
+      }
+      const agora = await corrida(s.delivery, w, runId);
+      expect(agora.phase).toBe('RETURNING');
+      expect(agora.progress?.next).toEqual({ kind: 'RETURN' });
+      expect(agora.progress?.returnEstimate).toEqual({
+        fromDeliveryId: null,
+        dueAt: null,
+        basis: 'UNKNOWN_ORIGIN',
+      });
+      expect(
+        (agora.progress?.removed ?? []).map((item) => [
+          item.deliveryId,
+          item.goodsOnBoard,
+        ]),
+      ).toEqual(
+        expect.arrayContaining([
+          [a, true],
+          [b, true],
+          [c, true],
+        ]),
+      );
+      if (derivacoes.chamadas > 0) {
+        expect(await derivacoes.ultima()).not.toBe('DERIVED');
+      }
+      for (const id of [a, b, c]) {
+        expect((await linha(prisma, w, id)).returnGeometry).toBeNull();
+      }
+      expect((await cabeca(prisma, w, runId)).returnDueAt).toBeNull();
+      expect(
+        (
+          await prisma.courier.findFirstOrThrow({
+            where: { id: w.courierId, tenantId },
+          })
+        ).status,
+      ).toBe('ON_ROUTE');
+
+      // A presenca registrada no despacho seguinte fecha o laco.
+      relogio('20:30');
+      const d = await criaParada(prisma, w, w.a);
+      await s.delivery.assign(w.tenantId, w.branchId, d, w.courierId);
+      await s.delivery.dispatch(w.tenantId, w.branchId, d, 0, undefined, null, {
+        courierPresent: true,
+      });
+      const velha = await cabeca(prisma, w, runId);
+      expect(velha.returnedAt?.toISOString()).toBe(t('20:30').toISOString());
+      const snapshot = await s.delivery.mapSnapshot(
+        w.tenantId,
+        w.branchId,
+        false,
+      );
+      expect(snapshot.runs.find((r) => r.id === runId)?.phase).not.toBe(
+        'RETURNING',
+      );
+    },
+  );
+
+  // =======================================================================
+  // V3-RUN08
+  // =======================================================================
+
+  ti(
+    'V3-RUN08: previa e mudanca concorrente (endereco, desatribuicao, entrega) — 409 STALE legivel, banco identico, nova previa aplica',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { a, b, c, runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      relogio('20:02');
+
+      const casos: Array<{
+        nome: string;
+        muda: () => Promise<unknown>;
+        frase: RegExp;
+      }> = [
+        {
+          nome: 'endereco',
+          muda: () =>
+            prisma.deliveryOrder.update({
+              where: { id: c },
+              data: { latitude: w.c.lat + 0.002, version: { increment: 1 } },
+            }),
+          frase: /O endereço de .* mudou\./,
+        },
+        {
+          nome: 'entregue',
+          muda: () => s.portal.delivered(run, a, {}, `courier.delivered.${a}`),
+          frase: /foi entregue\./,
+        },
+        {
+          nome: 'desatribuida',
+          muda: () => s.delivery.unassign(w.tenantId, w.branchId, c),
+          frase: /saiu desta corrida\./,
+        },
+      ];
+      let base = 1;
+      for (const caso of casos) {
+        const previa = await s.controller.replanPreview(
+          actor(w),
+          runId,
+          { baseRevision: base, reason: 'OPERATOR' },
+          `replan.preview.${runId}.${caso.nome}`,
+        );
+        await caso.muda();
+        const antes = await retrato(prisma, w, runId);
+        const portalAntes = await revisaoDoPortal(prisma, w);
+        const erro = await s.controller
+          .replanApply(
+            actor(w),
+            runId,
+            { previewId: previa.previewId, basisHash: previa.basisHash },
+            `replan.apply.${previa.previewId}`,
+            `"${base}"`,
+          )
+          .then(
+            () => null,
+            (error: unknown) => error,
+          );
+        expect(erro).toMatchObject({
+          response: {
+            code: 'DELIVERY_RUN_REPLAN_STALE',
+            retry: 'PREVIEW_AGAIN',
+            current: { planRevision: base },
+          },
+        });
+        const changes = (
+          erro as { response: { changes: Array<{ label: string }> } }
+        ).response.changes;
+        expect(changes.map((change) => change.label).join(' ')).toMatch(
+          caso.frase,
+        );
+        // O banco das paradas e da corrida, byte a byte, e o portal quieto.
+        expect(await retrato(prisma, w, runId)).toEqual(antes);
+        expect(await revisaoDoPortal(prisma, w)).toBe(portalAntes);
+        // E uma previa nova aplica.
+        const nova = await s.controller.replanPreview(
+          actor(w),
+          runId,
+          { baseRevision: base, reason: 'OPERATOR' },
+          `replan.preview.${runId}.${caso.nome}.nova`,
+        );
+        const ok = await s.controller.replanApply(
+          actor(w),
+          runId,
+          { previewId: nova.previewId, basisHash: nova.basisHash },
+          `replan.apply.${nova.previewId}`,
+          `"${base}"`,
+        );
+        expect(ok.revision).toBe(base + 1);
+        base = ok.revision;
+      }
+      expect(b).toBeDefined();
+    },
+  );
+
+  ti(
+    'V3-RUN08: mesma chave repete o resultado; outra chave na mesma previa e duas aplicacoes em corrida dao UMA revisao',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { runId } = await despachaABC(s.delivery, w);
+      relogio('20:02');
+      const previa = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'OPERATOR' },
+        `replan.preview.${runId}.1`,
+      );
+      // A mesma chave da previa devolve a mesma previa, sem outra linha.
+      const repetida = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'OPERATOR' },
+        `replan.preview.${runId}.1`,
+      );
+      expect(repetida.previewId).toBe(previa.previewId);
+      expect(repetida.legs).toEqual(previa.legs);
+
+      const corpo = {
+        previewId: previa.previewId,
+        basisHash: previa.basisHash,
+      };
+      const primeira = await s.controller.replanApply(
+        actor(w),
+        runId,
+        corpo,
+        'replan.apply.k1',
+        '"1"',
+      );
+      const replay = await s.controller.replanApply(
+        actor(w),
+        runId,
+        corpo,
+        'replan.apply.k1',
+        '"1"',
+      );
+      expect(replay).toEqual(primeira);
+      await expect(
+        s.controller.replanApply(
+          actor(w),
+          runId,
+          corpo,
+          'replan.apply.k2',
+          '"1"',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'DELIVERY_RUN_PLAN_REVISION_CONFLICT' },
+      });
+
+      // Duas previas da revisao 2, duas aplicacoes ao mesmo tempo: uma so.
+      const [p1, p2] = await Promise.all(
+        ['x', 'y'].map((sufixo) =>
+          s.controller.replanPreview(
+            actor(w),
+            runId,
+            { baseRevision: 2, reason: 'OPERATOR' },
+            `replan.preview.${runId}.${sufixo}`,
+          ),
+        ),
+      );
+      const resultados = await Promise.allSettled(
+        [p1, p2].map((p) =>
+          s.controller.replanApply(
+            actor(w),
+            runId,
+            { previewId: p.previewId, basisHash: p.basisHash },
+            `replan.apply.${p.previewId}`,
+            '"2"',
+          ),
+        ),
+      );
+      expect(resultados.filter((r) => r.status === 'fulfilled')).toHaveLength(
+        1,
+      );
+      const recusa = resultados.find(
+        (r): r is PromiseRejectedResult => r.status === 'rejected',
+      );
+      const recusada = recusa?.reason as
+        { response?: { code?: string } } | undefined;
+      expect(recusada?.response?.code).toMatch(
+        /^DELIVERY_RUN_(PLAN_REVISION_CONFLICT|REPLAN_EXPIRED)$/,
+      );
+      expect((await cabeca(prisma, w, runId)).planRevision).toBe(3);
+      expect(
+        await prisma.deliveryRunPlanRevision.count({
+          where: { tenantId, runId, state: 'APPLIED', revision: 3 },
+        }),
+      ).toBe(1);
+      expect(s.auditorias('delivery.run.replanned')).toHaveLength(2);
+    },
+  );
+
+  ti(
+    'V3-RUN08: "Entreguei" concorrente com a aplicacao termina sem deadlock (coordenacao por trava)',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { a, c, runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      relogio('20:07');
+      await s.portal.delivered(run, a, {}, `courier.delivered.${a}`);
+      relogio('20:08');
+      const previa = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'OPERATOR' },
+        `replan.preview.${runId}.lock`,
+      );
+
+      // Um terceiro segura C: a aplicacao entra na fila de C primeiro, o
+      // "Entreguei" de C depois; soltar deixa os dois seguirem em ordem.
+      let soltar!: () => void;
+      const solta = new Promise<void>((resolve) => (soltar = resolve));
+      let segurou!: () => void;
+      const segurando = new Promise<void>((resolve) => (segurou = resolve));
+      const segurador = prisma.$transaction(
+        async (tx) => {
+          await lockDeliveryForUpdate(tx, tenantId, w.branchId, c);
+          segurou();
+          await solta;
+        },
+        { timeout: 60_000, maxWait: 10_000 },
+      );
+      await segurando;
+      const aplicacao = s.controller.replanApply(
+        actor(w),
+        runId,
+        { previewId: previa.previewId, basisHash: previa.basisHash },
+        `replan.apply.${previa.previewId}`,
+        '"1"',
+      );
+      await esperaTravados(1);
+      const entreguei = s.portal.delivered(
+        run,
+        c,
+        {},
+        `courier.delivered.${c}`,
+      );
+      await esperaTravados(2);
+      soltar();
+      const [aplicado, relato] = await Promise.allSettled([
+        aplicacao,
+        entreguei,
+      ]);
+      await segurador;
+      expect(aplicado.status).toBe('fulfilled');
+      expect(relato.status).toBe('fulfilled');
+      expect((await cabeca(prisma, w, runId)).planRevision).toBe(2);
+      expect((await linha(prisma, w, c)).status).toBe('DELIVERED');
+    },
+  );
+
+  ti(
+    'V3-RUN08: rollback forcado (falha na trilha) nao deixa nada e nao avisa ninguem; a mesma chave aplica depois',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { runId } = await despachaABC(s.delivery, w);
+      relogio('20:02');
+      const previa = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'OPERATOR' },
+        `replan.preview.${runId}.rollback`,
+      );
+      const antes = await retrato(prisma, w, runId);
+      const portalAntes = await revisaoDoPortal(prisma, w);
+      const avisosAntes = s.realtime.emitToBranch.mock.calls.length;
+      s.falhaNaTrilha(true);
+      await expect(
+        s.controller.replanApply(
+          actor(w),
+          runId,
+          { previewId: previa.previewId, basisHash: previa.basisHash },
+          'replan.apply.rollback',
+          '"1"',
+        ),
+      ).rejects.toThrow('trilha fora do ar');
+      expect(await retrato(prisma, w, runId)).toEqual(antes);
+      expect(
+        (
+          await prisma.deliveryRunPlanRevision.findFirstOrThrow({
+            where: { id: previa.previewId, tenantId },
+          })
+        ).state,
+      ).toBe('PREVIEW');
+      // Nenhum aviso saiu e o portal nao subiu: o commit nao aconteceu.
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(s.realtime.emitToBranch.mock.calls.length).toBe(avisosAntes);
+      expect(await revisaoDoPortal(prisma, w)).toBe(portalAntes);
+
+      s.falhaNaTrilha(false);
+      const ok = await s.controller.replanApply(
+        actor(w),
+        runId,
+        { previewId: previa.previewId, basisHash: previa.basisHash },
+        'replan.apply.rollback',
+        '"1"',
+      );
+      expect(ok.revision).toBe(2);
+      expect(await revisaoDoPortal(prisma, w)).toBe(portalAntes + 1);
+    },
+  );
+
+  // =======================================================================
+  // Entregas V3 5.7: a rota atualizada no portal — aviso, recebido, ciencia
+  // =======================================================================
+
+  ti(
+    '5.7: o portal ve a rota atualizada (revisao, hora, motivo, sacola a bordo); recebido e ciencia carimbam uma vez, sem subir a revisao do portal nem a versao da corrida',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { a, b, runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      // Na saida (revisao 1), nenhum aviso.
+      expect((await s.links.readRun(run)).planUpdate).toBeNull();
+      relogio('20:07');
+      await s.portal.delivered(run, a, {}, `courier.delivered.${a}`);
+      relogio('20:09');
+      await s.controller.cancel(actor(w), b, { reason: 'Cliente desistiu' });
+      relogio('20:10');
+      const previa = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'STOP_CANCELLED' },
+        `replan.preview.${runId}.portal`,
+      );
+      await s.controller.replanApply(
+        actor(w),
+        runId,
+        { previewId: previa.previewId, basisHash: previa.basisHash },
+        `replan.apply.${previa.previewId}`,
+        '"1"',
+      );
+
+      const vista = await s.links.readRun(run);
+      expect(vista.planUpdate).toEqual({
+        runId,
+        revision: 2,
+        appliedAt: t('20:10').toISOString(),
+        reason: 'STOP_CANCELLED',
+        ackRequired: true,
+        receivedAt: null,
+        acknowledgedAt: null,
+      });
+      expect(vista.run.removedStops?.map((stop) => stop.deliveryId)).toEqual([
+        b,
+      ]);
+      // O aviso nao carrega cliente: so ids, revisao, horas e o motivo.
+      expect(JSON.stringify(vista.planUpdate)).not.toMatch(
+        /Cliente|Rua das Paradas/,
+      );
+
+      const portalAntes = await revisaoDoPortal(prisma, w);
+      const versaoAntes = (await cabeca(prisma, w, runId)).version;
+      const avisosAntes = s.eventos('delivery.run.updated').length;
+      relogio('20:11');
+      const recebido = await s.portal.planReceived(
+        run,
+        { runId, revision: 2 },
+        `courier.v2.plan-received.${runId}.2`,
+      );
+      expect(recebido.command.outcome).toBe('applied');
+      expect(recebido.planUpdate?.receivedAt).toBe(t('20:11').toISOString());
+      // A mesma chave repete o recibo; outra chave nao muda a hora gravada.
+      relogio('20:12');
+      const replay = await s.portal.planReceived(
+        run,
+        { runId, revision: 2 },
+        `courier.v2.plan-received.${runId}.2`,
+      );
+      expect(replay.command.outcome).toBe('replayed');
+      const outra = await s.portal.planReceived(
+        run,
+        { runId, revision: 2 },
+        `courier.v2.plan-received.${runId}.2.f5`,
+      );
+      expect(outra.command.outcome).toBe('already-applied');
+      expect(outra.planUpdate?.receivedAt).toBe(t('20:11').toISOString());
+
+      relogio('20:13');
+      const ciente = await s.portal.planAck(
+        run,
+        { runId, revision: 2 },
+        `courier.v2.plan-ack.${runId}.2`,
+      );
+      expect(ciente.command.outcome).toBe('applied');
+      expect(ciente.planUpdate).toMatchObject({
+        receivedAt: t('20:11').toISOString(),
+        acknowledgedAt: t('20:13').toISOString(),
+      });
+      const linha = await prisma.deliveryRunPlanRevision.findFirstOrThrow({
+        where: { tenantId, runId, revision: 2 },
+      });
+      expect(linha.acknowledgedVia).toBe('PORTAL');
+
+      // Nenhum dos dois sobe a revisao do portal nem a versao da corrida; a
+      // central fica sabendo pelo aviso e le os carimbos no instantaneo.
+      expect(await revisaoDoPortal(prisma, w)).toBe(portalAntes);
+      expect((await cabeca(prisma, w, runId)).version).toBe(versaoAntes);
+      expect(s.eventos('delivery.run.updated').length).toBe(avisosAntes + 2);
+      expect((await corrida(s.delivery, w, runId)).plan).toMatchObject({
+        revision: 2,
+        receivedAt: t('20:11').toISOString(),
+        acknowledgedAt: t('20:13').toISOString(),
+        ackRequired: true,
+      });
+    },
+  );
+
+  ti(
+    '5.7: recebido e ciencia de revisao velha ou de corrida que nao e a ativa da credencial: 409 COURIER_PLAN_STALE, nada carimbado',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { runId } = await despachaABC(s.delivery, w);
+      const run = await courierRun(s.links, w);
+      relogio('20:02');
+      const previa = await s.controller.replanPreview(
+        actor(w),
+        runId,
+        { baseRevision: 1, reason: 'OPERATOR' },
+        `replan.preview.${runId}.stale`,
+      );
+      await s.controller.replanApply(
+        actor(w),
+        runId,
+        { previewId: previa.previewId, basisHash: previa.basisHash },
+        `replan.apply.${previa.previewId}`,
+        '"1"',
+      );
+      const recusa = (promise: Promise<unknown>) =>
+        promise.then(
+          () => null,
+          (error: unknown) => error,
+        );
+      // A revisao 1 ja nao esta em vigor.
+      expect(
+        await recusa(
+          s.portal.planAck(
+            run,
+            { runId, revision: 1 },
+            'courier.v2.plan-ack.velha',
+          ),
+        ),
+      ).toMatchObject({ response: { code: 'COURIER_PLAN_STALE' } });
+      // Outra corrida (inexistente para esta credencial).
+      const alheia = randomUUID();
+      expect(
+        await recusa(
+          s.portal.planReceived(
+            run,
+            { runId: alheia, revision: 2 },
+            'courier.v2.plan-received.alheia',
+          ),
+        ),
+      ).toMatchObject({ response: { code: 'COURIER_PLAN_STALE' } });
+      const linha = await prisma.deliveryRunPlanRevision.findFirstOrThrow({
+        where: { tenantId, runId, revision: 2 },
+      });
+      expect(linha.portalReceivedAt).toBeNull();
+      expect(linha.portalAcknowledgedAt).toBeNull();
+    },
+  );
+
+  ti(
+    'a previa recusa corrida que nao esta na rua, revisao velha, corrida legada e ordem que nao e das abertas',
+    async () => {
+      const w = await seedWorld(prisma, tenantId);
+      const s = build(prisma, router(w));
+      relogio('20:00');
+      const { a, b, c, runId } = await despachaABC(s.delivery, w);
+      relogio('20:02');
+      await expect(
+        s.controller.replanPreview(
+          actor(w),
+          runId,
+          { baseRevision: 2, reason: 'OPERATOR' },
+          'replan.preview.velha',
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'DELIVERY_RUN_PLAN_REVISION_CONFLICT',
+          current: { planRevision: 1 },
+        },
+      });
+      await expect(
+        s.controller.replanPreview(
+          actor(w),
+          `legacy:${w.courierId}@${t('20:00').toISOString()}`,
+          { baseRevision: 1, reason: 'OPERATOR' },
+          'replan.preview.legado',
+        ),
+      ).rejects.toMatchObject({ response: { code: 'DELIVERY_RUN_LEGACY' } });
+      await expect(
+        s.controller.replanPreview(
+          actor(w),
+          runId,
+          { baseRevision: 1, reason: 'OPERATOR', order: [b, a] },
+          'replan.preview.ordem',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'DELIVERY_RUN_REPLAN_ORDER_INVALID' },
+      });
+      // Tudo cancelado na rua e a presenca registrada: a corrida sai da rua.
+      for (const id of [a, b, c]) {
+        await s.controller.cancel(actor(w), id, { reason: 'Pedido cancelado' });
+      }
+      await prisma.deliveryRun.update({
+        where: { id: runId },
+        data: { returnedAt: t('20:02') },
+      });
+      await expect(
+        s.controller.replanPreview(
+          actor(w),
+          runId,
+          { baseRevision: 1, reason: 'OPERATOR' },
+          'replan.preview.fora',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'DELIVERY_RUN_NOT_ACTIVE' },
+      });
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Relogio
+// ---------------------------------------------------------------------------
+
+const DIA = '2026-09-28';
+function t(hhmm: string) {
+  return new Date(`${DIA}T${hhmm}:00.000Z`);
+}
+function relogio(hhmm: string) {
+  jest.useFakeTimers({
+    now: t(hhmm),
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Mundo e servicos
+// ---------------------------------------------------------------------------
+
+type Ponto = { lat: number; lng: number };
+type World = {
+  tenantId: string;
+  branchId: string;
+  courierId: string;
+  loja: Ponto;
+  a: Ponto;
+  b: Ponto;
+  c: Ponto;
+  gps: Ponto;
+};
+
+async function seedWorld(
+  prisma: PrismaService,
+  tenantId: string,
+): Promise<World> {
+  const branchId = randomUUID();
+  await prisma.branch.create({
+    data: {
+      id: branchId,
+      tenantId,
+      name: 'Cantina do Replanejamento',
+      slug: `run-replan-branch-${randomUUID()}`,
+      latitude: -23.55,
+      longitude: -46.63,
+    },
+  });
+  const courierId = randomUUID();
+  await prisma.courier.create({
+    data: {
+      id: courierId,
+      tenantId,
+      branchId,
+      name: 'Joao da moto',
+      status: 'AVAILABLE',
+      isActive: true,
+    },
+  });
+  return {
+    tenantId,
+    branchId,
+    courierId,
+    loja: { lat: -23.55, lng: -46.63 },
+    // Em linha, cada vez mais longe da loja: o otimizador poe A, B, C.
+    a: { lat: -23.54, lng: -46.63 },
+    b: { lat: -23.52, lng: -46.63 },
+    c: { lat: -23.5, lng: -46.63 },
+    gps: { lat: -23.53, lng: -46.631 },
+  };
+}
+
+async function criaParada(
+  prisma: PrismaService,
+  w: World,
+  ponto: Ponto,
+): Promise<string> {
+  const id = randomUUID();
+  await prisma.deliveryOrder.create({
+    data: {
+      id,
+      tenantId: w.tenantId,
+      branchId: w.branchId,
+      code: `#R-${randomUUID().slice(0, 6)}`,
+      customerName: 'Cliente da parada',
+      addressLine: 'Rua das Paradas, 10',
+      neighborhood: 'Centro',
+      latitude: ponto.lat,
+      longitude: ponto.lng,
+      totalCents: 3_000,
+      paymentStatus: 'PAID',
+      status: 'PENDING',
+    },
+  });
+  return id;
+}
+
+async function despachaABC(delivery: DeliveryService, w: World) {
+  const prisma = (delivery as unknown as { prisma: PrismaService }).prisma;
+  const ids: string[] = [];
+  for (const ponto of [w.a, w.b, w.c]) {
+    const id = await criaParada(prisma, w, ponto);
+    await delivery.assign(w.tenantId, w.branchId, id, w.courierId);
+    ids.push(id);
+  }
+  const [a, b, c] = ids;
+  const despacho = await delivery.dispatch(w.tenantId, w.branchId, a);
+  expect(despacho.stops.map((stop) => stop.id)).toEqual([a, b, c]);
+  return { a, b, c, runId: despacho.runId as string };
+}
+
+function nomeDe(w: World, p: Ponto): string {
+  if (p.lat === w.loja.lat && p.lng === w.loja.lng) return 'STORE';
+  if (p.lat === w.a.lat) return 'A';
+  if (p.lat === w.b.lat) return 'B';
+  if (p.lat === w.c.lat) return 'C';
+  return 'P';
+}
+
+/** Uma perna com vertice do meio proprio: pernas diferentes, pontos diferentes. */
+function geometria(de: Ponto, para: Ponto): [number, number][] {
+  return [
+    [de.lng, de.lat],
+    [(de.lng + para.lng) / 2 + 0.001, (de.lat + para.lat) / 2],
+    [para.lng, para.lat],
+  ];
+}
+
+function router(w: World) {
+  const tabela: Record<string, number> = {
+    STORE_A: 600,
+    A_B: 360,
+    B_C: 300,
+    C_STORE: 540,
+    A_C: 420,
+    B_STORE: 480,
+    A_STORE: 600,
+    P_C: 300,
+  };
+  return {
+    routes: jest.fn((de: Ponto, para: Ponto) => {
+      const chave = `${nomeDe(w, de)}_${nomeDe(w, para)}`;
+      const durationSec = tabela[chave] ?? 300;
+      return Promise.resolve([
+        {
+          geometry: geometria(de, para),
+          durationSec,
+          distanceMeters: durationSec * 4,
+          source: 'osrm',
+          liveTraffic: false,
+          index: 0,
+          label: 'Mais rapida',
+          congestion: 'LOW',
+          trafficDelaySec: null,
+        },
+      ]);
+    }),
+    hasLiveTraffic: false,
+    publicMapboxToken: null,
+  };
+}
+
+function build(prisma: PrismaService, routing: ReturnType<typeof router>) {
+  let falhar = false;
+  const trilha: Array<{ action: string }> = [];
+  const audit = {
+    create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn((_tx: unknown, input: { action: string }) => {
+      if (falhar && input.action === 'delivery.run.replanned') {
+        return Promise.reject(new Error('trilha fora do ar'));
+      }
+      trilha.push(input);
+      return Promise.resolve(undefined);
+    }),
+  } as unknown as AuditLogService;
+  const realtime = {
+    emitToBranch: jest.fn(),
+    emitToSession: jest.fn(),
+  };
+  const settings = {
+    ensureBranchSettings: jest.fn().mockResolvedValue({
+      allowNegativeStock: true,
+      blockSaleWithoutStock: false,
+      autoMarkProductUnavailableWithoutStock: false,
+      stockConsumptionTiming: 'ON_ITEM_DELIVERED',
+      lowStockAlertEnabled: true,
+    }),
+  } as unknown as SettingsService;
+  const rt = realtime as unknown as RealtimeService;
+  const stock = new StockService(prisma, audit, rt, settings);
+  const bills = new BillsService(
+    prisma,
+    audit,
+    rt,
+    settings,
+    stock,
+    { holdWithin: jest.fn() } as unknown as CashWalletService,
+    NOOP_DOMAIN_EVENTS,
+    new IdempotencyService(prisma),
+  );
+  const idempotency = new IdempotencyService(prisma);
+  const delivery = new DeliveryService(
+    prisma,
+    routing as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    audit,
+    rt,
+    bills,
+    idempotency,
+    undefined,
+    undefined,
+    stock,
+    NOOP_DOMAIN_EVENTS,
+  );
+  const links = new CourierLinkService(
+    prisma,
+    configService(process.env.DATABASE_URL ?? '', {
+      PUBLIC_STORE_ORIGIN: 'https://pedir.mawall.test',
+      PUBLIC_STORE_TOKEN_SECRET: 'segredo-do-replanejamento',
+    }),
+    audit,
+    rt,
+    delivery,
+  );
+  const portal = new CourierLinkPublicController(
+    links,
+    new IdempotencyService(prisma),
+  );
+  const replans = new DeliveryRunReplanService(
+    prisma,
+    routing as never,
+    delivery,
+    audit,
+    idempotency,
+  );
+  // Por posicao: depois de `receipts` vem `incidents` (4.5) e
+  // `receiptCorrections` (6.5), e so entao `replans` (5.5).
+  const controller = new DeliveryController(
+    delivery,
+    undefined,
+    links,
+    undefined,
+    idempotency,
+    undefined,
+    undefined,
+    undefined,
+    replans,
+  );
+  return {
+    delivery,
+    links,
+    portal,
+    controller,
+    realtime,
+    falhaNaTrilha: (value: boolean) => {
+      falhar = value;
+    },
+    auditorias: (action: string) =>
+      trilha.filter((entry) => entry.action === action),
+    eventos: (event: string) =>
+      realtime.emitToBranch.mock.calls
+        .filter((call: unknown[]) => call[2] === event)
+        .map((call: unknown[]) => call[3]),
+  };
+}
+
+function actor(w: World): JwtPayload {
+  return {
+    sub: 'operador-integration',
+    tenantId: w.tenantId,
+    branchId: w.branchId,
+    email: 'operador@mawall.invalid',
+    authVersion: 1,
+  };
+}
+
+async function courierRun(
+  links: CourierLinkService,
+  w: World,
+): Promise<CourierRunContext> {
+  const issued = await links.issue(actor(w), w.courierId);
+  const token = issued.href.slice(issued.href.lastIndexOf('/') + 1);
+  const request = { params: { token } } as unknown as CourierRunRequest;
+  const context = {
+    switchToHttp: () => ({ getRequest: () => request }),
+  } as unknown as ExecutionContext;
+  await new CourierLinkGuard(
+    (links as unknown as { prisma: PrismaService }).prisma,
+    guardContext,
+  ).canActivate(context);
+  return request.courierRun!;
+}
+
+async function corrida(
+  delivery: DeliveryService,
+  w: World,
+  runId: string,
+): Promise<DeliveryRunDto> {
+  const snapshot = await delivery.mapSnapshot(w.tenantId, w.branchId, false);
+  const found = snapshot.runs.find((run) => run.id === runId);
+  if (!found) throw new Error('corrida fora do painel');
+  return found;
+}
+
+function linha(prisma: PrismaService, w: World, id: string) {
+  return prisma.deliveryOrder.findFirstOrThrow({
+    where: { id, tenantId: w.tenantId, branchId: w.branchId },
+  });
+}
+
+function cabeca(prisma: PrismaService, w: World, runId: string) {
+  return prisma.deliveryRun.findFirstOrThrow({
+    where: { id: runId, tenantId: w.tenantId, branchId: w.branchId },
+  });
+}
+
+/** A revisao do portal do entregador do mundo (0 quando nunca subiu). */
+async function revisaoDoPortal(prisma: PrismaService, w: World) {
+  const row = await prisma.courierPortalRevision.findFirst({
+    where: {
+      tenantId: w.tenantId,
+      branchId: w.branchId,
+      courierId: w.courierId,
+    },
+    select: { revision: true },
+  });
+  return row?.revision ?? 0;
+}
+
+/** Tudo o que o replanejamento NUNCA escreve, por parada. */
+async function colunasDeDinheiro(
+  prisma: PrismaService,
+  w: World,
+  ids: string[],
+) {
+  return prisma.deliveryOrder.findMany({
+    where: { tenantId: w.tenantId, branchId: w.branchId, id: { in: ids } },
+    select: {
+      id: true,
+      distanceMeters: true,
+      plannedLegMeters: true,
+      returnDistanceMeters: true,
+      totalTravelMeters: true,
+      deliveryFeeCents: true,
+      etaMinutes: true,
+      promisedAt: true,
+      promisedDeadlineAt: true,
+      settledAt: true,
+      totalCents: true,
+      paymentStatus: true,
+    },
+    orderBy: { id: 'asc' },
+  });
+}
+
+/**
+ * AS TABELAS DE DINHEIRO do tenant, linha a linha (V2-C05 no 5.8): conta,
+ * cobranca, estorno, recebimento externo, reversao e movimento de caixa. O
+ * replanejamento nao escreve em nenhuma; o estorno de uma parada cancelada e
+ * do `cancelDelivery`, antes dele.
+ */
+async function registrosDeDinheiro(prisma: PrismaService, w: World) {
+  const where = { tenantId: w.tenantId };
+  const orderBy = { id: 'asc' } as const;
+  const [bills, charges, refunds, external, reversals, cash] =
+    await Promise.all([
+      prisma.bill.findMany({ where, orderBy }),
+      prisma.paymentCharge.findMany({ where, orderBy }),
+      prisma.refundIntent.findMany({ where, orderBy }),
+      prisma.externalPaymentRecord.findMany({ where, orderBy }),
+      prisma.paymentReversal.findMany({ where, orderBy }),
+      prisma.cashMovement.findMany({ where, orderBy }),
+    ]);
+  return { bills, charges, refunds, external, reversals, cash };
+}
+
+/** O retrato inteiro das paradas e da corrida (para "banco identico"). */
+async function retrato(prisma: PrismaService, w: World, runId: string) {
+  const [stops, run, revisions] = await Promise.all([
+    prisma.deliveryOrder.findMany({
+      where: { tenantId: w.tenantId, branchId: w.branchId },
+      orderBy: { id: 'asc' },
+    }),
+    cabeca(prisma, w, runId),
+    prisma.deliveryRunPlanRevision.findMany({
+      where: { tenantId: w.tenantId, runId, state: 'APPLIED' },
+      orderBy: { revision: 'asc' },
+    }),
+  ]);
+  return JSON.parse(JSON.stringify({ stops, run, revisions })) as unknown;
+}
+
+/**
+ * Espera `n` sessoes deste banco esperando trava de linha. Um cliente `pg`
+ * proprio, fora do Prisma do teste: a pergunta e sobre o servidor, nao sobre
+ * dado de tenant.
+ */
+async function esperaTravados(n: number) {
+  const observer = new Client({ connectionString: process.env.DATABASE_URL });
+  await observer.connect();
+  try {
+    for (let i = 0; i < 400; i += 1) {
+      const rows = await observer.query<{ waiting: string }>(`
+        SELECT count(*)::text AS waiting
+        FROM pg_stat_activity
+        WHERE datname = current_database()
+          AND wait_event_type = 'Lock'
+      `);
+      if (Number(rows.rows[0]?.waiting ?? 0) >= n) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error(`esperava ${n} sessoes travadas`);
+  } finally {
+    await observer.end();
+  }
+}
+
+/** A derivacao pos-commit, observada: a promessa de cada chamada. */
+function capturaDerivacoes(delivery: DeliveryService) {
+  const promessas: Array<Promise<ReturnLegOutcome | 'FAILED'>> = [];
+  const original = delivery.returnLeg.ensureWithRetry.bind(delivery.returnLeg);
+  jest
+    .spyOn(delivery.returnLeg, 'ensureWithRetry')
+    .mockImplementation((scope) => {
+      const promessa = original(scope);
+      promessas.push(promessa);
+      return promessa;
+    });
+  return {
+    get chamadas() {
+      return promessas.length;
+    },
+    async ultima() {
+      for (let i = 0; i < 50 && promessas.length === 0; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      const ultima = promessas.at(-1);
+      if (!ultima) throw new Error('nenhuma derivacao pedida');
+      return ultima;
+    },
+  };
+}
+
+function configService(
+  databaseUrl: string,
+  extra: Record<string, string> = {},
+): ConfigService {
+  return {
+    get: jest.fn((key: string, fallback?: unknown) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      if (key === 'DATABASE_POOL_SIZE') return 6;
+      if (key === 'NODE_ENV') return 'test';
+      if (key in extra) return extra[key];
+      return fallback;
+    }),
+    getOrThrow: jest.fn((key: string) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      if (key in extra) return extra[key];
+      throw new Error(`Missing test configuration ${key}`);
+    }),
+  } as unknown as ConfigService;
+}

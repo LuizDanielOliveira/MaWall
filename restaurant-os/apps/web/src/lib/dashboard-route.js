@@ -73,6 +73,7 @@ export const DASHBOARD_SETTINGS_PANEL_IDS = Object.freeze([
   "alert-delivery",
   "storefront",
   "payment-account",
+  "sinapse-arrival",
   "users",
   "subscription",
 ]);
