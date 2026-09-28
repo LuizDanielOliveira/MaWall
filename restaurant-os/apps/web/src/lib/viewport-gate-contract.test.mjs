@@ -203,6 +203,66 @@ test("Help direto preserva H2 no desktop e cumpre landmarks, toque e contraste n
   );
 });
 
+/*
+ * V3-UX10 (Entregas V3, incremento 7): a Central de Entregas com zoom de 200%.
+ * Um monitor de 1440x900 a 200% tem 720 px CSS, e a trava global mostrava o
+ * aviso no lugar da Central. So a Central desce o piso, e so ate 600 px.
+ */
+test("V3-UX10: a Central de Entregas abre inteira com zoom de 200% e so ela", async () => {
+  const gate = await import("./viewport-gate.js");
+  // 1440, 1366 e 1280 a 200%; o piso exato.
+  for (const width of [720, 683, 640, 600]) {
+    const access = resolveViewportAccess({ width, pathname: "/app/delivery" });
+    assert.equal(access.allowed, true, `/app/delivery @ ${width} deve abrir`);
+    assert.equal(access.scope, "full", "abre a Central, nao uma consulta");
+    assert.equal(access.reason, null);
+  }
+  // O celular em pe continua no aviso, e um pixel abaixo do piso tambem.
+  for (const width of [599, 430, PHONE, 360]) {
+    const access = resolveViewportAccess({ width, pathname: "/app/delivery" });
+    assert.equal(access.allowed, false, `/app/delivery @ ${width} bloqueia`);
+    assert.equal(access.reason, "operational-section");
+  }
+  // As outras rotas operacionais nao mudam: 720 px continua no aviso.
+  for (const section of [
+    "overview",
+    "floor",
+    "kitchen",
+    "bar",
+    "orders",
+    "billing",
+    "cash",
+    "menu",
+    "inventory",
+    "reservations",
+    "alerts",
+  ]) {
+    const access = resolveViewportAccess({
+      width: 720,
+      pathname: `/app/${section}`,
+    });
+    assert.equal(access.allowed, false, `${section} @ 720 continua no aviso`);
+  }
+  for (const pathname of ["/", "/kds", "/platform"])
+    assert.equal(
+      resolveViewportAccess({ width: 720, pathname }).allowed,
+      false,
+      `${pathname} @ 720 continua no aviso`,
+    );
+  // As de consulta continuam como consulta.
+  for (const section of SMALL_SCREEN_SECTIONS)
+    assert.equal(
+      resolveViewportAccess({ width: 720, pathname: `/app/${section}` }).scope,
+      "consultation",
+    );
+  // O piso mora num lugar so, e o hook o observa.
+  assert.equal(gate.ZOOMED_MIN_WIDTH, 600);
+  assert.equal(gate.ZOOMED_MIN_WIDTH_QUERY, "(min-width: 600px)");
+  assert.match(hook, /window\.matchMedia\(ZOOMED_MIN_WIDTH_QUERY\)/);
+  assert.match(hook, /zoomed\.removeEventListener\("change", sync\)/);
+  assert.equal(isSmallScreenSection("delivery"), false, "nao e consulta");
+});
+
 test("KDS e plataforma são superfícies de tela grande", () => {
   for (const pathname of ["/kds", "/kds?queue=kitchen", "/platform"]) {
     const access = resolveViewportAccess({ width: PHONE, pathname });

@@ -650,6 +650,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     const next = statusFilter === status ? "PENDING" : status;
     if (next === "DELIVERED") setShowDelivered(true);
     setStatusFilter(next);
+    // Na folha fechada (estreito, V3-UX10) a etapa tocada abre a lista dela;
+    // no largo `dockOpen` nao muda nada.
+    setDockOpen(true);
   };
   const [batchSummary, setBatchSummary] = useState<string | null>(null);
   /** F13(b): a camada de alcance real e OPT-IN — nao gasta cota sem pedido. */
@@ -1015,6 +1018,20 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       delete root.dataset.rdPage;
     };
   }, [hasToken]);
+  /*
+   * A FOLHA ABERTA NA RAIZ (V3-UX10): no estreito o launcher da Sinapse
+   * flutuava sobre a fila aberta. Mesmo motivo do atributo acima para nao ser
+   * `:has()`; a regra que o usa mora no bloco estreito de
+   * delivery-workspace.css.
+   */
+  useLayoutEffect(() => {
+    if (!hasToken || !dockOpen) return;
+    const root = document.documentElement;
+    root.dataset.rdDock = "open";
+    return () => {
+      delete root.dataset.rdDock;
+    };
+  }, [hasToken, dockOpen]);
   /*
    * A ROLAGEM DA FILA SOBREVIVE AO PLANEJADOR. Com ele aberto os blocos da
    * fila pulam o conteudo (`content-visibility`, delivery-flow.css) e so o
@@ -3929,19 +3946,23 @@ function DockFreshness({
     realtimeStatus === "disconnected" || realtimeStatus === "error";
   const stale = ageMinutes >= 2;
   if (!failed && !disconnected && !stale) return null;
+  /*
+   * SO O ESTADO E REGIAO VIVA (V2-U14, incremento 7). A faixa inteira era
+   * `role="status"` com o "sem atualizar ha N min" dentro: o relogio de 1 s a
+   * reescrevia a cada minuto e o leitor de tela anunciava a idade de novo. A
+   * hora dos dados e a queda do tempo real sao ditas; a idade fica na tela.
+   */
   return (
-    <p
-      className="rd-dock-stale"
-      role="status"
-      data-failed={failed ? "" : undefined}
-    >
+    <p className="rd-dock-stale" data-failed={failed ? "" : undefined}>
       <TriangleAlert size={14} aria-hidden="true" />
       <span>
-        {t("delivery.dock.staleSince", { time: formatTime(serverNow) })}
+        <span role="status">
+          {t("delivery.dock.staleSince", { time: formatTime(serverNow) })}
+          {disconnected ? ` · ${t("delivery.dock.offline")}` : null}
+        </span>
         {ageMinutes >= 1
           ? ` · ${t("delivery.dock.staleAge", { count: ageMinutes })}`
           : null}
-        {disconnected ? ` · ${t("delivery.dock.offline")}` : null}
       </span>
       {disconnected && onReconnect && (
         <button

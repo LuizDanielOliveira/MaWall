@@ -768,6 +768,21 @@
   }
 }
 
+/* A DOCA LATERAL NA JANELA BAIXA (V3-UX10, 28/09/2026): com ate 35rem de
+   altura (celular deitado, 390 px; notebook com zoom alto) o titulo, as
+   etapas, a linha de contexto e a equipe tomavam o vidro e a fila ficava com
+   16 px. A mesma regra da folha estreita: a fila tem piso de 12rem e o vidro
+   rola quando o conjunto nao cabe. */
+@media (min-width: 761px) and (max-height: 35rem) {
+  [data-ui-version="2"] .rd-panel {
+    overflow-y: auto;
+  }
+  [data-ui-version="2"] .rd-dock-scroll {
+    flex: 1 0 12rem;
+    overscroll-behavior: auto;
+  }
+}
+
 @media (max-width: 760px) {
   [data-ui-version="2"] .rd-mbx-access-warning {
     inset-inline: 1rem;
@@ -799,6 +814,22 @@
     inset-block-start: 8rem;
   }
 
+  /*
+   * A FOLHA NA JANELA DO ZOOM (Entregas V3, V3-UX10, 28/09/2026). Abaixo de
+   * 768 px so abrem a Central com zoom (piso de 600 px, `viewport-gate.js`)
+   * e o celular deitado estreito. Com 200% num monitor de 1440x900 a pagina
+   * tem 302 px de altura, e a folha era pensada para o celular em pe:
+   * fechada, so o titulo (a pilula Entregues escondida, o launcher da Sinapse
+   * por cima do canto); aberta, 74 % da pagina, e a fila ficava com 16 px.
+   * Fechada agora mostra o titulo e as tres etapas contadas (a etapa tocada
+   * abre a folha nela); aberta, ela nunca fica abaixo de 26rem nem da pagina
+   * inteira, a fila tem piso de 12rem e a propria folha rola quando o
+   * conjunto nao cabe.
+   */
+  [data-ui-version="2"] .rd-page {
+    --rd-sheet-h: 9rem;
+  }
+
   [data-ui-version="2"] .rd-page .rd-panel,
   [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel,
   [data-ui-version="2"] .rd-page[data-dock="open"] .rd-panel {
@@ -816,7 +847,44 @@
   }
 
   [data-ui-version="2"] .rd-page[data-dock="open"] .rd-panel {
-    block-size: 74%;
+    block-size: max(74%, min(100%, 26rem));
+    max-block-size: 100%;
+    overflow-y: auto;
+  }
+
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-dock-scroll {
+    flex: 1 0 12rem;
+    overscroll-behavior: auto;
+  }
+
+  /* O launcher da Sinapse (fixo no canto de baixo) cai sobre a folha: ela
+     fechada guarda o canto direito para ele; aberta, ele sai enquanto ela
+     esta aberta (`data-rd-dock`, posto pela Central). */
+  [data-ui-version="2"]
+    .rd-page[data-dock="closed"]
+    .rd-panel
+    > :is(.rd-dock-header, .rd-tabs) {
+    margin-inline-end: 3.75rem;
+  }
+  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-dock-header {
+    padding-block-end: 0.25rem;
+  }
+  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel .rd-tabs {
+    margin-block-end: 0;
+  }
+  [data-ui-version="2"]
+    .rd-page[data-dock="closed"]
+    .rd-panel
+    .rd-tab:not([aria-pressed="true"]) {
+    display: inline-flex;
+  }
+  html[data-rd-dock="open"] .sinapse-fab {
+    display: none;
+  }
+
+  /* O zoom do mapa fica debaixo da folha aberta: fora da tela e do Tab. */
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-map .leaflet-top.leaflet-left {
+    display: none;
   }
 
   [data-ui-version="2"] .rd-dock-handle {
@@ -835,13 +903,7 @@
   [data-ui-version="2"]
     .rd-page[data-dock="closed"]
     .rd-panel
-    > :is(
-      .rd-tabs,
-      .rd-dock-money,
-      .rd-dock-sort,
-      .rd-dock-scroll,
-      .rd-couriers
-    ) {
+    > :is(.rd-dock-money, .rd-dock-sort, .rd-dock-scroll, .rd-couriers) {
     display: none;
   }
 
@@ -859,6 +921,24 @@
   }
   [data-ui-version="2"] .rd-options-panel {
     max-block-size: calc(100dvh - var(--ros-shell-topbar-h, 72px) - 10rem);
+  }
+}
+
+/* A JANELA BAIXA DO ZOOM (V3-UX10): com ate 35rem de altura a folha aberta
+   cobre o mapa inteiro, e os controles do Leaflet (zoom e atribuicao) ficam
+   debaixo dela — saem da tela e do Tab. Fechada, a faixa do mapa e curta: o
+   zoom deita ao lado do localizar e das opcoes, em vez de descer ate a
+   folha. */
+@media (max-width: 760px) and (max-height: 35rem) {
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-map .leaflet-control-container {
+    display: none;
+  }
+  [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
+    inset-block-start: 4.5rem;
+    inset-inline-end: 7.5rem;
+  }
+  [data-ui-version="2"] .rd-map .leaflet-control-zoom {
+    display: flex;
   }
 }
 

@@ -2139,7 +2139,10 @@ test("M13: com a conexao em tempo real caida a doca diz a idade e oferece recone
   await view.tab("collect");
   const stale = view.$(".rd-dock-stale");
   assert.ok(stale);
-  assert.equal(stale.getAttribute("role"), "status");
+  // V2-U14 (incremento 7): o estado e a regiao viva; a idade ("sem atualizar
+  // ha N min") ficou fora dela, para o relogio nao ser anunciado.
+  assert.equal(stale.getAttribute("role"), null);
+  assert.match(text(stale.querySelector('[role="status"]')), /Sem conexão em tempo real/);
   assert.equal(stale.hasAttribute("data-failed"), false);
   assert.match(text(stale), /Sem conexão em tempo real/);
   assert.ok(view.$(`[data-run-id="${RUN_A}"]`), "a lista continua");
@@ -3552,4 +3555,167 @@ test("V3-FIN03 (6.5): recusa nomeada (409 recibo mudou) rele o recibo, fecha o g
       ),
     "a segunda recusa e dita",
   );
+});
+
+/* ------------------------------------------------------------------------ */
+/* Incremento 7 (Entregas V3): os herdados da V2 que so tinham o mecanismo   */
+/* (U08, U09, U14) e a folha da doca na janela estreita do zoom (V3-UX10)    */
+/* ------------------------------------------------------------------------ */
+
+/** Uma regiao viva, como o leitor de tela a trata. */
+const LIVE_REGION =
+  '[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"], [role="timer"], [role="marquee"]';
+
+/** O evento de ponteiro cru (o jsdom nao tem `PointerEvent`). */
+const pointer = async (view, element, type) => {
+  assert.ok(element, `alvo do ${type} ausente`);
+  await React.act(async () =>
+    element.dispatchEvent(new view.window.Event(type, { bubbles: true })),
+  );
+  await view.flush();
+};
+
+test("V2-U08: com o dedo apertado na doca, sem selecao, a ordem nao muda; o pointerup e o clique caem na mesma corrida, nunca na vizinha", async (t) => {
+  const view = await mount(t);
+  await view.tab("collect");
+  const cards = () => view.$$('[data-band="collect"] > .rd-run-card');
+  const order = () => cards().map((card) => card.dataset.runId);
+  assert.deepEqual(order(), [RUN_A, RUN_C]);
+  assert.equal(
+    globalThis.__deliveryMapProps.selectedId ?? null,
+    null,
+    "nada selecionado",
+  );
+  // O dedo encosta no "Mais" do PRIMEIRO cartao da tela (Ana).
+  const underFinger = () => cards()[0].querySelector(".rd-run-more");
+  const pressed = underFinger();
+  await pointer(view, pressed, "pointerdown");
+  // Com o dedo apertado, o servidor manda Carla antes de Ana.
+  const next = snapshot();
+  next.runs = [runC(), runA(), runB()];
+  await view.pushSnapshot(next);
+  assert.deepEqual(order(), [RUN_A, RUN_C], "a ordem nao muda debaixo do dedo");
+  // O dedo solta no MESMO lugar da tela: o que esta ali e a mesma corrida.
+  const released = underFinger();
+  assert.equal(released, pressed, "o pointerup cai no mesmo controle");
+  await pointer(view, released, "pointerup");
+  await view.click(released);
+  assert.equal(
+    view.$("#rd-inspector")?.getAttribute("aria-label"),
+    "Detalhes da corrida de Ana",
+    "o clique abre a corrida que estava sob o dedo, e nao a vizinha",
+  );
+  // Fechado o inspetor, com o dedo solto, vale a ordem do servidor.
+  await view.key(view.$("#rd-inspector"), "Escape");
+  assert.deepEqual(order(), [RUN_C, RUN_A]);
+  assert.ok(view.calls.every((call) => call.method === "deliveryMapSnapshot"));
+});
+
+test("V2-U09: o cartao selecionado recebe atualizacao do servidor — o mesmo no, o foco, a selecao, o inspetor aberto e a rolagem da doca continuam", async (t) => {
+  const view = await mount(t);
+  await view.tab("collect");
+  await view.click(
+    view.$(`[data-run-id="${RUN_A}"] .rd-runline-node[data-stop-id="s1"]`),
+  );
+  assert.equal(globalThis.__deliveryMapProps.selectedId, "s1");
+  await view.click(view.$(`[data-run-id="${RUN_A}"] .rd-run-more`));
+  assert.ok(view.$("#rd-inspector"), "o inspetor aberto (a expansao)");
+  const card = view.$(`[data-run-id="${RUN_A}"]`);
+  card.focus();
+  const scroll = view.$(".rd-dock-scroll");
+  scroll.scrollTop = 140;
+  assert.match(text(card.querySelector(".rd-collect-cta")), /100,00/);
+  // O servidor atualiza a corrida de Ana: o resumo do Recolher mudou.
+  const next = snapshot();
+  next.runs = [
+    runA({
+      version: 4,
+      collect: collectA({
+        expectedCashCents: 12000,
+        cashSalesCents: 10000,
+        summaryVersion: "sv-aaaa0002",
+      }),
+    }),
+    runB(),
+    runC(),
+  ];
+  await view.pushSnapshot(next);
+  const after = view.$(`[data-run-id="${RUN_A}"]`);
+  assert.equal(after, card, "o mesmo no do cartao, e nao um novo");
+  assert.match(
+    text(after.querySelector(".rd-collect-cta")),
+    /120,00/,
+    "o valor novo chegou",
+  );
+  assert.equal(view.document.activeElement, card, "o foco continua no cartao");
+  assert.equal(
+    globalThis.__deliveryMapProps.selectedId,
+    "s1",
+    "a selecao continua",
+  );
+  assert.ok(view.$("#rd-inspector"), "o inspetor continua aberto");
+  assert.equal(scroll.scrollTop, 140, "a rolagem da doca continua");
+});
+
+test("V2-U14: o 'saiu ha N min' da corrida anda com o relogio sem mexer em regiao viva — nada e anunciado a cada segundo", async (t) => {
+  const realNow = Date.now;
+  let skew = 0;
+  Date.now = () => realNow() + skew;
+  t.after(() => {
+    Date.now = realNow;
+  });
+  const view = await mount(t);
+  await view.tab("dispatched");
+  const ago = () => view.$(`[data-run-id="${RUN_B}"] .rd-run-ago`);
+  assert.match(text(ago()), /^saiu há \d+ min$/);
+  assert.equal(
+    ago().closest(LIVE_REGION),
+    null,
+    "o contador nao mora numa regiao viva",
+  );
+  const spoken = [];
+  const hear = (records) => {
+    for (const record of records)
+      for (const node of [record.target, ...record.addedNodes]) {
+        const element = node.nodeType === 1 ? node : node.parentElement;
+        const region = element?.closest(LIVE_REGION);
+        if (region) spoken.push(text(region));
+      }
+  };
+  const observer = new view.window.MutationObserver(hear);
+  observer.observe(view.$(".rd-page"), {
+    subtree: true,
+    childList: true,
+    characterData: true,
+  });
+  const before = text(ago());
+  // Tres minutos no relogio; o tique de 1 s do relogio da tela passa.
+  skew = 3 * 60_000;
+  await React.act(() => new Promise((resolve) => setTimeout(resolve, 1_150)));
+  await view.flush();
+  assert.notEqual(text(ago()), before, "o relogio andou no cartao");
+  hear(observer.takeRecords());
+  observer.disconnect();
+  assert.deepEqual(spoken, [], "nenhuma regiao viva mudou com o relogio");
+});
+
+test("V3-UX10: na folha fechada da janela estreita, tocar numa etapa abre a lista nela; a raiz sabe da folha aberta (o launcher da Sinapse sai) e esquece ao fechar", async (t) => {
+  const view = await mount(t);
+  const page = view.$(".rd-page");
+  const root = view.document.documentElement;
+  assert.equal(page.dataset.dock, "closed");
+  assert.equal(root.dataset.rdDock, undefined);
+  await view.tab("collect");
+  assert.equal(page.dataset.dock, "open", "a etapa tocada abre a folha");
+  assert.equal(root.dataset.rdDock, "open");
+  assert.ok(
+    view.$('[data-band="collect"] > .rd-run-card'),
+    "com a lista da etapa",
+  );
+  await view.click(view.$(".rd-dock-handle"));
+  assert.equal(page.dataset.dock, "closed");
+  assert.equal(root.dataset.rdDock, undefined, "fechada, o launcher volta");
+  // O historico ("Entregues", no cabecalho) tambem abre a folha.
+  await view.click(view.$('.rd-dock-header .rd-tab[data-tone="delivered"]'));
+  assert.equal(page.dataset.dock, "open");
 });
