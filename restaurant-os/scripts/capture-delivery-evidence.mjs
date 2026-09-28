@@ -320,6 +320,35 @@ async function openCashDrawer(page) {
   await delay(700);
 }
 
+/**
+ * "CORRIGIR CONTAGEM" (Entregas V3 6.5): o recibo pendente do duble (contagem
+ * R$ 100,00 confirmada como esperado), o botao tocado e o formulario inline
+ * preenchido, SEM enviar: a captura mostra o que o operador ve antes do
+ * gesto. O valor e o motivo entram pelo setter nativo + evento `input`, como
+ * o React os le.
+ */
+async function openCountCorrection(page) {
+  await openPendingReceipt(page);
+  await clickSelector(page, '#rd-inspector [data-section="correction"] .rr-btn');
+  await waitCount(page, "#rd-inspector .rr-correction-form", (n) => n > 0, 5_000);
+  await evaluate(
+    page,
+    `(() => {
+      const inputs = document.querySelectorAll("#rd-inspector .rr-correction-form input");
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      const fill = (input, value) => {
+        setter.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      fill(inputs[0], "95,00");
+      fill(inputs[1], "Nota de R$ 5 achada na mochila");
+      document.querySelector('#rd-inspector [data-section="correction"]').scrollIntoView({ block: "center" });
+      return true;
+    })()`,
+  );
+  await delay(700);
+}
+
 async function openRevisedReceipt(page) {
   await openRunHistory(page);
   await clickSelector(page, '#rd-inspector .rr-line-button[data-history-run="run-evid-revisado-01"]');
@@ -686,6 +715,26 @@ const CASES = [
     note: "Mesmo estado no tema escuro.",
     run: openCashDrawer,
   },
+  // CORRIGIR CONTAGEM (Entregas V3 6.5): o formulario inline no fim do
+  // recibo, para quem tem delivery.deliver + cash_register.adjust (o dono do
+  // duble tem as duas). Casos no FIM, para nao renumerar os anteriores.
+  {
+    id: "recibo-corrigir-contagem",
+    title: "Recibo: 'Corrigir contagem' aberto e preenchido, antes do envio",
+    profile: "operacao",
+    receipts: true,
+    note: "Formulario inline no fim do recibo (nenhum modal): o esperado e o contado atual vindos do servidor, o valor corrigido, o motivo obrigatorio e a frase de que a diferenca e calculada pelo sistema. Nao envia: o POST (If-Match + chave do gesto), o duplo toque, a incerteza e o 'Conferir envio' estao nos testes de tela (V3-FIN03 6.5).",
+    run: openCountCorrection,
+  },
+  {
+    id: "recibo-corrigir-contagem-escuro",
+    title: "Recibo: 'Corrigir contagem', tema escuro",
+    profile: "operacao",
+    theme: "dark",
+    receipts: true,
+    note: "Mesmo estado no tema escuro.",
+    run: openCountCorrection,
+  },
 ];
 
 /**
@@ -832,6 +881,14 @@ async function capture(context, testCase, outDir, index) {
         receiptState: document.querySelector(".rr-receipt[data-state]")?.dataset.state ?? null,
         historyRows: document.querySelectorAll(".rr-line-button").length,
         cashRuns: document.querySelectorAll(".rr-cash-row").length,
+        // "Corrigir contagem" (6.5): o formulario aberto e se o envio esta
+        // liberado (valor e motivo validos).
+        correction: (() => {
+          const form = document.querySelector(".rr-correction-form");
+          if (!form) return null;
+          const submit = form.querySelector('button[type="submit"]');
+          return submit && !submit.disabled ? "formulario pronto para enviar" : "formulario aberto";
+        })(),
         panelOverflowPx: Math.max(0, ...[...document.querySelectorAll(".rd-inspector-body, .rr-drawer-body, .rr-cash-panel")].map((node) => node.scrollWidth - node.clientWidth)),
         // Cartao de corrida: a linha das paradas comeca DEPOIS do cabecalho
         // (sobreposicao vista nas capturas de 27/09/2026).
@@ -944,7 +1001,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...results.map((item, index) => {
       const facts = item.facts
-        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
+        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.correction ? `, ${item.facts.correction}` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
       return `| ${index + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.profile} | ${(item.viewport ?? DESKTOP).width}x${(item.viewport ?? DESKTOP).height} | ${facts} | ${item.note} |`;
     }),
