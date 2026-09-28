@@ -478,10 +478,10 @@
       "source": "V3 Anexo A",
       "scenario": "B entregue antes de A",
       "requirement": "Próxima ação e retorno usam execução/origem corretas; maior timestamp sozinho não aprova geometria.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "pnpm test:integration delivery-run-progress",
@@ -492,10 +492,27 @@
           "command": "node --test apps/web/src/lib/a-perna-seguinte-nasce-do-fato.test.mjs apps/web/src/lib/a-corrida-do-servidor-no-mapa.test.mjs",
           "sha": "cf5f16ef",
           "result": "12/12 e 7/7 (sem moto em loja->A depois de B; volta de B nunca desenhada; volta de A as 20:35)"
+        },
+        {
+          "command": "node --test apps/menu/src/courier/rota-atualizada.test.ts",
+          "sha": "cf48a78c",
+          "result": "8/8 (V3-RUN05 no portal: com B relatada antes de A, o \"Cheguei\" e de A (del-1042), nunca de B; depois de A, a volta diz \"12 min da ultima parada (Vila Madalena) ate a loja\", nunca Pinheiros)"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "cf48a78c",
+          "result": "OK, 53 etapas em 25,5 min (unitarios 658 / 9.135, integracao 128 / 985, web 3.559, vitrine 950, JS do menu 155.582 de 155.648 B)"
         }
       ],
       "blockingReason": null,
-      "notes": "Servidor (5.3) e mapa (5.4). Falta o portal (5.7): proxima A e a legenda da volta nomeando A."
+      "notes": "Servidor (5.3), mapa (5.4) e portal (5.7): a proxima acao segue a ordem do plano, nao o ultimo relato, e a volta sai do ultimo fato (A) no servidor, no mapa e na legenda do portal.",
+      "paths": [
+        "apps/menu/src/courier/model.ts",
+        "apps/menu/src/courier/render.ts"
+      ],
+      "tests": [
+        "rota-atualizada.test.ts: V3-RUN05"
+      ]
     },
     {
       "id": "V3-RUN06",
@@ -577,16 +594,29 @@
           "command": "node --test apps/web/src/lib/replanejar-a-corrida.behavior.test.mjs",
           "sha": "fd13ec06",
           "result": "8/8 (a previa diz \"1008 foi cancelada — nao va ate la. Traga o pedido de volta.\" e, sem parada mantida, \"so a volta a loja\")"
+        },
+        {
+          "command": "node --test apps/menu/src/courier/rota-atualizada.test.ts",
+          "sha": "cf48a78c",
+          "result": "8/8 (o portal diz \"#D-1043 foi cancelada — nao va ate la. Traga o pedido de volta.\" com a sacola a bordo e so a primeira frase sem ela, mesmo antes de a loja replanejar; so o codigo, nenhum nome ou endereco)"
+        },
+        {
+          "command": "pnpm test:integration delivery-run-replan",
+          "sha": "cf48a78c",
+          "result": "11/11 (5.7: planUpdate com ackRequired pela sacola a bordo; recebido e ciencia pelo portal, primeiro carimbo vence, replay com a mesma chave, sem subir a revisao do portal nem a versao da corrida; 409 COURIER_PLAN_STALE com revisao ou corrida velha)"
         }
       ],
       "blockingReason": null,
-      "notes": "Servidor (5.1, 5.3, 5.5) e central (5.6): a volta sai do ultimo fato sem afirmar visita aos cancelados, e a previa diz o que volta. Falta o portal (5.7: \"nao va ate la\" e a volta com os pedidos); o destino da mercadoria e a ocorrencia (4.4/4.5) sao de outra frente.",
+      "notes": "Servidor (5.1, 5.3, 5.5), central (5.6) e portal (5.7): a volta sai do ultimo fato sem afirmar visita aos cancelados, a previa diz o que volta, e o portal diz \"nao va ate la\" e \"Traga o pedido de volta\". Falta a ocorrencia e o destino da mercadoria (4.4/4.5, outra frente).",
       "paths": [
         "services/api/src/delivery/run-progress.ts",
-        "services/api/src/delivery/delivery-run-replan.service.ts"
+        "services/api/src/delivery/delivery-run-replan.service.ts",
+        "apps/menu/src/courier/render.ts",
+        "services/api/src/delivery/courier-link.service.ts"
       ],
       "tests": [
-        "delivery-run-replan.integration: RUN07 (a) e (b)"
+        "delivery-run-replan.integration: RUN07 (a) e (b)",
+        "rota-atualizada.test.ts: paradas tiradas"
       ]
     },
     {

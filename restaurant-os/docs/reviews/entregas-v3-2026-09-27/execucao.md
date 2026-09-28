@@ -1937,3 +1937,126 @@ presença no despacho (V2-C07) é da sessão coordenadora e não entrou aqui.
 
 Mapbox com GPU real e aparelho físico seguem bloqueados neste ambiente. Os
 motores do mapa não mudaram no 5.6.
+
+## Incremento 5, subpasso 5.7: a rota atualizada no portal
+
+Mesma branch, sobre o 5.6 (`0a9ce21b`). Nenhuma migração: os gatilhos que
+acordam o portal na revisão do plano são do 5.5.
+
+### O que mudou
+
+- **O servidor diz ao portal que a rota mudou** (`planUpdate` na vista do
+  portal). Só aparece quando a loja publicou uma revisão depois da saída
+  (revisão 2 em diante), na corrida da tela. Leva a corrida, a revisão, a
+  hora, o motivo, os carimbos do portal e `ackRequired` (sacola de parada
+  tirada a bordo). Nada de cliente: as paradas tiradas continuam em
+  `run.removedStops` (5.3), só com código e bairro, e só as canceladas.
+- **Recebido e ciência** (`POST /public/v1/run/:token/plan/received` e
+  `.../plan/ack`, corpo `{runId, revision}`):
+  - pelo mesmo kernel dos outros comandos do portal
+    (`execution: 'domain'`, 20 por minuto, 404 uniforme);
+  - só a corrida ativa da credencial e só a revisão em vigor; fora disso,
+    409 `COURIER_PLAN_STALE`;
+  - o primeiro carimbo vence, e a ciência carimba o recebido junto;
+  - nenhum dos dois sobe a revisão do portal nem a versão da corrida. A
+    central é avisada depois do commit e relê o instantâneo, onde a linha do
+    5.6 passa a dizer "recebida no celular" e "ciência dada".
+  - Inventários de rota (idempotência, autoridade, autenticação) com as duas
+    rotas e a justificativa.
+- **O portal** (`apps/menu/src/courier`):
+  - o banner "Rota atualizada pela loja · 20:10" numa região própria
+    (`data-key="plan:<corrida>:<revisão>"`), entre a visão da rota e as
+    paradas;
+  - uma linha por parada tirada: "#D-1043 foi cancelada — não vá até lá.",
+    com "Traga o pedido de volta." quando a sacola está a bordo;
+  - "Entendi" enquanto não há ciência. Nunca trava "Cheguei" nem "Entreguei";
+    o toque manda a ciência com a chave da revisão e relê a vista;
+  - o recebido sobe sozinho quando a vista com a revisão nova é aplicada
+    (`courier.v2.plan-received.<corrida>.<revisão>`); se falhar, a leitura
+    seguinte manda de novo, com a mesma chave;
+  - o anunciador (`role="status"`) diz "Rota atualizada pela loja." enquanto
+    a revisão não foi carimbada; o desfecho de um toque tem a vez. Carimbada,
+    a frase sai, e a revisão seguinte volta a ser lida.
+- **Espaço no JS do menu, sem mexer no teto** (`performance-budget.test.mjs`,
+  152 KiB brotli):
+  - o build do portal sai sem o polyfill de `modulepreload`
+    (`modulePreload: { polyfill: false }` só no ramo do portal). O portal é
+    um chunk, sem `import()`, e o `courier.html` não liga pré-carga: o
+    polyfill era código morto (~240 B). A loja continua com ele.
+    `courier-bundle.test.mjs` trava os dois lados;
+  - um jogo só de validadores primitivos (`parse.ts`, para `api.ts` e
+    `journey-types.ts`) e um escape de HTML só (`html.ts`, para `render.ts`
+    e `journey-view.ts`).
+- **V3-RUN05 no portal:** teste novo (sem código novo). Com B relatada antes
+  de A, a próxima ação é A, e a legenda da volta nomeia A.
+
+### Vermelho antes da correção
+
+Cada peça do cliente foi quebrada de propósito, e o teste certo reprovou:
+- sem o recebido automático, ou sem a releitura depois do "Entendi":
+  `journey-app.test.ts`;
+- anunciador sem a frase, com a frase depois do carimbo, ou com a frase
+  passando por cima do desfecho do toque: `rota-atualizada.test.ts`;
+- sem as paradas tiradas, "Entendi" mesmo com ciência, corpo do carimbo com
+  a revisão inteira, chave sem a revisão, código sem escape:
+  `rota-atualizada.test.ts`;
+- polyfill ligado de novo no portal: `courier-bundle.test.mjs` reprova, e o
+  orçamento também (+153 B).
+
+No servidor, os dois casos novos de `delivery-run-replan.integration.spec.ts`
+foram escritos com as rotas.
+
+### Testes que mudaram de expectativa, e por quê
+
+- `courier-portal-revision.integration.spec.ts`: `DeliveryRun.planRevision`
+  deixou de ser coluna só de gatilho. Agora a vista a lê; `triggerOnly` da
+  corrida fica em `changeFundCents` e `settlementPendingReason`. A tabela
+  `DeliveryRunPlanRevision` entra na lista das lidas sem gatilho, com o
+  porquê.
+- `courier-link.integration.spec.ts`: a lista exata das chaves da vista do
+  portal ganhou `planUpdate` (depois de `reservation`), e o caso afirma que
+  ela vem nula sem replanejamento. Na primeira rodada da integração
+  completa esse era o único vermelho (1 de 985).
+- Inventários de rota: +2 rotas (`http-idempotency-route-inventory`: 302
+  rotas, 252 com chave obrigatória).
+
+### Desvios
+
+- **O banner não repete a próxima parada nem traz o Maps/Waze dela.** O
+  desenho (§4.2) previa "Próxima: C — <bairro>" com os links no banner. A
+  próxima parada já é o cartão ativo logo abaixo, com os mesmos links; a
+  linha repetida custava bytes que o teto não tem.
+- **"Entendi" sem destaque.** O desenho previa destacá-lo só nas paradas
+  naturais (chegada, logo depois do "Entreguei", volta à aba). Nesta
+  versão o botão é sempre o comum: nunca chama atenção fora de hora, mas
+  também não ganha destaque nas paradas naturais. O `ackRequired` segue na
+  vista para a central.
+- **Capturas** do portal (`rota-atualizada`, `parada-cancelada`,
+  `reserva-proxima-saida`) ficam para o 5.8, junto com as da central.
+- **O orçamento do menu depende do SHA do commit.** A telemetria de erro da
+  loja embute o SHA no chunk de entrada. Em 200 SHAs aleatórios, só essa
+  string fez o brotli desse chunk variar de 82.304 B (p10) a 82.464 B (p90).
+  Com o 5.7, o total passa em ~81% dos SHAs; a base sem o 5.7 passava em
+  ~94%. O teto não mudou. A correção de raiz é tirar o SHA do JS (a meta
+  `app-commit` do HTML já o tem), mas isso é da telemetria da loja, fora
+  deste subpasso: fica anotado para a sessão coordenadora.
+
+### Validação
+
+| Comando | Resultado |
+| --- | --- |
+| `pnpm --filter @restaurant-os/menu test` (build hermético, `MENU_ARTIFACT_REQUIRED=1`) | 950/950 (+14: `rota-atualizada` 8, percursos montados 4, `courier-bundle` 2) |
+| `npx tsc --noEmit` (menu) | sem erro |
+| Build hermético do menu no SHA do código (`cf48a78c`) | portal 28.576 B; JS total 155.582 de 155.648 B |
+| `cd apps/web && node --test ./src/lib/*.test.mjs` | 3.559/3.559 (o 5.7 não toca a central) |
+| `npx jest --config ./test/jest-unit.json` (API) | 658 suítes, 9.135 testes |
+| `pnpm test:integration` (Postgres real) | 128 suítes, 985 testes (a primeira rodada achou a lista de chaves da vista; ver acima) |
+| `pnpm test:integration delivery-run-replan courier-link.integration courier-portal-revision` | 3 suítes, 38 testes (replan 11, com os dois do 5.7) |
+| `pnpm test:e2e` | 6 suítes, 19 testes |
+| `npx tsc --noEmit -p tsconfig.build.json` (API) | sem erro |
+| `node --max-old-space-size=4096 ./scripts/lint-budget.mjs` (API) | PASS, 897 |
+| `node scripts/check-tenant-query-scoping.mjs` | OK (a melhoria que ele aponta é de `stock.service.ts`, fora deste subpasso; a catraca não foi mexida aqui) |
+| `pnpm gate:local -- --required --fail-fast` (Node 22.23.2) | **OK, 53 etapas em 25,5 min** sobre `cf48a78c` com a matriz atualizada: unitários 658 / 9.135, integração 128 / 985, web 3.559, vitrine 950, `/app/delivery` 398,53 KiB |
+
+Mapbox com GPU real e aparelho físico seguem bloqueados neste ambiente. O
+portal não usa o mapa novo; as capturas dele ficam para o 5.8.

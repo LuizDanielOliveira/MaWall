@@ -220,3 +220,34 @@ Medido por `pnpm --filter web build && node scripts/check-web-bundle-budget.mjs`
 - **Entrada +0,02 KiB:** o carregador da parte nova nos dois idiomas e o
   `expectedStopIds` no `deliveryDispatch` de `lib/api.ts`.
 - Configurações +0,01 KiB: é a entrada (acima); nenhum módulo da rota mudou.
+
+## 5.7 — A rota atualizada no portal
+
+Medido como o gate mede: build do menu com o ambiente hermético
+(`createHermeticViteBuildEnvironment`, SHA do candidato) e brotli q11 de todo
+`.js` do `dist` (`performance-budget.test.mjs`). "Antes" é o 5.6
+(`0a9ce21b`) e "depois", a árvore do 5.7, os dois com o mesmo SHA:
+
+| Peça | Antes (`0a9ce21b`) | Depois (5.7) | Limite |
+| --- | --- | --- | --- |
+| Portal (`courier-*.js`) | 28.524 B | **28.576 B** | — |
+| Loja, entrada (`index-*.js`) | 82.373 B | 82.373 B | 114.688 B |
+| JS total do menu | 155.531 B | **155.583 B** | 155.648 B |
+
+- **O que o 5.7 pôs no portal:** parse de `planUpdate` e `removedStops`, o
+  carimbo (`stampPlan`), o banner, as linhas das paradas tiradas, o
+  "Entendi", o recebido automático e a frase do anunciador.
+- **O que saiu para caber (sem subir o teto):**
+  - polyfill de `modulepreload` no build do portal (código morto ali: um
+    chunk, sem `import()`, sem pré-carga no `courier.html`): ~240 B;
+  - validadores primitivos repetidos em `journey-types.ts` e escape de HTML
+    repetido em `journey-view.ts`: ~50 B;
+  - a linha "Próxima: …" do banner, que repetia o cartão ativo logo abaixo.
+- **O SHA mexe no total.** A telemetria de erro da loja embute o SHA do
+  commit no chunk de entrada, e só essa string muda o brotli dele: em 200
+  SHAs aleatórios, 82.304 B (p10), 82.378 B (p50), 82.464 B (p90). Com o
+  5.7, o total passa em ~81% dos SHAs (a base sem ele, ~94%). A medida que
+  vale é a do gate, no SHA do commit; os números acima são os do SHA do
+  5.6.
+- O CSS do portal ganhou quatro regras curtas (`.crun-plan`); o CSS do
+  menu segue abaixo do teto de 72 KiB.
