@@ -32,6 +32,7 @@ import {
   type ArrivalStopSnapshot,
 } from './arrival-data.service';
 import { riskIndicator, type QualityLevel } from './arrival-quality';
+import { SINAPSE_ARRIVAL_MODE_ENV, arrivalModeFromEnv } from './arrival-mode';
 import {
   DEFAULT_PICKUP_SLACK_SEC,
   DEFAULT_SERVICE_SEC,
@@ -48,6 +49,7 @@ import type {
   SinapseDecisionActionResponseDto,
   SinapseDepartureHintDto,
   SinapseDepartureHintsResponseDto,
+  SinapseHintBlockedBy,
   SinapseDeparturesResponseDto,
   SinapsePlanDto,
   SinapseStopDto,
@@ -159,14 +161,18 @@ export const PLAN_TIME_BUDGET_MS = 150;
 /** Espera maxima na loja por prontidao antes de a parada ficar de fora (NOT_READY). */
 export const WAIT_AT_STORE_MAX_SEC = 900;
 export const SINAPSE_ARRIVAL_DECISION_TYPE = 'sinapse.arrival.run_plan';
-export const SINAPSE_ARRIVAL_MODE_ENV = 'SINAPSE_ARRIVAL_MODE';
+export { SINAPSE_ARRIVAL_MODE_ENV };
 export const SINAPSE_ARRIVAL_ACTOR = 'sinapse.arrival';
 /** 409: `ACCEPTED` sobre decisao cujo plano ja expirou. */
 export const SINAPSE_PLAN_EXPIRED = 'SINAPSE_PLAN_EXPIRED';
 /** 409: parada da corrida sugerida ja consta em outra decisao aceita e valida. */
 export const SINAPSE_STOPS_ALREADY_ACCEPTED = 'SINAPSE_STOPS_ALREADY_ACCEPTED';
 /** Versao do formato das entradas digeridas; muda quando a forma muda. */
-const INPUTS_VERSION = 'sinapse.arrival.run-plan.v1';
+/**
+ * v2 (8.2): as paradas levam `forecastExpired` e o entregador de volta
+ * registrada (`returned`) entra como `now`.
+ */
+const INPUTS_VERSION = 'sinapse.arrival.run-plan.v2';
 const QUALITY_NOTE =
   'qualidade na chegada: sem perfis cadastrados (profiles vazio) -> nivel UNKNOWN';
 
@@ -207,17 +213,28 @@ function isObservedReady(stop: ArrivalStopSnapshot, nowMs: number): boolean {
 }
 
 /**
- * Previsao de prontidao ja vencida (hora ate agora, sem a comanda vista
- * pronta). O retrato prende a previsao vencida em `ceilToMinute(max(previsao,
- * agora))`: fora da virada do minuto ela aparece como o PROXIMO minuto e so o
- * retrato sabe que venceu (o sinal `forecastExpired` do retrato e 8.2); aqui
- * se reconhece o que a hora mostra.
+ * Previsao de prontidao ja vencida (sem a comanda vista pronta). O retrato
+ * prende a previsao vencida em `ceilToMinute(max(previsao, agora))`: fora da
+ * virada do minuto ela aparece como o PROXIMO minuto, e so o retrato sabe que
+ * venceu — o sinal `forecastExpired` dele (8.2). A hora ate agora continua
+ * valendo para o retrato gravado antes do sinal (registro reutilizado).
  */
 function isExpiredForecast(stop: ArrivalStopSnapshot, nowMs: number): boolean {
+  if (stop.readyBasis === 'observed') return false;
+  if (stop.forecastExpired === true) return true;
+  return stop.readyAt !== null && Date.parse(stop.readyAt) <= nowMs;
+}
+
+/**
+ * O ENTREGADOR ESTA NA LOJA, por fato: AVAILABLE (`now`) ou a volta
+ * registrada pelo Recolher sem outra ida na rua (`returned`, 8.2). Retorno
+ * PREVISTO — vencido ou nao — nunca e presenca.
+ */
+export function isCourierPresent(
+  courier: Pick<ArrivalCourierSnapshot, 'availableBasis'> | undefined,
+): boolean {
   return (
-    stop.readyBasis !== 'observed' &&
-    stop.readyAt !== null &&
-    Date.parse(stop.readyAt) <= nowMs
+    courier?.availableBasis === 'now' || courier?.availableBasis === 'returned'
   );
 }
 
@@ -240,6 +257,45 @@ export function waitingStopIds(
     .filter((s): s is ArrivalStopSnapshot => s !== undefined)
     .filter((s) => !isObservedReady(s, nowMs))
     .map((s) => s.id);
+}
+
+/**
+ * QUEM SEGURA A SAIDA DA CORRIDA (8.2; desenho §3.6, `blockedBy` da dica da
+ * cozinha). Pura, para o spec bater cada ramo:
+ *  - entregador ausente com retorno VENCIDO ou sem hora -> `COURIER` (a
+ *    cozinha nao adianta a saida de quem nao esta la);
+ *  - entregador ausente e nenhuma parada esperando a cozinha -> `COURIER`;
+ *  - entregador presente e alguma parada esperando -> `KITCHEN`;
+ *  - entregador ausente com retorno PREVISTO e cozinha esperando: compara a
+ *    volta com a prontidao mais tardia das esperadas; sem hora comparavel da
+ *    cozinha (sem hora, ou previsao vencida) -> `UNKNOWN`.
+ */
+export function runBlockedBy(
+  run: PlannedRun,
+  stopById: ReadonlyMap<string, ArrivalStopSnapshot>,
+  courier: ArrivalCourierSnapshot | undefined,
+  waiting: ReadonlySet<string>,
+  nowMs: number,
+): SinapseHintBlockedBy {
+  const present = isCourierPresent(courier);
+  const courierMs = courier?.availableAt
+    ? Date.parse(courier.availableAt)
+    : null;
+  if (!present && (courierMs === null || courierMs <= nowMs)) return 'COURIER';
+  if (waiting.size === 0) return present ? 'UNKNOWN' : 'COURIER';
+  if (present) return 'KITCHEN';
+  let kitchenMs: number | null = 0;
+  for (const planned of run.stops) {
+    if (!waiting.has(planned.id)) continue;
+    const stop = stopById.get(planned.id);
+    if (!stop || stop.readyAt === null || isExpiredForecast(stop, nowMs)) {
+      kitchenMs = null;
+      break;
+    }
+    kitchenMs = Math.max(kitchenMs, Date.parse(stop.readyAt));
+  }
+  if (kitchenMs === null || courierMs === null) return 'UNKNOWN';
+  return courierMs >= kitchenMs ? 'COURIER' : 'KITCHEN';
 }
 
 /**
@@ -271,7 +327,7 @@ export function deriveSuggestion(
      * "disponivel agora" — a sugestao mandava sair com alguem que nao estava
      * la, e a previsao tinha virado fato pelo decurso do tempo.
      */
-    const courierNow = courier?.availableBasis === 'now';
+    const courierNow = isCourierPresent(courier);
     const forecastExpired =
       !courierNow && courierAvailableMs !== null && courierAvailableMs <= nowMs;
     const stopIds = run.stops.map((s) => s.id);
@@ -286,7 +342,9 @@ export function deriveSuggestion(
         departAt: run.departAt,
         waitingForStopIds: [],
         reasons: [
-          `${stopIds.length} parada(s) pronta(s) e entregador ${run.courierId} disponivel agora`,
+          courier?.availableBasis === 'returned'
+            ? `${stopIds.length} parada(s) pronta(s) e entregador ${run.courierId} de volta (retorno registrado)`
+            : `${stopIds.length} parada(s) pronta(s) e entregador ${run.courierId} disponivel agora`,
           ...run.reasons,
         ],
         reasonCodes: uniqueReasonCodes([
@@ -625,10 +683,9 @@ export class ArrivalService {
 
   /** OBSERVE salvo quando o ambiente diz exatamente `ASSIST`. Nunca AUTO. */
   resolveMode(): SinapseArrivalMode {
-    const raw = this.config.get<string>(SINAPSE_ARRIVAL_MODE_ENV);
-    return typeof raw === 'string' && raw.trim().toUpperCase() === 'ASSIST'
-      ? 'ASSIST'
-      : 'OBSERVE';
+    return arrivalModeFromEnv(
+      this.config.get<string>(SINAPSE_ARRIVAL_MODE_ENV),
+    );
   }
 
   async departures(
@@ -646,6 +703,7 @@ export class ArrivalService {
       id: stop.id,
       readyAt: stop.readyAt,
       readyBasis: stop.readyBasis,
+      forecastExpired: isExpiredForecast(stop, now.getTime()),
       promisedAt: stop.promisedAt,
       quality: this.qualityOf(stop, arriveById.get(stop.id) ?? null),
     }));
@@ -701,6 +759,7 @@ export class ArrivalService {
         ? Date.parse(courier.availableAt)
         : nowMs;
       const waiting = new Set(waitingStopIds(run, stopById, nowMs));
+      const blockedBy = runBlockedBy(run, stopById, courier, waiting, nowMs);
       const readyStamps = run.stops
         .map((s) => stopById.get(s.id)?.readyAt ?? null)
         .filter((r): r is string => r !== null)
@@ -731,6 +790,7 @@ export class ArrivalService {
           readyBy,
           runStopCount: run.stops.length,
           blocking,
+          blockedBy,
         });
       }
     }
@@ -921,8 +981,9 @@ export class ArrivalService {
       id: k.id,
       availableAt: k.availableAt,
       // Fato ou previsao: o planner diz quando uma previsao venceu, em vez
-      // de tratar o decurso do tempo como presenca na loja.
-      availableBasis: k.availableBasis === 'now' ? 'now' : 'returnDue',
+      // de tratar o decurso do tempo como presenca na loja. A volta
+      // registrada (`returned`, 8.2) e fato.
+      availableBasis: isCourierPresent(k) ? 'now' : 'returnDue',
       capacityUnits: k.capacityUnits,
       maxStops: k.maxStops,
     }));
@@ -937,6 +998,7 @@ export class ArrivalService {
         id: s.id,
         readyAt: s.readyAt,
         readyBasis: s.readyBasis,
+        forecastExpired: s.forecastExpired,
         promisedAt: s.promisedAt,
         units: s.units,
         lat: s.position.lat,
@@ -946,9 +1008,11 @@ export class ArrivalService {
       // Entregador disponivel AGORA entra como 'now', nao como a hora do
       // relogio: a pergunta ("esta livre?") e a mesma a cada refetch, e a hora
       // literal mudaria o digest a cada segundo, matando o dedupe.
+      // A volta registrada (`returned`) e presenca como `now`: a mesma
+      // pergunta, o mesmo digest.
       couriers: snapshot.couriers.map((k) => ({
         id: k.id,
-        availableAt: k.availableBasis === 'now' ? 'now' : k.availableAt,
+        availableAt: isCourierPresent(k) ? 'now' : k.availableAt,
         capacityUnits: k.capacityUnits,
         maxStops: k.maxStops,
       })),

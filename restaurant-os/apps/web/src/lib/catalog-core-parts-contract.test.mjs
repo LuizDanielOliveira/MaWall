@@ -534,3 +534,92 @@ test("ifoodDriver: a parte chega com o chunk do modal, e so o modal le o painel"
     .sort();
   assert.deepEqual(readers, ["src/components/delivery/IfoodDriverModal.tsx"]);
 });
+
+/*
+ * A PARTE `sinapse` (28/09/2026, Entregas V3 8.2): o texto do cartao "A
+ * Sinapse sugere" saiu da parte `delivery` e chega com o chunk do cartao — que
+ * a doca so monta quando o instantaneo diz que a filial esta em ASSIST. As
+ * chaves continuam `delivery.sinapse.*`; so o arquivo que as traz mudou.
+ */
+test("sinapse: a parte existe nos dois idiomas, com as mesmas chaves, e saiu da parte delivery", async () => {
+  const { default: ptBRSinapse } = await import(
+    "../i18n/locales/parts/pt-BR.sinapse.ts"
+  );
+  const { default: enUSSinapse } = await import(
+    "../i18n/locales/parts/en-US.sinapse.ts"
+  );
+  for (const [name, part] of [
+    ["pt-BR", ptBRSinapse],
+    ["en-US", enUSSinapse],
+  ]) {
+    assert.deepEqual(Object.keys(part), ["delivery"], `${name}: so delivery`);
+    assert.deepEqual(
+      Object.keys(part.delivery),
+      ["sinapse"],
+      `${name}: a parte sinapse so traz delivery.sinapse`,
+    );
+  }
+  const ptKeys = keyPaths(ptBRSinapse).sort();
+  assert.ok(ptKeys.length > 60, `parte sinapse pt-BR com ${ptKeys.length} chaves`);
+  assert.deepEqual(
+    keyPaths(enUSSinapse).sort(),
+    ptKeys,
+    "sinapse: chaves divergem entre os idiomas",
+  );
+  for (const [name, part] of [
+    ["pt-BR", ptBRDelivery],
+    ["en-US", enUSDelivery],
+    ["pt-BR nucleo", ptBRCore],
+    ["en-US nucleo", enUSCore],
+  ]) {
+    assert.equal(
+      "sinapse" in (part.delivery ?? {}),
+      false,
+      `${name}: delivery.sinapse voltou para fora da parte sinapse`,
+    );
+  }
+});
+
+test("sinapse: a parte chega com o chunk do cartao, o cartao so monta em ASSIST, e so ele (e a projecao) le delivery.sinapse", () => {
+  const index = read("../i18n/index.ts");
+  assert.match(index, /^  "sinapse",$/m, "sinapse fora de LOCALE_PARTS");
+  for (const locale of ["pt-BR", "en-US"]) {
+    assert.ok(
+      index.includes(
+        `sinapse: () => import("./locales/parts/${locale}.sinapse")`,
+      ),
+      `loader ${locale}.sinapse nao registrado`,
+    );
+  }
+  const routes = read("../components/delivery/RoutesDeliveries.tsx");
+  assert.match(
+    routes,
+    /const SinapseDepartureCard = retryableLazyComponent\(\s*withLocalePart\("sinapse", \(\) =>\s*import\("\.\/SinapseDepartureCard"\)/,
+    "o cartao precisa carregar a parte junto com o chunk",
+  );
+  assert.match(
+    routes,
+    /data\.sinapse\?\.mode === "ASSIST" && \(\s*<Suspense fallback=\{null\}>\s*<SinapseDepartureCard/,
+    "o cartao so monta quando o instantaneo diz ASSIST",
+  );
+  const files = readdirSync(SRC_DIR, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(tsx?|jsx?)$/.test(entry.name))
+    .map((entry) => join(entry.parentPath ?? entry.path, entry.name))
+    .filter((file) => !file.startsWith(join(SRC_DIR, "i18n") + sep));
+  const staticImporters = files
+    .filter((file) =>
+      /^import\s+(?!type\b)[^;]*?from\s+["'][^"']*SinapseDepartureCard["'];/m.test(
+        readFileSync(file, "utf8"),
+      ),
+    )
+    .map(relSrc);
+  assert.deepEqual(staticImporters, [], "SinapseDepartureCard importado estaticamente");
+  const readers = files
+    .filter((file) => /["'`]delivery\.sinapse\./.test(readFileSync(file, "utf8")))
+    .map(relSrc)
+    .sort();
+  assert.deepEqual(readers, [
+    "src/components/delivery/SinapseDepartureCard.tsx",
+    "src/components/delivery/sinapse-departures.ts",
+  ]);
+});

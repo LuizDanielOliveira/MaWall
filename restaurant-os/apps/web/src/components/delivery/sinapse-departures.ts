@@ -46,7 +46,21 @@ export type DepartureWaitingStop = {
   code: string | null;
   readyAt: string | null;
   readyBasis: "observed" | "forecast" | "unknown";
+  /**
+   * Previsao vencida com o pedido ainda em preparo (8.2): a tela escreve
+   * "previsao vencida, ainda em preparo", nunca "pronto ~HH:MM" — a hora que
+   * o servidor manda e so a previsao presa em "agora".
+   */
+  forecastExpired: boolean;
 };
+
+/** A frase de uma parada esperada: previsao vencida, com hora, ou sem hora. */
+export function waitingItemKey(stop: DepartureWaitingStop): string {
+  if (stop.forecastExpired) return "delivery.sinapse.waitingItemExpired";
+  return stop.readyAt
+    ? "delivery.sinapse.waitingItem"
+    : "delivery.sinapse.waitingItemNoTime";
+}
 
 export type DepartureDataQuality = {
   matrixSource: "provider" | "estimate" | "mixed";
@@ -245,6 +259,8 @@ export function departureCard(
         code: deliveriesById.get(id)?.code ?? null,
         readyAt: ready?.readyAt ?? null,
         readyBasis: ready?.readyBasis ?? "unknown",
+        forecastExpired:
+          ready?.forecastExpired === true && ready.readyBasis !== "observed",
       };
     },
   );

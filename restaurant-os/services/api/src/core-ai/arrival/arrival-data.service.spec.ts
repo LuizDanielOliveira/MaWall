@@ -1,5 +1,6 @@
 import {
   ArrivalDataService,
+  PREP_SAMPLE_SOURCE,
   COURIER_CAPACITY_UNITS_DEFAULT,
   COURIER_MAX_STOPS_DEFAULT,
   MAX_CANDIDATE_STOPS,
@@ -23,6 +24,8 @@ interface Seed {
   stops?: unknown[];
   couriers?: Array<{ id: string; status: 'AVAILABLE' | 'ON_ROUTE' }>;
   runs?: Array<{ courierId: string; returnDueAt: Date | null }>;
+  /** A corrida MAIS RECENTE de cada entregador (base `returned`, 8.2). */
+  latestRuns?: Array<{ courierId: string; returnedAt: Date | null }>;
   dispatched?: Array<{ courierId: string; returnDueAt: Date | null }>;
   stations?: Array<{ id: string }>;
   activeTickets?: Array<{
@@ -91,7 +94,17 @@ function fakePrisma(seed: Seed) {
         }),
       },
       courier: { findMany: jest.fn(remember(seed.couriers ?? [])) },
-      deliveryRun: { findMany: jest.fn(remember(seed.runs ?? [])) },
+      deliveryRun: {
+        findMany: jest.fn(remember(seed.runs ?? [])),
+        findFirst: jest.fn((args: { where: Record<string, unknown> }) => {
+          wheres.push(args.where);
+          return Promise.resolve(
+            (seed.latestRuns ?? []).find(
+              (run) => run.courierId === args.where.courierId,
+            ) ?? null,
+          );
+        }),
+      },
       kitchenStation: { findMany: jest.fn(remember(seed.stations ?? [])) },
       kitchenTicket: {
         findMany: jest.fn((args: { where: Record<string, unknown> }) => {
@@ -155,6 +168,8 @@ function deliveryRow(
   id: string,
   partial: Record<string, unknown> = {},
   order: {
+    /** `Order.status`; ausente = a leitura nao trouxe (leniencia do despacho). */
+    status?: string;
     items?: unknown[];
     kitchenTickets?: unknown[];
     channelLink?: unknown;
@@ -523,9 +538,11 @@ describe('ArrivalDataService — matriz e recorte', () => {
       stops: [deliveryRow('a')],
     });
     // branch, deliveryOrder (paradas), courier, deliveryRun, deliveryOrder
-    // (fallback), kitchenStation, kitchenTicket x2 e, desde 27/09/2026
-    // (C02), publicOrderTicket (agendamento do link publico).
-    expect(wheres).toHaveLength(9);
+    // (fallback), kitchenStation, kitchenTicket x2, desde 27/09/2026
+    // (C02) publicOrderTicket (agendamento do link publico) e, desde 8.2, a
+    // presenca de quem voltou: a ultima corrida por entregador em rota e as
+    // paradas dele ainda DISPATCHED.
+    expect(wheres).toHaveLength(11);
     for (const where of wheres) {
       expect(where.tenantId).toBe(TENANT);
       expect(where.branchId ?? where.id).toBe(BRANCH);
@@ -843,5 +860,168 @@ describe('ArrivalDataService — C08 logistica do parceiro fora do plano (27/09/
     });
     expect(snapshot.missing.join(' ')).not.toContain('partner-logistics');
     expect(snapshot.notes.join(' ')).not.toContain('logistica do parceiro');
+  });
+});
+
+describe('ArrivalDataService — 8.2 prontidao pelo predicado do despacho (V3-AI04)', () => {
+  const prontas = () => [
+    ticket('READY', { readyAt: at(-8) }),
+    ticket('DELIVERED', { readyAt: at(-3), deliveredAt: at(-1) }),
+  ];
+
+  it('comandas prontas e pedido READY: observado, com a hora das comandas', async () => {
+    const { snapshot } = await load({
+      stops: [
+        deliveryRow(
+          'a',
+          {},
+          { status: 'READY', items: [item('a-i1')], kitchenTickets: prontas() },
+        ),
+      ],
+    });
+    expect(snapshot.stops[0]).toMatchObject({
+      readyAt: at(-3).toISOString(),
+      readyBasis: 'observed',
+      forecastExpired: false,
+    });
+  });
+
+  it('comandas prontas mas pedido ainda IN_PREPARATION (o despacho recusaria): NAO e observado — previsao, com nota', async () => {
+    const { snapshot } = await load({
+      stops: [
+        deliveryRow(
+          'a',
+          {},
+          {
+            status: 'IN_PREPARATION',
+            items: [item('a-i1')],
+            kitchenTickets: prontas(),
+          },
+        ),
+      ],
+    });
+    const stop = snapshot.stops[0];
+    expect(stop.readyBasis).toBe('forecast');
+    expect(Date.parse(stop.readyAt!)).toBeGreaterThanOrEqual(NOW.getTime());
+    expect(stop.notes).toContain(
+      'comandas prontas, mas o pedido ainda nao esta PRONTO para o despacho (Order.status): previsao, nao fato',
+    );
+  });
+
+  it('pedido READY com comanda ainda aberta: pronto sem hora nao vira "agora" — desconhecido, dito', async () => {
+    const { snapshot } = await load({
+      stops: [
+        deliveryRow(
+          'a',
+          {},
+          {
+            status: 'READY',
+            items: [item('a-i1')],
+            kitchenTickets: [ticket('OPEN')],
+          },
+        ),
+      ],
+    });
+    expect(snapshot.stops[0]).toMatchObject({
+      readyAt: null,
+      readyBasis: 'unknown',
+      forecastExpired: false,
+    });
+    expect(snapshot.stops[0].notes).toContain(
+      'pedido PRONTO para o despacho sem hora de comanda: prontidao sem hora',
+    );
+    expect(snapshot.missing).toContain('stop:a:readyAt');
+  });
+
+  it('forecastExpired: previsao vencida com a comanda em preparo e true; previsao futura e fato sao false', async () => {
+    const emPreparo = (startedAt: Date) => ({
+      status: 'IN_PREPARATION',
+      items: [item('x-i1', { stationId: 'st-forno', prepMinutes: 10 })],
+      kitchenTickets: [
+        ticket('IN_PREPARATION', { stationId: 'st-forno', startedAt }),
+      ],
+    });
+    const { snapshot } = await load({
+      stations: [{ id: 'st-forno' }],
+      stops: [
+        deliveryRow('vencida', {}, emPreparo(at(-25))),
+        deliveryRow('futura', {}, emPreparo(at(-4))),
+        deliveryRow(
+          'pronta',
+          {},
+          {
+            status: 'READY',
+            items: [item('p-i1')],
+            kitchenTickets: prontas(),
+          },
+        ),
+      ],
+    });
+    const byId = new Map(snapshot.stops.map((s) => [s.id, s]));
+    expect(byId.get('vencida')).toMatchObject({
+      readyBasis: 'forecast',
+      forecastExpired: true,
+    });
+    // A hora continua presa em "agora" (arredondada): so o sinal diz que venceu.
+    expect(Date.parse(byId.get('vencida')!.readyAt!)).toBeGreaterThanOrEqual(
+      NOW.getTime(),
+    );
+    expect(byId.get('futura')).toMatchObject({
+      readyBasis: 'forecast',
+      forecastExpired: false,
+    });
+    expect(byId.get('pronta')?.forecastExpired).toBe(false);
+  });
+
+  it('20.3: a fonte das amostras de preparo e rotulada como aproximacao (ticket-duration-approx)', async () => {
+    const { snapshot } = await load({ stops: [deliveryRow('a')] });
+    expect(PREP_SAMPLE_SOURCE).toBe('ticket-duration-approx');
+    expect(snapshot.notes.join(' ')).toContain(
+      'preparo: amostra ticket-duration-approx',
+    );
+  });
+});
+
+describe('ArrivalDataService — 8.2 presenca de quem voltou (V3-AI04)', () => {
+  it('ON_ROUTE com a ultima corrida recolhida (returnedAt) e nenhuma parada DISPATCHED: presente, base returned, agora', async () => {
+    const { snapshot } = await load({
+      couriers: [{ id: 'k-voltou', status: 'ON_ROUTE' }],
+      latestRuns: [{ courierId: 'k-voltou', returnedAt: at(-2) }],
+      runs: [],
+      dispatched: [],
+    });
+    expect(snapshot.couriers[0]).toMatchObject({
+      id: 'k-voltou',
+      status: 'ON_ROUTE',
+      availableAt: NOW.toISOString(),
+      availableBasis: 'returned',
+    });
+    expect(snapshot.missing).not.toContain('courier:k-voltou:availableAt');
+  });
+
+  it('volta registrada mas outra parada dele ainda DISPATCHED: nao e presenca — segue a previsao', async () => {
+    const { snapshot } = await load({
+      couriers: [{ id: 'k-rua', status: 'ON_ROUTE' }],
+      latestRuns: [{ courierId: 'k-rua', returnedAt: at(-2) }],
+      runs: [{ courierId: 'k-rua', returnDueAt: at(12) }],
+      dispatched: [{ courierId: 'k-rua', returnDueAt: at(12) }],
+    });
+    expect(snapshot.couriers[0]).toMatchObject({
+      availableAt: at(12).toISOString(),
+      availableBasis: 'run.returnDueAt',
+    });
+  });
+
+  it('ultima corrida sem returnedAt (so relato ou nada): nao e presenca', async () => {
+    const { snapshot } = await load({
+      couriers: [{ id: 'k-rua', status: 'ON_ROUTE' }],
+      latestRuns: [{ courierId: 'k-rua', returnedAt: null }],
+      runs: [{ courierId: 'k-rua', returnDueAt: at(-5) }],
+      dispatched: [],
+    });
+    expect(snapshot.couriers[0]).toMatchObject({
+      availableAt: at(-5).toISOString(),
+      availableBasis: 'run.returnDueAt',
+    });
   });
 });

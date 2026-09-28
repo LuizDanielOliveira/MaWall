@@ -90,6 +90,13 @@ export const LOCALE_PARTS = [
    * fila desenha antes do toque (`ifoodDriver.pill`, `.rowCta`).
    */
   "ifoodDriver",
+  /*
+   * "sinapse" e o texto do cartao "A Sinapse sugere" da doca (28/09/2026,
+   * Entregas V3 8.2). O cartao ja era um chunk proprio, e agora a doca so o
+   * monta em ASSIST; na parte `delivery` o texto viajava com toda abertura
+   * de `/app/delivery`, inclusive nas filiais em OBSERVE, que nunca o veem.
+   */
+  "sinapse",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -114,6 +121,7 @@ const partLoaders: Record<
     salonStudio: () => import("./locales/parts/pt-BR.salonStudio"),
     delivery: () => import("./locales/parts/pt-BR.delivery"),
     ifoodDriver: () => import("./locales/parts/pt-BR.ifoodDriver"),
+    sinapse: () => import("./locales/parts/pt-BR.sinapse"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -132,6 +140,7 @@ const partLoaders: Record<
     salonStudio: () => import("./locales/parts/en-US.salonStudio"),
     delivery: () => import("./locales/parts/en-US.delivery"),
     ifoodDriver: () => import("./locales/parts/en-US.ifoodDriver"),
+    sinapse: () => import("./locales/parts/en-US.sinapse"),
   },
 };
 

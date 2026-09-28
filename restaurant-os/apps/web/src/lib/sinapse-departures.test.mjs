@@ -24,6 +24,7 @@ const {
   newerDepartures,
   overrideReasonKey,
   qualityKey,
+  waitingItemKey,
 } = await import("../components/delivery/sinapse-departures.ts");
 const i18n = await initPtBrI18n();
 
@@ -298,10 +299,75 @@ test("WAIT_FOR_READY: a lista de espera traz codigo, prontidao e a base dela", (
   assert.equal(card.kind, "WAIT_FOR_READY");
   assert.equal(card.departAt, iso(6));
   assert.deepEqual(card.waitingFor, [
-    { id: "s3", code: "1003", readyAt: iso(5), readyBasis: "forecast" },
+    {
+      id: "s3",
+      code: "1003",
+      readyAt: iso(5),
+      readyBasis: "forecast",
+      forecastExpired: false,
+    },
     // s2 nao esta em `stops` do DTO: sem prontidao e base desconhecida.
-    { id: "s2", code: "1002", readyAt: null, readyBasis: "unknown" },
+    {
+      id: "s2",
+      code: "1002",
+      readyAt: null,
+      readyBasis: "unknown",
+      forecastExpired: false,
+    },
   ]);
+});
+
+test("8.2: previsao VENCIDA le 'previsao vencida, ainda em preparo', nunca 'pronto ~'", () => {
+  const card = departureCard(
+    dto({
+      suggestion: {
+        kind: "WAIT_FOR_READY",
+        courierId: "courier-a",
+        stopIds: ["s1", "s3"],
+        departAt: iso(1),
+        waitingForStopIds: ["s3", "s2", "s1"],
+        reasons: [],
+      },
+      stops: [
+        {
+          id: "s1",
+          readyAt: iso(-3),
+          readyBasis: "observed",
+          // Base observada nunca e previsao vencida, mesmo que o campo venha.
+          forecastExpired: true,
+          promisedAt: null,
+          quality: "HIGH",
+        },
+        {
+          id: "s3",
+          // A previsao presa no proximo minuto: pela hora ela seria futura.
+          readyAt: iso(1),
+          readyBasis: "forecast",
+          forecastExpired: true,
+          promisedAt: null,
+          quality: "UNKNOWN",
+        },
+      ],
+    }),
+    snapshot,
+    NOW,
+  );
+  const [expired, unknown, observed] = card.waitingFor;
+  assert.equal(expired.forecastExpired, true);
+  assert.equal(waitingItemKey(expired), "delivery.sinapse.waitingItemExpired");
+  const line = i18n.t(waitingItemKey(expired), {
+    code: expired.code,
+    time: "18:01",
+  });
+  assert.equal(line, "1003 · previsão vencida, ainda em preparo");
+  assert.doesNotMatch(line, /pronto ~/);
+  assert.equal(observed.forecastExpired, false);
+  assert.equal(waitingItemKey(unknown), "delivery.sinapse.waitingItemNoTime");
+  // Servidor anterior a 8.2 (sem o campo): a frase de sempre.
+  assert.equal(
+    waitingItemKey({ ...expired, forecastExpired: false }),
+    "delivery.sinapse.waitingItem",
+  );
 });
 
 test("NO_COURIER: sem entregador, sem nome, sem chegada prevista", () => {

@@ -19,6 +19,8 @@ import {
 import {
   ArrivalService,
   deriveSuggestion,
+  isCourierPresent,
+  runBlockedBy,
   SINAPSE_ARRIVAL_ACTOR,
   SINAPSE_ARRIVAL_DECISION_TYPE,
   SINAPSE_ARRIVAL_MODE_ENV,
@@ -47,6 +49,7 @@ function stop(
     position: { lat: -23.551, lng: -46.631 },
     readyAt: at(-5),
     readyBasis: 'observed',
+    forecastExpired: false,
     promisedAt: at(40),
     units: 1,
     categoryIds: ['cat-pizza'],
@@ -1718,5 +1721,207 @@ describe('ArrivalService — 8.1 DEPART_NOW so com prontidao OBSERVADA (V3-AI04)
     );
     const same = withArcProvenance(plan, measured, ['a']);
     expect(same.runs[0].reasonCodes).toEqual(plan.runs[0].reasonCodes);
+  });
+});
+
+describe('ArrivalService — 8.2 fiacao de dados do AI04', () => {
+  const OFF_MINUTE = new Date(NOW.getTime() + 30_000);
+
+  it('forecastExpired do retrato FORA da virada do minuto: a previsao presa no proximo minuto e bloqueio KITCHEN_FORECAST_EXPIRED, e o DTO diz que venceu', async () => {
+    // Retrato das 12:00:30: a previsao venceu, e o retrato a prende em
+    // ceil(max(previsao, agora)) = 12:01 — pela hora ela ainda seria futura.
+    const { service } = build(
+      snapshot(
+        [
+          stop('a'),
+          stop('b', {
+            readyAt: at(1),
+            readyBasis: 'forecast',
+            forecastExpired: true,
+          }),
+        ],
+        [courier('k1', { availableAt: OFF_MINUTE.toISOString() })],
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, OFF_MINUTE);
+    expect(out.suggestion).toMatchObject({
+      kind: 'WAIT_FOR_READY',
+      waitingForStopIds: ['b'],
+      applicable: false,
+      blockers: [{ kind: 'KITCHEN_FORECAST_EXPIRED', stopId: 'b', at: at(1) }],
+    });
+    expect(out.stops.find((s) => s.id === 'b')?.forecastExpired).toBe(true);
+    expect(out.stops.find((s) => s.id === 'a')?.forecastExpired).toBe(false);
+    const hints = await service.departureHints(TENANT, BRANCH, OFF_MINUTE);
+    expect(hints.hints.find((h) => h.deliveryId === 'b')).toMatchObject({
+      blocking: true,
+      blockedBy: 'KITCHEN',
+    });
+  });
+
+  it('presenca pela corrida devolvida (returned) conta como na loja: DEPART_NOW aplicavel em ASSIST', async () => {
+    expect(isCourierPresent({ availableBasis: 'returned' })).toBe(true);
+    expect(isCourierPresent({ availableBasis: 'now' })).toBe(true);
+    expect(isCourierPresent({ availableBasis: 'run.returnDueAt' })).toBe(false);
+    expect(isCourierPresent({ availableBasis: null })).toBe(false);
+    const { service } = build(
+      snapshot(
+        [stop('a'), stop('b')],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            availableAt: NOW_ISO,
+            availableBasis: 'returned',
+          }),
+        ],
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, NOW);
+    expect(out.suggestion).toMatchObject({
+      kind: 'DEPART_NOW',
+      courierId: 'k1',
+      applicable: true,
+      blockers: [],
+    });
+    expect(out.suggestion?.reasons[0]).toContain('retorno registrado');
+  });
+
+  it('previsao vencida E entregador com retorno vencido: WAIT com os dois bloqueios; a cozinha ouve que quem segura e o ENTREGADOR', async () => {
+    const { service } = build(
+      snapshot(
+        [
+          stop('a', {
+            readyAt: at(1),
+            readyBasis: 'forecast',
+            forecastExpired: true,
+          }),
+        ],
+        [
+          courier('k1', {
+            status: 'ON_ROUTE',
+            availableAt: at(-5),
+            availableBasis: 'run.returnDueAt',
+          }),
+        ],
+      ),
+    );
+    const out = await service.departures(TENANT, BRANCH, OFF_MINUTE);
+    expect(out.suggestion?.kind).toBe('WAIT_FOR_READY');
+    expect(out.suggestion?.applicable).toBe(false);
+    expect(out.suggestion?.blockers.map((b) => b.kind)).toEqual([
+      'KITCHEN_FORECAST_EXPIRED',
+      'COURIER_RETURN_OVERDUE',
+    ]);
+    const hints = await service.departureHints(TENANT, BRANCH, OFF_MINUTE);
+    expect(hints.hints).toHaveLength(1);
+    expect(hints.hints[0].blockedBy).toBe('COURIER');
+  });
+
+  it('blockedBy, tabela pura: presente -> KITCHEN; ausente com volta vencida ou sem hora -> COURIER; volta prevista vs cozinha -> quem e mais tardio; sem hora comparavel -> UNKNOWN', () => {
+    const run = (ids: string[]) =>
+      ({
+        courierId: 'k1',
+        stops: ids.map((id, i) => ({ id, sequence: i + 1 })),
+      }) as unknown as Parameters<typeof runBlockedBy>[0];
+    const nowMs = NOW.getTime();
+    const cases: Array<{
+      name: string;
+      stops: ArrivalStopSnapshot[];
+      courier: ArrivalCourierSnapshot | undefined;
+      expected: 'KITCHEN' | 'COURIER' | 'UNKNOWN';
+    }> = [
+      {
+        name: 'presente, cozinha prevista',
+        stops: [stop('a', { readyAt: at(6), readyBasis: 'forecast' })],
+        courier: courier('k1'),
+        expected: 'KITCHEN',
+      },
+      {
+        name: 'volta registrada, cozinha sem hora',
+        stops: [stop('a', { readyAt: null, readyBasis: 'unknown' })],
+        courier: courier('k1', { availableBasis: 'returned' }),
+        expected: 'KITCHEN',
+      },
+      {
+        name: 'volta vencida',
+        stops: [stop('a', { readyAt: at(6), readyBasis: 'forecast' })],
+        courier: courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: at(-5),
+          availableBasis: 'run.returnDueAt',
+        }),
+        expected: 'COURIER',
+      },
+      {
+        name: 'sem hora de volta',
+        stops: [stop('a', { readyAt: at(6), readyBasis: 'forecast' })],
+        courier: courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: null,
+          availableBasis: null,
+        }),
+        expected: 'COURIER',
+      },
+      {
+        name: 'volta 12:20 depois da cozinha 12:06',
+        stops: [stop('a', { readyAt: at(6), readyBasis: 'forecast' })],
+        courier: courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: at(20),
+          availableBasis: 'run.returnDueAt',
+        }),
+        expected: 'COURIER',
+      },
+      {
+        name: 'volta 12:03 antes da cozinha 12:06',
+        stops: [stop('a', { readyAt: at(6), readyBasis: 'forecast' })],
+        courier: courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: at(3),
+          availableBasis: 'stop.returnDueAt',
+        }),
+        expected: 'KITCHEN',
+      },
+      {
+        name: 'volta prevista e cozinha sem hora',
+        stops: [stop('a', { readyAt: null, readyBasis: 'unknown' })],
+        courier: courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: at(10),
+          availableBasis: 'run.returnDueAt',
+        }),
+        expected: 'UNKNOWN',
+      },
+      {
+        name: 'volta prevista e previsao vencida',
+        stops: [
+          stop('a', {
+            readyAt: at(1),
+            readyBasis: 'forecast',
+            forecastExpired: true,
+          }),
+        ],
+        courier: courier('k1', {
+          status: 'ON_ROUTE',
+          availableAt: at(10),
+          availableBasis: 'run.returnDueAt',
+        }),
+        expected: 'UNKNOWN',
+      },
+    ];
+    for (const c of cases) {
+      const byId = new Map(c.stops.map((s) => [s.id, s]));
+      const waiting = new Set(c.stops.map((s) => s.id));
+      expect({
+        name: c.name,
+        blockedBy: runBlockedBy(
+          run(c.stops.map((s) => s.id)),
+          byId,
+          c.courier,
+          waiting,
+          nowMs,
+        ),
+      }).toEqual({ name: c.name, blockedBy: c.expected });
+    }
   });
 });

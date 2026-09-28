@@ -1181,11 +1181,15 @@ test("R2-B6 (roteiro, en-US): com codigos, nenhuma frase em portugues nos motivo
   const { default: i18next } = await import("i18next");
   const { default: enUS } = await import("../i18n/locales/en-US.ts");
   i18next.addResourceBundle("en-US", "translation", enUS, true, true);
-  // Como no app: a rota de entregas traz a parte `delivery` no idioma ativo
-  // (`delivery.sinapse` mora nela desde 27/09/2026).
+  // Como no app: a rota de entregas traz a parte `delivery` no idioma ativo,
+  // e o chunk do cartao traz a parte `sinapse` (`delivery.sinapse` mora nela
+  // desde 28/09/2026, Entregas V3 8.2).
   const { default: enUSDelivery } =
     await import("../i18n/locales/parts/en-US.delivery.ts");
   i18next.addResourceBundle("en-US", "translation", enUSDelivery, true, true);
+  const { default: enUSSinapse } =
+    await import("../i18n/locales/parts/en-US.sinapse.ts");
+  i18next.addResourceBundle("en-US", "translation", enUSSinapse, true, true);
   await i18next.changeLanguage("en-US");
   configureFormatting({
     locale: "en-US",

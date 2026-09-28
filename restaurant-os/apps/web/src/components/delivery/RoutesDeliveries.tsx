@@ -256,13 +256,17 @@ const RunInspector = retryableLazyComponent(() =>
 /*
  * A SINAPSE NA DOCA (26/09/2026): o cartao "Sair agora com X · N pedidos" da
  * vista "Saidas" chega por import() pelo mesmo motivo dos de cima — a rota
- * esta a 2 KiB do teto de script, e o cartao so existe em ASSIST. Em OBSERVE
- * o chunk baixa e nao desenha nada; nada dele entra no fecho estatico da rota.
+ * esta a 2 KiB do teto de script, e o cartao so existe em ASSIST. Desde 8.2
+ * (28/09/2026) ele so e MONTADO quando o instantaneo diz `sinapse.mode`
+ * ASSIST: em OBSERVE nem o chunk nem a consulta saem. O texto dele e a parte
+ * `sinapse` do catalogo, que chega junto com o chunk.
  */
-const SinapseDepartureCard = retryableLazyComponent(() =>
-  import("./SinapseDepartureCard").then((module) => ({
-    default: module.SinapseDepartureCard,
-  })),
+const SinapseDepartureCard = retryableLazyComponent(
+  withLocalePart("sinapse", () =>
+    import("./SinapseDepartureCard").then((module) => ({
+      default: module.SinapseDepartureCard,
+    })),
+  ),
 );
 /*
  * O BOTAO "MANDAR PELO WHATSAPP" DA FAIXA "SAIU" TAMBEM E SOB DEMANDA
@@ -2755,7 +2759,9 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               instantaneo: nomes e codigos do cartao vem dele. "Preparar
               despacho" NAO despacha — leva o foco ao primeiro cartao sugerido
               (`focusDelivery`), que e onde o despacho de sempre acontece. */}
-          {data && statusFilter === "PENDING" && (
+          {data &&
+            statusFilter === "PENDING" &&
+            data.sinapse?.mode === "ASSIST" && (
             <Suspense fallback={null}>
               <SinapseDepartureCard
                 token={token as string}

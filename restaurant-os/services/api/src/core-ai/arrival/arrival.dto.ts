@@ -152,6 +152,13 @@ export interface SinapseStopDto {
   id: string;
   readyAt: string | null;
   readyBasis: ReadyBasis;
+  /**
+   * A previsao de prontidao ja venceu e o pedido ainda nao esta pronto
+   * (8.2). `readyAt` fica preso em "agora" (arredondado ao minuto) e so este
+   * sinal diz que a hora e de uma previsao vencida — a tela escreve
+   * "previsao vencida, ainda em preparo", nunca "pronto ~HH:MM".
+   */
+  forecastExpired: boolean;
   promisedAt: string | null;
   quality: QualityLevel;
 }
@@ -182,7 +189,21 @@ export interface SinapseDepartureHintDto {
   readyBy: string;
   runStopCount: number;
   blocking: boolean;
+  /**
+   * QUEM SEGURA A SAIDA DA CORRIDA agora (8.2, V3-AI04 item 5):
+   *  - `COURIER`: o entregador nao esta na loja e e ele a restricao mais
+   *    tardia — retorno vencido, retorno previsto depois da cozinha, ou sem
+   *    hora de retorno;
+   *  - `KITCHEN`: o entregador esta presente (ou chega antes) e a corrida
+   *    espera prato;
+   *  - `UNKNOWN`: o entregador volta numa hora prevista e a cozinha nao tem
+   *    hora comparavel (sem hora ou previsao vencida): nao se afirma quem.
+   * `blocking` continua dizendo se ESTE pedido e dos que a doca espera.
+   */
+  blockedBy: SinapseHintBlockedBy;
 }
+
+export type SinapseHintBlockedBy = 'KITCHEN' | 'COURIER' | 'UNKNOWN';
 
 export interface SinapseDepartureHintsResponseDto {
   basedOnNow: string;

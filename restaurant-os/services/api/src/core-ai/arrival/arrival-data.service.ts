@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
-import { isPartnerLogistics as isChannelPartnerLogistics } from '../../delivery/delivery-kitchen-schedule';
+import { departureEligibility } from '../../delivery/delivery-kitchen-schedule';
 import { resolveScheduledPreparationStart } from '../../integrations/channel-order-materializer';
 import {
   fromHaversineEstimate,
@@ -116,6 +116,8 @@ export const MAX_CANDIDATE_STOPS = 300;
  * ticket agendado essa janela antes da hora.
  */
 export const SCHEDULED_PREP_WINDOW_DEFAULT_MINUTES = 40;
+/** Rotulo da fonte das amostras de preparo (20.3): duracao do ticket, aproximada. */
+export const PREP_SAMPLE_SOURCE = 'ticket-duration-approx';
 /** Duracao de ticket acima disto e descartada da amostra (ticket esquecido aberto). */
 const PREP_SAMPLE_MAX_MINUTES = 6 * 60;
 const CANDIDATE_STATUSES: Array<'PENDING' | 'ASSIGNED'> = [
@@ -132,6 +134,13 @@ export interface ArrivalStopSnapshot {
   position: LatLng;
   readyAt: string | null;
   readyBasis: ReadyBasis;
+  /**
+   * A PREVISAO JA VENCEU (8.2): `readyBasis` `forecast` e a hora prevista
+   * ficou no passado com o pedido ainda nao pronto. `readyAt` continua preso
+   * em `ceilToMinute(max(previsao, agora))` (nunca uma hora passada para o
+   * planejador); este sinal diz o que a hora esconde fora da virada do minuto.
+   */
+  forecastExpired: boolean;
   /** `promisedDeadlineAt` (promessa congelada) ou `promisedAt`; `null` sem promessa. */
   promisedAt: string | null;
   /** Ocupacao no bau: soma das quantidades dos itens; 1 quando nao ha itens. */
@@ -147,7 +156,14 @@ export interface ArrivalCourierSnapshot {
   status: 'AVAILABLE' | 'ON_ROUTE';
   /** ISO; `null` = hora de disponibilidade desconhecida (fica fora do plano). */
   availableAt: string | null;
-  availableBasis: 'now' | 'run.returnDueAt' | 'stop.returnDueAt' | null;
+  /**
+   * `now`: AVAILABLE (esta na loja). `returned` (8.2): ON_ROUTE, mas a
+   * ultima corrida teve a volta REGISTRADA (`DeliveryRun.returnedAt`, o
+   * Recolher) e nenhuma parada dele segue DISPATCHED — presenca observada,
+   * como `now`. As outras bases sao PREVISAO de volta.
+   */
+  availableBasis:
+    'now' | 'returned' | 'run.returnDueAt' | 'stop.returnDueAt' | null;
   capacityUnits: number;
   maxStops: number;
 }
@@ -180,6 +196,12 @@ const CHANNEL_LINK_SELECT = {
   },
 } as const;
 
+/** Presenca de quem voltou: as corridas lidas para a base `returned`. */
+const RETURNED_RUN_SELECT = {
+  courierId: true,
+  returnedAt: true,
+} satisfies Prisma.DeliveryRunSelect;
+
 const STOP_SELECT = {
   id: true,
   orderId: true,
@@ -196,6 +218,8 @@ const STOP_SELECT = {
   promisedDeadlineAt: true,
   order: {
     select: {
+      // O predicado do despacho (`departureEligibility`, 8.2) le o status.
+      status: true,
       items: {
         where: { status: { not: 'CANCELLED' } },
         select: {
@@ -282,6 +306,7 @@ function promiseMsOf(row: {
 interface OutOfPlanShape {
   orderId: string | null;
   order: {
+    status?: string | null;
     channelLink: {
       orderTiming: string | null;
       scheduledTo: Date | null;
@@ -292,13 +317,28 @@ interface OutOfPlanShape {
 }
 
 /**
- * A entrega e levada pelo entregador do parceiro (C08). A regra e a MESMA que
- * barra o despacho da frota propria (`isPartnerLogistics` em
- * `delivery/delivery-kitchen-schedule.ts`): uma regra so, para a sugestao e o
- * comando nunca discordarem sobre quem leva o pedido.
+ * Por que a candidata sai do plano de agora — ou `null` (8.2). A pergunta e o
+ * predicado UNICO do despacho (`departureEligibility` em
+ * `delivery/delivery-kitchen-schedule.ts`): logistica do parceiro (C08), e o
+ * agendado antes do inicio do preparo (C02, `notBefore` desta camada). Uma
+ * regra so, para a sugestao e o comando nunca discordarem sobre quem leva o
+ * pedido e quando ele pode sair. "Ainda nao pronto" NAO tira a parada do
+ * plano: ela entra com previsao.
  */
-function isPartnerLogistics(row: OutOfPlanShape): boolean {
-  return isChannelPartnerLogistics(row.order?.channelLink ?? null);
+function outOfPlanReason(
+  row: OutOfPlanShape,
+  notBeforeMs: number | null,
+  now: Date,
+): 'PARTNER_LOGISTICS' | 'SCHEDULED_NOT_DUE' | null {
+  const reason = departureEligibility(
+    {
+      orderId: row.orderId,
+      channelLink: row.order?.channelLink ?? null,
+      notBefore: notBeforeMs === null ? null : new Date(notBeforeMs),
+    },
+    now,
+  );
+  return reason === 'ORDER_NOT_READY' ? null : reason;
 }
 
 /**
@@ -365,6 +405,9 @@ export class ArrivalDataService {
     const missing: string[] = [];
     const notes: string[] = [
       `preparo: amostras dos ultimos ${PREP_SAMPLE_WINDOW_DAYS} dias, minimo de 20 por chave (regra configurada)`,
+      // 20.3: a amostra e a duracao do TICKET inteiro, atribuida a cada
+      // categoria dele — aproximacao, nao o tempo observado daquele item.
+      `preparo: amostra ${PREP_SAMPLE_SOURCE} (duracao do ticket inteiro atribuida a cada categoria dele; aproximacao, nao tempo observado do item)`,
       `preparo: paralelismo ${PREP_STATION_PARALLELISM_DEFAULT} por estacao e fallback ${PREP_FALLBACK_MINUTES} min/unidade (regra configurada; sem coluna no schema)`,
       `preparo: amostras e medias por estacao em cache por filial por ${PREP_STATS_CACHE_TTL_MS / 1000} s (regra configurada)`,
       `frota: ${COURIER_CAPACITY_UNITS_DEFAULT} unidades e ${COURIER_MAX_STOPS_DEFAULT} paradas por corrida (regra configurada; sem coluna no schema)`,
@@ -517,7 +560,9 @@ export class ArrivalDataService {
     missing: string[],
     notes: string[],
   ): Promise<T[]> {
-    const ownFleet = rows.filter((row) => !isPartnerLogistics(row));
+    const ownFleet = rows.filter(
+      (row) => outOfPlanReason(row, null, now) !== 'PARTNER_LOGISTICS',
+    );
     const partnerOut = rows.length - ownFleet.length;
     if (partnerOut > 0) {
       missing.push(`stops:partner-logistics:${partnerOut}`);
@@ -532,16 +577,14 @@ export class ArrivalDataService {
         .map((row) => row.orderId)
         .filter((id): id is string => typeof id === 'string'),
     );
-    const nowMs = now.getTime();
-    const eligible = ownFleet.filter((row) => {
-      const startMs = scheduledPrepStartMs(
-        row,
-        publicScheduledFor,
-        prepWindowMinutes,
-        now,
-      );
-      return startMs === null || startMs <= nowMs;
-    });
+    const eligible = ownFleet.filter(
+      (row) =>
+        outOfPlanReason(
+          row,
+          scheduledPrepStartMs(row, publicScheduledFor, prepWindowMinutes, now),
+          now,
+        ) === null,
+    );
     const scheduledOut = ownFleet.length - eligible.length;
     if (scheduledOut > 0) {
       missing.push(`stops:scheduled:${scheduledOut}`);
@@ -599,6 +642,7 @@ export class ArrivalDataService {
       .filter((c) => c.status === 'ON_ROUTE')
       .map((c) => c.id);
 
+    const returned = await this.returnedCouriers(tenantId, branchId, onRoute);
     const runDue = new Map<string, Date | null>();
     if (onRoute.length > 0) {
       const runs = await this.prisma.deliveryRun.findMany({
@@ -657,6 +701,14 @@ export class ArrivalDataService {
           availableBasis: 'now',
         };
       }
+      if (returned.has(courier.id)) {
+        return {
+          ...base,
+          status: 'ON_ROUTE',
+          availableAt: now.toISOString(),
+          availableBasis: 'returned',
+        };
+      }
       const fromRun = runDue.get(courier.id);
       if (fromRun) {
         return {
@@ -683,6 +735,60 @@ export class ArrivalDataService {
         availableBasis: null,
       };
     });
+  }
+
+  /**
+   * QUEM ESTA ON_ROUTE MAS JA VOLTOU (8.2, V3-AI04 item 2). Depois do
+   * Recolher, o entregador que ja tem a PROXIMA parada atribuida continua
+   * ON_ROUTE (`releaseCourierIfIdle` conta ASSIGNED como ocupado), e a
+   * leitura por corrida aberta o deixava sem hora — fora do plano como
+   * "desconhecido", embora a presenca tenha sido registrada. Presente e: a
+   * corrida MAIS RECENTE dele tem `returnedAt` (quem observou registrou a
+   * volta) e nenhuma parada dele segue DISPATCHED (nao ha outra ida na rua).
+   * `courierReportedReturnAt` sozinho e relato do motoboy, nao presenca.
+   */
+  private async returnedCouriers(
+    tenantId: string,
+    branchId: string,
+    onRoute: string[],
+  ): Promise<Set<string>> {
+    const present = new Set<string>();
+    if (onRoute.length === 0) return present;
+    // Uma leitura por entregador EM ROTA (poucos), pelo indice
+    // (tenantId, branchId, courierId, ...): `distinct` no Prisma leria o
+    // historico inteiro de corridas deles para descartar em memoria.
+    const [latestRuns, outStops] = await Promise.all([
+      Promise.all(
+        onRoute.map((courierId) =>
+          this.prisma.deliveryRun.findFirst({
+            where: { tenantId, branchId, courierId },
+            select: RETURNED_RUN_SELECT,
+            orderBy: [{ dispatchedAt: 'desc' }, { id: 'desc' }],
+          }),
+        ),
+      ),
+      this.prisma.deliveryOrder.findMany({
+        where: {
+          tenantId,
+          branchId,
+          courierId: { in: onRoute },
+          status: 'DISPATCHED',
+        },
+        select: { courierId: true },
+      }),
+    ]);
+    const stillOut = new Set(
+      outStops
+        .map((stop) => stop.courierId)
+        .filter((id): id is string => typeof id === 'string'),
+    );
+    for (const run of latestRuns) {
+      if (!run) continue;
+      if (run.returnedAt instanceof Date && !stillOut.has(run.courierId)) {
+        present.add(run.courierId);
+      }
+    }
+    return present;
   }
 
   // ---------------------------------------------------------------- cozinha
@@ -874,6 +980,7 @@ export class ArrivalDataService {
       position: { lat: row.latitude, lng: row.longitude },
       readyAt: ready.readyAt,
       readyBasis: ready.basis,
+      forecastExpired: ready.forecastExpired,
       promisedAt: promise ? promise.toISOString() : null,
       units,
       categoryIds,
@@ -892,15 +999,53 @@ export class ArrivalDataService {
     kitchen: KitchenContext,
     now: Date,
     notes: string[],
-  ): { readyAt: string | null; basis: ReadyBasis } {
+  ): { readyAt: string | null; basis: ReadyBasis; forecastExpired: boolean } {
     const tickets = row.order?.kitchenTickets ?? [];
     const orderItems = row.order?.items ?? [];
 
-    // FATO: toda comanda do pedido ja saiu da cozinha.
-    if (
+    /*
+     * PRONTO E O QUE O DESPACHO ACEITA (8.2, V3-AI04 item 3). Havia duas
+     * perguntas: a Sinapse olhava as comandas e o despacho o `Order.status`.
+     * Agora "observado" exige as DUAS: o predicado unico do despacho
+     * (`departureEligibility`: pedido READY/DELIVERED) libera a parada e as
+     * comandas dao a hora. Sem pedido (balcao/telefone) nao ha fato de
+     * cozinha nenhum: continua desconhecido — o despacho manual pode leva-la,
+     * a Sinapse nao afirma "pronto" sem ter visto.
+     */
+    const status = row.order?.status;
+    const cleared =
+      row.orderId !== null &&
+      departureEligibility(
+        {
+          orderId: row.orderId,
+          // `undefined` so quando a leitura nao trouxe o status: a leniencia
+          // do despacho para o pedido que nao apareceu.
+          orderStatus: status ?? undefined,
+          channelLink: row.order?.channelLink ?? null,
+          notBefore: null,
+        },
+        now,
+      ) === null;
+    const ticketsDone =
       tickets.length > 0 &&
-      tickets.every((t) => t.status === 'READY' || t.status === 'DELIVERED')
-    ) {
+      tickets.every((t) => t.status === 'READY' || t.status === 'DELIVERED');
+
+    if (cleared && !ticketsDone && status != null) {
+      // O pedido esta PRONTO para o despacho, mas nenhuma comanda diz quando:
+      // pronto sem hora nao e "agora" — fica desconhecido, dito.
+      notes.push(
+        'pedido PRONTO para o despacho sem hora de comanda: prontidao sem hora',
+      );
+      return { readyAt: null, basis: 'unknown', forecastExpired: false };
+    }
+    if (!cleared && ticketsDone) {
+      notes.push(
+        'comandas prontas, mas o pedido ainda nao esta PRONTO para o despacho (Order.status): previsao, nao fato',
+      );
+    }
+
+    // FATO: o despacho libera e toda comanda do pedido ja saiu da cozinha.
+    if (cleared && ticketsDone) {
       const stamps = tickets
         .map((t) => t.readyAt ?? t.deliveredAt)
         .filter((d): d is Date => d instanceof Date)
@@ -917,12 +1062,13 @@ export class ArrivalDataService {
         return {
           readyAt: new Date(Math.max(...stamps)).toISOString(),
           basis: 'observed',
+          forecastExpired: false,
         };
       }
       notes.push(
         'comandas prontas sem hora registrada: prontidao desconhecida',
       );
-      return { readyAt: null, basis: 'unknown' };
+      return { readyAt: null, basis: 'unknown', forecastExpired: false };
     }
 
     // PREVISAO: precisa de itens com estacao ou categoria.
@@ -944,7 +1090,7 @@ export class ArrivalDataService {
       items.length === 0 ||
       items.every((i) => i.categoryId === null && i.stationId === null)
     ) {
-      return { readyAt: null, basis: 'unknown' };
+      return { readyAt: null, basis: 'unknown', forecastExpired: false };
     }
 
     // Ancora: a comanda ja em preparo comeca do `startedAt` (fato); sem isso,
@@ -997,10 +1143,15 @@ export class ArrivalDataService {
     // Comanda ainda em preparo nao esta pronta, mesmo com a previsao vencida.
     const forecastMs = Date.parse(forecast.readyAtP50);
     const readyMs = ceilToMinute(Math.max(forecastMs, now.getTime()));
-    if (forecastMs < now.getTime()) {
+    const forecastExpired = forecastMs < now.getTime();
+    if (forecastExpired) {
       notes.push('previsao de preparo vencida; comanda ainda em preparo');
     }
-    return { readyAt: new Date(readyMs).toISOString(), basis: 'forecast' };
+    return {
+      readyAt: new Date(readyMs).toISOString(),
+      basis: 'forecast',
+      forecastExpired,
+    };
   }
 
   // ----------------------------------------------------------------- matriz

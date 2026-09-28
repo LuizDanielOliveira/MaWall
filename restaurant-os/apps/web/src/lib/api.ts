@@ -6292,6 +6292,13 @@ export type DeliveryOverview = {
    * trata a ausencia como "resumo indisponivel" — nunca como zero.
    */
   runs: DeliveryRunDto[];
+  /**
+   * O modo da Sinapse Chegada nesta filial (Entregas V3 8.2). A doca so monta
+   * o cartao de saida em ASSIST; ausente (servidor anterior) conta como "nao
+   * monta" — o cartao nao aparece em OBSERVE mesmo, e nao se baixa um chunk
+   * para descobrir isso.
+   */
+  sinapse?: { mode: SinapseDeparturesMode };
 };
 
 /** A fase FISICA da corrida, decidida pelo servidor a partir dos carimbos. */
@@ -6609,6 +6616,12 @@ export type SinapseDepartureStopDto = {
   id: string;
   readyAt: string | null;
   readyBasis: "observed" | "forecast" | "unknown";
+  /**
+   * A previsao de prontidao ja venceu e o pedido segue em preparo (8.2):
+   * `readyAt` fica preso em "agora" e a tela diz "previsao vencida, ainda em
+   * preparo", nunca "pronto ~HH:MM". Ausente em servidor anterior.
+   */
+  forecastExpired?: boolean;
   promisedAt: string | null;
   quality: SinapseStopQuality;
 };
@@ -6658,6 +6671,11 @@ export type KitchenDepartureHintDto = {
   readyBy: string;
   runStopCount: number;
   blocking: boolean;
+  /**
+   * Quem segura a saida da corrida agora (8.2): o entregador, a cozinha, ou
+   * sem hora comparavel. Ausente em servidor anterior.
+   */
+  blockedBy?: "KITCHEN" | "COURIER" | "UNKNOWN";
 };
 
 export type KitchenDepartureHintsDto = {

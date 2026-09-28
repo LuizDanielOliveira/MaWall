@@ -138,8 +138,18 @@ describe('Sinapse Chegada — integracao', () => {
       scheduledFor?: Date;
       /** Vinculo de canal com esta logistica (C08). */
       deliveredBy?: 'IFOOD' | 'MERCHANT';
+      /**
+       * `Order.status` explicito (8.2). Padrao: o que o servico da cozinha
+       * grava — READY quando a comanda esta pronta, IN_PREPARATION senao.
+       */
+      orderStatus?: 'IN_PREPARATION' | 'READY';
+      /** Entrega ja atribuida a este entregador (ASSIGNED). */
+      courierId?: string;
     },
   ) {
+    const kitchenReady = options.kitchen === 'ready';
+    const orderStatus =
+      options.orderStatus ?? (kitchenReady ? 'READY' : 'IN_PREPARATION');
     const product = await prisma.product.create({
       data: {
         tenantId,
@@ -156,7 +166,7 @@ describe('Sinapse Chegada — integracao', () => {
         tenantId,
         branchId: seed.branchId,
         channel: 'DELIVERY',
-        status: 'IN_PREPARATION',
+        status: orderStatus,
         createdBy: seed.userId,
         customerName: 'Cliente Sigiloso',
         customerPhone: '11999990000',
@@ -172,7 +182,7 @@ describe('Sinapse Chegada — integracao', () => {
         kitchenStationId: seed.stationId,
         quantity: 1,
         unitPriceCents: 5_000,
-        status: 'IN_PREPARATION',
+        status: kitchenReady ? 'READY' : 'IN_PREPARATION',
       },
     });
     await prisma.kitchenTicket.create({
@@ -208,7 +218,8 @@ describe('Sinapse Chegada — integracao', () => {
         longitude: options.lng ?? -46.632,
         items: [{ name: 'Pizza', qty: 1 }],
         totalCents: 5_000,
-        status: 'PENDING',
+        status: options.courierId ? 'ASSIGNED' : 'PENDING',
+        courierId: options.courierId ?? null,
         promisedDeadlineAt: at(40),
       },
       select: { id: true },
@@ -535,7 +546,7 @@ describe('Sinapse Chegada — integracao', () => {
         tenantId,
         branchId: seed.branchId,
         operatorAction: null,
-        inputsVersion: 'sinapse.arrival.run-plan.v1',
+        inputsVersion: 'sinapse.arrival.run-plan.v2',
       });
       const keys = new Set<string>();
       collectKeys(record, keys);
@@ -842,6 +853,141 @@ describe('Sinapse Chegada — integracao', () => {
           },
         }),
       ).resolves.toBe(1);
+    },
+  );
+
+  /**
+   * 8.2 (V3-AI04): uma corrida desta filial para o entregador — na rua (sem
+   * `returnedAt`, com uma parada DISPATCHED) ou recolhida (`returnedAt`).
+   */
+  async function seedRun(
+    seed: BranchSeed,
+    courierId: string,
+    options: { returnDueAt: Date; returnedAt: Date | null },
+  ) {
+    const run = await prisma.deliveryRun.create({
+      data: {
+        tenantId,
+        branchId: seed.branchId,
+        courierId,
+        dispatchedAt: at(-30),
+        returnDueAt: options.returnDueAt,
+        returnedAt: options.returnedAt,
+        returnSource: options.returnedAt ? 'COLLECT' : null,
+        closedAt: options.returnedAt,
+      },
+      select: { id: true },
+    });
+    await prisma.deliveryOrder.create({
+      data: {
+        tenantId,
+        branchId: seed.branchId,
+        code: `#R-${randomUUID().slice(0, 4)}`,
+        customerName: 'Cliente Sigiloso',
+        phone: '11999990000',
+        addressLine: 'Rua Secreta, 456',
+        neighborhood: 'Centro',
+        latitude: -23.556,
+        longitude: -46.636,
+        items: [{ name: 'Pizza', qty: 1 }],
+        totalCents: 5_000,
+        courierId,
+        runId: run.id,
+        dispatchedAt: at(-30),
+        status: options.returnedAt ? 'DELIVERED' : 'DISPATCHED',
+        ...(options.returnedAt
+          ? { deliveredAt: at(-20), returnedAt: options.returnedAt }
+          : {}),
+      },
+    });
+    return run;
+  }
+
+  ti(
+    '8.2 predicado unico: comanda pronta com o pedido ainda nao PRONTO (o despacho recusaria) nao e "sair agora"',
+    async () => {
+      const seed = await seedBranch();
+      await seedCourier(seed.branchId, 'AVAILABLE');
+      await seedDelivery(seed, {
+        kitchen: 'ready',
+        orderStatus: 'IN_PREPARATION',
+      });
+      const { service } = services('ASSIST');
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+      expect(out.stops[0].readyBasis).toBe('forecast');
+      expect(out.suggestion?.kind).not.toBe('DEPART_NOW');
+      expect(out.suggestion?.applicable).toBe(false);
+    },
+  );
+
+  ti(
+    '8.2 comanda em preparo ha 40 min (regra de 10) e entregador com volta vencida ha 5 min: WAIT com os dois bloqueios, fora da virada do minuto; a cozinha ouve que quem segura e o entregador',
+    async () => {
+      const seed = await seedBranch();
+      const courier = await seedCourier(seed.branchId, 'ON_ROUTE');
+      await seedRun(seed, courier.id, {
+        returnDueAt: at(-5),
+        returnedAt: null,
+      });
+      const pedido = await seedDelivery(seed, {
+        kitchen: 'started',
+        startedMinutesAgo: 40,
+      });
+      // 18:00:30: a previsao vencida fica presa no PROXIMO minuto (18:01);
+      // pela hora ela seria futura — so `forecastExpired` diz que venceu.
+      const later = new Date(NOW.getTime() + 30_000);
+      const { service } = services('ASSIST');
+      const out = await service.departures(tenantId, seed.branchId, later);
+      expect(out.stops[0]).toMatchObject({
+        id: pedido.deliveryId,
+        readyBasis: 'forecast',
+        forecastExpired: true,
+      });
+      expect(out.suggestion).toMatchObject({
+        kind: 'WAIT_FOR_READY',
+        courierId: courier.id,
+        applicable: false,
+      });
+      expect(out.suggestion?.blockers.map((b) => b.kind)).toEqual([
+        'KITCHEN_FORECAST_EXPIRED',
+        'COURIER_RETURN_OVERDUE',
+      ]);
+      const hints = await service.departureHints(
+        tenantId,
+        seed.branchId,
+        later,
+      );
+      expect(hints.hints).toHaveLength(1);
+      expect(hints.hints[0]).toMatchObject({
+        deliveryId: pedido.deliveryId,
+        blockedBy: 'COURIER',
+      });
+    },
+  );
+
+  ti(
+    '8.2 entregador recolhido que ja tem a proxima parada ATRIBUIDA (continua ON_ROUTE) esta presente no plano: DEPART_NOW com ele',
+    async () => {
+      const seed = await seedBranch();
+      const courier = await seedCourier(seed.branchId, 'ON_ROUTE');
+      await seedRun(seed, courier.id, {
+        returnDueAt: at(-10),
+        returnedAt: at(-2),
+      });
+      const proxima = await seedDelivery(seed, {
+        kitchen: 'ready',
+        courierId: courier.id,
+      });
+      const { service } = services('ASSIST');
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+      expect(out.missing).not.toContain(`courier:${courier.id}:availableAt`);
+      expect(out.plan?.runs.map((r) => r.courierId)).toEqual([courier.id]);
+      expect(out.suggestion).toMatchObject({
+        kind: 'DEPART_NOW',
+        courierId: courier.id,
+        stopIds: [proxima.deliveryId],
+        applicable: true,
+      });
     },
   );
 

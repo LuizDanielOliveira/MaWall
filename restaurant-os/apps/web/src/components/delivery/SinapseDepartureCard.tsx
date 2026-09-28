@@ -27,6 +27,7 @@ import {
   newerDepartures,
   overrideReasonKey,
   qualityKey,
+  waitingItemKey,
   type DepartureReason,
   type DepartureSnapshot,
   type OverrideReason,
@@ -408,14 +409,10 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
           <ul>
             {card.waitingFor.map((stop) => (
               <li key={stop.id}>
-                {stop.readyAt
-                  ? t("delivery.sinapse.waitingItem", {
-                      code: stop.code ?? t("delivery.sinapse.stopFallback"),
-                      time: formatTime(stop.readyAt),
-                    })
-                  : t("delivery.sinapse.waitingItemNoTime", {
-                      code: stop.code ?? t("delivery.sinapse.stopFallback"),
-                    })}
+                {t(waitingItemKey(stop), {
+                  code: stop.code ?? t("delivery.sinapse.stopFallback"),
+                  time: stop.readyAt ? formatTime(stop.readyAt) : "",
+                })}
               </li>
             ))}
           </ul>

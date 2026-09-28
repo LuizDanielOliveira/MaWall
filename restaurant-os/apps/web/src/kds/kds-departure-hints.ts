@@ -37,6 +37,20 @@ export function departureHintsExpired(
   return expiresMs <= nowMs;
 }
 
+/**
+ * A LINHA PEQUENA DO SELO (8.2): quem segura a saida. Quando o servidor diz
+ * que e o ENTREGADOR (`blockedBy` `COURIER`: ainda na rua, volta vencida ou
+ * depois da cozinha), a cozinha ouve isso — e nao "a corrida espera este
+ * pedido", que a faria correr por uma saida que nao depende dela. Servidor
+ * anterior (sem `blockedBy`): a regra de sempre, por `blocking`.
+ */
+export function departureHintNote(
+  hint: Pick<KdsDepartureHint, "blocking" | "blockedBy">,
+): "blocking" | "waitingCourier" | null {
+  if (hint.blockedBy === "COURIER") return "waitingCourier";
+  return hint.blocking ? "blocking" : null;
+}
+
 /** `blocking` primeiro; entre iguais, quem sai antes. */
 export function compareDepartureHints(
   a: KdsDepartureHint,
