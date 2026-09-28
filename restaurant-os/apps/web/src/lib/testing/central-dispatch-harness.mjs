@@ -200,6 +200,9 @@ export async function loadCentral({ stubs = {} } = {}) {
       document,
       requests,
       toasts,
+      // O cliente do TanStack da Central: o roteador do tempo real
+      // (`realtime-query-router.ts`) recebe este cliente (V2-M14).
+      client,
       wait,
       flush,
       $: (selector) => document.querySelector(selector),
