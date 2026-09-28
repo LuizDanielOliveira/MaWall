@@ -132,6 +132,7 @@ type PrismaFalso = {
   externalPaymentRecord: { findMany: jest.Mock };
   courierRunToken: { findMany: jest.Mock };
   deliveryRun: { findMany: jest.Mock };
+  deliveryIncident: { count: jest.Mock; findMany: jest.Mock };
   $transaction: jest.Mock;
 };
 
@@ -178,6 +179,11 @@ function prismaFalso(
     // O overview le entregas e corridas no MESMO retrato (Entregas V3, 5.1):
     // uma transacao de leitura, sem corrida nenhuma nesta filial.
     deliveryRun: { findMany: jest.fn().mockResolvedValue([]) },
+    // As ocorrencias ativas (Entregas V3 4.8): nenhuma nesta filial.
+    deliveryIncident: {
+      count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     $transaction: jest.fn(
       (read: (tx: PrismaFalso) => Promise<unknown>): Promise<unknown> =>
         read(prisma),

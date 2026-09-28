@@ -112,10 +112,9 @@ const CLASSIFIED = {
       why: "Paradas do entregador para a rota do mapa: a perna da tentativa encerrada e redesenhada no replanejamento.",
     },
     {
-      line: ".filter((d) => d.status === 'DISPATCHED' && d.minutesOut != null)",
-      kind: "ADIADO",
-      substep: "4.8",
-      why: "Atraso no mapa da Central: a tela nova troca o atraso da parada voltando pela faixa da ocorrencia.",
+      line: "d.status === 'DISPATCHED' &&",
+      kind: "TENTATIVA",
+      why: "Atraso no mapa da Central (4.8): a parada voltando com a comida nao esta atrasada para o cliente; a Central mostra a ocorrencia e a mercadoria voltando.",
     },
   ],
   [`${API}/courier-link.service.ts`]: [
@@ -156,11 +155,10 @@ const CLASSIFIED = {
       why: "'Na rua' do mapa e a faixa 'Em rota': a parada voltando continua pedindo acao da loja.",
     },
     {
-      line: "d.status === 'DISPATCHED'",
+      line: "d.status === 'DISPATCHED' && !d.attemptEndedAt",
       count: 2,
-      kind: "ADIADO",
-      substep: "4.8",
-      why: "Duracao e origem da perna ao cliente no cartao: a Central nova mostra 'voltando com a mercadoria'.",
+      kind: "TENTATIVA",
+      why: "Duracao e origem da perna ao cliente no DTO da Central (4.8): com a tentativa encerrada ninguem vai mais ao cliente, e a perna some.",
     },
     {
       line: "(d.status === 'DISPATCHED' || d.status === 'DELIVERED') &&",

@@ -325,6 +325,11 @@ function painel() {
         ]),
     },
     courierRunToken: { findMany: jest.fn().mockResolvedValue([]) },
+    // As ocorrencias ativas (Entregas V3 4.8): nenhuma nesta filial.
+    deliveryIncident: {
+      count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     deliveryOrder: {
       findMany: deliveryFindMany,
       count: jest.fn().mockResolvedValue(0),

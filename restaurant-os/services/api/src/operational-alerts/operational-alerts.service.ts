@@ -64,11 +64,19 @@ export type AlertTarget = {
     | 'inventory'
     | 'reservations'
     | 'integrations'
-    | 'alerts';
+    | 'alerts'
+    /** A Central de entregas (Entregas V3 4.8): a ocorrencia da entrega. */
+    | 'delivery';
   entity: string | null;
   entityId: string | null;
   label: string;
   date?: string;
+  /**
+   * O ENDERECO do destino, quando ele e mais que a secao: a ocorrencia da
+   * entrega abre em `/app/delivery?run=<corrida>&incident=<ocorrencia>`
+   * (Entregas V3 4.8, §2.6 do projeto do inc. 4). So ids.
+   */
+  href?: string;
 };
 
 export type AlertView = OperationalAlertRecord & {
@@ -1154,6 +1162,26 @@ export class OperationalAlertsService {
         label: 'Vincular o item em Integrações',
       };
     }
+    /*
+     * A OCORRENCIA DA ENTREGA (Entregas V3 4.8): nao vista a tempo, pagamento
+     * pendente ou encaminhada ao dono. O MODULO continua o do dono (BILLS,
+     * INVENTORY, SYSTEM) — e ele que decide quem ve o alerta —, mas o alvo e a
+     * OCORRENCIA, e ela so tem contexto na Central de entregas: a mesa, o
+     * ingrediente ou a lista de alertas nao a mostram. O painel da ocorrencia
+     * diz o que aconteceu, o que a conta deve e o que o dono ja fez.
+     */
+    if (alert.entity === 'DeliveryIncident' && alert.entityId) {
+      const runId = this.metadataString(alert.metadata, 'runId');
+      const query = new URLSearchParams();
+      if (runId) query.set('run', runId);
+      query.set('incident', alert.entityId);
+      return {
+        ...base,
+        section: 'delivery',
+        label: 'Abrir a ocorrência na Central de entregas',
+        href: `/app/delivery?${query.toString()}`,
+      };
+    }
     // A entrega que nao concluiu: o modulo e INVENTORY (quem age e o estoque),
     // mas o alvo e a ENTREGA, e nao um ingrediente.
     if (alert.type === DELIVERY_PHYSICAL_EFFECT_PENDING) {
@@ -1197,6 +1225,18 @@ export class OperationalAlertsService {
       default:
         return { ...base, section: 'alerts', label: 'Abrir ocorrência' };
     }
+  }
+
+  /** Um id de texto do `metadata` gravado (so ids moram la), ou nulo. */
+  private metadataString(
+    metadata: OperationalAlertRecord['metadata'],
+    key: string,
+  ): string | null {
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+      return null;
+    }
+    const value = (metadata as Record<string, unknown>)[key];
+    return typeof value === 'string' && value.length > 0 ? value : null;
   }
 
   private serialize(alert: OperationalAlertRecord): AlertView {

@@ -133,6 +133,23 @@ export type CollectGoodsReturnLine = {
 };
 
 /**
+ * A PARADA NA RUA COM OCORRENCIA ABERTA (Entregas V3 4.8): a mesma do
+ * bloqueio `INCIDENT_OPEN`, com o DINHEIRO dela no resumo. Enquanto ninguem
+ * diz o que houve, a parada ainda na rua soma o que ela receberia —
+ * `cashCents` e a parte de `expectedCashCents` que e DELA (as partes em
+ * dinheiro, mais custodia se houvesse). Com a resolucao `GOODS_RETURNED` a
+ * comida volta e esse dinheiro sai do esperado; a tela projeta o numero do
+ * botao com ESTE valor (`projectedExpectedCashCents`), sem somar nada por
+ * conta propria, e o comando confere contra o plano com a mesma resolucao.
+ * Se a parada estiver tambem em `unknown`, a volta a tira de la.
+ */
+export type CollectIncidentOpenLine = {
+  deliveryId: string;
+  incidentIds: string[];
+  cashCents: number;
+};
+
+/**
  * O QUE O BLOCO `collect` GANHA. `expectedCashCents` passa a ser
  * `cashSalesCents + changeFundCents + custodyCents`, e os tres continuam
  * informados SEPARADOS: custodia nunca e venda. Na web os campos entram
@@ -144,6 +161,7 @@ export type DeliveryRunCollectBlockDoorFields = {
   partial: CollectPartialLine[];
   notReceived: CollectNotReceivedLine[];
   goodsToReturn: CollectGoodsReturnLine[];
+  incidentOpen: CollectIncidentOpenLine[];
 };
 
 export type DeliveryRunCollectBlockV2 = Omit<

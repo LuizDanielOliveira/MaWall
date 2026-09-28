@@ -120,6 +120,8 @@ import {
   type IncidentNotice,
 } from './delivery-incident-write';
 import { notifyIncidentsAfterCommit } from './delivery-incident.service';
+import { readActiveIncidentOverview } from './delivery-incident-overview';
+import { ACTIVE_INCIDENT_STATUSES } from './delivery-incident';
 import {
   applyDeliveryCancellation,
   cancelDeliveryWithin,
@@ -546,6 +548,14 @@ export interface DeliveryDto {
    * para as duas telas (FIN06).
    */
   doorPayment: DoorPaymentView;
+  /**
+   * A TENTATIVA ENCERRADA PELA LOJA (Entregas V3 4.5, lida pela Central no
+   * 4.8): a parada segue DISPATCHED com a comida na moto, mas ninguem vai mais
+   * ao cliente — o painel deixa de desenhar a perna, a previsao e a contagem
+   * ate ele, e o Recolher recebe a mercadoria (`GOODS_RETURN`). Nulo = a
+   * tentativa segue.
+   */
+  attemptEndedAt: string | null;
 }
 
 interface DeliveryRow {
@@ -590,6 +600,7 @@ interface DeliveryRow {
   settledAt: Date | null;
   returnedAt: Date | null;
   /** Opcionais: linhas de projecoes antigas nao os carregam. */
+  attemptEndedAt?: Date | null;
   courierReportedDeliveredAt?: Date | null;
   courierReportedReturnAt?: Date | null;
   returnDueAt?: Date | null;
@@ -943,6 +954,9 @@ const MAP_DELIVERY_SELECT = {
   // relacao do select carregada em lote — nenhuma consulta por entrega.
   attemptNo: true,
   doorDeclarations: LATEST_DOOR_DECLARATION,
+  // A TENTATIVA ENCERRADA PELA LOJA (Entregas V3 4.5/4.8): a Central para de
+  // mostrar perna, previsao e contagem ate o cliente da parada voltando.
+  attemptEndedAt: true,
   channelDriverRequest: { select: { status: true } },
   /*
    * O DINHEIRO QUE A CONTA AINDA ESPERA.
@@ -1222,7 +1236,7 @@ export class DeliveryService {
       now,
     });
 
-    const [couriers, deliveryResult, sinapse] = await Promise.all([
+    const [couriers, deliveryResult, sinapse, incidents] = await Promise.all([
       this.prisma.courier.findMany({
         where: { tenantId, branchId, isActive: true },
         orderBy: { name: 'asc' },
@@ -1287,6 +1301,15 @@ export class DeliveryService {
             },
           ),
       this.sinapseModeForSnapshot(tenantId, branchId),
+      /*
+       * AS OCORRENCIAS ATIVAS (Entregas V3 4.8): a pilula da doca, os chips do
+       * cartao e a ordem da doca. Leitura propria, ao lado do retrato das
+       * entregas e nao dentro dele: o resumo do Recolher de cada corrida ja
+       * le as abertas da parada no MESMO retrato (`openIncidents`), e esta
+       * lista so diz o que mostrar — o aviso `delivery.incident.updated` relê
+       * as duas juntas.
+       */
+      readActiveIncidentOverview(this.prisma, { tenantId, branchId }),
     ]);
     const { deliveries, history, countedInHistory, runSources } =
       deliveryResult;
@@ -1435,12 +1458,15 @@ export class DeliveryService {
           minutesOut,
           routeGeometry,
           returnGeometry,
+          // A perna ate o cliente so existe enquanto a tentativa segue: com a
+          // tentativa encerrada (`attemptEndedAt`) ninguem vai mais la, e a
+          // Central nao mostra duracao nem origem dela (Entregas V3 4.8).
           routeDurationSec:
-            d.status === 'DISPATCHED'
+            d.status === 'DISPATCHED' && !d.attemptEndedAt
               ? (d.routeDurationSec ?? (etaMinutes ? etaMinutes * 60 : null))
               : null,
           routeSource:
-            d.status === 'DISPATCHED'
+            d.status === 'DISPATCHED' && !d.attemptEndedAt
               ? (d.routeSource ?? (routeGeometry ? 'straight' : null))
               : null,
           legFromKind: d.legFromKind ?? null,
@@ -1517,6 +1543,7 @@ export class DeliveryService {
           kitchenState: kitchen.kitchenState,
           kitchenReadyAt: kitchen.kitchenReadyAt,
           scheduledFor: scheduledFor?.toISOString() ?? null,
+          attemptEndedAt: d.attemptEndedAt?.toISOString() ?? null,
           doorPayment: doorPaymentView({
             row: d,
             ticket: d.orderId ? ticketByOrder.get(d.orderId) : undefined,
@@ -1622,6 +1649,8 @@ export class DeliveryService {
       feesTodayCents: metrics
         .filter((d) => Date.parse(d.placedAt) >= localDay.startAt.getTime())
         .reduce((s, d) => s + (d.deliveryFeeCents ?? 0), 0),
+      // Ocorrencias ATIVAS da filial (Entregas V3 4.8): a pilula da doca.
+      openIncidents: incidents.openCount,
     };
 
     const baseIntel = origin
@@ -1715,6 +1744,12 @@ export class DeliveryService {
        * `deliveries`.
        */
       runs,
+      /*
+       * AS OCORRENCIAS ATIVAS (Entregas V3 4.8), as mais novas primeiro: ids,
+       * tipo, estado, carimbos e versao — nunca texto livre (D10). O total
+       * esta em `stats.openIncidents`.
+       */
+      incidents: incidents.items,
       stats,
       intel,
       /*
@@ -2196,6 +2231,7 @@ export class DeliveryService {
       dispatched,
       returnsDue,
       awaitingSettlement,
+      openIncidents,
     ] = await this.prisma.$transaction(
       (tx) =>
         Promise.all([
@@ -2226,8 +2262,15 @@ export class DeliveryService {
               ],
             },
           }),
+          // A parada VOLTANDO (tentativa encerrada, 4.5) nao e atraso de
+          // entrega: a mesma regra do mapa (`deliveryMapLate`, 4.8).
           tx.deliveryOrder.findMany({
-            where: { tenantId, branchId, status: 'DISPATCHED' },
+            where: {
+              tenantId,
+              branchId,
+              status: 'DISPATCHED',
+              attemptEndedAt: null,
+            },
             select: {
               id: true,
               dispatchedAt: true,
@@ -2265,6 +2308,15 @@ export class DeliveryService {
               branchId,
               status: { in: ['DISPATCHED', 'DELIVERED'] },
               settledAt: null,
+            },
+          }),
+          // As ocorrencias ATIVAS (Entregas V3 4.8): o mesmo numero da pilula
+          // da doca (`readActiveIncidentOverview`).
+          tx.deliveryIncident.count({
+            where: {
+              tenantId,
+              branchId,
+              status: { in: [...ACTIVE_INCIDENT_STATUSES] },
             },
           }),
         ]),
@@ -2325,6 +2377,7 @@ export class DeliveryService {
           0,
         avgTicketCents: totalCount ? Math.round(totalValue / totalCount) : 0,
         feesTodayCents: fees._sum.deliveryFeeCents ?? 0,
+        openIncidents,
       },
       lateCount,
     };
