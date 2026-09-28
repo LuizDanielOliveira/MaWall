@@ -292,7 +292,7 @@ async function main() {
       cwd: tree,
       env: {
         ...process.env,
-        DATABASE_URL: "postgresql://x:x@127.0.0.1:5432/x",
+        DATABASE_URL: "postgresql://x@127.0.0.1:5432/x",
       },
       log: join(logs, "prisma-generate.log"),
     });
