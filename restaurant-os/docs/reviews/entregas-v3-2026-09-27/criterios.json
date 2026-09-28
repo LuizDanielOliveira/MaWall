@@ -398,13 +398,24 @@
       "source": "V3 Anexo A",
       "scenario": "A entregue antes/depois do plano",
       "requirement": "B inicia pelo fato aceito, sem espera artificial, salto ao fim ou dependência do caixa.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "pnpm test:integration delivery-run-progress",
+          "sha": "08cf7bab",
+          "result": "5/5 (RUN04 20:07 e 20:18)"
+        },
+        {
+          "command": "npx jest src/delivery/run-progress.spec.ts",
+          "sha": "08cf7bab",
+          "result": "23/23"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Servidor (5.3): run-progress pela referencia do fato; returnDueAt 20:34 no fim; sem dinheiro. Falta o movimento no mapa (5.4)."
     },
     {
       "id": "V3-RUN05",
@@ -412,13 +423,19 @@
       "source": "V3 Anexo A",
       "scenario": "B entregue antes de A",
       "requirement": "Próxima ação e retorno usam execução/origem corretas; maior timestamp sozinho não aprova geometria.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "pnpm test:integration delivery-run-progress",
+          "sha": "08cf7bab",
+          "result": "5/5 (RUN05 roteado e linha reta)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Servidor (5.3): ORDER_DIFFERS, perna pendente, volta de B nunca usada, volta de A derivada depois do commit; linha reta nao grava. Falta o mapa (5.4) e o portal (5.7)."
     },
     {
       "id": "V3-RUN06",
@@ -2770,13 +2787,19 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Despacho com composição conhecida",
       "requirement": "Mesmos pedidos da prévia; ação contextual sem ritual de modais.",
-      "implementation": "unknown",
-      "integration": "unknown",
+      "implementation": "partial",
+      "integration": "partial",
       "verification": "not_run",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "pnpm test:integration delivery-run-plan",
+          "sha": "890fe975",
+          "result": "5/5 (U05: 409 sem escrita e sem roteirizador)"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "Servidor (5.2): expectedStopIds no despacho recusa composicao mudada com 409 sem escrita. Falta o planejador enviar a composicao (5.6)."
     },
     {
       "id": "V2-U06",

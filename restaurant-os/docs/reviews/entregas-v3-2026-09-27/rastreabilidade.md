@@ -10,8 +10,8 @@ Dimensões separadas: implementação · integração · verificação · aceite
 ## Resumo
 
 - Requisitos: 230
-- implementation: not_started 59 · partial 19 · implemented 26 · unknown 126
-- integration: not_integrated 59 · partial 19 · integrated 26 · unknown 126
+- implementation: not_started 57 · partial 22 · implemented 26 · unknown 125
+- integration: not_integrated 57 · partial 22 · integrated 26 · unknown 125
 - verification: not_run 204 · passed 25 · failed 0 · blocked 1
 - acceptance: not_evaluated 205 · approved 25 · rejected 0
 
@@ -35,8 +35,8 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | V3-RUN01 | Corridas distintas com entregador e horários coincidentes | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-RUN02 | Token duradouro com nova corrida | partial · partial · not_run · not_evaluated | `apps/menu/src/courier/state.ts`; `apps/menu/src/courier/app.ts`; `apps/menu/src/courier/patch.ts`; `apps/menu/src/courier/api.ts`; `apps/menu/src/courier/render.ts` | — | logica de corrida no cliente pronta e testada (state: V3-RUN02), dormente ate o servidor enviar run.id (subpassos 3.1/3.4) |
 | V3-RUN03 | Nova tentativa do mesmo deliveryId | implemented · integrated · passed · approved | `services/api/src/delivery/courier-link.service.ts`; `apps/menu/src/courier/app.ts`; decisão: attemptNo por despacho; assertCurrentAttempt antes e sob a trava; COURIER_STOP_ATTEMPT_STALE e COURIER_CLIENT_OUTDATED | teste: courier-portal-commands.integration: RUN03 tentativa velha recebe 409 mesmo com token valido; teste: journey-app: recusa por tentativa velha atualiza a tela sem reenviar; `3c19b574` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 647/9003; integracao 119/923; `3c19b574` pnpm --filter @restaurant-os/menu test (worktree do 3.3, mesmo codigo do portal) → 904/904; `3c19b574` pnpm --filter api test:e2e → 5 suites, 17/17 | — |
-| V3-RUN04 | A entregue antes/depois do plano | not_started · not_integrated · not_run · not_evaluated | — | — | — |
-| V3-RUN05 | B entregue antes de A | not_started · not_integrated · not_run · not_evaluated | — | — | — |
+| V3-RUN04 | A entregue antes/depois do plano | partial · partial · not_run · not_evaluated | — | `08cf7bab` pnpm test:integration delivery-run-progress → 5/5 (RUN04 20:07 e 20:18); `08cf7bab` npx jest src/delivery/run-progress.spec.ts → 23/23 | Servidor (5.3): run-progress pela referencia do fato; returnDueAt 20:34 no fim; sem dinheiro. Falta o movimento no mapa (5.4). |
+| V3-RUN05 | B entregue antes de A | partial · partial · not_run · not_evaluated | — | `08cf7bab` pnpm test:integration delivery-run-progress → 5/5 (RUN05 roteado e linha reta) | Servidor (5.3): ORDER_DIFFERS, perna pendente, volta de B nunca usada, volta de A derivada depois do commit; linha reta nao grava. Falta o mapa (5.4) e o portal (5.7). |
 | V3-RUN06 | Cancelar B em loja→A→B→C | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-RUN07 | Cancelar a última ou todas as paradas restantes | not_started · not_integrated · not_run · not_evaluated | — | — | — |
 | V3-RUN08 | Aplicar prévia enquanto muda endereço, prontidão ou vínculo | not_started · not_integrated · not_run · not_evaluated | — | — | — |
@@ -258,7 +258,7 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | V2-U02 | Vazio confirmado versus consulta falha | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-U03 | Corrida com duas/três paradas | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-U04 | Pronto, cozinha e reserva futura | unknown · unknown · not_run · not_evaluated | — | — | — |
-| V2-U05 | Despacho com composição conhecida | unknown · unknown · not_run · not_evaluated | — | — | — |
+| V2-U05 | Despacho com composição conhecida | partial · partial · not_run · not_evaluated | — | `890fe975` pnpm test:integration delivery-run-plan → 5/5 (U05: 409 sem escrita e sem roteirizador) | Servidor (5.2): expectedStopIds no despacho recusa composicao mudada com 409 sem escrita. Falta o planejador enviar a composicao (5.6). |
 | V2-U06 | Recolhimento normal | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-U07 | Valor muda durante a interação | unknown · unknown · not_run · not_evaluated | — | — | — |
 | V2-U08 | Lista reordena durante pointerdown | unknown · unknown · not_run · not_evaluated | — | — | — |
