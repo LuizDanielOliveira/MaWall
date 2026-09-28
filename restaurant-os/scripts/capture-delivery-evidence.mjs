@@ -84,8 +84,9 @@ const DESKTOP = { width: 1440, height: 900, mobile: false };
  * escolhido pelo caso (`globalThis.__evidRefusal.courierId`) no momento do
  * gesto; os demais despacham como sempre (o duble de baixo, 200).
  */
-function overrideScript({ sinapse = null, collect = null, refusal = null, couriersOf = null, receipts = null }) {
+function overrideScript({ sinapse = null, collect = null, refusal = null, couriersOf = null, receipts = null, replan = null }) {
   return `(() => {
+    const REPLAN = ${JSON.stringify(replan)};
     const SINAPSE = ${JSON.stringify(sinapse)};
     const COLLECT = ${JSON.stringify(collect)};
     const REFUSAL = ${JSON.stringify(refusal)};
@@ -113,6 +114,15 @@ function overrideScript({ sinapse = null, collect = null, refusal = null, courie
             return json({ statusCode: 409, code: "DELIVERY_COURIER_RUN_ACTIVE", message: "O entregador ainda está na rua com outra corrida. Conclua ou cancele as paradas dela antes de sair de novo.", runId: "evid-run-na-rua", openStops: ["evid-parada-1", "evid-parada-2"] }, 409);
           }
         }
+      }
+      // O REPLANEJAMENTO (Entregas V3 5.6/5.8): a previa e a publicacao pelo
+      // duble do caso; cada envio fica gravado com a revisao do If-Match.
+      const replanMatch = /^\\/api\\/delivery\\/runs\\/([^/]+)\\/replan\\/(preview|apply)$/.exec(url.pathname);
+      if (REPLAN && method === "POST" && replanMatch) {
+        const answer = REPLAN[replanMatch[2]];
+        const headers = init.headers || {};
+        (globalThis.__evidReplan ||= []).push({ step: replanMatch[2], ifMatch: headers["If-Match"] || null, key: headers["Idempotency-Key"] || null });
+        if (answer) return json(answer.body, answer.status);
       }
       if (SINAPSE && method === "GET" && url.pathname === "/api/delivery/sinapse/departures") {
         const now = Date.now();
@@ -332,6 +342,171 @@ async function openRevisedReceipt(page) {
  * Os casos. `run` recebe a pagina pronta (doca com cartoes) e deixa a tela no
  * estado a capturar; `note` diz o que a captura prova e o que ela NAO prova.
  */
+/**
+ * O REPLANEJAMENTO NAS CAPTURAS (Entregas V3 5.8, as cenas adiadas do 5.6).
+ *
+ * A primeira corrida PERSISTIDA na rua com quatro paradas vira a cena: o
+ * instantaneo sintetico e reescrito como o servidor o mandaria depois do
+ * fato (entregue, cancelada, fora de ordem), com `plan` e `progress` na forma
+ * do DTO (`run-progress.ts`), e a previa/publicacao vem do duble do caso. Os
+ * campos sao os mesmos que `replanejar-a-corrida.behavior.test.mjs` usa.
+ */
+function replanScene(snapshot, variant) {
+  const now = Date.parse(snapshot.serverNow);
+  const at = (minutes) => new Date(now + minutes * 60_000).toISOString();
+  const run = snapshot.runs.find(
+    (item) => !item.legacy && item.phase === "ON_ROUTE" && item.stopIds.length >= 4,
+  );
+  if (!run) throw new Error("REPLAN_SCENE_RUN_NOT_FOUND");
+  const stops = run.stopIds.map((id) => snapshot.deliveries.find((delivery) => delivery.id === id));
+  const [a, b, c, d] = stops;
+  const deliver = (stop, minutes) =>
+    Object.assign(stop, {
+      status: "DELIVERED",
+      deliveredAt: at(minutes),
+      courierReportedDeliveredAt: at(minutes),
+    });
+  const cancel = (stop) =>
+    Object.assign(stop, { status: "CANCELLED", deliveredAt: null, courierReportedDeliveredAt: null });
+  const removed = (stop) => ({ deliveryId: stop.id, reason: "CANCELLED", visited: false, goodsOnBoard: true });
+  let open;
+  let progress;
+  let reason;
+  if (variant === "order") {
+    // B relatada antes de A: a proxima continua A, pela ordem do plano.
+    deliver(b, -3);
+    open = [a, c, d];
+    reason = "ORDER_DIFFERS";
+    progress = {
+      reference: { kind: "STOP_COMPLETED", deliveryId: b.id, at: at(-3) },
+      next: { kind: "STOP", deliveryId: a.id },
+      removed: [],
+      divergence: ["ORDER_DIFFERS"],
+    };
+  } else if (variant === "all-cancelled") {
+    // A entregue; a loja cancelou todas as outras na rua: so a volta.
+    deliver(a, -6);
+    for (const stop of [b, c, d]) cancel(stop);
+    open = [];
+    reason = "STOP_CANCELLED";
+    progress = {
+      reference: { kind: "STOP_COMPLETED", deliveryId: a.id, at: at(-6) },
+      next: { kind: "RETURN" },
+      removed: [b, c, d].map(removed),
+      divergence: ["STOP_REMOVED"],
+    };
+  } else {
+    // A entregue, B cancelada na rua, C e D pela frente.
+    deliver(a, -4);
+    cancel(b);
+    open = [c, d];
+    reason = "STOP_CANCELLED";
+    progress = {
+      reference: { kind: "STOP_COMPLETED", deliveryId: a.id, at: at(-4) },
+      next: { kind: "STOP", deliveryId: c.id },
+      removed: [removed(b)],
+      divergence: ["STOP_REMOVED"],
+    };
+  }
+  const published = variant === "published";
+  run.collect = {
+    ...run.collect,
+    eligible: false,
+    blockers: open.map((stop) => ({ code: "STOP_PENDING", deliveryId: stop.id })),
+  };
+  run.plan = published
+    ? { revision: 2, appliedAt: at(-2), reason, receivedAt: at(-2), acknowledgedAt: null, ackRequired: true, limitations: [] }
+    : { revision: 1, appliedAt: at(-30), reason: "DISPATCH", receivedAt: null, acknowledgedAt: null, ackRequired: false, limitations: [] };
+  run.progress = {
+    planRevision: run.plan.revision,
+    activeLeg: null,
+    returnEstimate: null,
+    ...progress,
+    needsReview: !published,
+    ...(published ? { divergence: [] } : {}),
+  };
+  const router = variant !== "no-router";
+  const start = progress.reference;
+  const legsOf = () => {
+    const chain = [{ kind: "STOP", deliveryId: start.deliveryId }, ...open.map((stop) => ({ kind: "STOP", deliveryId: stop.id })), { kind: "STORE" }];
+    return chain.slice(1).map((to, index) => ({
+      from: chain[index],
+      to,
+      geometry: null,
+      geometrySource: router ? "osrm" : "unavailable",
+      durationSec: router ? 360 + index * 120 : null,
+      distanceMeters: router ? 1_400 + index * 500 : null,
+      estimateBasis: router ? "ROUTER" : "NONE",
+    }));
+  };
+  const preview = {
+    previewId: `evid-prev-${variant}`,
+    runId: run.id,
+    baseRevision: 1,
+    validUntil: at(5),
+    reason,
+    startPoint: { kind: "STOP", deliveryId: start.deliveryId, at: start.at },
+    planStartState: "UNCERTAIN",
+    keep: open.map((stop, index) => ({ deliveryId: stop.id, code: stop.code, attemptNo: 1, sequence: index + 1 })),
+    remove: progress.removed.map((item) => ({
+      deliveryId: item.deliveryId,
+      code: snapshot.deliveries.find((delivery) => delivery.id === item.deliveryId).code,
+      reason: "CANCELLED",
+      disposition: "RETURN_GOODS",
+    })),
+    legs: legsOf(),
+    estimates: open.map((stop, index) => ({
+      deliveryId: stop.id,
+      etaAt: router ? at(6 + index * 8) : null,
+      promisedAt: null,
+      lateSec: null,
+    })),
+    returnEtaAt: router ? at(6 + open.length * 8 + 9) : null,
+    capacity: { stops: open.length, ok: true, violations: [] },
+    money: { priceChanged: false, remunerationChanged: false, notes: [] },
+    routerAvailable: router,
+    limitations: router ? [] : ["ROUTER_UNAVAILABLE"],
+    basisHash: `evid-basis-${variant}`,
+  };
+  const apply =
+    variant === "conflict"
+      ? {
+          status: 409,
+          body: {
+            statusCode: 409,
+            code: "DELIVERY_RUN_REPLAN_STALE",
+            message: "A corrida mudou depois da prévia. Peça uma nova prévia.",
+            changes: [{ deliveryId: c.id, field: "status", before: "DISPATCHED", after: "DELIVERED", label: `${c.code} foi entregue.` }],
+            current: { planRevision: 1 },
+            retry: "PREVIEW_AGAIN",
+          },
+        }
+      : {
+          status: 200,
+          body: { ok: true, runId: run.id, previewId: preview.previewId, revision: 2, appliedAt: at(0), planStartState: "UNCERTAIN", keep: open.map((stop) => stop.id), remove: progress.removed.map((item) => item.deliveryId) },
+        };
+  return { preview: { status: 200, body: preview }, apply };
+}
+
+/** Na rua, o cartao da corrida da cena no meio da doca. */
+async function showReplanCard(page) {
+  await clickSelector(page, '.rd-tabs .rd-tab[data-tone="dispatched"]');
+  await waitCount(page, ".rd-panel .rd-dock-scroll .rd-run-card .rd-run-plan", (n) => n > 0, 5_000);
+  await evaluate(
+    page,
+    `document.querySelector(".rd-panel .rd-dock-scroll .rd-run-plan")?.closest(".rd-run-card")?.scrollIntoView({ block: "center" })`,
+  );
+  await delay(500);
+}
+
+/** "Revisar a corrida" e a previa pronta no inspetor. */
+async function openReplanPreview(page) {
+  await showReplanCard(page);
+  await clickSelector(page, ".rd-panel .rd-dock-scroll .rd-run-replan");
+  await waitCount(page, ".rd-replan .rd-replan-keep, .rd-replan .rd-replan-keep-empty", (n) => n > 0, 8_000);
+  await delay(500);
+}
+
 const CASES = [
   {
     id: "saidas-desktop-claro",
@@ -686,6 +861,76 @@ const CASES = [
     note: "Mesmo estado no tema escuro.",
     run: openCashDrawer,
   },
+  // O REPLANEJAMENTO (Entregas V3 5.8: as capturas adiadas do 5.6). No fim
+  // da lista; movimento reduzido para capturar o estado em repouso (V2-M16).
+  {
+    id: "corrida-revisar",
+    title: "Na rua: 'Rota a revisar' e 'Revisar a corrida' (parada cancelada na rua)",
+    profile: "operacao",
+    reducedMotion: true,
+    replan: (snapshot) => replanScene(snapshot, "cancelled"),
+    note: "Corrida persistida: A entregue, B cancelada pela loja na rua, C e D pela frente. O servidor acusou (`progress.needsReview`, `STOP_REMOVED`): o chip diz o motivo e o botao so aparece para quem despacha. Instantaneo reescrito pelo caso (`replanScene`).",
+    run: showReplanCard,
+  },
+  {
+    id: "replan-previa",
+    title: "Previa do replanejamento no inspetor",
+    profile: "operacao",
+    reducedMotion: true,
+    replan: (snapshot) => replanScene(snapshot, "cancelled"),
+    note: "De onde a rota parte (a entrega de A, posicao incerta), as proximas paradas com a chegada, a cancelada com 'nao va ate la. Traga o pedido de volta.', a volta, 'Preco e repasse nao mudam.' e o aviso de que o Maps/Waze do motoboy nao muda sozinho. A previa vem do duble na forma do servidor (5.5).",
+    run: openReplanPreview,
+  },
+  {
+    id: "replan-conflito",
+    title: "Publicar recusado: a corrida mudou depois da previa (409 STALE)",
+    profile: "operacao",
+    reducedMotion: true,
+    replan: (snapshot) => replanScene(snapshot, "conflict"),
+    note: "O duble responde 409 DELIVERY_RUN_REPLAN_STALE com a frase do servidor ('<C> foi entregue.'): o painel mostra o que mudou, pede OUTRA previa e espera outro toque — nada e publicado sozinho. O If-Match enviado aparece nos fatos.",
+    run: async (page) => {
+      await openReplanPreview(page);
+      await clickSelector(page, ".rd-replan .rd-replan-actions .is-primary:not([disabled])");
+      await waitCount(page, '.rd-replan .rd-replan-notice[data-notice="stale"]', (n) => n > 0, 8_000);
+      await delay(600);
+    },
+  },
+  {
+    id: "replan-sem-roteador",
+    title: "Previa sem roteador: a ordem vale, sem horarios inventados",
+    profile: "operacao",
+    reducedMotion: true,
+    replan: (snapshot) => replanScene(snapshot, "no-router"),
+    note: "`routerAvailable: false` e `ROUTER_UNAVAILABLE`: a previa aplica a ordem e diz a limitacao; sem chegada nem volta calculadas.",
+    run: openReplanPreview,
+  },
+  {
+    id: "volta-fora-de-ordem",
+    title: "B relatada antes de A: 'Rota a revisar' pela ordem da rua",
+    profile: "operacao",
+    reducedMotion: true,
+    replan: (snapshot) => replanScene(snapshot, "order"),
+    note: "V3-RUN05 na central: a proxima continua A (ordem do plano), e o servidor acusa `ORDER_DIFFERS`. A previa parte do ultimo fato (B).",
+    run: openReplanPreview,
+  },
+  {
+    id: "corrida-toda-cancelada",
+    title: "Todas as paradas restantes canceladas: so a volta",
+    profile: "operacao",
+    reducedMotion: true,
+    replan: (snapshot) => replanScene(snapshot, "all-cancelled"),
+    note: "V3-RUN07 na central: A entregue, B, C e D canceladas na rua. A previa nao mantem parada nenhuma, lista as tres com a sacola voltando e a volta a loja a partir de A — sem afirmar visita as canceladas.",
+    run: openReplanPreview,
+  },
+  {
+    id: "corrida-publicada",
+    title: "Depois de publicar: 'Rota publicada · recebida no celular · ciencia pendente'",
+    profile: "operacao",
+    reducedMotion: true,
+    replan: (snapshot) => replanScene(snapshot, "published"),
+    note: "Revisao 2 publicada, o portal carimbou o recebido (5.7) e a ciencia ainda nao veio: a linha do plano diz os tres fatos, com destaque na ciencia pendente (sacola a bordo). O titulo lembra que o Maps/Waze do motoboy nao e atualizado sozinho.",
+    run: showReplanCard,
+  },
 ];
 
 /**
@@ -727,6 +972,9 @@ async function capture(context, testCase, outDir, index) {
   const { browserCdp, port, previewUrl } = context;
   const viewport = testCase.viewport ?? DESKTOP;
   const snapshot = generateDeliverySnapshot(testCase.profile, 1, { now: new Date().toISOString() });
+  // O caso pode reescrever o instantaneo (o replanejamento, 5.8) e dizer as
+  // respostas do duble para a previa e a publicacao.
+  const replan = testCase.replan ? testCase.replan(snapshot) : null;
   const { targetId } = await browserCdp.send("Target.createTarget", { url: "about:blank" });
   const page = await CdpClient.connect(`ws://127.0.0.1:${port}/devtools/page/${targetId}`);
   try {
@@ -741,6 +989,14 @@ async function capture(context, testCase, outDir, index) {
     });
     if (viewport.mobile) {
       await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    }
+    // Captura de ESTADO, nao de movimento (V2-M16): o caso pede movimento
+    // reduzido e a tela para em repouso; a prova de movimento ligado e dos
+    // testes de tempo (o-mapa-*-mostra-agora), nunca destas imagens.
+    if (testCase.reducedMotion) {
+      await page.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+      });
     }
     if (testCase.blockMap) {
       await page.send("Network.setBlockedURLs", { urls: ["*LeafletDeliveryMap-*", "*MapboxDeliveryMap-*"] });
@@ -768,6 +1024,7 @@ async function capture(context, testCase, outDir, index) {
             )
           : null,
         receipts: testCase.receipts ? receiptEvidence(snapshot) : null,
+        replan,
       }),
     ];
     for (const source of scripts) {
@@ -823,6 +1080,21 @@ async function capture(context, testCase, outDir, index) {
           };
         })(),
         inspector: Boolean(document.querySelector("#rd-inspector")),
+        // O replanejamento (5.6/5.8): o chip, a linha do plano, o painel e o
+        // que foi enviado ao duble.
+        replan: (() => {
+          const chip = document.querySelector(".rd-run-plan-chip");
+          const status = document.querySelector(".rd-run-plan-status");
+          const panel = document.querySelector(".rd-replan");
+          if (!chip && !status && !panel) return null;
+          return {
+            chip: chip ? chip.textContent.replace(/\\s+/g, " ").trim() : null,
+            status: status ? status.textContent.replace(/\\s+/g, " ").trim() : null,
+            panel: panel ? (panel.querySelector(".rd-replan-notice")?.dataset.notice ?? (panel.querySelector(".rd-replan-keep, .rd-replan-keep-empty") ? "previa" : "aberto")) : null,
+            reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+            sent: (globalThis.__evidReplan || []).map((item) => item.step + (item.ifMatch ? " If-Match " + item.ifMatch : "")),
+          };
+        })(),
         collectDone: document.querySelectorAll(".rd-collect-done").length,
         status: [...document.querySelectorAll(".rd-run-card [role=status], .rd-run-card [role=alert]")].map((n) => n.textContent.replace(/\\s+/g, " ").trim()).slice(0, 3),
         errors: globalThis.__mawallBench?.errors?.length ?? null,
@@ -944,7 +1216,7 @@ async function main() {
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...results.map((item, index) => {
       const facts = item.facts
-        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
+        ? `cartoes ${item.facts.runCards}, linhas ${item.facts.rows}, leaflet ${item.facts.leaflet}${item.facts.planner ? ", planejador" : ""}${item.facts.refusal ? `, recusa ${item.facts.refusal.kind} ("${item.facts.refusal.text}"), foco na recusa ${item.facts.refusal.focused ? "sim" : "nao"}, elementos cortados ${item.facts.refusal.clipped}` : ""}${item.facts.inspector ? ", inspetor" : ""}${item.facts.replan ? `, replanejamento: ${[item.facts.replan.chip && `chip "${item.facts.replan.chip}"`, item.facts.replan.status && `linha "${item.facts.replan.status}"`, item.facts.replan.panel && `painel ${item.facts.replan.panel}`, item.facts.replan.sent.length ? `enviado ${item.facts.replan.sent.join(" -> ")}` : null, item.facts.replan.reducedMotion ? "movimento reduzido" : null].filter(Boolean).join(", ")}` : ""}${item.facts.collectDone ? `, recolhido ${item.facts.collectDone}` : ""}${item.facts.mapQuality ? `, modo ${item.facts.mapQuality}` : ""}${item.facts.theme ? `, tema ${item.facts.theme}` : ""}${item.facts.status?.length ? `, status: "${item.facts.status.join(" / ")}"` : ""}${item.facts.runCards ? `, cartoes com a linha sobre o cabecalho ${item.facts.runCardOverlap}` : ""}${item.facts.mapUnavailable ? ", mapa indisponivel com a doca na tela" : ""}${item.facts.receiptState ? `, recibo ${item.facts.receiptState}` : ""}${item.facts.historyRows ? `, historico ${item.facts.historyRows} linha(s)` : ""}${item.facts.cashRuns ? `, caixa ${item.facts.cashRuns} corrida(s)` : ""}${item.facts.receiptState || item.facts.historyRows || item.facts.cashRuns ? `, rolagem horizontal do painel ${item.facts.panelOverflowPx} px` : ""}${item.facts.gate ? `, aviso: ${item.facts.gate}` : ""}${item.facts.stageRows ? `, etapas em ${item.facts.stageRows} fileira(s), linha de contexto em ${item.facts.contextRows} linha(s)` : ""}, rolagem horizontal ${item.facts.horizontalOverflowPx} px, erros de runtime ${item.facts.errors}`
         : `FALHOU: ${item.error}`;
       return `| ${index + 1} | ${item.file ? `[${item.file}](${item.file})` : "—"} | ${item.title} | ${item.profile} | ${(item.viewport ?? DESKTOP).width}x${(item.viewport ?? DESKTOP).height} | ${facts} | ${item.note} |`;
     }),

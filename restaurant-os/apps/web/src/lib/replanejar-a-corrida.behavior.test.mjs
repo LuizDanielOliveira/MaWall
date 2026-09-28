@@ -460,6 +460,32 @@ test("a corrida saiu da rua com o painel aberto — o servidor recusa a previa, 
   assert.equal(posts(view, REPLAN_APPLY).length, 0);
 });
 
+test("V2-M11: a corrida sai de `runs[]` numa releitura comum com a previa aberta — o inspetor e o painel fecham com ela, e nada e publicado", async (t) => {
+  const { snapshot, at } = replanSnapshot();
+  const view = await mount(t, {
+    snapshot,
+    permissions: PERMISSIONS,
+    route: (request) =>
+      request.path === REPLAN_PREVIEW ? json(previewBody(at)) : null,
+  });
+  await openOnRoad(view);
+  await view.click(buttonNamed(card(view), "Revisar a corrida"));
+  await view.until(() => view.$(".rd-replan .rd-replan-keep"), "a previa na tela");
+  const reads = () =>
+    view.requests.filter((request) => request.path === "/delivery/map-snapshot")
+      .length;
+  const before = reads();
+  // Entre um toque e outro, a corrida foi recolhida em outro tablet: a
+  // proxima leitura (tempo real, foco) ja nao a traz.
+  snapshot.runs = snapshot.runs.filter((run) => run.id !== RUN_B);
+  await view.refetch();
+  await view.until(() => reads() > before, "a releitura comum");
+  await view.until(() => !view.$("#rd-inspector"), "o inspetor fechou com a corrida");
+  assert.ok(!view.$(".rd-replan"), "nenhum painel sobre nada");
+  assert.equal(posts(view, REPLAN_APPLY).length, 0, "nada publicado");
+  assert.equal(posts(view, REPLAN_PREVIEW).length, 1, "nenhuma previa nova");
+});
+
 test("sem `delivery.dispatch`: o chip avisa, mas nem o cartao nem o inspetor oferecem revisar", async (t) => {
   const { snapshot } = replanSnapshot();
   const view = await mount(t, {
@@ -595,12 +621,17 @@ test("V2-U05: o planejador mostra quem sai e quem fica e despacha a composicao q
     ],
   );
   const confirm = () => planner().querySelector("footer .is-primary");
+  // Sem ritual de modais (5.8): a composicao e o despacho moram no proprio
+  // planejador, e a recusa tambem.
+  const dialogs = () => view.$$('[role="dialog"], [aria-modal="true"], dialog[open]');
+  assert.equal(dialogs().length, 0, "nenhum modal para conferir a composicao");
   await view.until(() => !confirm().disabled, "o despacho liberado");
   await view.click(confirm());
   await view.until(
     () => planner()?.querySelector('.rd-route-error[role="alert"]'),
     "a frase do servidor no planejador",
   );
+  assert.equal(dialogs().length, 0, "nem a recusa abre modal");
   assert.equal(
     text(planner().querySelector('.rd-route-error[role="alert"]')),
     "As entregas desta saída mudaram desde que você conferiu. Confira de novo e despache.",

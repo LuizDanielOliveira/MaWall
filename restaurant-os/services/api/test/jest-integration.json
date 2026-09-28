@@ -62,6 +62,7 @@
     "<rootDir>/delivery/delivery-settlement-concurrency.integration.spec.ts",
     "<rootDir>/delivery/delivery-snapshot-load.integration.spec.ts",
     "<rootDir>/delivery/legacy-runs-inventory.integration.spec.ts",
+    "<rootDir>/delivery/legacy-runs-materialize.integration.spec.ts",
     "<rootDir>/delivery/physical-completion.integration.spec.ts",
     "<rootDir>/delivery/physical-completion-concurrency.integration.spec.ts",
     "<rootDir>/delivery/physical-completion-repair.integration.spec.ts",

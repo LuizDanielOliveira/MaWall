@@ -145,6 +145,7 @@ describe('replanejamento da corrida (integracao, Entregas V3 5.5)', () => {
       expect(antes.progress?.divergence).toContain('STOP_REMOVED');
       expect(antes.progress?.needsReview).toBe(true);
       const dinheiro = await colunasDeDinheiro(prisma, w, [a, b, c]);
+      const registros = await registrosDeDinheiro(prisma, w);
       const portalAntes = await revisaoDoPortal(prisma, w);
       const seqDeC = (await linha(prisma, w, c)).routeSeq;
 
@@ -262,6 +263,9 @@ describe('replanejamento da corrida (integracao, Entregas V3 5.5)', () => {
       );
       // Dinheiro, distancia paga e promessa: intactos.
       expect(await colunasDeDinheiro(prisma, w, [a, b, c])).toEqual(dinheiro);
+      // E nenhuma linha de dinheiro do tenant nasceu ou mudou com a previa e
+      // a publicacao (V2-C05: o estorno, quando ha, e do cancelamento).
+      expect(await registrosDeDinheiro(prisma, w)).toEqual(registros);
 
       // A referencia do plano novo: a perna de C sai de A, com a rua medida,
       // incerta desde a aplicacao; nada mais a revisar.
@@ -1413,6 +1417,27 @@ async function colunasDeDinheiro(
     },
     orderBy: { id: 'asc' },
   });
+}
+
+/**
+ * AS TABELAS DE DINHEIRO do tenant, linha a linha (V2-C05 no 5.8): conta,
+ * cobranca, estorno, recebimento externo, reversao e movimento de caixa. O
+ * replanejamento nao escreve em nenhuma; o estorno de uma parada cancelada e
+ * do `cancelDelivery`, antes dele.
+ */
+async function registrosDeDinheiro(prisma: PrismaService, w: World) {
+  const where = { tenantId: w.tenantId };
+  const orderBy = { id: 'asc' } as const;
+  const [bills, charges, refunds, external, reversals, cash] =
+    await Promise.all([
+      prisma.bill.findMany({ where, orderBy }),
+      prisma.paymentCharge.findMany({ where, orderBy }),
+      prisma.refundIntent.findMany({ where, orderBy }),
+      prisma.externalPaymentRecord.findMany({ where, orderBy }),
+      prisma.paymentReversal.findMany({ where, orderBy }),
+      prisma.cashMovement.findMany({ where, orderBy }),
+    ]);
+  return { bills, charges, refunds, external, reversals, cash };
 }
 
 /** O retrato inteiro das paradas e da corrida (para "banco identico"). */

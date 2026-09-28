@@ -6,11 +6,12 @@ import {
   TenantIntegrationHarness,
   type TenantScopedFixture,
 } from '../testing/tenant-integration-harness';
-import { runLegacyRunsCli } from './legacy-runs-inventory.cli';
 import {
-  DeliveryLegacyRunsInventory,
-  type LegacyRunsReport,
-} from './legacy-runs-inventory';
+  runLegacyRunsCli,
+  type LegacyRunsDryRunReport,
+} from './legacy-runs-inventory.cli';
+import { DeliveryLegacyRunsInventory } from './legacy-runs-inventory';
+import { DeliveryLegacyRunsMaterializer } from './legacy-runs-materialize';
 
 jest.setTimeout(60_000);
 
@@ -165,11 +166,14 @@ describe('delivery:legacy-runs --dry-run (integracao, Entregas V3 5.0)', () => {
       .spyOn(process.stderr, 'write')
       .mockImplementation(() => true);
     // FORA de qualquer escopo: quem abre o escopo do tenant e o CLI.
-    const report: LegacyRunsReport = await runLegacyRunsCli(
+    // Desde o 5.8 o dry-run traz tambem o plano da materializacao — e
+    // continua sem escrever nada (o retrato do fim).
+    const report = (await runLegacyRunsCli(
       ['--tenant=' + tenantId, '--dry-run'],
       () =>
         Promise.resolve({
           inventory: new DeliveryLegacyRunsInventory(prisma),
+          materializer: new DeliveryLegacyRunsMaterializer(prisma),
           tenantContext: {
             runWithTenant: <T>(id: string, callback: () => T): T => {
               escopos.push(id);
@@ -181,8 +185,12 @@ describe('delivery:legacy-runs --dry-run (integracao, Entregas V3 5.0)', () => {
     ).finally(() => {
       stdout.mockRestore();
       stderr.mockRestore();
-    });
+    })) as LegacyRunsDryRunReport;
     expect(escopos).toEqual([tenantId]);
+    expect(report.materialization).toMatchObject({
+      mode: 'dry-run',
+      totals: { materialize: 3, skippedAmbiguous: 1, linkedStops: 0 },
+    });
 
     const porFilial = Object.fromEntries(
       report.branches.map((row) => [row.branchId, row]),

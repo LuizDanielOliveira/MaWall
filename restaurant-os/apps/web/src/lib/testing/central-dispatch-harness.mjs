@@ -220,6 +220,15 @@ export async function loadCentral({ stubs = {} } = {}) {
         );
         await flush();
       },
+      /**
+       * Uma releitura COMUM (o que o tempo real ou o foco pedem): invalida as
+       * consultas e deixa o snapshot ser lido de novo. V2-M11 no 5.8.
+       */
+      refetch: async () => {
+        await React.act(async () => client.invalidateQueries());
+        await flush();
+        await flush();
+      },
       dispatches: () =>
         requests.filter(
           (request) =>
