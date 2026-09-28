@@ -239,9 +239,13 @@ export function historyPage(items, over = {}) {
  * O duble de `apiFetch` (`lib/api.ts`) nos testes montados: as leituras do
  * recibo e do historico viram chamadas NOMEADAS no mesmo registro das outras
  * (`deliveryRunReceipt`, `deliveryRunHistory`, `financeRunReceipt`,
- * `financeRunHistory`), com `[token, runId|query, options]`.
+ * `financeRunHistory`), com `[token, runId|query, options]`. A correcao da
+ * contagem (6.5) vira `deliveryRunCorrection`, com `options` inteiro (metodo,
+ * corpo, `If-Match` e a chave do gesto).
  */
 export const API_FETCH_STUB = `export const apiFetch = (path, options = {}) => {
+  const correction = /^\\/delivery\\/runs\\/([^/]+)\\/receipt\\/corrections$/.exec(path);
+  if (correction) return globalThis.__deliveryApi("deliveryRunCorrection", [options.token, decodeURIComponent(correction[1]), options]);
   const receipt = /^\\/delivery\\/(finance\\/)?runs\\/([^/]+)\\/receipt$/.exec(path);
   if (receipt) return globalThis.__deliveryApi(receipt[1] ? "financeRunReceipt" : "deliveryRunReceipt", [options.token, decodeURIComponent(receipt[2]), options]);
   const history = /^\\/delivery\\/(finance\\/)?runs$/.exec(path);

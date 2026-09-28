@@ -107,6 +107,11 @@ export type ReceiptStopView = {
   changeCents: number;
   paymentIds: string[];
   cashRegisterId: string | null;
+  /**
+   * A revisao da declaracao da porta que valia no fato (identidade interna,
+   * so equipe). Opcional: o servidor anterior ao 6.5 nao a manda.
+   */
+  declaration?: { id: string; revision: number } | null;
 };
 
 export type ReceiptRevisionView = {
@@ -303,6 +308,50 @@ export function fetchRunHistory(
     signal,
     query: { ...query },
   });
+}
+
+/**
+ * A CORRECAO DA CONTAGEM (Entregas V3 6.5, FIN03) —
+ * `POST /delivery/runs/:runId/receipt/corrections`, a mesma rota para a doca e
+ * para o caixa (a permissao e `delivery.deliver` + `cash_register.adjust`, nao
+ * a tela). O corpo so diz o valor, o motivo e a revisao que o operador viu: a
+ * DIFERENCA e medida no servidor, contra o esperado da revisao cabeca. A
+ * versao da corrida vai no `If-Match` e a chave e a do GESTO (quem chama a
+ * guarda para o "Conferir envio" depois de uma resposta incerta).
+ */
+export type RunCountCorrectionBody = {
+  countedCashCents: number;
+  reason: string;
+  baseReceiptId: string;
+};
+
+export type RunCountCorrectionResult = {
+  ok: true;
+  runId: string;
+  receiptId: string;
+  seq: number;
+  supersedesId: string | null;
+  expectedCashCents: number;
+  countedCashCents: number;
+  differenceCents: number;
+};
+
+export function correctRunCount(
+  token: string,
+  runId: string,
+  body: RunCountCorrectionBody,
+  options: { version: number; idempotencyKey: string },
+): Promise<RunCountCorrectionResult> {
+  return apiFetch<RunCountCorrectionResult>(
+    `/delivery/runs/${encodeURIComponent(runId)}/receipt/corrections`,
+    {
+      token,
+      method: "POST",
+      body,
+      idempotencyKey: options.idempotencyKey,
+      headers: { "If-Match": `"${options.version}"` },
+    },
+  );
 }
 
 /**

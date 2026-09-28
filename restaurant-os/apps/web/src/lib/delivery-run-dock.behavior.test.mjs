@@ -63,6 +63,8 @@ const { RoutesDeliveries } =
 const { RealtimeConnectionContext, RealtimeContext } = await import(
   "../realtime/use-realtime.ts"
 );
+// A sessao do painel (Entregas V3 6.5): o recibo le as permissoes dela.
+const { AuthContext } = await import("../auth/use-auth.ts");
 const { ApiError } = await import("./api-error.ts");
 const { configureFormatting } = await import("../ui/formatters.ts");
 configureFormatting({
@@ -407,6 +409,9 @@ async function mount(t, options = {}) {
     // Os eventos do tempo real (`RealtimeContext.events`), para o recibo que
     // se refaz com o aviso da propria corrida (Entregas V3 6.3).
     withEvents = false,
+    // As permissoes da SESSAO (`AuthContext`), que o recibo le para mostrar
+    // "Corrigir contagem" (6.5). Sem elas nao ha provedor, como antes.
+    sessionPermissions = null,
   } = options;
   const live = { events: [] };
   const dom = new JSDOM('<div id="root"></div>', {
@@ -524,13 +529,27 @@ async function mount(t, options = {}) {
         realtimeActive: true,
       }),
     );
-    const connected = realtime
+    const withRealtime = realtime
       ? React.createElement(
           RealtimeConnectionContext.Provider,
           { value: realtime },
           tree,
         )
       : tree;
+    const connected = sessionPermissions
+      ? React.createElement(
+          AuthContext.Provider,
+          {
+            value: {
+              token: TOKEN,
+              user: { id: OPERATOR_ID, permissions: sessionPermissions },
+              sessionVersion: 1,
+              authorizationRevision: 1,
+            },
+          },
+          withRealtime,
+        )
+      : withRealtime;
     return withEvents
       ? React.createElement(
           RealtimeContext.Provider,
@@ -3179,5 +3198,328 @@ test("6.4: 'Recolhimentos neste caixa' pede o historico filtrado pelo caixa e di
   assert.equal(
     spaced(empty.host),
     "Recolhimentos neste caixa Nenhuma corrida teve dinheiro lançado neste caixa.",
+  );
+});
+
+/* ------------------------------------------------------------------------ */
+/* Entregas V3 6.5 — "Corrigir contagem" no recibo                           */
+/* ------------------------------------------------------------------------ */
+
+const CORRECTOR = [...ALL_PERMISSIONS, "cash_register.adjust"];
+const R1 = "rcpt_000000CAIXA1";
+const R2 = "rcpt_000000CORR2";
+
+/** A doca com a corrida A recolhida, caixa fechado: contou 90 contra 100. */
+function pendingSnapshotA() {
+  const data = snapshot();
+  data.runs[0] = runA({
+    version: 4,
+    phase: "AT_STORE",
+    collectedAt: iso(5),
+    returnedAt: iso(5),
+    collectionReceiptId: R1,
+    settlementPendingReason: "CASH_REGISTER_CLOSED",
+  });
+  return data;
+}
+
+/** O recibo DEPOIS da correcao: R1 como foi gravada, R2 a correcao. */
+function correctedRunAReceipt() {
+  const before = pendingRunAReceipt();
+  const corrected = {
+    ...before.current.custody,
+    changeFundReturnedCents: 1500,
+    count: {
+      kind: "CORRECTED",
+      countedCashCents: 9500,
+      differenceCents: -500,
+      reason: "Nota achada na mochila",
+      hasReason: true,
+      fromSeq: 2,
+      fromReceiptId: R2,
+    },
+  };
+  const receipt = staffReceipt({
+    runId: RUN_A,
+    receiptId: R2,
+    at: iso(1),
+    revisions: [
+      before.revisions[0],
+      revision(R2, 2, {
+        kind: "COUNT_CORRECTION",
+        at: iso(1),
+        supersedes: R1,
+        settlement: "PENDING",
+        pendingReason: "CASH_REGISTER_CLOSED",
+        custody: corrected,
+      }),
+    ],
+  });
+  return { ...receipt, run: { ...receipt.run, version: 5 } };
+}
+
+/** Abre o recibo da corrida A pelo "Ver recibo" do cartao pendente. */
+async function openPendingReceipt(view) {
+  await view.tab("collect");
+  const card = view.$(`.rd-run-card[data-run-id="${RUN_A}"]`);
+  await view.click(
+    [...card.querySelectorAll("button")].find((button) => text(button) === "Ver recibo"),
+  );
+  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "o recibo abre");
+}
+
+const correctionCalls = (view) =>
+  view.calls.filter((call) => call.method === "deliveryRunCorrection");
+const receiptReads = (view) =>
+  view.calls.filter((call) => call.method === "deliveryRunReceipt").length;
+
+/** Abre o formulario e preenche valor e motivo. */
+async function fillCorrection(view, amount, reason) {
+  await view.click(view.buttonNamed("Corrigir contagem"));
+  const form = view.$("#rd-inspector .rr-correction-form");
+  assert.ok(form, "o formulario abre inline, no recibo");
+  const [counted, motivo] = form.querySelectorAll("input");
+  assert.equal(view.document.activeElement, counted, "o foco vai para o valor");
+  await view.type(counted, amount);
+  await view.type(motivo, reason);
+  return form;
+}
+
+test("V3-FIN03 (6.5): sem cash_register.adjust na sessao o recibo NAO oferece 'Corrigir contagem'", async (t) => {
+  const view = await mount(t, {
+    data: pendingSnapshotA(),
+    sessionPermissions: ALL_PERMISSIONS,
+  });
+  view.handlers.deliveryRunReceipt = async () => pendingRunAReceipt();
+  await openPendingReceipt(view);
+  assert.equal(view.$("#rd-inspector [data-section='correction']"), null);
+  assert.equal(view.buttonNamed("Corrigir contagem"), undefined);
+});
+
+test("V3-FIN03 (6.5): sem contagem gravada (nada em especie) nao ha formulario, mesmo com as duas permissoes", async (t) => {
+  const view = await mount(t, {
+    data: pendingSnapshotA(),
+    sessionPermissions: CORRECTOR,
+  });
+  const semEspecie = pendingRunAReceipt();
+  const nothing = {
+    kind: "NOT_APPLICABLE",
+    countedCashCents: null,
+    differenceCents: null,
+    reason: null,
+    hasReason: false,
+    fromSeq: null,
+    fromReceiptId: null,
+  };
+  semEspecie.current = {
+    ...semEspecie.current,
+    custody: { ...semEspecie.current.custody, count: nothing, changeFundReturnedCents: null },
+  };
+  view.handlers.deliveryRunReceipt = async () => semEspecie;
+  await openPendingReceipt(view);
+  assert.equal(view.$("#rd-inspector [data-section='correction']"), null);
+});
+
+test("V3-FIN03 (6.5): UM POST com If-Match, a revisao vista e a chave do gesto; o duplo toque faz uma chamada; o recibo e relido e o R1 fica como foi gravado", async (t) => {
+  const view = await mount(t, {
+    data: pendingSnapshotA(),
+    sessionPermissions: CORRECTOR,
+  });
+  let corrected = false;
+  view.handlers.deliveryRunReceipt = async () =>
+    corrected ? correctedRunAReceipt() : pendingRunAReceipt();
+  let release;
+  view.handlers.deliveryRunCorrection = () =>
+    new Promise((resolve) => {
+      release = () => {
+        corrected = true;
+        resolve({
+          ok: true,
+          runId: RUN_A,
+          receiptId: R2,
+          seq: 2,
+          supersedesId: R1,
+          expectedCashCents: 10000,
+          countedCashCents: 9500,
+          differenceCents: -500,
+        });
+      };
+    });
+  await openPendingReceipt(view);
+  const section = view.$("#rd-inspector [data-section='correction']");
+  assert.ok(section, "a secao nasce com as duas permissoes e uma contagem");
+  // Fechada: so o botao. Nada do formulario no caminho de quem so confere.
+  assert.equal(view.$("#rd-inspector .rr-correction-form"), null);
+  const form = await fillCorrection(view, "95,00", "  Nota achada na mochila ");
+  // O formulario mostra os numeros DO SERVIDOR; nenhuma diferenca calculada.
+  assert.match(spaced(form), /Esperado R\$ 100,00 Contado agora R\$ 90,00/);
+  assert.doesNotMatch(spaced(form), /R\$ 5,00/);
+
+  const reads = receiptReads(view);
+  const submit = view.buttonNamed("Registrar correção");
+  await React.act(async () => {
+    submit.click();
+    submit.click();
+  });
+  await view.flush();
+  assert.equal(correctionCalls(view).length, 1, "o duplo toque faz UM envio");
+  const [call] = correctionCalls(view);
+  const [token, runId, options] = call.args;
+  assert.equal(token, TOKEN);
+  assert.equal(runId, RUN_A);
+  assert.equal(options.method, "POST");
+  assert.deepEqual(options.body, {
+    countedCashCents: 9500,
+    reason: "Nota achada na mochila",
+    baseReceiptId: R1,
+  });
+  assert.deepEqual(options.headers, { "If-Match": '"4"' });
+  assert.match(
+    options.idempotencyKey,
+    /^delivery\.run\.receipt\.correct\.run_01HXYZABCDEF\.[A-Za-z0-9-]+$/,
+  );
+  // Enquanto o envio esta em voo, os campos ficam presos.
+  assert.equal(form.querySelector("input").readOnly, true);
+  assert.equal(view.buttonNamed("Registrando…")?.disabled, true);
+
+  await React.act(async () => release());
+  await view.waitFor(
+    () =>
+      view.$("#rd-inspector .rr-correction-notice")?.textContent ===
+      "Correção registrada como R2.",
+    "a correcao e anunciada",
+  );
+  assert.equal(
+    view.$("#rd-inspector .rr-correction-notice").getAttribute("role"),
+    "status",
+  );
+  await view.waitFor(() => receiptReads(view) > reads, "o recibo e relido");
+  await view.waitFor(
+    () => view.$$("#rd-inspector .rr-timeline > li").length === 2,
+    "a linha do tempo ganha a R2",
+  );
+  const entries = view.$$("#rd-inspector .rr-timeline > li");
+  assert.deepEqual(entries.map((entry) => entry.dataset.revision), [R1, R2]);
+  const first = spaced(entries[0]);
+  assert.match(first, /^R1 Recolhimento/);
+  assert.match(first, /Contado R\$ 90,00 contado no balcão/);
+  assert.match(first, /Motivo faltou troco/);
+  assert.equal(entries[0].hasAttribute("data-current"), false);
+  const second = spaced(entries[1]);
+  assert.match(second, /^R2 Correção da contagem/);
+  assert.match(second, /Contado R\$ 95,00 corrigido/);
+  assert.match(second, /Motivo Nota achada na mochila/);
+  assert.equal(entries[1].hasAttribute("data-current"), true);
+  // O formulario fechou e o foco voltou ao botao que o abriu.
+  assert.equal(view.$("#rd-inspector .rr-correction-form"), null);
+  assert.equal(
+    view.document.activeElement,
+    view.buttonNamed("Corrigir contagem"),
+  );
+  assert.equal(correctionCalls(view).length, 1);
+});
+
+test("V3-FIN03 (6.5): resposta incerta rele o recibo, prende os campos e 'Conferir envio' repete a MESMA chave com o MESMO pedido", async (t) => {
+  const view = await mount(t, {
+    data: pendingSnapshotA(),
+    sessionPermissions: CORRECTOR,
+  });
+  view.handlers.deliveryRunReceipt = async () => pendingRunAReceipt();
+  let attempt = 0;
+  view.handlers.deliveryRunCorrection = async () => {
+    attempt += 1;
+    if (attempt === 1) throw new ApiError("sem rede", 0, null);
+    return {
+      ok: true,
+      runId: RUN_A,
+      receiptId: R2,
+      seq: 2,
+      supersedesId: R1,
+      expectedCashCents: 10000,
+      countedCashCents: 9500,
+      differenceCents: -500,
+    };
+  };
+  await openPendingReceipt(view);
+  const form = await fillCorrection(view, "95,00", "Nota achada na mochila");
+  const reads = receiptReads(view);
+  await view.click(view.buttonNamed("Registrar correção"));
+  await view.waitFor(
+    () => view.buttonNamed("Conferir envio"),
+    "a incerteza oferece conferir",
+  );
+  assert.match(
+    view.$("#rd-inspector .rr-correction-notice").textContent,
+    /^Sem confirmação do envio/,
+  );
+  await view.waitFor(() => receiptReads(view) > reads, "o recibo e relido na incerteza");
+  // Os campos ficam presos ao que foi enviado.
+  const [counted, motivo] = form.querySelectorAll("input");
+  assert.equal(counted.readOnly, true);
+  assert.equal(motivo.readOnly, true);
+  assert.equal(counted.value, "95,00");
+  assert.equal(view.buttonNamed("Registrar correção"), undefined);
+
+  await view.click(view.buttonNamed("Conferir envio"));
+  await view.waitFor(() => correctionCalls(view).length === 2, "o reenvio");
+  const [first, second] = correctionCalls(view).map((call) => call.args[2]);
+  assert.equal(second.idempotencyKey, first.idempotencyKey, "a MESMA chave");
+  assert.deepEqual(second.body, first.body, "o MESMO corpo");
+  assert.deepEqual(second.headers, first.headers, "o MESMO If-Match");
+  await view.waitFor(
+    () =>
+      view.$("#rd-inspector .rr-correction-notice")?.textContent ===
+      "Correção registrada como R2.",
+    "o reenvio confirma a correcao",
+  );
+  assert.equal(correctionCalls(view).length, 2);
+});
+
+test("V3-FIN03 (6.5): recusa nomeada (409 recibo mudou) rele o recibo, fecha o gesto e o proximo toque leva chave NOVA", async (t) => {
+  const view = await mount(t, {
+    data: pendingSnapshotA(),
+    sessionPermissions: CORRECTOR,
+  });
+  view.handlers.deliveryRunReceipt = async () => pendingRunAReceipt();
+  let attempt = 0;
+  view.handlers.deliveryRunCorrection = async () => {
+    attempt += 1;
+    if (attempt === 1) {
+      throw new ApiError("mudou", 409, {
+        code: "DELIVERY_RUN_VERSION_CONFLICT",
+        current: null,
+      });
+    }
+    throw new ApiError("igual", 409, { code: "DELIVERY_RUN_COUNT_NO_CHANGE" });
+  };
+  await openPendingReceipt(view);
+  await fillCorrection(view, "95,00", "Nota achada na mochila");
+  const reads = receiptReads(view);
+  await view.click(view.buttonNamed("Registrar correção"));
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-correction-notice[data-tone='error']"),
+    "a recusa e dita",
+  );
+  assert.match(
+    view.$("#rd-inspector .rr-correction-notice").textContent,
+    /O recibo mudou desde que foi aberto/,
+  );
+  assert.equal(
+    view.$("#rd-inspector .rr-correction-notice").getAttribute("role"),
+    "alert",
+  );
+  await view.waitFor(() => receiptReads(view) > reads, "o recibo velho e relido");
+  // O formulario continua aberto e editavel; o proximo toque e outro gesto.
+  assert.equal(view.$("#rd-inspector .rr-correction-form input").readOnly, false);
+  await view.click(view.buttonNamed("Registrar correção"));
+  await view.waitFor(() => correctionCalls(view).length === 2, "o segundo gesto");
+  const [first, second] = correctionCalls(view).map((call) => call.args[2]);
+  assert.notEqual(second.idempotencyKey, first.idempotencyKey, "chave NOVA");
+  await view.waitFor(
+    () =>
+      /mesmo da contagem atual/.test(
+        view.$("#rd-inspector .rr-correction-notice")?.textContent ?? "",
+      ),
+    "a segunda recusa e dita",
   );
 });

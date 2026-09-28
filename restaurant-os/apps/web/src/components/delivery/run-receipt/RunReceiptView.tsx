@@ -2,6 +2,7 @@ import { useContext, useEffect, useId, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Receipt } from "lucide-react";
+import { AuthContext } from "../../../auth/use-auth";
 import { RealtimeContext } from "../../../realtime/use-realtime";
 import type { RealtimeEvent } from "../../../realtime/RealtimeProvider";
 import { formatDateTime } from "../../../ui/formatters";
@@ -12,7 +13,9 @@ import {
   type RunReceiptSource,
 } from "./run-receipt-api";
 import { buildRunReceiptModel, type ReceiptRow } from "./run-receipt-model";
+import { canCorrectCount } from "./run-receipt-correction";
 import { receiptText, receiptValueText } from "./run-receipt-text";
+import { RunCountCorrection } from "./RunCountCorrection";
 import "./run-receipt.css";
 
 /**
@@ -90,6 +93,13 @@ export function RunReceiptView({
     () => (query.data ? buildRunReceiptModel(query.data) : null),
     [query.data],
   );
+  /*
+   * QUEM PODE CORRIGIR A CONTAGEM (6.5): as permissoes da sessao, lidas do
+   * contexto de autenticacao que o painel ja monta. Opcional como o do tempo
+   * real: sem provedor (testes, superficies sem sessao) o formulario nao nasce,
+   * e o servidor continua sendo quem decide (403).
+   */
+  const permissions = useContext(AuthContext)?.user?.permissions ?? null;
 
   if (!model) {
     return (
@@ -192,6 +202,15 @@ export function RunReceiptView({
         <p className="rr-tag">{receiptText(t, model.remuneration.tag)}</p>
         <ReceiptRows rows={model.remuneration.rows} />
       </section>
+
+      {/* CORRIGIR CONTAGEM (6.5): so com as duas permissoes e uma contagem. */}
+      {query.data && canCorrectCount(permissions, query.data) && (
+        <RunCountCorrection
+          token={token}
+          projection={query.data}
+          onChanged={() => void queryClient.invalidateQueries({ queryKey })}
+        />
+      )}
     </article>
   );
 }

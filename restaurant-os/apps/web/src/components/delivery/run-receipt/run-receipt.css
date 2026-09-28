@@ -275,6 +275,81 @@
 }
 
 /* -------------------------------------------------------------------------- */
+/* Corrigir contagem (Entregas V3 6.5): inline, no fim do recibo               */
+/* -------------------------------------------------------------------------- */
+.rr-correction {
+  justify-items: start;
+}
+
+.rr-correction-form {
+  display: grid;
+  gap: 0.5rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.rr-correction-form .rr-rows {
+  padding-block: 0.25rem;
+}
+
+.rr-field small {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+}
+
+.rr-field small[role="alert"],
+.rr-field input[aria-invalid="true"] {
+  color: var(--ros-danger-strong);
+}
+
+.rr-field input[aria-invalid="true"] {
+  border-color: var(--ros-danger-strong);
+}
+
+.rr-field input:read-only {
+  background: var(--ros-surface-soft);
+}
+
+.rr-correction-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.rr-btn[data-variant="primary"] {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.rr-btn:disabled:not([aria-busy]) {
+  cursor: not-allowed;
+}
+
+.rr-correction-notice {
+  margin: 0;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.625rem;
+  background: var(--ros-surface-soft);
+  font-weight: 600;
+}
+
+.rr-correction-notice[data-tone="ok"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.rr-correction-notice[data-tone="warn"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.rr-correction-notice[data-tone="error"] {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+/* -------------------------------------------------------------------------- */
 /* O historico e as linhas de corrida                                          */
 /* -------------------------------------------------------------------------- */
 .rr-filters {
