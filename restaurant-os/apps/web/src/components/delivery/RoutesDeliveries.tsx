@@ -2641,11 +2641,14 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               onClick={() => openIncidents()}
             >
               <TriangleAlert size={14} aria-hidden="true" />
-              {stats.openIncidents}
-              {/* Na doca estreita (tablet) a palavra some: fica o numero. */}
-              <span className="rd-dock-incidents-word">
-                {" "}
-                {t("delivery.incidents.word", { count: stats.openIncidents })}
+              {/* Um item so (numero + palavra): o `gap` do botao nao entra
+                  entre os dois. Na doca estreita a palavra some. */}
+              <span>
+                {stats.openIncidents}
+                <span className="rd-dock-incidents-word">
+                  {" "}
+                  {t("delivery.incidents.word", { count: stats.openIncidents })}
+                </span>
               </span>
             </button>
           )}
