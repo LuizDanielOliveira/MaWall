@@ -61,7 +61,7 @@ export function isStrictlyNewer(
 
 /**
  * Funde o instantaneo que chegou com o que esta no cache sem regredir
- * nenhuma corrida nem entrega. Devolve `incoming` quando nada muda.
+ * nenhuma corrida, entrega nem posicao. Devolve `incoming` quando nada muda.
  */
 export function monotonicSnapshot(
   cached: DeliveryOverview | null | undefined,
@@ -126,10 +126,52 @@ export function monotonicSnapshot(
     if (changed) deliveries = next;
   }
 
-  if (runs === incoming.runs && deliveries === incoming.deliveries) {
+  /*
+   * A POSICAO TAMBEM NAO ANDA PARA TRAS (Entregas V3, incremento 7 —
+   * V3-PER02). A batida de GPS entra no cache pelo evento
+   * (`patchCourierPosition`), sem refetch; um poll que saiu do servidor antes
+   * dela chega com a posicao anterior. O carimbo do servidor
+   * (`lastPositionAt`) decide, como a versao decide acima: so fica a do cache
+   * quando ela e ESTRITAMENTE mais nova. Empate ou carimbo ilegivel, vale o
+   * que chegou — e e assim que a posicao envelhecida (`position: null`) sai.
+   */
+  let couriers = incoming.couriers;
+  if (Array.isArray(incoming.couriers) && Array.isArray(cached.couriers)) {
+    const byId = new Map(cached.couriers.map((courier) => [courier.id, courier]));
+    let changed = false;
+    const next = incoming.couriers.map((courier) => {
+      const old = byId.get(courier.id);
+      if (
+        !old?.position ||
+        !(
+          Date.parse(old.lastPositionAt ?? "") >
+          Date.parse(courier.lastPositionAt ?? "")
+        )
+      )
+        return courier;
+      changed = true;
+      return {
+        ...courier,
+        position: old.position,
+        lastPositionAt: old.lastPositionAt,
+        lastSeenAt: old.lastSeenAt,
+      };
+    });
+    if (changed) couriers = next;
+  }
+
+  if (
+    runs === incoming.runs &&
+    deliveries === incoming.deliveries &&
+    couriers === incoming.couriers
+  ) {
     return incoming;
   }
-  return { ...incoming, runs, deliveries };
+  // So as chaves que o servidor mandou: uma chave `undefined` a mais tiraria
+  // do structural sharing um instantaneo igual em valor.
+  const merged = { ...incoming, runs, deliveries };
+  if (couriers !== incoming.couriers) merged.couriers = couriers;
+  return merged;
 }
 
 /**

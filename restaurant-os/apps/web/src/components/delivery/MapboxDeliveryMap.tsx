@@ -631,6 +631,19 @@ function circleRing(
   return ring;
 }
 
+/** Um numero por OBJETO (identidade), para assinar geometria sem le-la. */
+const objectIds = new WeakMap<object, number>();
+let lastObjectId = 0;
+function objectId(value: object): number {
+  let id = objectIds.get(value);
+  if (id === undefined) {
+    lastObjectId += 1;
+    id = lastObjectId;
+    objectIds.set(value, id);
+  }
+  return id;
+}
+
 function readThemeAttribute(): "dark" | "light" {
   if (typeof document === "undefined") return "light";
   return document.documentElement.getAttribute("data-theme") === "dark"
@@ -804,6 +817,7 @@ function createMarker(
     options.keepVisible || withinViewport(lng, lat, options.bounds ?? null);
   let moving = false;
   let parked = false;
+  let selected = false;
   const marker = new gl.Marker({
     element: root,
     anchor: options.anchor,
@@ -895,6 +909,9 @@ function createMarker(
     setHtml: (html) => {
       renderTrustedMarkup(content, html);
       vehicleEl = content.querySelector<HTMLElement>(".rd-veh");
+      // O markup novo nasce sem a classe: a selecao vigente volta com ele.
+      if (selected)
+        content.querySelector(".rd-pin-drop")?.classList.add("rd-pin-sel");
     },
     setBearing: (deg) => {
       vehicleEl?.style.setProperty("--bearing", `${deg}deg`);
@@ -906,7 +923,12 @@ function createMarker(
     setTip,
     setTipOpen: (open) => tip?.classList.toggle("is-open", open),
     flash,
-    setSelected: (selected) => {
+    // So a TRANSICAO escreve (como `setMoving`): o reconcile de cada batida
+    // de GPS passa por todos os pinos ricos, e uma consulta ao DOM mais um
+    // `toggle` por pino, sem nada mudar, e trabalho que nao aparece na tela.
+    setSelected: (nextSelected) => {
+      if (selected === nextSelected) return;
+      selected = nextSelected;
       content
         .querySelector(".rd-pin-drop")
         ?.classList.toggle("rd-pin-sel", selected);
@@ -1763,8 +1785,13 @@ export const MapboxDeliveryMap = memo(
             focused,
           );
         }
-        // A moto e da CORRIDA; selecionada e a parada da vez dela.
+        // A moto e da CORRIDA; selecionada e a parada da vez dela. A moto
+        // SIMULADA de quem tem posicao real fica fora da tela (o laco a
+        // esconde): devolve-la aqui a punha de volta no DOM a cada reconcile
+        // e a cada `moveend`, para o laco tirar de novo no passo seguinte —
+        // duas motos da mesma pessoa entre um e outro (V3-PER02, inc. 7).
         for (const entry of vehicles.current.values()) {
+          if (entry.live) continue;
           entry.marker.syncVisibility(
             viewportBounds.current,
             entry.leadId === selectedIdRef.current,
@@ -2030,34 +2057,32 @@ export const MapboxDeliveryMap = memo(
 
         // --- ZONAS (raio + taxa) como um unico source GeoJSON, cor por feature.
         // A assinatura (raio + taxa + cor da paleta, que muda com o tema) evita
-        // reescrever o source quando um refetch traz as mesmas zonas.
-        const sortedZones = [...zones].sort((a, b) => b.maxKm - a.maxKm);
-        const zoneFeatures: GeoFeature[] = [];
+        // reescrever o source quando um refetch traz as mesmas zonas — e os
+        // aneis so sao calculados quando ela muda (V3-PER02: uma batida de GPS
+        // reconcilia, e nao ha geometria de zona a refazer por isso).
+        const sortedZones = showZones
+          ? [...zones].sort((a, b) => b.maxKm - a.maxKm)
+          : [];
+        const zoneColor = (index: number) =>
+          palette.zones[(sortedZones.length - 1 - index) % palette.zones.length];
         let zonesSignature = `${originLng}:${originLat}|`;
-        if (showZones) {
-          sortedZones.forEach((zone, index) => {
-            const color =
-              palette.zones[
-                (sortedZones.length - 1 - index) % palette.zones.length
-              ];
-            zonesSignature += `${zone.maxKm}:${zone.feeCents}:${color}|`;
-            zoneFeatures.push({
-              type: "Feature",
-              geometry: {
-                type: "Polygon",
-                coordinates: [circleRing(originLng, originLat, zone.maxKm)],
-              },
-              properties: { color },
-            });
-          });
-        }
+        sortedZones.forEach((zone, index) => {
+          zonesSignature += `${zone.maxKm}:${zone.feeCents}:${zoneColor(index)}|`;
+        });
         ensureZoneLayers(map);
         const zonesSource = map.getSource(ZONES_SOURCE);
         if (zonesSource && lastZonesSignature.current !== zonesSignature) {
           lastZonesSignature.current = zonesSignature;
           zonesSource.setData({
             type: "FeatureCollection",
-            features: zoneFeatures,
+            features: sortedZones.map((zone, index) => ({
+              type: "Feature",
+              geometry: {
+                type: "Polygon",
+                coordinates: [circleRing(originLng, originLat, zone.maxKm)],
+              },
+              properties: { color: zoneColor(index) },
+            })),
           });
           diag.count("setDataCalls");
         }
@@ -2066,13 +2091,21 @@ export const MapboxDeliveryMap = memo(
         // contorno para o menor, porque desenhar o de 30 min por cima do de 10
         // esconderia justamente a area que da para atender rapido. A cor sai da
         // MESMA paleta de zonas para o operador nao ler duas linguagens de cor.
+        //
+        // A GEOMETRIA ENTRA NA ASSINATURA PELA IDENTIDADE, NAO PELO TEXTO
+        // (Entregas V3, incremento 7 — V3-PER02). Era `JSON.stringify` de cada
+        // contorno a CADA reconcile — inclusive o de uma batida de GPS: 771
+        // vertices lidos por rodada com tres contornos de 257 pontos
+        // (`o-gps-no-mapa-toca-so-a-moto.behavior`). O pai entrega os
+        // contornos memoizados, e o structural sharing do TanStack mantem a
+        // referencia quando a resposta vem igual.
         ensureReachLayers(map);
         const reachFeatures: GeoFeature[] = [];
         let reachSignature = "";
         (reachability ?? []).forEach((feature, index) => {
           const minutes = feature.properties?.contour ?? 0;
           const color = palette.zones[index % palette.zones.length];
-          reachSignature += `${minutes}:${color}:${JSON.stringify(feature.geometry)}|`;
+          reachSignature += `${minutes}:${color}:${objectId(feature.geometry)}|`;
           reachFeatures.push({
             type: "Feature",
             geometry: feature.geometry,

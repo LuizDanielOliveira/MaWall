@@ -157,10 +157,14 @@ const NO_BIRTH: PinBirth = Object.freeze({
 /** A borda branca do pino rico (`.rd-pin-drop`), no pino leve. */
 const LIGHT_PIN_STROKE = "rgb(255, 255, 255)";
 
+// So escreve o que mudou (V3-PER02, incremento 7): o reconcile de cada
+// batida de GPS passa por todos os pinos ricos, e dois atributos iguais por
+// pino, duas vezes por batida, eram escrita de DOM que nao mudava a tela.
 function nameInteractiveMarker(marker: L.Marker, label: string) {
   const element = marker.getElement();
-  element?.setAttribute("aria-label", label);
-  element?.setAttribute("title", label);
+  if (!element || element.getAttribute("aria-label") === label) return;
+  element.setAttribute("aria-label", label);
+  element.setAttribute("title", label);
 }
 
 interface Vehicle {
@@ -607,6 +611,18 @@ export const LeafletDeliveryMap = memo(
           .sort()
           .join("|"),
       [data?.deliveries, runPlan],
+    );
+    /*
+     * QUEM TEM POSICAO REAL, como chave (Entregas V3, incremento 7 —
+     * V3-PER02). O laco das motos simuladas renasce quando o CONJUNTO muda (a
+     * moto de alguem sai da tela ou volta a ela). Ate aqui ele dependia do
+     * array `couriers` inteiro: cada batida de GPS de quem ja estava ao vivo
+     * derrubava e reerguia o laco, e o primeiro passo reescrevia a posicao
+     * de todas as motos simuladas.
+     */
+    const liveCouriersKey = useMemo(
+      () => [...couriersWithLivePosition(data?.couriers ?? [])].sort().join("|"),
+      [data?.couriers],
     );
 
     /*
@@ -1984,7 +2000,7 @@ export const LeafletDeliveryMap = memo(
       movingSignature,
       clockOffsetMs,
       simSpeed,
-      data.couriers,
+      liveCouriersKey,
       courierColor,
       originLat,
       originLng,

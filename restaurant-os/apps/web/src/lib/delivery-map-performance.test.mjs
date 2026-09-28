@@ -348,7 +348,12 @@ test("static route strokes are shared and viewport reconciliation preserves keyb
   assert.match(mapboxSource, /root\.contains\(focused\)/);
   assert.match(mapboxSource, /id === selectedIdRef\.current/);
   assert.match(mapboxSource, /map\.off\("move", scheduleViewportRefresh\)/);
-  assert.match(mapboxSource, /JSON\.stringify\(feature\.geometry\)/);
+  // O contorno do alcance entra na assinatura pela IDENTIDADE (V3-PER02,
+  // incremento 7): serializa-lo a cada reconcile lia todos os vertices numa
+  // batida de GPS. Contorno novo continua reescrevendo a fonte — a prova de
+  // comportamento esta em `o-gps-no-mapa-toca-so-a-moto.behavior`.
+  assert.match(mapboxSource, /objectId\(feature\.geometry\)/);
+  assert.doesNotMatch(mapboxSource, /JSON\.stringify\(feature\.geometry\)/);
 });
 
 /*
