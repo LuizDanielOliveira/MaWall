@@ -1296,6 +1296,12 @@ export class DeliveryRunService {
       return {
         summary,
         version: run.version + 1,
+        // A revisao deste gesto no recibo: o aviso do caixa depois do commit.
+        receipt: {
+          runId,
+          receiptId: command.commandId,
+          seq: run.receiptSeq + 1,
+        },
         settledOutcomes,
         recoveredOutcomes,
         settledStopIds: [
@@ -1342,6 +1348,13 @@ export class DeliveryRunService {
       branchId,
       outcome.summary.runId,
       outcome.version,
+    );
+    // O caixa (sala de `cash_register.view`) fica sabendo da revisao nova do
+    // recibo — recolhimento ou acerto do pendente (Entregas V3 6.4).
+    this.delivery.announceRunReceiptRevised(
+      tenantId,
+      branchId,
+      outcome.receipt,
     );
     return this.collectResponse(outcome.summary);
   }

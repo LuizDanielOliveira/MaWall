@@ -130,7 +130,11 @@ const partsOf = (section) => {
  * duas rotas. A mesma fronteira e cobrada na fonte por
  * `apps/web/src/lib/recibo-da-corrida.test.mjs`.
  */
-const LAZY_RUN_RECEIPT_CHUNKS = ["RunReceiptView-", "RunHistoryList-"];
+const LAZY_RUN_RECEIPT_CHUNKS = [
+  "RunReceiptView-",
+  "RunHistoryList-",
+  "CashDeliveryRuns-",
+];
 const LAZY_RUN_RECEIPT_ROUTES = new Set(["delivery", "cash"]);
 
 const budgets = [

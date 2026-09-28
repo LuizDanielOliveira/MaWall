@@ -130,6 +130,7 @@ import {
   readActiveRun,
   RUN_STATE_STOP_SELECT,
 } from './delivery-run-state-reader';
+import type { RunReceiptRevised } from './delivery-run-receipt-revisions';
 import {
   dispatchNotBeforeOf,
   isPartnerLogistics,
@@ -310,8 +311,14 @@ export interface SettlementOutcome {
    * versao resultante, para o aviso `delivery.run.updated` sair depois do
    * commit. `null` sem corrida, ou quando o recolhimento pediu para nao
    * recalcular (ele fecha a corrida ele mesmo e avisa por conta propria).
+   * `receipt` e a revisao que o fechamento acrescentou ao recibo (6.4), para
+   * o aviso do caixa; nula quando a corrida nao fechou nesta baixa.
    */
-  runUpdate: { runId: string; version: number } | null;
+  runUpdate: {
+    runId: string;
+    version: number;
+    receipt?: RunReceiptRevised | null;
+  } | null;
 }
 
 export interface DeliveryDto {
@@ -4705,7 +4712,11 @@ export class DeliveryService {
         },
       });
       if (refreshed.version !== null) {
-        runUpdate = { runId: settled.runId, version: refreshed.version };
+        runUpdate = {
+          runId: settled.runId,
+          version: refreshed.version,
+          receipt: refreshed.receipt,
+        };
       }
     }
 
@@ -4810,7 +4821,8 @@ export class DeliveryService {
     // para a cozinha e o salao, e o alerta de pendencia.
     this.physical.announce(outcome.physical);
     // A corrida mudou junto (fechamento recalculado pelo caminho unitario): a
-    // ficha dela no painel precisa saber, com a versao nova.
+    // ficha dela no painel precisa saber, com a versao nova — e o caixa, com a
+    // revisao que o fechamento acrescentou ao recibo.
     if (outcome.runUpdate) {
       this.announceRunUpdated(
         tenantId,
@@ -4818,6 +4830,13 @@ export class DeliveryService {
         outcome.runUpdate.runId,
         outcome.runUpdate.version,
       );
+      if (outcome.runUpdate.receipt) {
+        this.announceRunReceiptRevised(
+          tenantId,
+          branchId,
+          outcome.runUpdate.receipt,
+        );
+      }
     }
   }
 
@@ -4945,6 +4964,7 @@ export class DeliveryService {
     actor: JwtPayload,
   ): Promise<DeliverySettlementResult> {
     const now = new Date();
+    let runUpdate: SettlementOutcome['runUpdate'] = null;
     const settled = await this.prisma.$transaction(async (tx) => {
       const lockedDelivery = await lockDeliveryForUpdate(
         tx,
@@ -4961,6 +4981,9 @@ export class DeliveryService {
         actor,
         now,
         input,
+        onRunUpdate: (update) => {
+          runUpdate = update;
+        },
       });
     });
 
@@ -4968,6 +4991,24 @@ export class DeliveryService {
       this.partnerSettlementAuditEntry(tenantId, branchId, actor.sub, settled),
     );
     this.announce(tenantId, branchId, deliveryId, 'settle');
+    // A baixa do pago no aplicativo tambem pode fechar a corrida (6.4): a
+    // ficha no painel e o caixa ficam sabendo, depois do commit.
+    const committedRunUpdate = runUpdate as SettlementOutcome['runUpdate'];
+    if (committedRunUpdate) {
+      this.announceRunUpdated(
+        tenantId,
+        branchId,
+        committedRunUpdate.runId,
+        committedRunUpdate.version,
+      );
+      if (committedRunUpdate.receipt) {
+        this.announceRunReceiptRevised(
+          tenantId,
+          branchId,
+          committedRunUpdate.receipt,
+        );
+      }
+    }
     return this.settlementResponse(settled);
   }
 
@@ -4991,6 +5032,14 @@ export class DeliveryService {
       now: Date;
       input: CompleteDeliveryDto;
       refreshRun?: boolean;
+      /**
+       * A corrida que esta baixa recalculou (versao e revisao do recibo),
+       * para quem chama avisar depois do commit. Chamado DENTRO da transacao:
+       * se ela desfizer, o aviso nunca sai.
+       */
+      onRunUpdate?: (
+        update: NonNullable<SettlementOutcome['runUpdate']>,
+      ) => void;
     },
   ) {
     const { tenantId, branchId, deliveryId, now, input } = params;
@@ -5029,7 +5078,7 @@ export class DeliveryService {
       },
     });
     if (settled.runId && (params.refreshRun ?? true)) {
-      await refreshRunClosureWithin(tx, {
+      const refreshed = await refreshRunClosureWithin(tx, {
         tenantId,
         branchId,
         runId: settled.runId,
@@ -5044,6 +5093,13 @@ export class DeliveryService {
           commandId: null,
         },
       });
+      if (refreshed.version !== null) {
+        params.onRunUpdate?.({
+          runId: settled.runId,
+          version: refreshed.version,
+          receipt: refreshed.receipt,
+        });
+      }
     }
     return settled;
   }
@@ -5238,16 +5294,17 @@ export class DeliveryService {
       // fechamento — o caminho unitario e o recolhimento convergem na mesma
       // linha.
       let runVersion: number | null = null;
+      let runReceipt: RunReceiptRevised | null = null;
       if (delivery.runId) {
-        runVersion = (
-          await refreshRunClosureWithin(tx, {
-            tenantId,
-            branchId,
-            runId: delivery.runId,
-            now: returnedAt,
-            actorId: actorId ?? null,
-          })
-        ).version;
+        const refreshed = await refreshRunClosureWithin(tx, {
+          tenantId,
+          branchId,
+          runId: delivery.runId,
+          now: returnedAt,
+          actorId: actorId ?? null,
+        });
+        runVersion = refreshed.version;
+        runReceipt = refreshed.receipt;
       }
       await this.audit.createWithin(tx, {
         tenantId,
@@ -5271,7 +5328,11 @@ export class DeliveryService {
         totalTravelMeters,
         runUpdate:
           delivery.runId && runVersion !== null
-            ? { runId: delivery.runId, version: runVersion }
+            ? {
+                runId: delivery.runId,
+                version: runVersion,
+                receipt: runReceipt,
+              }
             : null,
       };
     });
@@ -5280,7 +5341,8 @@ export class DeliveryService {
     // alguem que ja estava carregado.
     this.announce(tenantId, branchId, deliveryId, 'return');
     // E a CORRIDA mudou junto (retorno promovido, fechamento recalculado): a
-    // ficha dela no painel recebe `delivery.run.updated` com a versao nova.
+    // ficha dela no painel recebe `delivery.run.updated` com a versao nova —
+    // e o caixa, a revisao do recibo, quando o retorno fechou a corrida.
     if (outcome.runUpdate) {
       this.announceRunUpdated(
         tenantId,
@@ -5288,6 +5350,13 @@ export class DeliveryService {
         outcome.runUpdate.runId,
         outcome.runUpdate.version,
       );
+      if (outcome.runUpdate.receipt) {
+        this.announceRunReceiptRevised(
+          tenantId,
+          branchId,
+          outcome.runUpdate.receipt,
+        );
+      }
     }
     return {
       ok: true,
@@ -7144,6 +7213,42 @@ export class DeliveryService {
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Aviso de corrida nao emitido (${detail})`);
+    }
+  }
+
+  /**
+   * O RECIBO DA CORRIDA GANHOU REVISAO — `cash_register.delivery_run.updated`
+   * { runId, receiptId, seq } (Entregas V3 6.4).
+   *
+   * Sai DEPOIS do commit do fato (recolhimento, acerto do pendente ou
+   * fechamento pelo caminho unitario), ao lado do `delivery.run.updated`, e
+   * nao no lugar dele: o caixa nao esta na sala de `delivery.view`, e a doca
+   * nao esta na de `cash_register.view`. O prefixo `cash_register.` leva o
+   * aviso SO para a sala de `cash_register.view`
+   * (`RealtimeService.branchEventPermissions`), e o painel do caixa o
+   * refaz pelo prefixo `"cash-registers"` que o roteador ja invalida. Se ainda
+   * houver transacao ambiente, o proprio `RealtimeService` adia para o commit.
+   * So ids e o numero da revisao: nada de dinheiro nem de nome no socket.
+   */
+  announceRunReceiptRevised(
+    tenantId: string,
+    branchId: string,
+    receipt: RunReceiptRevised,
+  ) {
+    try {
+      this.realtime.emitToBranch(
+        tenantId,
+        branchId,
+        'cash_register.delivery_run.updated',
+        {
+          runId: receipt.runId,
+          receiptId: receipt.receiptId,
+          seq: receipt.seq,
+        },
+      );
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Aviso do recibo da corrida nao emitido (${detail})`);
     }
   }
 

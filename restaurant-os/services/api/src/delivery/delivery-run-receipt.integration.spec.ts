@@ -476,7 +476,11 @@ describe('o recibo da corrida, revisao a revisao (integracao)', () => {
     'D-C: a parada nao recebida acertada na unidade fecha a corrida com STOP_SETTLEMENT — contagem mantida, referencias exatas',
     async () => {
       const f = await seedRun(prisma, tenantId, { onlineUnconfirmed: true });
-      const { runs, delivery } = buildServices(prisma);
+      const { runs, delivery, realtime } = buildServices(prisma);
+      const avisosDoCaixa = () =>
+        (realtime.emitToBranch.mock.calls as unknown[][]).filter(
+          (call) => call[2] === 'cash_register.delivery_run.updated',
+        );
       const antes = await runs.readRun(tenantId, f.branchId, f.runId);
       const r1 = await runs.collect(
         tenantId,
@@ -488,6 +492,15 @@ describe('o recibo da corrida, revisao a revisao (integracao)', () => {
         0,
       );
       expect(r1.settlementPendingReason).toBe('STOP_NOT_RECEIVED');
+      // 6.4: o caixa soube da R1, depois do commit, so com ids.
+      expect(avisosDoCaixa()).toEqual([
+        [
+          tenantId,
+          f.branchId,
+          'cash_register.delivery_run.updated',
+          { runId: f.runId, receiptId: r1.receiptId, seq: 1 },
+        ],
+      ]);
       const [rev1] = await revisoes(prisma, tenantId, f.runId);
       expect(rev1).toMatchObject({
         kind: 'COLLECT',
@@ -576,6 +589,14 @@ describe('o recibo da corrida, revisao a revisao (integracao)', () => {
       expect(run.receiptSeq).toBe(2);
       // O recibo v1 continua sendo o do recolhimento (JSON intacto).
       expect(run.collectionReceiptId).toBe(r1.receiptId);
+      // 6.4: o fechamento pela baixa unitaria avisou o caixa da R2.
+      expect(avisosDoCaixa()).toHaveLength(2);
+      expect(avisosDoCaixa()[1]).toEqual([
+        tenantId,
+        f.branchId,
+        'cash_register.delivery_run.updated',
+        { runId: f.runId, receiptId: rev2.id, seq: 2 },
+      ]);
     },
   );
 
@@ -583,7 +604,11 @@ describe('o recibo da corrida, revisao a revisao (integracao)', () => {
     'D-C: a corrida NUNCA recolhida, fechada por retornos e baixas unitarias, ganha STOP_CLOSURE sem contagem',
     async () => {
       const f = await seedRun(prisma, tenantId);
-      const { delivery } = buildServices(prisma);
+      const { delivery, realtime } = buildServices(prisma);
+      const avisosDoCaixa = () =>
+        (realtime.emitToBranch.mock.calls as unknown[][]).filter(
+          (call) => call[2] === 'cash_register.delivery_run.updated',
+        );
 
       // Retornos unitarios primeiro: presenca promovida, dinheiro ainda nao.
       await delivery.confirmReturn(
@@ -609,6 +634,8 @@ describe('o recibo da corrida, revisao a revisao (integracao)', () => {
         `baixa-a-${randomUUID()}`,
       );
       await expect(revisoes(prisma, tenantId, f.runId)).resolves.toEqual([]);
+      // Sem revisao, sem aviso ao caixa.
+      expect(avisosDoCaixa()).toEqual([]);
 
       const chaveB = `baixa-b-${randomUUID()}`;
       await delivery.completeDelivery(
@@ -677,6 +704,15 @@ describe('o recibo da corrida, revisao a revisao (integracao)', () => {
       expect(run.closedAt).not.toBeNull();
       expect(run.collectedAt).toBeNull();
       expect(run.receiptSeq).toBe(1);
+      // 6.4: a baixa que fechou a corrida avisou o caixa da STOP_CLOSURE.
+      expect(avisosDoCaixa()).toEqual([
+        [
+          tenantId,
+          f.branchId,
+          'cash_register.delivery_run.updated',
+          { runId: f.runId, receiptId: lidas[0].id, seq: 1 },
+        ],
+      ]);
     },
   );
 

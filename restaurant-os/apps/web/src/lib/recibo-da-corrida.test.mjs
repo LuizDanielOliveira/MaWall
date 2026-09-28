@@ -291,6 +291,13 @@ test("a parte runReceipt e registrada e chega com o chunk que a le", () => {
   const inspector = read("../components/delivery/RunInspector.tsx");
   assert.match(inspector, /import\("\.\/run-receipt\/RunReceiptView"\)/);
   assert.match(inspector, /import\("\.\/run-receipt\/RunHistoryList"\)/);
+  // O caixa (6.4) tambem: o painel das corridas chega com a parte.
+  const cash = read("../components/cash/CashCenter.tsx");
+  assert.match(
+    cash,
+    /withLocalePart\(\s*"runReceipt",\s*\(\) => import\("\.\.\/delivery\/run-receipt\/CashDeliveryRuns"\)/,
+  );
+  assert.match(cash, /releaseCapabilityQueryPolicy\(featureFlags, "DELIVERY_ENABLED"\) === "mount"/);
 });
 
 /*
@@ -362,4 +369,5 @@ test("o limite do orcamento da rota continua cobrado pelos nomes dos chunks no b
   assert.match(budget, /LAZY_RUN_RECEIPT_CHUNKS/);
   assert.match(budget, /"RunReceiptView-"/);
   assert.match(budget, /"RunHistoryList-"/);
+  assert.match(budget, /"CashDeliveryRuns-"/);
 });

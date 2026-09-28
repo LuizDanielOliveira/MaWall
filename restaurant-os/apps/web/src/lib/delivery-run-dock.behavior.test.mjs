@@ -498,7 +498,11 @@ async function mount(t, options = {}) {
       mutations: { retry: false },
     },
   });
+  // As superficies montadas ao lado (o caixa, 6.4) saem ANTES da doca e
+  // antes de o documento ser desfeito.
+  const asides = [];
   t.after(async () => {
+    for (const cleanup of asides.reverse()) await cleanup();
     await React.act(async () => root.unmount());
     client.clear();
     dom.window.close();
@@ -595,6 +599,30 @@ async function mount(t, options = {}) {
     },
     tab: async (tone) => {
       await view.click(document.querySelector(`.rd-tab[data-tone="${tone}"]`));
+    },
+    /**
+     * Monta OUTRA superficie no mesmo documento, com o seu proprio cache (a
+     * rota do caixa nao divide cache com a doca): o painel das corridas do
+     * caixa (6.4), lado a lado com a doca.
+     */
+    mountAside: async (element) => {
+      const host = dom.window.document.createElement("div");
+      dom.window.document.body.append(host);
+      const asideRoot = createRoot(host);
+      const asideClient = new QueryClient({
+        defaultOptions: { queries: { retry: false, gcTime: 0 } },
+      });
+      asides.push(async () => {
+        await React.act(async () => asideRoot.unmount());
+        asideClient.clear();
+      });
+      await React.act(async () =>
+        asideRoot.render(
+          React.createElement(QueryClientProvider, { client: asideClient }, element),
+        ),
+      );
+      await flush();
+      return { host, client: asideClient };
     },
     /** Um evento do servidor chega pelo socket (o mais novo primeiro). */
     emit: async (event, data) => {
@@ -2974,4 +3002,182 @@ test("6.3: o recibo aberto se refaz com o aviso da PROPRIA corrida, e so com ele
     "o recibo foi relido",
   );
   assert.equal(reads(), 2);
+});
+
+/* ------------------------------------------------------------------------ */
+/* Entregas V3 6.4 — as corridas no caixa                                    */
+/* ------------------------------------------------------------------------ */
+
+const { DeliveryRunsPendingPanel, CashRegisterRunsSection } = await import(
+  "../components/delivery/run-receipt/CashDeliveryRuns.tsx"
+);
+
+/** A corrida A recolhida com o caixa fechado: contou 90 contra 100. */
+function pendingRunAReceipt() {
+  const receipt = receiptOf("rcpt_000000CAIXA1");
+  const count = {
+    kind: "COUNTED",
+    countedCashCents: 9000,
+    differenceCents: -1000,
+    reason: "faltou troco",
+    hasReason: true,
+    fromSeq: 1,
+    fromReceiptId: "rcpt_000000CAIXA1",
+  };
+  const custodyNow = { ...receipt.current.custody, count, changeFundReturnedCents: 1000 };
+  return {
+    ...receipt,
+    current: { ...receipt.current, custody: custodyNow },
+    revisions: receipt.revisions.map((entry) => ({ ...entry, custody: custodyNow })),
+  };
+}
+
+const pendingRunAItem = () =>
+  historyItem({ runId: RUN_A, receiptId: "rcpt_000000CAIXA1", at: iso(5) });
+
+test("V3-FIN02 (6.4): o caixa e a doca desenham o MESMO texto do recibo para a mesma resposta", async (t) => {
+  const data = snapshot();
+  data.runs[0] = runA({
+    version: 4,
+    phase: "AT_STORE",
+    collectedAt: iso(5),
+    returnedAt: iso(5),
+    collectionReceiptId: "rcpt_000000CAIXA1",
+    settlementPendingReason: "CASH_REGISTER_CLOSED",
+  });
+  const view = await mount(t, { data });
+  const payload = pendingRunAReceipt();
+  view.handlers.deliveryRunReceipt = async () => structuredClone(payload);
+  view.handlers.financeRunReceipt = async () => structuredClone(payload);
+  view.handlers.financeRunHistory = async () => historyPage([pendingRunAItem()]);
+  // A doca: o cartao pendente -> "Ver recibo" -> inspetor.
+  await view.tab("collect");
+  const card = view.$(`.rd-run-card[data-run-id="${RUN_A}"]`);
+  await view.click([...card.querySelectorAll("button")].find((button) => text(button) === "Ver recibo"));
+  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "recibo na doca");
+  const dockText = spaced(view.$("#rd-inspector .rr-receipt"));
+  // O caixa: o painel das pendentes -> "Ver recibo" -> gaveta.
+  const aside = await view.mountAside(
+    React.createElement(DeliveryRunsPendingPanel, {
+      token: TOKEN,
+      realtimeActive: true,
+      settleHref: null,
+    }),
+  );
+  await view.waitFor(() => aside.host.querySelector(".rr-cash-row"), "painel do caixa");
+  await view.click(
+    [...aside.host.querySelectorAll(".rr-cash-row button")].find(
+      (button) => text(button) === "Ver recibo",
+    ),
+  );
+  await view.waitFor(
+    () => view.document.querySelector(".rr-drawer .rr-receipt[data-state]"),
+    "recibo na gaveta do caixa",
+  );
+  const cashText = spaced(view.document.querySelector(".rr-drawer .rr-receipt"));
+  assert.equal(cashText, dockText, "o mesmo recibo, o mesmo texto");
+  assert.match(cashText, /Recolhida · acerto pendente \(caixa fechado\)/);
+  assert.match(cashText, /Contado R\$ 90,00/);
+  assert.match(cashText, /Recebido por Marina Caixa/);
+  // Cada tela leu pela SUA rota.
+  assert.deepEqual(
+    view.calls.filter((call) => call.method === "deliveryRunReceipt").map((call) => call.args.slice(0, 2)),
+    [[TOKEN, RUN_A]],
+  );
+  assert.deepEqual(
+    view.calls.filter((call) => call.method === "financeRunReceipt").map((call) => call.args.slice(0, 2)),
+    [[TOKEN, RUN_A]],
+  );
+  // A gaveta e dialogo modal; Escape fecha e devolve o foco ao "Ver recibo".
+  const drawer = view.document.querySelector(".rr-drawer");
+  assert.equal(drawer.getAttribute("role"), "dialog");
+  assert.equal(drawer.getAttribute("aria-modal"), "true");
+  await view.key(drawer, "Escape");
+  await view.waitFor(() => view.document.querySelector(".rr-drawer") === null, "a gaveta fecha");
+});
+
+test("6.4: o painel do caixa lista as corridas pendentes (entregador, codigo, motivo, numeros) e some sem nenhuma", async (t) => {
+  const view = await mount(t);
+  let items = [pendingRunAItem()];
+  view.handlers.financeRunHistory = async () => historyPage(items);
+  const panel = (settleHref) =>
+    React.createElement(DeliveryRunsPendingPanel, {
+      token: TOKEN,
+      realtimeActive: true,
+      settleHref,
+    });
+  const aside = await view.mountAside(panel(null));
+  await view.waitFor(() => aside.host.querySelector(".rr-cash-row"), "painel");
+  const [call] = view.calls.filter((entry) => entry.method === "financeRunHistory");
+  assert.deepEqual(call.args[1], { state: "PENDING", limit: 20 });
+  const panelText = spaced(aside.host.querySelector(".rr-cash-panel"));
+  assert.match(panelText, /^Corridas com acerto pendente 1/);
+  assert.match(panelText, /Corrida ABCDEF Ana Saiu /);
+  assert.match(panelText, /Recolhida · acerto pendente \(caixa fechado\)/);
+  assert.match(panelText, /Esperado R\$ 100,00 Contado R\$ 90,00 Diferença -R\$ 10,00/);
+  assert.doesNotMatch(panelText, /Encerrada|\bPago\b|SETTLED/);
+  assert.equal(
+    aside.host.querySelector(".rr-cash-link"),
+    null,
+    "sem as permissoes da Central, nenhum caminho ate o acerto",
+  );
+  // Com as permissoes, o caminho simples ate a aba Recolher (P12).
+  const withLink = await view.mountAside(panel("/app/delivery"));
+  await view.waitFor(() => withLink.host.querySelector(".rr-cash-link"), "link");
+  const link = withLink.host.querySelector(".rr-cash-link");
+  assert.equal(text(link), "Acertar na Central de Entregas (aba Recolher)");
+  assert.equal(link.getAttribute("href"), "/app/delivery");
+  // Sem pendencia: o painel nao ocupa espaco.
+  items = [];
+  const empty = await view.mountAside(panel(null));
+  await view.waitFor(
+    () => view.calls.filter((entry) => entry.method === "financeRunHistory").length >= 3,
+    "a leitura vazia",
+  );
+  await view.flush();
+  assert.equal(empty.host.querySelector(".rr-cash-panel"), null);
+  assert.equal(empty.host.textContent, "");
+});
+
+test("6.4: 'Recolhimentos neste caixa' pede o historico filtrado pelo caixa e diz quando nao ha nenhum", async (t) => {
+  const view = await mount(t);
+  view.handlers.financeRunHistory = async (_token, query) =>
+    historyPage(
+      query.cashRegisterId === "reg-com-corrida"
+        ? [
+            historyItem({
+              runId: RUN_A,
+              receiptId: "rcpt_000000CAIXA2",
+              financialState: "SETTLED",
+              pendingReason: null,
+              closedAt: iso(1),
+              countedCashCents: 10000,
+              differenceCents: 0,
+            }),
+          ]
+        : [],
+    );
+  const section = (cashRegisterId) =>
+    React.createElement(CashRegisterRunsSection, {
+      token: TOKEN,
+      cashRegisterId,
+      realtimeActive: true,
+    });
+  const filled = await view.mountAside(section("reg-com-corrida"));
+  await view.waitFor(() => filled.host.querySelector(".rr-cash-row"), "a secao do caixa");
+  const calls = view.calls.filter((entry) => entry.method === "financeRunHistory");
+  assert.deepEqual(calls[0].args[1], {
+    state: "ALL",
+    cashRegisterId: "reg-com-corrida",
+    limit: 30,
+  });
+  const filledText = spaced(filled.host);
+  assert.match(filledText, /^Recolhimentos neste caixa Corrida ABCDEF Ana/);
+  assert.match(filledText, /Dinheiro acertado/);
+  const empty = await view.mountAside(section("reg-sem-corrida"));
+  await view.waitFor(() => empty.host.querySelector(".rr-status"), "vazio dito");
+  assert.equal(
+    spaced(empty.host),
+    "Recolhimentos neste caixa Nenhuma corrida teve dinheiro lançado neste caixa.",
+  );
 });

@@ -307,6 +307,19 @@ async function openPendingReceipt(page) {
   await delay(700);
 }
 
+async function openCashPanel(page) {
+  await waitCount(page, ".cash-exceptions .rr-cash-panel .rr-cash-row", (n) => n > 0, 15_000);
+  await evaluate(page, `document.querySelector(".rr-cash-panel").scrollIntoView({ block: "center" }), true`);
+  await delay(700);
+}
+
+async function openCashDrawer(page) {
+  await openCashPanel(page);
+  await clickSelector(page, '.rr-cash-panel .rr-cash-row[data-history-run="run-evid-pendente-02"] .rr-btn');
+  await waitCount(page, ".rr-drawer .rr-receipt[data-state]", (n) => n > 0, 15_000);
+  await delay(700);
+}
+
 async function openRevisedReceipt(page) {
   await openRunHistory(page);
   await clickSelector(page, '#rd-inspector .rr-line-button[data-history-run="run-evid-revisado-01"]');
@@ -628,6 +641,50 @@ const CASES = [
     receipts: true,
     note: "Mesmo estado no tema escuro.",
     run: openRevisedReceipt,
+  },
+  // AS CORRIDAS NO CAIXA (Entregas V3 6.4): a rota /app/cash com o duble do
+  // gate de navegador (caixa fechado) e a lista do caixa pelo duble daqui.
+  {
+    id: "caixa-corridas-pendentes",
+    title: "Caixa: corridas com acerto pendente em 'O que precisa de voce'",
+    profile: "operacao",
+    route: "/app/cash",
+    ready: ".cash-center",
+    receipts: true,
+    note: "Painel das corridas recolhidas que esperam o caixa (forma de `GET /delivery/finance/runs?state=PENDING`): entregador, codigo, estado com o motivo, esperado/contado/diferenca e 'Ver recibo'; o link 'Acertar na Central de Entregas (aba Recolher)' aparece porque o usuario do duble tem as permissoes da Central. Sem pendente o painel nao aparece (testes de tela).",
+    run: openCashPanel,
+  },
+  {
+    id: "caixa-corridas-pendentes-escuro",
+    title: "Caixa: corridas pendentes, tema escuro",
+    profile: "operacao",
+    theme: "dark",
+    route: "/app/cash",
+    ready: ".cash-center",
+    receipts: true,
+    note: "Mesmo estado no tema escuro.",
+    run: openCashPanel,
+  },
+  {
+    id: "caixa-recibo-gaveta",
+    title: "Caixa: 'Ver recibo' abre a gaveta com o MESMO recibo da doca",
+    profile: "operacao",
+    route: "/app/cash",
+    ready: ".cash-center",
+    receipts: true,
+    note: "Gaveta modal a direita com o `RunReceiptView` pela rota do caixa (`/delivery/finance/runs/:id/receipt`); o texto e o mesmo da doca para a mesma resposta (teste de tela V3-FIN02 6.4).",
+    run: openCashDrawer,
+  },
+  {
+    id: "caixa-recibo-gaveta-escuro",
+    title: "Caixa: gaveta do recibo, tema escuro",
+    profile: "operacao",
+    theme: "dark",
+    route: "/app/cash",
+    ready: ".cash-center",
+    receipts: true,
+    note: "Mesmo estado no tema escuro.",
+    run: openCashDrawer,
   },
 ];
 

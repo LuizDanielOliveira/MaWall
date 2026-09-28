@@ -4,15 +4,15 @@ Capturas do build de producao do painel num Chromium headless real, geradas por 
 
 ## Ambiente
 
-- **Commit**: 4700860c66680fb5417f503a4328328696188eee (arvore com mudancas nao commitadas)
+- **Commit**: 80a1ee740f1ea4aeb2766cf4e3ceb3185df24fcc (arvore com mudancas nao commitadas)
 - **Node**: v22.23.2
 - **Sistema**: linux 6.18.44-fc-v37 x64
 - **CPU**: Intel(R) Xeon(R) Processor @ 2.80GHz × 4
 - **Memoria**: 16095.7 MiB
 - **Chromium**: Chrome/141.0.7390.37 (/opt/pw-browsers/chromium-1194/chrome-linux/chrome)
-- **Build (dist/index.html)**: 2026-09-28T01:47:27.404Z
+- **Build (dist/index.html)**: 2026-09-28T02:16:04.051Z
 - **Modo do mapa**: leaflet (sem token Mapbox; tiles indisponiveis sem rede — o fundo do mapa aparece vazio)
-- **Capturado em**: 2026-09-28T01:48:20.209Z
+- **Capturado em**: 2026-09-28T02:16:18.322Z
 
 ## Capturas
 
@@ -23,6 +23,10 @@ Capturas do build de producao do painel num Chromium headless real, geradas por 
 | 3 | [24-recibo-pendente.jpg](24-recibo-pendente.jpg) | Recibo de corrida recolhida com acerto pendente (caixa fechado), topo | operacao | 1440x900 | cartoes 11, linhas 11, leaflet 1, inspetor, modo full, tema light, cartoes com a linha sobre o cabecalho 0, recibo PENDING_REGISTER_CLOSED, rolagem horizontal do painel 0 px, etapas em 1 fileira(s), linha de contexto em 0 linha(s), rolagem horizontal 0 px, erros de runtime 0 | O topo do recibo canonico: codigo do recibo e da corrida, estado 'Recolhida · acerto pendente (caixa fechado)' (FIN05: nunca 'acertada'), revisao 1 de 1, 'Recebido por' com o NOME do operador, os quatro horarios (volta, balcao, acerto pendente, fechamento em aberto) e a especie com o fundo como 'custodia, fora do caixa'. |
 | 4 | [25-recibo-revisado.jpg](25-recibo-revisado.jpg) | Recibo com revisoes: R1 pendente (caixa fechado) e R2 acerto que manteve a contagem | operacao | 1440x900 | cartoes 11, linhas 11, leaflet 1, inspetor, modo full, tema light, cartoes com a linha sobre o cabecalho 0, recibo SETTLED, rolagem horizontal do painel 0 px, etapas em 1 fileira(s), linha de contexto em 0 linha(s), rolagem horizontal 0 px, erros de runtime 0 | Recibo canonico (6.2) aberto pelo historico, rolado ate a linha do tempo: R1 como foi gravado (acerto pendente, contado R$ 113,50, diferenca -R$ 10,00, motivo), R2 'mantido da contagem R1' e as paradas acertadas; a remuneracao vem num bloco separado, 'calculada · nao descontada do dinheiro da loja'. Revisoes montadas pelo duble — a correcao de contagem (R3) e do 6.5. |
 | 5 | [26-recibo-revisado-escuro.jpg](26-recibo-revisado-escuro.jpg) | Recibo com revisoes, tema escuro | operacao | 1440x900 | cartoes 11, linhas 11, leaflet 1, inspetor, modo full, tema dark, cartoes com a linha sobre o cabecalho 0, recibo SETTLED, rolagem horizontal do painel 0 px, etapas em 1 fileira(s), linha de contexto em 0 linha(s), rolagem horizontal 0 px, erros de runtime 0 | Mesmo estado no tema escuro. |
+| 6 | [27-caixa-corridas-pendentes.jpg](27-caixa-corridas-pendentes.jpg) | Caixa: corridas com acerto pendente em 'O que precisa de voce' | operacao | 1440x900 | cartoes 0, linhas 0, leaflet 0, tema light, caixa 1 corrida(s), rolagem horizontal do painel 0 px, rolagem horizontal 0 px, erros de runtime 0 | Painel das corridas recolhidas que esperam o caixa (forma de `GET /delivery/finance/runs?state=PENDING`): entregador, codigo, estado com o motivo, esperado/contado/diferenca e 'Ver recibo'; o link 'Acertar na Central de Entregas (aba Recolher)' aparece porque o usuario do duble tem as permissoes da Central. Sem pendente o painel nao aparece (testes de tela). |
+| 7 | [28-caixa-corridas-pendentes-escuro.jpg](28-caixa-corridas-pendentes-escuro.jpg) | Caixa: corridas pendentes, tema escuro | operacao | 1440x900 | cartoes 0, linhas 0, leaflet 0, tema dark, caixa 1 corrida(s), rolagem horizontal do painel 0 px, rolagem horizontal 0 px, erros de runtime 0 | Mesmo estado no tema escuro. |
+| 8 | [29-caixa-recibo-gaveta.jpg](29-caixa-recibo-gaveta.jpg) | Caixa: 'Ver recibo' abre a gaveta com o MESMO recibo da doca | operacao | 1440x900 | cartoes 0, linhas 0, leaflet 0, tema light, recibo PENDING_REGISTER_CLOSED, caixa 1 corrida(s), rolagem horizontal do painel 0 px, rolagem horizontal 0 px, erros de runtime 0 | Gaveta modal a direita com o `RunReceiptView` pela rota do caixa (`/delivery/finance/runs/:id/receipt`); o texto e o mesmo da doca para a mesma resposta (teste de tela V3-FIN02 6.4). |
+| 9 | [30-caixa-recibo-gaveta-escuro.jpg](30-caixa-recibo-gaveta-escuro.jpg) | Caixa: gaveta do recibo, tema escuro | operacao | 1440x900 | cartoes 0, linhas 0, leaflet 0, tema dark, recibo PENDING_REGISTER_CLOSED, caixa 1 corrida(s), rolagem horizontal do painel 0 px, rolagem horizontal 0 px, erros de runtime 0 | Mesmo estado no tema escuro. |
 
 ## Fora destas capturas
 

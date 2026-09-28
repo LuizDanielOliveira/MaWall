@@ -77,6 +77,8 @@ type DeliveryFake = {
   afterSettlementCommitted: jest.Mock;
   announceStopTransition: jest.Mock;
   announceRunUpdated: jest.Mock;
+  /** O aviso do caixa: a revisao nova do recibo (Entregas V3 6.4). */
+  announceRunReceiptRevised: jest.Mock;
   lockSettlementStockWithin: jest.Mock<
     Promise<string[]>,
     [unknown, unknown, readonly string[]]
@@ -419,6 +421,7 @@ function cenario(
     afterSettlementCommitted: jest.fn().mockResolvedValue(undefined),
     announceStopTransition: jest.fn(),
     announceRunUpdated: jest.fn(),
+    announceRunReceiptRevised: jest.fn(),
     // A pre-trava do estoque da corrida (R1-4): o duble so registra a chamada;
     // a ordem global dentro dela e provada em `stock.service.spec.ts` e contra
     // o Postgres em `delivery-run-stock-lock.integration.spec.ts`.
@@ -765,6 +768,20 @@ describe('o caminho normal', () => {
       BRANCH,
       RUN_ID,
       4,
+    );
+    // E o caixa (Entregas V3 6.4): a revisao R1 deste gesto, so com ids e o
+    // numero, DEPOIS do commit — junto dos outros avisos, nunca dentro da
+    // transacao.
+    expect(h.delivery.announceRunReceiptRevised).toHaveBeenCalledTimes(1);
+    expect(h.delivery.announceRunReceiptRevised).toHaveBeenCalledWith(
+      TENANT,
+      BRANCH,
+      { runId: RUN_ID, receiptId: resultado.receiptId, seq: 1 },
+    );
+    expect(
+      h.delivery.announceRunReceiptRevised.mock.invocationCallOrder[0],
+    ).toBeGreaterThan(
+      h.delivery.afterSettlementCommitted.mock.invocationCallOrder[0],
     );
     expect(
       h.audit.createWithin.mock.calls.map((call) => call[1].action),

@@ -122,11 +122,16 @@ describe('o fechamento pelo caminho unitario deixa recibo (D-C)', () => {
       },
     );
 
+    const revisao = tx.deliveryRunReceiptRevision.create.mock.calls[0]?.[0];
+    // A revisao acrescentada volta para quem chama (o aviso do caixa, 6.4):
+    // so ids e o numero da revisao.
     expect(resultado).toEqual({
       closed: true,
       returnedPromoted: false,
       version: 8,
+      receipt: { runId: RUN, receiptId: revisao?.data.id, seq: 1 },
     });
+    expect(typeof revisao?.data.id).toBe('string');
     expect(escritas).toHaveLength(1);
     expect(escritas[0].data).toMatchObject({
       closedAt: AGORA,
@@ -182,6 +187,7 @@ describe('o fechamento pelo caminho unitario deixa recibo (D-C)', () => {
     );
 
     expect(resultado.closed).toBe(false);
+    expect(resultado.receipt).toBeNull();
     expect(escritas).toEqual([]);
     expect(tx.deliveryRunReceiptRevision.create).not.toHaveBeenCalled();
   });
@@ -204,6 +210,7 @@ describe('o fechamento pelo caminho unitario deixa recibo (D-C)', () => {
     );
 
     expect(resultado.closed).toBe(false);
+    expect(resultado.receipt).toBeNull();
     expect(tx.deliveryRunReceiptRevision.create).not.toHaveBeenCalled();
   });
 });

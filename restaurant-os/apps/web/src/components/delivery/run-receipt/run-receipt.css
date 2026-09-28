@@ -17,6 +17,16 @@
   font-size: 0.8125rem;
 }
 
+/* A medida de leitura dos tokens V2 (`:where(p, li, dd)` com
+   `max-inline-size: var(--ros-reading-max)`) e para prosa; aqui ela cortava a
+   linha da corrida no caixa pela metade (capturas de 28/09/2026). */
+.rr-list > li,
+.rr-rows dd,
+.rr-receipt p,
+.rr-history p {
+  max-inline-size: none;
+}
+
 .rr-status {
   display: grid;
   gap: 0.5rem;
@@ -41,6 +51,7 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   font: inherit;
+  font-size: 0.8125rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -440,8 +451,24 @@
 
 .rr-cash-panel h3,
 .rr-cash-panel h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
   margin: 0;
   font-size: 0.9375rem;
+}
+
+.rr-cash-panel h3 b {
+  min-inline-size: 1.5rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--ros-warning);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-warning-strong);
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  text-align: center;
 }
 
 .rr-cash-panel > header p {
