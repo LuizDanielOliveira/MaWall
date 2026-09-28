@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "../../auth/use-auth";
 import { apiFetch } from "../../lib/api";
 import { serverErrorCode } from "../../lib/operator-error";
 import {
@@ -8,6 +9,10 @@ import {
   SINAPSE_NUMBER_RULES,
   arrivalIfMatch,
   buildArrivalBody,
+  buildCourierCapacityBody,
+  courierCapacityDraft,
+  type CourierCapacityDraft,
+  type CourierCapacityRow,
   draftFromConfig,
   effectiveModeKey,
   modeSelectable,
@@ -283,6 +288,176 @@ export function SinapseArrivalPanel({ token }: Props) {
               revision: dto.revision,
             })}
       </p>
+
+      <CourierCapacitySection token={token} defaults={dto.rules} />
+    </section>
+  );
+}
+
+/**
+ * A CAPACIDADE DE CADA ENTREGADOR (8.4, V3-AI03): a unidade dita
+ * ("itens (aprox.)" = soma das quantidades, nao volume nem peso), o padrao da
+ * filial ao lado e, por pessoa, o proprio numero ou "herda" (campo vazio).
+ * Editar exige `delivery.courier.manage` — a mesma permissao da rota PATCH;
+ * sem ela a tabela so mostra. O veiculo e so leitura: nao muda a capacidade.
+ */
+function CourierCapacitySection({
+  token,
+  defaults,
+}: {
+  token: string;
+  defaults: { defaultCapacityUnits: number; defaultMaxStops: number };
+}) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const canEdit = Boolean(
+    user?.permissions?.includes("delivery.courier.manage"),
+  );
+  const queryClient = useQueryClient();
+  const couriers = useQuery({
+    queryKey: ["settings", "sinapse-arrival", "couriers"],
+    queryFn: ({ signal }) =>
+      apiFetch<CourierCapacityRow[]>("/delivery/couriers", { token, signal }),
+  });
+  const [drafts, setDrafts] = useState<Record<string, CourierCapacityDraft>>(
+    {},
+  );
+  const [rowNotice, setRowNotice] = useState<Record<string, string>>({});
+  const save = useMutation({
+    mutationFn: (value: {
+      id: string;
+      body: { capacityUnits?: number | null; maxStops?: number | null };
+    }) =>
+      apiFetch<CourierCapacityRow>(`/delivery/couriers/${value.id}`, {
+        method: "PATCH",
+        token,
+        body: value.body,
+      }),
+    onSuccess: (row) => {
+      setDrafts((all) => ({ ...all, [row.id]: courierCapacityDraft(row) }));
+      setRowNotice((all) => ({
+        ...all,
+        [row.id]: t("settings.sinapseArrival.capacity.saved"),
+      }));
+      void queryClient.invalidateQueries({
+        queryKey: ["settings", "sinapse-arrival", "couriers"],
+      });
+    },
+    onError: (_error, value) =>
+      setRowNotice((all) => ({
+        ...all,
+        [value.id]: t("settings.sinapseArrival.capacity.saveFailed"),
+      })),
+  });
+
+  const rows = (couriers.data ?? []).filter((row) => row.isActive);
+  return (
+    <section aria-labelledby="sinapse-capacity-title">
+      <h3 id="sinapse-capacity-title">
+        {t("settings.sinapseArrival.capacity.title")}
+      </h3>
+      <p>{t("settings.sinapseArrival.capacity.unit")}</p>
+      <p>
+        {t("settings.sinapseArrival.capacity.defaults", {
+          units: defaults.defaultCapacityUnits,
+          stops: defaults.defaultMaxStops,
+        })}
+      </p>
+      {!canEdit && <p>{t("settings.sinapseArrival.capacity.readOnly")}</p>}
+      {couriers.isError && (
+        <p role="status">{t("settings.sinapseArrival.capacity.loadFailed")}</p>
+      )}
+      {couriers.isSuccess && rows.length === 0 && (
+        <p>{t("settings.sinapseArrival.capacity.empty")}</p>
+      )}
+      {rows.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">
+                {t("settings.sinapseArrival.capacity.courier")}
+              </th>
+              <th scope="col">
+                {t("settings.sinapseArrival.capacity.vehicle")}
+              </th>
+              <th scope="col">{t("settings.sinapseArrival.capacity.items")}</th>
+              <th scope="col">{t("settings.sinapseArrival.capacity.stops")}</th>
+              <th scope="col">
+                <span className="sr-only">
+                  {t("settings.sinapseArrival.capacity.actions")}
+                </span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const draft = drafts[row.id] ?? courierCapacityDraft(row);
+              const built = buildCourierCapacityBody(row, draft);
+              const edit = (key: keyof CourierCapacityDraft, value: string) =>
+                setDrafts((all) => ({
+                  ...all,
+                  [row.id]: { ...draft, [key]: value },
+                }));
+              return (
+                <tr key={row.id}>
+                  <th scope="row">{row.name}</th>
+                  <td>{row.vehicle}</td>
+                  {(["capacityUnits", "maxStops"] as const).map((key) => (
+                    <td key={key}>
+                      <input
+                        inputMode="numeric"
+                        aria-label={t(
+                          key === "capacityUnits"
+                            ? "settings.sinapseArrival.capacity.itemsOf"
+                            : "settings.sinapseArrival.capacity.stopsOf",
+                          { name: row.name },
+                        )}
+                        placeholder={t(
+                          "settings.sinapseArrival.capacity.inherit",
+                          {
+                            value:
+                              key === "capacityUnits"
+                                ? defaults.defaultCapacityUnits
+                                : defaults.defaultMaxStops,
+                          },
+                        )}
+                        value={draft[key]}
+                        disabled={!canEdit}
+                        aria-invalid={
+                          built.problems.includes(key) ? true : undefined
+                        }
+                        onChange={(event) => edit(key, event.target.value)}
+                      />
+                    </td>
+                  ))}
+                  <td>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        disabled={!built.body || save.isPending}
+                        onClick={() =>
+                          built.body &&
+                          save.mutate({ id: row.id, body: built.body })
+                        }
+                      >
+                        {t("settings.sinapseArrival.capacity.save")}
+                      </button>
+                    )}
+                    {built.problems.length > 0 && (
+                      <span role="alert">
+                        {t("settings.sinapseArrival.capacity.range")}
+                      </span>
+                    )}
+                    {rowNotice[row.id] && (
+                      <span role="status">{rowNotice[row.id]}</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }

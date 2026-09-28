@@ -24,6 +24,9 @@ export type SinapseArrivalRules = {
   stationParallelism: number;
   prepFallbackMinutes: number;
   estimateSpeedKmh: number;
+  /** Padrao da filial (8.4): itens (aprox.) e paradas por corrida. */
+  defaultCapacityUnits: number;
+  defaultMaxStops: number;
 };
 
 export type SinapseArrivalConfigDto = {
@@ -63,6 +66,8 @@ export const SINAPSE_NUMBER_RULES = [
   { key: "stationParallelism", unit: "count", scale: 1, min: 1, max: 20 },
   { key: "prepFallbackMinutes", unit: "min", scale: 1, min: 1, max: 120 },
   { key: "estimateSpeedKmh", unit: "kmh", scale: 1, min: 5, max: 80 },
+  { key: "defaultCapacityUnits", unit: "items", scale: 1, min: 1, max: 50 },
+  { key: "defaultMaxStops", unit: "stops", scale: 1, min: 1, max: 10 },
 ] as const;
 
 export type SinapseNumberRuleKey = (typeof SINAPSE_NUMBER_RULES)[number]["key"];
@@ -199,4 +204,60 @@ export function effectiveModeKey(dto: SinapseArrivalConfigDto): string {
         ? "settings.sinapseArrival.effective.branchOff"
         : "settings.sinapseArrival.effective.branchObserve";
   }
+}
+
+/**
+ * A CAPACIDADE DE CADA ENTREGADOR (8.4). Em branco = herda o padrao da
+ * filial (`null` no servidor). A tela mostra o padrao ao lado, e o PATCH
+ * leva so o que mudou — nunca campo de remuneracao.
+ */
+export type CourierCapacityRow = {
+  id: string;
+  name: string;
+  vehicle: string;
+  isActive: boolean;
+  capacityUnits?: number | null;
+  maxStops?: number | null;
+};
+
+export type CourierCapacityDraft = { capacityUnits: string; maxStops: string };
+
+export const COURIER_CAPACITY_RANGE = {
+  capacityUnits: { min: 1, max: 50 },
+  maxStops: { min: 1, max: 10 },
+} as const;
+
+export function courierCapacityDraft(
+  row: CourierCapacityRow,
+): CourierCapacityDraft {
+  return {
+    capacityUnits: row.capacityUnits == null ? "" : String(row.capacityUnits),
+    maxStops: row.maxStops == null ? "" : String(row.maxStops),
+  };
+}
+
+export function buildCourierCapacityBody(
+  row: CourierCapacityRow,
+  draft: CourierCapacityDraft,
+): {
+  body: { capacityUnits?: number | null; maxStops?: number | null } | null;
+  problems: Array<"capacityUnits" | "maxStops">;
+} {
+  const body: { capacityUnits?: number | null; maxStops?: number | null } = {};
+  const problems: Array<"capacityUnits" | "maxStops"> = [];
+  for (const key of ["capacityUnits", "maxStops"] as const) {
+    const raw = draft[key].trim();
+    const next = raw === "" ? null : Number(raw);
+    const range = COURIER_CAPACITY_RANGE[key];
+    if (
+      next !== null &&
+      !(Number.isInteger(next) && next >= range.min && next <= range.max)
+    ) {
+      problems.push(key);
+      continue;
+    }
+    if (next !== (row[key] ?? null)) body[key] = next;
+  }
+  if (problems.length > 0) return { body: null, problems };
+  return { body: Object.keys(body).length > 0 ? body : null, problems };
 }

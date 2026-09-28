@@ -182,6 +182,8 @@ describe('Sinapse Chegada — integracao', () => {
       orderStatus?: 'IN_PREPARATION' | 'READY';
       /** Entrega ja atribuida a este entregador (ASSIGNED). */
       courierId?: string;
+      /** Quantidade do item (a carga da parada, em itens). */
+      quantity?: number;
     },
   ) {
     const kitchenReady = options.kitchen === 'ready';
@@ -217,7 +219,7 @@ describe('Sinapse Chegada — integracao', () => {
         orderId: order.id,
         productId: product.id,
         kitchenStationId: seed.stationId,
-        quantity: 1,
+        quantity: options.quantity ?? 1,
         unitPriceCents: 5_000,
         status: kitchenReady ? 'READY' : 'IN_PREPARATION',
       },
@@ -1311,6 +1313,67 @@ describe('Sinapse Chegada — integracao', () => {
       expect(out.suggestion?.kind).toBe('DEPART_NOW');
       await service.departureHints(tenantId, seed.branchId, NOW);
       expect(await read()).toEqual(before);
+    },
+  );
+
+  ti(
+    '8.4 capacidade por entregador: com 2 e 8 itens, a parada de 5 vai para o de 8, e a corrida diz a carga com a unidade, o limite e a fonte',
+    async () => {
+      const seed = await seedBranch();
+      const small = await seedCourier(seed.branchId, 'AVAILABLE');
+      const big = await seedCourier(seed.branchId, 'AVAILABLE');
+      await prisma.courier.updateMany({
+        where: { tenantId, branchId: seed.branchId, id: small.id },
+        data: { capacityUnits: 2 },
+      });
+      await prisma.courier.updateMany({
+        where: { tenantId, branchId: seed.branchId, id: big.id },
+        data: { capacityUnits: 8, maxStops: 3 },
+      });
+      const pedido = await seedDelivery(seed, {
+        kitchen: 'ready',
+        quantity: 5,
+      });
+      const { service } = services('ASSIST');
+      const out = await service.departures(tenantId, seed.branchId, NOW);
+      expect(out.plan?.runs).toHaveLength(1);
+      expect(out.plan?.runs[0]).toMatchObject({
+        courierId: big.id,
+        loadUnits: 5,
+        capacity: {
+          unit: 'ITEMS_APPROX',
+          load: 5,
+          limit: 8,
+          limitSource: 'COURIER',
+          stops: 1,
+          maxStops: 3,
+          maxStopsSource: 'COURIER',
+        },
+      });
+      expect(out.suggestion).toMatchObject({
+        kind: 'DEPART_NOW',
+        courierId: big.id,
+        stopIds: [pedido.deliveryId],
+      });
+
+      // Sem o entregador grande, a parada nao cabe: o motivo diz quanto.
+      await prisma.courier.updateMany({
+        where: { tenantId, branchId: seed.branchId, id: big.id },
+        data: { status: 'OFFLINE' },
+      });
+      const later = new Date(NOW.getTime() + 60_000);
+      const tight = await service.departures(tenantId, seed.branchId, later);
+      expect(tight.plan?.runs).toEqual([]);
+      expect(tight.suggestion?.reasonCodes).toContainEqual({
+        code: 'STOP_UNPLACED',
+        params: {
+          violation: 'CAPACITY',
+          stopId: pedido.deliveryId,
+          unit: 'ITEMS_APPROX',
+          units: 5,
+          limit: 2,
+        },
+      });
     },
   );
 

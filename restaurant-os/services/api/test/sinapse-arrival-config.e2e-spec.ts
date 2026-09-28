@@ -45,6 +45,8 @@ describe('Configuracao da Sinapse Chegada (e2e HTTP)', () => {
   const branchId = randomUUID();
   let manager: Session;
   let viewer: Session;
+  let fleet: Session;
+  const courierId = randomUUID();
 
   beforeAll(async () => {
     applyTestEnvironment();
@@ -72,6 +74,7 @@ describe('Configuracao da Sinapse Chegada (e2e HTTP)', () => {
       await seedTenant();
       manager = await seedRoleUser(['delivery.view', 'delivery.config.manage']);
       viewer = await seedRoleUser(['delivery.view']);
+      fleet = await seedRoleUser(['delivery.view', 'delivery.courier.manage']);
     } catch (error) {
       restoreEnvironment();
       throw error;
@@ -172,6 +175,103 @@ describe('Configuracao da Sinapse Chegada (e2e HTTP)', () => {
     });
   });
 
+  it('8.4 capacidade: PATCH do entregador exige delivery.courier.manage; grava so capacidade (a remuneracao fica igual), a trilha lista so ela, e o plano le o limite novo com a fonte', async () => {
+    const before = await courier();
+    const refused = await patchCourier(manager, {
+      capacityUnits: 8,
+      maxStops: 3,
+    });
+    expect(refused.status).toBe(403);
+    expect((await patchCourier(fleet, { capacityUnits: 51 })).status).toBe(400);
+
+    const saved = await patchCourier(fleet, { capacityUnits: 8, maxStops: 3 });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({ capacityUnits: 8, maxStops: 3 });
+    const after = await courier();
+    for (const key of [
+      'payModel',
+      'payFixedCents',
+      'payPerKmCents',
+      'payPercentBps',
+      'payZoneCents',
+    ] as const)
+      expect(after[key]).toEqual(before[key]);
+    const audit = await tenantContext.runWithTenant(tenantId, () =>
+      prisma.auditLog.findFirstOrThrow({
+        where: {
+          tenantId,
+          branchId,
+          action: 'courier.updated',
+          entityId: courierId,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
+    expect(audit.metadata).toEqual({ changed: ['capacityUnits', 'maxStops'] });
+
+    const departures = await request(app.getHttpServer())
+      .get('/api/delivery/sinapse/departures')
+      .set('Authorization', viewer.authorization)
+      .expect(200);
+    expect(firstRun(departures)).toMatchObject({
+      courierId,
+      capacity: {
+        unit: 'ITEMS_APPROX',
+        load: 2,
+        limit: 8,
+        limitSource: 'COURIER',
+        maxStops: 3,
+      },
+    });
+
+    // `null` volta a herdar: o padrao da filial (revisao 1, 6 itens).
+    const cleared = await patchCourier(fleet, { capacityUnits: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body).toMatchObject({ capacityUnits: null, maxStops: 3 });
+    const again = await request(app.getHttpServer())
+      .get('/api/delivery/sinapse/departures')
+      .set('Authorization', viewer.authorization)
+      .expect(200);
+    expect(firstRun(again).capacity).toMatchObject({
+      limit: 6,
+      limitSource: 'BRANCH',
+    });
+  });
+
+  /** A primeira corrida do plano da resposta de `departures`, tipada. */
+  function firstRun(response: Response): {
+    courierId: string;
+    capacity: Record<string, unknown> | null;
+  } {
+    const body = response.body as {
+      plan: {
+        runs: Array<{
+          courierId: string;
+          capacity: Record<string, unknown> | null;
+        }>;
+      } | null;
+    };
+    expect(body.plan?.runs.length).toBeGreaterThan(0);
+    return body.plan!.runs[0];
+  }
+
+  function patchCourier(session: Session, body: Record<string, unknown>) {
+    return request(app.getHttpServer())
+      .patch(`/api/delivery/couriers/${courierId}`)
+      .set('Authorization', session.authorization)
+      .set('Origin', ORIGIN)
+      .set('Idempotency-Key', `courier.update.${randomUUID()}`)
+      .send(body);
+  }
+
+  function courier() {
+    return tenantContext.runWithTenant(tenantId, () =>
+      prisma.courier.findFirstOrThrow({
+        where: { tenantId, branchId, id: courierId },
+      }),
+    );
+  }
+
   function read(session: Session) {
     return request(app.getHttpServer())
       .get('/api/delivery/sinapse/config')
@@ -238,6 +338,33 @@ describe('Configuracao da Sinapse Chegada (e2e HTTP)', () => {
             slug: `sinapse-config-e2e-${randomUUID()}`,
             latitude: -23.55,
             longitude: -46.63,
+          },
+        });
+        // 8.4: um entregador com remuneracao por km e uma entrega de 2 itens.
+        await prisma.courier.create({
+          data: {
+            id: courierId,
+            tenantId,
+            branchId,
+            name: 'Entregador E2E',
+            status: 'AVAILABLE',
+            isActive: true,
+            payModel: 'PER_KM',
+            payPerKmCents: 150,
+          },
+        });
+        await prisma.deliveryOrder.create({
+          data: {
+            tenantId,
+            branchId,
+            code: '#E2E-1',
+            customerName: 'Cliente sintetico',
+            addressLine: 'Rua sintetica, 1',
+            latitude: -23.552,
+            longitude: -46.632,
+            items: [{ name: 'Pizza', qty: 2 }],
+            totalCents: 5_000,
+            status: 'PENDING',
           },
         });
       },

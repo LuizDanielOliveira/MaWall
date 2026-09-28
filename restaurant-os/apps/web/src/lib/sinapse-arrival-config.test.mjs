@@ -14,6 +14,8 @@ const {
   SINAPSE_NUMBER_RULES,
   arrivalIfMatch,
   buildArrivalBody,
+  buildCourierCapacityBody,
+  courierCapacityDraft,
   draftFromConfig,
   effectiveModeKey,
   modeSelectable,
@@ -31,6 +33,8 @@ const RULES = {
   stationParallelism: 2,
   prepFallbackMinutes: 15,
   estimateSpeedKmh: 25,
+  defaultCapacityUnits: 6,
+  defaultMaxStops: 4,
 };
 
 function dto(over = {}) {
@@ -64,7 +68,9 @@ test("rascunho do servidor: minutos na tela, segundos no fio; nada mudou -> nada
     problems: [],
   });
   assert.equal(arrivalIfMatch(server), '"3"');
-  assert.equal(SINAPSE_NUMBER_RULES.length, 6);
+  // Seis regras de espera (8.3) e o padrao de capacidade da filial (8.4).
+  assert.equal(SINAPSE_NUMBER_RULES.length, 8);
+  assert.equal(draft.numbers.defaultCapacityUnits, "6");
 });
 
 test("o PUT leva so o que mudou, na unidade do servidor", () => {
@@ -146,4 +152,23 @@ test("a frase do modo efetivo nomeia a camada que o segura", () => {
     const line = i18n.t(effectiveModeKey(dto({ mode })));
     assert.ok(line.includes(expected), `${JSON.stringify(mode)} -> ${line}`);
   }
+});
+
+test("8.4 capacidade do entregador: vazio herda (null), o PATCH leva so o que mudou, fora da faixa nao sai", () => {
+  const row = { id: "k1", name: "Ana", vehicle: "MOTO", isActive: true, capacityUnits: null, maxStops: 3 };
+  const draft = courierCapacityDraft(row);
+  assert.deepEqual(draft, { capacityUnits: "", maxStops: "3" });
+  assert.deepEqual(buildCourierCapacityBody(row, draft), { body: null, problems: [] });
+  assert.deepEqual(
+    buildCourierCapacityBody(row, { capacityUnits: "8", maxStops: "3" }),
+    { body: { capacityUnits: 8 }, problems: [] },
+  );
+  assert.deepEqual(
+    buildCourierCapacityBody(row, { capacityUnits: "", maxStops: "" }),
+    { body: { maxStops: null }, problems: [] },
+  );
+  assert.deepEqual(
+    buildCourierCapacityBody(row, { capacityUnits: "51", maxStops: "0" }),
+    { body: null, problems: ["capacityUnits", "maxStops"] },
+  );
 });

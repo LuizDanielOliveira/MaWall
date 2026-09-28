@@ -70,6 +70,8 @@ function courier(
     availableBasis: 'now',
     capacityUnits: 6,
     maxStops: 4,
+    capacitySource: 'SYSTEM',
+    maxStopsSource: 'SYSTEM',
     ...partial,
   };
 }
@@ -1055,10 +1057,17 @@ describe('ArrivalService — R2-B6 motivos como codigo (27/09/2026)', () => {
     const tooBig = await grande.departures(TENANT, BRANCH, NOW);
     expect(tooBig.plan?.runs).toEqual([]);
     expect(tooBig.suggestion?.kind).toBe('WAIT_FOR_READY');
+    // 8.4: com a carga da parada e o maior limite da frota, na unidade.
     expect(tooBig.suggestion?.reasonCodes).toEqual([
       {
         code: 'STOP_UNPLACED',
-        params: { violation: 'CAPACITY', stopId: 'a' },
+        params: {
+          violation: 'CAPACITY',
+          stopId: 'a',
+          unit: 'ITEMS_APPROX',
+          units: 10,
+          limit: 6,
+        },
       },
     ]);
   });

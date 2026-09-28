@@ -2552,6 +2552,12 @@ model Courier {
   /// `http://` sumiria em silencio na tela.
   photoUrl String?
 
+  /// Sinapse Chegada (Entregas V3 8.4): quanto esta pessoa leva por corrida,
+  /// em "itens (aprox.)" (soma das quantidades), e quantas paradas. `null` =
+  /// herda o padrao da filial. Nunca toca remuneracao.
+  capacityUnits Int?
+  maxStops      Int?
+
   /// Como esta pessoa ganha. Ver `CourierPayModel`.
   ///
   /// Os valores abaixo são TODOS opcionais de propósito: cada modelo usa um, e
@@ -3110,6 +3116,10 @@ model SinapseArrivalBranchConfig {
   prepFallbackMinutes       Int                @default(15)
   /// Velocidade da estimativa em linha reta (km/h, antes da sinuosidade).
   estimateSpeedKmh          Int                @default(25)
+  /// Padrao da filial para quem nao tem capacidade propria (8.4): itens
+  /// (aprox.) e paradas por corrida.
+  defaultCapacityUnits      Int                @default(6)
+  defaultMaxStops           Int                @default(4)
   updatedBy                 String?
   createdAt                 DateTime           @default(now())
   updatedAt                 DateTime           @updatedAt

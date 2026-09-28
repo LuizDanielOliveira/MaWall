@@ -6577,6 +6577,19 @@ export type SinapsePlanRunDto = {
   totalTravelSec: number;
   totalLateSec: number;
   loadUnits: number;
+  /**
+   * A carga contra o limite do entregador, em itens (aprox.) e paradas, com
+   * a fonte de cada limite (8.4). Ausente em servidor anterior.
+   */
+  capacity?: {
+    unit: "ITEMS_APPROX";
+    load: number;
+    limit: number;
+    limitSource: "COURIER" | "BRANCH" | "SYSTEM";
+    stops: number;
+    maxStops: number;
+    maxStopsSource: "COURIER" | "BRANCH" | "SYSTEM";
+  } | null;
   reasons: string[];
   /** Paralelo a `reasons` (mesmo tamanho e ordem) quando existe. */
   reasonCodes?: SinapseReasonCodeDto[];

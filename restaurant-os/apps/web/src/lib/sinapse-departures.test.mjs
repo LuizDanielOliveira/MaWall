@@ -18,12 +18,14 @@ registerTsxHooks();
 const {
   OVERRIDE_REASONS,
   departureCard,
+  departureReasons,
   departureState,
   lateMinutes,
   matrixSourceKey,
   newerDepartures,
   overrideReasonKey,
   qualityKey,
+  reasonCatalogKey,
   waitingItemKey,
 } = await import("../components/delivery/sinapse-departures.ts");
 const i18n = await initPtBrI18n();
@@ -461,4 +463,69 @@ test("P16 (roteiro): `newerDepartures` so segura a exibida quando ela e COMPROVA
   const unreadable = dto({ computedAt: "ontem", decisionId: "dec-x" });
   assert.equal(newerDepartures(shown, unreadable), unreadable);
   assert.equal(newerDepartures(unreadable, older), older);
+});
+
+test("8.4: a carga da corrida sugerida com a unidade — '5 de 8 itens (aprox.) · 1 de 4 paradas'", () => {
+  const base = dto();
+  base.plan.runs[0].capacity = {
+    unit: "ITEMS_APPROX",
+    load: 5,
+    limit: 8,
+    limitSource: "COURIER",
+    stops: 1,
+    maxStops: 4,
+    maxStopsSource: "BRANCH",
+  };
+  const card = departureCard(base, snapshot, NOW);
+  assert.deepEqual(card.capacity, {
+    load: 5,
+    limit: 8,
+    stops: 1,
+    maxStops: 4,
+    limitSource: "COURIER",
+  });
+  assert.equal(
+    i18n.t("delivery.sinapse.capacityLine", card.capacity),
+    "5 de 8 itens (aprox.) · 1 de 4 paradas",
+  );
+  // Servidor anterior (sem o campo): nenhuma linha inventada.
+  assert.equal(departureCard(dto(), snapshot, NOW).capacity, null);
+});
+
+test("8.4: STOP_UNPLACED com os numeros da carga diz quanto; sem eles, a frase de sempre", () => {
+  const withNumbers = departureReasons(
+    [
+      {
+        code: "STOP_UNPLACED",
+        params: {
+          violation: "CAPACITY",
+          stopId: "s1",
+          unit: "ITEMS_APPROX",
+          units: 10,
+          limit: 6,
+        },
+      },
+      { code: "STOP_UNPLACED", params: { violation: "MAX_STOPS", stopId: "s2", maxStops: 4 } },
+      { code: "STOP_UNPLACED", params: { violation: "CAPACITY", stopId: "s3" } },
+    ],
+    (id) => ({ s1: "1001", s2: "1002", s3: "1003" })[id] ?? null,
+    () => null,
+  );
+  const [capacity, stops, legacy] = withNumbers;
+  assert.equal(
+    i18n.t(reasonCatalogKey(capacity), {
+      code: capacity.stopCode,
+      units: capacity.units,
+      limit: capacity.limit,
+    }),
+    "1001 fora do plano: 10 itens (aprox.), e o maior entregador leva 6",
+  );
+  assert.equal(
+    i18n.t(reasonCatalogKey(stops), { code: stops.stopCode, maxStops: stops.maxStops }),
+    "1002 fora do plano: nenhuma corrida tem mais de 4 paradas",
+  );
+  assert.equal(
+    reasonCatalogKey(legacy),
+    "delivery.sinapse.reasonCode.STOP_UNPLACED.CAPACITY",
+  );
 });

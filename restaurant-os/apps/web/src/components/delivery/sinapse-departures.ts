@@ -129,6 +129,23 @@ export type DepartureReason = {
   from: "origin" | { stopCode: string | null } | null;
   /** STOP_UNPLACED: CAPACITY, MAX_STOPS, NOT_READY ou MISSING_ARC. */
   violation: string | null;
+  /**
+   * STOP_UNPLACED CAPACITY com os numeros (8.4): quantos itens (aprox.) a
+   * parada ocupa e o maior limite da frota; MAX_STOPS com o maior limite de
+   * paradas. `null` em servidor anterior: a frase sem numero.
+   */
+  units: number | null;
+  limit: number | null;
+  maxStops: number | null;
+};
+
+/** A carga da corrida sugerida contra o limite do entregador (8.4). */
+export type DepartureCapacity = {
+  load: number;
+  limit: number;
+  stops: number;
+  maxStops: number;
+  limitSource: "COURIER" | "BRANCH" | "SYSTEM";
 };
 
 export type DepartureCard = {
@@ -149,6 +166,8 @@ export type DepartureCard = {
    */
   reasonCodes: DepartureReason[] | null;
   planStatus: "FEASIBLE" | "PARTIAL" | "INFEASIBLE" | null;
+  /** A carga da corrida sugerida; `null` sem corrida ou em servidor anterior. */
+  capacity: DepartureCapacity | null;
   /** `null` so quando o servidor nao mandou plano nenhum. */
   dataQuality: DepartureDataQuality | null;
   missing: string[];
@@ -291,6 +310,15 @@ export function departureCard(
       (id) => courierNames.get(id) ?? null,
     ),
     planStatus: dto.plan?.status ?? null,
+    capacity: planRun?.capacity
+      ? {
+          load: planRun.capacity.load,
+          limit: planRun.capacity.limit,
+          stops: planRun.capacity.stops,
+          maxStops: planRun.capacity.maxStops,
+          limitSource: planRun.capacity.limitSource,
+        }
+      : null,
     dataQuality: dto.plan ? { ...dto.plan.dataQuality } : null,
     missing: [...dto.missing],
     basedOnNow: dto.basedOnNow,
@@ -300,6 +328,28 @@ export function departureCard(
 
 const textParam = (value: unknown): string | null =>
   typeof value === "string" && value.length > 0 ? value : null;
+const countParam = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0
+    ? value
+    : null;
+
+/**
+ * A chave do catalogo de um motivo (8.4): STOP_UNPLACED com os numeros da
+ * carga ganha a frase que os diz; sem eles, a frase de sempre.
+ */
+export function reasonCatalogKey(reason: DepartureReason): string {
+  const base = `delivery.sinapse.reasonCode.${reason.code}`;
+  if (!reason.violation) return base;
+  if (
+    reason.violation === "CAPACITY" &&
+    reason.units !== null &&
+    reason.limit !== null
+  )
+    return `${base}.CAPACITY_ITEMS`;
+  if (reason.violation === "MAX_STOPS" && reason.maxStops !== null)
+    return `${base}.MAX_STOPS_LIMIT`;
+  return `${base}.${reason.violation}`;
+}
 
 /**
  * OS MOTIVOS COMO A TELA OS DIZ (R2-B6, 27/09/2026) — ou `null`, e ai o
@@ -360,6 +410,9 @@ export function departureReasons(
             ? "origin"
             : { stopCode: stopCodeOf(fromId) },
       violation: needs.violation ? violation : null,
+      units: countParam(params.units),
+      limit: countParam(params.limit),
+      maxStops: countParam(params.maxStops),
     });
   }
   return reasons;

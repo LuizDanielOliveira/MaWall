@@ -573,6 +573,24 @@ export class CreateCourierDto {
   @Min(0, { each: true })
   @Max(100_000, { each: true })
   payZoneCents?: number[];
+
+  /*
+   * A CAPACIDADE DESTA PESSOA NA SINAPSE (Entregas V3 8.4): quanto ela leva
+   * por corrida, em itens (aprox.: soma das quantidades) e em paradas.
+   * `null` = herda o padrao da filial. As faixas sao as CHECKs do banco. Nada
+   * aqui toca remuneracao.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  capacityUnits?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  maxStops?: number | null;
 }
 
 export class UpdateCourierDto {
@@ -680,6 +698,24 @@ export class UpdateCourierDto {
   @Min(0, { each: true })
   @Max(100_000, { each: true })
   payZoneCents?: number[];
+
+  /*
+   * A CAPACIDADE DESTA PESSOA NA SINAPSE (Entregas V3 8.4): quanto ela leva
+   * por corrida, em itens (aprox.: soma das quantidades) e em paradas.
+   * `null` = herda o padrao da filial. As faixas sao as CHECKs do banco. Nada
+   * aqui toca remuneracao.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  capacityUnits?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  maxStops?: number | null;
 }
 
 export class UpdateCourierStatusDto {

@@ -674,6 +674,36 @@ function scheduledNotDueConflict(
   });
 }
 
+/** Os campos editaveis do cadastro do entregador, na ordem da trilha. */
+const COURIER_EDITABLE_FIELDS = [
+  'name',
+  'phone',
+  'vehicle',
+  'plate',
+  'document',
+  'notes',
+  'photoUrl',
+  'isActive',
+  'status',
+  'payModel',
+  'payFixedCents',
+  'payPerKmCents',
+  'payPercentBps',
+  'payZoneCents',
+  'capacityUnits',
+  'maxStops',
+] as const;
+
+/** Os campos que mudaram entre dois retratos do entregador (so os nomes). */
+export function changedCourierFields(
+  before: Partial<Record<(typeof COURIER_EDITABLE_FIELDS)[number], unknown>>,
+  after: Partial<Record<(typeof COURIER_EDITABLE_FIELDS)[number], unknown>>,
+): string[] {
+  return COURIER_EDITABLE_FIELDS.filter(
+    (field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]),
+  );
+}
+
 /** O que o despacho le do vinculo do canal: logistica e agendamento. */
 const DISPATCH_CHANNEL_LINK_SELECT = {
   deliveredBy: true,
@@ -2011,6 +2041,9 @@ export class DeliveryService {
           ? { payPercentBps: input.payPercentBps }
           : {}),
         ...(input.payZoneCents ? { payZoneCents: input.payZoneCents } : {}),
+        // Sinapse (8.4): sem valor, herda o padrao da filial.
+        capacityUnits: input.capacityUnits ?? null,
+        maxStops: input.maxStops ?? null,
       },
     });
     await this.audit.create({
@@ -2090,6 +2123,12 @@ export class DeliveryService {
         ...(input.payZoneCents !== undefined
           ? { payZoneCents: input.payZoneCents }
           : {}),
+        // Sinapse (8.4): `null` limpa (volta a herdar o padrao da filial);
+        // omitido mantem.
+        ...(input.capacityUnits !== undefined
+          ? { capacityUnits: input.capacityUnits }
+          : {}),
+        ...(input.maxStops !== undefined ? { maxStops: input.maxStops } : {}),
       },
     });
     await this.audit.create({
@@ -2103,6 +2142,9 @@ export class DeliveryService {
       // antiga gravada para sempre, e o sintoma seria zero.
       before: this.courierAuditSnapshot(before),
       after: this.courierAuditSnapshot(courier),
+      // O que ESTA edicao mudou, pelo nome: mexer so na capacidade nao pode
+      // parecer mexida na remuneracao (8.4).
+      metadata: { changed: changedCourierFields(before, courier) },
     });
     return courier;
   }

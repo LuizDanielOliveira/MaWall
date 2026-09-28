@@ -107,13 +107,27 @@ export interface SnapshotRules {
   stationParallelism: number;
   prepFallbackMinutes: number;
   estimateSpeedKmh: number;
+  /** Padrao da filial (8.4) para quem nao tem capacidade propria. */
+  defaultCapacityUnits: number;
+  defaultMaxStops: number;
+  /**
+   * De onde vem o padrao acima: `BRANCH` (a filial tem configuracao gravada)
+   * ou `SYSTEM` (sem linha: os numeros de sempre).
+   */
+  defaultsSource: 'BRANCH' | 'SYSTEM';
 }
 
 export const DEFAULT_SNAPSHOT_RULES: Readonly<SnapshotRules> = Object.freeze({
   stationParallelism: PREP_STATION_PARALLELISM_DEFAULT,
   prepFallbackMinutes: PREP_FALLBACK_MINUTES,
   estimateSpeedKmh: MATRIX_ESTIMATE_SPEED_KMH,
+  defaultCapacityUnits: COURIER_CAPACITY_UNITS_DEFAULT,
+  defaultMaxStops: COURIER_MAX_STOPS_DEFAULT,
+  defaultsSource: 'SYSTEM',
 });
+
+/** De onde veio a capacidade de um entregador (8.4). */
+export type CapacitySource = 'COURIER' | 'BRANCH' | 'SYSTEM';
 /**
  * Validade do cache em memoria das amostras de preparo e das medias por
  * estacao, por filial (regra configurada; sem coluna no schema). Invalidado
@@ -179,6 +193,12 @@ export interface ArrivalCourierSnapshot {
     'now' | 'returned' | 'run.returnDueAt' | 'stop.returnDueAt' | null;
   capacityUnits: number;
   maxStops: number;
+  /**
+   * De onde vieram os dois numeros (8.4): o cadastro do entregador, o padrao
+   * da filial, ou o do sistema. Um por numero: o entregador pode ter so um.
+   */
+  capacitySource: CapacitySource;
+  maxStopsSource: CapacitySource;
 }
 
 export interface ArrivalBranchSnapshot {
@@ -428,7 +448,7 @@ export class ArrivalDataService {
       `preparo: amostra ${PREP_SAMPLE_SOURCE} (duracao do ticket inteiro atribuida a cada categoria dele; aproximacao, nao tempo observado do item)`,
       `preparo: paralelismo ${rules.stationParallelism} por estacao e fallback ${rules.prepFallbackMinutes} min/unidade (regra da filial)`,
       `preparo: amostras e medias por estacao em cache por filial por ${PREP_STATS_CACHE_TTL_MS / 1000} s (regra configurada)`,
-      `frota: ${COURIER_CAPACITY_UNITS_DEFAULT} unidades e ${COURIER_MAX_STOPS_DEFAULT} paradas por corrida (regra configurada; sem coluna no schema)`,
+      `frota: capacidade em itens (aprox.: soma das quantidades, nao volume nem peso); padrao ${rules.defaultCapacityUnits} itens e ${rules.defaultMaxStops} paradas por corrida (${rules.defaultsSource === 'BRANCH' ? 'padrao da filial' : 'padrao do sistema'}); o cadastro do entregador vence o padrao`,
       'previsao de prontidao usa a mediana (P50), arredondada para o minuto',
     ];
 
@@ -449,7 +469,7 @@ export class ArrivalDataService {
         orderBy: { placedAt: 'asc' },
         take: MAX_CANDIDATE_STOPS + 1,
       }),
-      this.loadFleet(tenantId, branchId, now, missing),
+      this.loadFleet(tenantId, branchId, now, missing, rules),
       this.loadKitchen(tenantId, branchId, now),
     ]);
 
@@ -649,6 +669,7 @@ export class ArrivalDataService {
     branchId: string,
     now: Date,
     missing: string[],
+    rules: SnapshotRules,
   ): Promise<ArrivalCourierSnapshot[]> {
     const couriers = await this.prisma.courier.findMany({
       where: {
@@ -657,7 +678,7 @@ export class ArrivalDataService {
         isActive: true,
         status: { in: ['AVAILABLE', 'ON_ROUTE'] },
       },
-      select: { id: true, status: true },
+      select: { id: true, status: true, capacityUnits: true, maxStops: true },
       orderBy: { name: 'asc' },
     });
     const onRoute = couriers
@@ -710,11 +731,20 @@ export class ArrivalDataService {
     }
 
     return couriers.map((courier): ArrivalCourierSnapshot => {
+      // O cadastro da pessoa vence o padrao da filial, que vence o do sistema.
+      const own = (value: number | null | undefined) =>
+        typeof value === 'number' && Number.isInteger(value) && value > 0
+          ? value
+          : null;
+      const units = own(courier.capacityUnits);
+      const stops = own(courier.maxStops);
       const base = {
         id: courier.id,
-        capacityUnits: COURIER_CAPACITY_UNITS_DEFAULT,
-        maxStops: COURIER_MAX_STOPS_DEFAULT,
-      };
+        capacityUnits: units ?? rules.defaultCapacityUnits,
+        maxStops: stops ?? rules.defaultMaxStops,
+        capacitySource: units !== null ? 'COURIER' : rules.defaultsSource,
+        maxStopsSource: stops !== null ? 'COURIER' : rules.defaultsSource,
+      } satisfies Partial<ArrivalCourierSnapshot>;
       if (courier.status === 'AVAILABLE') {
         return {
           ...base,

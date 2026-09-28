@@ -57,6 +57,7 @@ import type {
   SinapseHintBlockedBy,
   SinapseDeparturesResponseDto,
   SinapsePlanDto,
+  SinapseRunCapacityDto,
   SinapseStopDto,
   SinapseSuggestionBlockerDto,
   SinapseSuggestionDto,
@@ -463,6 +464,7 @@ export function deriveSuggestion(
   }
 
   const unassignedIds = plan.unassigned.map((u) => u.id);
+  const capacity = capacityContext(stops, couriers);
   const noCourier = plan.violations.filter((v) => v.code === 'NO_COURIER');
   if (noCourier.length > 0) {
     return {
@@ -472,7 +474,9 @@ export function deriveSuggestion(
       departAt: null,
       waitingForStopIds: [],
       reasons: [...new Set(noCourier.map((v) => v.detail))],
-      reasonCodes: uniqueReasonCodes(noCourier.map(violationReasonCode)),
+      reasonCodes: uniqueReasonCodes(
+        noCourier.map((v) => violationReasonCode(v, capacity)),
+      ),
       applicable: false,
       blockers: [],
     };
@@ -484,7 +488,9 @@ export function deriveSuggestion(
     departAt: null,
     waitingForStopIds: unassignedIds,
     reasons: [...new Set(plan.violations.map((v) => v.detail))],
-    reasonCodes: uniqueReasonCodes(plan.violations.map(violationReasonCode)),
+    reasonCodes: uniqueReasonCodes(
+      plan.violations.map((v) => violationReasonCode(v, capacity)),
+    ),
     applicable: false,
     blockers: [],
   };
@@ -547,22 +553,65 @@ function normalizeIso(value: string): string {
 }
 
 /**
+ * Os numeros da carga que uma violacao de capacidade precisa dizer (8.4):
+ * quanto a parada ocupa e o MAIOR limite da frota que entrou no plano — "nao
+ * cabe" sem numero nao diz ao operador se falta um entregador maior ou se a
+ * parada e grande demais para qualquer um.
+ */
+interface CapacityContext {
+  unitsByStop: ReadonlyMap<string, number>;
+  largestCapacity: number | null;
+  largestMaxStops: number | null;
+}
+
+function capacityContext(
+  stops: readonly ArrivalStopSnapshot[],
+  couriers: readonly ArrivalCourierSnapshot[],
+): CapacityContext {
+  return {
+    unitsByStop: new Map(stops.map((s) => [s.id, s.units])),
+    largestCapacity: couriers.length
+      ? Math.max(...couriers.map((k) => k.capacityUnits))
+      : null,
+    largestMaxStops: couriers.length
+      ? Math.max(...couriers.map((k) => k.maxStops))
+      : null,
+  };
+}
+
+/**
  * Codigo de uma violacao do plano sem corrida: orcamento e falta de
  * entregador tem codigo proprio; o resto e parada fora do plano pela
- * restricao nomeada (`violation`).
+ * restricao nomeada (`violation`). CAPACITY leva `units` (a parada) e
+ * `limit` (o maior limite da frota), em itens (aprox.); MAX_STOPS leva
+ * `maxStops` (o maior da frota) — 8.4.
  */
-function violationReasonCode(violation: PlanViolation): ReasonCode {
+function violationReasonCode(
+  violation: PlanViolation,
+  context?: CapacityContext,
+): ReasonCode {
   if (violation.code === 'TIME_BUDGET') {
     return { code: 'TIME_BUDGET', params: {} };
   }
   if (violation.code === 'NO_COURIER') {
     return { code: 'NO_COURIER', params: {} };
   }
+  const units = violation.stopId
+    ? context?.unitsByStop.get(violation.stopId)
+    : undefined;
   return {
     code: 'STOP_UNPLACED',
     params: {
       violation: violation.code,
       ...(violation.stopId ? { stopId: violation.stopId } : {}),
+      ...(violation.code === 'CAPACITY' &&
+      units !== undefined &&
+      context?.largestCapacity != null
+        ? { unit: 'ITEMS_APPROX', units, limit: context.largestCapacity }
+        : {}),
+      ...(violation.code === 'MAX_STOPS' && context?.largestMaxStops != null
+        ? { maxStops: context.largestMaxStops }
+        : {}),
     },
   };
 }
@@ -594,7 +643,11 @@ function isAccepted(record: unknown): boolean {
   );
 }
 
-function toPlanDto(plan: StoredPlan): SinapsePlanDto {
+function toPlanDto(
+  plan: StoredPlan,
+  couriers: readonly ArrivalCourierSnapshot[],
+): SinapsePlanDto {
+  const courierById = new Map(couriers.map((k) => [k.id, k]));
   return {
     id: plan.id,
     status: plan.status,
@@ -605,6 +658,7 @@ function toPlanDto(plan: StoredPlan): SinapsePlanDto {
       totalTravelSec: run.totalTravelSec,
       totalLateSec: run.totalLateSec,
       loadUnits: run.loadUnits,
+      capacity: runCapacity(run, courierById.get(run.courierId)),
       reasons: [...run.reasons],
       reasonCodes: (run.reasonCodes ?? []).map((reason) => ({
         code: reason.code,
@@ -629,6 +683,23 @@ function toPlanDto(plan: StoredPlan): SinapsePlanDto {
       ...(v.courierId ? { courierId: v.courierId } : {}),
     })),
     dataQuality: { ...plan.dataQuality },
+  };
+}
+
+/** A carga da corrida contra o limite do entregador dela (8.4). */
+function runCapacity(
+  run: Pick<PlannedRun, 'loadUnits' | 'stops'>,
+  courier: ArrivalCourierSnapshot | undefined,
+): SinapseRunCapacityDto | null {
+  if (!courier) return null;
+  return {
+    unit: 'ITEMS_APPROX',
+    load: run.loadUnits,
+    limit: courier.capacityUnits,
+    limitSource: courier.capacitySource,
+    stops: run.stops.length,
+    maxStops: courier.maxStops,
+    maxStopsSource: courier.maxStopsSource,
   };
 }
 
@@ -758,7 +829,7 @@ export class ArrivalService {
       computedAt: c.plan?.computedAt ?? now.toISOString(),
       expiresAt: c.plan?.expiresAt ?? isoPlus(now, PLAN_TTL_SEC),
       decisionId: c.decisionId,
-      plan: c.plan ? toPlanDto(c.plan) : null,
+      plan: c.plan ? toPlanDto(c.plan, c.snapshot.couriers) : null,
       suggestion: c.mode === 'ASSIST' ? c.suggestion : null,
       stops,
       missing: [...c.snapshot.missing],
@@ -1037,7 +1108,10 @@ export class ArrivalService {
       tenantId,
       branchId,
       now,
-      rules,
+      {
+        ...rules,
+        defaultsSource: loaded.config ? 'BRANCH' : 'SYSTEM',
+      },
     );
     const nowIso = now.toISOString();
 

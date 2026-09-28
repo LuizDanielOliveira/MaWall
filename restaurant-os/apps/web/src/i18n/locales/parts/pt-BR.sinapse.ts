@@ -39,6 +39,9 @@ const ptBRSinapse = {
       waitingItemNoTime: "{{code}} · sem previsão de prontidão",
       // 8.2: previsão vencida não é "pronto ~HH:MM" — a comanda segue em preparo.
       waitingItemExpired: "{{code}} · previsão vencida, ainda em preparo",
+      // 8.4: a carga contra o limite, com a unidade (soma das quantidades).
+      capacityLine:
+        "{{load}} de {{limit}} itens (aprox.) · {{stops}} de {{maxStops}} paradas",
       matrix: {
         provider: "matriz: roteirizador",
         estimate: "matriz: estimada",
@@ -109,6 +112,10 @@ const ptBRSinapse = {
         STOP_UNPLACED: {
           CAPACITY: "{{code}} fora do plano: não cabe na carga",
           MAX_STOPS: "{{code}} fora do plano: limite de paradas por corrida",
+          CAPACITY_ITEMS:
+            "{{code}} fora do plano: {{units}} itens (aprox.), e o maior entregador leva {{limit}}",
+          MAX_STOPS_LIMIT:
+            "{{code}} fora do plano: nenhuma corrida tem mais de {{maxStops}} paradas",
           NOT_READY: "{{code}} fora do plano: não fica pronto a tempo",
           MISSING_ARC: "{{code}} fora do plano: sem tempo de viagem",
         },

@@ -64,10 +64,28 @@ export interface SinapsePlannedRunDto {
   totalTravelSec: number;
   totalLateSec: number;
   loadUnits: number;
+  /**
+   * A CARGA COM A UNIDADE E O LIMITE (8.4, V3-AI03): `load` de `limit` itens
+   * (aprox.: soma das quantidades, nao volume nem peso) e `stops` de
+   * `maxStops` paradas, com a fonte de cada limite (cadastro do entregador,
+   * padrao da filial ou do sistema). `null` quando o entregador da corrida
+   * nao esta no retrato atual (registro reutilizado de outra frota).
+   */
+  capacity: SinapseRunCapacityDto | null;
   reasons: string[];
   /** Paralelo a `reasons`: `reasonCodes[i]` e o codigo de `reasons[i]`. */
   reasonCodes: SinapseReasonCodeDto[];
   stops: SinapsePlannedStopDto[];
+}
+
+export interface SinapseRunCapacityDto {
+  unit: 'ITEMS_APPROX';
+  load: number;
+  limit: number;
+  limitSource: 'COURIER' | 'BRANCH' | 'SYSTEM';
+  stops: number;
+  maxStops: number;
+  maxStopsSource: 'COURIER' | 'BRANCH' | 'SYSTEM';
 }
 
 export interface SinapsePlanDto {

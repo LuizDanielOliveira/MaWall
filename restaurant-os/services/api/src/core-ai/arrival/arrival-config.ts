@@ -21,7 +21,11 @@ import {
 import { AuditLogService } from '../../audit/audit.service';
 import { PrismaService } from '../../database/prisma.service';
 import { RealtimeService } from '../../realtime/realtime.service';
-import { DEFAULT_SNAPSHOT_RULES } from './arrival-data.service';
+import {
+  COURIER_CAPACITY_UNITS_DEFAULT,
+  COURIER_MAX_STOPS_DEFAULT,
+  DEFAULT_SNAPSHOT_RULES,
+} from './arrival-data.service';
 import {
   DEFAULT_PICKUP_SLACK_SEC,
   DEFAULT_SERVICE_SEC,
@@ -59,6 +63,9 @@ export interface ArrivalRules {
   stationParallelism: number;
   prepFallbackMinutes: number;
   estimateSpeedKmh: number;
+  /** Padrao da filial (8.4) para quem nao tem capacidade propria. */
+  defaultCapacityUnits: number;
+  defaultMaxStops: number;
 }
 
 /** Os numeros de antes de 8.3, das mesmas constantes que o nucleo ja usava. */
@@ -70,6 +77,8 @@ export const DEFAULT_ARRIVAL_RULES: Readonly<ArrivalRules> = Object.freeze({
   stationParallelism: DEFAULT_SNAPSHOT_RULES.stationParallelism,
   prepFallbackMinutes: DEFAULT_SNAPSHOT_RULES.prepFallbackMinutes,
   estimateSpeedKmh: DEFAULT_SNAPSHOT_RULES.estimateSpeedKmh,
+  defaultCapacityUnits: COURIER_CAPACITY_UNITS_DEFAULT,
+  defaultMaxStops: COURIER_MAX_STOPS_DEFAULT,
 });
 
 /** As faixas: as mesmas CHECKs da migration. */
@@ -80,6 +89,8 @@ export const ARRIVAL_RULE_RANGES = Object.freeze({
   stationParallelism: [1, 20],
   prepFallbackMinutes: [1, 120],
   estimateSpeedKmh: [5, 80],
+  defaultCapacityUnits: [1, 50],
+  defaultMaxStops: [1, 10],
 } as const);
 
 const RULE_KEYS = Object.keys(DEFAULT_ARRIVAL_RULES) as Array<
@@ -102,6 +113,8 @@ function pickRules(source: ArrivalRules): ArrivalRules {
     stationParallelism: source.stationParallelism,
     prepFallbackMinutes: source.prepFallbackMinutes,
     estimateSpeedKmh: source.estimateSpeedKmh,
+    defaultCapacityUnits: source.defaultCapacityUnits,
+    defaultMaxStops: source.defaultMaxStops,
   };
 }
 
@@ -170,6 +183,18 @@ export class UpdateSinapseArrivalConfigDto {
   @Min(ARRIVAL_RULE_RANGES.estimateSpeedKmh[0])
   @Max(ARRIVAL_RULE_RANGES.estimateSpeedKmh[1])
   estimateSpeedKmh?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(ARRIVAL_RULE_RANGES.defaultCapacityUnits[0])
+  @Max(ARRIVAL_RULE_RANGES.defaultCapacityUnits[1])
+  defaultCapacityUnits?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(ARRIVAL_RULE_RANGES.defaultMaxStops[0])
+  @Max(ARRIVAL_RULE_RANGES.defaultMaxStops[1])
+  defaultMaxStops?: number;
 }
 
 export interface SinapseArrivalConfigDto {

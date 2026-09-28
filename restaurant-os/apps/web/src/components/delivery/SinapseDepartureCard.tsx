@@ -27,6 +27,7 @@ import {
   newerDepartures,
   overrideReasonKey,
   qualityKey,
+  reasonCatalogKey,
   waitingItemKey,
   type DepartureReason,
   type DepartureSnapshot,
@@ -347,14 +348,15 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
     code ?? t("delivery.sinapse.stopFallback");
   const reasonText = (reason: DepartureReason) =>
     t(
-      `delivery.sinapse.reasonCode.${reason.code}${
-        reason.violation ? `.${reason.violation}` : ""
-      }`,
+      reasonCatalogKey(reason),
       {
         code: stopCodeText(reason.stopCode),
         courier: reason.courierName ?? t("delivery.sinapse.courierFallback"),
         time: reason.at ? formatTime(reason.at) : "",
         count: reason.count ?? undefined,
+        units: reason.units ?? undefined,
+        limit: reason.limit ?? undefined,
+        maxStops: reason.maxStops ?? undefined,
         from:
           reason.from === "origin"
             ? t("delivery.sinapse.reasonCode.store")
@@ -396,6 +398,18 @@ export const SinapseDepartureCard = memo(function SinapseDepartureCard({
       </header>
 
       {/* A VERDADE SOBRE A CONTA, sempre: fonte da matriz e contagens. */}
+      {/* A carga da corrida sugerida contra o limite do entregador, com a
+          unidade (8.4): "itens (aprox.)" e soma de quantidades, nao volume. */}
+      {card.capacity && (
+        <p className="rd-sinapse-data">
+          {t("delivery.sinapse.capacityLine", {
+            load: card.capacity.load,
+            limit: card.capacity.limit,
+            stops: card.capacity.stops,
+            maxStops: card.capacity.maxStops,
+          })}
+        </p>
+      )}
       <p className="rd-sinapse-data">{dataParts.join(" · ")}</p>
       {missingText.length > 0 && (
         <p className="rd-sinapse-missing">

@@ -1025,3 +1025,66 @@ describe('ArrivalDataService — 8.2 presenca de quem voltou (V3-AI04)', () => {
     });
   });
 });
+
+describe('ArrivalDataService — 8.4 capacidade por entregador (V3-AI03)', () => {
+  it('o cadastro do entregador vence o padrao da filial, que vence o do sistema; cada numero diz de onde veio', async () => {
+    const fake = fakePrisma({
+      couriers: [
+        { id: 'k-proprio', status: 'AVAILABLE' },
+        { id: 'k-meio', status: 'AVAILABLE' },
+        { id: 'k-herda', status: 'AVAILABLE' },
+      ],
+    });
+    // O falso devolve o que a semente diz; aqui com as colunas de 8.4.
+    fake.prisma.courier.findMany = jest.fn(() =>
+      Promise.resolve([
+        { id: 'k-proprio', status: 'AVAILABLE', capacityUnits: 8, maxStops: 2 },
+        { id: 'k-meio', status: 'AVAILABLE', capacityUnits: null, maxStops: 3 },
+        {
+          id: 'k-herda',
+          status: 'AVAILABLE',
+          capacityUnits: null,
+          maxStops: null,
+        },
+      ]),
+    ) as never;
+    const service = new ArrivalDataService(fake.prisma as never);
+    const filial = await service.loadBranchSnapshot(TENANT, BRANCH, NOW, {
+      stationParallelism: 2,
+      prepFallbackMinutes: 15,
+      estimateSpeedKmh: 25,
+      defaultCapacityUnits: 5,
+      defaultMaxStops: 6,
+      defaultsSource: 'BRANCH',
+    });
+    const byId = new Map(filial.couriers.map((c) => [c.id, c]));
+    expect(byId.get('k-proprio')).toMatchObject({
+      capacityUnits: 8,
+      capacitySource: 'COURIER',
+      maxStops: 2,
+      maxStopsSource: 'COURIER',
+    });
+    expect(byId.get('k-meio')).toMatchObject({
+      capacityUnits: 5,
+      capacitySource: 'BRANCH',
+      maxStops: 3,
+      maxStopsSource: 'COURIER',
+    });
+    expect(byId.get('k-herda')).toMatchObject({
+      capacityUnits: 5,
+      capacitySource: 'BRANCH',
+      maxStops: 6,
+      maxStopsSource: 'BRANCH',
+    });
+    expect(filial.notes.join(' ')).toContain('itens (aprox.');
+
+    // Sem linha da filial: os numeros de sempre, ditos como do sistema.
+    const sistema = await service.loadBranchSnapshot(TENANT, BRANCH, NOW);
+    expect(sistema.couriers.find((c) => c.id === 'k-herda')).toMatchObject({
+      capacityUnits: COURIER_CAPACITY_UNITS_DEFAULT,
+      capacitySource: 'SYSTEM',
+      maxStops: COURIER_MAX_STOPS_DEFAULT,
+      maxStopsSource: 'SYSTEM',
+    });
+  });
+});

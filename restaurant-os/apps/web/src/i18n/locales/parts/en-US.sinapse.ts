@@ -23,6 +23,8 @@ const enUSSinapse = {
       waitingItem: "{{code}} · ready ~{{time}}",
       waitingItemNoTime: "{{code}} · no readiness forecast",
       waitingItemExpired: "{{code}} · forecast overdue, still being prepared",
+      capacityLine:
+        "{{load}} of {{limit}} items (approx.) · {{stops}} of {{maxStops}} stops",
       matrix: {
         provider: "matrix: routing provider",
         estimate: "matrix: estimated",
@@ -94,6 +96,10 @@ const enUSSinapse = {
         STOP_UNPLACED: {
           CAPACITY: "{{code}} left out: over the load",
           MAX_STOPS: "{{code}} left out: stop limit per run",
+          CAPACITY_ITEMS:
+            "{{code}} left out: {{units}} items (approx.), and the largest courier carries {{limit}}",
+          MAX_STOPS_LIMIT:
+            "{{code}} left out: no run has more than {{maxStops}} stops",
           NOT_READY: "{{code}} left out: not ready in time",
           MISSING_ARC: "{{code}} left out: no travel time",
         },

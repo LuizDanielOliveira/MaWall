@@ -275,12 +275,13 @@ async function main() {
       headSha: proof.sourceHead,
       git: sourceGit,
     });
-    // The V3 window is the V3 files only; the Sinapse files (8.3) have their
-    // own window and evaluation below.
-    const sinapsePaths = new Set(
-      SINAPSE_KEYS.map((key) => proof.migrations[key].path),
+    // The V3 window is the V3 files only: everything the increment 8
+    // (Sinapse, from SINAPSE_FIRST on) adds has its own window below.
+    const v3Files = v3Window.filter(
+      (file) =>
+        file.path.split("/").at(-2).slice(0, SINAPSE_FIRST.length) <
+        SINAPSE_FIRST,
     );
-    const v3Files = v3Window.filter((file) => !sinapsePaths.has(file.path));
     assert.deepEqual(
       v3Files.map((file) => file.path).sort(),
       ENTREGAS_V3_KEYS.map((key) => proof.migrations[key].path),
@@ -312,10 +313,11 @@ async function main() {
       headSha: proof.sourceHead,
       git: sourceGit,
     });
-    assert.deepEqual(
-      sinapseFiles.map((file) => file.path).sort(),
-      SINAPSE_KEYS.map((key) => proof.migrations[key].path),
-    );
+    // The reviewed files are in the window; later Sinapse migrations of the
+    // increment (8.4+) enter it too and are evaluated with the same policy.
+    const sinapseWindow = sinapseFiles.map((file) => file.path);
+    for (const key of SINAPSE_KEYS)
+      assert.ok(sinapseWindow.includes(proof.migrations[key].path), key);
     try {
       const passed = verifyCandidateMigrationPolicy(sinapseFiles);
       proof.sinapsePolicyEvaluation = {
@@ -1731,10 +1733,8 @@ async function main() {
           ),
           ENTREGAS_V3_KEYS.map((key) => MIGRATIONS[key]),
         );
-        assert.deepEqual(
-          names.filter((name) => name >= SINAPSE_FIRST),
-          SINAPSE_KEYS.map((key) => MIGRATIONS[key]),
-        );
+        for (const key of SINAPSE_KEYS)
+          assert.ok(names.includes(MIGRATIONS[key]), key);
         const history = names.filter((name) => name < ENTREGAS_V3_FIRST);
         await writeFile(
           datasourceSchema,
