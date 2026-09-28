@@ -249,3 +249,82 @@ mão e a prova rodou de novo, sem mudança de código; o recibo acima é a segun
 Janela: a das migrations novas (`b88e662d..`, agora cinco arquivos) passa com
 zero findings; a do manifesto (`1dcb53ba..`) continua com os mesmos 21 de
 antes, nenhum deste trabalho. Nenhuma regra, parser ou política foi alterada.
+
+## 4.4: as ocorrências da entrega (28/09)
+
+`20260928140000_ocorrencias_da_entrega`
+(`611fa0bd5b85d8934400a675bcde1d46579d7b56e5e6c1174c9275c908d61089`) entra
+depois de `20260928120000_declaracao_da_porta` (4.1, sem finding: tabela,
+CHECKs e chaves, sem função nem `DO`) e também não foi para a main nem para
+ambiente algum. É um `BEGIN ... COMMIT` com o `lock_timeout` de 5 s: as tabelas
+`DeliveryIncident` e `DeliveryIncidentEntry` com CHECKs nomeadas guardadas
+contra NULL, o índice único parcial de uma ativa por (entrega, tentativa,
+tipo), chaves compostas RESTRICT, os gatilhos da revisão do portal na tabela
+NOVA e, por último, três colunas nulas sem default na `DeliveryOrder`
+(`attemptEndedAt`, `attemptEndedBy`, `attemptEndIncidentId`). Duas instruções
+são bloqueadas pela política e agora têm exceção exata:
+
+| Instrução                                                                               | Regra                   | SHA-256 da instrução |
+| --------------------------------------------------------------------------------------- | ----------------------- | -------------------- |
+| `CREATE OR REPLACE FUNCTION courier_portal_delivery_incident_changed`                   | `function-or-procedure` | `dc38de25…`          |
+| `DO` que cria os dois gatilhos de restrição adiados em `DeliveryIncident` (se ausentes) | `do-block`              | `c7d9adda…`          |
+
+- A função só chama `courier_portal_bump` (INSERT) ou `courier_portal_bump_pair`
+  (UPDATE) do 3.1/3.6 para o entregador que a ocorrência congelou; não tem
+  `notify` próprio — o aviso é o da subida.
+- O gatilho de UPDATE observa exatamente as 17 colunas que a vista do portal lê
+  da ocorrência (o contrato de inventário da API compara as duas listas).
+  `instructionFetchedAt` fica fora de propósito: é a própria leitura do portal
+  que o carimba.
+- **Fronteira registrada:** o gatilho da `DeliveryOrder` não foi recriado, então
+  `attemptEndedAt` sozinho não sobe revisão. Todo escritor dessa coluna escreve,
+  na mesma transação, uma coluna observada (a ocorrência resolvida com
+  `RETURN_TO_STORE`, o status da entrega). A prova mostra o silêncio da coluna
+  isolada; a API prova o caminho real.
+
+[Recibo](migration-entregas-v3-ocorrencias-local-2026-09-28.json): **35 grupos
+PASS** em PostgreSQL 18.4, mesmo ambiente das provas anteriores, cluster parado e
+removido. A [tentativa 1](migration-entregas-v3-ocorrencias-local-2026-09-28-attempt-1.json)
+é a mesma prova antes das exceções: 35 PASS e a janela das sete migrations
+bloqueada exatamente pelos dois findings acima. As duas usam o commit
+`cb0d0371` (SQL final) e o mesmo runner (`e5f2afaa…`); só o verificador muda.
+Os 32 grupos anteriores continuam passando sobre os mesmos bytes das cinco
+migrations de 27 e 28/09 (a de 4.1 entra na janela e no deploy, sem finding).
+
+Os três grupos novos:
+
+- **Aditiva, uma revisão no COMMIT, só ids.** Instalar não sobe revisão nem
+  avisa; as entregas existentes só ganham as três chaves nulas; o escritor N-1
+  da entrega continua gravando. Relato + fio + repetição + escrita observada da
+  parada numa transação: zero avisos com o escritor aberto, uma revisão e um
+  aviso no COMMIT. ROLLBACK e savepoint desfeito: zero. Cada uma das 17 colunas
+  observadas sobe o entregador uma vez (os dois na troca de entregador); 16
+  escritas ficam em silêncio (leitura da instrução, autores, texto do relato,
+  motivo, ação pedida, severidade, encaminhamento, referência, `updatedAt`,
+  mesmo valor, o fio, a ocorrência sem entregador e as colunas da tentativa na
+  entrega). Os 5 avisos observados têm a forma `tenant:filial:entregador:revisão`.
+- **Reexecução e falha por trava.** O arquivo inteiro de novo falha fechado
+  (`42P07` na primeira tabela) e não muda nada; a função e o bloco sozinhos são
+  no-op com os mesmos OIDs. Com um escritor segurando uma linha da
+  `DeliveryOrder`, a migration espera na primeira chave composta (SHARE ROW
+  EXCLUSIVE): leituras passam com `lock_timeout` de 150 ms, uma escrita nova é
+  recusada (`55P03`), e em 5 s tudo volta (tabelas, função, gatilhos, colunas).
+  Com um leitor longo, a migration espera no primeiro `ADD COLUMN` (ACCESS
+  EXCLUSIVE) e leitores novos ficam na fila até o `lock_timeout` de 5 s — a
+  mesma fronteira da coluna de 27/09 —; a migration falha e nada muda. A
+  repetição aplica nos dois casos.
+- **NULL não passa.** Os cinco formatos do caminho de escrita (relato, nível
+  corrida, conflito do sistema encaminhado, ciência + instrução + leitura +
+  "Entendi", cancelada com a mercadoria na moto) e o fio são aceitos; 8 formas
+  inválidas são recusadas pela CHECK que as nomeia; a segunda ativa do mesmo
+  tipo na mesma tentativa colide no índice parcial (`23505`); e nenhuma CHECK
+  das duas tabelas avalia NULL com qualquer coluna anulada sobre as linhas
+  válidas.
+
+Na API, `delivery-incident-table.integration.spec.ts` prova as CHECKs e chaves e
+`courier-portal-revision.integration.spec.ts` o inventário da projeção e cada
+coluna observada da ocorrência.
+
+Janela: a das migrations novas (`b88e662d..`, agora sete arquivos) passa com
+zero findings; a do manifesto (`1dcb53ba..`) continua com os mesmos 21 de
+antes, nenhum deste trabalho. Nenhuma regra, parser ou política foi alterada.

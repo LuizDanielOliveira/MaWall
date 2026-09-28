@@ -453,6 +453,33 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "Bloco cria os dois gatilhos AFTER por linha de CourierRunToken so quando ausentes; PG18 prova reexecucao no-op com os mesmos OIDs, espera so em CourierRunToken com leitura livre e escrita nova recusada em 150 ms, lock_timeout de 5 s revertendo a migration inteira e a repeticao aplicando",
   },
+  // ENTREGAS V3 4.4 (28/09/2026): as ocorrencias da entrega. SQL commitado em
+  // cb0d0371 executado em PostgreSQL 18.4 privado sobre o historico N-1
+  // aplicado pelo Prisma instalado, linhas sinteticas:
+  // docs/releases/evidence/migration-entregas-v3-ocorrencias-local-2026-09-28.json.
+  // As duas excecoes prendem o arquivo inteiro: mudar tabela, CHECK, indice,
+  // chave, a lista de colunas observadas, o envelope BEGIN/COMMIT ou o
+  // lock_timeout volta a bloquear as duas.
+  {
+    path: "services/api/prisma/migrations/20260928140000_ocorrencias_da_entrega/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "dc38de25097383c6730fd0a30b6adb290fbd82313a5ea4f5f6623e07530cfe43",
+    migrationSha256:
+      "611fa0bd5b85d8934400a675bcde1d46579d7b56e5e6c1174c9275c908d61089",
+    rationale:
+      "Funcao nova so chama courier_portal_bump/courier_portal_bump_pair do 3.1/3.6 para o entregador que a ocorrencia congelou; PG18 prova instalacao sem revisao nem aviso, relato + fio + repeticao + escrita da parada numa transacao com uma revisao e um aviso no COMMIT, nada no ROLLBACK nem no savepoint desfeito, as 17 colunas observadas subindo uma vez (os dois entregadores na troca), leitura da instrucao, autores, texto, encaminhamento, fio e ocorrencia sem entregador em silencio, so ids no aviso",
+  },
+  {
+    path: "services/api/prisma/migrations/20260928140000_ocorrencias_da_entrega/migration.sql",
+    rule: "do-block",
+    statementSha256:
+      "c7d9adda3926b8a9e4f3b3726983c03d47212575a7c613fe940cae9ef68a09a8",
+    migrationSha256:
+      "611fa0bd5b85d8934400a675bcde1d46579d7b56e5e6c1174c9275c908d61089",
+    rationale:
+      "Bloco cria os dois gatilhos de restricao adiados so na tabela NOVA e so quando ausentes; PG18 prova reexecucao da funcao e do bloco no-op com os mesmos OIDs, arquivo inteiro repetido recusado com 42P07 sem mudar nada, e lock_timeout de 5 s (escritor segurando DeliveryOrder na chave composta; leitor longo no ADD COLUMN) revertendo tabelas, funcao, gatilhos e colunas, com a repeticao aplicando",
+  },
   // Grant migration reviewed with the actual SQL on private PostgreSQL 18.
   // Legacy rows/writers stay NULL (unproven); supplied revisions are fenced
   // against concurrent source changes. This does not approve provider writes.
