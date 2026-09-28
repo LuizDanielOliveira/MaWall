@@ -65,6 +65,8 @@ import {
   splitPortalStops,
   type PortalDeparture,
 } from './courier-portal-departure';
+import { activeRunOf } from './delivery-run-state';
+import { readCourierRunStates } from './delivery-run-state-reader';
 import {
   journeyCoordinate,
   type CourierTrackingView,
@@ -966,8 +968,17 @@ export class CourierLinkService {
       this.readPortalSnapshot(run, now),
       this.journeys.tracking(run),
     ]);
-    const { revision, courier, branch, active, closed, runs, tickets, bills } =
-      snapshot;
+    const {
+      revision,
+      courier,
+      branch,
+      active,
+      closed,
+      runs,
+      activeRun,
+      tickets,
+      bills,
+    } = snapshot;
     // Entregador apagado ou desativado depois do envio: o link morre com o
     // mesmo 404 do token inexistente.
     if (!courier || !courier.isActive || !branch) {
@@ -984,7 +995,7 @@ export class CourierLinkService {
      * ou as atribuidas, quando nada saiu — e, a parte, a reserva da proxima
      * saida. Parada de outra saida nao entra, nem na lista nem na volta.
      */
-    const split = splitPortalStops(active, runs);
+    const split = splitPortalStops(active, runs, activeRun);
     const origin =
       branch.latitude != null && branch.longitude != null
         ? { latitude: branch.latitude, longitude: branch.longitude }
@@ -1250,6 +1261,14 @@ export class CourierLinkService {
                 },
                 select: COURIER_PORTAL_RUN_SELECT,
               });
+        // QUAL corrida esta na rua e a pergunta do 5.1: a mesma leitura do
+        // despacho e da liberacao, no mesmo retrato (`activeRunOf`).
+        const runStates = await readCourierRunStates(
+          tx,
+          run.tenantId,
+          run.branchId,
+          [run.courierId],
+        );
 
         /*
          * COMO CADA PARADA PAGA (decisao do dono, 18/09/2026). O troco
@@ -1289,6 +1308,11 @@ export class CourierLinkService {
           active,
           closed,
           runs,
+          activeRun: activeRunOf(
+            run.courierId,
+            runStates.runs,
+            runStates.latestDispatchedAt,
+          ),
           tickets,
           bills,
         };

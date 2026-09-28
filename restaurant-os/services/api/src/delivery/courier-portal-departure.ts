@@ -1,5 +1,6 @@
 import type { DeliveryStatus } from '@prisma/client';
 import { deriveRunPhase, type DeliveryRunPhase } from './delivery-run-collect';
+import type { ActiveRun } from './delivery-run-state';
 
 /**
  * A SAIDA QUE O PORTAL MOSTRA (Entregas V3 3.4, V3-RUN01) — modulo PURO.
@@ -12,11 +13,12 @@ import { deriveRunPhase, type DeliveryRunPhase } from './delivery-run-collect';
  *
  * Agora a vista e agrupada pela saida FISICA (`DeliveryOrder.runId`):
  *
- *   - a CORRIDA ATIVA e a saida com `closedAt` nulo que esta ON_ROUTE (alguma
- *     parada despachada) ou RETURNING (tudo concluido e ninguem viu a volta) —
- *     a mesma definicao de `activeRunOf` do 5.1 e as fases de `deriveRunPhase`.
- *     Havendo mais de uma (dado legado), vale a de saida mais recente; o
- *     empate de `dispatchedAt` desempata pelo id, e as duas NUNCA se misturam;
+ *   - a CORRIDA ATIVA e a que `activeRunOf` (`delivery-run-state.ts`, 5.1)
+ *     devolve — a MESMA resposta do despacho, da liberacao e da Sinapse, lida
+ *     no mesmo retrato. O portal nao reescreve a regra: uma corrida que o
+ *     entregador ja superou com outra saida (esteve na loja depois dela) nao
+ *     aparece como "voltando", e de duas na rua (legado) so a mais recente;
+ *     as paradas de saidas diferentes NUNCA se misturam;
  *   - sem corrida ativa, o portal ainda mostra a saida cujo "Voltei" ja foi
  *     relatado e que a loja ainda nao conferiu (AT_STORE com parada aberta):
  *     e a unica resposta que o motoboy tem ao proprio toque. A mais recente
@@ -30,11 +32,12 @@ import { deriveRunPhase, type DeliveryRunPhase } from './delivery-run-collect';
  * O ADAPTADOR LEGADO. Parada sem `runId` (despachada antes da `DeliveryRun`)
  * e agrupada por `courierId + dispatchedAt`, o mesmo par do painel: cada hora
  * de saida e uma saida, e duas horas diferentes nunca viram uma viagem.
- *
- * TODO(5.1): quando `activeRunOf` (`delivery-run-state.ts`) entrar, trocar
- * `activeDeparture` por ele. A regra aqui foi escrita para ser a mesma
- * (fechada = fora; ON_ROUTE/RETURNING = ativa; a mais recente vence).
+ * `activeRunOf` so conhece linhas de `DeliveryRun`; o grupo legado continua
+ * com a fase das proprias paradas (ON_ROUTE/RETURNING = ativa).
  */
+
+/** A resposta de `activeRunOf` que a vista usa: qual corrida e em que fase. */
+export type CanonicalActiveRun = Pick<ActiveRun, 'runId' | 'phase'>;
 
 /** O que a vista le de cada parada aberta para agrupar. */
 export type DepartureStopRow = {
@@ -159,18 +162,27 @@ const newestFirst = (left: Date | null, right: Date | null) =>
   (right?.getTime() ?? -Infinity) - (left?.getTime() ?? -Infinity);
 
 /**
- * A CORRIDA ATIVA: fechada nao conta; ON_ROUTE ou RETURNING, a de saida mais
- * recente, o id desempatando (`key` desc). E a regra de `activeRunOf` (5.1).
+ * A CORRIDA ATIVA. Saida com `DeliveryRun`: so a que `activeRunOf` escolheu,
+ * na fase dele — a fase que a vista derivou das paradas abertas nao decide.
+ * Grupo legado: ON_ROUTE ou RETURNING. Entre as candidatas, a de saida mais
+ * recente, o id desempatando (`key` desc).
  */
 export function activeDeparture(
   departures: readonly PortalDeparture[],
+  activeRun: CanonicalActiveRun | null,
 ): PortalDeparture | null {
   return (
     departures
-      .filter(
-        (departure) =>
-          departure.phase === 'ON_ROUTE' || departure.phase === 'RETURNING',
-      )
+      .flatMap((departure): PortalDeparture[] => {
+        if (!departure.legacy) {
+          return activeRun !== null && departure.runId === activeRun.runId
+            ? [{ ...departure, phase: activeRun.phase }]
+            : [];
+        }
+        return departure.phase === 'ON_ROUTE' || departure.phase === 'RETURNING'
+          ? [departure]
+          : [];
+      })
       .sort(
         (left, right) =>
           newestFirst(left.dispatchedAt, right.dispatchedAt) ||
@@ -185,9 +197,10 @@ export function activeDeparture(
  */
 export function shownDeparture(
   departures: readonly PortalDeparture[],
+  activeRun: CanonicalActiveRun | null,
 ): PortalDeparture | null {
   return (
-    activeDeparture(departures) ??
+    activeDeparture(departures, activeRun) ??
     departures
       .filter((departure) => departure.phase === 'AT_STORE')
       .sort(
@@ -203,12 +216,14 @@ export function shownDeparture(
 /**
  * As paradas abertas do entregador separadas em: a saida na tela, as dela e
  * a reserva da proxima saida. Nenhuma parada de outra saida entra.
+ * `activeRun` e `activeRunOf` do entregador, lido no MESMO retrato.
  */
 export function splitPortalStops<T extends DepartureStopRow>(
   stops: readonly T[],
   runs: readonly DepartureRunRow[],
+  activeRun: CanonicalActiveRun | null,
 ): PortalDepartureSplit<T> {
-  const departure = shownDeparture(portalDepartures(stops, runs));
+  const departure = shownDeparture(portalDepartures(stops, runs), activeRun);
   const assigned = stops.filter((row) => row.status === 'ASSIGNED');
   if (!departure) return { departure: null, stops: assigned, reservation: [] };
   return {
