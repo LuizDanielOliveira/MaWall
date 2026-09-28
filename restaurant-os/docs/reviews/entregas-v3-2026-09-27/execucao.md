@@ -1768,3 +1768,132 @@ chunk de entrada). Não medi o bundle no commit do merge isolado.
 - `STOP_UNPLACED` de LOAD_INCOMPATIBLE não leva as marcas: a violação do
   planejador não diz qual par colidiu, e a frase fala de "outra parada da
   corrida".
+
+## Incremento 8, subpasso 8.6: matriz dirigida do roteirizador (AI01 e AI02)
+
+Commits `d327f83` (código, testes e drill) e `7a68f16` (prova PG18).
+
+**O que mudou**
+- **Migração aditiva** `20260928150000_sinapse_chegada_roteirizador`, sem
+  finding:
+  - tipo `SinapseMatrixProvider` (`OFF`, `MAPBOX`);
+  - `matrixProvider` (OFF) e `matrixDailyElementBudget` (0) na configuração
+    da filial;
+  - CHECK de 0 a 100.000, e `MAPBOX` só com orçamento maior que zero.
+- **O contador atômico da cota** foi para `common/quota-window.store.ts`. A
+  fronteira da Sinapse proíbe importar a loja pública, e o script Lua, o
+  fallback degradado e a memoização da conexão são os mesmos.
+  - `reserve` ganhou `amount`: N elementos, inteiros ou nada, também na
+    janela vazia. A cotação continua com 1 e o comportamento dela não muda
+    (nenhum chamador usa limite 0).
+- **`ArrivalMatrixProvider`** (Mapbox Matrix, perfil `driving` de carro):
+  - A leitura nunca espera a rede. `view()` devolve o que o cache já tem e
+    dispara a busca em segundo plano; a próxima consulta vê as células.
+  - Cache por célula dirigida e por filial (coordenadas com 4 casas), 60 min.
+  - `fallback_speed` nunca é enviado; o `null` do provedor fica sem rota.
+  - Até 25 pontos, a matriz inteira. Acima disso, só a linha e a coluna da
+    loja, em pedidos dentro do limite.
+  - Antes de cada chamada, reserva **atômica** dos elementos: primeiro o teto
+    global por minuto (`SINAPSE_MATRIX_MAX_ELEMENTS_PER_MINUTE`, padrão 0 =
+    nenhuma chamada), depois o orçamento do dia da filial.
+  - Retentativa: uma só, para rede e 5xx, com espera sorteada de 250 a
+    750 ms. Prazo estourado (6 s) e 4xx não repetem.
+  - 429 abre o circuito pelo `Retry-After`, preso entre 60 s e 15 min.
+  - Três falhas seguidas abrem por 60 s, dobrando até 15 min. O meio-aberto
+    deixa passar uma sonda.
+  - Um voo por filial e dois no processo. Corpo malformado é UNAVAILABLE e
+    nunca lança. O log não leva a URL (o token viaja nela).
+- **Retrato e plano.**
+  - Com o roteirizador pedido, as células do cache entram por
+    `mergeProviderBlocks`, as pernas loja→parada gravadas entram por baixo e
+    o resto é estimativa rotulada.
+  - Desligado, a matriz é a de sempre.
+  - `missing` ganha `matrix:provider:<estado>` quando o provedor está fora,
+    sem cota ou com o circuito aberto.
+  - Entradas `v4`: o digest das células e o **estado** do roteirizador
+    entram na pergunta. Quando as células chegam ou o provedor cai, a
+    decisão é outra, e o registro reaproveitado continua sendo a resposta.
+  - `dataQuality` do plano ganha `providerArcs`, `estimatedArcs`,
+    `unreachableArcs` e `matrixProvider {status, disabledBy, until, oldestCellAgeSec}`.
+- **Configuração.**
+  - O `PUT` aceita `matrixProvider` e `matrixDailyElementBudget`; `MAPBOX`
+    sem orçamento é 400 `SINAPSE_MATRIX_BUDGET_REQUIRED`.
+  - A leitura traz `matrix`: estado, qual trava segura (filial, ambiente ou
+    token), o teto do ambiente, se há token e o uso do dia.
+- **Web.**
+  - Seção "Roteirizador" no painel lazy: escolher, orçamento, a frase da
+    trava e "Usados hoje: N de M elementos".
+  - O cartão diz "perfil carro; para a moto é estimativa" quando há trecho
+    do roteirizador, e o motivo da matriz estimada (fora, sem cota, em
+    pausa).
+  - A regra de qualidade com alvo removido (8.5) também ganhou frase.
+- **Despacho manual fora do alcance**: uma prova estática garante que nenhum
+  arquivo de `delivery/` importa o adaptador.
+- **Drill PG18.** A migração entrou na janela da Sinapse (cinco arquivos,
+  por nome). Cheque novo `sinapse-chegada-router-columns-off-by-default-budget-checks`.
+
+**Vermelho → verde**
+- Antes do 8.6 não havia adaptador, contador de elementos nem colunas: os
+  testes do adaptador, da integração e da configuração não têm como rodar
+  no código antigo. O vermelho é estrutural.
+- Achado no caminho: a integração do "provedor fora" pegou o plano do
+  registro reaproveitado dizendo PARTIAL enquanto o `missing` já dizia
+  UNAVAILABLE. O estado do roteirizador passou a entrar no digest, e o teste
+  prende isso.
+
+**O que rodou**
+- API:
+  - unitários: 660 suítes, 9.171 testes (adaptador: 19 cenários; cota com
+    `amount`: 3);
+  - cota com Redis real (`test:quote-quota:redis`): 3/3, com a reserva de N
+    entre duas instâncias;
+  - integração: 126 suítes, 979 testes, no gate (nova `arrival-matrix.integration`, 4
+    cenários: mão única e a transposta invertendo a ordem, com a decisão
+    trocando quando as células chegam; sem rota vira MISSING_ARC e
+    `unreachableArcs` 1; 503 duas vezes: 200 com matriz estimada, o motivo em
+    `missing` e uma retentativa; filial desligada sem nenhuma chamada);
+  - e2e: 7 suítes, 25 testes (novo: MAPBOX sem orçamento 400, fora da faixa 400, com
+    orçamento grava, e a leitura e a doca dizem que o ambiente ainda segura);
+  - tipos OK; lint 897 (igual).
+- Web: 3.557 testes; typecheck OK.
+- Isolamento de tenant, escopo de tenant e isolamento da loja pública OK.
+- Drill PG18 no `d327f83`
+  ([evidência](../../releases/evidence/migration-sinapse-chegada-local-2026-09-28-roteirizador.json)):
+  36 grupos PASS; janela da Sinapse com 5 arquivos e 0 findings.
+- `gate:local --required --fail-fast` no `7a68f16`: **OK, 53 etapas verdes
+  em 32,3 min**, com a integração inteira.
+
+**Não rodou, e por quê**
+- **Mapbox Matrix de verdade: BLOQUEADO.** Não há credencial nesta
+  execução, e o teste não finge. Ficam sem conferência: o perfil
+  (`driving` x `driving-traffic`), o limite de coordenadas por pedido
+  (documentado como 25), a taxa de requisições, a cobrança por elemento e os
+  termos de cache e armazenamento. Tudo o que o 8.6 prova é contra o
+  transporte roteirizado, na fronteira HTTP do adaptador.
+
+**Peso**
+| Rota | 8.5 | 8.6 |
+| --- | --- | --- |
+| `/app/delivery` | 397,94 KiB | 397,97 KiB |
+| Configurações | 390,65 KiB | 390,68 KiB |
+| Entrada | 162,36 KiB | 162,37 KiB |
+| Cozinha | 359,33 KiB | 359,37 KiB |
+
+O código novo da web mora só nos chunks sob demanda (cartão, painel e partes
+`sinapse`/`sinapseConfig`). Os +0,03 KiB vêm da lista de dependências dos
+chunks sob demanda que o Vite embute no código estático. Os tetos não
+mudaram, e `/app/delivery` continua abaixo do valor de partida do incremento
+(399,17 KiB).
+
+**Desvios do projeto**
+- **Cache por processo.** O orçamento é compartilhado (Redis), mas o cache
+  das células e o voo único são por instância, como o desenho previa. Um
+  cache de células no Redis fica como passo seguinte.
+- **Sem cache de 10 min para trânsito**: o perfil é `driving`, sem
+  trânsito, então vale só o TTL de 60 min.
+- **Reserva nos dois contadores sem estorno**: se o teto global aceita e o
+  orçamento do dia recusa, os elementos do minuto ficam gastos sem chamada.
+  O teto por minuto é uma janela curta, e o custo real só existe com
+  chamada.
+- **O estado do roteirizador entra no digest** (o desenho só previa o
+  digest da matriz), pelo achado acima.

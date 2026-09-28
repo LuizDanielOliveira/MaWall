@@ -2100,16 +2100,40 @@
       "source": "V3 Anexo A",
       "scenario": "Matriz com mão única e trechos inacessíveis",
       "requirement": "Custos direcionais respeitados; nulo não vira zero; oráculo pequeno confere viabilidade.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && pnpm test:integration arrival-matrix.integration",
+          "sha": "d327f83",
+          "result": "passed — 4/4; provedor roteirizado por coordenada: a primeira leitura nao espera (PARTIAL, matriz estimada); quando as celulas chegam a ordem segue a mao unica (A,B) e a transposta inverte (B,A), o trecho e o tempo do provedor exato (60 s) e a decisao e outra (digest); loja->parada sem rota deixa a parada de fora com MISSING_ARC e unreachableArcs 1, nunca estimativa"
+        },
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json run-planner.directed-oracle arrival-matrix-provider directional-matrix",
+          "sha": "d327f83",
+          "result": "passed — oraculo dirigido de 40 instancias com celulas nulas (8.1); o adaptador guarda o null do provedor como sem rota e nunca envia fallback_speed; acima de 25 pontos so linha e coluna da loja em pedidos dentro do limite"
+        },
+        {
+          "command": "node scripts/drill-migration-review-local.mjs --postgres-bin <pg18> --report docs/releases/evidence/migration-sinapse-chegada-local-2026-09-28-roteirizador.json",
+          "sha": "d327f83",
+          "result": "passed — PostgreSQL 18.4, 36 grupos PASS; janela da Sinapse (5 arquivos) com 0 findings; roteirizador OFF com orcamento 0 por padrao, MAPBOX sem orcamento recusado por CHECK nomeada"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "7a68f16",
+          "result": "passed — 53 etapas verdes em 32,3 min (required), integracao 126 suites e 979 testes"
+        }
+      ],
       "blockingReason": null,
-      "notes": "nucleo puro pronto: mergeProviderBlocks separa sem rota de desconhecido, nulo nunca vira zero, oraculo dirigido 40 instancias (run-planner.directed-oracle.spec.ts, 77a9f83); falta matriz do provedor em producao (8.6)",
+      "notes": "8.6 (d327f83): matriz dirigida do Mapbox (perfil carro) fora do caminho do GET, cache por celula e filial, digest da matriz e do estado do roteirizador nas entradas v4, dataQuality com arcos por fonte. Verificacao com o Mapbox Matrix real BLOQUEADA nesta execucao (sem credencial): perfil driving x driving-traffic, limite de coordenadas por pedido, taxa, cobranca por elemento e termos de cache nao conferidos; tudo acima e contra o transporte roteirizado na fronteira HTTP do adaptador",
       "paths": [
+        "services/api/src/core-ai/arrival/arrival-matrix-provider.ts",
+        "services/api/src/core-ai/arrival/arrival-data.service.ts",
         "services/api/src/core-ai/routing/directional-matrix.ts",
-        "services/api/src/core-ai/routing/run-planner.ts"
+        "services/api/src/core-ai/routing/run-planner.ts",
+        "services/api/prisma/migrations/20260928150000_sinapse_chegada_roteirizador/migration.sql"
       ]
     },
     {
@@ -2118,13 +2142,40 @@
       "source": "V3 Anexo A",
       "scenario": "Roteador indisponível/cota esgotada",
       "requirement": "Fallback rotulado e operação manual preservada; nenhum retry ilimitado.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json arrival-matrix-provider quota-window.store arrival-boundaries",
+          "sha": "d327f83",
+          "result": "passed — 429 com Retry-After abre o circuito (preso entre 60 s e 15 min) e nenhuma chamada ate reabrir; 503 repetido uma vez com espera de 250-750 ms; prazo e 4xx nao repetem; tres falhas abrem por 60 s e a sonda que falha dobra; orcamento do dia ou teto por minuto esgotados = zero chamadas e QUOTA_EXHAUSTED; corpo malformado e UNAVAILABLE sem lancar; 100 leituras simultaneas = 1 fetch; nenhum arquivo de delivery/ importa o adaptador"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration arrival-matrix.integration",
+          "sha": "d327f83",
+          "result": "passed — roteirizador fora (503 duas vezes): a doca responde 200 com a matriz estimada rotulada, missing matrix:provider:unavailable e dataQuality.matrixProvider UNAVAILABLE, com uma retentativa; filial desligada: nenhuma chamada"
+        },
+        {
+          "command": "cd services/api && pnpm test:e2e sinapse-arrival-config && pnpm test:quote-quota:redis",
+          "sha": "d327f83",
+          "result": "passed — e2e 6/6: MAPBOX sem orcamento 400 SINAPSE_MATRIX_BUDGET_REQUIRED, fora da faixa 400, com orcamento grava e a leitura e a doca dizem que o ambiente segura (teto 0); Redis real 3/3 com a reserva de N elementos inteira ou nada entre duas instancias"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "7a68f16",
+          "result": "passed — 53 etapas verdes em 32,3 min (required), integracao 126 suites e 979 testes"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "8.6 (d327f83): orcamento de elementos reservado antes da chamada (teto global por minuto e dia da filial), retentativa unica, circuito com Retry-After, estado dito na doca e nas Configuracoes; despacho manual nao passa pelo adaptador. Verificacao com o Mapbox Matrix real BLOQUEADA nesta execucao (sem credencial): perfil driving x driving-traffic, limite de coordenadas por pedido, taxa, cobranca por elemento e termos de cache nao conferidos; tudo acima e contra o transporte roteirizado na fronteira HTTP do adaptador",
+      "paths": [
+        "services/api/src/core-ai/arrival/arrival-matrix-provider.ts",
+        "services/api/src/common/quota-window.store.ts",
+        "services/api/src/core-ai/arrival/arrival-config.ts",
+        "apps/web/src/components/settings/SinapseArrivalPanel.tsx"
+      ]
     },
     {
       "id": "V3-AI03",
