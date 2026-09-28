@@ -100,6 +100,19 @@ const entrega = (id: string, courierId: string) => ({
   changeCents: 0,
 });
 
+/**
+ * A entrega como o banco a devolve: acertada e com a volta (o padrao acima),
+ * ou — desde o 6.7 — feita na porta e ainda sem acerto nem volta.
+ */
+type Entrega = Omit<
+  ReturnType<typeof entrega>,
+  'settledAt' | 'returnedAt' | 'courierReportedReturnAt'
+> & {
+  settledAt: Date | null;
+  returnedAt: Date | null;
+  courierReportedReturnAt: Date | null;
+};
+
 /** Recebimento que casa com a venda: sem ele a Sinapse cai no ramo do caixa. */
 const recebimento = (deliveryId: string, courierId: string) => ({
   id: `pay-${deliveryId}`,
@@ -137,7 +150,7 @@ function buildService(prisma: PrismaFalso) {
 
 function prismaFalso(
   couriers: readonly Entregador[],
-  deliveries: readonly ReturnType<typeof entrega>[],
+  deliveries: readonly Entrega[],
 ): PrismaFalso {
   const prisma: PrismaFalso = {
     branch: {
@@ -250,6 +263,59 @@ describe('o acerto do periodo carrega o pagamento', () => {
       cents: 1400,
       pendentes: 0,
     });
+  });
+});
+
+/*
+ * O PAGAMENTO SEGUE A PORTA, NAO A GAVETA (Entregas V3 6.7, V3-FIN07).
+ *
+ * POR QUE ESTE CASO ENTROU AGORA. Toda entrega deste arquivo nascia acertada
+ * e com a volta (`settledAt` e `returnedAt` preenchidos), entao nada aqui
+ * distinguia "paga pela entrega" de "paga pelo acerto". Enquanto o portal
+ * tinha coorte propria (so o acertado), a diferenca nao aparecia em teste
+ * nenhum — e era justamente ela que fazia a Central e o portal discordarem
+ * sobre o mesmo turno. Desde o 6.7 o portal usa a MESMA coorte desta tela, a
+ * entrega fisica (`courier-link.integration.spec.ts`, caso V3-FIN07); este
+ * caso prende o lado da Central: a entrega feita, ainda sem acerto e sem
+ * volta, entra no pagamento com o mesmo valor — e continua na fila do acerto,
+ * que e outra pergunta.
+ */
+describe('o pagamento segue a porta, nao a gaveta (6.7, FIN07)', () => {
+  it('entrega feita e sem acerto entra no pagamento do periodo, e continua aguardando acerto', async () => {
+    const naRua: Entrega = {
+      ...entrega('d1', COM_REGUA),
+      settledAt: null,
+      returnedAt: null,
+      courierReportedReturnAt: null,
+      paymentStatus: 'PENDING',
+    };
+    const prisma = prismaFalso(
+      [COM_REGUA_FIXA],
+      [naRua, entrega('d2', COM_REGUA)],
+    );
+    // O dinheiro da primeira ainda nao entrou na gaveta: nenhum recebimento.
+    prisma.externalPaymentRecord.findMany.mockResolvedValue([
+      recebimento('d2', COM_REGUA),
+    ]);
+
+    const resumo = await buildService(prisma).courierSummary(
+      TENANT,
+      BRANCH,
+      {},
+      AGORA,
+    );
+
+    const linha = resumo.rows.find((row) => row.courier.id === COM_REGUA);
+    expect(linha?.delivered).toBe(2);
+    expect(linha?.pay).toMatchObject({
+      estado: 'completo',
+      cents: 1400,
+      calculadas: 2,
+      pendentes: 0,
+    });
+    expect(linha?.awaitingSettlement).toBe(1);
+    // Nenhum campo do pagamento diz "pago": nao ha livro de repasse.
+    expect(JSON.stringify(linha?.pay)).not.toMatch(/\bpago\b|PAID/i);
   });
 });
 

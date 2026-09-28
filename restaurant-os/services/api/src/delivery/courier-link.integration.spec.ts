@@ -16,7 +16,10 @@ import {
   type TenantScopedFixture,
 } from '../testing/tenant-integration-harness';
 import { CourierLinkGuard, type CourierRunRequest } from './courier-link.guard';
-import { CourierLinkService } from './courier-link.service';
+import {
+  CourierLinkService,
+  type CourierPortalView,
+} from './courier-link.service';
 import {
   COURIER_LINK_TTL_MS,
   COURIER_RETURN_GRACE_MS,
@@ -430,6 +433,9 @@ describe('o link do entregador (integracao)', () => {
           kmIncludesReturn: true,
           payCents: 700,
           payReason: null,
+          // Entregas V3 6.7 (FIN07): a linha diz se o valor ja e o da volta
+          // registrada. A de ontem voltou: calculado, e nunca "pago".
+          payState: 'CALCULATED',
         },
       ]);
       const serialized =
@@ -438,10 +444,14 @@ describe('o link do entregador (integracao)', () => {
       expect(serialized).not.toContain('Rua Tres');
       expect(serialized).not.toContain('11999990003');
       expect(serialized).not.toContain('payment');
-      // Hoje nao ha baixa; nos 7 e 30 dias, a de ontem (fixa, R$ 7,00).
+      // Hoje nao ha entrega; nos 7 e 30 dias, a de ontem (fixa, R$ 7,00).
+      // `estimated` (6.7, FIN07) entra na forma EXATA: quantas das entregas
+      // com valor ainda nao tem a volta registrada — zero aqui, porque a de
+      // ontem voltou.
       expect(view.today).toEqual({
         delivered: 0,
         reported: 0,
+        estimated: 0,
         km: 0,
         /*
          * `estado: 'completo'` com zero entrega e zero centavos e a VERDADE:
@@ -461,6 +471,7 @@ describe('o link do entregador (integracao)', () => {
       expect(view.period.days7).toEqual({
         delivered: 1,
         reported: 0,
+        estimated: 0,
         km: 4.2,
         pay: {
           model: 'FIXED_PER_DELIVERY',
@@ -1109,6 +1120,123 @@ describe('o link do entregador (integracao)', () => {
         new Date(ultima + 3 * 60 * 60_000),
       );
       expect(depois.run.returnedAt).toBeNull();
+    },
+  );
+
+  /*
+   * V3-FIN07 (Entregas V3 6.7): O GANHO SEGUE A ENTREGA, NAO O ACERTO.
+   *
+   * Ate aqui o portal so contava — e so dava valor a — a entrega que a loja
+   * ja tinha ACERTADO (`settledAt`), enquanto o relatorio da equipe paga pela
+   * hora da PORTA (`deliveredAt`). Eram duas coortes para a mesma pergunta,
+   * "quanto ele ganhou", e o ganho do entregador ficava refem do caixa: a
+   * corrida com o acerto pendente nao aparecia no bolso dele. A coorte agora e
+   * o fato fisico (`DELIVERED` com `deliveredAt` na janela), a mesma da
+   * Central; o valor de cada linha e ESTIMADO ate a volta registrada e
+   * CALCULADO depois — com o dinheiro ainda sem acerto. E nada diz "pago".
+   */
+  ti(
+    'V3-FIN07: o ganho no portal segue a entrega — estimado na rua, calculado na volta com o acerto pendente, e o mesmo numero da Central',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links, delivery } = buildServices(prisma);
+      const issued = await links.issue(actor(fixture), fixture.courierId);
+      const run = await resolve(buildGuard(prisma), tokenOf(issued.href));
+      const [first, second] = fixture.deliveryIds;
+      // O relogio real: `confirmReturn` carimba a volta com ele.
+      const t = new Date(Date.now() - 20 * 60_000);
+      const semPago = (view: CourierPortalView) =>
+        JSON.stringify([view.history, view.today, view.period]).match(
+          /\bpago\b|PAID|transferid/gi,
+        ) ?? [];
+      // A Central e o portal, no MESMO instante: o mesmo dia civil da filial.
+      const lado = async () => {
+        const agora = new Date();
+        const portal = await links.readRun(run, agora);
+        const central = await delivery.courierSummary(
+          tenantId,
+          fixture.branchId,
+          {},
+          agora,
+        );
+        const linha = central.rows.find(
+          (row) => row.courier.id === fixture.courierId,
+        );
+        return { portal, linha };
+      };
+
+      // NA RUA: a primeira entregue pelo toque dele, a segunda na mochila.
+      await links.reportDelivered(run, first, t);
+      const naRua = await links.readRun(run, new Date());
+      expect(
+        naRua.history.find((row) => row.deliveryId === first),
+      ).toMatchObject({
+        code: fixture.codes[0],
+        payCents: 700,
+        payReason: null,
+        payState: 'ESTIMATED',
+      });
+      // A de ontem, acertada e com a volta: calculada.
+      expect(
+        naRua.history.find((row) => row.code === fixture.codes[2]),
+      ).toMatchObject({ payCents: 700, payState: 'CALCULATED' });
+      expect(naRua.period.days7).toMatchObject({
+        delivered: 2,
+        // "relatada e ainda nao acertada" continua sendo isso — e ja conta.
+        reported: 1,
+        estimated: 1,
+        pay: { estado: 'completo', cents: 1_400, calculadas: 2 },
+      });
+      expect(semPago(naRua)).toEqual([]);
+      const rua = await lado();
+      expect(rua.portal.today.delivered).toBe(rua.linha?.delivered);
+      expect(rua.portal.today.pay).toMatchObject({
+        estado: rua.linha?.pay.estado,
+        calculadas: rua.linha?.pay.calculadas,
+        pendentes: rua.linha?.pay.pendentes,
+      });
+      expect(
+        'cents' in rua.portal.today.pay ? rua.portal.today.pay.cents : null,
+      ).toBe(
+        rua.linha && 'cents' in rua.linha.pay ? rua.linha.pay.cents : null,
+      );
+
+      // A VOLTA: ele entrega a segunda (pre-paga), diz que voltou, e a loja
+      // registra a volta das duas SEM acertar o dinheiro da primeira.
+      await links.reportDelivered(run, second, t);
+      await links.reportReturn(run, new Date(t.getTime() + 5 * 60_000));
+      for (const id of fixture.deliveryIds) {
+        await delivery.confirmReturn(tenantId, fixture.branchId, id, {});
+      }
+      const linhas = await prisma.deliveryOrder.findMany({
+        where: { id: { in: [first, second] }, tenantId },
+        select: { settledAt: true, returnedAt: true },
+      });
+      expect(linhas.map((row) => row.settledAt)).toEqual([null, null]);
+      expect(linhas.every((row) => row.returnedAt !== null)).toBe(true);
+
+      const voltou = await links.readRun(run, new Date());
+      for (const id of [first, second]) {
+        expect(
+          voltou.history.find((row) => row.deliveryId === id),
+        ).toMatchObject({ payCents: 700, payState: 'CALCULATED' });
+      }
+      expect(voltou.period.days7).toMatchObject({
+        delivered: 3,
+        estimated: 0,
+        pay: { estado: 'completo', cents: 2_100, calculadas: 3 },
+      });
+      // A volta que a loja registrou chega ao portal com o dinheiro pendente:
+      // presenca e dinheiro sao fatos separados.
+      expect(voltou.run.returnedAt).not.toBeNull();
+      expect(semPago(voltou)).toEqual([]);
+      const casa = await lado();
+      expect(casa.portal.today.delivered).toBe(casa.linha?.delivered);
+      expect(
+        'cents' in casa.portal.today.pay ? casa.portal.today.pay.cents : null,
+      ).toBe(
+        casa.linha && 'cents' in casa.linha.pay ? casa.linha.pay.cents : null,
+      );
     },
   );
 
