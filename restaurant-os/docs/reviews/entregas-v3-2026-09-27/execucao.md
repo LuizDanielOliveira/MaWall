@@ -5100,3 +5100,102 @@ Ficam parciais:
   dedicado;
 - **V2-U17:** o teclado virtual exige aparelho;
 - **V2-F02:** falta o leitor de tela real.
+
+## Incremento 7: provas funcionais de desempenho
+
+Worktree a partir de `172dd0d8` (main), já alinhado. Node 22.23.2, Postgres e
+Redis locais. Não houve migração, push nem merge, e `criterios.json` não foi
+editado. Números, decisão sobre os bytes do instantâneo e comandos para a
+máquina ociosa: [`performance.md`](performance.md), seção "Incremento 7:
+provas funcionais". Nenhum tempo foi medido.
+
+| Commit | O quê |
+| --- | --- |
+| `0262e68f` | V3-PER02: a rajada de GPS ajusta o cache e toca só as motos |
+| `dfef4dbb` | V3-PER06: nenhuma parada sai do traço com teto menor |
+| `81ced914` | V3-PER08: sem WebGL o Leaflet assume; sem mapa nenhum, nada anuncia mapa |
+| `34081cc8` | V3-PER05: 20 ciclos com troca de motor sem sobra |
+| `a1bbf4f2` | V3-PER07: tema, contador e dinheiro não reescrevem as motos ao vivo |
+| `866b9cf3` | V3-PER10: aba oculta 5 min com relógio falso |
+| `84913ad5` | V3-PER11: a prévia que volta tarde é descartada; o roteirizador em carga não prende comando |
+| `9e1e731d` | V2-P08: o tique contado por render |
+| `f876ec05` | V2-U23 e V2-P03: o código do pedido não vai ao geocodificador |
+| `7d345f07` | V2-P27: os três modos com os mesmos comandos e dados |
+| `f341166a` | V2-P39: o diagnóstico sem PII e sem log por quadro |
+| `85a2865c` | V2-P21: o inspetor cinco vezes sem tela branca |
+| `3307e7b8` | V2-P34: a batida de GPS custa o mesmo com 10 e 60 entregas |
+| `591268d2` | V2-P23: o instantâneo em bytes e a decisão |
+| `fc297a40` | V2-M09: fresco, velho e novo no Leaflet |
+| `12ffcb69` | V2-M07: o mapa montado sob movimento reduzido |
+| `436d9374` | V2-M14: evento duplicado, um aviso |
+| `46296f07` | V2-M06: o foco quando o cartão sai |
+| `47e17166` | V2-M01: refetch igual sem anel, reentrada ou contador piscando |
+| `a9945519` | V2-M15: o wrapper do SDK intacto |
+| `5cd1889f` | V2-M12: o inspetor não rouba o gesto |
+| `a89c174b` | V2-M02: a perna B nasce do fato com o burst de A tocando |
+| `c4a00e61` | V2-M03: recolher com a animação interrompida |
+| `8f049483` | V2-M16: capturas determinísticas |
+| (este) | registro |
+
+### Vermelho antes do verde
+
+Cada defeito teve o teste escrito primeiro. As saídas vermelhas ficaram em
+`inc7-per/` no scratchpad da sessão, fora do repositório.
+
+| Defeito | Teste | Vermelho |
+| --- | --- | --- |
+| PER02: a batida de GPS relia o instantâneo inteiro | `a-rajada-de-gps-nao-refaz-o-mapa` | "a rajada refez o instantâneo do mapa 3 vez(es)"; o poll atrasado regredia a posição |
+| PER02: o reconcile relia a geometria no Mapbox | `o-gps-no-mapa-toca-so-a-moto` | "rodada 1: 771 vértices lidos" |
+| PER02: o Leaflet reescrevia pinos e reerguia o laço | `o-gps-no-leaflet-toca-so-a-moto` | "12 nós escritos fora das motos ao vivo" |
+| PER06: paradas saíam do traço | `teto-menor-que-as-paradas` | "5 de 12 paradas sumiram do traço (teto 8)" |
+| PER07: o rumo das motos ao vivo era reescrito | `zero-recriacao-do-mapa` | "o tema reescreveu marcadores" |
+| PER08: sem WebGL, "indisponível" em vez do Leaflet | `sem-mapa-completo-o-simples-assume` | "sem WebGL a Central mostrou 'Mapa indisponível'…" |
+| PER08: "Mapa simplificado" sem mapa nenhum | `sem-nenhum-mapa-a-central-continua` | "a tela anuncia o mapa simplificado sem mapa nenhum" |
+| PER11: a prévia obsoleta era publicável | `roteirizador-em-carga` | "a prévia obsoleta ficou publicável" |
+| U23: o código ia ao geocodificador | `digitar-na-busca-nao-mexe-no-mapa` | "a busca por código saiu para a rede" |
+| M06: o foco caía no `body` | `delivery-run-dock.behavior` (V2-M06, 2 testes) | "o foco caiu no body" |
+| M12: câmera por baixo do dedo | `inspetor-sem-roubo-de-gesto` (Mapbox e Leaflet) | "o inspetor puxou a câmera por baixo do dedo" |
+| M03: a transição pulada apagava o `data-vt` da nova | `animacao-interrompida-no-comando` | "a transição pulada apagou a marca da transição em curso" |
+| M16: capturas não determinísticas | `scripts/tests/delivery-evidence-clock.test.mjs` | contra o roteiro de `172dd0d8`: "a página navega antes de ser preparada"; e duas execuções com hashes diferentes |
+
+**Provados sem defeito:** PER05, PER10, PER11 no servidor, P08, P21, P27,
+P34 (contagem), P39, M01, M02, M07, M09, M14 e M15. Três deles têm controle
+de sensibilidade: o M09 reprova com uma mutação que mantém o ao vivo velho; o
+M02 reprova com o fato na hora do instantâneo; o M15 enxerga uma escrita do
+app no wrapper.
+
+**Testes que mudaram de expectativa:**
+- `delivery-map-performance`: o alcance entra na assinatura pela identidade
+  do contorno, não por `JSON.stringify`.
+- `geometria-progressiva` B6: com cinco obrigatórios e teto 3, as três
+  paradas ficam.
+- `a-lupa-simula-e-nao-cria`: o contrato fixava o corpo antigo de
+  `pareceEndereco`.
+
+Nenhum teste foi pulado e nenhuma asserção foi afrouxada. O
+`central-dispatch-harness` passou a expor o cliente do TanStack (M14), e o
+espião de DOM ignora `removeAttribute` de atributo ausente.
+
+**Achado fora do escopo:** o mesmo defeito do M03 (a transição pulada limpa
+a marca da nova) existe em `withQueueTransition` de `BillingCenter.tsx` e
+`SellCenter.tsx`. Ficou como tarefa sugerida, não corrigido aqui.
+
+### Validação
+
+| Comando | Resultado |
+| --- | --- |
+| `cd apps/web && node --test --test-concurrency=2 ./src/lib/*.test.mjs` | **3.664/3.664** |
+| `cd apps/web && npx tsc --noEmit` | sem erro |
+| `cd apps/web && node ./scripts/lint-budget.mjs` | PASS (`exhaustive-deps` 37/39) |
+| `pnpm --filter @restaurant-os/web build && node scripts/check-web-bundle-budget.mjs` | PASS; `/app/delivery` **397,13 KiB / 110 respostas**; entrada 162,78 KiB |
+| `cd services/api && pnpm test:integration --verbose delivery-snapshot-load.integration` | 3/3 (P34 e V2-P34) |
+| `cd services/api && pnpm test:integration --verbose delivery-run-replan.integration` | 14/14 (V3-PER11) |
+| `cd services/api && npx jest --config ./test/jest-unit.json` | 669 suítes, 9.278 testes |
+| `cd services/api && node --max-old-space-size=4096 ./scripts/lint-budget.mjs` | PASS, 897 (igual) |
+| `node --test "scripts/tests/*.test.mjs"` | 761: 760 passam, 1 pulado de plataforma |
+| `node scripts/capture-delivery-evidence.mjs --only=saidas-desktop-claro,na-rua-corridas` duas vezes | os dois JPEG iguais byte a byte (antes: diferentes) |
+
+- O código do servidor não mudou; só os dois specs de integração. A
+  integração completa não rodou.
+- O `pnpm test:e2e` não rodou: nenhuma rota mudou.
+- O menu não mudou.
