@@ -3532,3 +3532,33 @@ Sobre os números:
   replanejamento.
 - **Catraca de escopo por tenant.** `check-tenant-query-scoping` aponta 1
   melhoria disponível. Não apertei a catraca nesta junção.
+
+### Gate da junção na branch de integração
+
+`pnpm gate:local -- --required --fail-fast` no `221ba054` (a árvore do
+`integra6` trazida para a branch): **OK, 53 etapas verdes em 26,6 min.**
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários | 668 suítes, 9.263 testes |
+| Integração | 134 suítes, 1.036 testes |
+| Menu | 952/952 |
+| Web | 3.597/3.597 |
+| `pnpm test:e2e` | 8 suítes, 28/28 |
+| `/app/delivery` | 397,51 KiB de 400 (111 respostas) |
+| Configurações | 391,65 KiB de 400 |
+| JS de entrada | 162,47 KiB de 165 |
+
+As checagens de "só sob demanda" passaram para os nove chunks da central:
+- `DispatchPresenceConfirm`, `RouteSimulationPanel` e `pt-BR.deliveryOnDemand`;
+- `RunReplanPanel`, `RunCard` e `pt-BR.deliveryRun`;
+- `RunReceiptView`, `RunHistoryList` e `CashDeliveryRuns`.
+
+**Matriz:** 66 aprovados. As aprovações novas vieram dos registros do inc. 5
+(RUN04, RUN06, RUN08, RUN09 e V2-U05, entre outros) e do inc. 8 (AI01, AI02,
+AI03, AI05, AI06 e AI09), cada uma com a evidência da sua sessão.
+
+Decisões que a junção deixou para os próximos subpassos:
+- a revisão de rota pela tentativa encerrada fica com o 4.8;
+- uma melhoria disponível na catraca de escopo por tenant;
+- a numeração das capturas da central, que muda na próxima rodada.
