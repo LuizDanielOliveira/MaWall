@@ -305,6 +305,15 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // desligado, as tres rotas do link somem (404) sem tocar nas outras.
   'GET /delivery/couriers/:id/link | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/couriers/summary | delivery.view | ReleaseCapabilityGuard',
+  // 27/09/2026 — O RECIBO DA CORRIDA NO CAIXA (Entregas V3 6.2, P3). O MESMO
+  // historico e o MESMO recibo da operacao (uma leitura so,
+  // `DeliveryRunReceiptService`), por `cash_register.view`: quem confere o
+  // caixa le o recolhimento sem precisar ver o mapa. Duas rotas, e nao uma com
+  // "uma OU outra", porque `PermissionGuard` exige TODAS as chaves listadas.
+  // Moram em `DeliveryController` porque um controller de caixa importando o
+  // modulo de entregas fecharia o ciclo Delivery -> Bills -> CashRegisters.
+  'GET /delivery/finance/runs | cash_register.view | ReleaseCapabilityGuard',
+  'GET /delivery/finance/runs/:runId/receipt | cash_register.view | ReleaseCapabilityGuard',
   'GET /delivery/isochrone | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/location | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/map-snapshot | delivery.view | ReleaseCapabilityGuard',
@@ -312,6 +321,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // 26/09/2026 — A CORRIDA. Ler a ficha (resumo do recolhimento: especie
   // esperada, eletronicos, pendencias) e o recibo e `delivery.view`, como o
   // mapa: sao leituras de estado, e o valor do codigo da porta nao sai delas.
+  // 27/09/2026 (Entregas V3 6.2) — o HISTORICO de corridas tambem: uma linha
+  // por corrida, sem paradas nem dado de cliente, e a busca e por codigo.
+  'GET /delivery/runs | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/runs/:runId | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/runs/:runId/receipt | delivery.view | ReleaseCapabilityGuard',
   // 26/09/2026 — SINAPSE CHEGADA. Ler o plano de saidas e `delivery.view`,

@@ -279,61 +279,13 @@ export class DeliveryRunService {
     );
   }
 
-  /**
-   * O recibo do recolhimento, para a tela e para quem conferir depois.
-   *
-   * `closed`, `settlement` e `settlementPendingReason` vem da LINHA, nunca do
-   * JSON (26/09/2026): a corrida recolhida com acerto pendente pode ser
-   * fechada pelo caminho unitario (`POST /:id/deliver` na parada que faltava
-   * → `refreshRunClosureWithin`), que carimba `closedAt` e limpa a pendencia
-   * sem reescrever `collectionSummary`. O recibo dizia "pendente" para uma
-   * corrida ja fechada. A composicao (dinheiro, paradas, notas) continua sendo
-   * a gravada: ela e o retrato do que foi contado, e isso nao muda depois.
+  /*
+   * O RECIBO nao e lido aqui desde o 6.2 (Entregas V3): a unica leitura e
+   * `DeliveryRunReceiptService`, a mesma para a doca e para o caixa, e ela
+   * continua devolvendo os campos v1 — com `closed`, `settlement` e
+   * `settlementPendingReason` do JSON relidos da LINHA da corrida
+   * (`receiptV1FieldsOf`), como este servico fazia.
    */
-  async receipt(tenantId: string, branchId: string, runKey: string) {
-    const parsed = this.parseKey(runKey);
-    if (parsed.kind === 'LEGACY') {
-      // Um grupo legado, por definicao, nunca foi recolhido: o recolhimento o
-      // materializa e a chave passa a ser o id persistido.
-      throw new NotFoundException('Esta corrida ainda não foi recolhida');
-    }
-    const run = await this.prisma.deliveryRun.findFirst({
-      where: { id: parsed.runId, tenantId, branchId },
-      select: {
-        id: true,
-        collectedAt: true,
-        collectedBy: true,
-        collectionReceiptId: true,
-        collectionSummary: true,
-        closedAt: true,
-        settlementPendingReason: true,
-      },
-    });
-    if (!run) throw new NotFoundException('Corrida não encontrada');
-    if (!run.collectedAt || !run.collectionReceiptId) {
-      throw new NotFoundException('Esta corrida ainda não foi recolhida');
-    }
-    const closed = run.closedAt !== null;
-    const stored = run.collectionSummary;
-    const summary =
-      stored && typeof stored === 'object' && !Array.isArray(stored)
-        ? {
-            ...(stored as Record<string, unknown>),
-            closed,
-            settlement: closed ? 'SETTLED' : 'PENDING',
-            settlementPendingReason: run.settlementPendingReason,
-          }
-        : stored;
-    return {
-      receiptId: run.collectionReceiptId,
-      runId: run.id,
-      collectedAt: run.collectedAt.toISOString(),
-      collectedBy: run.collectedBy,
-      closedAt: run.closedAt?.toISOString() ?? null,
-      settlementPendingReason: run.settlementPendingReason,
-      summary,
-    };
-  }
 
   // ======================================================================
   // O COMANDO: RECOLHER

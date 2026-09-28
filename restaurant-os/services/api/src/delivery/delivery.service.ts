@@ -6947,7 +6947,12 @@ function thinGeometry(
   return result;
 }
 
-function courierRangeBoundary(
+/**
+ * O limite de um periodo pedido pela tela: data local (`YYYY-MM-DD`, no fuso
+ * da FILIAL) ou instante com offset explicito. Exportado para o historico de
+ * corridas (Entregas V3 6.2) ler "de/ate" com a MESMA regra do relatorio.
+ */
+export function courierRangeBoundary(
   value: string,
   boundary: 'start' | 'end',
   timeZone: string,

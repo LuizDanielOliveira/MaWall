@@ -11,6 +11,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   Matches,
   MaxLength,
@@ -747,5 +748,73 @@ export class CourierSummaryQueryDto {
 
   @IsOptional()
   @IsString()
+  cashRegisterId?: string;
+}
+
+/** Os estados do filtro do historico de corridas. */
+export const RUN_HISTORY_STATES = ['ALL', 'PENDING', 'CLOSED'] as const;
+export type RunHistoryState = (typeof RUN_HISTORY_STATES)[number];
+
+/** Uma data local da filial, sem hora: o dia inteiro no fuso dela. */
+const LOCAL_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * O HISTORICO DE CORRIDAS (Entregas V3 6.2): `GET /delivery/runs`.
+ *
+ * - `state`: `ALL` (recolhida ou fechada, o padrao), `PENDING` (recolhida e
+ *   nao fechada, de qualquer dia) ou `CLOSED`.
+ * - `from`/`to`: dias LOCAIS da filial (`YYYY-MM-DD`), lidos pela mesma regra
+ *   do relatorio do entregador (`courierRangeBoundary`).
+ * - `q`: ate 40 caracteres de codigo — o da parada (`#D-1042`) ou os seis do
+ *   recibo ou da corrida. Nada de nome, telefone ou endereco: a busca nao e
+ *   por pessoa, e a query string nao carrega dado pessoal.
+ * - `cursor`/`limit`: keyset assinado (`OpaqueCursorCodec`), 1 a 100, 30 por
+ *   padrao.
+ */
+export class RunHistoryQueryDto {
+  @IsOptional()
+  @IsIn(RUN_HISTORY_STATES)
+  state?: RunHistoryState;
+
+  @IsOptional()
+  @IsUUID()
+  courierId?: string;
+
+  @IsOptional()
+  @Matches(LOCAL_DAY)
+  from?: string;
+
+  @IsOptional()
+  @Matches(LOCAL_DAY)
+  to?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  @Matches(/^[#A-Za-z0-9 -]+$/)
+  q?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(4096)
+  cursor?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
+
+/**
+ * O MESMO historico na rota do CAIXA (`GET /delivery/finance/runs`,
+ * `cash_register.view`), com o filtro por caixa: as corridas cujo recibo
+ * registrou pagamento naquele caixa. Classe propria para a rota operacional
+ * continuar RECUSANDO o campo (`forbidNonWhitelisted`).
+ */
+export class FinanceRunHistoryQueryDto extends RunHistoryQueryDto {
+  @IsOptional()
+  @IsUUID()
   cashRegisterId?: string;
 }

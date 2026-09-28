@@ -22,11 +22,17 @@ import {
   TenantIntegrationHarness,
   type TenantScopedFixture,
 } from '../testing/tenant-integration-harness';
+import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
 import {
   readRevisionBody,
   type ReceiptRevisionBody,
 } from './delivery-run-receipt';
+import {
+  DeliveryRunReceiptService,
+  STAFF_RECEIPT_SCOPE,
+} from './delivery-run-receipt.service';
 import { DeliveryRunService } from './delivery-run.service';
+import { DeliveryController } from './delivery.controller';
 import type { CollectDeliveryRunDto } from './delivery.dto';
 import { DeliveryService } from './delivery.service';
 
@@ -763,6 +769,593 @@ describe('o recibo da corrida, revisao a revisao (integracao)', () => {
       ).resolves.toBe(3);
     },
   );
+
+  // =======================================================================
+  // 6.2 — O RECIBO CANONICO E O HISTORICO: A LEITURA
+  // =======================================================================
+
+  ti(
+    'FIN02: fechada, a corrida sai do mapa e o recibo fica — doca e caixa leem o MESMO objeto, com o nome do operador, e o historico traz os mesmos numeros',
+    async () => {
+      const f = await seedRun(prisma, tenantId);
+      const services = buildServices(prisma);
+      const { runs, delivery } = services;
+      const operador = await seedOperator(prisma, f, 'Operadora Ana');
+      const antes = await runs.readRun(tenantId, f.branchId, f.runId);
+      const recolhido = await runs.collect(
+        tenantId,
+        f.branchId,
+        f.runId,
+        corpo(antes),
+        operador,
+        `k1-${randomUUID()}`,
+        0,
+      );
+      expect(recolhido.settlement).toBe('SETTLED');
+
+      // O mapa so tem corridas abertas — nem com o historico do dia ela volta.
+      const mapa = await delivery.mapSnapshot(tenantId, f.branchId, true);
+      expect(mapa.runs.map((run) => run.id)).not.toContain(f.runId);
+
+      // A doca (`delivery.view`) e o caixa (`cash_register.view`): o MESMO.
+      const controller = controllerOf(services);
+      const doca = await controller.runReceipt(operador, f.runId);
+      const caixa = await controller.financeRunReceipt(operador, f.runId);
+      expect(caixa).toEqual(doca);
+
+      const pagamentoA = await prisma.externalPaymentRecord.findFirstOrThrow({
+        where: { tenantId, branchId: f.branchId, billId: f.billA },
+      });
+      expect(doca).toMatchObject({
+        schema: 2,
+        scope: 'STAFF',
+        legacy: false,
+        run: {
+          id: f.runId,
+          phase: 'CLOSED',
+          stopCount: 2,
+          courier: { id: f.courierId, name: 'Joao da moto' },
+        },
+        times: {
+          returnSource: 'COLLECT',
+          collectedAt: recolhido.collectedAt,
+          collectedBy: {
+            kind: 'USER',
+            id: operador.sub,
+            name: 'Operadora Ana',
+          },
+          returnedBy: { kind: 'USER', id: operador.sub, name: 'Operadora Ana' },
+        },
+        state: {
+          financial: 'SETTLED',
+          settlement: 'SETTLED',
+          pendingReason: null,
+        },
+        current: {
+          source: 'REVISION',
+          receiptId: recolhido.receiptId,
+          seq: 1,
+          custody: {
+            expectedCashCents: A_TOTAL + FUNDO,
+            cashSalesCents: A_TOTAL,
+            changeFundCents: FUNDO,
+            changeFundReturnedCents: FUNDO,
+            count: {
+              kind: 'CONFIRMED_EXPECTED',
+              countedCashCents: A_TOTAL + FUNDO,
+              differenceCents: 0,
+              hasReason: false,
+            },
+          },
+          prepaid: [
+            {
+              deliveryId: f.deliveryB,
+              cents: B_TOTAL,
+              proof: 'BILL_ZERO_BALANCE',
+            },
+          ],
+          ledgerRefs: {
+            paymentIds: [pagamentoA.id],
+            cashRegisterIds: [f.cashRegisterId],
+            commandId: recolhido.receiptId,
+          },
+        },
+        remuneration: { state: 'UNAVAILABLE', paid: 'NOT_TRACKED' },
+        // Os campos v1 que a doca de hoje le (P1).
+        receiptId: recolhido.receiptId,
+        runId: f.runId,
+        collectedAt: recolhido.collectedAt,
+        collectedBy: operador.sub,
+        settlementPendingReason: null,
+        summary: {
+          schema: 1,
+          receiptId: recolhido.receiptId,
+          expectedCashCents: A_TOTAL + FUNDO,
+          cashSalesCents: A_TOTAL,
+          closed: true,
+          settlement: 'SETTLED',
+        },
+      });
+
+      // O historico, pagina 1, pelas duas portas: os MESMOS numeros.
+      const operacao = await controller.listRuns(operador, {});
+      const financeiro = await controller.listFinanceRuns(operador, {
+        cashRegisterId: f.cashRegisterId ?? undefined,
+      });
+      expect(financeiro.items).toEqual(operacao.items);
+      const linha = operacao.items.find((item) => item.runId === f.runId);
+      expect(linha).toEqual({
+        runId: f.runId,
+        code: doca.run.code,
+        courier: { id: f.courierId, name: 'Joao da moto' },
+        dispatchedAt: doca.run.dispatchedAt,
+        returnedAt: doca.times.returnedAt,
+        collectedAt: doca.times.collectedAt,
+        closedAt: doca.times.closedAt,
+        stopCount: 2,
+        financialState: doca.state.financial,
+        pendingReason: null,
+        expectedCashCents: doca.current.custody.expectedCashCents,
+        countedCashCents: doca.current.custody.count?.countedCashCents,
+        differenceCents: doca.current.custody.count?.differenceCents,
+        revisionCount: doca.revisions.length,
+        latestReceiptId: doca.current.receiptId,
+        legacy: false,
+      });
+      expect(operacao).toMatchObject({ hasMore: false, pendingCount: 0 });
+      // A linha nao carrega parada nem dado de cliente.
+      const texto = JSON.stringify(operacao);
+      for (const proibido of ['#D-', 'Cliente', 'Rua ', '1199999']) {
+        expect({ proibido, achado: texto.includes(proibido) }).toEqual({
+          proibido,
+          achado: false,
+        });
+      }
+      // A busca pelo codigo da parada e pelo codigo do recibo acha a corrida.
+      const paradaA = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { tenantId, branchId: f.branchId, id: f.deliveryA },
+        select: { code: true },
+      });
+      for (const q of [
+        paradaA.code,
+        doca.current.receiptCode ?? '',
+        doca.run.code,
+      ]) {
+        const achou = await controller.listRuns(operador, { q });
+        expect({ q, runs: achou.items.map((item) => item.runId) }).toEqual({
+          q,
+          runs: [f.runId],
+        });
+      }
+      // Outro caixa: nada.
+      const outroCaixa = await controller.listFinanceRuns(operador, {
+        cashRegisterId: randomUUID(),
+      });
+      expect(outroCaixa.items).toEqual([]);
+    },
+  );
+
+  ti(
+    'FIN02: a corrida recolhida ANTES da tabela (so o JSON v1) e lida pelo adaptador — legacy, revisoes parciais, no recibo e no historico',
+    async () => {
+      const f = await seedRun(prisma, tenantId);
+      const { receipts } = buildServices(prisma);
+      const recolhidaEm = new Date(f.dispatchedAt.getTime() + 30 * 60_000);
+      const fechadaEm = new Date(f.dispatchedAt.getTime() + 60 * 60_000);
+      const legado = randomUUID();
+      await prisma.deliveryRun.create({
+        data: {
+          id: legado,
+          tenantId,
+          branchId: f.branchId,
+          courierId: f.courierId,
+          dispatchedAt: new Date(f.dispatchedAt.getTime() - 60 * 60_000),
+          changeFundCents: FUNDO,
+          returnedAt: recolhidaEm,
+          returnSource: 'COLLECT',
+          collectedAt: recolhidaEm,
+          collectedBy: 'operador-antigo',
+          collectedCashCents: 9_000,
+          collectionReceiptId: 'legado-r2',
+          closedAt: fechadaEm,
+          collectionSummary: {
+            schema: 1,
+            receiptId: 'legado-r2',
+            previousReceiptIds: ['legado-r1'],
+            previousCollections: [
+              {
+                receiptId: 'legado-r1',
+                collectedAt: recolhidaEm.toISOString(),
+                collectedBy: 'operador-antigo',
+                expectedCashCents: A_TOTAL + FUNDO,
+                receivedCashCents: 9_000,
+                differenceCents: 9_000 - (A_TOTAL + FUNDO),
+                note: 'Faltou 10',
+                settlementPendingReason: 'CASH_REGISTER_CLOSED',
+              },
+            ],
+            runId: legado,
+            collectedAt: recolhidaEm.toISOString(),
+            collectedBy: 'operador-antigo',
+            returnedAt: recolhidaEm.toISOString(),
+            settlement: 'SETTLED',
+            settlementPendingReason: null,
+            summaryVersion: 'x'.repeat(64),
+            expectedCashCents: A_TOTAL + FUNDO,
+            receivedCashCents: 9_000,
+            differenceCents: 9_000 - (A_TOTAL + FUNDO),
+            note: 'Faltou 10',
+            cashSalesCents: A_TOTAL,
+            changeFundCents: FUNDO,
+            prepaidCents: 0,
+            alreadySettledCents: 0,
+            electronic: [],
+            notReceived: [],
+            stops: [],
+            closed: true,
+            legacyMaterialized: false,
+          },
+        },
+      });
+
+      const recibo = await receipts.receipt(
+        tenantId,
+        f.branchId,
+        legado,
+        STAFF_RECEIPT_SCOPE,
+      );
+      expect(recibo.legacy).toBe(true);
+      expect(
+        recibo.revisions.map((r) => [r.receiptId, r.seq, r.partial, r.legacy]),
+      ).toEqual([
+        ['legado-r1', null, true, true],
+        ['legado-r2', null, false, true],
+      ]);
+      expect(recibo.revisions[0]).toMatchObject({
+        kind: 'COLLECT',
+        settlement: 'PENDING',
+        pendingReason: 'CASH_REGISTER_CLOSED',
+        custody: {
+          expectedCashCents: A_TOTAL + FUNDO,
+          cashSalesCents: null,
+          count: { kind: 'COUNTED', countedCashCents: 9_000 },
+        },
+      });
+      expect(recibo.current).toMatchObject({
+        receiptId: 'legado-r2',
+        custody: {
+          count: {
+            kind: 'CARRIED',
+            countedCashCents: 9_000,
+            differenceCents: -1_000,
+            fromReceiptId: 'legado-r1',
+          },
+        },
+      });
+      expect(recibo.state.financial).toBe('SETTLED');
+      // v1 continua o de sempre.
+      expect(recibo).toMatchObject({
+        receiptId: 'legado-r2',
+        summary: { schema: 1, closed: true, settlement: 'SETTLED' },
+      });
+
+      const pagina = await receipts.list(tenantId, f.branchId, {});
+      const linha = pagina.items.find((item) => item.runId === legado);
+      expect(linha).toMatchObject({
+        legacy: true,
+        revisionCount: 2,
+        latestReceiptId: 'legado-r2',
+        financialState: 'SETTLED',
+        expectedCashCents: A_TOTAL + FUNDO,
+        countedCashCents: 9_000,
+        differenceCents: -1_000,
+        stopCount: 0,
+      });
+    },
+  );
+
+  ti(
+    'FIN04: tudo pre-pago e nenhum caixa aberto — 200, SETTLED_NOTHING_TO_RECEIVE, nenhum pagamento novo, NOT_APPLICABLE (nunca "contado R$ 0,00")',
+    async () => {
+      const f = await seedRun(prisma, tenantId, {
+        cashRegister: false,
+        allPrepaid: true,
+        changeFundCents: null,
+      });
+      const { runs, receipts } = buildServices(prisma);
+      const pagamentosAntes = await paymentsChecksum(client, tenantId);
+      const antes = await runs.readRun(tenantId, f.branchId, f.runId);
+      expect(antes.collect.expectedCashCents).toBe(0);
+      const recolhido = await runs.collect(
+        tenantId,
+        f.branchId,
+        f.runId,
+        corpo(antes),
+        actor(f),
+        `k1-${randomUUID()}`,
+        0,
+      );
+      expect(recolhido).toMatchObject({ settlement: 'SETTLED', closed: true });
+      expect(await paymentsChecksum(client, tenantId)).toBe(pagamentosAntes);
+
+      const recibo = await receipts.receipt(
+        tenantId,
+        f.branchId,
+        f.runId,
+        STAFF_RECEIPT_SCOPE,
+      );
+      expect(recibo.state.financial).toBe('SETTLED_NOTHING_TO_RECEIVE');
+      expect(recibo.current.custody).toEqual({
+        expectedCashCents: 0,
+        cashSalesCents: 0,
+        changeFundCents: null,
+        changeFundReturnedCents: null,
+        count: {
+          kind: 'NOT_APPLICABLE',
+          countedCashCents: null,
+          differenceCents: null,
+          reason: null,
+          hasReason: false,
+          fromSeq: null,
+          fromReceiptId: null,
+        },
+      });
+      expect(
+        recibo.current.prepaid.map((p) => [p.deliveryId, p.cents]),
+      ).toEqual([
+        [f.deliveryA, A_TOTAL],
+        [f.deliveryB, B_TOTAL],
+      ]);
+      expect(recibo.current.ledgerRefs).toMatchObject({
+        paymentIds: [],
+        cashRegisterIds: [],
+      });
+      const pagina = await receipts.list(tenantId, f.branchId, {
+        state: 'CLOSED',
+      });
+      expect(pagina.items).toEqual([
+        expect.objectContaining({
+          runId: f.runId,
+          financialState: 'SETTLED_NOTHING_TO_RECEIVE',
+          countedCashCents: null,
+          differenceCents: null,
+        }),
+      ]);
+    },
+  );
+
+  ti(
+    'FIN04 com fundo de 30: o esperado 3000 e so custodia — confirmado, fundo devolvido 3000, vendas 0, nada a receber na porta',
+    async () => {
+      const f = await seedRun(prisma, tenantId, {
+        cashRegister: false,
+        allPrepaid: true,
+      });
+      const { runs, receipts } = buildServices(prisma);
+      const antes = await runs.readRun(tenantId, f.branchId, f.runId);
+      expect(antes.collect.expectedCashCents).toBe(FUNDO);
+      const recolhido = await runs.collect(
+        tenantId,
+        f.branchId,
+        f.runId,
+        corpo(antes),
+        actor(f),
+        `k1-${randomUUID()}`,
+        0,
+      );
+      expect(recolhido).toMatchObject({
+        settlement: 'SETTLED',
+        changeFundReturnedCents: FUNDO,
+      });
+      const recibo = await receipts.receipt(
+        tenantId,
+        f.branchId,
+        f.runId,
+        STAFF_RECEIPT_SCOPE,
+      );
+      expect(recibo.state.financial).toBe('SETTLED_NOTHING_TO_RECEIVE');
+      expect(recibo.current.custody).toMatchObject({
+        expectedCashCents: FUNDO,
+        cashSalesCents: 0,
+        changeFundCents: FUNDO,
+        changeFundReturnedCents: FUNDO,
+        count: {
+          kind: 'CONFIRMED_EXPECTED',
+          countedCashCents: FUNDO,
+          differenceCents: 0,
+        },
+      });
+      await expect(
+        prisma.externalPaymentRecord.count({
+          where: { tenantId, createdAt: { gte: f.dispatchedAt } },
+        }),
+      ).resolves.toBe(0);
+    },
+  );
+
+  ti(
+    'FIN05 + FIN06 (equipe) + P6: caixa fechado — PENDING_REGISTER_CLOSED em toda superficie, nenhum SETTLED; o esperado do mapa = GET runs/:id = custodia do recibo; ganho CALCULADO = relatorio; depois o acerto vira SETTLED em R2',
+    async () => {
+      const f = await seedRun(prisma, tenantId, { cashRegister: false });
+      await prisma.courier.updateMany({
+        where: { tenantId, id: f.courierId },
+        data: { payModel: 'FIXED_PER_DELIVERY', payFixedCents: 600 },
+      });
+      const services = buildServices(prisma);
+      const { runs, delivery, receipts, audit } = services;
+
+      // FIN06 antes: o mapa e a ficha dizem o mesmo numero e a mesma versao.
+      const antes = await runs.readRun(tenantId, f.branchId, f.runId);
+      const mapaAntes = await delivery.mapSnapshot(tenantId, f.branchId, false);
+      const noMapaAntes = mapaAntes.runs.find((run) => run.id === f.runId);
+      expect(noMapaAntes?.collect.expectedCashCents).toBe(
+        antes.collect.expectedCashCents,
+      );
+      expect(noMapaAntes?.collect.summaryVersion).toBe(
+        antes.collect.summaryVersion,
+      );
+      expect(antes.collect.expectedCashCents).toBe(A_TOTAL + FUNDO);
+
+      const recolhido = await runs.collect(
+        tenantId,
+        f.branchId,
+        f.runId,
+        corpo(antes),
+        actor(f),
+        `k1-${randomUUID()}`,
+        0,
+      );
+
+      // Secao 7: o retorno registrado, nada de dinheiro gravado.
+      const corrida = await prisma.deliveryRun.findFirstOrThrow({
+        where: { tenantId, id: f.runId },
+      });
+      expect(corrida).toMatchObject({
+        returnSource: 'COLLECT',
+        settlementPendingReason: 'CASH_REGISTER_CLOSED',
+        closedAt: null,
+      });
+      expect(corrida.returnedAt).not.toBeNull();
+      await expect(
+        prisma.externalPaymentRecord.count({ where: { tenantId } }),
+      ).resolves.toBe(0);
+      const contaA = await prisma.bill.findFirstOrThrow({
+        where: { tenantId, id: f.billA },
+      });
+      expect(contaA.status).toBe('PAYMENT_REQUESTED');
+      const paradas = await prisma.deliveryOrder.findMany({
+        where: { tenantId, runId: f.runId },
+        select: { settledAt: true },
+      });
+      expect(paradas.map((p) => p.settledAt)).toEqual([null, null]);
+      // O entregador esta livre (P9).
+      const entregador = await prisma.courier.findFirstOrThrow({
+        where: { tenantId, id: f.courierId },
+      });
+      expect(entregador.status).toBe('AVAILABLE');
+
+      const recibo = await receipts.receipt(
+        tenantId,
+        f.branchId,
+        f.runId,
+        STAFF_RECEIPT_SCOPE,
+      );
+      expect(recibo.state).toEqual({
+        financial: 'PENDING_REGISTER_CLOSED',
+        settlement: 'PENDING',
+        pendingReason: 'CASH_REGISTER_CLOSED',
+      });
+      expect(recibo.revisions.map((r) => [r.seq, r.settlement])).toEqual([
+        [1, 'PENDING'],
+      ]);
+
+      // A corrida continua no mapa e na lista de pendentes do caixa.
+      const mapa = await delivery.mapSnapshot(tenantId, f.branchId, false);
+      const noMapa = mapa.runs.find((run) => run.id === f.runId);
+      expect(noMapa).toBeDefined();
+      const controller = controllerOf(services);
+      const pendentes = await controller.listFinanceRuns(actor(f), {
+        state: 'PENDING',
+      });
+      expect(pendentes.items.map((item) => item.runId)).toEqual([f.runId]);
+      expect(pendentes.pendingCount).toBe(1);
+      expect(pendentes.items[0]).toMatchObject({
+        financialState: 'PENDING_REGISTER_CLOSED',
+        pendingReason: 'CASH_REGISTER_CLOSED',
+        closedAt: null,
+      });
+      // O relatorio da equipe conta as paradas como aguardando acerto.
+      const periodo = {
+        from: new Date(f.dispatchedAt.getTime() - 60 * 60_000).toISOString(),
+        to: new Date().toISOString(),
+      };
+      const relatorio = await delivery.courierSummary(
+        tenantId,
+        f.branchId,
+        periodo,
+      );
+      const linhaDoEntregador = relatorio.rows.find(
+        (linha) => linha.courier.id === f.courierId,
+      );
+      expect(linhaDoEntregador?.awaitingSettlement).toBe(2);
+
+      // NENHUMA superficie diz SETTLED: o recibo (v2 e v1), a resposta do
+      // recolhimento, a trilha e a linha do historico.
+      const trilha = audit.createWithin.mock.calls
+        .map(([, entry]) => entry)
+        .filter((entry) => entry.action === 'delivery.run.collected')
+        .map((entry) => entry.metadata);
+      expect(trilha).toEqual([
+        expect.objectContaining({ settlement: 'PENDING', closed: false }),
+      ]);
+      expect({
+        recibo: falseSettled(recibo),
+        recolhimento: falseSettled(recolhido),
+        trilha: falseSettled(trilha),
+        historico: falseSettled(pendentes),
+      }).toEqual({ recibo: [], recolhimento: [], trilha: [], historico: [] });
+
+      // FIN06 (equipe): o mapa, a ficha e o recibo dizem o MESMO esperado; o
+      // contado e a diferenca do recibo sao os da resposta do recolhimento.
+      const ficha = await runs.readRun(tenantId, f.branchId, f.runId);
+      expect(noMapa?.collect.expectedCashCents).toBe(
+        ficha.collect.expectedCashCents,
+      );
+      expect(noMapa?.collect.summaryVersion).toBe(ficha.collect.summaryVersion);
+      expect(recibo.current.custody.expectedCashCents).toBe(
+        ficha.collect.expectedCashCents,
+      );
+      expect(recibo.current.custody.count).toMatchObject({
+        countedCashCents: recolhido.cashCollectedCents,
+        differenceCents: recolhido.differenceCents,
+      });
+
+      // P6/FIN07: com o acerto pendente, o ganho ja e CALCULADO — e e o mesmo
+      // numero do relatorio da equipe (a mesma funcao, as mesmas paradas).
+      expect(recibo.remuneration).toMatchObject({
+        state: 'CALCULATED',
+        cents: 1_200,
+        paid: 'NOT_TRACKED',
+      });
+      expect(linhaDoEntregador?.pay).toMatchObject({
+        estado: 'completo',
+        cents: recibo.remuneration.cents,
+      });
+
+      // O acerto com o caixa aberto: R2 SETTLED, R1 como estava.
+      await openCashRegister(prisma, tenantId, f.branchId);
+      const meio = await runs.readRun(tenantId, f.branchId, f.runId);
+      const acerto = await runs.collect(
+        tenantId,
+        f.branchId,
+        f.runId,
+        corpo(meio),
+        actor(f),
+        `k2-${randomUUID()}`,
+        meio.version,
+      );
+      expect(acerto.settlement).toBe('SETTLED');
+      const depois = await receipts.receipt(
+        tenantId,
+        f.branchId,
+        f.runId,
+        STAFF_RECEIPT_SCOPE,
+      );
+      expect(depois.state.financial).toBe('SETTLED');
+      expect(
+        depois.revisions.map((r) => [r.seq, r.kind, r.settlement]),
+      ).toEqual([
+        [1, 'COLLECT', 'PENDING'],
+        [2, 'SETTLEMENT', 'SETTLED'],
+      ]);
+      expect(depois.revisions[0]).toEqual(recibo.revisions[0]);
+      const fechadas = await receipts.list(tenantId, f.branchId, {
+        state: 'PENDING',
+      });
+      expect(fechadas.items).toEqual([]);
+      expect(fechadas.pendingCount).toBe(0);
+    },
+  );
 });
 
 // ===========================================================================
@@ -1009,7 +1602,80 @@ function buildServices(prisma: PrismaService) {
     realtime as unknown as RealtimeService,
     new IdempotencyService(prisma),
   );
-  return { delivery, runs, audit, realtime };
+  // A leitura do recibo e do historico (6.2), com o cursor assinado de verdade.
+  const receipts = new DeliveryRunReceiptService(
+    prisma,
+    delivery,
+    new OpaqueCursorCodec({
+      getOrThrow: () => 'segredo-do-cursor-da-integracao-do-recibo',
+    } as unknown as ConfigService),
+  );
+  return { delivery, runs, receipts, audit, realtime };
+}
+
+/** As rotas de verdade (sem HTTP): doca e caixa, o mesmo servico. */
+function controllerOf(services: ReturnType<typeof buildServices>) {
+  return new DeliveryController(
+    services.delivery,
+    undefined,
+    undefined,
+    services.runs,
+    undefined,
+    services.receipts,
+  );
+}
+
+/** Um operador de verdade no banco, para o recibo dizer o NOME dele. */
+async function seedOperator(
+  prisma: PrismaService,
+  f: Fixture,
+  name: string,
+): Promise<JwtPayload> {
+  const id = randomUUID();
+  await prisma.user.create({
+    data: {
+      id,
+      tenantId: f.tenantId,
+      branchId: f.branchId,
+      name,
+      email: `operador-${id}@mawall.invalid`,
+      passwordHash: 'sem-login-nesta-suite',
+    },
+  });
+  return { ...actor(f), sub: id };
+}
+
+/**
+ * O "SETTLED" FALSO (secao 7, FIN05): nenhum texto diz que a corrida pendente
+ * foi acertada, nenhum relogio de acerto/fechamento esta preenchido, nenhuma
+ * parada aparece acertada e nenhum `closed` e verdadeiro.
+ */
+function falseSettled(value: unknown, path = '$'): string[] {
+  if (typeof value === 'string') {
+    return value === 'SETTLED' || value.startsWith('SETTLED_')
+      ? [`${path}=${value}`]
+      : [];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) =>
+      falseSettled(item, `${path}[${index}]`),
+    );
+  }
+  if (value && typeof value === 'object') {
+    return Object.entries(value).flatMap(([key, item]) => {
+      const at = `${path}.${key}`;
+      const own: string[] = [];
+      if ((key === 'closed' || key === 'settled') && item === true) {
+        own.push(`${at}=true`);
+      }
+      if ((key === 'closedAt' || key === 'settledAt') && item != null) {
+        own.push(`${at}=${String(item)}`);
+      }
+      if (key === 'phase' && item === 'CLOSED') own.push(`${at}=CLOSED`);
+      return [...own, ...falseSettled(item, at)];
+    });
+  }
+  return [];
 }
 
 function billsService(prisma: PrismaService) {
@@ -1069,6 +1735,13 @@ async function seedRun(
   options: {
     cashRegister?: boolean;
     onlineUnconfirmed?: boolean;
+    /**
+     * Entregas V3 6.2 (FIN04): A tambem pre-paga — a conta paga ANTES da
+     * saida por um pagamento online gravado (`PIX_EXTERNAL`, sem caixa).
+     */
+    allPrepaid?: boolean;
+    /** O fundo de troco da saida; padrao `FUNDO`. */
+    changeFundCents?: number | null;
   } = {},
 ): Promise<Fixture> {
   const branchId = randomUUID();
@@ -1128,12 +1801,27 @@ async function seedRun(
       branchId,
       orderId: orderA,
       channel: 'DELIVERY',
-      status: 'PAYMENT_REQUESTED',
+      status: options.allPrepaid ? 'PAID' : 'PAYMENT_REQUESTED',
       subtotalCents: A_TOTAL,
       totalCents: A_TOTAL,
-      paidCents: 0,
+      paidCents: options.allPrepaid ? A_TOTAL : 0,
     },
   });
+  if (options.allPrepaid) {
+    // Pago online antes da saida: nao e dinheiro da porta.
+    await prisma.externalPaymentRecord.create({
+      data: {
+        tenantId,
+        branchId,
+        billId: billA,
+        method: 'PIX_EXTERNAL',
+        amountCents: A_TOTAL,
+        tenderedCents: A_TOTAL,
+        createdBy: 'integration-actor',
+        createdAt: new Date(dispatchedAt.getTime() - 10 * 60_000),
+      },
+    });
+  }
   await prisma.bill.create({
     data: {
       id: billB,
@@ -1166,11 +1854,16 @@ async function seedRun(
     ...extra,
   });
   await prisma.publicOrderTicket.create({
-    data: ticket(orderA, {
-      paymentIntent: 'CASH_ON_DELIVERY',
-      cashTenderedCents: A_NOTA,
-      cashChangeCents: A_NOTA - A_TOTAL,
-    }),
+    data: ticket(
+      orderA,
+      options.allPrepaid
+        ? { paymentIntent: 'PIX_ONLINE' }
+        : {
+            paymentIntent: 'CASH_ON_DELIVERY',
+            cashTenderedCents: A_NOTA,
+            cashChangeCents: A_NOTA - A_TOTAL,
+          },
+    ),
   });
   await prisma.publicOrderTicket.create({
     data: ticket(orderB, {
@@ -1191,7 +1884,8 @@ async function seedRun(
       courierId,
       dispatchedAt,
       dispatchedBy: 'operador-despacho',
-      changeFundCents: FUNDO,
+      changeFundCents:
+        options.changeFundCents === undefined ? FUNDO : options.changeFundCents,
     },
   });
   const entregue = new Date(dispatchedAt.getTime() + 20 * 60_000);
@@ -1230,7 +1924,13 @@ async function seedRun(
     ...extra,
   });
   await prisma.deliveryOrder.create({
-    data: stop(deliveryA, orderA, 1, A_TOTAL, {}),
+    data: stop(
+      deliveryA,
+      orderA,
+      1,
+      A_TOTAL,
+      options.allPrepaid ? { paymentStatus: 'PREPAID' } : {},
+    ),
   });
   await prisma.deliveryOrder.create({
     data: stop(

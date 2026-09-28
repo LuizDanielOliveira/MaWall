@@ -1725,60 +1725,8 @@ describe('a trilha do retorno no recolhimento (26/09/2026)', () => {
   });
 });
 
-describe('o recibo (26/09/2026)', () => {
-  it('`closed` e `settlement` vem da LINHA da corrida, nunca do JSON gravado', async () => {
-    // A corrida foi recolhida PENDENTE e fechada depois pelo caminho unitario
-    // (`refreshRunClosureWithin` carimba `closedAt` e limpa a pendencia sem
-    // reescrever `collectionSummary`).
-    const fechadaDepois = new Date('2026-09-27T10:00:00.000Z');
-    const prisma = {
-      deliveryRun: {
-        findFirst: jest.fn().mockResolvedValue({
-          id: RUN_ID,
-          collectedAt: new Date('2026-09-26T20:00:00.000Z'),
-          collectedBy: 'operador-1',
-          collectionReceiptId: 'cmd-1',
-          collectionSummary: {
-            schema: 1,
-            receiptId: 'cmd-1',
-            closed: false,
-            settlement: 'PENDING',
-            settlementPendingReason: 'CASH_REGISTER_CLOSED',
-            expectedCashCents: 10_000,
-          },
-          closedAt: fechadaDepois,
-          settlementPendingReason: null,
-        }),
-      },
-    };
-    const service = new DeliveryRunService(
-      prisma as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    );
-
-    const recibo = await service.receipt(TENANT, BRANCH, RUN_ID);
-
-    expect(prisma.deliveryRun.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: RUN_ID, tenantId: TENANT, branchId: BRANCH },
-      }),
-    );
-    expect(recibo).toMatchObject({
-      receiptId: 'cmd-1',
-      closedAt: fechadaDepois.toISOString(),
-      settlementPendingReason: null,
-      summary: {
-        // A composicao gravada continua; o estado e o da linha.
-        expectedCashCents: 10_000,
-        closed: true,
-        settlement: 'SETTLED',
-        settlementPendingReason: null,
-      },
-    });
-  });
-});
+// O recibo (`closed`/`settlement` da LINHA, nunca do JSON) mudou de casa no
+// 6.2 junto com a leitura: `delivery-run-receipt.service.spec.ts`.
 
 describe('o grupo legado', () => {
   it('e materializado sob trava (uma DeliveryRun, runId nas paradas) e recolhido com If-Match "0"', async () => {

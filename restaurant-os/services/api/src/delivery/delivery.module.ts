@@ -7,6 +7,8 @@ import { CourierLinkPublicController } from './courier-link-public.controller';
 import { CourierLinkService } from './courier-link.service';
 import { DeliveryAccountGate } from './delivery-account-gate';
 import { DeliveryController } from './delivery.controller';
+import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
+import { DeliveryRunReceiptService } from './delivery-run-receipt.service';
 import { DeliveryRunService } from './delivery-run.service';
 import { DeliveryService } from './delivery.service';
 import { RoutingProvider } from './routing-provider';
@@ -94,6 +96,14 @@ import { OperationalAlertsModule } from '../operational-alerts/operational-alert
      * so alcanca quem constroi o controller a mao num spec.
      */
     DeliveryRunService,
+    /*
+     * O RECIBO CANONICO E O HISTORICO (Entregas V3 6.2): a unica leitura do
+     * recibo da corrida, para a doca e para o caixa. O cursor assinado do
+     * historico e o mesmo codec dos pedidos e das integracoes, provido aqui
+     * como la (ele depende so do `ConfigService`, global).
+     */
+    DeliveryRunReceiptService,
+    OpaqueCursorCodec,
     CourierLinkService,
     CourierLinkGuard,
     // O portao que recusa ABRIR entrega quando a plataforma cortou a conta ou a
