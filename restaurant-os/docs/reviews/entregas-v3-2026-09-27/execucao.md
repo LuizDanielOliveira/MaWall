@@ -4297,3 +4297,29 @@ O `gate:local` completo não foi rodado, como pedido. Nenhuma migração:
 nada entra na política de release nem no drill do PostgreSQL 18.4.
 `criterios.json` não foi editado; a rastreabilidade de V3-INC02 continua a do
 arquivo.
+
+### Integração da Central (4.8 e 4.6) na branch
+
+Os oito commits da frente entraram por cherry-pick sobre o `0ddce3cc`. Só o
+`execucao.md` e o `performance.md` conflitaram, e as duas seções de cada um
+ficaram. Os inventários de rotas com as duas frentes juntas (portal e Central)
+passaram de primeira: 86/86.
+
+**Gate:** `pnpm gate:local -- --required --fail-fast` no `64b27cb3`, OK, 53
+etapas verdes em 26,1 min.
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários | 669 suítes, 9.278 testes |
+| Integração | 134 suítes, 1.040 testes |
+| Menu | 981/981 |
+| Web | 3.629/3.629 |
+| `pnpm test:e2e` | 10 suítes, 31/31 |
+| `/app/delivery` | 396,71 KiB de 400 (110 respostas) |
+
+O fecho "só sob demanda" cobre agora 16 chunks, e passou.
+
+**Matriz: 154 aprovados.** Entraram V3-INC01, INC02 e INC04. A nota do PAY04
+foi atualizada, porque o painel da Central existe agora. O texto dedicado
+"Endereço corrigido pela loja" no portal fica para o incremento 7; a rota nova
+já chega pelo replanejamento.

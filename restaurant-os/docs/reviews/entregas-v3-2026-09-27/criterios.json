@@ -1497,10 +1497,15 @@
           "command": "pnpm --filter @restaurant-os/menu test (dentro do gate)",
           "sha": "f99d8b0b",
           "result": "938/938"
+        },
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "64b27cb3",
+          "result": "OK - 53 etapas; unitarios 669/9278; integracao 134/1040; menu 981/981; web 3629/3629"
         }
       ],
       "blockingReason": null,
-      "notes": "a ocorrencia PAYMENT_NOT_RECEIVED e o alerta para a equipe existem no servidor e a doca mostra o acerto pendente; o painel da ocorrencia na Central e do 4.8",
+      "notes": "a ocorrencia PAYMENT_NOT_RECEIVED, o alerta que abre a ocorrencia e o painel da Central (4.8) estao feitos; a doca mostra o acerto pendente",
       "paths": [
         "services/api/src/delivery/delivery-incident-write.ts",
         "services/api/src/delivery/delivery-incident.ts",
@@ -1727,17 +1732,34 @@
       "source": "V3 Anexo A",
       "scenario": "Cliente ausente",
       "requirement": "Ocorrência ligada à tentativa chega à central e portal mostra acompanhamento, não só toast.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "64b27cb3",
+          "result": "OK - 53 etapas; unitarios 669/9278; integracao 134/1040; menu 981/981; web 3629/3629"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "64b27cb3",
+          "result": "10 suites, 31/31"
+        }
+      ],
       "blockingReason": null,
-      "notes": "servidor provado (delivery-incidents.integration e e2e V3-INC01: ocorrencia ligada a corrida, tentativa e entregador, notificada depois do commit, a Central lista); o acompanhamento no portal e o painel da Central sao do 4.7 e do 4.8; o portal do 4.7 ja mostra acompanhamento e instrucao (#389); falta a Central do 4.8",
+      "notes": "",
       "paths": [
         "services/api/src/delivery/delivery-incident-write.ts",
-        "services/api/src/delivery/delivery-incident.ts",
-        "services/api/src/delivery/delivery-run-collect.ts"
+        "apps/web/src/components/delivery/DeliveryIncidentPanel.tsx",
+        "apps/menu/src/courier/render.ts"
+      ],
+      "tests": [
+        "delivery-incidents.integration e e2e: V3-INC01 ocorrencia ligada a corrida, tentativa e entregador; notificada depois do commit; a Central lista",
+        "ocorrencias-na-central.behavior: V3-INC01 na Central, pilula e chips pelo instantaneo; o detalhe numa aba visivel da UMA ciencia",
+        "delivery-central-incidents.e2e: V3-INC01/INC04 na Central",
+        "ocorrencias.test (portal): V3-INC01 relatar na parada leva o envelope v2 e o acompanhamento fica no cartao, nao so toast"
       ]
     },
     {
@@ -1746,13 +1768,33 @@
       "source": "V3 Anexo A",
       "scenario": "Endereço incorreto",
       "requirement": "Correção e replanejamento autorizados atualizam portal e mapa; histórico anterior permanece.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "64b27cb3",
+          "result": "OK - 53 etapas; unitarios 669/9278; integracao 134/1040; menu 981/981; web 3629/3629"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "64b27cb3",
+          "result": "10 suites, 31/31"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "o portal recebe a rota nova pelo replanejamento do inc. 5 e a ocorrencia resolvida ADDRESS_CORRECTED na vista; o texto dedicado 'Endereco corrigido pela loja' no portal fica para o 7",
+      "tests": [
+        "delivery-run-replan.integration: V3-INC02 a correcao do destino pela ocorrencia marca ADDRESS_CHANGED, tira a perna velha e o replanejamento ADDRESS_CORRECTED redesenha; a revisao 1 do plano guarda a perna antiga",
+        "ocorrencias-na-central.behavior: V3-INC02 na Central, o formulario so para quem despacha, e nunca em entrega ja dada por entregue",
+        "central-ocorrencias.contract: V3-INC02 o formulario e sob demanda"
+      ],
+      "paths": [
+        "services/api/src/delivery/delivery.controller.ts",
+        "apps/web/src/components/delivery/DeliveryDestinationForm.tsx"
+      ]
     },
     {
       "id": "V3-INC03",
@@ -1790,17 +1832,33 @@
       "source": "V3 Anexo A",
       "scenario": "Loja envia instrução",
       "requirement": "Motoboy vê a mesma ocorrência/instrução; enviado, recebido e visto não são confundidos.",
-      "implementation": "partial",
-      "integration": "partial",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "pnpm gate:local -- --required --fail-fast",
+          "sha": "64b27cb3",
+          "result": "OK - 53 etapas; unitarios 669/9278; integracao 134/1040; menu 981/981; web 3629/3629"
+        },
+        {
+          "command": "pnpm --filter api test:e2e",
+          "sha": "64b27cb3",
+          "result": "10 suites, 31/31"
+        }
+      ],
       "blockingReason": null,
-      "notes": "servidor provado (delivery-incidents.integration V3-INC04: instrucao, recebida no celular e Entendi em tres estagios distintos); o portal mostrando a instrucao e do 4.7; o portal do 4.7 ja mostra acompanhamento e instrucao (#389); falta a Central do 4.8",
+      "notes": "",
       "paths": [
         "services/api/src/delivery/delivery-incident-write.ts",
-        "services/api/src/delivery/delivery-incident.ts",
-        "services/api/src/delivery/delivery-run-collect.ts"
+        "apps/web/src/components/delivery/DeliveryIncidentPanel.tsx",
+        "apps/menu/src/courier/render.ts"
+      ],
+      "tests": [
+        "delivery-incidents.integration: V3-INC04 instrucao, recebida no celular e Entendi em tres estagios distintos",
+        "ocorrencias-na-central.behavior: V3-INC04 na Central, enviada, recebida no celular e vista pelo entregador sao tres fatos",
+        "ocorrencias.test (portal): V3-INC04 a instrucao da loja aparece no cartao; V3-INC04/UX06 chega enquanto ele digita sem tirar foco"
       ]
     },
     {
