@@ -1525,12 +1525,14 @@ function renderRuns(
           ? `<ul>${runs.items
               .map(
                 (row) =>
-                  `<li><button type="button" data-action="run" data-id="${esc(row.runId)}" aria-expanded="${runs.open === row.runId}">` +
+                  `<li><button type="button" data-action="run" data-id="${esc(row.runId)}" aria-expanded="${runs.open === row.runId}"${runs.open === row.runId && runs.detail === undefined ? ' aria-busy="true"' : ""}>` +
                   `<b>${esc(row.code)}</b> ${esc(
                     `${historyDayLabel({ dispatchedAt: row.dispatchedAt } as never, serverMs, options)} ${formatTime(row.dispatchedAt, options)}`,
                   )}<span>${esc(moneyState(row.financial))}</span></button>` +
                   (runs.open === row.runId
-                    ? renderCustody(runs.detail) + renderEarnings(runs.detail)
+                    ? runs.detail === undefined
+                      ? `<p class="crun-fine" role="status">${ct.fin.loading}</p>`
+                      : renderCustody(runs.detail) + renderEarnings(runs.detail)
                     : "") +
                   `</li>`,
               )

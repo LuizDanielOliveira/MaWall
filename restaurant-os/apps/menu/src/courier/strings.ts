@@ -207,6 +207,7 @@ export const ct = {
       CLOSED_BY_STOP_SETTLEMENT: "Fechada por baixas de cada entrega",
     } as Record<string, string>,
     failed: "Resumo do dinheiro indisponível agora.",
+    loading: "Carregando recibo…",
     runs: "Suas corridas · 30 dias",
     show: "Ver corridas",
     more: "Mais corridas",

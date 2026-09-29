@@ -613,3 +613,82 @@ test("nenhuma calculadora paralela: o portal nao faz conta com os numeros da cus
     assert.doesNotMatch(source, arithmetic, name);
   }
 });
+
+test("V4: recibo informa espera local, fecha sem reabrir, mostra falha e permite nova leitura", async () => {
+  const pending: Array<{
+    resolve(value: unknown): void;
+    reject(error: Error): void;
+  }> = [];
+  const h = await mount(
+    parseRunView(structuredClone(fixture)),
+    {
+      fetchRuns: async () => ({
+        items: [{ runId: RUN, code: "9B8A71", dispatchedAt: "2026-09-18T22:30:00.000Z", financialState: "NOT_COLLECTED" }],
+        nextCursor: null,
+      }),
+      fetchReceipt: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    },
+    "#hoje",
+  );
+  const selector = `[data-action="run"][data-id="${RUN}"]`;
+  const row = () => h.root.querySelector(selector)!.parentElement!;
+  const button = () => h.root.querySelector(selector)!;
+  try {
+    h.click('[data-action="runs"]');
+    await tick();
+    h.click(selector);
+    assert.equal(pending.length, 1);
+    assert.equal(button().getAttribute("aria-expanded"), "true");
+    assert.equal(button().getAttribute("aria-busy"), "true");
+    assert.equal(text(row().querySelector('[role="status"]')), "Carregando recibo…");
+    assert.equal(row().querySelector('[data-section="custody"]'), null);
+    assert.equal(row().querySelector('[data-section="earnings"]'), null);
+
+    h.click(selector);
+    assert.equal(button().getAttribute("aria-expanded"), "false");
+    assert.equal(button().hasAttribute("aria-busy"), false);
+    assert.equal(row().querySelector('[role="status"]'), null);
+    pending[0]!.resolve(receipt());
+    await tick();
+    assert.equal(row().querySelector('[data-section="custody"]'), null, "a resposta tardia não reabre a linha");
+
+    h.click(selector);
+    assert.equal(pending.length, 2);
+    pending[1]!.reject(new Error("offline"));
+    await tick();
+    assert.equal(button().hasAttribute("aria-busy"), false);
+    assert.equal(row().querySelector('[role="status"]'), null);
+    assert.match(text(row()), /Resumo do dinheiro indisponível agora/);
+    assert.equal(row().querySelector('[data-section="custody"]'), null);
+
+    h.click(selector);
+    h.click(selector);
+    assert.equal(pending.length, 3);
+    assert.equal(button().getAttribute("aria-busy"), "true");
+    assert.equal(text(row().querySelector('[role="status"]')), "Carregando recibo…");
+    assert.doesNotMatch(text(row()), /indisponível/);
+    pending[2]!.resolve(receipt());
+    await tick();
+    assert.equal(button().hasAttribute("aria-busy"), false);
+    assert.equal(row().querySelector('[role="status"]'), null);
+    assert.ok(row().querySelector('[data-section="custody"]'));
+    assert.ok(row().querySelector('[data-section="earnings"]'));
+
+    // A mesma corrida tem outro GET ao reabrir: o mais antigo responde por último.
+    h.click(selector);
+    h.click(selector);
+    const oldRead = pending[3]!;
+    h.click(selector);
+    h.click(selector);
+    assert.equal(pending.length, 5);
+    pending[4]!.resolve(receipt({ custody: { expectedCashCents: 22_000 } }));
+    await tick();
+    assert.match(text(row().querySelector('[data-section="custody"]')), /R\$ 220,00/);
+    oldRead.resolve(receipt({ custody: { expectedCashCents: 11_000 } }));
+    await tick();
+    assert.match(text(row().querySelector('[data-section="custody"]')), /R\$ 220,00/);
+    assert.doesNotMatch(text(row().querySelector('[data-section="custody"]')), /R\$ 110,00/);
+  } finally {
+    h.close();
+  }
+});

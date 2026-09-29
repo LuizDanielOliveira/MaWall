@@ -215,6 +215,7 @@ export function mountCourierApp(
     { epoch: number; element: Element | null }
   >();
   let journeyRequest = 0;
+  let receiptRequest = 0;
   let journeyScroll = 0;
   let journeyTrigger: string | null = null;
   let trackingRevision = 0;
@@ -1521,6 +1522,8 @@ export function mountCourierApp(
         // O detalhe de uma corrida: abre (e le o recibo dela) ou fecha.
         const runs = state.runs;
         if (!runs) return;
+        // Fechar/reabrir a mesma corrida invalida a leitura anterior também.
+        const request = ++receiptRequest;
         const open = runs.open === id ? null : id;
         dispatch({
           type: "fin",
@@ -1528,7 +1531,7 @@ export function mountCourierApp(
         });
         if (open)
           void receiptOf(open).then((detail) => {
-            if (state.runs?.open === open)
+            if (request === receiptRequest && state.runs?.open === open)
               dispatch({
                 type: "fin",
                 patch: { runs: { ...state.runs, detail } },
