@@ -111,6 +111,7 @@ describe('comandos do portal com a tentativa (integracao, Entregas V3 3.3)', () 
     await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
     await tenantFixture.runInTenant(async () => {
       const prisma = prismaB;
+      await prisma.deliveryDoorDeclaration.deleteMany({ where: { tenantId } });
       await prisma.outboxEvent.deleteMany({ where: { tenantId } });
       await prisma.eventStoreEntry.deleteMany({ where: { tenantId } });
       await prisma.stockMovement.deleteMany({ where: { tenantId } });
@@ -468,6 +469,265 @@ describe('comandos do portal com a tentativa (integracao, Entregas V3 3.3)', () 
         });
       }
       await expectMovements(prismaB, tenantId, s.itemIds);
+    },
+  );
+
+  // V4-CMD07 / V4-CMD12: dois aparelhos concluem com codigo e pagamento V2.
+  ti(
+    'V4-CMD07/CMD12: codigo e pagamento V2 em dois aparelhos mantem um fato, uma declaracao e um consumo por item, inclusive nos retries',
+    async () => {
+      const w = await seedWorld(prismaB, tenantId);
+      const s = await seedStop(prismaB, w, {
+        attemptNo: 1,
+        dishes: 2,
+        deliveryCode: CODIGO_DA_PORTA,
+      });
+      const gate = createGate();
+      const um = buildPortal(
+        gatedPrisma(prismaA, gate, 'stockMovement', 'create'),
+        new IdempotencyService(prismaA),
+      );
+      const dois = buildPortal(prismaB);
+      const run = await courierRun(dois.links, w, s.courierId);
+      const identidade = { runId: s.runId, attempt: 1 };
+      const total = PRECO * s.itemIds.length;
+      const initial = await Promise.all([
+        um.portal.read(run),
+        dois.portal.read(run),
+      ]);
+      for (const view of initial) {
+        expect(view.capabilities.doorPaymentV2).toBe(true);
+        expect(stopOf(view, s.deliveryId)).toMatchObject({
+          requiresCode: true,
+          status: 'DISPATCHED',
+          payment: {
+            state: 'DUE',
+            basis: { dueCents: total, state: 'DUE', declarationRevision: null },
+            declaration: null,
+          },
+        });
+      }
+
+      // Cada aparelho conserva seus dois envelopes, sem compartilhar chaves.
+      const codeBody = Object.freeze({ code: CODIGO_DA_PORTA, ...identidade });
+      const codeKeys = [
+        v2Key('code', s.runId, s.deliveryId, 1),
+        v2Key('code', s.runId, s.deliveryId, 1),
+      ];
+      const deliverKeys = [
+        v2Key('deliver', s.runId, s.deliveryId, 1),
+        v2Key('deliver', s.runId, s.deliveryId, 1),
+      ];
+      const bodies = deliverKeys.map((key, index) =>
+        Object.freeze({
+          ...identidade,
+          intentId: key.split('.').at(-1)!,
+          paymentBasis: {
+            ...stopOf(initial[index], s.deliveryId).payment.basis,
+          },
+          payment: {
+            outcome: 'RECEIVED' as const,
+            parts: [
+              {
+                method: 'CASH' as const,
+                amountCents: total,
+                tenderedCents: total,
+              },
+            ],
+          },
+        }),
+      );
+      expect(new Set([...codeKeys, ...deliverKeys]).size).toBe(4);
+      const codeViews = await Promise.all([
+        um.portal.code(run, s.deliveryId, { ...codeBody }, codeKeys[0]),
+        dois.portal.code(run, s.deliveryId, { ...codeBody }, codeKeys[1]),
+      ]);
+      expect(codeViews.map((view) => view.command.outcome).sort()).toEqual([
+        'already-applied',
+        'applied',
+      ]);
+      const verified = await row(prismaB, tenantId, s.deliveryId);
+      expect(verified).toMatchObject({
+        status: 'DISPATCHED',
+        courierReportedDeliveredAt: null,
+        deliveryCodeAttempts: 0,
+      });
+      expect(verified.deliveryCodeVerifiedAt).toBeInstanceOf(Date);
+      expect(
+        await prismaB.deliveryDoorDeclaration.count({ where: { tenantId } }),
+      ).toBe(0);
+      await expectMovements(prismaB, tenantId, []);
+
+      const ladoUm = swallow(
+        um.portal.delivered(
+          run,
+          s.deliveryId,
+          { ...bodies[0] },
+          deliverKeys[0],
+        ),
+      );
+      let ladoDois: Promise<CommandView | Error> | undefined;
+      try {
+        await Promise.race([
+          gate.hit,
+          ladoUm.then((result) => {
+            expectNoFailure(result);
+            throw new Error(
+              'A primeira conclusao nao atingiu a trava de estoque',
+            );
+          }),
+        ]);
+        // O primeiro escreveu fato/declaracao, mas nada vazou antes do commit.
+        expect((await row(prismaB, tenantId, s.deliveryId)).status).toBe(
+          'DISPATCHED',
+        );
+        expect(
+          await prismaB.deliveryDoorDeclaration.count({ where: { tenantId } }),
+        ).toBe(0);
+        ladoDois = swallow(
+          dois.portal.delivered(
+            run,
+            s.deliveryId,
+            { ...bodies[1] },
+            deliverKeys[1],
+          ),
+        );
+        expect(await stillPending(ladoDois, 1_000)).toBe(true);
+      } finally {
+        gate.release();
+      }
+      expect(ladoDois).toBeDefined();
+      const results = await Promise.all([ladoUm, ladoDois!]);
+      for (const result of results) expectNoFailure(result);
+      const deliveredViews = results as CommandView[];
+      expect(deliveredViews.map((view) => view.command.outcome).sort()).toEqual(
+        ['already-applied', 'applied'],
+      );
+      const completed = await row(prismaB, tenantId, s.deliveryId);
+      expect(completed).toMatchObject({
+        status: 'DELIVERED',
+        deliveryCodeAttempts: 0,
+        deliveryCodeVerifiedAt: verified.deliveryCodeVerifiedAt,
+      });
+      expect(completed.courierReportedDeliveredAt).toBeInstanceOf(Date);
+      for (const view of deliveredViews) {
+        expect(view.command.target).toEqual({
+          deliveryId: s.deliveryId,
+          ...identidade,
+        });
+        expect(stopOf(view, s.deliveryId)).toMatchObject({
+          status: 'DELIVERED',
+          requiresCode: false,
+          courierReportedDeliveredAt:
+            completed.courierReportedDeliveredAt!.toISOString(),
+        });
+      }
+
+      const declaration = await prismaB.deliveryDoorDeclaration.findMany({
+        where: { tenantId, deliveryId: s.deliveryId },
+      });
+      expect(declaration).toEqual([
+        expect.objectContaining({
+          runId: s.runId,
+          attemptNo: 1,
+          revision: 1,
+          supersedesId: null,
+          intentId: bodies[0].intentId,
+          source: 'COURIER',
+          outcome: 'RECEIVED',
+          receivedCents: total,
+          cashAmountCents: total,
+          cashTenderedCents: total,
+          changeCents: 0,
+          basisDueCents: total,
+          basisState: 'DUE',
+          basisRevision: null,
+        }),
+      ]);
+      await expectMovements(prismaB, tenantId, s.itemIds);
+      const items = await prismaB.orderItem.findMany({
+        where: { tenantId, id: { in: s.itemIds } },
+        select: { status: true, stockConsumedAt: true },
+      });
+      expect(items).toHaveLength(2);
+      for (const item of items) {
+        expect(item.status).toBe(OrderItemStatus.DELIVERED);
+        expect(item.stockConsumedAt).toBeInstanceOf(Date);
+      }
+      const stock = await prismaB.ingredient.findMany({
+        where: {
+          tenantId,
+          id: { in: w.dishes.map((dish) => dish.ingredientId) },
+        },
+        select: { currentStock: true },
+      });
+      expect(stock.map((item) => Number(item.currentStock))).toEqual([19, 19]);
+
+      // Reenvios exatos, inclusive pelo outro pool, recuperam os quatro recibos.
+      const retries = await Promise.all([
+        dois.portal.code(run, s.deliveryId, { ...codeBody }, codeKeys[0]),
+        um.portal.code(run, s.deliveryId, { ...codeBody }, codeKeys[1]),
+        dois.portal.delivered(
+          run,
+          s.deliveryId,
+          { ...bodies[0] },
+          deliverKeys[0],
+        ),
+        um.portal.delivered(
+          run,
+          s.deliveryId,
+          { ...bodies[1] },
+          deliverKeys[1],
+        ),
+      ]);
+      for (const retry of retries)
+        expect(retry.command.outcome).toBe('replayed');
+      expect(await row(prismaB, tenantId, s.deliveryId)).toEqual(completed);
+      expect(
+        await prismaB.deliveryDoorDeclaration.findMany({
+          where: { tenantId, deliveryId: s.deliveryId },
+        }),
+      ).toEqual(declaration);
+      await expectMovements(prismaB, tenantId, s.itemIds);
+      const journal = await prismaB.idempotencyKey.findMany({
+        where: { tenantId, key: { in: [...codeKeys, ...deliverKeys] } },
+        select: {
+          status: true,
+          attemptCount: true,
+          requestHash: true,
+          response: true,
+        },
+      });
+      expect(journal).toHaveLength(4);
+      for (const receipt of journal) {
+        expect(receipt).toMatchObject({ status: 'COMPLETED', attemptCount: 1 });
+        expect(receipt.requestHash).toMatch(/^[a-f0-9]{64}$/);
+      }
+      expect(JSON.stringify(journal)).not.toContain(CODIGO_DA_PORTA);
+
+      // Concluir na porta nunca recebe na conta antes do Recolher da loja.
+      expect(
+        await prismaB.bill.findFirstOrThrow({
+          where: { tenantId },
+          select: { paidCents: true },
+        }),
+      ).toEqual({ paidCents: 0 });
+      expect(
+        await prismaB.externalPaymentRecord.count({ where: { tenantId } }),
+      ).toBe(0);
+      expect(await prismaB.cashMovement.count({ where: { tenantId } })).toBe(0);
+      expect(await prismaB.cashWalletEntry.count({ where: { tenantId } })).toBe(
+        0,
+      );
+      expect(await prismaB.paymentCharge.count({ where: { tenantId } })).toBe(
+        0,
+      );
+      expect(
+        await prismaB.deliveryOrder.findFirstOrThrow({
+          where: { tenantId, id: s.deliveryId },
+          select: { settledAt: true, paymentStatus: true },
+        }),
+      ).toEqual({ settledAt: null, paymentStatus: 'PENDING' });
     },
   );
 
