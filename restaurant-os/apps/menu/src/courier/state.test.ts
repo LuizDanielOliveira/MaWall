@@ -33,6 +33,53 @@ import {
 
 const view = parseRunView(fixture);
 
+test("V4: retorno observado pertence à corrida do envelope antes de considerar o fato", () => {
+  const from = { ...view, run: { ...view.run, id: "run-A" } };
+  const state = reduce(initialState(), {
+    type: "snapshot",
+    view: from,
+    receivedAt: 0,
+    generation: 0,
+    startedEpoch: 0,
+  });
+  const envelope = buildEnvelope(
+    state,
+    { kind: "return", deliveryId: "del-1045", body: null },
+    "return-intent",
+  );
+  for (const field of ["courierReportedReturnAt", "returnedAt"] as const) {
+    const returned = { ...from, run: { ...from.run, [field]: from.serverNow } };
+    assert.equal(observeCommand(returned, envelope), "applied");
+    assert.equal(
+      observeCommand(
+        { ...returned, run: { ...returned.run, id: "run-B" } },
+        envelope,
+      ),
+      "stale",
+    );
+    assert.equal(
+      observeCommand(
+        { ...returned, run: { ...returned.run, id: null } },
+        envelope,
+      ),
+      "applied",
+      "API legada sem ID conserva fallback",
+    );
+    assert.equal(
+      observeCommand(returned, {
+        ...envelope,
+        target: { ...envelope.target, runId: null },
+      }),
+      "applied",
+    );
+  }
+  assert.equal(observeCommand(from, envelope), "unknown");
+  assert.equal(
+    observeCommand({ ...from, run: { ...from.run, id: "run-B" } }, envelope),
+    "stale",
+  );
+});
+
 /**
  * UMA LEITURA (GET) que chegou — a antiga acao `view`. `startedEpoch` e a
  * regua legada do instante em que ela SAIU; o padrao (0) e "saiu antes de

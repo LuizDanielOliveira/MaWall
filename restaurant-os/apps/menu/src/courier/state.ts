@@ -1523,10 +1523,11 @@ export function observeCommand(
     paymentBasis?: Readonly<{ declarationRevision?: number | null }>;
   }> | null;
   if (kind === "return") {
-    if (view.run.courierReportedReturnAt || view.run.returnedAt)
-      return "applied";
-    return target.runId !== null && view.run.id && view.run.id !== target.runId
-      ? "stale"
+    // O retorno de outra corrida não confirma a intenção ainda incerta desta.
+    if (target.runId !== null && view.run.id && view.run.id !== target.runId)
+      return "stale";
+    return view.run.courierReportedReturnAt || view.run.returnedAt
+      ? "applied"
       : "unknown";
   }
   /*

@@ -259,6 +259,61 @@ test("V4-CMD02/03/12: one explicit gesture freezes two identities; sixth digit a
   }
 });
 
+test("V4: retorno incerto não é confirmado pela corrida seguinte já retornada", async () => {
+  const current = view();
+  const base = {
+    ...current,
+    run: {
+      ...current.run,
+      canReturn: true,
+      stops: current.run.stops.map((stop) => ({
+        ...stop,
+        requiresCode: false,
+        canArrive: false,
+        canDeliver: false,
+        courierReportedDeliveredAt: current.serverNow,
+      })),
+    },
+  };
+  let posts = 0;
+  const h = await mount(base, {
+    reportReturn: async () => {
+      posts++;
+      throw new CourierRunError("network", 0);
+    },
+    fetchReceipt: async () => null,
+  });
+  try {
+    h.click('[data-action="return"]');
+    await tick();
+    assert.equal(posts, 1);
+    assert.equal(h.app.state().commands[0]?.phase, "uncertain");
+    h.set({
+      ...base,
+      sync: { revision: 11, channel: null },
+      run: {
+        ...base.run,
+        id: "run-B",
+        canReturn: false,
+        courierReportedReturnAt: base.serverNow,
+      },
+    });
+    await h.app.refresh();
+    await tick();
+    assert.equal(posts, 1, "não reenvia o retorno de A ao observar B");
+    assert.equal(h.app.state().commands.length, 0);
+    assert.equal(
+      h.app.state().notice?.tone,
+      "error",
+      "descarta como obsoleto, nunca anuncia sucesso de A",
+    );
+    assert.match(h.app.state().announce, /outra tentativa ou corrida/);
+    assert.equal(h.app.state().view?.run.id, "run-B");
+  } finally {
+    h.close();
+  }
+});
+
 test("V4-CMD04: definitive wrong code ends the intent; corrected code creates a new proof identity", async () => {
   const base = view();
   let attempts = 0;
