@@ -1057,6 +1057,10 @@ inspetor, pan e zoom. O instantâneo é renovado a cada 5 min.
 
 ### O que isto decide na matriz
 
+Decisão de 28/09. Em 29/09, V2-P23, V3-PER03, V3-PER04 e V2-P05 passaram a
+aprovados; V3-PER01, V2-P04 e V2-P11 continuam reprovados. Ver "Quatro frentes
+finais", no fim deste arquivo.
+
 | Requisito | Decisão | Por quê |
 | --- | --- | --- |
 | V2-P01 | aprovado | antes × depois na mesma VM, build, perfil, carga e roteiro |
@@ -1076,3 +1080,194 @@ inspetor, pan e zoom. O instantâneo é renovado a cada 5 min.
 | V3-PER03 | sem avaliação | DOM limitado e desvio de quadro documentado; falta a prova dedicada de contadores e busca com mil paradas |
 | V3-PER04, V2-P05 | sem avaliação | permanência inconclusiva (acima) |
 | V2-P02, V3-PER12 | bloqueado (GPU) | a meta de quadro e o motor real exigem Mapbox com GPU; aqui é Leaflet por software |
+
+## Quatro frentes finais (29/09/2026)
+
+Depois da medição final de 28/09 sobraram quatro reprovados e três sem
+avaliação que dependiam desta VM. Quatro frentes atacaram cada um, e a mesma
+bateria rodou de novo com a máquina parada, sobre a branch com as quatro
+integradas (`43a605de`):
+
+- mesmos scripts;
+- mesmos perfis, semente, viewport e Chromium;
+- 5 execuções por célula;
+- relatórios em [`bench-final/final/`](bench-final/final/).
+
+As comparações estão em
+[`bench-final/comparacao-final.md`](bench-final/comparacao-final.md)
+(`main` antes das frentes × final) e
+[`bench-final/comparacao-antes-final.md`](bench-final/comparacao-antes-final.md)
+(antes da V3 × final). Nenhuma meta mudou.
+
+### O que cada frente fez
+
+| Frente | Requisitos | O que entrou | Commits |
+| --- | --- | --- | --- |
+| A | V3-PER01, V2-P04 | O toque pinta o ocupado no próprio render (painel, linha, cartão) e o comando sai depois do quadro (`afterPaint`). O alarme de pedido cria o contexto de áudio na tela ociosa, fora do primeiro toque, e o primeiro gesto continua destravando o som. | `f3b77bcf`, `3164fcee`, `0febb155` |
+| B | V2-P23 | Instantâneo do mapa por referência. A geometria estável viaja uma vez e a releitura traz só as referências. | `31f84a8a`, `c30455f7`, `2b73d235` |
+| C | V2-P11 | Selecionar, trocar zoom, arrastar e o cartão da corrida deixam de refazer trabalho com as mil paradas. Bench por gesto e com `--trace`. | `e2ede9f1` a `6fce438f` |
+| D | V3-PER03, V3-PER04, V2-P05 | Prova de contadores e busca com mil paradas. Permanência com censo de ouvintes e heap por construtor. | `b172f11e`, `319426df`, `94ccb463` |
+
+O alarme da frente A foi refeito na integração, e o motivo precisa ficar
+registrado:
+- A versão da frente criava o contexto de áudio depois do gesto.
+- No Safari, contexto criado fora do gesto nasce suspenso. O primeiro toque do
+  tablet do balcão deixaria de destravar o som, contra o item 1 de
+  `order-alarm.ts`.
+- A versão integrada cria o contexto na tela ociosa, depois da montagem, e o
+  gesto só faz o `resume()`. A prova
+  `o-alarme-destrava-no-primeiro-gesto.behavior.test.mjs` usa um navegador
+  falso com a regra do Safari.
+
+### V2-P23: aprovado
+
+| Perfil | Instantâneo inteiro (gzip) | Releitura por referência (gzip) | Economia | Poll por hora |
+| --- | --- | --- | --- | --- |
+| pequeno | 17.065 B | 3.468 B | 79,7% | 2.000 → 406 KiB |
+| operação | 105.604 B | 12.595 B | 88,1% | 12.375 → 1.476 KiB |
+| pico | 436.697 B | 43.875 B | 90,0% | 51.175 → 5.142 KiB |
+
+- Três releituras não pedem geometria nem reescrevem fonte do mapa.
+- Só a perna nova é pedida, em lotes de até 100.
+- A API antiga (400 no parâmetro) cai no instantâneo inteiro, e a referência
+  perdida também.
+- Provas:
+  - `o-instantaneo-por-referencia.test.mjs`;
+  - `a-geometria-por-referencia-no-mapa.behavior.test.mjs`;
+  - `o-instantaneo-em-bytes.test.mjs`;
+  - `a-geometria-vem-por-referencia.spec.ts`, 15/15.
+
+### V3-PER03: aprovado; V2-P11: continua reprovado
+
+A prova da frente D é `mil-paradas-contadores-e-busca.behavior.test.mjs`
+(perfil estresse, semente 7):
+- **Contagem:** Saídas 230 linhas, Na rua 128 corridas com 309 paradas,
+  Recolher 193 com 461. 230 + 309 + 461 = 1.000, sem repetição nem corte.
+- **Busca:** por código e por telefone acha exatamente o pedido, sem chamada
+  paga.
+- **Sensibilidade:** o teste reprova se a regra de elegível sair, se o
+  Recolher for cortado em 150 ou se a busca por dígitos for desligada.
+
+A doca com mil paradas, na medição final:
+
+| gesto | long tasks (mediana / max) | ≥ 100 ms | maior |
+| --- | --- | --- | --- |
+| rolar | 0 / 1 | 0 | 50 ms |
+| selecionar | 0 / 0 | 0 | — |
+| digitar | 0 / 0 | 0 | — |
+| pan + zoom do mapa | 22 / 25 | 4 / 6 | 302 / 528 ms |
+
+- A lista, os contadores e o DOM cumprem: 11.314 nós e 191 marcadores.
+  - Isso aprova o V3-PER03, que pede "desvio documentado se houver". O
+    desvio é este: o gesto de mapa.
+- O V2-P11 segue reprovado pelo mesmo desvio.
+  - A tabela 19.2 pede nenhuma long task própria ≥ 100 ms e nenhuma pausa
+    ≥ 250 ms atribuível ao mapa, "tratar SDK também".
+  - A frente C baixou o script dos gestos de 1.155 para 817 ms e o trabalho
+    por quadro de 9,5 para 8,4 ms.
+  - As long tasks do pan/zoom ficaram iguais (22 antes, 22 agora; maior 306 →
+    302 ms).
+  - O que sobra é o redesenho de ~880 caminhos SVG no `moveend` do Leaflet e o
+    raster por software.
+  - O motor real com GPU é o V2-P02, bloqueado.
+
+### V3-PER04 e V2-P05: aprovados (60 minutos, código final)
+
+| minuto | heap sem o instrumento (mesma câmera) | censo de ouvintes | nós DOM | long tasks no minuto | rAF p95 |
+| --- | --- | --- | --- | --- | --- |
+| 5 | 16,8 MiB | 734 | 2.555 | 4 (264 ms) | 16,8 ms |
+| 15 | 17,1 MiB | 752 | 2.601 | 1 (56 ms) | 16,8 ms |
+| 30 | 17,3 MiB | 751 | 2.581 | 1 (65 ms) | 16,7 ms |
+| 45 | 17,3 MiB | 750 | 2.577 | 3 (210 ms) | 16,7 ms |
+| 60 | 17,3 MiB | 751 | 2.581 | 1 (67 ms) | 16,8 ms |
+
+- **Heap:** sobe 0,5 MiB até o minuto 30 e fica plano até o 60. A frente D
+  mostrou o que satura: o cache de geometria de rota (64 chaves) e o código
+  compilado no aquecimento.
+  - A subida de ~50 KiB/min da medição de 28/09 era o próprio instrumento
+    (`bench.eventTimings`). Ele agora zera a cada minuto.
+- **Ouvintes:** o censo fica entre 712 e 751, só ladrilhos do mapa entrando e
+  saindo.
+  - O degrau do contador reapareceu nos minutos 27 a 31 (+45, depois −42), com
+    o censo em +1.
+  - É o `jsEventListeners` contando ouvinte que nada segura e que o Blink ainda
+    não finalizou. A investigação completa está em
+    [`bench-final/permanencia-60min/`](bench-final/permanencia-60min/).
+- **O resto:** um mapa, um laço, 0 erros. O ritmo de leitura é constante:
+  `map-snapshot` e `summary` 3,02 por minuto.
+
+### V3-PER01 e V2-P04: continuam reprovados, com a causa atribuída
+
+Amostra agrupada das 6 células (30 toques por linha), p95, antes das frentes → final:
+
+| toque | p95 | meta |
+| --- | --- | --- |
+| confirmar: toque → quadro | 114 → 145 ms | ≤ 100 |
+| confirmar: "Despachando" no DOM | 135 → 84 ms | ≤ 100 |
+| abrir o planejador: toque → quadro | 158 → 141 ms | ≤ 100 |
+| recolher: toque → quadro | 123 → 127 ms | ≤ 100 |
+| recolher: botão em andamento | 65 → 63 ms | ≤ 100 |
+| Event Timing do confirmar | 144 → 160 ms | interação ≤ 200 |
+
+**A amostra é pequena.** Com 10 toques por célula, o p95 oscila cerca de
+±50 ms entre rodadas. A célula de 3000 ms repetida
+(`final/comandos-3000-repeticao/`) deu estes p95:
+- confirmar: 94 ms (a rodada final tinha dado 161);
+- recolher: 104 ms;
+- abrir o planejador: 156 ms.
+
+Não há regressão da frente A, e também não há prova de ≤ 100 ms.
+
+**O "Despachando" é medido por `MutationObserver`.** Ele diz quando o DOM
+mudou, não quando a tela pintou; por isso não aprova sozinho. O que decide é o
+toque → quadro e o Event Timing.
+
+**Trace do toque de confirmar** (`--trace`, latência 0, mapa parado, 3 páginas):
+- **O nosso trabalho é pequeno.** O `pointerdown` leva 11 ms e o click 12 ms.
+  O `mutate` e o re-render da Central (~125 ms sob trace) rodam depois do
+  quadro, como a frente A queria. O busy está localizado.
+- **O quadro espera o Commit.** A thread principal fica 34 a 66 ms parada em
+  Commit. Nos 130 ms seguintes ao toque, o raster por software soma 94 a
+  194 ms de `RasterTask`, e o compositor do Viz 100 a 126 ms.
+- **De onde vem a invalidação.** O rastreio de invalidação aponta a animação
+  CSS do tracejado das rotas vivas: `path.rd-live-route-flow`, com 162
+  recálculos por `Animation` em 110 ms.
+  - Cada degrau dela (8 por segundo) repinta a camada SVG das rotas, e por
+    software isso ocupa o raster.
+- **Com o mapa em movimento, o mesmo toque sai em 25 a 29 ms.** O raster no
+  mesmo trecho é 11 ms.
+
+**Modo do mapa fixo** (`--quality`, latência 0, 10 toques cada), p95:
+
+| modo | confirmar | recolher | abrir o planejador |
+| --- | --- | --- | --- |
+| leve (sem o tracejado andando) | 81 ms | 71 ms | 146 ms |
+| completo | 99 ms | 114 ms | 177 ms |
+| automático (como o operador abre) | 111 ms | 93 ms | 153 ms |
+
+- No modo leve, confirmar e recolher cabem na meta.
+- Abrir o planejador fica acima em todos os modos. O quadro do toque carrega
+  a rolagem da doca, porque o bench rola a linha para a vista logo antes de
+  tocar. Soma-se a página ainda assentando: o toque chega com 37 a 73 ms de
+  atraso de entrada, cerca de 2 s depois de carregar.
+
+**Próximo passo** (não feito aqui, com o gatilho acima):
+1. Tirar o tracejado para uma camada composta própria, ou fazer o automático
+   cair para leve quando o raster atrasa (o medidor atual olha o rAF, que não
+   vê o raster). Depois, medir de novo.
+2. Medir o abrir do planejador com um intervalo entre a rolagem e o toque,
+   para separar o custo da rolagem do custo do toque.
+
+### Os aprovados que a bateria cobre, de novo
+
+| Requisito | Final |
+| --- | --- |
+| V2-P21 | inspetor: 2,5 layouts por ciclo, 0/100 tela branca, foco devolvido 100/100 |
+| V2-P28, V3-PER09 | o modo leve corta as long tasks dos gestos à metade (106 × 246 ms) com os mesmos 203 comandos |
+| V2-P29 | 0 leituras com a aba oculta |
+| V2-P03, V2-U23 | tecla → quadro p95 70,5 ms no pico e 80,8 ms no estresse |
+
+### Peso
+
+`/app/delivery` 398,20 KiB de 400 (110 respostas). Na branch com a `main`
+de 29/09 junto, a medida está em `execucao.md`. Nenhum teto subiu.

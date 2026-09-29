@@ -67,6 +67,35 @@
   border-right-color: var(--ros-surface-raised);
 }
 
+/* V2-P11 {
+   O ARRASTE NAO REESTILIZA O MAPA POR HERANCA (29/09/2026).
+
+   O Leaflet poe `leaflet-dragging` no `body` quando o arraste comeca e tira
+   quando acaba, e a folha dele troca o `cursor` do mapa (`grab` ->
+   `grabbing`) e o de todo `.leaflet-interactive`. `cursor` e herdado: com mil
+   paradas, cada troca recalculava o estilo de ~6.000 elementos (as motos com
+   o desenho SVG delas, as linhas das corridas, os marcadores ao vivo) — long
+   tasks de 130 a 250 ms no comeco e no fim de todo arraste (bench da doca).
+
+   Estes ramos NUNCA estao debaixo do ponteiro, entao o cursor deles nao
+   aparece: a camada SVG das linhas (o Leaflet a cria com
+   `pointer-events="none"`; as linhas interativas tem cursor proprio), o
+   marcador que nao e interativo (`pointer-events: none` na folha do Leaflet)
+   e o desenho da moto, que fica inteiro dentro da caixa do marcador — sem ser
+   alvo, o toque cai no proprio marcador, com o mesmo cursor e o mesmo clique.
+   Um cursor PROPRIO para a heranca neles; onde o ponteiro pode parar, o
+   cursor e o de antes (prova: `o-arraste-do-mapa-nao-reestiliza-as-motos`). */
+.rd-leaflet-map .leaflet-overlay-pane > svg,
+.rd-leaflet-map .leaflet-marker-icon:not(.leaflet-interactive) {
+  cursor: default;
+}
+
+.rd-leaflet-map .rd-vehicle-art {
+  pointer-events: none;
+  cursor: default;
+}
+/* } V2-P11 */
+
 @media (prefers-reduced-motion: reduce) {
   .rd-leaflet-map .rd-leaflet-basemap .leaflet-tile,
   .rd-leaflet-map .leaflet-zoom-animated {

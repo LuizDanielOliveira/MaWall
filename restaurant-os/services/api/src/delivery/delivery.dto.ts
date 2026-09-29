@@ -38,12 +38,33 @@ import {
   INCIDENT_RESOLVE_ACTIONS,
   INCIDENT_ROUTE_TARGETS,
 } from './delivery-incident';
+import { MAP_GEOMETRY_REFS_PATTERN } from './map-geometry-ref';
 
 /** Query strings are validated explicitly: "false" must not become true. */
 export class DeliveryMapSnapshotQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   includeReturned?: 'true' | 'false';
+
+  /**
+   * O MODO POR REFERENCIA (V2-P23): `ref` troca as coordenadas de cada perna
+   * gravada pela referencia do conteudo (`map-geometry-ref.ts`). Ausente, a
+   * resposta e a de sempre — o cliente antigo nao muda nada.
+   */
+  @IsOptional()
+  @IsIn(['ref'])
+  geometry?: 'ref';
+}
+
+/**
+ * As referencias de `GET /delivery/map-geometry`: ate 100, em hex minusculo,
+ * separadas por virgula. O formato fechado deixa de fora qualquer outra coisa
+ * antes de a leitura tocar o banco.
+ */
+export class DeliveryMapGeometryQueryDto {
+  @IsString()
+  @Matches(MAP_GEOMETRY_REFS_PATTERN)
+  refs!: string;
 }
 
 export class DeliveryAddressDto {

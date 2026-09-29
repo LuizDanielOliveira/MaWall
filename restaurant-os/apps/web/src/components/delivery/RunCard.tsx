@@ -25,7 +25,7 @@ import type {
   DeliveryRunResolutionMethod,
 } from "../../lib/api";
 import type { LiveClock } from "../../lib/live-clock.js";
-import { emberPointerDown } from "../../ui/press-ember";
+import { afterPaint, emberPointerDown } from "../../ui/press-ember";
 import {
   MAX_MONEY_INPUT_CENTS,
   formatCurrency,
@@ -218,13 +218,33 @@ export const RunCard = memo(function RunCard({
   onOpenIncident: (runId: string, incidentId: string) => void;
 }) {
   const { t } = useTranslation();
-  // Folha do relogio: so "saiu ha N min" envelhece aqui, e so este cartao
-  // repinta no tique — nunca o pai (contrato de desempenho do mapa).
-  const nowMs = useSyncExternalStore(
-    clock.subscribe,
-    clock.getSnapshot,
-    clock.getSnapshot,
-  );
+  /*
+   * OS CHIPS DA CORRIDA (Entregas V3 4.8): as ocorrencias ativas dela — a nao
+   * vista primeiro, depois a mais grave — com a idade ou o dinheiro que a
+   * conta ainda deve; e a mercadoria que volta (tentativa encerrada). Tocar
+   * num chip abre a ocorrencia no inspetor.
+   */
+  const runIncidents = incidentsOfRun(incidents, {
+    id: dock.id,
+    stopIds: dock.stops.map((stop) => stop.id),
+  });
+  /*
+   * Folha do relogio: so "saiu ha N min" e a idade dos chips envelhecem aqui,
+   * e so este cartao repinta no tique — nunca o pai (contrato de desempenho
+   * do mapa). E so no MINUTO (V2-P11, 29/09/2026): o relogio bate a cada 1 s,
+   * e assinar o milissegundo repintava todo cartao (e a linha da corrida) por
+   * segundo — com mil paradas, 127 cartoes numa tarefa de 45 a 68 ms, no meio
+   * de qualquer gesto. O seletor devolve os minutos que o cartao mostra; o
+   * React so re-renderiza quando um deles vira.
+   */
+  const shownMinutes = () => {
+    const at = clock.getSnapshot();
+    return [dock.dispatchedAt, ...runIncidents.map((item) => item.createdAt)]
+      .map((iso) => (iso ? Math.floor((at - Date.parse(iso)) / 60_000) : ""))
+      .join();
+  };
+  useSyncExternalStore(clock.subscribe, shownMinutes, shownMinutes);
+  const nowMs = clock.getSnapshot();
   const outMinutes = dock.dispatchedAt
     ? Math.max(0, Math.floor((nowMs - Date.parse(dock.dispatchedAt)) / 60_000))
     : null;
@@ -238,16 +258,6 @@ export const RunCard = memo(function RunCard({
   const lead = dock.leadIndex >= 0 ? dock.stops[dock.leadIndex] : null;
   const pendingReasonText = (reason: string | null) =>
     reason ? pendingReasonOf(t, reason) : null;
-  /*
-   * OS CHIPS DA CORRIDA (Entregas V3 4.8): as ocorrencias ativas dela — a nao
-   * vista primeiro, depois a mais grave — com a idade ou o dinheiro que a
-   * conta ainda deve; e a mercadoria que volta (tentativa encerrada). Tocar
-   * num chip abre a ocorrencia no inspetor.
-   */
-  const runIncidents = incidentsOfRun(incidents, {
-    id: dock.id,
-    stopIds: dock.stops.map((stop) => stop.id),
-  });
   const goodsBack = dock.collect?.goodsToReturn ?? [];
 
   /*
@@ -577,9 +587,24 @@ function CollectSection({
   const [differenceNote, setDifferenceNote] = useState("");
   const codeOf = (deliveryId: string) =>
     dock.stops.find((stop) => stop.id === deliveryId)?.code ?? deliveryId;
-  const busy =
+  /*
+   * O "RECOLHENDO" ACENDE NO RENDER DO TOQUE (V3-PER01). `collectState` e da
+   * pagina: marcar "collecting" la e disparar o `mutate` re-renderizava a
+   * Central antes do quadro. `sending` e so deste cartao; `onCollect` (o
+   * mesmo gesto: corpo, versao e chave de sempre) e o fim de `sending` saem
+   * juntos depois da pintura (`afterPaint`), num render so — e dali em
+   * diante o "collecting" da pagina segura (e desabilita) o botao.
+   *
+   * No render do toque o botao fica `aria-busy` (o CSS apaga), e nao
+   * `disabled`: desabilitar o botao que tem o foco faz o Chromium tirar o
+   * foco e recalcular estilo e layout DENTRO do toque (medido por trace). O
+   * toque duplo morre na guarda de `submit`, que le `busy`.
+   */
+  const [sending, setSending] = useState(false);
+  const pageBusy =
     collectState.status === "collecting" ||
     collectState.status === "confirming";
+  const busy = sending || pageBusy;
   /*
    * O RECIBO QUE O SERVIDOR GRAVOU, ou nenhum: "Ver recibo" so nasce com id.
    * A releitura pos-incerteza pode dizer "recolhida" sem
@@ -633,8 +658,9 @@ function CollectSection({
     (summary?.unknown ?? []).every((entry) => goodsIds.includes(entry.deliveryId));
 
   let label: string | null = null;
-  let disabled = busy || apiUnavailable || !differenceReady;
-  if (collectState.status === "collecting") label = t("delivery.collect.collecting");
+  let disabled = pageBusy || apiUnavailable || !differenceReady;
+  if (sending || collectState.status === "collecting")
+    label = t("delivery.collect.collecting");
   else if (collectState.status === "confirming")
     label = t("delivery.collect.confirming");
   else if (settlementPending) {
@@ -673,20 +699,25 @@ function CollectSection({
 
   const submit = () => {
     if (!summary || busy || disabled) return;
-    onCollect(
-      dock,
-      buildCollectBody({
-        summary,
-        resolutions,
-        difference:
-          differenceOpen && receivedResult?.ok
-            ? {
-                receivedCashCents: receivedResult.cents,
-                note: differenceNote.trim(),
-              }
-            : null,
-      }),
-    );
+    const body = buildCollectBody({
+      summary,
+      resolutions,
+      difference:
+        differenceOpen && receivedResult?.ok
+          ? {
+              receivedCashCents: receivedResult.cents,
+              note: differenceNote.trim(),
+            }
+          : null,
+    });
+    setSending(true);
+    afterPaint(() => {
+      try {
+        onCollect(dock, body);
+      } finally {
+        setSending(false);
+      }
+    });
   };
 
   /*

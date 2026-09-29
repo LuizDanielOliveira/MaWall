@@ -16,6 +16,14 @@ próximo passo executável.
   - PR #394: a cotação da loja pública não para quando o ViaCEP cai
     (`ca70f206`, fora da V3, feito a pedido do dono em 28/09).
   - PR #395: medição final de tempo e alerta de endereço não localizado.
+- **PR #396:**
+  - as quatro frentes finais (A a D);
+  - a medição final com a máquina parada;
+  - a `main` até `23291bc4` junto (#366 a #374).
+
+  O dono autorizou o merge em 29/09, condicionado ao gate verde. O gate passou
+  no `6185b719`: 53 etapas, e2e 41/41. A seção "Quatro frentes finais" em
+  [`execucao.md`](execucao.md) tem o que entrou e o gate.
 - **Branch reiniciada da `main`:** depois de cada squash, a branch recomeça da
   `main` e um merge `-s ours` junta a ponta antiga sem mudar a árvore. O push
   seguinte é normal; nunca use force-push.
@@ -26,9 +34,10 @@ próximo passo executável.
 | 2 a 6 e 8 | Integrados na branch de integração, cada um com a sua seção em `execucao.md`; o que ficou parcial está na matriz. O último gate completo registrado lá é o da junção da Sinapse (`b17226d6`, 53 etapas). |
 | 7 | Na `main`: provas funcionais, refinamento visual e a medição final de tempo (antes × depois, seção de mesmo nome em [`performance.md`](performance.md), relatórios em [`bench-final/`](bench-final/)). |
 | 9 | Na `main` (PR #393). Procedimento de rollback em [`rollout.md`](rollout.md). |
+| Frentes finais | Na branch (PR #396): V2-P23, V3-PER03, V3-PER04 e V2-P05 aprovados. V3-PER01, V2-P04 e V2-P11 medidos e reprovados, com a causa atribuída por trace (`performance.md`, "Quatro frentes finais"). |
 
-**Matriz em 29/09:** 217 aprovados, 4 reprovados, 6 bloqueados por fonte
-externa e 3 sem avaliação, de 230. `node scripts/check-delivery-v3-criteria.mjs`
+**Matriz em 29/09, na branch:** 221 aprovados, 3 reprovados (V3-PER01,
+V2-P04, V2-P11) e 6 bloqueados por fonte externa, de 230. `node scripts/check-delivery-v3-criteria.mjs`
 lista cada um com o motivo.
 
 O estado de cada requisito vive em `criterios.json` (quem integra atualiza) e
@@ -84,7 +93,7 @@ mkdir -p ~/node22232 && cd ~/node22232 \
   && tar -xJf node-v22.23.2-linux-x64.tar.xz && cd -
 export PATH=~/node22232/node-v22.23.2-linux-x64/bin:$PATH
 pnpm install --offline --frozen-lockfile || pnpm install --frozen-lockfile   # nunca muda o lockfile
-node scripts/build-injected-deps.mjs            # pacotes do workspace (o orçamento de lint depende deles)
+pnpm build:packages                             # pacotes do workspace (o orçamento de lint e os testes da API dependem deles)
 DATABASE_URL=postgresql://x:x@127.0.0.1:5432/x pnpm --filter api exec prisma generate
 ```
 
@@ -122,13 +131,17 @@ Para a revisão de migração em PostgreSQL 18 (`scripts/drill-migration-review-
   - deploy;
   - migração em produção;
   - cobrança, estorno ou contratação de logística externa.
-- **Merge:** autorizado pelo dono quando a tarefa estiver validada (gate verde).
+- **Merge:** desde 29/09 só com permissão explícita do dono, pedida ao
+  terminar. Antes de pedir, analisar o que entrou na `main` desde a base da
+  branch, trazer a `main` para a branch com merge normal (sem rebase nem
+  force-push) e rodar o gate de novo. O trabalho fica na branch até lá.
 - **Não pode aparecer em relatórios:** segredos, tokens de portal, dados de
   clientes nem URLs assinadas.
 - **Guards e JWT:** nenhum JWT de administrador fabricado, nenhum guard
   afrouxado.
-- **Folga da rota de entregas:** 0,75 KiB. Toda mudança de UI da central
-  precisa compensar o peso que acrescenta.
+- **Folga da rota de entregas:** 1,56 KiB (398,44 de 400 KiB em
+  29/09, com a `main` junto). Toda mudança de UI da central precisa compensar
+  o peso que acrescenta.
   - Composição medida em 27/09 (brotli q9, fecho a partir de
     `RoutesDeliveries` + Leaflet): 241,81 KiB em 62 chunks. Os maiores são o
     runtime do React (49,66), o núcleo compartilhado do painel `web-*` com
@@ -158,23 +171,26 @@ janela com migração, até o dono abrir a exceção.
 
 ## Próximo passo executável
 
-1. **V3-PER01 e V2-P04 (reprovados, feedback p95 de 114 a 158 ms contra a
-   meta de 100).**
-   - Pintar o ocupado localmente no botão e disparar o comando no quadro
-     seguinte, para que o `isPending` da mutação não segure a primeira pintura
-     atrás do re-render da Central inteira.
-   - Medir de novo com
-     `node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0,800,3000 --runs=5`.
-2. **V3-PER04 e V2-P05 (permanência inconclusiva).**
-   - Rodar 60 min
-     (`node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=60`)
-     com instantâneo de heap antes e depois do degrau do minuto 28.
-   - Explicar o degrau ou corrigir a retenção.
-3. **V3-PER03:** prova dedicada de contadores e busca com mil paradas, com a
-   Central de `central-engines-harness.mjs` e o perfil `estresse`.
-4. **V2-P11 (long task de 306 ms com mil paradas) e V2-P23 (geometria
-   repetida):** seguir os gatilhos em `performance.md`.
-5. **Fontes externas:**
+1. **V3-PER01 e V2-P04 (reprovados, toque → quadro p95 de 127 a 145 ms
+   contra 100).**
+   - O busy já é local, e o comando sai depois do quadro.
+   - O que falta é o raster por software do tracejado animado das rotas
+     (`path.rd-live-route-flow`). Tirá-lo para uma camada composta própria, ou
+     fazer o automático cair para leve quando o raster atrasa (o medidor atual
+     só olha o rAF).
+   - Abrir o planejador: medir com intervalo entre a rolagem da doca e o
+     toque, para separar os dois custos.
+   - Medir com
+     `node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0,800,3000 --runs=5`,
+     e atribuir com `--trace=<dir>/cmd.json` e `--quality=lite|full`.
+2. **V2-P11 (long task de 302 ms no pan/zoom com mil paradas).**
+   - A lista cumpre. O resto é o redesenho de ~880 caminhos SVG no `moveend`
+     do Leaflet e o raster por software.
+   - Caminhos possíveis: renderizador em canvas para as rotas no perfil
+     estresse, ou simplificar por zoom antes do `moveend`.
+   - Medir com
+     `node scripts/bench-delivery-dock.mjs --profiles=pico,estresse --runs=5 --warmup=1 --trace=<dir>/dock.json`.
+3. **Fontes externas (do dono):**
    - V2-P02, V2-P37 e V3-PER12: máquina com GPU e token do Mapbox.
    - V3-UX03 e V2-U17: aparelho físico.
    - V2-C11: sandbox do iFood Sob Demanda.

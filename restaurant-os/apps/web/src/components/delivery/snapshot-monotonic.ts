@@ -174,6 +174,53 @@ export function monotonicSnapshot(
   return merged;
 }
 
+/*
+ * A PERNA QUE NAO MUDOU VOLTA COM A REFERENCIA DO CACHE (29/09/2026, V2-P11).
+ *
+ * O structural sharing do TanStack Query (`replaceEqualDeep`) ja devolvia a
+ * geometria igual com a referencia antiga — mas descendo em cada par
+ * [lng, lat] e alocando uma copia por par para concluir isso. Com mil paradas
+ * (269.560 posicoes) o poll caia no meio de um gesto como uma tarefa de 159 a
+ * 202 ms (bench da doca). Aqui a comparacao e numero a numero, sem alocar,
+ * ANTES dele: a linha igual ja chega com a referencia do cache e o
+ * `replaceEqualDeep` para no `===`. O resultado e o mesmo de antes.
+ *
+ * So para o que ACABOU DE CHEGAR do servidor (JSON novo, de ninguem mais):
+ * as entregas de `arrived` sao alteradas no lugar.
+ */
+export function shareRouteGeometry(
+  cached: DeliveryOverview | null | undefined,
+  arrived: DeliveryOverview,
+): DeliveryOverview {
+  if (!Array.isArray(cached?.deliveries) || !Array.isArray(arrived.deliveries))
+    return arrived;
+  const byId = new Map(cached.deliveries.map((item) => [item.id, item]));
+  for (const delivery of arrived.deliveries) {
+    const old = byId.get(delivery.id);
+    if (!old) continue;
+    if (sameLine(old.routeGeometry, delivery.routeGeometry))
+      delivery.routeGeometry = old.routeGeometry;
+    if (sameLine(old.returnGeometry, delivery.returnGeometry))
+      delivery.returnGeometry = old.returnGeometry;
+  }
+  return arrived;
+}
+
+function sameLine(a: unknown[] | null, b: unknown[] | null): boolean {
+  if (a === b) return true;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length)
+    return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const p = a[i];
+    const q = b[i];
+    if (p === q) continue;
+    if (!Array.isArray(p) || !Array.isArray(q) || p.length !== q.length)
+      return false;
+    for (let k = 0; k < p.length; k += 1) if (p[k] !== q[k]) return false;
+  }
+  return true;
+}
+
 /**
  * Grava a corrida `current` (de um 409 ou de uma releitura) no instantaneo,
  * pela mesma regra: uma releitura servida por replica atrasada nao desfaz a

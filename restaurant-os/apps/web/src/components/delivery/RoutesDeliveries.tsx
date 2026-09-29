@@ -86,7 +86,7 @@ import type { InspectorView } from "./RunInspector";
 import type { ReplanApplied } from "./run-replan-api";
 import { useToast } from "../../ui/components";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
-import { emberPointerDown } from "../../ui/press-ember";
+import { afterPaint, emberPointerDown } from "../../ui/press-ember";
 import { RollingNumber } from "../../ui/components/RollingNumber";
 import { formatTime } from "../../ui/formatters";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
@@ -144,7 +144,12 @@ import {
   type CollectShownBase,
   type RunCollectUiState,
 } from "./run-collect";
-import { applyRunToSnapshot, monotonicSnapshot } from "./snapshot-monotonic";
+import {
+  applyRunToSnapshot,
+  monotonicSnapshot,
+  shareRouteGeometry,
+} from "./snapshot-monotonic";
+import { mapSnapshotReader } from "./snapshot-geometry";
 import { queueReasons } from "./queue-readiness";
 import { createLiveClock, type LiveClock } from "../../lib/live-clock.js";
 import type {
@@ -328,6 +333,8 @@ const RouteSimulationPanel = retryableLazyComponent(
  * o Recolher. Um chunk que falha nao derruba a Central.
  */
 const DISPATCH_REFUSAL = /^DELIVERY_COURIER_(PRESENCE_REQUIRED|RUN_ACTIVE)$/;
+// V2-P23: as pernas do mapa por referencia, uma vez por aba (`snapshot-geometry.ts`).
+const readMapSnapshot = mapSnapshotReader();
 const loadDispatchPresence = withLocalePart(
   "deliveryOnDemand",
   () => import("./DispatchPresenceConfirm"),
@@ -828,14 +835,22 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     // (`snapshot-monotonic.ts`); sem nada a manter, e o proprio objeto. O
     // cache e lido DEPOIS do await: o que vale e o que ele tem na chegada.
     queryFn: async ({ signal, queryKey }) => {
-      const arrived = await api.deliveryMapSnapshot(token as string, {
-        includeReturned: showDelivered,
-        signal,
-      });
-      return monotonicSnapshot(
-        queryClient.getQueryData<DeliveryOverview>(queryKey),
-        arrived,
+      const arrived = await readMapSnapshot(
+        (geometry) =>
+          api.deliveryMapSnapshot(token as string, {
+            includeReturned: showDelivered,
+            geometry,
+            signal,
+          }),
+        (refs) => api.deliveryMapGeometry(token as string, refs, signal),
       );
+      // A perna igual chega com a referencia do cache: o structural sharing
+      // nao desce nos vertices (V2-P11, `shareRouteGeometry`). No modo por
+      // referencia (V2-P23) a hidratacao ja devolve o mesmo array; no modo
+      // inteiro (API antiga, ou referencia perdida) a comparacao e numero a
+      // numero.
+      const cached = queryClient.getQueryData<DeliveryOverview>(queryKey);
+      return monotonicSnapshot(cached, shareRouteGeometry(cached, arrived));
     },
     enabled: Boolean(token),
     refetchInterval: realtimeActive ? 30_000 : 20_000,
@@ -1964,12 +1979,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     setSelectedId(id);
     setIfoodDriverId(id);
   }, []);
-  const planDispatch = useCallback((id: string) => {
+  const planDispatch = useCallback((id: string, trigger?: HTMLElement) => {
     // Capture before hiding the dock: browsers blur a visibility:hidden trigger.
+    // A linha manda o proprio botao: o painel abre numa tarefa depois do toque
+    // (`ActiveRow`), e ate la o foco pode ja ter saido dele.
     plannerTriggerRef.current =
-      document.activeElement instanceof HTMLElement
+      trigger ??
+      (document.activeElement instanceof HTMLElement
         ? document.activeElement
-        : null;
+        : null);
     const options = panelRef.current
       ?.closest(".rd-page")
       ?.querySelector<HTMLDetailsElement>(".rd-map-options");
@@ -2445,14 +2463,18 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                 : null
             }
             onSelect={setSelectedRouteIndex}
-            onConfirm={() =>
-              dispatchMut.mutate({
-                id: routePlanningId,
-                routeIndex: selectedRouteIndex,
-                expectedStopIds: routeOptionsQuery.data?.composition?.stops.map(
-                  (stop) => stop.id,
-                ),
-              })
+            onConfirm={(settled) =>
+              dispatchMut.mutate(
+                {
+                  id: routePlanningId,
+                  routeIndex: selectedRouteIndex,
+                  expectedStopIds:
+                    routeOptionsQuery.data?.composition?.stops.map(
+                      (stop) => stop.id,
+                    ),
+                },
+                { onSettled: settled },
+              )
             }
             onClose={() => {
               if (!dispatchMut.isPending) setRoutePlanningId(null);
@@ -4396,7 +4418,7 @@ interface DeliveryListsProps {
   ) => void;
   onUnassign: (id: string) => void;
   onCallIfoodDriver: (id: string) => void;
-  onDispatch: (id: string) => void;
+  onDispatch: (id: string, trigger?: HTMLElement) => void;
   onDeliver: (id: string) => void;
   onReturn: (id: string) => void;
 }
@@ -4886,13 +4908,25 @@ function RoutePlannerPanel({
   /** A frase do servidor quando a composicao mudou ate o clique. */
   notice: string | null;
   onSelect: (index: number) => void;
-  onConfirm: () => void;
+  /** Dispara o despacho; `settled` roda quando a mutacao termina ou falha. */
+  onConfirm: (settled: () => void) => void;
   onClose: () => void;
   /** A recusa do despacho (5.6) toma o lugar do rodape: o mesmo controle. */
   refusal: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const plannerRef = useRef<HTMLElement>(null);
+  /*
+   * O "DESPACHANDO" E DO PROPRIO PAINEL, NO RENDER DO TOQUE (V3-PER01).
+   * `busy` e o `isPending` da mutacao, e ele so chega com um re-render da
+   * Central inteira — era esse render que segurava o quadro do toque (p95
+   * 135 ms no pico). O toque marca `sending` aqui (so o painel renderiza) e
+   * o `mutate` sai depois do quadro (`afterPaint`), com o corpo que a tela
+   * mostrava. `sending` volta a falso quando a mutacao termina ou falha; o
+   * sucesso fecha o painel e a recusa segue o caminho de sempre.
+   */
+  const [sending, setSending] = useState(false);
+  const working = busy || sending;
   useLayoutEffect(() => {
     const trigger = returnFocusRef.current;
     plannerRef.current?.focus({ preventScroll: true });
@@ -4904,7 +4938,7 @@ function RoutePlannerPanel({
     };
   }, [returnFocusRef]);
   const close = () => {
-    if (!busy) onClose();
+    if (!working) onClose();
   };
   const selected =
     options.find((option) => option.index === selectedIndex) ?? options[0];
@@ -4921,7 +4955,7 @@ function RoutePlannerPanel({
       className="rd-route-planner"
       aria-label={t("delivery.planner.aria")}
       tabIndex={-1}
-      aria-busy={busy}
+      aria-busy={working}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
@@ -4943,7 +4977,7 @@ function RoutePlannerPanel({
         <button
           aria-label={t("delivery.planner.closeAria")}
           onClick={close}
-          disabled={busy}
+          disabled={working}
         >
           <X size={16} />
         </button>
@@ -4974,7 +5008,7 @@ function RoutePlannerPanel({
                 role="radio"
                 aria-checked={option.index === selectedIndex}
                 className={option.index === selectedIndex ? "is-selected" : ""}
-                disabled={busy}
+                disabled={working}
                 onClick={() => onSelect(option.index)}
               >
                 <span className="rd-route-swatch" />
@@ -5052,16 +5086,33 @@ function RoutePlannerPanel({
       </div>
       {refusal || (
         <footer>
-          <button onClick={close} disabled={busy}>
+          <button onClick={close} disabled={working}>
             {t("delivery.planner.cancel")}
           </button>
           <button
             className="is-primary"
-            disabled={!selected || busy || refreshing}
-            onClick={onConfirm}
+            disabled={!selected || working || refreshing}
+            /* O toque de mouse nao leva o foco para o botao: ele fica
+               desabilitado no proprio render do toque, e desabilitar o botao
+               COM foco faz o Chromium tirar o foco e recalcular o estilo da
+               pagina dentro do toque (trace: 14 a 166 ms sob carga). O foco
+               fica onde estava (o painel); o teclado segue igual. */
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              setSending(true);
+              afterPaint(() => {
+                try {
+                  onConfirm(() => setSending(false));
+                } catch (error) {
+                  // O ocupado nao pode prender o painel: o fechar le `working`.
+                  setSending(false);
+                  throw error;
+                }
+              });
+            }}
           >
             <Truck size={15} />{" "}
-            {busy
+            {working
               ? t("delivery.planner.dispatching")
               : t("delivery.planner.confirm")}
           </button>
@@ -5639,11 +5690,24 @@ const ActiveRow = memo(function ActiveRow({
     version: number,
   ) => void;
   onUnassign: (id: string) => void;
-  onDispatch: (id: string) => void;
+  onDispatch: (id: string, trigger?: HTMLElement) => void;
   onDeliver: (id: string) => void;
   onReturn: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
+  /*
+   * ABRIR O PLANEJADOR: O TOQUE ACENDE AQUI, O PAINEL VEM NA TAREFA SEGUINTE.
+   * Abrir re-renderiza a Central inteira (painel, doca escondida, mapa), e
+   * no mesmo render do clique isso segurava o primeiro quadro (p95 158 ms no
+   * pico). O botao fica ocupado so nesta linha; `onDispatch` e o fim do
+   * ocupado saem juntos, num render so, em `afterPaint`.
+   *
+   * Ocupado e `aria-busy` (o CSS apaga o botao), nao `disabled`: desabilitar
+   * o botao que tem o foco faz o Chromium tirar o foco e recalcular estilo e
+   * layout da pagina DENTRO do toque (medido por trace: ~30 ms de layout no
+   * perfil pico, sob carga). O toque duplo morre no `if (opening)`.
+   */
+  const [opening, setOpening] = useState(false);
   // Atribuida assina o relogio tambem: "ha N min" e a idade de `placedAt`,
   // o mesmo tempo honesto da pendente (a atribuida ainda nao saiu).
   const nowMs = useDeliveryClock(
@@ -6182,7 +6246,19 @@ const ActiveRow = memo(function ActiveRow({
               className="rd-btn rd-btn-act"
               onPointerDown={emberPointerDown}
               disabled={busy}
-              onClick={() => onDispatch(d.id)}
+              aria-busy={opening || undefined}
+              onClick={(event) => {
+                if (opening) return;
+                const trigger = event.currentTarget;
+                setOpening(true);
+                afterPaint(() => {
+                  try {
+                    onDispatch(d.id, trigger);
+                  } finally {
+                    setOpening(false);
+                  }
+                });
+              }}
               title={t("delivery.routes.chooseRoute")}
             >
               <span className="rd-btn-av is-solid">{initials ?? "—"}</span>

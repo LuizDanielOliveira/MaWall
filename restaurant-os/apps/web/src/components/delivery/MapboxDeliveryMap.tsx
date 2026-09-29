@@ -374,6 +374,10 @@ function runLineFor(
   onRebuild: () => void,
 ): RunLine {
   const anchorLat = run.path[0]?.[1] ?? 0;
+  // A linha em [lat, lng] e UMA por corrida: o geo-sim guarda nela a
+  // importancia do Douglas-Peucker, e trocar de nivel so recorta (V2-P11,
+  // 29/09/2026 — o par de `runLatLngsAt` do Leaflet).
+  let latLng: [number, number][] | null = null;
   return {
     color,
     // Ja em [lng, lat] (`LngLat` do geo-sim), a ordem do GL.
@@ -385,9 +389,7 @@ function runLineFor(
       const cached = cache.get(key);
       if (cached) return cached;
       onRebuild();
-      const latLng = run.path.map(
-        ([lng, lat]) => [lat, lng] as [number, number],
-      );
+      latLng ??= run.path.map(([lng, lat]) => [lat, lng] as [number, number]);
       const simplified = simplifyRoutePath(latLng, {
         toleranceMeters: routeToleranceMeters(level, anchorLat),
         maxPoints: RUN_LINE_MAX_POINTS,

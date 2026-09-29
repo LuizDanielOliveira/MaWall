@@ -190,11 +190,29 @@ describe('P34: leitura do instantaneo de entregas em carga (integracao)', () => 
     'map-snapshot (com e sem historico) e overview emitem o MESMO numero de statements com 10 e com 60 entregas',
     async () => {
       const delivery = buildDelivery(prisma);
+      // As referencias de cada filial, para a leitura da geometria (V2-P23).
+      const refsDaFilial = new Map<string, string[]>();
+      for (const size of SIZES) {
+        const { branchId } = branches.get(size)!;
+        refsDaFilial.set(
+          branchId,
+          refsOf(await delivery.mapSnapshotByRef(tenantId, branchId, false)),
+        );
+      }
       const leituras: Record<string, (branchId: string) => Promise<unknown>> = {
         'map-snapshot': (branchId) =>
           delivery.mapSnapshot(tenantId, branchId, false),
         'map-snapshot?includeReturned': (branchId) =>
           delivery.mapSnapshot(tenantId, branchId, true),
+        // V2-P23: o modo por referencia e a MESMA leitura (hash em memoria).
+        'map-snapshot?geometry=ref': (branchId) =>
+          delivery.mapSnapshotByRef(tenantId, branchId, false),
+        'map-geometry': (branchId) =>
+          delivery.mapGeometry(
+            tenantId,
+            branchId,
+            refsDaFilial.get(branchId) ?? [],
+          ),
         overview: (branchId) => delivery.overview(tenantId, branchId),
       };
       const linhas: string[] = [];
@@ -462,7 +480,122 @@ describe('P34: leitura do instantaneo de entregas em carga (integracao)', () => 
       }
     },
   );
+
+  /*
+   * V2-P23 — A GEOMETRIA POR REFERENCIA, contra o Postgres de verdade. As
+   * pernas gravadas (a longa da primeira corrida passa de 800 pontos e e
+   * afinada) saem do instantaneo por referencia; a leitura da geometria da
+   * filial devolve as coordenadas de TODAS elas, e o instantaneo hidratado e o
+   * inteiro byte a byte. A outra filial do mesmo tenant tem pernas proprias
+   * (coordenadas diferentes): as referencias de uma nao abrem nada na outra, e
+   * a leitura por outro tenant e recusada pela guarda de tenant.
+   */
+  ti(
+    'V2-P23: por referencia + leitura da geometria = o instantaneo inteiro, byte a byte; a outra filial nao le',
+    async () => {
+      const delivery = buildDelivery(prisma);
+      const agora = new Date();
+      const refsPorTamanho = new Map<number, string[]>();
+      for (const size of SIZES) {
+        const { branchId } = branches.get(size)!;
+        const inteiro = await delivery.mapSnapshot(
+          tenantId,
+          branchId,
+          false,
+          agora,
+        );
+        const porRef = await delivery.mapSnapshotByRef(
+          tenantId,
+          branchId,
+          false,
+          agora,
+        );
+        const refs = refsOf(porRef);
+        // Tres pernas por corrida (a ida de cada parada e a volta da ultima)
+        // e a ida da entregue sem volta: quatro por ciclo de dez.
+        expect(refs).toHaveLength((size / CICLO.length) * 4);
+        const linhas = await delivery.mapGeometry(
+          tenantId,
+          branchId,
+          refs,
+          agora,
+        );
+        expect(Object.keys(linhas).sort()).toEqual([...new Set(refs)].sort());
+        expect(JSON.stringify(hydrate(porRef, linhas))).toBe(
+          JSON.stringify(inteiro),
+        );
+        // A perna longa foi afinada nos dois lados do mesmo jeito.
+        expect(
+          Math.max(...Object.values(linhas).map((linha) => linha.length)),
+        ).toBe(800);
+        refsPorTamanho.set(size, refs);
+        process.stdout.write(
+          `\n[V2-P23] N=${size}: inteiro ${JSON.stringify(inteiro).length} B, por referencia ${JSON.stringify(porRef).length} B, geometria ${JSON.stringify(linhas).length} B (${refs.length} referencias)\n`,
+        );
+      }
+      const [pequena, grande] = SIZES.map((size) => branches.get(size)!);
+      const refsPequena = refsPorTamanho.get(SIZES[0])!;
+      await expect(
+        delivery.mapGeometry(tenantId, grande.branchId, refsPequena, agora),
+      ).resolves.toEqual({});
+      // Outro tenant: a guarda de tenant recusa a leitura da filial antes de
+      // qualquer perna ser lida.
+      await expect(
+        delivery.mapGeometry(
+          randomUUID(),
+          pequena.branchId,
+          refsPequena,
+          agora,
+        ),
+      ).rejects.toThrow('TENANT_ISOLATION_VIOLATION');
+    },
+  );
 });
+
+type RefDelivery = {
+  routeGeometry: unknown;
+  returnGeometry: unknown;
+  routeGeometryRef?: string;
+  returnGeometryRef?: string;
+};
+
+function refsOf(snapshot: { deliveries: RefDelivery[] }): string[] {
+  return snapshot.deliveries.flatMap((d) =>
+    [d.routeGeometryRef, d.returnGeometryRef].filter(
+      (ref): ref is string => typeof ref === 'string',
+    ),
+  );
+}
+
+/** O que o cliente faz (`apps/web/src/components/delivery/snapshot-geometry.ts`). */
+function hydrate<T extends { deliveries: RefDelivery[] }>(
+  snapshot: T,
+  lines: Record<string, unknown>,
+): T {
+  const copy = JSON.parse(JSON.stringify(snapshot)) as T;
+  for (const d of copy.deliveries) {
+    for (const key of ['routeGeometry', 'returnGeometry'] as const) {
+      const ref = d[`${key}Ref`];
+      if (!ref) continue;
+      d[key] = lines[ref];
+      delete d[`${key}Ref`];
+    }
+  }
+  return copy;
+}
+
+/**
+ * Uma perna gravada: `n` pontos com 6 casas, a partir de um canto que depende
+ * da filial (`size`) e da parada — duas filiais nunca tem a mesma perna.
+ */
+function perna(n: number, size: number, seq: number): [number, number][] {
+  return Array.from({ length: n }, (_, i) => [
+    Math.round((-46.63 + size * 0.0011 + seq * 0.00013 + i * 0.0000137) * 1e6) /
+      1e6,
+    Math.round((-23.55 - size * 0.0007 - seq * 0.00011 - i * 0.0000091) * 1e6) /
+      1e6,
+  ]);
+}
 
 function sqlText(arg: unknown): string {
   if (typeof arg === 'string') return arg;
@@ -753,6 +886,22 @@ async function seedBranch(
         settledAt: null,
         returnedAt: retornada ? AGORA : null,
         paymentMethod: 'CASH',
+        // As pernas gravadas pelo roteirizador (V2-P23): a ida das paradas da
+        // corrida (a primeira do primeiro ciclo passa do teto de 800 pontos),
+        // a volta da ultima e a ida da entregue sem volta. A retornada tem a
+        // dela gravada, mas nao esta mais na rua: nao sai no mapa.
+        routeGeometry:
+          naRua || legada || retornada
+            ? perna(
+                papel === 'CORRIDA_PARADA_1' && cycle === 0 ? 900 : 40,
+                size,
+                seq,
+              )
+            : undefined,
+        returnGeometry:
+          papel === 'CORRIDA_PARADA_2'
+            ? perna(30, size, seq + 1_000)
+            : undefined,
         promisedAt:
           papel === 'PENDENTE_AGENDADA_LINK'
             ? EM_TRES_HORAS

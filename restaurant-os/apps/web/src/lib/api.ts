@@ -10204,15 +10204,33 @@ export const api = {
       signal: options.signal,
     });
   },
+  /**
+   * `geometry: "ref"` (V2-P23): as pernas gravadas vem por referencia, e quem
+   * pede hidrata (`components/delivery/snapshot-geometry.ts`). Sem ele, a
+   * resposta inteira, como sempre.
+   */
   deliveryMapSnapshot(
     token: string,
-    options: { includeReturned?: boolean; signal?: AbortSignal } = {},
+    options: {
+      includeReturned?: boolean;
+      geometry?: "ref";
+      signal?: AbortSignal;
+    } = {},
   ) {
     return apiFetch<DeliveryOverview>("/delivery/map-snapshot", {
       token,
-      query: { includeReturned: options.includeReturned ?? false },
+      query: {
+        includeReturned: options.includeReturned ?? false,
+        geometry: options.geometry,
+      },
       signal: options.signal,
     });
+  },
+  deliveryMapGeometry(token: string, refs: string[], signal?: AbortSignal) {
+    return apiFetch<Record<string, [number, number][]>>(
+      "/delivery/map-geometry",
+      { token, query: { refs: refs.join() }, signal },
+    );
   },
   deliverySummary(token: string, options: { signal?: AbortSignal } = {}) {
     return apiFetch<{ stats: DeliveryOverview["stats"]; lateCount: number }>(

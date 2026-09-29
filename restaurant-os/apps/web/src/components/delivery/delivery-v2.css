@@ -1353,6 +1353,15 @@ html[data-rd-page] {
   cursor: default;
 }
 
+/* OCUPADO PELO PROPRIO TOQUE (V3-PER01): o botao que acabou de ser tocado e
+   ainda espera o comando sair (`aria-busy`, sem `disabled` — desabilitar o
+   botao com foco recalcula a pagina dentro do toque) apaga igual ao
+   desabilitado, no mesmo quadro do toque. */
+[data-ui-version="2"] .rd-btn[aria-busy="true"] {
+  opacity: 0.55;
+  cursor: progress;
+}
+
 [data-ui-version="2"] .rd-btn-act {
   padding: 0 0.875rem 0 0.375rem;
   border-color: transparent;

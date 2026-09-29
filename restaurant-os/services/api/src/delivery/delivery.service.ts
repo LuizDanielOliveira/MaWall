@@ -166,6 +166,12 @@ import {
 } from './run-progress-reader';
 import { RunReturnLeg } from './run-return-leg';
 import {
+  isReferencedGeometry,
+  mapGeometryRef,
+  withGeometryRefs,
+  type LngLat,
+} from './map-geometry-ref';
+import {
   readActiveRun,
   RUN_STATE_STOP_SELECT,
 } from './delivery-run-state-reader';
@@ -196,6 +202,21 @@ import type {
 } from './delivery.dto';
 
 const ACTIVE_STATUSES: DeliveryStatus[] = ['PENDING', 'ASSIGNED', 'DISPATCHED'];
+
+/*
+ * ENTREGUE E AINDA NA RUA (a volta nao foi registrada). O entregador proprio
+ * pode dever a volta de ontem; a entrega de parceiro, sem entregador proprio,
+ * so fica visivel no dia. Um recorte so para o instantaneo do mapa e para a
+ * leitura da geometria por referencia (V2-P23): toda referencia que o
+ * instantaneo emite, a leitura acha.
+ */
+function deliveredStillOut(dayStart: Date): Prisma.DeliveryOrderWhereInput {
+  return {
+    status: 'DELIVERED',
+    returnedAt: null,
+    OR: [{ courierId: { not: null } }, { deliveredAt: { gte: dayStart } }],
+  };
+}
 
 /**
  * TUDO O QUE UM ENTREGADOR RELATOU NESTA ENTREGA, zerado de uma vez.
@@ -1279,6 +1300,74 @@ export class DeliveryService {
     return this.readOverview(tenantId, branchId, now, { includeReturned });
   }
 
+  /**
+   * O INSTANTANEO POR REFERENCIA (V2-P23, `?geometry=ref`): a MESMA leitura de
+   * `mapSnapshot`, com cada perna gravada trocada pela referencia do seu
+   * conteudo (`map-geometry-ref.ts`). As coordenadas vem de `mapGeometry`, e
+   * o cliente so pede as que ainda nao tem.
+   */
+  async mapSnapshotByRef(
+    tenantId: string,
+    branchId: string,
+    includeReturned = false,
+    now: Date = new Date(),
+  ) {
+    return withGeometryRefs(
+      await this.mapSnapshot(tenantId, branchId, includeReturned, now),
+    );
+  }
+
+  /**
+   * AS COORDENADAS DE UM CONJUNTO DE REFERENCIAS (V2-P23) — a outra metade do
+   * instantaneo por referencia. Procura SO nas pernas que o instantaneo DESTA
+   * filial pode emitir: as entregas na rua (despachadas, ou entregues sem
+   * volta no mesmo recorte do mapa), afinadas e referenciadas exatamente como
+   * la. Le duas colunas e nenhum dado de cliente. A referencia que nao esta
+   * aqui — de outra filial, ou de uma perna que mudou entre o instantaneo e
+   * esta leitura — simplesmente nao volta; o cliente cai no instantaneo
+   * inteiro.
+   */
+  async mapGeometry(
+    tenantId: string,
+    branchId: string,
+    refs: readonly string[],
+    now: Date = new Date(),
+  ): Promise<Record<string, LngLat[]>> {
+    const wanted = new Set(refs);
+    const lines: Record<string, LngLat[]> = {};
+    if (wanted.size === 0) return lines;
+    const branch = await this.prisma.branch.findFirst({
+      where: { tenantId, id: branchId },
+      select: { timezone: true },
+    });
+    if (!branch) throw new NotFoundException('Filial não encontrada');
+    const { startAt } = resolveBranchDateRange({
+      timeZone: branch.timezone,
+      now,
+    });
+    const rows = await this.prisma.deliveryOrder.findMany({
+      where: {
+        tenantId,
+        branchId,
+        OR: [{ status: 'DISPATCHED' }, deliveredStillOut(startAt)],
+      },
+      select: { routeGeometry: true, returnGeometry: true },
+    });
+    let missing = wanted.size;
+    for (const row of rows) {
+      for (const stored of [row.routeGeometry, row.returnGeometry]) {
+        if (!Array.isArray(stored) || stored.length === 0) continue;
+        const line = thinGeometry(stored as LngLat[]);
+        if (!isReferencedGeometry(line)) continue;
+        const ref = mapGeometryRef(line);
+        if (!wanted.has(ref) || lines[ref]) continue;
+        lines[ref] = line;
+        if (--missing === 0) return lines;
+      }
+    }
+    return lines;
+  }
+
   private async readOverview(
     tenantId: string,
     branchId: string,
@@ -2089,14 +2178,7 @@ export class DeliveryService {
                   { status: { in: ACTIVE_STATUSES } },
                   // Own couriers can still owe yesterday's return. Completed partner
                   // deliveries have no own courier and keep only today's visibility.
-                  {
-                    status: 'DELIVERED',
-                    returnedAt: null,
-                    OR: [
-                      { courierId: { not: null } },
-                      { deliveredAt: { gte: dayStart } },
-                    ],
-                  },
+                  deliveredStillOut(dayStart),
                 ],
               },
               select: {

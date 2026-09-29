@@ -56,3 +56,42 @@ export function emberPointerDown<T extends HTMLElement>(
   if (event.button !== 0) return;
   igniteEmber(event.currentTarget, event.clientX, event.clientY);
 }
+
+/*
+ * O TOQUE PINTA ANTES DO TRABALHO (29/09/2026, V3-PER01 / V2-P04).
+ *
+ * O tratador do toque muda so o estado LOCAL do elemento tocado (ocupado,
+ * rotulo) e empurra o comando para fora dele. Assim o quadro do toque nao
+ * espera o trabalho caro que o comando dispara: o re-render da Central
+ * inteira e o `mutate` do TanStack Query, cujo aviso de "pendente"
+ * re-renderiza a pagina por `useSyncExternalStore` — que nao entra em
+ * transicao. Mora ao lado da brasa porque e a mesma promessa (o toque responde
+ * no quadro dele), e porque um modulo proprio custava um chunk e uma resposta
+ * a mais em `/app/delivery`.
+ *
+ * `afterPaint(task)`: UMA tarefa nova da fila (MessageChannel). Depois de um
+ * toque que sujou a tela, o Chromium pinta o quadro antes das tarefas comuns:
+ * no Chromium do bench a mensagem postada no `click` rodou depois do quadro
+ * em todas as amostras (experimento e traces de 29/09/2026). Nao e garantia
+ * de especificacao — outro navegador pode rodar a tarefa antes do quadro, e
+ * ai fica como era antes, nunca pior.
+ *
+ * Por que nao rAF, nem duas mensagens: as duas coisas atrasam o comando e
+ * quebram a folga das provas da Central no jsdom. Uma mensagem so ainda cai
+ * dentro do `act` do clique (o `act` cede uma volta do laco do Node, e a porta
+ * entrega antes); rAF ou uma segunda mensagem caem no `flush` seguinte, e o
+ * planejador abre sem as rotas que a prova espera (delivery-workspace), ou o
+ * 409 do Recolher passa dos 10 ms do P18 (delivery-run-dock).
+ *
+ * A tarefa tem de ser BARATA ela mesma (chamar `mutate`, marcar estado): o
+ * render que ela agenda sai numa tarefa seguinte. A porta fecha ao receber: no
+ * Node (testes) uma porta aberta segura o processo vivo.
+ */
+export function afterPaint(task: () => void) {
+  const channel = new MessageChannel();
+  channel.port1.onmessage = () => {
+    channel.port1.close();
+    task();
+  };
+  channel.port2.postMessage(null);
+}

@@ -1,0 +1,1916 @@
+{
+  "bench": "delivery-scenarios",
+  "version": 1,
+  "scenario": "qualidade",
+  "startedAt": "2026-09-29T04:53:23.240Z",
+  "finishedAt": "2026-09-29T04:58:17.252Z",
+  "settings": {
+    "runs": 5,
+    "seed": 1,
+    "hiddenMin": 5,
+    "soakMin": 30,
+    "heapEvery": 5,
+    "heapDumpDir": null,
+    "idleMs": 10000,
+    "latencies": [
+      0,
+      800,
+      3000
+    ],
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "route": "/app/delivery",
+    "headless": true
+  },
+  "environment": {
+    "capturedAt": "2026-09-29T04:53:20.386Z",
+    "gitSha": "43a605de5a71d93b39c25cd379a1ea6db0d98702",
+    "gitDirty": false,
+    "node": "v22.23.2",
+    "platform": "linux 6.18.44-fc-v37 x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpuCount": 4,
+    "memoryTotalBytes": 16877547520,
+    "chromium": "Chrome/141.0.7390.37",
+    "chromiumExecutable": "/opt/pw-browsers/chromium-1194/chrome-linux/chrome",
+    "distMtime": "2026-09-29T04:34:16.072Z"
+  },
+  "result": {
+    "profile": "pico",
+    "snapshot": {
+      "deliveries": 250,
+      "couriers": 60,
+      "runs": 83,
+      "legacyRuns": 16,
+      "byStatus": {
+        "DELIVERED": 125,
+        "DISPATCHED": 67,
+        "PENDING": 38,
+        "ASSIGNED": 20
+      },
+      "byPhase": {
+        "AT_STORE": 29,
+        "ON_ROUTE": 42,
+        "RETURNING": 12
+      },
+      "onRoad": 192,
+      "returned": 0,
+      "unsettledDelivered": 69,
+      "freshPositions": 25,
+      "vertices": 68145,
+      "bytes": 2120300
+    },
+    "modes": [
+      {
+        "quality": "full",
+        "runs": [
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10004.699999999255,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 10004.699999999255
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 592,
+                "p50": 16.699999999999818,
+                "p95": 16.700000000000728,
+                "max": 50
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6719.70000000298,
+              "longtasks": {
+                "count": 4,
+                "maxMs": 98,
+                "totalMs": 302
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 6719.70000000298
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 334,
+                "p50": 16.69999999999891,
+                "p95": 33.400000000001455,
+                "max": 116.70000000000073
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 216,
+              "sourceGeometryRebuilds": 270,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "full",
+              "events": [
+                "quality:full:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3798
+            },
+            "errors": []
+          },
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10002.199999999255,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 10002.199999999255
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 599,
+                "p50": 16.699999999999818,
+                "p95": 16.710000000000583,
+                "max": 16.80000000000109
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6676.599999997765,
+              "longtasks": {
+                "count": 2,
+                "maxMs": 108,
+                "totalMs": 186
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 6676.599999997765
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 333,
+                "p50": 16.700000000000728,
+                "p95": 33.39999999999854,
+                "max": 150
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 216,
+              "sourceGeometryRebuilds": 270,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "full",
+              "events": [
+                "quality:full:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3799
+            },
+            "errors": []
+          },
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10005,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 10005
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 599,
+                "p50": 16.699999999999818,
+                "p95": 16.700000000000728,
+                "max": 16.80000000000109
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6607.199999999255,
+              "longtasks": {
+                "count": 3,
+                "maxMs": 183,
+                "totalMs": 355
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 6607.199999999255
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 351,
+                "p50": 16.69999999999891,
+                "p95": 33.29999999999927,
+                "max": 116.70000000000073
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 216,
+              "sourceGeometryRebuilds": 270,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "full",
+              "events": [
+                "quality:full:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3799
+            },
+            "errors": []
+          },
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10003,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 10003
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 598,
+                "p50": 16.699999999999818,
+                "p95": 16.799999999999272,
+                "max": 33.30000000000109
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6589.20000000298,
+              "longtasks": {
+                "count": 2,
+                "maxMs": 94,
+                "totalMs": 186
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 6589.20000000298
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 349,
+                "p50": 16.69999999999891,
+                "p95": 33.30000000000109,
+                "max": 100
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 270,
+              "sourceGeometryRebuilds": 324,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "full",
+              "events": [
+                "quality:full:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3808
+            },
+            "errors": []
+          },
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10005.20000000298,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 10005.20000000298
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 598,
+                "p50": 16.699999999999818,
+                "p95": 16.700000000000728,
+                "max": 33.30000000000018
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6890.900000002235,
+              "longtasks": {
+                "count": 3,
+                "maxMs": 139,
+                "totalMs": 246
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 6890.900000002235
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 358,
+                "p50": 16.69999999999891,
+                "p95": 33.39999999999782,
+                "max": 183.39999999999782
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 216,
+              "sourceGeometryRebuilds": 270,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "full",
+              "events": [
+                "quality:full:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3799
+            },
+            "errors": []
+          }
+        ]
+      },
+      {
+        "quality": "lite",
+        "runs": [
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10004.699999999255,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "lite",
+                "atEnd": "lite",
+                "fullMs": 0
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 600,
+                "p50": 16.699999999999818,
+                "p95": 16.799999999999272,
+                "max": 16.80000000000109
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6658.699999999255,
+              "longtasks": {
+                "count": 1,
+                "maxMs": 97,
+                "totalMs": 97
+              },
+              "mapQuality": {
+                "atStart": "lite",
+                "atEnd": "lite",
+                "fullMs": 0
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 359,
+                "p50": 16.69999999999891,
+                "p95": 33.29999999999927,
+                "max": 116.60000000000218
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 216,
+              "sourceGeometryRebuilds": 270,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "lite",
+              "events": [
+                "quality:lite:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3799
+            },
+            "errors": []
+          },
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10005.10000000149,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "lite",
+                "atEnd": "lite",
+                "fullMs": 0
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 599,
+                "p50": 16.699999999999818,
+                "p95": 16.700000000000728,
+                "max": 16.80000000000109
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6303.800000000745,
+              "longtasks": {
+                "count": 2,
+                "maxMs": 105,
+                "totalMs": 178
+              },
+              "mapQuality": {
+                "atStart": "lite",
+                "atEnd": "lite",
+                "fullMs": 0
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 341,
+                "p50": 16.69999999999891,
+                "p95": 33.29999999999927,
+                "max": 116.70000000000073
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 216,
+              "sourceGeometryRebuilds": 270,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "lite",
+              "events": [
+                "quality:lite:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3799
+            },
+            "errors": []
+          },
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10003.39999999851,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "lite",
+                "atEnd": "lite",
+                "fullMs": 0
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 598,
+                "p50": 16.699999999999818,
+                "p95": 16.799999999999272,
+                "max": 33.29999999999927
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6615.800000000745,
+              "longtasks": {
+                "count": 2,
+                "maxMs": 66,
+                "totalMs": 124
+              },
+              "mapQuality": {
+                "atStart": "lite",
+                "atEnd": "lite",
+                "fullMs": 0
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 361,
+                "p50": 16.69999999999891,
+                "p95": 33.29999999999927,
+                "max": 66.70000000000073
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 216,
+              "sourceGeometryRebuilds": 270,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "lite",
+              "events": [
+                "quality:lite:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3799
+            },
+            "errors": []
+          },
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10003.89999999851,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "lite",
+                "atEnd": "lite",
+                "fullMs": 0
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 597,
+                "p50": 16.699999999999818,
+                "p95": 16.799999999999272,
+                "max": 50
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6437.20000000298,
+              "longtasks": {
+                "count": 1,
+                "maxMs": 106,
+                "totalMs": 106
+              },
+              "mapQuality": {
+                "atStart": "lite",
+                "atEnd": "lite",
+                "fullMs": 0
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 351,
+                "p50": 16.69999999999891,
+                "p95": 33.29999999999927,
+                "max": 116.70000000000073
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 216,
+              "sourceGeometryRebuilds": 270,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "lite",
+              "events": [
+                "quality:lite:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3799
+            },
+            "errors": []
+          },
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10003.89999999851,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "lite",
+                "atEnd": "lite",
+                "fullMs": 0
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 599,
+                "p50": 16.699999999999818,
+                "p95": 16.800000000000182,
+                "max": 33.29999999999973
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6748.199999999255,
+              "longtasks": {
+                "count": 1,
+                "maxMs": 92,
+                "totalMs": 92
+              },
+              "mapQuality": {
+                "atStart": "lite",
+                "atEnd": "lite",
+                "fullMs": 0
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 374,
+                "p50": 16.69999999999891,
+                "p95": 22.574999999999893,
+                "max": 100.09999999999854
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 270,
+              "sourceGeometryRebuilds": 324,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "lite",
+              "events": [
+                "quality:lite:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3808
+            },
+            "errors": []
+          }
+        ]
+      },
+      {
+        "quality": "auto",
+        "runs": [
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10005,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 10005
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 599,
+                "p50": 16.699999999999818,
+                "p95": 16.799999999999272,
+                "max": 33.30000000000018
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6490.599999997765,
+              "longtasks": {
+                "count": 1,
+                "maxMs": 105,
+                "totalMs": 105
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 6490.599999997765
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 356,
+                "p50": 16.69999999999891,
+                "p95": 33.29999999999927,
+                "max": 100.09999999999854
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 216,
+              "sourceGeometryRebuilds": 270,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "full",
+              "events": [
+                "quality:full:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3799
+            },
+            "errors": []
+          },
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10005.800000000745,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 10005.800000000745
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 600,
+                "p50": 16.699999999999818,
+                "p95": 16.700000000000728,
+                "max": 33.29999999999973
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6603.89999999851,
+              "longtasks": {
+                "count": 3,
+                "maxMs": 168,
+                "totalMs": 302
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 6603.89999999851
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 354,
+                "p50": 16.69999999999891,
+                "p95": 33.29999999999927,
+                "max": 100
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 216,
+              "sourceGeometryRebuilds": 270,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "full",
+              "events": [
+                "quality:full:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3799
+            },
+            "errors": []
+          },
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10002.5,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 10002.5
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 598,
+                "p50": 16.699999999999818,
+                "p95": 16.799999999999272,
+                "max": 33.30000000000018
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6646,
+              "longtasks": {
+                "count": 2,
+                "maxMs": 119,
+                "totalMs": 233
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 6646
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 349,
+                "p50": 16.69999999999891,
+                "p95": 33.30000000000109,
+                "max": 200
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 216,
+              "sourceGeometryRebuilds": 270,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "full",
+              "events": [
+                "quality:full:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3799
+            },
+            "errors": []
+          },
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10004.199999999255,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 10004.199999999255
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 595,
+                "p50": 16.699999999999818,
+                "p95": 16.700000000000728,
+                "max": 33.400000000001455
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6610.800000000745,
+              "longtasks": {
+                "count": 2,
+                "maxMs": 109,
+                "totalMs": 216
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 6610.800000000745
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 338,
+                "p50": 16.69999999999891,
+                "p95": 33.39999999999809,
+                "max": 133.29999999999927
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 270,
+              "sourceGeometryRebuilds": 324,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "full",
+              "events": [
+                "quality:full:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3807
+            },
+            "errors": []
+          },
+          {
+            "inventory": {
+              "total": 203,
+              "enabled": 203,
+              "labels": [
+                "#×",
+                "Abrir a fila",
+                "Atribuir",
+                "Atribuir lote",
+                "Atualizar entregas",
+                "Automático",
+                "Cadastrar",
+                "Completo",
+                "E#Entregador #",
+                "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #Entregue pelo motoboy",
+                "E#Entregador #Retorno atrasado",
+                "E#Entregador #ao vivo",
+                "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #ao vivoEntregue pelo motoboy",
+                "E#Entregador #ao vivoRetorno atrasado",
+                "E#Entregador #ao vivoRetorno estimado #:#",
+                "E#Entregador #última posição há # min",
+                "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+                "E#Entregador #última posição há # minEntregue pelo motoboy",
+                "E#Entregador #última posição há # minMotoboy disse que voltou",
+                "E#Entregador #última posição há # minRetorno atrasado",
+                "E#Saiu",
+                "Entregues",
+                "Entregues · # entregues hoje",
+                "Fechar opções do mapa",
+                "Leve",
+                "Mais ações",
+                "Na rua · # corridas · # paradas · # atrasados",
+                "Recolher · # corridas · # paradas · # atrasados",
+                "Resumo",
+                "Saídas · # saídas",
+                "Zonas"
+              ]
+            },
+            "idle": {
+              "durationMs": 10004.199999999255,
+              "longtasks": {
+                "count": 0,
+                "maxMs": null,
+                "totalMs": 0
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 10004.199999999255
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 599,
+                "p50": 16.699999999999818,
+                "p95": 16.700000000000728,
+                "max": 33.30000000000109
+              },
+              "mainThread": null
+            },
+            "gestures": {
+              "durationMs": 6473.39999999851,
+              "longtasks": {
+                "count": 2,
+                "maxMs": 114,
+                "totalMs": 213
+              },
+              "mapQuality": {
+                "atStart": "full",
+                "atEnd": "full",
+                "fullMs": 6473.39999999851
+              },
+              "longtaskError": null,
+              "raf": {
+                "frames": 353,
+                "p50": 16.69999999999891,
+                "p95": 33.29999999999927,
+                "max": 150.09999999999854
+              },
+              "mainThread": null
+            },
+            "mapDiag": {
+              "mapCreated": 1,
+              "mapDestroyed": 0,
+              "loopsAlive": 1,
+              "listeners": 2,
+              "setDataCalls": 216,
+              "sourceGeometryRebuilds": 270,
+              "markersRich": 12,
+              "markersLight": 238,
+              "reconciles": 1,
+              "resizes": 2,
+              "uncoveredStops": 0,
+              "lastQuality": "full",
+              "events": [
+                "quality:full:initial",
+                "pins:reconcile:rich=12",
+                "pins:moveend:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:selection:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12",
+                "pins:moveend:rich=12"
+              ]
+            },
+            "counts": {
+              "leafletContainers": 1,
+              "mapboxCanvases": 0,
+              "runCards": 0,
+              "rows": 58,
+              "leafletMarkers": 69,
+              "vehicleMarkers": 56,
+              "domNodes": 3799
+            },
+            "errors": []
+          }
+        ]
+      }
+    ]
+  }
+}

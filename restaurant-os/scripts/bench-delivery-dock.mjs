@@ -41,17 +41,21 @@
  * Saida: docs/reviews/entregas-v2-2026-09-26/bench/dock-<perfil>.json e dock.md.
  * Flags: --profiles=a,b --runs=N --warmup=N --seed=N --stress --headful=false
  *        --idle-ms=10000 --viewport=1440x900 --out=<dir> --map-diag=on|off
+ *        --trace=<arquivo.json> (trace do CDP na janela de gestos de cada
+ *        execucao medida, em `<arquivo>-<perfil>-<n>.json`; so para atribuir)
  * Tambem mede (28/09/2026, Entregas V3): o custo do thread principal por
  * janela (`Performance.getMetrics`: layouts, estilo, script) e a tecla ->
- * quadro pintado na busca.
+ * quadro pintado na busca. E (29/09/2026, V2-P11) as long tasks POR GESTO
+ * (rolar, selecionar, digitar, mapa): a meta fala de tarefa >= 100 ms, e o
+ * total da janela nao diz qual gesto a produziu.
  * Robustez: todo passo de espera tem timeout NOMEADO; preview e navegador sao
  * encerrados no `finally`, com SIGKILL se o Chromium ignorar o SIGTERM.
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, open, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   PROFILE_NAMES,
@@ -99,6 +103,7 @@ export const TIMEOUTS = Object.freeze({
   RUN_CARDS_TIMEOUT: 15_000,
   CDP_EVALUATE_TIMEOUT: 20_000,
   TARGET_CLOSE_TIMEOUT: 5_000,
+  TRACE_COMPLETE_TIMEOUT: 60_000,
 });
 
 export const delay = (ms) =>
@@ -277,6 +282,35 @@ export function benchFixtureScript(snapshot, { mutations = false } = {}) {
     bench.arm("dockCards", ".rd-panel .rd-dock-scroll .rd-row");
     bench.arm("leaflet", ".rd-map.leaflet-container .leaflet-control-zoom-in");
 
+    // ---- o modo do mapa ao longo do tempo (29/09/2026, V2-P11) --------------
+    // O medidor de qualidade (lib/map-quality.ts) troca o mapa para o modo
+    // LEVE quando o aparelho engasga, e o leve desenha menos (sem tracejado
+    // andando, sem blur). A mesma janela medida em modos diferentes nao se
+    // compara: cada janela diz quanto dela passou no modo completo.
+    bench.quality = [];
+    new MutationObserver((records) => {
+      for (const record of records)
+        bench.quality.push({ at: nowMs(), value: record.target.getAttribute("data-map-quality") });
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-map-quality"] });
+    const qualityAt = (at) => {
+      let value = null;
+      for (const change of bench.quality) if (change.at <= at) value = change.value;
+      return value;
+    };
+    const fullMsBetween = (from, to) => {
+      let total = 0;
+      let cursor = from;
+      let value = qualityAt(from);
+      for (const change of bench.quality) {
+        if (change.at <= from || change.at >= to) continue;
+        if (value === "full") total += change.at - cursor;
+        cursor = change.at;
+        value = change.value;
+      }
+      if (value === "full") total += to - cursor;
+      return total;
+    };
+
     // ---- tecla -> quadro pintado (V2-P03, V2-U23) ---------------------------
     // Ouvinte em captura: do instante do keydown ao primeiro callback depois
     // da pintura seguinte (rAF + MessageChannel). Mede o tempo ate a tecla
@@ -293,10 +327,13 @@ export function benchFixtureScript(snapshot, { mutations = false } = {}) {
 
     // ---- janelas: long tasks + intervalos entre quadros --------------------
     bench.startWindow = (name) => {
-      const state = { startedAt: nowMs(), longtasks: [], frames: [], last: null, rafId: 0, observer: null, active: true, longtaskError: null };
+      const state = { startedAt: nowMs(), longtasks: [], starts: [], phases: [], frames: [], last: null, rafId: 0, observer: null, active: true, longtaskError: null };
       try {
         state.observer = new PerformanceObserver((list) => {
-          for (const entry of list.getEntries()) state.longtasks.push(entry.duration);
+          for (const entry of list.getEntries()) {
+            state.longtasks.push(entry.duration);
+            state.starts.push(entry.startTime);
+          }
         });
         state.observer.observe({ type: "longtask", buffered: false });
       } catch (error) {
@@ -312,24 +349,52 @@ export function benchFixtureScript(snapshot, { mutations = false } = {}) {
       bench.windows[name] = state;
       return state.startedAt;
     };
+    // O GESTO DE CADA LONG TASK (29/09/2026, V2-P11): o roteiro marca o
+    // inicio de cada gesto; a long task e contada no gesto em que COMECOU.
+    // O \`performance.mark\` deixa a mesma fronteira visivel num trace.
+    bench.phase = (windowName, phaseName) => {
+      const state = bench.windows[windowName];
+      const at = nowMs();
+      try { performance.mark("bench:" + windowName + ":" + phaseName); } catch {}
+      if (state && state.active) state.phases.push({ name: phaseName, at });
+      return at;
+    };
+    const summarizeDurations = (durations) => {
+      let maxMs = null;
+      let totalMs = 0;
+      for (const duration of durations) {
+        totalMs += duration;
+        if (maxMs === null || duration > maxMs) maxMs = duration;
+      }
+      return { count: durations.length, maxMs, totalMs };
+    };
     bench.stopWindow = (name) => {
       const state = bench.windows[name];
       if (!state) return null;
       state.active = false;
       cancelAnimationFrame(state.rafId);
       if (state.observer) {
-        for (const entry of state.observer.takeRecords()) state.longtasks.push(entry.duration);
+        for (const entry of state.observer.takeRecords()) {
+          state.longtasks.push(entry.duration);
+          state.starts.push(entry.startTime);
+        }
         state.observer.disconnect();
       }
-      let maxMs = null;
-      let totalMs = 0;
-      for (const duration of state.longtasks) {
-        totalMs += duration;
-        if (maxMs === null || duration > maxMs) maxMs = duration;
-      }
+      const byPhase = state.phases.map((phase, index) => {
+        const until = index + 1 < state.phases.length ? state.phases[index + 1].at : Infinity;
+        const durations = state.longtasks.filter((_, i) => state.starts[i] >= phase.at && state.starts[i] < until);
+        return { phase: phase.name, ...summarizeDurations(durations), samples: durations };
+      });
+      const stoppedAt = nowMs();
       return {
-        durationMs: nowMs() - state.startedAt,
-        longtasks: { count: state.longtasks.length, maxMs, totalMs },
+        durationMs: stoppedAt - state.startedAt,
+        longtasks: summarizeDurations(state.longtasks),
+        ...(byPhase.length > 0 ? { longtasksByPhase: byPhase } : {}),
+        mapQuality: {
+          atStart: qualityAt(state.startedAt),
+          atEnd: qualityAt(stoppedAt),
+          fullMs: fullMsBetween(state.startedAt, stoppedAt),
+        },
         frameIntervals: state.frames,
         longtaskError: state.longtaskError,
       };
@@ -902,15 +967,123 @@ export async function heapCycles(cdp, cycles) {
 }
 
 // ---------------------------------------------------------------------------
+// Trace da janela de gestos (--trace, 29/09/2026, V2-P11)
+// ---------------------------------------------------------------------------
+
+/**
+ * As categorias do painel Performance do DevTools: tarefas (`toplevel`),
+ * eventos de timeline (script, estilo, layout, pintura), amostras de CPU do V8
+ * (para nomear a funcao dentro da tarefa), o rastro de invalidacao de estilo
+ * (qual no e qual mudanca mandaram recalcular o estilo) e `performance.mark`
+ * (a fronteira de cada gesto). O trace pesa no thread: os numeros de uma
+ * execucao com trace nao se comparam com os de uma sem; ele serve para
+ * ATRIBUIR, nao para medir.
+ */
+export const TRACE_CATEGORIES = Object.freeze([
+  "toplevel",
+  "devtools.timeline",
+  "disabled-by-default-devtools.timeline",
+  "disabled-by-default-devtools.timeline.frame",
+  "disabled-by-default-devtools.timeline.invalidationTracking",
+  "v8.execute",
+  "disabled-by-default-v8.cpu_profiler",
+  "blink.user_timing",
+]);
+
+/** `<base>.json` -> `<base>-<perfil>-<n>.json` (um arquivo por execucao medida). */
+export function traceFileFor(base, profile, runIndex) {
+  const stem = base.endsWith(".json") ? base.slice(0, -5) : base;
+  return `${stem}-${profile}-${runIndex}.json`;
+}
+
+/**
+ * Liga o `Tracing` do CDP na aba e devolve `stop(arquivo)`, que encerra,
+ * le o stream (`IO.read`) e grava o JSON no disco sem montar o trace inteiro
+ * em memoria. O `CdpClient` do gate nao expoe eventos; o ouvinte fica direto
+ * no socket, so pelo tempo do trace.
+ */
+export async function startTrace(page) {
+  let resolveComplete;
+  const complete = new Promise((resolvePromise) => {
+    resolveComplete = resolvePromise;
+  });
+  const onMessage = (event) => {
+    const message = JSON.parse(String(event.data));
+    if (message.method === "Tracing.tracingComplete")
+      resolveComplete(message.params);
+  };
+  page.socket.addEventListener("message", onMessage);
+  await page.send("Tracing.start", {
+    transferMode: "ReturnAsStream",
+    traceConfig: {
+      recordMode: "recordAsMuchAsPossible",
+      includedCategories: [...TRACE_CATEGORIES],
+    },
+  });
+  return {
+    async stop(file) {
+      await page.send("Tracing.end");
+      const { stream } = await withTimeout(
+        complete,
+        TIMEOUTS.TRACE_COMPLETE_TIMEOUT,
+        "TRACE_COMPLETE_TIMEOUT",
+      );
+      page.socket.removeEventListener("message", onMessage);
+      await mkdir(dirname(file), { recursive: true });
+      const handle = await open(file, "w");
+      try {
+        for (;;) {
+          const chunk = await page.send("IO.read", {
+            handle: stream,
+            size: 1 << 20,
+          });
+          if (chunk.data)
+            await handle.write(
+              chunk.base64Encoded
+                ? Buffer.from(chunk.data, "base64")
+                : chunk.data,
+            );
+          if (chunk.eof) break;
+        }
+      } finally {
+        await handle.close();
+        await page.send("IO.close", { handle: stream }).catch(() => {});
+      }
+      return file;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Uma execucao
 // ---------------------------------------------------------------------------
+
+/**
+ * Long tasks por gesto do roteiro (a tarefa conta no gesto em que comecou);
+ * `null` quando a janela nao marcou gestos.
+ */
+export function summarizeByPhase(phases) {
+  if (!Array.isArray(phases)) return null;
+  return phases.map(({ phase, count, maxMs, totalMs, samples }) => ({
+    phase,
+    count,
+    maxMs,
+    totalMs,
+    over50: samples.filter((ms) => ms >= 50).length,
+    over100: samples.filter((ms) => ms >= 100).length,
+    samples,
+  }));
+}
 
 export function summarizeWindow(window) {
   if (!window) return null;
   const frames = percentiles(window.frameIntervals);
+  const byPhase = summarizeByPhase(window.longtasksByPhase);
   return {
     durationMs: window.durationMs,
     longtasks: window.longtasks,
+    ...(byPhase ? { longtasksByPhase: byPhase } : {}),
+    mapQuality: window.mapQuality ?? null,
     longtaskError: window.longtaskError,
     raf: {
       frames: frames.n,
@@ -952,6 +1125,7 @@ async function measureRun({
   fixtureScript,
   benchScript,
   options,
+  trace = null,
 }) {
   const { targetId } = await browserCdp.send("Target.createTarget", {
     url: "about:blank",
@@ -1020,25 +1194,36 @@ async function measureRun({
 
     const gestureLog = {};
     let keyPaintMs = [];
+    const phase = (name) =>
+      evaluate(
+        page,
+        `globalThis.__mawallBench.phase("gestures", ${JSON.stringify(name)})`,
+      );
+    const tracing = trace ? await startTrace(page) : null;
     const { window: gestures } = await measuredWindow(
       page,
       "gestures",
       async () => {
+        await phase("rolar");
         gestureLog.scroll = await scrollDock(page);
+        await phase("selecionar");
         gestureLog.select = await selectCards(page, 5);
         const keysBefore = await evaluate(
           page,
           `globalThis.__mawallBench.keyPaint.length`,
         );
+        await phase("digitar");
         gestureLog.type = await typeSearch(page, "00000000");
         await delay(100);
         keyPaintMs = await evaluate(
           page,
           `globalThis.__mawallBench.keyPaint.slice(${keysBefore})`,
         );
+        await phase("mapa");
         gestureLog.map = await panZoomMap(page);
       },
     );
+    const traceFile = tracing ? await tracing.stop(trace) : null;
     await clearSearch(page);
     await delay(400);
 
@@ -1071,6 +1256,7 @@ async function measureRun({
     return {
       finalUrl: `${previewUrl}${ROUTE}`,
       wallClockMs: Date.now() - started,
+      ...(traceFile ? { traceFile } : {}),
       readiness: {
         pageMs: pageMark.atMs,
         dockCardsMs: dockMark.atMs,
@@ -1117,6 +1303,34 @@ const summarize = (values) => ({
   n: values.filter((v) => typeof v === "number").length,
 });
 
+/** Long tasks por gesto entre execucoes (mediana / max de cada contagem). */
+function phaseStats(runs) {
+  const names = [
+    ...new Set(
+      runs.flatMap((run) =>
+        (run.gestures?.longtasksByPhase ?? []).map((entry) => entry.phase),
+      ),
+    ),
+  ];
+  return names.map((phase) => {
+    const pick = (field) =>
+      runs.map(
+        (run) =>
+          run.gestures?.longtasksByPhase?.find(
+            (entry) => entry.phase === phase,
+          )?.[field] ?? null,
+      );
+    return {
+      phase,
+      count: summarize(pick("count")),
+      over50: summarize(pick("over50")),
+      over100: summarize(pick("over100")),
+      maxMs: summarize(pick("maxMs")),
+      totalMs: summarize(pick("totalMs")),
+    };
+  });
+}
+
 function aggregate(runs) {
   const pick = (path) => runs.map((run) => path(run));
   const windowStats = (name) => ({
@@ -1145,6 +1359,9 @@ function aggregate(runs) {
     ownPerFrameMs: summarize(
       pick((run) => run[name]?.mainThread?.ownPerFrameMs ?? null),
     ),
+    fullQualityMs: summarize(
+      pick((run) => run[name]?.mapQuality?.fullMs ?? null),
+    ),
   });
   return {
     runs: runs.length,
@@ -1160,6 +1377,7 @@ function aggregate(runs) {
     },
     idle: windowStats("idle"),
     gestures: windowStats("gestures"),
+    gesturesByPhase: phaseStats(runs),
     // Todas as teclas de todas as execucoes numa amostra so (8 por execucao).
     keyPaint: percentiles(runs.flatMap((run) => run.keyPaint?.samples ?? [])),
     heap: {
@@ -1273,6 +1491,7 @@ async function main() {
     "viewport",
     "out",
     "map-diag",
+    "trace",
   ]);
   const requested = parseList(flags.profiles);
   const profiles = requested ?? [
@@ -1294,6 +1513,10 @@ async function main() {
     headful: flags.headful === true || flags.headful === "true",
     viewport: parseViewport(flags.viewport),
     mapDiag: parseMapDiag(flags["map-diag"]),
+    trace:
+      typeof flags.trace === "string" && flags.trace !== ""
+        ? resolve(process.cwd(), flags.trace)
+        : null,
   };
   if (options.runs < 1)
     throw new Error("BENCH_INVALID_INTEGER: --runs precisa ser >= 1");
@@ -1374,9 +1597,13 @@ async function main() {
           fixtureScript,
           benchScript,
           options,
+          trace:
+            options.trace && !warmup
+              ? traceFileFor(options.trace, profile, index - options.warmup + 1)
+              : null,
         });
         process.stdout.write(
-          `doca ${formatMs(result.readiness.dockCardsMs)} ms · cartoes de corrida ${formatMs(result.readiness.runCardsFromClickMs)} ms · parado: ${result.idle?.longtasks.count ?? "—"} long tasks, rAF p95 ${formatMs(result.idle?.raf.p95)} ms · gestos: ${result.gestures?.longtasks.count ?? "—"} long tasks, rAF p95 ${formatMs(result.gestures?.raf.p95)} ms · heap Δ ${formatBytes(result.heap.deltaBytes)} · 503/sem resposta: ${result.requestsOutsideAllowlist.length}\n`,
+          `doca ${formatMs(result.readiness.dockCardsMs)} ms · cartoes de corrida ${formatMs(result.readiness.runCardsFromClickMs)} ms · parado: ${result.idle?.longtasks.count ?? "—"} long tasks, rAF p95 ${formatMs(result.idle?.raf.p95)} ms · gestos: ${result.gestures?.longtasks.count ?? "—"} long tasks (${(result.gestures?.longtasksByPhase ?? []).map((entry) => `${entry.phase} ${entry.count}/${formatMs(entry.maxMs)}`).join(", ")}), rAF p95 ${formatMs(result.gestures?.raf.p95)} ms · modo completo: parado ${formatMs(result.idle?.mapQuality?.fullMs)} ms, gestos ${formatMs(result.gestures?.mapQuality?.fullMs)} ms · heap Δ ${formatBytes(result.heap.deltaBytes)} · 503/sem resposta: ${result.requestsOutsideAllowlist.length}\n`,
         );
         runs.push({ index: index + 1, warmup, ...result });
       }
@@ -1396,6 +1623,7 @@ async function main() {
           headless: !options.headful,
           route: ROUTE,
           mapDiag: options.mapDiag ? "on" : "off",
+          ...(options.trace ? { trace: "on (numeros nao comparaveis)" } : {}),
         },
         environment: {
           ...environment,
@@ -1630,6 +1858,44 @@ function renderMarkdown(
     "## Roteiro de gestos (rolar a doca, 5 selecoes, 8 teclas a 120 ms, pan + zoom no mapa)",
     "",
     markdownTable(windowHeaders, windowRows("gestures")),
+    "",
+    "### Long tasks por gesto (a tarefa conta no gesto em que comecou; mediana / max)",
+    "",
+    markdownTable(
+      [
+        "perfil",
+        "gesto",
+        "long tasks (n)",
+        ">= 50 ms",
+        ">= 100 ms",
+        "maior (ms)",
+        "total (ms)",
+      ],
+      perProfile.flatMap((entry) =>
+        (entry.aggregate.gesturesByPhase ?? []).map((row) => [
+          entry.profile,
+          row.phase,
+          medMax(row.count, formatCount),
+          medMax(row.over50, formatCount),
+          medMax(row.over100, formatCount),
+          medMax(row.maxMs),
+          medMax(row.totalMs),
+        ]),
+      ),
+    ),
+    "",
+    "### Modo do mapa por janela (ms no modo completo; mediana / max)",
+    "",
+    "O medidor de qualidade troca o mapa para o modo leve quando o aparelho engasga (menos desenho: sem tracejado andando, sem blur). Uma janela passada mais tempo no modo completo desenha mais; compare as long tasks com esta coluna ao lado.",
+    "",
+    markdownTable(
+      ["perfil", "parado", "gestos"],
+      perProfile.map((entry) => [
+        entry.profile,
+        medMax(entry.aggregate.idle.fullQualityMs),
+        medMax(entry.aggregate.gestures.fullQualityMs),
+      ]),
+    ),
     "",
     "## Thread principal por janela (`Performance.getMetrics`; mediana / max entre execucoes)",
     "",

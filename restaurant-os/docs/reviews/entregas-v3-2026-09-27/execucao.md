@@ -5537,3 +5537,114 @@ aparecer na hora, em vez de chegar por reclamação de cliente.
 | Configurações | 392,30 KiB de 400 |
 
 Nenhum teto subiu.
+
+## Quatro frentes finais: integração, medição e junção com a `main` (29/09/2026)
+
+Pedido do dono: fechar os quatro itens que dependiam desta VM, para sobrar
+só o que depende dele:
+- aparelho físico;
+- máquina com GPU e Mapbox;
+- sandbox do iFood Sob Demanda.
+
+Desde 29/09 o merge só acontece com permissão explícita dele. O trabalho fica
+na branch `permis/gracious-albattani-ej9gob` (PR #396, rascunho).
+
+### O que entrou, por frente
+
+| Frente | Requisitos | Commits na branch |
+| --- | --- | --- |
+| B: geometria por referência | V2-P23 | `31f84a8a`, `c30455f7`, `2b73d235` |
+| C: mil paradas sem long task | V2-P11 | `e2ede9f1`, `0d2f3e78`, `b90d1e9f`, `ab856d55`, `5955ac0f`, `c45c0ace`, `1a35f4c5`, `6fce438f` |
+| D: prova das mil paradas e memória | V3-PER03, V3-PER04, V2-P05 | `b172f11e`, `319426df`, `94ccb463` |
+| A: feedback do toque | V3-PER01, V2-P04 | `f3b77bcf`, `3164fcee`, `0febb155` |
+| Bench | — | `79bcc8bd` (`--trace` e `--quality` no cenário de comandos) |
+| Medição e matriz | — | `d1d63c99` |
+
+As frentes rodaram em árvores próprias e entraram por cherry-pick.
+
+### Decisões da integração
+
+- **Conflito B × C na releitura da Central** (`RoutesDeliveries.tsx`). A B
+  trocou a busca do instantâneo pela leitura por referência; a C passou a
+  compartilhar a geometria igual com o cache (`shareRouteGeometry`). Ficaram as
+  duas: a leitura por referência hidrata, e o `shareRouteGeometry` ainda vale
+  no modo inteiro (API antiga ou referência perdida).
+- **Alarme de pedido refeito.** A frente A achou o custo certo: o primeiro
+  `AudioContext`, 46 a 107 ms dentro do `pointerdown`. A correção dela, porém,
+  criava o contexto depois do gesto, e no Safari isso deixaria o primeiro toque
+  do balcão sem destravar o som. A versão integrada (`0febb155`):
+  - cria o contexto na tela ociosa, depois da montagem;
+  - deixa o gesto só com o `resume()`;
+  - se o gesto chegar antes da preparação, cria ali mesmo, como antes.
+
+  Prova: `o-alarme-destrava-no-primeiro-gesto.behavior.test.mjs`, com a regra
+  do Safari. O contrato do alarme amarra o ouvinte ao `unlockAudio` direto. O
+  commit `3e808cec` da frente não entrou.
+- **O ocupado do toque sempre volta** (`3164fcee`). O comando sai numa tarefa
+  depois do quadro. Se ele lançasse sincronamente, o planejador ficava com o
+  fechar desabilitado. Agora o ocupado volta em `finally`, ou em `catch` no
+  planejador.
+
+### Medição final (máquina parada)
+
+A bateria inteira rodou sobre `43a605de`. Os números e o trace estão em
+`performance.md`, seção "Quatro frentes finais"; os relatórios, em
+`bench-final/final/`. Resumo:
+
+- **V2-P23, aprovado.** A releitura por referência fica 79,7% a 90% menor
+  em gzip e não pede geometria.
+- **V3-PER03, aprovado.** 230 + 309 + 461 = 1.000, busca exata e DOM
+  limitado. O desvio é o gesto de mapa, documentado.
+- **V3-PER04 e V2-P05, aprovados.** Em 60 min, o heap sobe 0,5 MiB até o
+  minuto 30 e fica plano até o 60. O censo de ouvintes fica entre 712 e 751, e
+  o degrau do contador está explicado.
+- **V3-PER01 e V2-P04, reprovados.** Toque → quadro p95 de 127 a 145 ms.
+  - O trace mostra o handler abaixo de 12 ms e o comando depois do quadro.
+  - O quadro espera o raster por software da animação do tracejado das rotas.
+    No modo leve, confirmar e recolher dão 81 e 71 ms.
+  - Abrir o planejador fica entre 131 e 177 ms em todos os modos.
+- **V2-P11, reprovado.** A lista cumpre, mas o pan/zoom do Leaflet por
+  software com mil paradas tem 4 long tasks ≥ 100 ms (a maior, 302 ms).
+
+**Matriz: 221 aprovados, 3 reprovados, 6 bloqueados por fonte externa, de
+230.** Nenhuma meta mudou.
+
+### A `main` na branch
+
+A branch nasceu de `9373a79c`. Até `23291bc4` entraram 9 PRs na `main`:
+#366, #367, #368, #369, #370, #371, #372, #373 e #374. Nenhum mexe em
+entregas.
+
+- **Sobreposição de arquivos:**
+  - `apps/web/src/lib/api.ts`: o #374 acrescentou o importador do Mercado
+    Pago;
+  - `services/api/src/auth/route-authority-inventory.spec.ts`: rotas novas dos
+    dois lados.
+
+  As duas juntaram sem conflito.
+- **Migração:** o #371 traz a do diário de comandos (sequência monotônica). O
+  gate a aplica no banco de teste.
+- **Merge:** normal, sem rebase nem force-push, em `dc2c6e18`.
+
+### Gate do fechamento
+
+- **Primeira rodada, no `dc2c6e18`: reprovada** na etapa 41, a adoção de
+  i18n. Os acentos hardcoded de `order-alarm.ts` subiram de 118 para 130,
+  todos do comentário novo do `prepareAudio`.
+- **Correção:** o comentário foi reescrito sem acento, no `6185b719`. O teto
+  da catraca não mudou; o arquivo ficou abaixo da linha de base.
+- **Segunda rodada:** `pnpm gate:local -- --required --fail-fast` no
+  `6185b719`, OK, 53 etapas verdes em 25,2 min.
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários da API | 681 suítes, 9.479 testes |
+| Integração | 139 suítes, 1.073 testes |
+| `pnpm test:e2e` | 13 suítes, 41/41 |
+| Painel (contratos do front) | 3.747 testes, 0 falhas |
+| Orçamento de lint da API | 897, PASS (igual) |
+| `/app/delivery` | 398,44 KiB de 400 |
+| Configurações | 394,13 KiB de 400 |
+| JS de entrada | 163,21 KiB de 165 |
+
+Nenhum teto subiu.

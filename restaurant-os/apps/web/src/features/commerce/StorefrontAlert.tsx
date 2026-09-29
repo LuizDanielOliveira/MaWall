@@ -23,6 +23,7 @@ import {
 import {
   holdScreenAwake,
   onAlarmState,
+  prepareAudio,
   startAlarm,
   stopAlarm,
   unlockAudio,
@@ -457,12 +458,16 @@ export function StorefrontAlert({
   useEffect(() => () => stopAlarm(), []);
 
   // Qualquer gesto do usuario serve para destravar o audio, e tentamos a cada
-  // um: a permissao nao e vitalicia e o navegador nao avisa quando cai.
+  // um: a permissao nao e vitalicia e o navegador nao avisa quando cai. O
+  // contexto nasce antes, na tela ociosa (`prepareAudio`): criar e caro e nao
+  // pode cair no quadro do primeiro toque; o gesto so retoma (V3-PER01).
   useEffect(() => {
+    const cancelPrepare = prepareAudio();
     const unlock = () => void unlockAudio();
     window.addEventListener("pointerdown", unlock);
     window.addEventListener("keydown", unlock);
     return () => {
+      cancelPrepare();
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
     };

@@ -321,6 +321,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /delivery/incidents/:incidentId | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/isochrone | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/location | delivery.view | ReleaseCapabilityGuard',
+  // 29/09/2026 (Entregas V3, V2-P23) — as coordenadas das pernas por
+  // referencia, a outra metade de `map-snapshot?geometry=ref`. `delivery.view`,
+  // como o mapa, e escopada pela filial do token: a referencia de outra filial
+  // nao e achada. So coordenadas de rota — nenhum dado de cliente.
+  'GET /delivery/map-geometry | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/map-snapshot | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/overview | delivery.view | ReleaseCapabilityGuard',
   // 26/09/2026 — A CORRIDA. Ler a ficha (resumo do recolhimento: especie

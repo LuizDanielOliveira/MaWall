@@ -197,7 +197,12 @@ interface Vehicle {
   lastPositionMs: number;
   /** Parado no destino (classe `is-parked`, trocada so na transicao). */
   parked: boolean;
-  element: HTMLElement | null;
+  /**
+   * O DESENHO da moto (`.rd-vehicle-art`): o laco gira ELE, pelo `transform`
+   * (o mesmo `rotate()` da folha). Escrever `--bearing` no `.rd-veh` fazia o
+   * marcador inteiro herdar a mudanca a cada passo (V2-P11, 29/09/2026).
+   */
+  element: SVGElement | null;
   /** A raiz do marcador (o `leaflet-marker-icon`): e nela que as classes de
    *  movimento entram, como na raiz `rd-mbx-marker` do Mapbox. */
   root: HTMLElement | null;
@@ -303,7 +308,8 @@ function setVehicleLive(layer: L.LayerGroup, vehicle: Vehicle, live: boolean) {
   }
   vehicle.marker.addTo(layer);
   vehicle.root = vehicle.marker.getElement() ?? null;
-  vehicle.element = vehicle.root?.querySelector<HTMLElement>(".rd-veh") ?? null;
+  vehicle.element =
+    vehicle.root?.querySelector<SVGElement>(".rd-vehicle-art") ?? null;
 }
 
 function prefersReducedMotion() {
@@ -337,8 +343,11 @@ interface RunLines {
 /**
  * A linha da corrida no NIVEL pedido, do cache por (assinatura, nivel) — o
  * par de `runLineFor` do Mapbox, em [lat, lng]. Douglas-Peucker com as
- * paradas de ancora: a poda e do desenho, o plano fica inteiro.
+ * paradas de ancora: a poda e do desenho, o plano fica inteiro. A linha em
+ * [lat, lng] e UMA por corrida: e nela que o geo-sim guarda a importancia,
+ * e trocar de nivel so recorta (V2-P11, 29/09/2026).
  */
+const runLatLngs = new WeakMap<DeliveryRun, [number, number][]>();
 function runLatLngsAt(
   run: DeliveryRun,
   level: number,
@@ -349,7 +358,11 @@ function runLatLngsAt(
   const cached = cache.get(key);
   if (cached) return cached;
   onRebuild();
-  const latLng = run.path.map(([lng, lat]) => [lat, lng] as [number, number]);
+  let latLng = runLatLngs.get(run);
+  if (!latLng) {
+    latLng = run.path.map(([lng, lat]) => [lat, lng] as [number, number]);
+    runLatLngs.set(run, latLng);
+  }
   return cache.set(
     key,
     simplifyRoutePath(latLng, {
@@ -720,10 +733,14 @@ export const LeafletDeliveryMap = memo(
           nameInteractiveMarker(marker, markerLabel);
         }
         diag.note(`pins:${reason}:rich=${rich.size}`);
-        // Os leves: circulos em canvas, reconciliados por assinatura.
+        // Os leves: circulos em canvas, reconciliados por assinatura. Quem sai
+        // da camada leve e quem virou rico ou sumiu — as duas perguntas por
+        // conjunto: `light.some` aqui dentro eram ~1 milhao de comparacoes por
+        // chamada com mil paradas, e esta funcao roda em todo `moveend`
+        // (V2-P11, 29/09/2026).
         const light = records.filter((record) => !rich.has(record.id));
         for (const [id, marker] of lightMarkers.current) {
-          if (light.some((record) => record.id === id)) continue;
+          if (!rich.has(id) && pinData.current.has(id)) continue;
           lightLayer.current?.removeLayer(marker);
           lightMarkers.current.delete(id);
           lightSignatures.current.delete(id);
@@ -1223,9 +1240,14 @@ export const LeafletDeliveryMap = memo(
       // As corridas cujo tracejado precisa subir de novo (ver `elevarFluxo`).
       const fluxosParaSubir = new Set<string>();
       // A corrida da entrega selecionada nasce em detalhe CHEIO; as outras,
-      // no nivel do zoom (ver `applyRunDetail`).
-      const selectedRunId = selectedId
-        ? (runPlan.byDelivery.get(selectedId)?.run.id ?? null)
+      // no nivel do zoom (ver `applyRunDetail`). A selecao e lida do ref, e
+      // NAO e dependencia deste efeito (V2-P11, 29/09/2026): trocar o
+      // destaque relia as mil entregas, traduzia e formatava mil rotulos e
+      // reconciliava tudo. Quem acompanha a selecao sao os efeitos dela
+      // (`reconcileRichPins("selection")`, o balao e `applyRunDetail`).
+      const focusId = clearSelectionRef.current.selectedId;
+      const selectedRunId = focusId
+        ? (runPlan.byDelivery.get(focusId)?.run.id ?? null)
         : null;
       const rebuilt = () => diag.count("sourceGeometryRebuilds");
 
@@ -1512,8 +1534,9 @@ export const LeafletDeliveryMap = memo(
             lastPositionMs: 0,
             parked: false,
             element:
-              marker.getElement()?.querySelector<HTMLElement>(".rd-veh") ??
-              null,
+              marker
+                .getElement()
+                ?.querySelector<SVGElement>(".rd-vehicle-art") ?? null,
             root: marker.getElement() ?? null,
             moving: false,
           };
@@ -1581,7 +1604,6 @@ export const LeafletDeliveryMap = memo(
       courierColor,
       couriersById,
       showDelivered,
-      selectedId,
       reconcileRichPins,
       applyRunDetail,
       diag,
@@ -1915,11 +1937,13 @@ export const LeafletDeliveryMap = memo(
           );
           vehicle.marker.setLatLng(pos);
           // Rumo continuo: a folha suaviza a rotacao (transition 400 ms) e a
-          // virada de 359 para 1 grau nao gira ao contrario.
+          // virada de 359 para 1 grau nao gira ao contrario. O giro vai no
+          // desenho, nao herdado (ver `Vehicle.element`).
           const bearing = unwrapBearing(vehicle.lastBearing, brg);
           if (!(Math.abs(bearing - vehicle.lastBearing) < 0.5)) {
             vehicle.lastBearing = bearing;
-            vehicle.element?.style.setProperty("--bearing", `${bearing}deg`);
+            if (vehicle.element)
+              vehicle.element.style.transform = `rotate(${bearing}deg)`;
           }
           if (idx !== vehicle.lastIdx || fraction >= 1) {
             vehicle.traveled.setLatLngs([

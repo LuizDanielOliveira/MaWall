@@ -67,6 +67,24 @@ test("tenta destravar o audio em QUALQUER gesto, repetidamente", () => {
   assert.match(alarm, /ctx\.resume\(\)/, "precisa retomar o AudioContext");
 });
 
+test("o gesto destrava DENTRO dele; so a criacao do contexto sai do toque", () => {
+  // Safari so aceita `resume()` dentro do gesto: adiar o destravar faria o
+  // primeiro toque do balcao nao destravar. O que sai do toque e so criar
+  // (`prepareAudio`, na tela ociosa). Prova de comportamento:
+  // o-alarme-destrava-no-primeiro-gesto.behavior.test.mjs.
+  assert.match(
+    banner,
+    /const unlock = \(\) => void unlockAudio\(\);/,
+    "o ouvinte de gesto chama unlockAudio direto, sem adiar",
+  );
+  assert.match(banner, /prepareAudio\(\)/, "a montagem prepara o contexto");
+  assert.match(
+    alarm,
+    /requestIdleCallback/,
+    "a criacao vai para a tela ociosa",
+  );
+});
+
 test("elege um tocador entre abas com um lock que morre junto com a aba", () => {
   // `localStorage` sobreviveria a aba morta e deixaria todo mundo mudo.
   assert.match(alarm, /navigator\.locks/, "usa Web Locks para eleicao");
