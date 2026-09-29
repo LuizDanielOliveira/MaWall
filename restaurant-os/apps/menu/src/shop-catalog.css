@@ -1,0 +1,17 @@
+/*
+ * AS TELAS DO CATALOGO (Loja App v5, onda 0 — 29/09/2026).
+ *
+ * Folha da camada `screens` para as telas que VENDEM: a Home nas variantes
+ * capa/promo (banners, stories, colecoes), a pagina e a folha do produto, o
+ * montador (meio a meio) e a sacola como tela (`/sacola`, D31) — §1.2 a §1.4
+ * do plano 09-plan-v1. Nasce VAZIA de proposito: a onda 0 so registra a
+ * camada e a ordem de import, para que a primeira regra escrita na onda 2a ja
+ * entre dentro de camada — regra fora de camada vence TODAS as camadas.
+ *
+ * Regras herdadas da casa: `font-size` so por papel da escala
+ * (`var(--store-text-*)`); nenhum `!important` (orcamento zero em
+ * css-cascade.test.mjs); cursor de acao so em elemento que o TSX renderiza
+ * como controle.
+ */
+@layer screens {
+}

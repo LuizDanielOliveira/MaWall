@@ -1,5 +1,5 @@
 {
-  "version": 14,
+  "version": 15,
   "scopeClasses": {
     "global": [
       "PlatformRetentionRun",
@@ -36,7 +36,12 @@
       "EmailDeliveryAttempt",
       "TenantFeatureFlagEvent",
       "AiChatTenantSlot",
-      "AiChatUserRateLimit"
+      "AiChatUserRateLimit",
+      "StoreCustomerAccount",
+      "StoreCustomerSession",
+      "StoreCustomerAddress",
+      "LoyaltyProgram",
+      "LoyaltyReward"
     ],
     "branchRequired": [
       "AiActionExecution",
@@ -146,7 +151,12 @@
       "TableSessionEvent",
       "TableStatusHistory",
       "WaitlistEntry",
-      "WasteRecord"
+      "WasteRecord",
+      "StorefrontBanner",
+      "StorefrontStory",
+      "StoreCustomerOtp",
+      "StoreOrderReview",
+      "TableQrToken"
     ],
     "branchOptional": [
       "User",
@@ -171,7 +181,8 @@
       "PartnerApplication",
       "ApiCredential",
       "WebhookEndpoint",
-      "WebhookDelivery"
+      "WebhookDelivery",
+      "LoyaltyLedgerEntry"
     ],
     "inherited": [
       "RolePermission",
@@ -438,88 +449,164 @@
       "model": "IntegrationProductionGrant",
       "field": "connection",
       "target": "IntegrationConnection",
-      "fields": ["tenantId", "branchId", "connectionId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "connectionId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "IntegrationProductionGrant_scope_fkey"
     },
     {
       "model": "PaymentSettlementImport",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "PaymentSettlementImport_tenantId_branchId_fkey"
     },
     {
       "model": "PaymentSettlementEntry",
       "field": "import",
       "target": "PaymentSettlementImport",
-      "fields": ["tenantId", "branchId", "importId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "importId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "PaymentSettlementEntry_import_scope_fkey"
     },
     {
       "model": "PaymentSettlementEntry",
       "field": "paymentCharge",
       "target": "PaymentCharge",
-      "fields": ["tenantId", "branchId", "paymentChargeId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "paymentChargeId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "PaymentSettlementEntry_charge_scope_fkey"
     },
     {
       "model": "PaymentSettlementEntry",
       "field": "refundIntent",
       "target": "RefundIntent",
-      "fields": ["tenantId", "branchId", "refundIntentId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "refundIntentId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "PaymentSettlementEntry_refund_scope_fkey"
     },
     {
       "model": "OperationalMetricCaptureCheckpoint",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "OperationalMetricCaptureCheckpoint_tenantId_branchId_fkey"
     },
     {
       "model": "SinapseArrivalBranchConfig",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "SinapseArrivalBranchConfig_tenantId_branchId_fkey"
     },
     {
       "model": "SinapseArrivalOutcome",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "SinapseArrivalOutcome_tenantId_branchId_fkey"
     },
     {
       "model": "SinapsePackagingProfile",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "SinapsePackagingProfile_tenantId_branchId_fkey"
     },
     {
       "model": "SinapseQualityRule",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "SinapseQualityRule_tenantId_branchId_fkey"
     },
     {
       "model": "SinapseQualityRule",
       "field": "packaging",
       "target": "SinapsePackagingProfile",
-      "fields": ["tenantId", "branchId", "packagingProfileId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "packagingProfileId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "SinapseQualityRule_packaging_fkey"
     },
     {
@@ -1365,6 +1452,122 @@
         "id"
       ],
       "constraint": "PaymentTerminal_tenantId_branchId_fkey"
+    },
+    {
+      "model": "StoreCustomerSession",
+      "field": "account",
+      "target": "StoreCustomerAccount",
+      "fields": [
+        "tenantId",
+        "accountId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "StoreCustomerSession_account_scope_fkey"
+    },
+    {
+      "model": "StoreCustomerAddress",
+      "field": "account",
+      "target": "StoreCustomerAccount",
+      "fields": [
+        "tenantId",
+        "accountId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "StoreCustomerAddress_account_scope_fkey"
+    },
+    {
+      "model": "LoyaltyLedgerEntry",
+      "field": "account",
+      "target": "StoreCustomerAccount",
+      "fields": [
+        "tenantId",
+        "accountId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "LoyaltyLedgerEntry_account_scope_fkey"
+    },
+    {
+      "model": "LoyaltyReward",
+      "field": "product",
+      "target": "Product",
+      "fields": [
+        "tenantId",
+        "productId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "LoyaltyReward_product_scope_fkey"
+    },
+    {
+      "model": "StoreOrderReview",
+      "field": "ticket",
+      "target": "PublicOrderTicket",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "ticketId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "StoreOrderReview_ticket_scope_fkey"
+    },
+    {
+      "model": "TableQrToken",
+      "field": "table",
+      "target": "RestaurantTable",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "tableId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "TableQrToken_table_scope_fkey"
+    },
+    {
+      "model": "Coupon",
+      "field": "storeCustomerAccount",
+      "target": "StoreCustomerAccount",
+      "fields": [
+        "tenantId",
+        "storeCustomerAccountId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "Coupon_account_scope_fkey"
+    },
+    {
+      "model": "PublicOrderTicket",
+      "field": "storeCustomerAccount",
+      "target": "StoreCustomerAccount",
+      "fields": [
+        "tenantId",
+        "storeCustomerAccountId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "PublicOrderTicket_account_scope_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -1514,7 +1717,23 @@
     "AiChatUserRateLimit_count_check",
     "StorefrontHourlyVisit_tenantId_branchId_fkey",
     "PaymentProviderAccount_tenantId_branchId_fkey",
-    "PaymentTerminal_tenantId_branchId_fkey"
+    "PaymentTerminal_tenantId_branchId_fkey",
+    "StorefrontBanner_tenantId_branchId_fkey",
+    "StorefrontStory_tenantId_branchId_fkey",
+    "StoreCustomerAccount_tenantId_fkey",
+    "StoreCustomerOtp_tenantId_branchId_fkey",
+    "StoreCustomerSession_account_scope_fkey",
+    "StoreCustomerAddress_account_scope_fkey",
+    "Coupon_account_scope_fkey",
+    "PublicOrderTicket_account_scope_fkey",
+    "StoreOrderReview_tenantId_branchId_fkey",
+    "StoreOrderReview_ticket_scope_fkey",
+    "LoyaltyProgram_tenantId_fkey",
+    "LoyaltyReward_tenantId_fkey",
+    "LoyaltyReward_product_scope_fkey",
+    "LoyaltyLedgerEntry_account_scope_fkey",
+    "TableQrToken_tenantId_branchId_fkey",
+    "TableQrToken_table_scope_fkey"
   ],
   "acceptedDebt": [
     {

@@ -15,8 +15,12 @@
  *
  *   1. Toda chamada Prisma precisa de `tenantId` E `branchId` DENTRO do
  *      container que decide o escopo: `where` para ler/atualizar/apagar, `data`
- *      para criar, os dois para `upsert`. Exceção única e nomeada: o resolvedor
- *      de slug, que por definição consulta ANTES de saber qual é o tenant.
+ *      para criar, os dois para `upsert` — como PROPRIEDADE do primeiro nível
+ *      do literal (ou dentro de `AND`), lida da árvore e não do texto: chave
+ *      em ramo `OR`/`NOT`, em comentário ou como valor de string não escopa
+ *      nada (29/09/2026, revisão adversarial da onda 0). Exceção única e
+ *      nomeada: o resolvedor de slug, que por definição consulta ANTES de
+ *      saber qual é o tenant.
  *
  *   2. Nenhum `include:` ou `select:` de relação. O guard de runtime do Prisma
  *      só inspeciona linhas de TOPO do resultado — um registro trazido por
@@ -127,6 +131,110 @@ const GLOBAL_SWEEP_ALLOWLIST = [
   },
 ];
 
+/**
+ * LEITURAS DE TENANT INTEIRO AUTORIZADAS — lista fechada, escrita à mão
+ * (Loja App v5, onda 0 — 29/09/2026, plano 09-plan-v1 §3.2 / D24).
+ *
+ * A regra 1 exige `tenantId` E `branchId`. Ela está certa para tudo o que
+ * este módulo fazia até aqui: cardápio, preço, pedido, cotação — coisas de UMA
+ * filial. A Loja App v5 traz três coisas que são do TENANT por definição, e
+ * não de uma filial: a conta do cliente (uma pessoa, um telefone, várias
+ * filiais da mesma rede), o clube de pontos (programa da rede) e a lista de
+ * filiais irmãs (que existe para ATRAVESSAR filiais). Exigir `branchId`
+ * nessas consultas não protege nada — e um `branchId` colocado "para passar no
+ * gate" quebraria em silêncio a conta de quem pede em duas filiais.
+ *
+ * A alternativa (mover esses serviços para fora de `public-store/**`) foi
+ * rejeitada em D24: colocaria rotas cuja entrada é o slug do visitante debaixo
+ * do gate global de catraca, que tolera dívida herdada — exatamente a
+ * situação para a qual este gate de zero existe.
+ *
+ * O QUE UMA ENTRADA RELAXA, E O QUE ELA NÃO RELAXA. Ela relaxa APENAS a regra
+ * `sem-branch`. Continua obrigatório o `tenantId` literal no container que
+ * decide a linha, e passa a ser obrigatória PELO MENOS UMA das chaves de
+ * identidade declaradas em `identityKeys` no mesmo container — a coluna que
+ * prende a consulta a UMA conta, UMA sessão, UM programa (`tokenHash`,
+ * `accountId`, `phoneE164`, `id` ...). Sem isso, `storeCustomerSession.findFirst({
+ * where: { tenantId } })` seria "a primeira sessão de qualquer cliente do
+ * tenant" — o vazamento que a regra existe para impedir. A CHAVE É ESTRUTURAL:
+ * precisa ser propriedade do PRIMEIRO NÍVEL do container (ou de um objeto
+ * dentro de `AND`); `OR: [{ tokenHash }, { revokedAt: null }]`, `NOT: {
+ * tokenHash }`, um comentário ou um valor `'tokenHash'` não prendem nada e
+ * reprovam por `sem-identidade` (ver `firstLevelKeys`). `include` continua
+ * proibido; a autorização vale por (arquivo, modelo, operação), como a de
+ * varredura global.
+ *
+ * ENTRADA MORTA REPROVA (`allowlist-morta`), pelo mesmo motivo da lista acima:
+ * permissão órfã é herança gratuita para a próxima consulta do mesmo formato.
+ * ENTRADA SEM `identityKeys` OU SEM `reason` REPROVA (`allowlist-invalida`):
+ * uma autorização sem coluna de identidade seria a regra 1 desligada.
+ *
+ * ZERO ENTRADAS HOJE, de propósito. Esta onda entrega o MECANISMO e as provas
+ * dele; cada onda seguinte (1b: `public-branches.service.ts`, `customer/**`,
+ * `loyalty/**`) acrescenta as SUAS linhas aqui, na PR que cria a consulta —
+ * append-only, com a coluna de identidade que o plano §3.2 lista para cada
+ * uma. Uma entrada que chegar sem consulta correspondente reprova no mesmo
+ * instante.
+ *
+ * @type {Array<{ file: string, model: string, operation: string, identityKeys: string[], reason: string }>}
+ */
+const TENANT_WIDE_ALLOWLIST = [];
+
+/**
+ * Uma entrada de tenant inteiro está bem formada? Sem `identityKeys` (ou com
+ * uma chave que é só de escopo) ela seria a regra 1 desligada; sem `reason`
+ * ninguém saberia por que ela existe daqui a seis meses.
+ */
+function invalidTenantWideEntries(allowlist) {
+  const findings = [];
+  for (const entry of allowlist) {
+    const keys = Array.isArray(entry.identityKeys)
+      ? entry.identityKeys.filter(
+          (key) => typeof key === "string" && key.length > 0 && !SCOPE_KEYS.has(key),
+        )
+      : [];
+    const problems = [];
+    if (keys.length === 0) {
+      problems.push(
+        "precisa de pelo menos uma chave de identidade em `identityKeys` (e tenantId/branchId nao contam)",
+      );
+    }
+    if (typeof entry.reason !== "string" || entry.reason.trim().length < 40) {
+      problems.push("precisa de `reason` escrita (>= 40 caracteres)");
+    }
+    if (!OPERATIONS.has(entry.operation)) {
+      problems.push(`operacao desconhecida: ${entry.operation}`);
+    }
+    if (problems.length > 0) {
+      findings.push({
+        file: String(entry.file),
+        line: 0,
+        rule: "allowlist-invalida",
+        detail: `${entry.model}.${entry.operation}: ${problems.join("; ")}`,
+      });
+    }
+  }
+  return findings;
+}
+
+/**
+ * As entradas que nenhuma consulta usou. Compartilhada entre `main` e o
+ * autoteste para que a regra "allowlist morta reprova" seja provada, e não só
+ * executada.
+ */
+function deadEntries(allowlist, listName) {
+  return allowlist
+    .filter((entry) => !entry.used)
+    .map((entry) => ({
+      file: entry.file,
+      line: 0,
+      rule: "allowlist-morta",
+      detail:
+        `nenhuma consulta ${entry.model}.${entry.operation} neste arquivo. ` +
+        `Remova a entrada de ${listName}.`,
+    }));
+}
+
 const OPERATIONS = new Set([
   "findMany",
   "findFirst",
@@ -212,7 +320,7 @@ function scopeContainersFor(op) {
  * Analisa UM arquivo. Separado de `main` para que o autoteste possa alimentar
  * fontes sintéticas — inclusive a consulta que derrubou a versão anterior.
  */
-function analyzeSource(rel, text, allowlist) {
+function analyzeSource(rel, text, allowlist, tenantWideAllowlist = []) {
   const scopedDelegates = loadScopedDelegatesCached();
   const base = rel.split("/").pop();
   const findings = [];
@@ -236,6 +344,114 @@ function analyzeSource(rel, text, allowlist) {
       if (keyOf(property) === key) return property;
     }
     return undefined;
+  };
+
+  /**
+   * As chaves que PRENDEM uma consulta, lidas da arvore: as propriedades do
+   * primeiro nivel do literal de objeto (`{ tenantId }` e `{ tenantId: x }`
+   * contam igual), mais as dos objetos dentro de `AND` (uma conjuncao so
+   * estreita) e as de dentro de um SELETOR DE UNICA COMPOSTA — `tenantId_id:
+   * { tenantId, id }`, `tenantId_branchId_date: { ... }` —, que e a forma que
+   * o Prisma da a um `findUnique`/`upsert` por chave composta e tambem e uma
+   * conjuncao (todas as colunas do nome, e a chave e um nome com `_`).
+   *
+   * `OR` e `NOT` ficam de fora de proposito — uma chave la dentro nao
+   * restringe nada —, e um `...spread` e opaco: o gate nao le o que ele traz,
+   * entao nao conta. Container que nao e literal de objeto devolve o conjunto
+   * vazio, e a consulta reprova por sem-tenant/sem-branch com a explicacao no
+   * `detail`.
+   */
+  const firstLevelEntries = (node) => {
+    /** chave -> no do valor (`null` no shorthand `{ tenantId }`). */
+    const entries = new Map();
+    if (!node || !ts.isObjectLiteralExpression(node)) return entries;
+    for (const property of node.properties) {
+      if (ts.isShorthandPropertyAssignment(property)) {
+        entries.set(property.name.text, null);
+        continue;
+      }
+      if (!ts.isPropertyAssignment(property)) continue;
+      const key = keyOf(property);
+      if (key === "AND") {
+        const branches = ts.isArrayLiteralExpression(property.initializer)
+          ? property.initializer.elements
+          : [property.initializer];
+        for (const branch of branches) {
+          for (const [nested, value] of firstLevelEntries(branch)) entries.set(nested, value);
+        }
+        continue;
+      }
+      if (
+        /^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+$/.test(key) &&
+        ts.isObjectLiteralExpression(property.initializer)
+      ) {
+        // Seletor de unica composta: as colunas do nome, todas em conjuncao.
+        for (const [nested, value] of firstLevelEntries(property.initializer)) {
+          entries.set(nested, value);
+        }
+      }
+      entries.set(key, property.initializer);
+    }
+    return entries;
+  };
+  const firstLevelKeys = (node) => new Set(firstLevelEntries(node).keys());
+
+  /**
+   * As chaves do CONTAINER, que nem sempre e um unico literal: em `createMany`
+   * o `data` e uma lista — literal (`[{...}, {...}]`) ou `linhas.map((l) =>
+   * ({...}))` — e TODA linha precisa carregar o escopo, entao o resultado e a
+   * INTERSECAO das chaves das linhas. Qualquer outra forma (uma variavel, uma
+   * chamada que nao e `.map` com literal de objeto no corpo) e opaca e devolve
+   * vazio: o gate prefere reprovar o que nao consegue ler a aprovar no escuro.
+   */
+  const containerEntries = (node) => {
+    if (!node) return new Map();
+    if (ts.isParenthesizedExpression(node)) return containerEntries(node.expression);
+    if (ts.isAsExpression(node) || ts.isSatisfiesExpression?.(node)) {
+      return containerEntries(node.expression);
+    }
+    if (ts.isObjectLiteralExpression(node)) return firstLevelEntries(node);
+    if (ts.isArrayLiteralExpression(node)) {
+      let common = null;
+      for (const element of node.elements) {
+        const entries = containerEntries(element);
+        if (common === null) {
+          common = entries;
+        } else {
+          for (const key of [...common.keys()]) if (!entries.has(key)) common.delete(key);
+        }
+      }
+      return common ?? new Map();
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "map"
+    ) {
+      const fn = node.arguments[0];
+      if (fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) {
+        if (!ts.isBlock(fn.body)) return containerEntries(fn.body);
+        const returned = fn.body.statements.find((s) => ts.isReturnStatement(s));
+        return returned?.expression ? containerEntries(returned.expression) : new Map();
+      }
+    }
+    return new Map();
+  };
+
+  /**
+   * A FILIAL E A PROPRIA LINHA. No modelo `Branch` a coluna que identifica a
+   * filial e `id`, nao `branchId` — `branch.findFirst({ where: { tenantId,
+   * id: branchId } })` e a forma escopada, e exigir um `branchId` que a tabela
+   * nao tem faria toda leitura legitima da filial reprovar. Mas `id` so conta
+   * com valor ESCALAR: `id: { in: ids }` e uma LISTA de filiais — a leitura
+   * que atravessa filiais por definicao, e que por isso mora na
+   * TENANT_WIDE_ALLOWLIST (`public-branches.service.ts`, D24), nunca na regra 1.
+   */
+  const hasBranchKey = (model, entries) => {
+    if (entries.has("branchId")) return true;
+    if (model !== "Branch" || !entries.has("id")) return false;
+    const value = entries.get("id");
+    return value === null || !ts.isObjectLiteralExpression(value);
   };
 
   /**
@@ -341,6 +557,20 @@ function analyzeSource(rel, text, allowlist) {
               `${model}.${op} sem argumento: nao ha onde o escopo caber`,
             );
           } else {
+            // Leitura de tenant inteiro autorizada (D24)? Ela relaxa SO o
+            // `branchId`; o `tenantId` continua obrigatório e uma chave de
+            // identidade declarada passa a ser exigida no mesmo container.
+            const tenantWide = tenantWideAllowlist.find(
+              (entry) =>
+                entry.file === rel &&
+                entry.model === model &&
+                entry.operation === op,
+            );
+            if (tenantWide) tenantWide.used = (tenantWide.used ?? 0) + 1;
+            const identityKeys = Array.isArray(tenantWide?.identityKeys)
+              ? tenantWide.identityKeys.filter((key) => !SCOPE_KEYS.has(key))
+              : [];
+
             for (const container of scopeContainersFor(op)) {
               const property = propertyOf(objectLiteral, container);
               if (!property) {
@@ -352,20 +582,43 @@ function analyzeSource(rel, text, allowlist) {
                 );
                 continue;
               }
-              const containerText = property.initializer.getText(source);
-              if (!containerText.includes("tenantId")) {
-                report(
-                  node,
-                  "sem-tenant",
-                  `${model}.${op} sem tenantId em "${container}"`,
-                );
+              /*
+               * AS CHAVES SAO LIDAS DA ARVORE, NAO DO TEXTO (revisao adversarial
+               * da onda 0, 29/09/2026 — achado M2). A versao anterior fazia um
+               * `includes("tenantId")` sobre o TEXTO do container e um RegExp
+               * de palavra inteira para a chave de identidade, e as duas eram satisfeitas
+               * por coisas que NAO prendem a consulta: a chave dentro de um
+               * ramo `OR` (`OR: [{ tokenHash }, { revokedAt: null }]` le todas
+               * as sessoes vivas do tenant), a chave negada (`NOT: { tokenHash }`),
+               * a chave num comentario, ou a chave como VALOR de outro campo
+               * (`kind: 'tokenHash'`). Agora a chave precisa ser uma
+               * PROPRIEDADE do primeiro nivel do container — descendo so em
+               * `AND`, que e a unica conjuncao que estreita o resultado.
+               */
+              const entries = containerEntries(property.initializer);
+              const keys = new Set(entries.keys());
+              const opaque =
+                keys.size === 0 && !ts.isObjectLiteralExpression(property.initializer);
+              const onde = opaque
+                ? `em "${container}" (que o gate nao consegue ler: precisa ser um literal de objeto, uma lista de literais ou um .map com literal no corpo)`
+                : `no primeiro nivel de "${container}"`;
+              if (!keys.has("tenantId")) {
+                report(node, "sem-tenant", `${model}.${op} sem tenantId ${onde}`);
               }
-              if (!containerText.includes("branchId")) {
-                report(
-                  node,
-                  "sem-branch",
-                  `${model}.${op} sem branchId em "${container}"`,
-                );
+              if (tenantWide) {
+                const identified = identityKeys.some((key) => keys.has(key));
+                if (!identified) {
+                  report(
+                    node,
+                    "sem-identidade",
+                    `${model}.${op} esta em TENANT_WIDE_ALLOWLIST, mas ${onde} nao ha ` +
+                      `nenhuma chave de identidade declarada (${identityKeys.join(", ") || "nenhuma"}) ` +
+                      "— dentro de OR/NOT, em comentario ou como valor nao conta. " +
+                      "Sem ela a consulta le o tenant inteiro.",
+                  );
+                }
+              } else if (!hasBranchKey(model, entries)) {
+                report(node, "sem-branch", `${model}.${op} sem branchId ${onde}`);
               }
             }
           }
@@ -539,6 +792,567 @@ const SELF_TEST_CASES = [
       }`,
     expect: ["varredura-ampla"],
   },
+
+  /* ------------------------------------------------------------------ *
+   * TENANT_WIDE_ALLOWLIST (D24) — um caso positivo e um negativo por regra.
+   *
+   * As fixtures usam `Branch` (classe `tenant` do contrato) e
+   * `PublicOrderTicket` (classe `branchRequired`), que já existem no
+   * contrato de isolamento; os modelos da conta do cliente nascem na onda
+   * 1a e entram aqui com as entradas reais na onda 1b.
+   * ------------------------------------------------------------------ */
+  {
+    name: "tenant-wide: filiais irmas com tenantId + chave de identidade passam sem branchId",
+    file: `${MODULE_PREFIX}/public-branches.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/public-branches.service.ts`,
+        model: "Branch",
+        operation: "findMany",
+        identityKeys: ["id", "publicOrderingEnabled"],
+        reason: "fixture do autoteste: a lista de filiais irmas atravessa filiais por definicao",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId, ids) {
+          return this.prisma.branch.findMany({
+            where: { tenantId, id: { in: ids }, publicOrderingEnabled: true },
+            select: { id: true, name: true },
+          });
+        }
+      }`,
+    expect: [],
+  },
+  {
+    name: "tenant-wide: a MESMA consulta sem autorizacao continua reprovando por sem-branch",
+    file: `${MODULE_PREFIX}/public-branches.service.ts`,
+    allowlist: [],
+    tenantWide: [],
+    source: `
+      class S {
+        run(tenantId, ids) {
+          return this.prisma.branch.findMany({
+            where: { tenantId, id: { in: ids }, publicOrderingEnabled: true },
+            select: { id: true, name: true },
+          });
+        }
+      }`,
+    expect: ["sem-branch"],
+  },
+  {
+    name: "tenant-wide: autorizada mas SO com tenantId no where e pega (le o tenant inteiro)",
+    file: `${MODULE_PREFIX}/public-branches.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/public-branches.service.ts`,
+        model: "Branch",
+        operation: "findMany",
+        identityKeys: ["id", "publicOrderingEnabled"],
+        reason: "fixture do autoteste: a lista de filiais irmas atravessa filiais por definicao",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId) {
+          return this.prisma.branch.findMany({
+            where: { tenantId },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-identidade"],
+  },
+  {
+    name: "tenant-wide: a autorizacao NAO relaxa o tenantId",
+    file: `${MODULE_PREFIX}/public-branches.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/public-branches.service.ts`,
+        model: "Branch",
+        operation: "findMany",
+        identityKeys: ["id"],
+        reason: "fixture do autoteste: a lista de filiais irmas atravessa filiais por definicao",
+      },
+    ],
+    source: `
+      class S {
+        run(ids) {
+          return this.prisma.branch.findMany({
+            where: { id: { in: ids } },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-tenant"],
+  },
+  {
+    name: "tenant-wide: chave de identidade como substring de outro nome nao conta",
+    file: `${MODULE_PREFIX}/customer/me-orders.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/customer/me-orders.service.ts`,
+        model: "PublicOrderTicket",
+        operation: "findMany",
+        identityKeys: ["accountId"],
+        reason: "fixture do autoteste: os pedidos da conta atravessam as filiais da rede",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId, storeCustomerAccountId) {
+          return this.prisma.publicOrderTicket.findMany({
+            where: { tenantId, storeCustomerAccountId },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-identidade"],
+  },
+  {
+    name: "tenant-wide: os pedidos da conta, presos pela coluna declarada, passam",
+    file: `${MODULE_PREFIX}/customer/me-orders.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/customer/me-orders.service.ts`,
+        model: "PublicOrderTicket",
+        operation: "findMany",
+        identityKeys: ["storeCustomerAccountId"],
+        reason: "fixture do autoteste: os pedidos da conta atravessam as filiais da rede",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId, storeCustomerAccountId) {
+          return this.prisma.publicOrderTicket.findMany({
+            where: { tenantId, storeCustomerAccountId },
+            select: { id: true, displayCode: true },
+          });
+        }
+      }`,
+    expect: [],
+  },
+  {
+    name: "tenant-wide: create autorizado exige tenantId + identidade em `data`",
+    file: `${MODULE_PREFIX}/customer/store-customer-account.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/customer/store-customer-account.service.ts`,
+        model: "PublicOrderTicket",
+        operation: "create",
+        identityKeys: ["storeCustomerAccountId"],
+        reason: "fixture do autoteste: a escrita presa a conta e a forma das sessoes do cliente",
+      },
+    ],
+    source: `
+      class S {
+        ok(tenantId, storeCustomerAccountId) {
+          return this.prisma.publicOrderTicket.create({
+            data: { tenantId, storeCustomerAccountId, customerName: 'x' },
+            select: { id: true },
+          });
+        }
+        semIdentidade(tenantId) {
+          return this.prisma.publicOrderTicket.create({
+            data: { tenantId, customerName: 'x' },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-identidade"],
+  },
+  {
+    name: "tenant-wide: upsert autorizado precisa da identidade em `where` E em `create`",
+    file: `${MODULE_PREFIX}/customer/store-customer-account.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/customer/store-customer-account.service.ts`,
+        model: "PublicOrderTicket",
+        operation: "upsert",
+        identityKeys: ["storeCustomerAccountId"],
+        reason: "fixture do autoteste: a escrita presa a conta e a forma das sessoes do cliente",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId, storeCustomerAccountId) {
+          return this.prisma.publicOrderTicket.upsert({
+            where: { tenantId, storeCustomerAccountId },
+            create: { tenantId, customerName: 'x' },
+            update: { customerName: 'y' },
+          });
+        }
+      }`,
+    expect: ["sem-identidade"],
+  },
+  {
+    name: "tenant-wide: include continua proibido mesmo autorizado",
+    file: `${MODULE_PREFIX}/public-branches.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/public-branches.service.ts`,
+        model: "Branch",
+        operation: "findMany",
+        identityKeys: ["id"],
+        reason: "fixture do autoteste: a lista de filiais irmas atravessa filiais por definicao",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId, ids) {
+          return this.prisma.branch.findMany({
+            where: { tenantId, id: { in: ids } },
+            include: { storefrontSlugs: true },
+          });
+        }
+      }`,
+    expect: ["travessia"],
+  },
+  {
+    name: "tenant-wide: a autorizacao vale por (arquivo, modelo, operacao) — outro arquivo nao herda",
+    file: `${MODULE_PREFIX}/outro.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/public-branches.service.ts`,
+        model: "Branch",
+        operation: "findMany",
+        identityKeys: ["id"],
+        reason: "fixture do autoteste: a lista de filiais irmas atravessa filiais por definicao",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId, ids) {
+          return this.prisma.branch.findMany({
+            where: { tenantId, id: { in: ids } },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-branch"],
+    // ...e a entrada, sem consulta que a use, e uma allowlist morta.
+    expectDead: [`${MODULE_PREFIX}/public-branches.service.ts#Branch.findMany`],
+  },
+  {
+    name: "tenant-wide: entrada usada nao e morta",
+    file: `${MODULE_PREFIX}/public-branches.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/public-branches.service.ts`,
+        model: "Branch",
+        operation: "findMany",
+        identityKeys: ["id"],
+        reason: "fixture do autoteste: a lista de filiais irmas atravessa filiais por definicao",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId, ids) {
+          return this.prisma.branch.findMany({
+            where: { tenantId, id: { in: ids } },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: [],
+    expectDead: [],
+  },
+  {
+    name: "tenant-wide: entrada sem identityKeys, sem reason ou com chave so de escopo e invalida",
+    file: `${MODULE_PREFIX}/public-branches.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/public-branches.service.ts`,
+        model: "Branch",
+        operation: "findMany",
+        identityKeys: ["branchId"],
+        reason: "curta",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId, ids) {
+          return this.prisma.branch.findMany({
+            where: { tenantId, id: { in: ids } },
+            select: { id: true },
+          });
+        }
+      }`,
+    // Sem chave de identidade valida, a consulta reprova por sem-identidade;
+    // e a propria entrada reprova por allowlist-invalida.
+    expect: ["sem-identidade"],
+    expectInvalid: 1,
+  },
+
+  /* ------------------------------------------------------------------ *
+   * A CHAVE PRECISA SER ESTRUTURAL (revisao adversarial da onda 0, M2).
+   *
+   * A chave de identidade e a UNICA coisa que a autorizacao de tenant
+   * inteiro exige, entao ela nao pode ser satisfeita por texto. Cada caso
+   * abaixo passava na versao anterior do gate (RegExp de palavra inteira
+   * sobre o texto do container) e le o tenant inteiro.
+   * ------------------------------------------------------------------ */
+  {
+    name: "estrutural: a chave de identidade dentro de um ramo OR nao prende a consulta",
+    file: `${MODULE_PREFIX}/customer/store-customer-session.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/customer/store-customer-session.service.ts`,
+        model: "Branch",
+        operation: "findFirst",
+        identityKeys: ["id"],
+        reason: "fixture do autoteste: a sessao do cliente e presa pelo hash do bearer",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId, id) {
+          return this.prisma.branch.findFirst({
+            where: { tenantId, OR: [{ id }, { publicOrderingEnabled: true }] },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-identidade"],
+  },
+  {
+    name: "estrutural: a chave de identidade NEGADA nao prende a consulta",
+    file: `${MODULE_PREFIX}/customer/store-customer-session.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/customer/store-customer-session.service.ts`,
+        model: "Branch",
+        operation: "findMany",
+        identityKeys: ["id"],
+        reason: "fixture do autoteste: a sessao do cliente e presa pelo hash do bearer",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId, id) {
+          return this.prisma.branch.findMany({
+            where: { tenantId, NOT: { id } },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-identidade"],
+  },
+  {
+    name: "estrutural: a chave de identidade num comentario nao prende a consulta",
+    file: `${MODULE_PREFIX}/customer/store-customer-session.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/customer/store-customer-session.service.ts`,
+        model: "Branch",
+        operation: "findFirst",
+        identityKeys: ["id"],
+        reason: "fixture do autoteste: a sessao do cliente e presa pelo hash do bearer",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId) {
+          return this.prisma.branch.findFirst({
+            where: { tenantId, publicOrderingEnabled: true /* id conferido depois */ },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-identidade"],
+  },
+  {
+    name: "estrutural: a chave de identidade como VALOR de outro campo nao prende a consulta",
+    file: `${MODULE_PREFIX}/customer/store-customer-session.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/customer/store-customer-session.service.ts`,
+        model: "Branch",
+        operation: "findFirst",
+        identityKeys: ["id"],
+        reason: "fixture do autoteste: a sessao do cliente e presa pelo hash do bearer",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId) {
+          return this.prisma.branch.findFirst({
+            where: { tenantId, name: 'id' },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-identidade"],
+  },
+  {
+    name: "estrutural: dentro de AND a chave conta (conjuncao estreita), inclusive o tenantId",
+    file: `${MODULE_PREFIX}/customer/store-customer-session.service.ts`,
+    allowlist: [],
+    tenantWide: [
+      {
+        file: `${MODULE_PREFIX}/customer/store-customer-session.service.ts`,
+        model: "Branch",
+        operation: "findFirst",
+        identityKeys: ["id"],
+        reason: "fixture do autoteste: a sessao do cliente e presa pelo hash do bearer",
+      },
+    ],
+    source: `
+      class S {
+        run(tenantId, id) {
+          return this.prisma.branch.findFirst({
+            where: { AND: [{ tenantId }, { id, publicOrderingEnabled: true }] },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: [],
+  },
+  {
+    name: "estrutural (regra 1): tenantId e branchId so em comentario nao escopam",
+    file: `${MODULE_PREFIX}/qualquer.service.ts`,
+    allowlist: [],
+    source: `
+      class S {
+        run() {
+          return this.prisma.publicOrderTicket.findMany({
+            where: { status: 'PENDING_REVIEW' /* tenantId e branchId vem do guard */ },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-tenant", "sem-branch"],
+  },
+  {
+    name: "estrutural (regra 1): tenantId e branchId como VALOR de string nao escopam",
+    file: `${MODULE_PREFIX}/qualquer.service.ts`,
+    allowlist: [],
+    source: `
+      class S {
+        run() {
+          return this.prisma.publicOrderTicket.findMany({
+            where: { customerNote: 'tenantId branchId' },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-tenant", "sem-branch"],
+  },
+  {
+    name: "estrutural (regra 1): tenantId e branchId dentro de um ramo OR nao escopam",
+    file: `${MODULE_PREFIX}/qualquer.service.ts`,
+    allowlist: [],
+    source: `
+      class S {
+        run(tenantId, branchId) {
+          return this.prisma.publicOrderTicket.findMany({
+            where: { OR: [{ tenantId, branchId }, { status: 'PENDING_REVIEW' }] },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-tenant", "sem-branch"],
+  },
+  {
+    name: "estrutural (regra 1): o seletor de unica composta e uma conjuncao e escopa",
+    file: `${MODULE_PREFIX}/qualquer.service.ts`,
+    allowlist: [],
+    source: `
+      class S {
+        run(tenantId, branchId, date) {
+          return this.prisma.publicOrderTicket.findUnique({
+            where: { tenantId_branchId_clientRequestId: { tenantId, branchId, clientRequestId: date } },
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: [],
+  },
+  {
+    name: "estrutural (regra 1): no modelo Branch a filial e o proprio id",
+    file: `${MODULE_PREFIX}/qualquer.service.ts`,
+    allowlist: [],
+    source: `
+      class S {
+        run(tenantId, branchId) {
+          return this.prisma.branch.findFirst({
+            where: { tenantId, id: branchId },
+            select: { timezone: true },
+          });
+        }
+        semId(tenantId) {
+          return this.prisma.branch.findFirst({
+            where: { tenantId, publicOrderingEnabled: true },
+            select: { timezone: true },
+          });
+        }
+        lista(tenantId, ids) {
+          // Uma LISTA de filiais atravessa filiais: e caso de TENANT_WIDE_ALLOWLIST.
+          return this.prisma.branch.findMany({
+            where: { tenantId, id: { in: ids } },
+            select: { timezone: true },
+          });
+        }
+      }`,
+    expect: ["sem-branch", "sem-branch"],
+  },
+  {
+    name: "estrutural (regra 1): createMany com .map le o literal do corpo, e toda linha precisa do escopo",
+    file: `${MODULE_PREFIX}/qualquer.service.ts`,
+    allowlist: [],
+    source: `
+      class S {
+        ok(tenantId, branchId, rows) {
+          return this.prisma.publicOrderTicket.createMany({
+            data: rows.map((row) => ({ tenantId, branchId, customerName: row.name })),
+          });
+        }
+        okLista(tenantId, branchId) {
+          return this.prisma.publicOrderTicket.createMany({
+            data: [{ tenantId, branchId, customerName: 'a' }, { tenantId, branchId, customerName: 'b' }],
+          });
+        }
+        umaLinhaSemEscopo(tenantId, branchId) {
+          return this.prisma.publicOrderTicket.createMany({
+            data: [{ tenantId, branchId, customerName: 'a' }, { customerName: 'b' }],
+          });
+        }
+        opaco(rows) {
+          return this.prisma.publicOrderTicket.createMany({ data: rows });
+        }
+      }`,
+    expect: ["sem-tenant", "sem-branch", "sem-tenant", "sem-branch"],
+  },
+  {
+    name: "estrutural (regra 1): container que nao e literal de objeto e opaco e reprova",
+    file: `${MODULE_PREFIX}/qualquer.service.ts`,
+    allowlist: [],
+    source: `
+      class S {
+        run(filtro) {
+          return this.prisma.publicOrderTicket.findMany({
+            where: filtro,
+            select: { id: true },
+          });
+        }
+      }`,
+    expect: ["sem-tenant", "sem-branch"],
+  },
 ];
 
 function selfTest() {
@@ -546,10 +1360,12 @@ function selfTest() {
 
   for (const testCase of SELF_TEST_CASES) {
     const allowlist = testCase.allowlist.map((entry) => ({ ...entry }));
+    const tenantWide = (testCase.tenantWide ?? []).map((entry) => ({ ...entry }));
     const { findings } = analyzeSource(
       testCase.file,
       testCase.source,
       allowlist,
+      tenantWide,
     );
     const rules = findings.map((finding) => finding.rule).sort();
     const expected = [...testCase.expect].sort();
@@ -557,6 +1373,27 @@ function selfTest() {
       failures.push(
         `  ${testCase.name}\n    esperado: [${expected.join(", ")}]\n    obtido:   [${rules.join(", ")}]`,
       );
+    }
+    if (testCase.expectDead) {
+      const dead = deadEntries(tenantWide, "TENANT_WIDE_ALLOWLIST")
+        .map((finding) => {
+          const entry = tenantWide.find((item) => item.file === finding.file && !item.used);
+          return `${finding.file}#${entry.model}.${entry.operation}`;
+        })
+        .sort();
+      if (JSON.stringify(dead) !== JSON.stringify([...testCase.expectDead].sort())) {
+        failures.push(
+          `  ${testCase.name} (mortas)\n    esperado: [${testCase.expectDead.join(", ")}]\n    obtido:   [${dead.join(", ")}]`,
+        );
+      }
+    }
+    if (testCase.expectInvalid !== undefined) {
+      const invalid = invalidTenantWideEntries(tenantWide).length;
+      if (invalid !== testCase.expectInvalid) {
+        failures.push(
+          `  ${testCase.name} (invalidas)\n    esperado: ${testCase.expectInvalid}\n    obtido:   ${invalid}`,
+        );
+      }
     }
   }
 
@@ -597,34 +1434,35 @@ function main() {
 
   const files = walk(MODULE_DIR);
   const allowlist = GLOBAL_SWEEP_ALLOWLIST.map((entry) => ({ ...entry }));
+  const tenantWide = TENANT_WIDE_ALLOWLIST.map((entry) => ({ ...entry }));
   const findings = [];
   let scannedCalls = 0;
 
+  // Entrada mal formada reprova ANTES de relaxar qualquer consulta.
+  findings.push(...invalidTenantWideEntries(tenantWide));
+
   for (const file of files) {
     const rel = relative(ROOT, file).replace(/\\/g, "/");
-    const analysis = analyzeSource(rel, readFileSync(file, "utf8"), allowlist);
+    const analysis = analyzeSource(
+      rel,
+      readFileSync(file, "utf8"),
+      allowlist,
+      tenantWide,
+    );
     findings.push(...analysis.findings);
     scannedCalls += analysis.scannedCalls;
   }
 
   // Allowlist morta é permissão órfã: alguém apaga a consulta autorizada e a
   // licença fica no arquivo esperando a próxima consulta do mesmo formato.
-  for (const entry of allowlist) {
-    if (!entry.used) {
-      findings.push({
-        file: entry.file,
-        line: 0,
-        rule: "allowlist-morta",
-        detail:
-          `nenhuma consulta ${entry.model}.${entry.operation} neste arquivo. ` +
-          "Remova a entrada de GLOBAL_SWEEP_ALLOWLIST.",
-      });
-    }
-  }
+  // Vale para as duas listas.
+  findings.push(...deadEntries(allowlist, "GLOBAL_SWEEP_ALLOWLIST"));
+  findings.push(...deadEntries(tenantWide, "TENANT_WIDE_ALLOWLIST"));
 
   console.log(
     `\n[public-store] ${files.length} arquivos, ${scannedCalls} queries analisadas, ` +
-      `${findings.length} violacoes, ${allowlist.length} varredura(s) global(is) autorizada(s).`,
+      `${findings.length} violacoes, ${allowlist.length} varredura(s) global(is) autorizada(s), ` +
+      `${tenantWide.length} leitura(s) de tenant inteiro autorizada(s).`,
   );
 
   if (findings.length === 0) {
@@ -642,7 +1480,9 @@ function main() {
       "               DENTRO do where (ou do data, ao criar), e nenhuma pode atravessar\n" +
       `               relacao por include. Unica excecao por arquivo: ${RESOLVER_FILE}.\n` +
       "               Varredura global exige entrada nomeada em GLOBAL_SWEEP_ALLOWLIST\n" +
-      "               e so pode ler tenantId/branchId.",
+      "               e so pode ler tenantId/branchId. Leitura de tenant inteiro (conta do\n" +
+      "               cliente, clube, filiais irmas) exige entrada em TENANT_WIDE_ALLOWLIST\n" +
+      "               com chave de identidade — e continua exigindo tenantId.",
   );
   process.exit(1);
 }

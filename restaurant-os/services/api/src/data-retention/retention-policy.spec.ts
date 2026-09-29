@@ -129,7 +129,16 @@ describe('retention policy', () => {
       // 30/08/2026 — o primeiro recurso de escopo GLOBAL do motor: dado de
       // quem tentou se cadastrar e nunca virou cliente.
       'SignupAttempt',
+      // 29/09/2026 (Loja App v5) — a conta do cliente da loja publica: o
+      // desafio de login (1 dia), o endereco salvo (180 dias de inatividade
+      // da conta) e a sessao vencida (30 dias). A CONTA em si NAO esta aqui,
+      // de proposito: e ARCHIVE_ONLY e anonimizada, nunca apagada.
+      'StoreCustomerOtp',
+      'StoreCustomerAddress',
+      'StoreCustomerSession',
     ]);
+    expect(deletable).not.toContain('StoreCustomerAccount');
+    expect(deletable).not.toContain('LoyaltyLedgerEntry');
     expect(deletable).not.toContain('AuditLog');
     expect(deletable).not.toContain('EventStoreEntry');
     expect(deletable).not.toContain('InboxMessage');
@@ -755,9 +764,12 @@ describe('retention policy', () => {
     expect(classesPurgaveis()).toContain('PERSONAL_INTAKE');
     expect(classesPurgaveis()).toContain('TECHNICAL_TRANSIENT');
     // 13 desde 28/09/2026: o fio e a ocorrencia da entrega (Entregas V3 4.4),
-    // os dois DELETE, e o plano da corrida e a previa (Entregas V3 5.2) — a
-    // classe continua purgavel.
-    expect(resourcesForClass('PERSONAL_INTAKE')).toHaveLength(13);
+    // os dois DELETE, e o plano da corrida e a previa (Entregas V3 5.2).
+    // 15 desde 29/09/2026 (Loja App v5): o desafio de login (1 dia) e o
+    // endereco salvo da conta (180 dias de inatividade da conta), os dois
+    // DELETE — a classe continua purgavel, e a conta em si ficou em
+    // PERSONAL_REGISTRY como ARCHIVE_ONLY, pelo mesmo motivo do Customer.
+    expect(resourcesForClass('PERSONAL_INTAKE')).toHaveLength(15);
     expect(
       resourcesForClass('PERSONAL_INTAKE').every(
         ({ disposition }) => disposition === 'DELETE',
@@ -1072,4 +1084,102 @@ describe('retention policy', () => {
       integration.every(({ disposition }) => disposition === 'ARCHIVE_ONLY'),
     ).toBe(true);
   });
+
+  /*
+   * ===================================================================
+   * DISPOSICOES QUE PROMETEM UM EXECUTOR (Loja App v5, 29/09/2026 —
+   * revisao adversarial da onda 0, achado M4)
+   * ===================================================================
+   *
+   * Tres disposicoes da conta do cliente eram prosa sem dono: a anonimizacao
+   * da StoreCustomerAccount aos 730 d (ARCHIVE_ONLY — o motor nunca apaga), a
+   * redacao do StoreOrderReview.comment aos 365 d (o motor nao redige coluna)
+   * e a revogacao de sessoes que acompanha a primeira. Como o ticket com
+   * dinheiro NUNCA e apagado (NO_MONEY_ATTACHED_TICKET), a cascata nao alcanca
+   * a avaliacao dele — sem o executor, o comentario de todo pedido pago fica
+   * para sempre, com o inventario dizendo que nao.
+   *
+   * A TRAVA. Toda declaracao com `executor` e conferida contra o disco:
+   * enquanto o modulo nao existe, a pendencia precisa estar NOMEADA abaixo,
+   * com onda e dono; no instante em que o arquivo aparecer, o simbolo tem de
+   * estar declarado nele E a entrada tem de sair de EXECUTORES_PENDENTES. A
+   * onda que entregar o servico sem o executor — ou o executor sem tirar a
+   * pendencia — fica vermelha aqui, e nao no inventario seis meses depois.
+   */
+  const EXECUTORES_PENDENTES: ReadonlyMap<string, string> = new Map([
+    [
+      'StoreCustomerAccount',
+      'Wave 1b / B2 — store-customer-account.service.ts#anonymizeInactiveAccounts (job store-customer.anonymize, diario): 730 d sem lastLoginAt -> lapide no telefone, name/marketingOptInAt nulos, enderecos apagados, sessoes revogadas, EXPIRE do saldo, erasedAt; spec store-customer-account.service.spec.ts',
+    ],
+    [
+      'StoreOrderReview',
+      'Wave 1b / B3 — store-order-review.service.ts#redactExpiredComments (job store-order-review.redact, diario): comment -> null e commentRedactedAt carimbado aos 365 d de createdAt; spec store-order-review.service.spec.ts',
+    ],
+  ]);
+
+  it('as disposicoes da conta do cliente que o motor nao executa NOMEIAM o executor', () => {
+    for (const model of ['StoreCustomerAccount', 'StoreOrderReview']) {
+      const declaration = PERSONAL_DATA_MODELS.find((d) => d.model === model);
+      expect(declaration).toBeDefined();
+      expect(declaration?.executor).toBeDefined();
+      // Caminho relativo a services/api/src, um servico, e um metodo com nome
+      // de verbo — a onda seguinte procura por ESTE nome.
+      expect(declaration?.executor?.module).toMatch(
+        /^public-store\/[a-z0-9/-]+\.service\.ts$/,
+      );
+      expect(declaration?.executor?.symbol).toMatch(/^[a-z][A-Za-z0-9]{6,}$/);
+    }
+  });
+
+  it('todo executor declarado EXISTE no modulo — ou esta em EXECUTORES_PENDENTES com onda e dono', () => {
+    const declared = PERSONAL_DATA_MODELS.filter((d) => d.executor !== undefined);
+    expect(declared.length).toBeGreaterThanOrEqual(2);
+
+    for (const declaration of declared) {
+      const executor = declaration.executor!;
+      const pending = EXECUTORES_PENDENTES.get(declaration.model);
+      let source: string | null = null;
+      try {
+        source = readFileSync(resolve(__dirname, '..', executor.module), 'utf8');
+      } catch {
+        source = null;
+      }
+
+      if (source === null) {
+        // Modulo ainda nao escrito: so passa com a pendencia nomeada.
+        expect({ model: declaration.model, pending }).toEqual({
+          model: declaration.model,
+          pending: expect.stringMatching(/^Wave 1[bc] \/ B[1-3] — /),
+        });
+        expect(pending).toContain(`#${executor.symbol}`);
+        continue;
+      }
+
+      // O modulo existe: a pendencia tem de SAIR da lista...
+      expect({ model: declaration.model, pending }).toEqual({
+        model: declaration.model,
+        pending: undefined,
+      });
+      // ...e o simbolo tem de ser DECLARADO nele (metodo ou funcao), nao so
+      // citado num comentario.
+      expect(source).toMatch(
+        new RegExp(
+          `^\\s*(?:export\\s+)?(?:public\\s+|private\\s+|protected\\s+)?(?:static\\s+)?(?:async\\s+)?(?:function\\s+)?${executor.symbol}\\s*[(<]`,
+          'm',
+        ),
+      );
+    }
+
+    // Uma pendencia sem declaracao correspondente e lixo que esconde a trava.
+    for (const model of EXECUTORES_PENDENTES.keys()) {
+      expect(declared.some((d) => d.model === model)).toBe(true);
+    }
+  });
+
+  it.todo(
+    'B2 (store-customer-account.service.spec.ts): anonymizeInactiveAccounts anonimiza a conta parada ha 730 d por lastLoginAt — lapide, nome/enderecos fora, sessoes revogadas, EXPIRE do saldo, erasedAt — e nao toca a conta ativa',
+  );
+  it.todo(
+    'B3 (store-order-review.service.spec.ts): redactExpiredComments redige o comment aos 365 d e carimba commentRedactedAt, inclusive na avaliacao do ticket com dinheiro que a cascata nunca alcanca',
+  );
 });

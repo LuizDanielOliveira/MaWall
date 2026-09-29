@@ -116,9 +116,14 @@ linhas continuava idêntico.
 
 O veredito agora é **financeiro**, com **tolerância zero**:
 
-- **37 tabelas** e **72 colunas de centavos** somadas, comparadas como texto
-  (nunca como número — soma em centavos passa de 2^53 e `JSON.parse` perderia
-  precisão em silêncio);
+- **48 tabelas** e **123 colunas de dinheiro** somadas (medido por
+  `pnpm check:recovery-coverage` em 29/09/2026: 119 de centavos e quatro
+  **equivalentes a dinheiro** declaradas à mão em
+  `MONEY_EQUIVALENT_COLUMNS`: os pontos do clube da Loja App v5 —
+  `StoreCustomerAccount.pointsBalance`, `LoyaltyLedgerEntry.deltaPoints` — e a
+  nota pública materializada — `BranchSettings.publicRatingSum/Count`),
+  comparadas como texto (nunca como número — soma em centavos passa de 2^53 e
+  `JSON.parse` perderia precisão em silêncio);
 - **recorte por estado** (`status`, `method`, `type`, `kind`, `mode`): contagem
   e soma por bucket, porque "o total bate mas todo `PAID` virou `OPEN`" é um
   restore quebrado com soma intacta;

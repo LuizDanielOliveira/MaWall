@@ -252,6 +252,13 @@ export const BETA_PROFILE = Object.freeze({
   // ligar e decisao do dono (`COURIER_LINK=true` na Railway), nao parede de
   // certificacao — por isso NAO esta em BETA_BLOCKED_CONDITIONAL_CAPABILITIES.
   COURIER_LINK: "false",
+  // LOJA APP V5 (29/09/2026, D29). As duas nascem desligadas no beta e sao
+  // decisao do dono, nao parede de certificacao. O login do cliente, alem da
+  // env, exige captcha ativo + canal real (whatsapp|sms) + credencial do cofre
+  // — a parede externa W2/W3 do plano; ate la a env fica "false" nos cinco
+  // servicos (W6). A mesa pelo QR espera o fluxo de abrir a mesa (W8).
+  PUBLIC_CUSTOMER_LOGIN: "false",
+  PUBLIC_TABLE: "false",
 });
 
 export const BETA_BRANCH_CAPABILITIES = Object.freeze({
@@ -281,6 +288,8 @@ export const FULL_CAPABILITY_SANDBOX_CAPABILITIES = Object.freeze({
   PUBLIC_COUPON: "true",
   PUBLIC_ADDRESS_MAP: "true",
   COURIER_LINK: "true",
+  PUBLIC_CUSTOMER_LOGIN: "true",
+  PUBLIC_TABLE: "true",
 });
 
 export const FULL_CAPABILITY_REQUIRED_ADAPTERS = Object.freeze([

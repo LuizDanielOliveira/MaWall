@@ -1,0 +1,504 @@
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+/**
+ * O TRILHO DE PAGAMENTO DO LINK PUBLICO ESTA CONGELADO — E ESTE SPEC E A PROVA
+ * (29/09/2026).
+ *
+ * A campanha "Loja App v5" (plano 09-plan-v1) manda tres agentes editarem
+ * `public-order.service.ts` (2.767 linhas) e `public-store.controller.ts` nas
+ * ondas 1b/1c para linhas que NAO sao de pagamento (mesa por QR, agendamento
+ * por settings, `firstOrderOnly`, `pricingMode`). O DONO APROVOU a campanha
+ * com a condicao escrita em §4.1: as funcoes do trilho — a resolucao da
+ * intencao de pagamento e do troco, a concordancia cartao x forma, a reserva
+ * da cobranca na MESMA transacao do ticket, a fase 2 do Pix e do cartao depois
+ * do commit, e os dois objetos de politica que a loja publica — NAO MUDAM. Nem
+ * um byte. Elas custaram o forense de 27/08 (pedido pago que sumiu), a
+ * campanha do Pix real em producao e a homologacao do Mercado Pago.
+ *
+ * O QUE ESTE SPEC FAZ. Extrai o texto de cada bloco pelos marcadores
+ * `// [freeze:<nome>:start]` / `// [freeze:<nome>:end]` (comentarios
+ * inseridos UMA vez na onda 0 — so eles), le inteiros os arquivos que o plano
+ * congela por inteiro, normaliza CRLF para LF (um clone Windows sem o pino de
+ * `.gitattributes` entregaria os mesmos bytes com outro fim de linha) e
+ * compara o SHA-256 com a constante gravada abaixo. Um `\r` SOLTO (fora de
+ * `\r\n`) reprova em vez de ser normalizado: trocar um `\r` literal por `\n`
+ * dentro de um template string muda o runtime, e uma normalizacao que
+ * apagasse a diferenca esconderia exatamente isso.
+ *
+ * O QUE A REVISAO ADVERSARIAL DA ONDA 0 ACRESCENTOU (29/09/2026, achado M1 de
+ * `waves/wave0-1a-review.md`) — a prova era mais estreita que a regra:
+ *
+ *   1. O "card block do create()" tinha virado DOIS blocos com um vao de ~285
+ *      linhas entre eles, e o vao tinha dinheiro: `retidoAtePagar` (a regra
+ *      "o pedido que paga antes nao chega a loja antes de pagar"), a
+ *      validacao do troco e as colunas `paymentIntent`/`cash*` do ticket.
+ *      Agora sao QUATRO blocos, mais tres sentinelas literais (o gate do
+ *      aceite automatico, a coluna `releasedToStoreAt` e o aviso condicionado
+ *      a retencao) que precisam ocorrer exatamente uma vez.
+ *   2. Os `import` dos simbolos que os blocos chamam nao eram hasheados:
+ *      apontar `resolvePaymentIntent` para um `./payment-intent-v2` preservava
+ *      todos os hashes. Agora cada simbolo congelado tem a ORIGEM do import
+ *      conferida, e nao pode ser redeclarado localmente.
+ *   3. `payment-intent.ts` e congelado INTEIRO (o plano §4.1 escreve
+ *      "payment-intent.ts", e `publicCashChangeLimit` ficava fora do bloco).
+ *   4. `store-account-gate.ts`, `online-card-policy.ts`, `online-pix-policy.ts`
+ *      e `public-order-expiry.service.ts` entram inteiros; o bloco do cartao
+ *      do DTO (`PublicOrderCardDto` e o campo `card`) entra por marcador,
+ *      porque a onda 1c acrescenta `fulfillment: 'TABLE'` e `tableToken` ao
+ *      MESMO arquivo.
+ *   5. `services/api/src/payments/**` (45 arquivos `*.ts` que nao sao spec)
+ *      entra como MANIFESTO: a lista ordenada `caminho<TAB>sha256(conteudo)`
+ *      e hasheada uma vez. Um arquivo a mais, a menos, renomeado ou alterado
+ *      muda o hash do manifesto.
+ *
+ * UM HASH DIFERENTE NAO E "ATUALIZE O SPEC". E a prova de que alguem mexeu no
+ * trilho. As duas saidas legitimas: (a) desfazer a mudanca; (b) o dono aprovar
+ * POR ESCRITO a mudanca especifica, e a PR que a traz regravar a constante
+ * citando a aprovacao (data e frase) neste cabecalho. Uma PR que regrava um
+ * hash sem essa citacao e recusada em revisao.
+ *
+ * Irmao do lado da loja: `apps/menu/payment-rail-freeze.test.mjs`.
+ *
+ * Comando: `pnpm --filter api exec jest --config ./test/jest-unit.json
+ * --runInBand src/public-store/payment-rail-freeze`.
+ */
+
+/** So `\r\n` vira `\n`. Um `\r` sozinho e conteudo, e conteudo e hasheado. */
+const lf = (text: string) => text.replace(/\r\n/g, '\n');
+const sha256 = (text: string) =>
+  createHash('sha256').update(text, 'utf8').digest('hex');
+const read = (file: string) => lf(readFileSync(join(__dirname, file), 'utf8'));
+
+/**
+ * O texto entre os dois marcadores, SEM as linhas dos marcadores. Marcador
+ * ausente, duplicado ou fora de ordem e falha — um bloco que "sumiu" nao pode
+ * virar hash de string vazia passando em silencio.
+ */
+function frozenBlock(source: string, name: string): string {
+  const start = source.indexOf(`[freeze:${name}:start]`);
+  const end = source.indexOf(`[freeze:${name}:end]`);
+  if (start < 0) throw new Error(`marcador [freeze:${name}:start] ausente`);
+  if (end <= start) throw new Error(`marcador [freeze:${name}:end] ausente`);
+  if (source.indexOf(`[freeze:${name}:start]`, start + 1) >= 0) {
+    throw new Error(`marcador [freeze:${name}:start] duplicado`);
+  }
+  const from = source.indexOf('\n', start) + 1;
+  const to = source.lastIndexOf('\n', end) + 1;
+  const body = source.slice(from, to);
+  if (body.trim().length === 0) throw new Error(`bloco ${name} vazio`);
+  return body;
+}
+
+/** Quantas vezes `needle` ocorre em `haystack`, sem sobreposicao. */
+function occurrences(haystack: string, needle: string): number {
+  let count = 0;
+  let at = haystack.indexOf(needle);
+  while (at >= 0) {
+    count += 1;
+    at = haystack.indexOf(needle, at + needle.length);
+  }
+  return count;
+}
+
+/**
+ * De onde `symbol` e importado neste fonte. Le TODAS as declaracoes
+ * `import { ... } from '...'` (uma ou varias linhas, com `type` e `as`) e
+ * devolve a lista de origens que trazem o nome — a prova exige exatamente uma,
+ * e a esperada.
+ */
+function importSourcesOf(source: string, symbol: string): string[] {
+  const sources: string[] = [];
+  const declarations = source.matchAll(
+    /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*'([^']+)';/g,
+  );
+  for (const match of declarations) {
+    const names = match[1]
+      .split(',')
+      .map((part) =>
+        part
+          .trim()
+          .replace(/^type\s+/, '')
+          .split(/\s+as\s+/)
+          .pop() ?? '',
+      )
+      .filter((name) => name.length > 0);
+    if (names.includes(symbol)) sources.push(match[2]);
+  }
+  return sources;
+}
+
+/**
+ * Uma declaracao local com o mesmo nome faria sombra ao import congelado.
+ * `type X,` dentro da LISTA de um import nao e declaracao — por isso o nome
+ * seguido de virgula ou de chave nao conta.
+ */
+function declaredLocally(source: string, symbol: string): boolean {
+  return new RegExp(
+    `^\\s*(?:export\\s+)?(?:const|let|var|function|class|enum|type|interface)\\s+${symbol}\\b(?!\\s*[,}])`,
+    'm',
+  ).test(source);
+}
+
+/*
+ * AS CONSTANTES. Gravadas em 29/09/2026 (onda 0 da Loja App v5) a partir da
+ * branch `feat/loja-app-v5` em `df8bfda7` + os marcadores desta onda; os
+ * blocos e arquivos acrescentados pela revisao adversarial (M1) foram gravados
+ * no mesmo dia, todos byte-identicos ao HEAD (`waves/wave0-1a-verification.md`,
+ * secao "Fixes after review"). O numero de linhas ao lado e so para o revisor
+ * localizar o bloco; quem decide e o hash.
+ */
+const FROZEN: ReadonlyArray<{
+  file: string;
+  block: string;
+  sha256: string;
+  what: string;
+}> = [
+  {
+    file: 'public-order.service.ts',
+    block: 'create:payment-intent',
+    // 108 linhas
+    sha256: 'a800926f010b1f5de258fe39e404cf7355dd139180f8c9b34187bfb1bd0b470e',
+    what: 'create(): resolvePaymentIntent + cartao x forma + parcelas + exigencia de pre-pagamento',
+  },
+  {
+    file: 'public-order.service.ts',
+    block: 'create:payment-retention',
+    // 9 linhas
+    sha256: '59757c66fd50a1657ad414c915fccde2b2736e607fd8fc4910ded40cbf8e5962',
+    what: 'create(): `retidoAtePagar = pagaAntes` (o pedido pago online nao chega a loja antes de pagar) + validacao do troco contra o teto por hora',
+  },
+  {
+    file: 'public-order.service.ts',
+    block: 'create:payment-columns',
+    // 5 linhas
+    sha256: 'eb8b90d08138dbdc392d0ac071dc35d8f50fce40f46f40263469fa7695d39df2',
+    what: 'create(): as colunas paymentIntent/cashTenderedCents/cashChangeCents/paymentIntentNote gravadas no ticket',
+  },
+  {
+    file: 'public-order.service.ts',
+    block: 'create:payment-reserve',
+    // 33 linhas
+    sha256: '1b79ef0f1e7b94ef8bd4b198f140e9bf27868956a24be2f24e621c88bfbf9782',
+    what: 'create(): fase 1 do cartao e do Pix — a reserva na mesma transacao do ticket',
+  },
+  {
+    file: 'public-order.service.ts',
+    block: 'reservarPrePagamento',
+    // 19 linhas
+    sha256: '5b9bc5f51891cd2087cb3bf07a9d3b272123fbeb5840d239a5193bf8726112e4',
+    what: 'reservarPrePagamento()',
+  },
+  {
+    file: 'public-order.service.ts',
+    block: 'emitirPixSeNecessario',
+    // 55 linhas
+    sha256: 'c34c325b1c2ccfc56a357d87991f01c1f38c9e714ad1441d2d46fb4904cf800e',
+    what: 'emitirPixSeNecessario() — fase 2 do Pix, depois do commit',
+  },
+  {
+    file: 'public-order.service.ts',
+    block: 'cobrarCartaoSeNecessario',
+    // 229 linhas
+    sha256: 'b53d90d2d1fdd7d7dafcc8b7cf9d8fcccd488166ba63a0377e3caba7e986462f',
+    what: 'cobrarCartaoSeNecessario() — fase 2 do cartao, depois do commit',
+  },
+  {
+    file: 'public-store.controller.ts',
+    block: 'store:onlinePayment',
+    // 64 linhas
+    sha256: '5976ad7c109c8c0d36f1cd014f22d3bffe700ce2487b1f93394bfe2ba175b126',
+    what: 'store(): o objeto `onlinePayment` publicado para a loja',
+  },
+  {
+    file: 'public-store.controller.ts',
+    block: 'store:onDeliveryPayment',
+    // 26 linhas
+    sha256: 'edc5d624cbeb57c8e2a70c13e43ee1f058aaefca8af49c611c75cf07502cf7c1',
+    what: 'store(): o objeto `onDeliveryPayment` publicado para a loja',
+  },
+  {
+    file: 'dto/create-public-order.dto.ts',
+    block: 'dto:card',
+    // 144 linhas
+    sha256: 'ca4d5ff58642ac505519be2e7e55dc849dc1912a927e6f87b899a8a067df5094',
+    what: 'PublicOrderCardDto — a lista de campos e a fronteira do escopo PCI',
+  },
+  {
+    file: 'dto/create-public-order.dto.ts',
+    block: 'dto:card-field',
+    // 11 linhas
+    sha256: 'c71c559efa19e9b84ca0c03a99741585a7efbb1bd06a6620600eaba313858c4c',
+    what: 'CreatePublicOrderDto.card — o unico lugar por onde o cartao entra',
+  },
+];
+
+/**
+ * ARQUIVOS CONGELADOS INTEIROS (plano §4.1). Caminhos relativos a este
+ * diretorio (`public-store/`).
+ */
+const FROZEN_FILES: ReadonlyArray<{ file: string; sha256: string; what: string }> =
+  [
+    {
+      file: 'payment-intent.ts',
+      // 266 linhas
+      sha256: '325e517dc707c6bf12e4226e885c21c4e2bd31ee887aa0246be3af5869f6a91c',
+      what: 'resolvePaymentIntent() + publicCashChangeLimit() — a intencao e o troco calculados no servidor',
+    },
+    {
+      file: 'store-account-gate.ts',
+      // 265 linhas
+      sha256: 'f17b62b09ef2516b44350934216707ea5d9a3f5ea678f6afd5f2b14e6d3fedd4',
+      what: 'o gate da conta que recebe: quem pode publicar Pix/cartao online',
+    },
+    {
+      file: 'online-card-policy.ts',
+      // 201 linhas
+      sha256: '95beb609f87dd989ae91f4dfd6d8695502983ba969361968a0172563492bd05b',
+      what: 'a politica do cartao online publicada para a loja',
+    },
+    {
+      file: 'online-pix-policy.ts',
+      // 89 linhas
+      sha256: 'a3974718da80b8758094a433c2fc9f4ba489574c8d65f0b6322ecf0bd9962e1d',
+      what: 'a politica do Pix online publicada para a loja',
+    },
+    {
+      file: 'public-order-expiry.service.ts',
+      // 614 linhas
+      sha256: '9db7ddbe685c7ecc0b24dc42ab9006203eb62079850077dce2613cdd0de26f72',
+      what: 'expiracao, liberacao do ticket pago retido e conciliacao das cobrancas presas',
+    },
+  ];
+
+/**
+ * O MANIFESTO DE `services/api/src/payments/**`: todo `*.ts` que nao e
+ * `.spec.ts`/`.test.ts`/`.d.ts`, em ordem lexicografica do caminho relativo
+ * (com `/`), uma linha `caminho<TAB>sha256(conteudo LF)` por arquivo, com `\n`
+ * final. O hash e do manifesto inteiro — um arquivo alterado, a mais, a menos
+ * ou renomeado muda o hash. Os specs ficam de fora de proposito: um teste que
+ * ganha um caso nao e o trilho mudando.
+ */
+const PAYMENTS_DIR = join(__dirname, '..', 'payments');
+const PAYMENTS_MANIFEST = {
+  files: 45,
+  sha256: 'fd8a730fd2d6864065e6965e4c3fd4d5e421b3913949833c7aba6df58f0c2b14',
+};
+
+function paymentsManifest(): { rows: string[]; text: string } {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (
+        entry.endsWith('.ts') &&
+        !/\.(spec|test)\.ts$/.test(entry) &&
+        !entry.endsWith('.d.ts')
+      ) {
+        files.push(full);
+      }
+    }
+  };
+  walk(PAYMENTS_DIR);
+  const rows = files
+    .map((full) => relative(PAYMENTS_DIR, full).replace(/\\/g, '/'))
+    .sort()
+    .map(
+      (rel) => `${rel}\t${sha256(lf(readFileSync(join(PAYMENTS_DIR, rel), 'utf8')))}`,
+    );
+  return { rows, text: `${rows.join('\n')}\n` };
+}
+
+/**
+ * A ORIGEM DE CADA SIMBOLO CONGELADO, por arquivo. Os blocos hasheados chamam
+ * estes nomes; se o import apontasse para outro modulo, o hash do bloco nao
+ * mudaria e o comportamento sim. Cada nome precisa ser importado de EXATAMENTE
+ * um lugar, o esperado, e nao pode ser redeclarado no arquivo.
+ */
+const FROZEN_IMPORTS: ReadonlyArray<{
+  file: string;
+  bindings: ReadonlyArray<[symbol: string, from: string]>;
+}> = [
+  {
+    file: 'public-order.service.ts',
+    bindings: [
+      ['resolvePaymentIntent', './payment-intent'],
+      ['publicCashChangeLimit', './payment-intent'],
+      ['PaymentChargesService', '../payments/payment-charges.service'],
+      ['RefundIntentService', '../payments/refund-intent.service'],
+      ['hasPaymentAccountMismatch', '../payments/payment-account-mismatch'],
+      ['PaymentAccountMismatchError', '../payments/payment-account-mismatch'],
+      ['hasPaymentMethodUnresolved', '../payments/payment-method-unresolved'],
+      ['PaymentMethodUnresolvedError', '../payments/payment-method-unresolved'],
+    ],
+  },
+  {
+    file: 'public-store.controller.ts',
+    bindings: [
+      ['publicCashChangeLimit', './payment-intent'],
+      ['podeOferecerCartao', './online-card-policy'],
+      ['resolveOnlineCardPolicy', './online-card-policy'],
+      ['podeOferecerPix', './online-pix-policy'],
+      ['resolveOnlinePixMode', './online-pix-policy'],
+      ['CARD_ONLINE_PROVIDER_REGISTRY', '../payments/card-online-provider.port'],
+      ['PIX_ONLINE_PROVIDER_REGISTRY', '../payments/pix-online-provider.port'],
+      ['OPEN_STORE_ACCOUNT_GATE', './store-account-gate'],
+      ['StoreAccountGate', './store-account-gate'],
+    ],
+  },
+];
+
+/**
+ * SENTINELAS LITERAIS de `create()` que ficam FORA dos blocos (a onda 1b edita
+ * o texto ao redor delas) e que precisam continuar existindo exatamente uma
+ * vez. Sao as tres consequencias de `retidoAtePagar` no vao entre os blocos:
+ * o gate do aceite automatico, a coluna que segura o ticket fora da fila e o
+ * aviso que so sai quando a loja recebeu.
+ */
+const CREATE_SENTINELS: ReadonlyArray<string> = [
+  'if (!scheduledFor && !querCartao && !retidoAtePagar) {',
+  'releasedToStoreAt: retidoAtePagar ? null : agora,',
+  'if (!retidoAtePagar) scheduleAfterCommit(notifyCreated);',
+];
+
+const MARKED_FILES = [
+  'public-order.service.ts',
+  'public-store.controller.ts',
+  'dto/create-public-order.dto.ts',
+];
+
+const APPROVAL_HINT =
+  'O trilho de pagamento esta congelado por decisao do dono (plano §4.1/§4.4): ' +
+  'desfaça a mudanca ou traga a aprovacao escrita e cite-a no cabecalho deste ' +
+  'spec ao regravar a constante.';
+
+describe('trilho de pagamento congelado (plano Loja App v5 §4.1/§4.4)', () => {
+  it.each(FROZEN.map((entry) => [`${entry.file} [${entry.block}]`, entry] as const))(
+    '%s tem exatamente o hash aprovado pelo dono',
+    (_label, entry) => {
+      const actual = sha256(frozenBlock(read(entry.file), entry.block));
+      if (actual !== entry.sha256) {
+        throw new Error(
+          `${entry.file} [freeze:${entry.block}] mudou (sha256 ${actual}).\n` +
+            `Bloco: ${entry.what}.\n${APPROVAL_HINT}`,
+        );
+      }
+      expect(actual).toBe(entry.sha256);
+    },
+  );
+
+  it.each(FROZEN_FILES.map((entry) => [entry.file, entry] as const))(
+    '%s (arquivo inteiro) tem exatamente o hash aprovado pelo dono',
+    (_label, entry) => {
+      const actual = sha256(read(entry.file));
+      if (actual !== entry.sha256) {
+        throw new Error(
+          `${entry.file} mudou (sha256 ${actual}).\nArquivo: ${entry.what}.\n${APPROVAL_HINT}`,
+        );
+      }
+      expect(actual).toBe(entry.sha256);
+    },
+  );
+
+  it('services/api/src/payments/** e byte-identico ao manifesto aprovado', () => {
+    const { rows, text } = paymentsManifest();
+    const actual = sha256(text);
+    if (rows.length !== PAYMENTS_MANIFEST.files || actual !== PAYMENTS_MANIFEST.sha256) {
+      throw new Error(
+        `services/api/src/payments/** mudou: ${rows.length} arquivo(s) (esperava ` +
+          `${PAYMENTS_MANIFEST.files}), sha256 do manifesto ${actual}.\n` +
+          `Manifesto atual (compare com \`git status -- services/api/src/payments\`):\n  ` +
+          `${rows.join('\n  ')}\n${APPROVAL_HINT}`,
+      );
+    }
+    expect(actual).toBe(PAYMENTS_MANIFEST.sha256);
+  });
+
+  it.each(FROZEN_IMPORTS.map((entry) => [entry.file, entry] as const))(
+    '%s importa cada simbolo congelado da origem congelada, e so dela',
+    (_label, entry) => {
+      const source = read(entry.file);
+      for (const [symbol, from] of entry.bindings) {
+        expect({ symbol, sources: importSourcesOf(source, symbol) }).toEqual({
+          symbol,
+          sources: [from],
+        });
+        // Redeclarar o nome no arquivo faria sombra ao import sem tocar nele.
+        expect({ symbol, declaredLocally: declaredLocally(source, symbol) }).toEqual(
+          { symbol, declaredLocally: false },
+        );
+      }
+    },
+  );
+
+  it('as tres consequencias de `retidoAtePagar` em create() continuam escritas uma vez cada', () => {
+    const source = read('public-order.service.ts');
+    for (const sentinel of CREATE_SENTINELS) {
+      expect({ sentinel, occurrences: occurrences(source, sentinel) }).toEqual({
+        sentinel,
+        occurrences: 1,
+      });
+    }
+    // E `retidoAtePagar` nasce SO dentro do bloco congelado — uma segunda
+    // atribuicao fora dele poderia sobrescrever a regra depois do hash.
+    expect(occurrences(source, 'const retidoAtePagar =')).toBe(1);
+    expect(occurrences(source, 'retidoAtePagar =')).toBe(1);
+  });
+
+  it('todo bloco marcado como congelado tem constante — e vice-versa', () => {
+    const marked: string[] = [];
+    for (const file of MARKED_FILES) {
+      const source = read(file);
+      for (const match of source.matchAll(/\[freeze:([A-Za-z:-]+):start\]/g)) {
+        marked.push(`${file}#${match[1]}`);
+      }
+      // O marcador so pode estar em comentario de linha: nunca dentro de codigo.
+      for (const line of source.split('\n').filter((l) => l.includes('[freeze:'))) {
+        expect(line).toMatch(/^\s*\/\/ \[freeze:/);
+      }
+    }
+    expect(marked.sort()).toEqual(
+      FROZEN.map((entry) => `${entry.file}#${entry.block}`).sort(),
+    );
+    // Arquivo congelado inteiro nao carrega marcador: seria bloco redundante
+    // dentro de um hash que ja cobre tudo.
+    for (const { file } of FROZEN_FILES) {
+      expect(read(file)).not.toContain('[freeze:');
+    }
+  });
+
+  it('nenhum arquivo congelado contem \\r solto (a normalizacao so aceita \\r\\n)', () => {
+    const files = [...MARKED_FILES, ...FROZEN_FILES.map((entry) => entry.file)];
+    for (const file of files) {
+      expect({ file, loneCr: /\r/.test(read(file)) }).toEqual({ file, loneCr: false });
+    }
+    for (const row of paymentsManifest().rows) {
+      const rel = row.split('\t')[0];
+      const text = lf(readFileSync(join(PAYMENTS_DIR, rel), 'utf8'));
+      expect({ rel, loneCr: /\r/.test(text) }).toEqual({ rel, loneCr: false });
+    }
+  });
+
+  it('a extracao nao depende do fim de linha do clone', () => {
+    const sample = 'a\n// [freeze:x:start]\nlinha 1\nlinha 2\n// [freeze:x:end]\nb\n';
+    expect(frozenBlock(sample, 'x')).toBe('linha 1\nlinha 2\n');
+    expect(sha256(lf(sample.replace(/\n/g, '\r\n')))).toBe(sha256(sample));
+    // `\r` sozinho NAO e fim de linha: ele sobrevive a normalizacao e muda o hash.
+    expect(sha256(lf('a\rb'))).not.toBe(sha256('a\nb'));
+    expect(() => frozenBlock('sem marcador', 'x')).toThrow(/ausente/);
+    expect(
+      importSourcesOf(
+        "import {\n  a,\n  type B,\n  c as d,\n} from './x';\nimport type { e } from './y';\n",
+        'd',
+      ),
+    ).toEqual(['./x']);
+    expect(declaredLocally('const resolvePaymentIntent = 1;', 'resolvePaymentIntent')).toBe(true);
+    expect(declaredLocally('  resolvePaymentIntent(dto);', 'resolvePaymentIntent')).toBe(false);
+    // O nome dentro da lista de um import nao e declaracao local.
+    expect(
+      declaredLocally("import {\n  type StoreAccountGate,\n} from './store-account-gate';", 'StoreAccountGate'),
+    ).toBe(false);
+  });
+});

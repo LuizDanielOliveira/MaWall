@@ -79,6 +79,31 @@ test("os fontes reais: o programa renomeado compila, e so os objetos com chave-d
   }
 });
 
+/*
+ * LOJA APP v5 (onda 0, 29/09/2026): os tres dicionarios das telas novas —
+ * casca (`ta`), catalogo (`tp`) e pessoa (`tu`) — entram no plano VAZIOS.
+ * O que este teste prova e que um dicionario vazio e um dicionario valido
+ * para o planejador: ele aparece no relatorio como renomeado (zero chaves,
+ * nada mantido como dado), o arquivo dele esta no programa do `tsc -b`, e
+ * nada disso muda o que acontece com `t` e `ct`. Sem esta prova, a primeira
+ * frase da onda 2a descobriria que o registro estava quebrado no build.
+ */
+test("os tres dicionarios da Loja App v5 nascem vazios e ja registrados no plano", () => {
+  const { report } = plan();
+  for (const name of ["ta", "tp", "tu"]) {
+    const entry = report.find((item) => item.path === name);
+    assert.ok(entry, `${name} nao esta no plano — registre em DICTIONARIES`);
+    assert.equal(entry.kept, undefined, `${name}: dicionario vazio nao e dado`);
+    assert.equal(entry.renamed, 0, `${name}: nasceu com chave antes da tela`);
+    assert.deepEqual(entry.names, {});
+  }
+  // `t` e `ct` continuam sendo os unicos que renomeiam algo hoje.
+  const renamedDictionaries = report
+    .filter((entry) => entry.renamed > 0)
+    .map((entry) => entry.path.split(".")[0]);
+  assert.deepEqual([...new Set(renamedDictionaries)].sort(), ["ct", "t"]);
+});
+
 test("um renomeio incompleto e recusado: a referencia que ficou com o nome velho e erro de tipo", () => {
   const { report, texts } = plan();
   const names = (path) => report.find((entry) => entry.path === path)?.names;

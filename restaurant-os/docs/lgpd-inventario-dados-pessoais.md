@@ -33,10 +33,11 @@ do relógio de retenção. A execução em produção continua condicionada às 
 de retenção e aos bloqueios legais existentes.
 
 > **Versão 2 — 30/08/2026.** Política de retenção executável correspondente:
-> `2026-09-28.v14` (`services/api/src/data-retention/retention-policy.ts`:
+> `2026-09-29.v15` (`services/api/src/data-retention/retention-policy.ts`:
 > a v12 do plano da corrida com a declaração da porta e a v12 da ocorrência
 > da entrega, feitas em paralelo, juntas; a v14 acrescenta o resultado da
-> Sinapse, `SinapseArrivalOutcome`, que não guarda dado pessoal),
+> Sinapse, `SinapseArrivalOutcome`, que não guarda dado pessoal; a v15
+> acrescenta a conta do cliente da loja pública — seção 1.5 abaixo),
 > com o incremento de trajetos descrito acima.
 >
 > A versão 1 (29/08) deixou **catorze** modelos sem prazo nenhum. A versão 2
@@ -204,6 +205,30 @@ fonte da verdade. Os 365 dias empatam com o `ProviderCommandJournal` que prova a
 resposta da casa, para que pergunta e resposta expirem juntas. O nome também
 ecoa dentro de `payload` (retrato cru), e é por isso que a disposição é `DELETE`
 da linha e não redação de coluna — só o `DELETE` alcança o eco no JSON.
+
+### 1.5 A conta do cliente da loja pública (Loja App v5, 29/09/2026)
+
+Até aqui o cliente do link era um **visitante**: nome, telefone e endereço
+viviam só no ticket do pedido. A Loja App v5 acrescenta a conta por celular
+verificado (D8), e com ela quatro tabelas novas — `StoreCustomerAccount`,
+`StoreCustomerOtp`, `StoreCustomerAddress` e `StoreOrderReview` —, todas
+declaradas em `PERSONAL_DATA_MODELS`, com prazo ou cobertura, e no plano de
+encerramento de conta (`tenant-offboarding-plan.ts`). Nenhuma delas existe para
+quem nunca fez login: o pedido de visitante continua exatamente como está.
+
+| Modelo / campo | Base legal | Prazo | Quem acessa |
+| --- | --- | --- | --- |
+| `StoreCustomerAccount.phoneE164`, `.name` — a conta da rede (tenant), identificada pelo celular brasileiro em E.164 | Art. 7, V e IX | **sem DELETE por relógio, decidido**: a conta nunca é apagada (`PublicOrderTicket`, `Coupon` e `LoyaltyLedgerEntry` apontam para ela com `RESTRICT`). **Anonimizada aos 24 meses sem `lastLoginAt`** — que, ao contrário do `createdAt` do `Customer`, mede **atividade** — a pedido do titular e no encerramento da conta do restaurante: telefone vira lapide `#` + 15 hex (a única forma que o `CHECK` aceita fora do E.164, e só com `erasedAt`), nome sai, endereços somem, sessões são revogadas, saldo zerado por `EXPIRE` | a própria pessoa, pela sessão dela (`/public/v1/.../me`); `customer.manage` para a eliminação a pedido |
+| ↳ **executor da anonimização por inatividade** — `store-customer-account.service.ts#anonymizeInactiveAccounts` (job diário `store-customer.anonymize`, Wave 1b / B2). Declarado como `executor` em `retention-policy.ts`; **em 29/09/2026 ainda não escrito** — `retention-policy.spec.ts` (`EXECUTORES_PENDENTES`) fica vermelho se o serviço nascer sem ele | — | — |
+| `StoreCustomerOtp.phoneE164`, `.sourceIpHash` — o desafio de login (código só como HMAC; IP só como hash com sal) | Art. 7, IX (segurança) | **1 dia** (DELETE automático, `PERSONAL_INTAKE`, por `createdAt`) | ninguém lê; a API só compara o HMAC |
+| `StoreCustomerAddress` — `.label`, `.postalCode`, `.street`, `.number`, `.complement`, `.district`, `.city`, `.state`, `.reference`, `.latitude`, `.longitude`, copiados de uma cotação verificada | Art. 7, V | **180 dias de inatividade da conta** (DELETE automático, `PERSONAL_INTAKE`; o predicado lê `lastLoginAt` da conta dona, o corte é por `updatedAt`); some por cascata com a conta e na anonimização dela | a própria pessoa; nunca o painel |
+| `StoreOrderReview.comment` — o texto livre da avaliação do pedido | Art. 7, IX | **cascata com o ticket** (180 dias, `public-order-ticket`), declarada em código; no ticket que fica pela obrigação fiscal o `comment` é **redigido aos 365 dias** (`commentRedactedAt`) pelo serviço de avaliações, porque o motor apaga linha inteira e não redige coluna | `report.view` (lista só o código do pedido); a nota pública da loja é materializada em `BranchSettings` e não depende desta linha |
+| ↳ **executor da redação** — `store-order-review.service.ts#redactExpiredComments` (job diário `store-order-review.redact`, Wave 1b / B3). A cascata do ticket só alcança o ticket SEM dinheiro (`NO_MONEY_ATTACHED_TICKET`): o comentário de todo pedido pago depende deste executor. Declarado como `executor` em `retention-policy.ts`; **em 29/09/2026 ainda não escrito** — `retention-policy.spec.ts` fica vermelho se o serviço nascer sem ele | — | — |
+
+`StoreCustomerSession` (só o SHA-256 do bearer) e `LoyaltyLedgerEntry` (só ids
+e pontos) não carregam dado pessoal e não entram no inventário; a sessão é
+`TECHNICAL_TRANSIENT` (30 dias depois de vencer) e o razão é
+`COMMERCIAL_LEDGER` (ponto é equivalente a dinheiro — ver o restore drill).
 
 ---
 

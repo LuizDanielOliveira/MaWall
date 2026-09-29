@@ -59,6 +59,15 @@ export type ReleaseCapabilities = Readonly<{
    * respondem 404 enquanto isto for `false`.
    */
   COURIER_LINK: boolean;
+  /**
+   * Loja App v5 (29/09/2026). A conta do cliente da loja publica por codigo
+   * no celular: resolve `false` sem captcha ativo, canal real e credencial do
+   * cofre — o painel so mostra a secao "Conta e login" como ligavel quando
+   * isto for `true`.
+   */
+  PUBLIC_CUSTOMER_LOGIN: boolean;
+  /** Pedido na mesa pelo QR (D5); a filial ainda decide por `publicOrderAcceptsTable`. */
+  PUBLIC_TABLE: boolean;
 }>;
 
 export const CLOSED_EFFECTIVE_FEATURE_FLAGS: EffectiveFeatureFlags;

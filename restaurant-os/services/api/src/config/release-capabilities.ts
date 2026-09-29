@@ -67,6 +67,37 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
    * de certificacao, e decisao do dono ligar com `COURIER_LINK=true`.
    */
   COURIER_LINK: { kind: 'boolean', scope: 'global', safeDefault: false },
+  /*
+   * LOJA APP V5 (29/09/2026, D29): SO DUAS chaves novas, de proposito. Cada
+   * chave do catalogo quebra o proximo deploy dos CINCO servicos da Railway
+   * ate o dono criar a variavel em cada um (o incidente de 18/09 esta em
+   * deploy/railway/capability-inventory.json). Avaliacao, clube e seletor de
+   * filiais sao politica por tenant/filial mais `capabilities.*` no payload da
+   * loja — nao entram aqui.
+   *
+   * PUBLIC_CUSTOMER_LOGIN — a conta do cliente por codigo no celular (D8). A
+   * env e a INTENCAO do dono; a capacidade so resolve `true` quando o captcha
+   * do checkout esta ATIVO (as tres envs, provedor valido) E o canal de
+   * mensagem e real (`CUSTOMER_OTP_CHANNEL=whatsapp|sms`) E a credencial dele
+   * e uma referencia do cofre (`MESSAGING_PROVIDER_SECRET_REF`). Sem captcha,
+   * a rota de pedir codigo e uma maquina de SMS pumping e de assedio (S-02);
+   * sem canal real, "receber codigo no WhatsApp" seria mentira na tela. O
+   * canal `fake` NUNCA liga a capacidade, nem fora de producao: quem testa o
+   * login injeta a capacidade resolvida, e o ambiente nao ganha uma vitrine
+   * de login que manda codigo para lugar nenhum.
+   *
+   * PUBLIC_TABLE — pedido na mesa pelo QR (D5). Segunda chave por filial
+   * (`publicOrderAcceptsTable`) e, no pedido, uma TableSession ABERTA.
+   *
+   * As duas cascateiam de PUBLIC_STOREFRONT e NAO entram na parede beta: sao
+   * decisao do dono, nao parede de certificacao.
+   */
+  PUBLIC_CUSTOMER_LOGIN: {
+    kind: 'boolean',
+    scope: 'global',
+    safeDefault: false,
+  },
+  PUBLIC_TABLE: { kind: 'boolean', scope: 'global', safeDefault: false },
 } as const;
 
 export const RELEASE_CAPABILITY_KEYS = Object.freeze(
@@ -94,6 +125,8 @@ export type ReleaseCapabilities = {
   PUBLIC_COUPON: boolean;
   PUBLIC_ADDRESS_MAP: boolean;
   COURIER_LINK: boolean;
+  PUBLIC_CUSTOMER_LOGIN: boolean;
+  PUBLIC_TABLE: boolean;
 };
 
 export type ReleaseCapabilityIssue = {
@@ -311,6 +344,124 @@ export const BETA_BLOCKED_AI_MODE_CODE = 'AI_01_AI_02_NOT_CERTIFIED';
 
 const AI_MODES = new Set<AiMode>(['off', 'shadow', 'read-only', 'autonomous']);
 
+/** Os canais que mandam codigo para um telefone DE VERDADE. */
+const REAL_OTP_CHANNELS = new Set(['whatsapp', 'sms']);
+/** A mesma forma exigida de MAIL_PROVIDER_SECRET_REF: referencia do cofre. */
+const VAULT_SECRET_REF = /^(sealed|scoped):v\d+:/;
+
+/**
+ * Codigo da contradicao do login do cliente no preflight: a env pede `true` e
+ * falta captcha ativo, canal real ou credencial do cofre. Exportado para o
+ * teste nomear o mesmo codigo sem copiar a string.
+ */
+export const PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_CODE =
+  'PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_REQUIRED';
+
+/**
+ * "CAPTCHA ATIVO" com as MESMAS regras de `antifraud/captcha.config.ts`
+ * (`resolveCaptchaSetup`): as tres envs presentes e nao vazias, e o provedor
+ * um dos dois conhecidos. Meio configurado e provedor desconhecido NAO sao
+ * "ativo" — la sao `misconfigured` e recusam o boot; aqui sao `false`.
+ *
+ * ESTE ARQUIVO NAO IMPORTA NADA, DE PROPOSITO: o ensaio de release
+ * (scripts/tests/migration-review-local.test.mjs) transpila este fonte
+ * sozinho e o roda numa sandbox sem `require`, para provar a parede beta sem
+ * subir nada. Um `import` aqui vira `require` na sandbox e derruba o ensaio.
+ * A paridade com `resolveCaptchaSetup` e PROVADA no spec deste modulo, que
+ * importa os dois e os compara numa matriz — a regra nao pode divergir em
+ * silencio.
+ */
+const CAPTCHA_ENV_KEYS = {
+  provider: 'PUBLIC_CHECKOUT_CAPTCHA_PROVIDER',
+  secret: 'PUBLIC_CHECKOUT_CAPTCHA_SECRET',
+  siteKey: 'PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY',
+} as const;
+const CAPTCHA_PROVIDERS = new Set(['turnstile', 'recaptcha']);
+
+export function captchaActiveFor(values: Record<string, unknown>): boolean {
+  const read = (key: string) => {
+    const value = values[key];
+    return typeof value === 'string' ? value.trim() : '';
+  };
+  const provider = read(CAPTCHA_ENV_KEYS.provider);
+  return (
+    CAPTCHA_PROVIDERS.has(provider) &&
+    read(CAPTCHA_ENV_KEYS.secret) !== '' &&
+    read(CAPTCHA_ENV_KEYS.siteKey) !== ''
+  );
+}
+
+/**
+ * As tres pre-condicoes do login do cliente (D8, S-02), lidas do ambiente:
+ *
+ *   1. captcha do checkout ATIVO (`captchaActiveFor`, acima) — sem ele a rota
+ *      anonima de pedir codigo e uma maquina de SMS pumping;
+ *   2. canal de mensagem REAL — `whatsapp` ou `sms`. `fake` e `noop` nunca
+ *      satisfazem, nem fora de producao;
+ *   3. credencial do canal como referencia do cofre (`sealed:`/`scoped:`),
+ *      nunca segredo cru em env.
+ *
+ * Funcao pura e exportada pelo mesmo motivo de `resolveCaptchaSetup`: a regra
+ * que decide se uma rota anonima de envio de codigo existe precisa ser
+ * provavel sem subir o Nest.
+ */
+export function customerLoginPrerequisitesMet(
+  values: Record<string, unknown>,
+): boolean {
+  if (!captchaActiveFor(values)) return false;
+  const channel = values.CUSTOMER_OTP_CHANNEL;
+  if (typeof channel !== 'string' || !REAL_OTP_CHANNELS.has(channel)) {
+    return false;
+  }
+  const secretRef = values.MESSAGING_PROVIDER_SECRET_REF;
+  return typeof secretRef === 'string' && VAULT_SECRET_REF.test(secretRef);
+}
+
+/**
+ * OS PAPEIS DE PROCESSO QUE NAO SERVEM ROTA ANONIMA (`FLEET_PROCESS_ROLE`,
+ * mesma lista de `env.schema.ts`): os tres workers de fila e o consumidor
+ * Kafka. So a API (`api`) expõe `/public/v1`.
+ */
+const ROLES_WITHOUT_ANONYMOUS_ROUTES = new Set([
+  'critical',
+  'outbound',
+  'analytics',
+  'kafka',
+]);
+
+/**
+ * ONDE A CONTRADICAO DO LOGIN E COBRADA (revisao adversarial da onda 0 da
+ * Loja App v5, 29/09/2026 — achado M3, decisao (a)).
+ *
+ * `PUBLIC_CUSTOMER_LOGIN` e a primeira capacidade do catalogo cuja RESOLUCAO
+ * le envs que nao sao capacidade — o captcha triplo do checkout, o canal de
+ * OTP e a referencia do cofre. Essas envs sao da API: e ela quem serve a rota
+ * anonima de pedir codigo. Os quatro workers nunca as tiveram e nao tem por
+ * que te-las — mas o inventario (`deploy/railway/capability-inventory.json`)
+ * obriga a CHAVE da capacidade nos cinco servicos, entao no dia em que o dono
+ * ligar `PUBLIC_CUSTOMER_LOGIN=true` os quatro workers avaliariam `true` sem
+ * captcha, emitiriam PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_REQUIRED e FALHARIAM
+ * o deploy — o vermelho de 18/09 outra vez, com outro nome.
+ *
+ * A saida escolhida e cobrar a contradicao SO no processo que serve a rota,
+ * mantendo a RESOLUCAO fail-closed em todos: um worker sem captcha resolve
+ * `PUBLIC_CUSTOMER_LOGIN=false` e segue, porque nele a capacidade nao abre
+ * porta nenhuma. A alternativa (replicar o segredo do captcha e do canal em
+ * quatro servicos que nao os usam) foi rejeitada: e mais segredo em mais
+ * lugar para proteger nada.
+ *
+ * FAIL-CLOSED NO PAPEL: ausente, vazio ou desconhecido cobra como se fosse a
+ * API. So os quatro papeis que comprovadamente nao servem HTTP anonimo ficam
+ * de fora. Se um dia um worker passar a expor rota publica, ele sai desta
+ * lista — e o spec que a espelha reprova ate isso acontecer.
+ */
+export function servesAnonymousRoutes(values: Record<string, unknown>): boolean {
+  const role = values.FLEET_PROCESS_ROLE;
+  return !(
+    typeof role === 'string' && ROLES_WITHOUT_ANONYMOUS_ROUTES.has(role.trim())
+  );
+}
+
 /**
  * Resolve a configuracao efetiva sem nunca habilitar uma capacidade arriscada
  * por ausencia ou valor desconhecido.
@@ -418,6 +569,14 @@ export function resolveReleaseCapabilities(
     // passa pelo storefront (o motoboy nao e cliente da loja publica).
     COURIER_LINK:
       configuredBoolean(values.COURIER_LINK, false) && deliveryEnabled,
+    // Loja App v5: a env e a intencao; captcha ativo + canal real + credencial
+    // do cofre sao as tres chaves em serie (ver o catalogo). Sem elas a conta
+    // do cliente nao existe, nem com `true` escrito na Railway.
+    PUBLIC_CUSTOMER_LOGIN:
+      configuredBoolean(values.PUBLIC_CUSTOMER_LOGIN, false) &&
+      storefront &&
+      customerLoginPrerequisitesMet(values),
+    PUBLIC_TABLE: configuredBoolean(values.PUBLIC_TABLE, false) && storefront,
   };
 
   // REL-00 e o primeiro beta. Em producao, os pacotes da secao 28 nao podem
@@ -461,6 +620,9 @@ export function resolveReleaseCapabilities(
   resolved.PUBLIC_ADDRESS_MAP =
     resolved.PUBLIC_ADDRESS_MAP && resolved.PUBLIC_DELIVERY;
   resolved.COURIER_LINK = resolved.COURIER_LINK && resolved.DELIVERY_ENABLED;
+  resolved.PUBLIC_CUSTOMER_LOGIN =
+    resolved.PUBLIC_CUSTOMER_LOGIN && resolved.PUBLIC_STOREFRONT;
+  resolved.PUBLIC_TABLE = resolved.PUBLIC_TABLE && resolved.PUBLIC_STOREFRONT;
 
   return resolved;
 }
@@ -481,6 +643,14 @@ export function resolveReleaseCapabilitiesFrom(
     'SELF_SIGNUP_ENABLED',
     'INTEGRATION_SYNC_ENABLED',
     'AI_PROVIDER',
+    // As pre-condicoes do login do cliente (Loja App v5). O segredo do captcha
+    // e a referencia do cofre so sao TESTADOS quanto a presenca/forma; nada
+    // deles sai deste modulo.
+    'PUBLIC_CHECKOUT_CAPTCHA_PROVIDER',
+    'PUBLIC_CHECKOUT_CAPTCHA_SECRET',
+    'PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY',
+    'CUSTOMER_OTP_CHANNEL',
+    'MESSAGING_PROVIDER_SECRET_REF',
   ]) {
     values[dependency] = getValue(dependency);
   }
@@ -562,6 +732,31 @@ export function releaseCapabilityIssues(
   if (flags.COURIER_LINK && !flags.DELIVERY_ENABLED) {
     addIssue(issues, 'DELIVERY_ENABLED_REQUIRED', 'COURIER_LINK');
   }
+  // Loja App v5: o preflight NOMEIA a pre-condicao que falta em vez de deixar
+  // a capacidade resolver `false` em silencio — um `PUBLIC_CUSTOMER_LOGIN=true`
+  // sem captcha ou sem canal real e uma contradicao do operador, e recusar o
+  // boot dizendo qual e vale mais que uma vitrine sem botao de login.
+  if (flags.PUBLIC_CUSTOMER_LOGIN && !flags.PUBLIC_STOREFRONT) {
+    addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_CUSTOMER_LOGIN');
+  }
+  // ...mas SO no processo que serve a rota (ver `servesAnonymousRoutes`): um
+  // worker sem captcha resolve `false` e segue, porque nele nao existe rota
+  // anonima para proteger — cobrar la derrubaria quatro deploys por uma
+  // variavel que so a API usa.
+  if (
+    flags.PUBLIC_CUSTOMER_LOGIN &&
+    servesAnonymousRoutes(values) &&
+    !customerLoginPrerequisitesMet(values)
+  ) {
+    addIssue(
+      issues,
+      PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_CODE,
+      'PUBLIC_CUSTOMER_LOGIN',
+    );
+  }
+  if (flags.PUBLIC_TABLE && !flags.PUBLIC_STOREFRONT) {
+    addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_TABLE');
+  }
   if (flags.IFOOD_ENABLED && !flags.INTEGRATION_WRITES_ENABLED) {
     addIssue(issues, 'INTEGRATION_WRITES_REQUIRED', 'IFOOD_ENABLED');
   }
@@ -638,6 +833,11 @@ function requestedReleaseCapabilities(
     PUBLIC_COUPON: configuredBoolean(values.PUBLIC_COUPON, false),
     PUBLIC_ADDRESS_MAP: configuredBoolean(values.PUBLIC_ADDRESS_MAP, false),
     COURIER_LINK: configuredBoolean(values.COURIER_LINK, false),
+    PUBLIC_CUSTOMER_LOGIN: configuredBoolean(
+      values.PUBLIC_CUSTOMER_LOGIN,
+      false,
+    ),
+    PUBLIC_TABLE: configuredBoolean(values.PUBLIC_TABLE, false),
   };
 }
 

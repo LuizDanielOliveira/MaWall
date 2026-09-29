@@ -129,6 +129,7 @@ function loadHermeticPublicProfile(): HermeticPublicProfile | null {
  * Mapbox NÃO entra aqui: o mapa de confirmação do pino é uma imagem estática
  * da API de Static Images, coberta por `img-src https:`.
  */
+// [freeze:vite:connect-sources:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — connect-src da CSP da loja
 function connectSources(env: Record<string, string>): string[] {
   // As DUAS origens do provedor de pagamento entram aqui além do `script-src`.
   // O CDN porque a biblioteca busca recursos próprios; a API porque é ela quem
@@ -153,6 +154,7 @@ function connectSources(env: Record<string, string>): string[] {
   }
   return [...out];
 }
+// [freeze:vite:connect-sources:end]
 
 /**
  * Recusa publicar a loja com um token Mapbox que nao seja publico.
@@ -393,6 +395,7 @@ function buildIdentityPlugin(
  * segue a env e nasce `false` por ausência, então a permissão fica pronta e a
  * porta continua trancada até alguém decidir abrir.
  */
+// [freeze:vite:csp:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — as origens do provedor e buildCsp()
 const CARD_SDK_ORIGIN = 'https://sdk.mercadopago.com';
 const CARD_API_ORIGIN = 'https://api.mercadopago.com';
 
@@ -477,6 +480,7 @@ function buildCsp(env: Record<string, string>): string {
     "object-src 'none'",
   ].join('; ');
 }
+// [freeze:vite:csp:end]
 
 /**
  * A CSP DO PORTAL DO MOTOBOY — mais fechada que a da loja, e separada dela.

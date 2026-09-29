@@ -62,6 +62,17 @@ const LAYER_OF = {
   "shop-paridade.css": "screens",
   "shop-experience.css": "screens",
   "checkout-experience.css": "screens",
+  /*
+   * LOJA APP v5 (onda 0, 29/09/2026): as tres folhas do app desenhado em
+   * docs/mockups/loja-app-v5 — casca (abas, cabecalho, palco), catalogo
+   * (home, produto, montador, sacola) e pessoa (pedidos, cupons, conta,
+   * login, avaliacao). Registradas VAZIAS antes de qualquer regra, para que a
+   * primeira regra escrita ja nasca dentro da camada `screens` em vez de fora
+   * de camada — que e o unico lugar de onde uma regra vence tudo.
+   */
+  "shop-app.css": "screens",
+  "shop-catalog.css": "screens",
+  "shop-account.css": "screens",
   "shop-accessibility.css": "a11y",
 };
 
@@ -226,6 +237,11 @@ const IMPORTANT_BUDGET = {
   "error-boundary.css": 0,
   "shop-rodada2.css": 0,
   "shop-paridade.css": 1,
+  // Loja App v5: nascem com zero e ficam com zero — um `!important` novo
+  // dentro de `screens` inverteria a ordem das camadas contra `a11y`.
+  "shop-app.css": 0,
+  "shop-catalog.css": 0,
+  "shop-account.css": 0,
   "shop-accessibility.css": 5,
 };
 

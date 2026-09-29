@@ -548,6 +548,25 @@ export const TENANT_ANONYMIZATION_COLUMNS: Record<string, readonly string[]> = {
   User: [...USER_ANONYMIZATION_FIELDS],
   ProvisionAttempt: Object.keys(REDACT_PROVISION_ATTEMPT),
   EmailDeliveryAttempt: Object.keys(REDACT_EMAIL_DELIVERY_ATTEMPT),
+  // Loja App v5 (29/09/2026): a conta do cliente da loja publica. O telefone
+  // e redigido em SQL cru, como o e-mail do User — (tenantId, phoneE164) e
+  // unico, e um marcador repetido colidiria no segundo cliente.
+  StoreCustomerAccount: ['phoneE164', 'name'],
+  StoreCustomerOtp: ['phoneE164', 'sourceIpHash'],
+  StoreCustomerAddress: [
+    'label',
+    'postalCode',
+    'street',
+    'number',
+    'complement',
+    'district',
+    'city',
+    'state',
+    'reference',
+    'latitude',
+    'longitude',
+  ],
+  StoreOrderReview: ['comment'],
 };
 
 const MIN_REASON = 10;
@@ -1050,6 +1069,42 @@ export class TenantLifecycleService {
         data: REDACT_EMAIL_DELIVERY_ATTEMPT,
       })
     ).count;
+
+    /*
+     * A CONTA DO CLIENTE DA LOJA PUBLICA (Loja App v5, 29/09/2026). O que tem
+     * linha propria SAI (desafio de login, endereco salvo, avaliacao); a conta
+     * e REDIGIDA porque ticket, cupom e razao de pontos apontam para ela com
+     * RESTRICT. Ordem: filhas antes da mae, como nas outras.
+     */
+    rows.StoreCustomerOtp = (
+      await tx.storeCustomerOtp.deleteMany({ where: { tenantId } })
+    ).count;
+    rows.StoreCustomerAddress = (
+      await tx.storeCustomerAddress.deleteMany({ where: { tenantId } })
+    ).count;
+    rows.StoreOrderReview = (
+      await tx.storeOrderReview.deleteMany({ where: { tenantId } })
+    ).count;
+    rows.StoreCustomerAccount = (
+      await tx.storeCustomerAccount.updateMany({
+        where: { tenantId },
+        data: { name: null, marketingOptInAt: null, erasedAt: now },
+      })
+    ).count;
+    /*
+     * O TELEFONE EM SQL CRU, pelo mesmo motivo do e-mail do `User`:
+     * (tenantId, phoneE164) e unico e um marcador repetido colidiria no
+     * segundo cliente. A lapide e `#` + 15 hex do md5 do id — a UNICA forma
+     * fora do E.164 que o CHECK da tabela aceita, e so com `erasedAt`
+     * preenchido (gravado no updateMany acima, na mesma transacao). Uma conta
+     * ja anonimizada (lapide presente) nao e reescrita.
+     */
+    await tx.$executeRaw`
+      UPDATE "StoreCustomerAccount"
+         SET "phoneE164" = '#' || left(md5("id"), 15)
+       WHERE "tenantId" = ${tenantId}
+         AND "phoneE164" NOT LIKE '#%'
+    `;
 
     /*
      * `User` E A UNICA EM SQL CRU, e a razao e a coluna `email`, unica

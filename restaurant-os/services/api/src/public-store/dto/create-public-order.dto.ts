@@ -61,6 +61,7 @@ export class PublicOrderItemDto {
   note?: string;
 }
 
+// [freeze:dto:card:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts — PublicOrderCardDto, a fronteira do escopo PCI
 /**
  * O CARTÃO DEPOIS DE CIFRADO — e a fronteira do escopo PCI é a lista de campos
  * desta classe.
@@ -205,6 +206,7 @@ export class PublicOrderCardDto {
   @Matches(/^[A-Za-z0-9_.-]{8,512}$/)
   deviceId?: string | null;
 }
+// [freeze:dto:card:end]
 
 export class CreatePublicOrderDto {
   /**
@@ -356,6 +358,7 @@ export class CreatePublicOrderDto {
   @MaxLength(4_096)
   captchaToken?: string;
 
+  // [freeze:dto:card-field:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts — o campo `card` do pedido
   /**
    * O CARTÃO — já cifrado pelo navegador, e SÓ isso.
    *
@@ -367,6 +370,7 @@ export class CreatePublicOrderDto {
   @ValidateNested()
   @Type(() => PublicOrderCardDto)
   card?: PublicOrderCardDto;
+  // [freeze:dto:card-field:end]
 
   /**
    * A VERSÃO DO AVISO DE PRIVACIDADE QUE A PESSOA LEU E ACEITOU.

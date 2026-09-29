@@ -542,6 +542,7 @@ export class PublicStoreController {
        * é por VALOR — a tela precisa dizer ao cliente por que as outras formas
        * sumiram, e o número é a explicação.
        */
+      // [freeze:store:onlinePayment:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts
       onlinePayment: {
         // The requirement belongs to the branch, not to the current Pix account.
         prepaymentRequired:
@@ -606,6 +607,7 @@ export class PublicStoreController {
           account: contaDeCartao,
         }),
       },
+      // [freeze:store:onlinePayment:end]
       /*
        * PAGAR NA PORTA — o que a maquininha do entregador aceita.
        *
@@ -628,6 +630,7 @@ export class PublicStoreController {
        * (`publicOrderAcceptsVoucher`) continua sendo a segunda chave — e, onde
        * ela ja esta ligada, virar a global mostra o vale naquela loja na hora.
        */
+      // [freeze:store:onDeliveryPayment:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts
       onDeliveryPayment: {
         /*
          * AS TRES DA PORTA PASSARAM A VIAJAR, e o comentario acima dizia o
@@ -654,6 +657,7 @@ export class PublicStoreController {
           release.PUBLIC_VOUCHER_ON_DELIVERY &&
           (settings?.publicOrderAcceptsVoucher ?? false),
       },
+      // [freeze:store:onDeliveryPayment:end]
       /*
        * O PEDIDO SO CHEGA A LOJA DEPOIS DE PAGO — a tela precisa saber ANTES.
        *

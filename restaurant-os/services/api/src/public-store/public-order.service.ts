@@ -1031,6 +1031,7 @@ export class PublicOrderService {
           'agora. Tente de novo em alguns minutos — nada foi cobrado.',
       });
     }
+    // [freeze:create:payment-intent:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts — resolucao da intencao, cartao x forma, parcelas, pre-pagamento
     const payment = resolvePaymentIntent(dto, totalCents, {
       maxChangeCents: publicCashChangeLimit(
         settings,
@@ -1139,6 +1140,7 @@ export class PublicOrderService {
         'Pedidos deste valor precisam ser pagos na hora do pedido.',
       );
     }
+    // [freeze:create:payment-intent:end]
 
     /*
      * O PEDIDO QUE PAGA ANTES NAO CHEGA A LOJA ANTES DE PAGAR.
@@ -1196,6 +1198,7 @@ export class PublicOrderService {
      * `StorefrontAdminService`, onde a escrita ficou registrada como sem efeito
      * sobre a retencao.
      */
+    // [freeze:create:payment-retention:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts — o pedido que paga antes fica retido ate pagar + validacao do troco
     const retidoAtePagar = pagaAntes;
 
     if (payment.cashChangeCents !== null && payment.cashChangeCents > 0) {
@@ -1205,6 +1208,7 @@ export class PublicOrderService {
         settings.publicOrderChangeHourlyCapCents,
       );
     }
+    // [freeze:create:payment-retention:end]
 
     // O id nasce aqui para que o token possa ser DERIVADO dele antes do insert:
     // e o que permite ao operador remontar o link do cliente depois, sem que o
@@ -1249,11 +1253,13 @@ export class PublicOrderService {
         customerName,
         customerPhone,
         customerNote: sanitizeText(dto.note, ORDER_NOTE_MAX) || null,
+        // [freeze:create:payment-columns:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts — as colunas de pagamento do ticket
         paymentIntent: payment.paymentIntent,
         cashTenderedCents: payment.cashTenderedCents,
         cashChangeCents: payment.cashChangeCents,
         paymentIntentNote:
           sanitizeText(dto.paymentIntentNote, ITEM_NOTE_MAX) || null,
+        // [freeze:create:payment-columns:end]
         ...addressColumns(quote, release.PUBLIC_ADDRESS_MAP),
         itemsSnapshot: lines,
         subtotalCents,
@@ -1424,6 +1430,7 @@ export class PublicOrderService {
        * falhar e a propria escrita, e uma escrita que falha tem de derrubar o
        * pedido junto — o cliente reenvia, e o kernel devolve o mesmo resultado.
        */
+      // [freeze:create:payment-reserve:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts — fase 1 do cartao e do Pix (reserva na mesma transacao)
       const cardChargeId =
         querCartao && dto.card
           ? (
@@ -1457,6 +1464,7 @@ export class PublicOrderService {
         ticket,
         payment.paymentIntent,
       );
+      // [freeze:create:payment-reserve:end]
 
       return withReceiptIdentity(
         {
@@ -1940,6 +1948,7 @@ export class PublicOrderService {
    * escrita que falha tem de derrubar o pedido junto, para o cliente reenviar e
    * o kernel devolver o mesmo resultado — exatamente como o cartao ja fazia.
    */
+  // [freeze:reservarPrePagamento:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts
   private async reservarPrePagamento(
     store: ResolvedStore,
     ticket: { id: string; totalCents: number },
@@ -1959,6 +1968,7 @@ export class PublicOrderService {
 
     return cobranca.id;
   }
+  // [freeze:reservarPrePagamento:end]
 
   /**
    * FASE 2 DO PIX — o QR, DEPOIS DO COMMIT.
@@ -1986,6 +1996,7 @@ export class PublicOrderService {
    *   duravel sobreviveria e poderia devolver um QR pagavel para um pedido que
    *   a cozinha nunca receberia.
    */
+  // [freeze:emitirPixSeNecessario:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts
   async emitirPixSeNecessario(
     store: ResolvedStore,
     receipt: PublicOrderAccepted,
@@ -2041,6 +2052,7 @@ export class PublicOrderService {
       return receipt;
     }
   }
+  // [freeze:emitirPixSeNecessario:end]
 
   /**
    * O PARCELAMENTO CONFERIDO CONTRA A POLITICA DA FILIAL — no servidor.
@@ -2198,6 +2210,7 @@ export class PublicOrderService {
     }
   }
 
+  // [freeze:cobrarCartaoSeNecessario:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts
   async cobrarCartaoSeNecessario(
     store: ResolvedStore,
     receipt: PublicOrderAccepted,
@@ -2427,6 +2440,7 @@ export class PublicOrderService {
 
     return receipt;
   }
+  // [freeze:cobrarCartaoSeNecessario:end]
 
   private async rejectPaymentCreation(
     store: ResolvedStore,
