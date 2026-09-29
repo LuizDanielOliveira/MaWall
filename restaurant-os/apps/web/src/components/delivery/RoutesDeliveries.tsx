@@ -5100,7 +5100,15 @@ function RoutePlannerPanel({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               setSending(true);
-              afterPaint(() => onConfirm(() => setSending(false)));
+              afterPaint(() => {
+                try {
+                  onConfirm(() => setSending(false));
+                } catch (error) {
+                  // O ocupado nao pode prender o painel: o fechar le `working`.
+                  setSending(false);
+                  throw error;
+                }
+              });
             }}
           >
             <Truck size={15} />{" "}
@@ -6244,8 +6252,11 @@ const ActiveRow = memo(function ActiveRow({
                 const trigger = event.currentTarget;
                 setOpening(true);
                 afterPaint(() => {
-                  onDispatch(d.id, trigger);
-                  setOpening(false);
+                  try {
+                    onDispatch(d.id, trigger);
+                  } finally {
+                    setOpening(false);
+                  }
                 });
               }}
               title={t("delivery.routes.chooseRoute")}

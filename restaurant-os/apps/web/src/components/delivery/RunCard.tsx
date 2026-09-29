@@ -712,8 +712,11 @@ function CollectSection({
     });
     setSending(true);
     afterPaint(() => {
-      onCollect(dock, body);
-      setSending(false);
+      try {
+        onCollect(dock, body);
+      } finally {
+        setSending(false);
+      }
     });
   };
 
