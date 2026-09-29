@@ -11,10 +11,10 @@
   },
   "schemaActual": {
     "source": "candidate-tree",
-    "migrationHead": "20260926120000_ifood_merchant_probe_waiver",
-    "schemaFingerprint": "sha256:a86b2826b9a5fb88",
-    "datamodelFingerprint": "sha256:9998c1bf0df1e40e24995cb4bf7899f3cfad479baba37d5170db46af7147b945",
-    "migrationCount": 258
+    "migrationHead": "20260929020000_payment_settlement_reconciliation",
+    "schemaFingerprint": "sha256:11d70ed70edc4526",
+    "datamodelFingerprint": "sha256:56fe0d477e6f080a86be505fe505aea7f464fc10e02c45a02561e6dcefac3ab1",
+    "migrationCount": 278
   },
   "railwayInventoryBinding": {
     "path": "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
