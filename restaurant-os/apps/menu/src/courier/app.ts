@@ -65,7 +65,7 @@ import {
   completionContext,
   type CompletionIntent,
 } from "./completion.ts";
-import { focusSelectors, renderApp, renderAppFragment } from "./render.ts";
+import { buildApp, focusSelectors } from "./render.ts";
 import {
   buildEnvelope,
   canStart,
@@ -248,7 +248,8 @@ export function mountCourierApp(
       dark:
         theme === "dark" || (theme !== "light" && Boolean(darkQuery?.matches)),
     };
-    const html = renderApp(state, env);
+    const output = buildApp(state, env);
+    const html = output.html;
     if (html === lastHtml) return;
     /*
      * O FOCO DEPOIS DO REDESENHO: o mesmo controle quando ele sobrevive; o
@@ -304,7 +305,7 @@ export function mountCourierApp(
      * e escrito so onde mudou (`patch.ts`): o campo em que ele digita, o
      * cursor, o teclado e os `<details>` abertos ficam onde estao.
      */
-    const next = renderAppFragment(state, env, root.ownerDocument);
+    const next = output.fragment(root.ownerDocument);
     const shown = root.firstElementChild;
     const incoming = next.firstElementChild;
     if (

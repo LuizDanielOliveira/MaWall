@@ -1857,12 +1857,29 @@ export function renderApp(state: AppState, env: RenderEnv): string {
  * arbitrary markup. This is not a sanitizer for third-party HTML: every dynamic
  * value must still go through esc()/telHref in the builders above.
  */
+export function buildApp(
+  state: AppState,
+  env: RenderEnv,
+): Readonly<{
+  html: string;
+  fragment(document: Document): DocumentFragment;
+}> {
+  // Keep the exact rendered snapshot for comparison and lazy DOM creation.
+  // The fragment never rereads state or accepts markup from its caller.
+  const html = renderApp(state, env);
+  return Object.freeze({
+    html,
+    fragment: (document: Document) =>
+      document.createRange().createContextualFragment(html),
+  });
+}
+
 export function renderAppFragment(
   state: AppState,
   env: RenderEnv,
   document: Document,
 ): DocumentFragment {
-  return document.createRange().createContextualFragment(renderApp(state, env));
+  return buildApp(state, env).fragment(document);
 }
 
 export function renderGoneFragment(
