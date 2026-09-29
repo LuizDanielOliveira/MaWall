@@ -122,7 +122,10 @@ Para a revisão de migração em PostgreSQL 18 (`scripts/drill-migration-review-
   - deploy;
   - migração em produção;
   - cobrança, estorno ou contratação de logística externa.
-- **Merge:** autorizado pelo dono quando a tarefa estiver validada (gate verde).
+- **Merge:** desde 29/09 só com permissão explícita do dono, pedida ao
+  terminar. Antes de pedir, analisar o que entrou na `main` desde a base da
+  branch, trazer a `main` para a branch com merge normal (sem rebase nem
+  force-push) e rodar o gate de novo. O trabalho fica na branch até lá.
 - **Não pode aparecer em relatórios:** segredos, tokens de portal, dados de
   clientes nem URLs assinadas.
 - **Guards e JWT:** nenhum JWT de administrador fabricado, nenhum guard
