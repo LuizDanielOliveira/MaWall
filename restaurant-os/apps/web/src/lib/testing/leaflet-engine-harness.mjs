@@ -24,9 +24,9 @@ import { initPtBrI18n, registerTsxHooks } from "./mount-tsx.mjs";
  */
 export async function mountLeafletEngine(
   t,
-  { profile = "estresse", seed = 1, now } = {},
+  { profile = "estresse", seed = 1, now, stubs = {} } = {},
 ) {
-  registerTsxHooks();
+  registerTsxHooks({ stubs });
   const dom = new JSDOM('<!doctype html><div id="root"></div>', {
     url: "https://mawall.test/app/delivery",
     pretendToBeVisual: true,

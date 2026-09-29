@@ -161,6 +161,12 @@ const LIGHT_PIN_STROKE = "rgb(255, 255, 255)";
 // invalida centenas de paths a cada degrau (V4-PER01/07).
 const MAX_SVG_RUNS = 24;
 
+// O listener vive tanto quanto o marcador. Fora do reconcile, seu contexto
+// guarda apenas ref + id, sem reter os arrays/snapshots daquela reconciliacao.
+function selectDelivery(ref: { current: (id: string) => void }, id: string) {
+  return () => ref.current(id);
+}
+
 // So escreve o que mudou (V3-PER02, incremento 7): o reconcile de cada
 // batida de GPS passa por todos os pinos ricos, e dois atributos iguais por
 // pino, duas vezes por batida, eram escrita de DOM que nao mudava a tela.
@@ -712,7 +718,7 @@ export const LeafletDeliveryMap = memo(
               direction: "top",
               offset: [0, -24],
             });
-            marker.on("click", () => onSelectRef.current(d.id));
+            marker.on("click", selectDelivery(onSelectRef, d.id));
             deliveryMarkers.current.set(d.id, marker);
             // Pino NOVO no mesmo snapshot, depois do enquadramento: cai.
             const enter = settled && sameLayer && !prevSnapshot.ids.has(d.id);
@@ -790,7 +796,7 @@ export const LeafletDeliveryMap = memo(
               offset: [0, -8],
             });
             const id = record.id;
-            marker.on("click", () => onSelectRef.current(id));
+            marker.on("click", selectDelivery(onSelectRef, id));
             if (lightLayer.current) marker.addTo(lightLayer.current);
             lightMarkers.current.set(id, marker);
           }
@@ -1563,7 +1569,7 @@ export const LeafletDeliveryMap = memo(
             alt: vehicleLabel,
           }).addTo(vlayer);
           nameInteractiveMarker(marker, vehicleLabel);
-          marker.on("click", () => onSelectRef.current(d.id));
+          marker.on("click", selectDelivery(onSelectRef, d.id));
           const entry: Vehicle = {
             signature: vehicleSignature,
             pts,
