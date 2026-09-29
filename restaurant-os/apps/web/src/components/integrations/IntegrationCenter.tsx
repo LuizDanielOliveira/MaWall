@@ -1,10 +1,10 @@
 import { ArrowLeft } from "lucide-react";
-import { Suspense, useState, type ComponentProps } from "react";
+import { Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { IfoodConnectionWizard } from "./IfoodConnectionWizard";
+import type { AuthoritySlotProps } from "./IfoodOrdersPreparation";
 import { IntegrationCatalog } from "./IntegrationCatalog";
-import type * as IntegrationManagementModule from "./IntegrationManagementCenter";
 import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
 import { IntegrationSetupCenter } from "./IntegrationSetupCenter";
 import type { IntegrationTab } from "./integration-hub-manifest";
@@ -47,9 +47,17 @@ export type IntegrationCenterProps = {
  * passo a passo do iFood, diagnostico somente-leitura) continua no chunk da
  * rota, e e so ele que `scripts/check-web-bundle-budget.mjs` cobra dela: em
  * 26/09/2026 a rota estava a 80 bytes do teto de 400 KiB com a central
- * inteira dentro. Um unico carregador para os dois pontos de entrada porque o
- * chunk e o mesmo — a matriz de autoridade mora la, e o passo a passo do
- * piloto a monta pelo slot `authorityPanel`.
+ * inteira dentro.
+ *
+ * DOIS carregadores porque sao DOIS chunks: a matriz de autoridade mora em
+ * `IntegrationAuthorityPanel.tsx` e o passo a passo do piloto a monta pelo
+ * slot `authorityPanel`. Com um so carregador (ate 26/09/2026) o slot baixava
+ * a central inteira — 40.175 B brotli q9 em 6dfcae92 — para mostrar um painel
+ * de 2.500 B. A central importa o painel estaticamente, entao quem abre uma
+ * conexao paga uma resposta a mais com os mesmos bytes. A linha
+ * `integrations` do orcamento NAO se move com isso: ela soma o fecho ESTATICO
+ * do chunk da rota e descarta import(); a prova e o tamanho dos dois chunks no
+ * dist e o que o passo a passo baixa.
  */
 const loadManagementCenter = () => import("./IntegrationManagementCenter");
 const IntegrationManagementCenter = retryableLazyComponent(() =>
@@ -57,22 +65,19 @@ const IntegrationManagementCenter = retryableLazyComponent(() =>
     default: IntegrationManagementCenter,
   })),
 );
+const loadAuthorityPanel = () => import("./IntegrationAuthorityPanel");
 const LazyIntegrationAuthorityPanel = retryableLazyComponent(() =>
-  loadManagementCenter().then(({ IntegrationAuthorityPanel }) => ({
+  loadAuthorityPanel().then(({ IntegrationAuthorityPanel }) => ({
     default: IntegrationAuthorityPanel,
   })),
 );
 
-type IntegrationAuthorityPanelProps = ComponentProps<
-  typeof IntegrationManagementModule.IntegrationAuthorityPanel
->;
-
 /**
  * O slot de autoridade do passo a passo com a sua propria fronteira de
- * Suspense: enquanto o chunk da central chega, o painel mostra o mesmo estado
- * de leitura que ele proprio mostra enquanto le a politica.
+ * Suspense: enquanto o chunk do painel chega, o slot mostra o mesmo estado de
+ * leitura que o painel mostra enquanto le a politica.
  */
-function IntegrationAuthorityPanel(props: IntegrationAuthorityPanelProps) {
+function IntegrationAuthorityPanel(props: AuthoritySlotProps) {
   const { t } = useTranslation();
   return (
     <Suspense
