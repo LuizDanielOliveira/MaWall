@@ -950,7 +950,7 @@ export async function heapCycles(cdp, cycles, { empty = false } = {}) {
       // Fecha a vista de corridas (volta a "Saidas") e reabre "Na rua": os
       // cartoes de corrida sao desmontados e remontados a cada ciclo.
       await clickSelector(cdp, '.rd-tabs .rd-tab[data-tone="pending"]');
-      await waitCount(
+      await requireCount(
         cdp,
         ".rd-panel .rd-dock-scroll .rd-run-card",
         (count) => count === 0,
@@ -958,7 +958,7 @@ export async function heapCycles(cdp, cycles, { empty = false } = {}) {
       );
       await delay(300);
       await clickSelector(cdp, '.rd-tabs .rd-tab[data-tone="dispatched"]');
-      await waitCount(
+      await requireCount(
         cdp,
         ".rd-panel .rd-dock-scroll .rd-run-card",
         (count) => (empty ? count === 0 : count > 0),

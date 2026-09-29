@@ -15,11 +15,11 @@
  *  - `comandos` (P04, P36): no perfil pico, despachar (linha -> planejador ->
  *    confirmar) e recolher (aba Recolher -> botao do cartao) com o mapa
  *    PARADO e EM MOVIMENTO (arrasto com inercia + zoom logo antes do clique),
- *    sob latencia de 0, 800 e 3000 ms. Mede do toque ao proximo quadro
- *    (`requestAnimationFrame` + `MessageChannel` num ouvinte em captura), as
+ *    sob latencia de 0, 800 e 3000 ms. Mede o proxy de feedback do toque
+ *    (`requestAnimationFrame` + `MessageChannel`, sem comprovar pintura), as
  *    entradas de Event Timing (>= 16 ms, o minimo da API), o tempo ate a tela
  *    mostrar o comando em andamento e ate a conclusao, e as long tasks da
- *    janela do comando. O que separa rede de responsividade: o toque->quadro
+ *    janela do comando. O que separa rede de responsividade: o toque->proxy
  *    e o "em andamento" nao podem crescer com a latencia; so a conclusao.
  *  - `inspetor` (P21): no perfil operacao, 20 ciclos abrir/fechar o inspetor
  *    da corrida (botao "..." do cartao, Escape) e 20 ciclos da vista
@@ -81,6 +81,7 @@ import {
   delay,
   evaluate,
   heapCycles,
+  requireCount,
   key,
   launchChromium,
   gpuInfo,
@@ -849,8 +850,8 @@ async function scenarioCommands(context) {
           runs.push({ dispatch, collect, errors, commands, traceFile });
           process.stdout.write(
             `[comandos] latencia ${latencyMs} ms, mapa ${moving ? "em movimento" : "parado"}, execucao ${run + 1}: ` +
-              `despachar toque->quadro ${formatMs(dispatch.confirm?.interaction?.afterPaintMs)} ms, em andamento ${formatMs(dispatch.confirm?.busyMs)} ms, concluido ${formatMs(dispatch.confirm?.doneMs)} ms · ` +
-              `recolher toque->quadro ${formatMs(collect.interaction?.afterPaintMs)} ms, em andamento ${formatMs(collect.busyMs)} ms, concluido ${formatMs(collect.doneMs)} ms\n`,
+              `despachar toque->proxy ${formatMs(dispatch.confirm?.interaction?.afterPaintMs)} ms, em andamento ${formatMs(dispatch.confirm?.busyMs)} ms, concluido ${formatMs(dispatch.confirm?.doneMs)} ms · ` +
+              `recolher toque->proxy ${formatMs(collect.interaction?.afterPaintMs)} ms, em andamento ${formatMs(collect.busyMs)} ms, concluido ${formatMs(collect.doneMs)} ms\n`,
           );
         } finally {
           await opened.close();
@@ -883,7 +884,7 @@ async function scenarioInspector(context) {
     const { page } = opened;
     try {
       await clickSelector(page, '.rd-tabs .rd-tab[data-tone="dispatched"]');
-      await waitCount(
+      await requireCount(
         page,
         ".rd-panel .rd-dock-scroll .rd-run-card",
         (count) => count > 0,

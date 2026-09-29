@@ -1114,19 +1114,20 @@ test("U02b: singular do catalogo — '1/1 parada', 'Corrida de Carla · 1 de 1 p
   assert.equal(i18next.t("common.close"), "Fechar");
   const { default: enUS } = await import("../i18n/locales/en-US.ts");
   assert.equal(enUS.common.close, "Close");
-  // `delivery.run` mora na parte lazy da Central desde 27/09/2026.
-  const { default: enUSDelivery } =
-    await import("../i18n/locales/parts/en-US.delivery.ts");
+  // O cartao montado acima prova o carregamento pt-BR da parte deliveryRun;
+  // as mesmas chaves em ingles acompanham esse chunk, nao o shell da rota.
+  const { default: enUSDeliveryRun } =
+    await import("../i18n/locales/parts/en-US.deliveryRun.ts");
   assert.equal(
-    enUSDelivery.delivery.run.line.aria_one,
+    enUSDeliveryRun.delivery.run.line.aria_one,
     "Run path: store and {{count}} stop",
   );
   assert.equal(
-    enUSDelivery.delivery.run.stopsProgress_one,
+    enUSDeliveryRun.delivery.run.stopsProgress_one,
     "{{done}}/{{total}} stop",
   );
   assert.equal(
-    enUSDelivery.delivery.run.cardAria_one,
+    enUSDeliveryRun.delivery.run.cardAria_one,
     "{{courier}}'s run · {{done}} of {{total}} stop · {{phase}}",
   );
 });
@@ -3172,7 +3173,7 @@ test("D04/P31: trocar de filial na mesma sessao — nada da filial A (instantane
   }
 });
 
-test("D04/P31: o painel monta a doca com a chave da FILIAL (tenant + filial)", async () => {
+test("D04/P31: o painel isola a doca por tenant, filial, sessao e autorizacao", async () => {
   const { readFile } = await import("node:fs/promises");
   const dashboard = await readFile(
     new URL("../pages/OperationalDashboard.tsx", import.meta.url),
@@ -3180,8 +3181,8 @@ test("D04/P31: o painel monta a doca com a chave da FILIAL (tenant + filial)", a
   );
   assert.match(
     dashboard,
-    /<RoutesDeliveries[\s\S]{0,800}?key=\{`\$\{user\?\.tenantId \?\? ""\}:\$\{user\?\.branchId \?\? ""\}`\}/,
-    "sem a chave da filial a doca guarda o instantaneo e os recibos da filial anterior",
+    /<RoutesDeliveries[\s\S]{0,1000}?key=\{`\$\{user\?\.tenantId \?\? ""\}:\$\{user\?\.branchId \?\? ""\}:\$\{sessionVersion\}:\$\{authorizationIdentity\}`\}/,
+    "a chave precisa preservar tenant/filial e revogar estado privado na troca de sessao/autorizacao",
   );
   // E a troca de filial e mudanca de autorizacao: limpa o cache da sessao.
   const { authorizationFingerprint } =

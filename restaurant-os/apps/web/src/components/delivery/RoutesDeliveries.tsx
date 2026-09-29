@@ -4913,7 +4913,14 @@ const DeliveryLists = memo(function DeliveryLists({
         className="rd-btn rd-band-new"
         title={t("delivery.dock.newEntriesTitle")}
         onPointerDown={emberPointerDown}
-        onClick={anchored.release}
+        onClick={() => {
+          // Reordenar e uma navegacao explicita: a ancora antiga nao pode
+          // recortar o item novo que passou a vir antes da primeira linha.
+          pageAnchor.current = null;
+          runPagePool.current = null;
+          setPaging({ key: pageKey, index: 0, reveal: revealRequest });
+          anchored.release();
+        }}
       >
         {t("delivery.dock.newEntries", { count: anchored.newCount })}
         {" · "}

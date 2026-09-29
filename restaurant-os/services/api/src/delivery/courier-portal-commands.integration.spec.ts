@@ -597,7 +597,7 @@ describe('comandos do portal com a tentativa (integracao, Entregas V3 3.3)', () 
         gate.release();
       }
       expect(ladoDois).toBeDefined();
-      const results = await Promise.all([ladoUm, ladoDois!]);
+      const results = await Promise.all([ladoUm, ladoDois]);
       for (const result of results) expectNoFailure(result);
       const deliveredViews = results as CommandView[];
       expect(deliveredViews.map((view) => view.command.outcome).sort()).toEqual(

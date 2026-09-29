@@ -76,7 +76,8 @@ test("a parte existe nos dois idiomas com as mesmas chaves, e cobre cada motivo,
   const pt = (await import("../i18n/locales/parts/pt-BR.deliveryRun.ts")).default;
   const en = (await import("../i18n/locales/parts/en-US.deliveryRun.ts")).default;
   assert.deepEqual(keyPaths(en).sort(), keyPaths(pt).sort());
-  assert.deepEqual(Object.keys(pt), ["deliveryRun"]);
+  assert.deepEqual(Object.keys(pt).sort(), ["delivery", "deliveryRun"]);
+  assert.deepEqual(Object.keys(pt.delivery).sort(), ["collect", "run"]);
   for (const reason of [
     "STOP_CANCELLED",
     "ADDRESS_CORRECTED",

@@ -22,6 +22,8 @@ import ptBROnboarding from "../i18n/locales/parts/pt-BR.onboarding.ts";
 import enUSOnboarding from "../i18n/locales/parts/en-US.onboarding.ts";
 import ptBRDelivery from "../i18n/locales/parts/pt-BR.delivery.ts";
 import enUSDelivery from "../i18n/locales/parts/en-US.delivery.ts";
+import ptBRDeliveryRun from "../i18n/locales/parts/pt-BR.deliveryRun.ts";
+import enUSDeliveryRun from "../i18n/locales/parts/en-US.deliveryRun.ts";
 import ptBRIfoodDriver from "../i18n/locales/parts/pt-BR.ifoodDriver.ts";
 import enUSIfoodDriver from "../i18n/locales/parts/en-US.ifoodDriver.ts";
 
@@ -201,12 +203,16 @@ const DELIVERY_CORE_BRANCHES = {
   status: "generico",
 };
 const DELIVERY_PART_BRANCHES = Object.keys(ptBRDelivery.delivery);
+const DELIVERY_RUN_BRANCHES = Object.keys(ptBRDeliveryRun.delivery);
+const DELIVERY_LAZY_BRANCHES = [
+  ...new Set([...DELIVERY_PART_BRANCHES, ...DELIVERY_RUN_BRANCHES]),
+];
 const SRC_DIR = fileURLToPath(new URL("../../src", import.meta.url));
 const relSrc = (file) => `src/${relative(SRC_DIR, file).split(sep).join("/")}`;
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Uma chave (literal ou prefixo de template) de um ramo que saiu do nucleo. */
 const movedDeliveryKey = new RegExp(
-  `["'\`]delivery\\.(${DELIVERY_PART_BRANCHES.map(escapeRegExp).join("|")})\\b`,
+  `["'\`]delivery\\.(${DELIVERY_LAZY_BRANCHES.map(escapeRegExp).join("|")})\\b`,
   "g",
 );
 
@@ -217,11 +223,25 @@ test("delivery: a parte existe nos dois idiomas com as mesmas chaves", () => {
     "os dois idiomas movem os MESMOS ramos",
   );
   assert.ok(DELIVERY_PART_BRANCHES.length >= 10, "parte delivery quase vazia");
-  const ptKeys = keyPaths(ptBRDelivery).sort();
-  const enKeys = keyPaths(enUSDelivery).sort();
+  // RunCard/RunInspector load more run/collect labels with deliveryRun.
+  // The namespace is deep-merged; a shallow spread would discard siblings.
+  assert.deepEqual(DELIVERY_RUN_BRANCHES.toSorted(), ["collect", "run"]);
+  assert.deepEqual(Object.keys(enUSDeliveryRun.delivery), DELIVERY_RUN_BRANCHES);
+  const ptRouteKeys = keyPaths(ptBRDelivery);
+  const ptRunKeys = keyPaths(ptBRDeliveryRun.delivery, "delivery");
+  assert.deepEqual(
+    ptRouteKeys.filter((key) => ptRunKeys.includes(key)),
+    [],
+    "as partes nao duplicam nem sobrescrevem chaves de delivery",
+  );
+  const ptKeys = [...ptRouteKeys, ...ptRunKeys].sort();
+  const enKeys = [
+    ...keyPaths(enUSDelivery),
+    ...keyPaths(enUSDeliveryRun.delivery, "delivery"),
+  ].sort();
   assert.ok(
     ptKeys.length > 500,
-    `parte delivery pt-BR com ${ptKeys.length} chaves`,
+    `namespace delivery lazy pt-BR com ${ptKeys.length} chaves`,
   );
   assert.deepEqual(
     enKeys,
@@ -240,7 +260,7 @@ test("delivery: so os ramos lidos fora da Central moram no nucleo, e os movidos 
       Object.keys(DELIVERY_CORE_BRANCHES).sort(),
       `${name}: ramo de delivery no nucleo sem motivo — o que so a Central le vai para parts/${name}.delivery.ts`,
     );
-    for (const branch of Object.keys(part.delivery)) {
+    for (const branch of DELIVERY_LAZY_BRANCHES) {
       assert.equal(
         branch in core.delivery,
         false,

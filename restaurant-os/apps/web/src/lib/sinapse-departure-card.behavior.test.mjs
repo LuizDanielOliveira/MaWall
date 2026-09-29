@@ -774,8 +774,13 @@ test("todo alvo do cartao e um `.rd-btn` (piso de 44px da folha), nenhum literal
     css,
     /\[data-ui-version="2"\] \.rd-btn,[\s\S]*?\{\s*min-block-size: var\(--rd-action-h\);/,
   );
-  const section = css.slice(css.indexOf("/* 26. A SINAPSE NA DOCA"));
-  assert.ok(section.length > 0, "a secao 26 existe");
+  const sectionStart = css.indexOf("/* 26. A SINAPSE NA DOCA");
+  const sectionEnd = css.indexOf("/* 27.", sectionStart);
+  assert.ok(
+    sectionStart >= 0 && sectionEnd > sectionStart,
+    "a secao 26 e delimitada",
+  );
+  const section = css.slice(sectionStart, sectionEnd);
   assert.doesNotMatch(
     section,
     /^\s*(?:min-|max-)?(?:block-size|height)\s*:/m,
