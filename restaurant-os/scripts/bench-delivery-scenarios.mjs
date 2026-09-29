@@ -50,7 +50,9 @@
  * do conteiner devem acompanhar a evidencia, nunca ser presumidos.
  *
  * Saida: docs/reviews/entregas-v2-2026-09-26/bench/cenario-<nome>.json e .md.
- * Flags: --scenarios=a,b --runs=N --seed=N --hidden-min=5 --soak-min=30
+ * Flags: --scenarios=a,b --runs=N --warmup=N --seed=N --hidden-min=5 --soak-min=30
+ *        --warmup=1: uma pagina excluida por celula de comandos/qualidade;
+ *        as cinco medidas ficam em runs e o aquecimento separado em warmups.
  *        --heap-every=5 --heap-dump-dir=<dir> --latencies=0,800,3000
  *        --viewport=1440x900 --out=<dir> --trace=<arquivo.json>
  *        --quality=full|lite|auto (so `comandos`; padrao: o automatico)
@@ -819,14 +821,18 @@ async function scenarioCommands(context) {
   for (const latencyMs of options.latencies) {
     for (const moving of [false, true]) {
       const runs = [];
-      for (let run = 0; run < options.runs; run += 1) {
+      const warmups = [];
+      for (let run = 0; run < options.runs + options.warmup; run += 1) {
+        const warmup = run < options.warmup;
+        const runIndex = warmup ? run + 1 : run - options.warmup + 1;
         const opened = await openPage(context, {
           snapshot,
           quality: options.commandQuality,
         });
         try {
           await bench(opened.page, `(bench.latencyMs = ${latencyMs})`);
-          const tracing = options.trace ? await startTrace(opened.page) : null;
+          const tracing =
+            options.trace && !warmup ? await startTrace(opened.page) : null;
           const dispatch = await measureDispatch(opened.page, {
             latencyMs,
             moving,
@@ -841,15 +847,21 @@ async function scenarioCommands(context) {
                 traceFileFor(
                   options.trace,
                   `comandos-${latencyMs}-${moving ? "mov" : "par"}`,
-                  run + 1,
+                  runIndex,
                 ),
               )
             : null;
           const errors = await runtimeErrors(opened.page);
           const commands = await bench(opened.page, "bench.commands");
-          runs.push({ dispatch, collect, errors, commands, traceFile });
+          (warmup ? warmups : runs).push({
+            dispatch,
+            collect,
+            errors,
+            commands,
+            traceFile,
+          });
           process.stdout.write(
-            `[comandos] latencia ${latencyMs} ms, mapa ${moving ? "em movimento" : "parado"}, execucao ${run + 1}: ` +
+            `[comandos] latencia ${latencyMs} ms, mapa ${moving ? "em movimento" : "parado"}, ${warmup ? "aquecimento" : "execucao"} ${runIndex}: ` +
               `despachar toque->proxy ${formatMs(dispatch.confirm?.interaction?.afterPaintMs)} ms, em andamento ${formatMs(dispatch.confirm?.busyMs)} ms, concluido ${formatMs(dispatch.confirm?.doneMs)} ms · ` +
               `recolher toque->proxy ${formatMs(collect.interaction?.afterPaintMs)} ms, em andamento ${formatMs(collect.busyMs)} ms, concluido ${formatMs(collect.doneMs)} ms\n`,
           );
@@ -857,7 +869,7 @@ async function scenarioCommands(context) {
           await opened.close();
         }
       }
-      cells.push({ latencyMs, moving, runs });
+      cells.push({ latencyMs, moving, runs, warmups });
     }
   }
   return {
@@ -1060,7 +1072,10 @@ async function scenarioQuality(context) {
   const modes = [];
   for (const quality of ["full", "lite", "auto"]) {
     const runs = [];
-    for (let run = 0; run < options.runs; run += 1) {
+    const warmups = [];
+    for (let run = 0; run < options.runs + options.warmup; run += 1) {
+      const warmup = run < options.warmup;
+      const runIndex = warmup ? run + 1 : run - options.warmup + 1;
       const opened = await openPage(context, {
         snapshot,
         quality,
@@ -1082,7 +1097,7 @@ async function scenarioQuality(context) {
         const mapDiag = await bench(page, "bench.mapDiag()");
         const counts = await bench(page, "bench.counts()");
         const errors = await runtimeErrors(page);
-        runs.push({
+        (warmup ? warmups : runs).push({
           inventory,
           idle: summarizeWindow(idle),
           gestures: summarizeWindow(gestures),
@@ -1091,13 +1106,13 @@ async function scenarioQuality(context) {
           errors,
         });
         process.stdout.write(
-          `[qualidade] ${quality} execucao ${run + 1}: parado rAF p95 ${formatMs(summarizeWindow(idle)?.raf.p95)} ms · gestos ${summarizeWindow(gestures)?.longtasks.count} long tasks (${formatMs(summarizeWindow(gestures)?.longtasks.totalMs)} ms), rAF p95 ${formatMs(summarizeWindow(gestures)?.raf.p95)} ms · comandos habilitados ${inventory.enabled} · lastQuality ${mapDiag?.lastQuality ?? "—"}\n`,
+          `[qualidade] ${quality} ${warmup ? "aquecimento" : "execucao"} ${runIndex}: parado rAF p95 ${formatMs(summarizeWindow(idle)?.raf.p95)} ms · gestos ${summarizeWindow(gestures)?.longtasks.count} long tasks (${formatMs(summarizeWindow(gestures)?.longtasks.totalMs)} ms), rAF p95 ${formatMs(summarizeWindow(gestures)?.raf.p95)} ms · comandos habilitados ${inventory.enabled} · lastQuality ${mapDiag?.lastQuality ?? "—"}\n`,
         );
       } finally {
         await opened.close();
       }
     }
-    modes.push({ quality, runs });
+    modes.push({ quality, runs, warmups });
   }
   return { profile: "pico", snapshot: snapshotSummary(snapshot), modes };
 }
@@ -1665,7 +1680,7 @@ function commandsMarkdown(result) {
   return [
     "## Comandos com o mapa ocupado e rede lenta (P04, P36)",
     "",
-    `Perfil **pico** (${result.snapshot.deliveries} entregas, ${result.snapshot.runs} corridas), modo do mapa **${result.quality ?? "auto"}**. Cada celula: ${result.cells[0]?.runs.length ?? 0} paginas novas; em cada uma, um despacho (linha -> planejador -> confirmar) e um recolhimento (aba Recolher -> botao do cartao). "Em movimento" = arrasto rapido solto sobre o mapa (inercia do Leaflet) + um passo de zoom imediatamente antes de CADA toque. A latencia vale para TODA resposta de \`/api/delivery/*\` (leituras, opcoes de rota e comandos).`,
+    `Perfil **pico** (${result.snapshot.deliveries} entregas, ${result.snapshot.runs} corridas), modo do mapa **${result.quality ?? "auto"}**. Cada celula: ${result.cells[0]?.warmups?.length ?? 0} aquecimentos excluidos + ${result.cells[0]?.runs.length ?? 0} paginas medidas; em cada uma, um despacho (linha -> planejador -> confirmar) e um recolhimento (aba Recolher -> botao do cartao). "Em movimento" = arrasto rapido solto sobre o mapa (inercia do Leaflet) + um passo de zoom imediatamente antes de CADA toque. A latencia vale para TODA resposta de \`/api/delivery/*\` (leituras, opcoes de rota e comandos).`,
     "",
     "Mediana / maximo, em ms, contados do `pointerdown`:",
     "",
@@ -1861,7 +1876,7 @@ function qualityMarkdown(result) {
   return [
     "## Completo x Leve x Automatico (P28)",
     "",
-    `Perfil **pico** (${result.snapshot.deliveries} entregas, ${result.snapshot.runs} corridas), o mesmo roteiro do bench da doca (10 s parado; rolar, 5 selecoes, 8 teclas, pan + zoom) com \`rd-map-quality\` fixado antes da app. Mediana / maximo entre execucoes.`,
+    `Perfil **pico** (${result.snapshot.deliveries} entregas, ${result.snapshot.runs} corridas), o mesmo roteiro do bench da doca (10 s parado; rolar, 5 selecoes, 8 teclas, pan + zoom) com \`rd-map-quality\` fixado antes da app. Mediana / maximo entre execucoes. Cada modo descarta ${result.modes[0]?.warmups?.length ?? 0} aquecimentos, registrados separadamente.`,
     "",
     markdownTable(
       [
@@ -2194,6 +2209,14 @@ const RUNNERS = {
 // main
 // ---------------------------------------------------------------------------
 
+function parseWarmup(value) {
+  if (value === undefined) return 0;
+  if (!/^\d+$/.test(String(value))) {
+    throw new Error(`BENCH_INVALID_INTEGER: --warmup=${String(value)}`);
+  }
+  return parseInteger(value, 0, "warmup");
+}
+
 function parseQuality(value) {
   if (value === undefined) return null;
   if (value === "full" || value === "lite" || value === "auto") return value;
@@ -2204,6 +2227,7 @@ async function main() {
   const flags = parseFlags(process.argv.slice(2), [
     "scenarios",
     "runs",
+    "warmup",
     "seed",
     "hidden-min",
     "soak-min",
@@ -2229,6 +2253,8 @@ async function main() {
   }
   const options = {
     runs: parseInteger(flags.runs, 3, "runs"),
+    // So comandos/qualidade: paginas descartadas ANTES das cinco medidas.
+    warmup: parseWarmup(flags.warmup),
     seed: parseInteger(flags.seed, 1, "seed"),
     hiddenMin: parseInteger(flags["hidden-min"], 5, "hidden-min"),
     soakMin: parseInteger(flags["soak-min"], 30, "soak-min"),

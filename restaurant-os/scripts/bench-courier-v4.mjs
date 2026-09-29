@@ -750,7 +750,7 @@ try {
       "Synthetic same-origin API; no real server effects, device, GPU, Mapbox or external navigation.",
       "DOM feedback is not paint. Presentation-inclusive Event Timing is reported only when emitted (16ms threshold).",
       "Command completionMs spans the first human submit to observing the next task, including runner polling. humanGestures separates legacy verification/delivery; aggregate presentationInteractionMs is the maximum duration per intent only when every gesture emitted an event, otherwise null; never a sum or duplicate event sample.",
-      "Soak covers task/history/settings cycles and periodic snapshot refresh, not physical GPS or all external lifecycle scenarios.",
+      "Soak covers task/history/settings cycles and changes-channel polling against a fixed snapshot revision; no operational mutation/refetch, physical GPS or external app lifecycle is exercised during that hour.",
     ],
   };
   await writeFile(

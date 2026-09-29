@@ -218,7 +218,11 @@ function staticOnly(service, program, holderFile, holder, declarationSpan) {
       if (!sf) continue;
       const start = ref.textSpan.start;
       const end = start + ref.textSpan.length;
-      if (ref.fileName === holderFile && start === declarationSpan) continue;
+      // O servico normaliza as referencias para `/`, enquanto `resolve()`
+      // usa `\` no Windows. Os dois caminhos ja foram resolvidos pelo mesmo
+      // Program: compare o SourceFile, para nao tratar a propria declaracao
+      // como um uso dinamico e preservar o dicionario inteiro por engano.
+      if (sf === holder.getSourceFile() && start === declarationSpan) continue;
       const id = nodeAt(sf, start, end);
       if (!id || !ts.isIdentifier(id)) {
         misuse.push(`${ref.fileName}:${start}`);
