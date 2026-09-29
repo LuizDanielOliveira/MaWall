@@ -144,7 +144,11 @@ import {
   type CollectShownBase,
   type RunCollectUiState,
 } from "./run-collect";
-import { applyRunToSnapshot, monotonicSnapshot } from "./snapshot-monotonic";
+import {
+  applyRunToSnapshot,
+  monotonicSnapshot,
+  shareRouteGeometry,
+} from "./snapshot-monotonic";
 import { mapSnapshotReader } from "./snapshot-geometry";
 import { queueReasons } from "./queue-readiness";
 import { createLiveClock, type LiveClock } from "../../lib/live-clock.js";
@@ -840,10 +844,13 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           }),
         (refs) => api.deliveryMapGeometry(token as string, refs, signal),
       );
-      return monotonicSnapshot(
-        queryClient.getQueryData<DeliveryOverview>(queryKey),
-        arrived,
-      );
+      // A perna igual chega com a referencia do cache: o structural sharing
+      // nao desce nos vertices (V2-P11, `shareRouteGeometry`). No modo por
+      // referencia (V2-P23) a hidratacao ja devolve o mesmo array; no modo
+      // inteiro (API antiga, ou referencia perdida) a comparacao e numero a
+      // numero.
+      const cached = queryClient.getQueryData<DeliveryOverview>(queryKey);
+      return monotonicSnapshot(cached, shareRouteGeometry(cached, arrived));
     },
     enabled: Boolean(token),
     refetchInterval: realtimeActive ? 30_000 : 20_000,
