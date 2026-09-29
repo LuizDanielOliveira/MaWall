@@ -623,6 +623,11 @@ const ptBRDelivery = {
       confirm: "Receber e baixar pedido",
     },
     couriers: {
+      form: {
+        vehicleMoto: "Moto",
+        vehicleBike: "Bicicleta",
+        vehicleCar: "Carro",
+      },
       pay: {
         legend: "Como este entregador ganha",
         model: "Forma de pagamento",
@@ -677,42 +682,7 @@ const ptBRDelivery = {
       tabsAria: "Seções de entregadores",
       tabTeam: "Equipe e cadastro",
       tabSummary: "Resumo por período",
-      messages: {
-        updated: "Cadastro atualizado.",
-        created: "Entregador cadastrado.",
-        /* Cadastrar sem regua e decisao legitima do dono; repetir a mensagem
-           de sucesso de um cadastro completo e que escondia a pendencia. */
-        savedNoPay:
-          "Salvo — mas falta definir como esta pessoa é paga. Sem isso o acerto do período não calcula.",
-        saveError: "Não foi possível salvar.",
-        updateError: "Não foi possível atualizar.",
-        statusError: "Não foi possível alterar o status.",
-      },
-      form: {
-        editTitle: "Editar cadastro",
-        newTitle: "Novo entregador",
-        subtitle: "Dados operacionais e de identificação.",
-        name: "Nome completo",
-        phone: "Telefone",
-        vehicle: "Veículo",
-        vehicleMoto: "Moto",
-        vehicleBike: "Bicicleta",
-        vehicleCar: "Carro",
-        plate: "Placa",
-        document: "Documento",
-        notes: "Observações",
-        photo: "Foto (link)",
-        photoHint: "https://… link direto da imagem",
-        photoBroken:
-          "Não consegui carregar essa imagem. Confira se o link abre a foto direto no navegador.",
-        cancel: "Cancelar",
-        saveChanges: "Salvar alterações",
-        register: "Cadastrar",
-      },
-      privacy: {
-        title: "Direitos do titular",
-        body: "O entregador não tem login aqui, então o pedido dele é exercido pelo restaurante — e por isso as duas ações pedem o motivo por escrito.",
-      },
+
       team: {
         title: "Equipe cadastrada",
         people_one: "{{count}} pessoa",

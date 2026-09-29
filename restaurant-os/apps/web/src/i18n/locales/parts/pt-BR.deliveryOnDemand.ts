@@ -1,5 +1,5 @@
 /*
- * Parte "deliveryOnDemand" do catalogo pt-BR: o texto dos dois paineis da
+ * Parte "deliveryOnDemand" do catalogo pt-BR: o texto dos paineis da
  * Central de Entregas que so existem SOB DEMANDA (Entregas V3, 5.6,
  * 28/09/2026).
  *
@@ -10,14 +10,15 @@
  *    anterior (`DispatchPresenceConfirm`) — "<Nome> ja voltou para a loja?" e
  *    o "ainda na rua" —, que so existe depois de um 409 do despacho.
  *
- * Os dois sao chunks proprios, e o texto chega com eles
- * (`withLocalePart("deliveryOnDemand")` nas duas fronteiras de
+ * O cadastro do entregador tambem espera esta parte: messages, privacy e
+ * form, exceto os tres rotulos de veiculo usados pelo cartao da corrida.
+ * Cada superficie tem seu chunk, e o texto chega com ele
+ * (`withLocalePart("deliveryOnDemand")` nas fronteiras de
  * RoutesDeliveries.tsx). A rota `/app/delivery` esta a centesimos do teto de
  * 400 KiB de script (check-web-bundle-budget.mjs) e nao paga, na abertura,
- * frase de painel que so abre com um gesto ou uma recusa. UMA parte para os
- * dois, e nao uma para cada: cada parte custa um carregador no chunk de
- * entrada, que TODA rota do painel baixa; o preco e cada painel trazer ~0,3
- * KiB de texto do outro, e so quando abre.
+ * frase de painel que so abre com um gesto ou uma recusa. Reutilizar esta
+ * parte evita um carregador adicional no chunk de entrada; cada painel
+ * traz o texto das outras superficies somente quando alguem o abre.
  *
  * FICAM na parte `delivery`:
  *  - de `simulation`, as quatro chaves que a ROTA le: `measuring` e `error`
@@ -36,6 +37,42 @@
  */
 const ptBRDeliveryOnDemand = {
   delivery: {
+    // Exclusive registration copy arrives with CourierOperationsModal.
+    couriers: {
+      messages: {
+        updated: "Cadastro atualizado.",
+        created: "Entregador cadastrado.",
+        /* Cadastrar sem regua e decisao legitima do dono; repetir a mensagem
+           de sucesso de um cadastro completo e que escondia a pendencia. */
+        savedNoPay:
+          "Salvo — mas falta definir como esta pessoa é paga. Sem isso o acerto do período não calcula.",
+        saveError: "Não foi possível salvar.",
+        updateError: "Não foi possível atualizar.",
+        statusError: "Não foi possível alterar o status.",
+      },
+      form: {
+        editTitle: "Editar cadastro",
+        newTitle: "Novo entregador",
+        subtitle: "Dados operacionais e de identificação.",
+        name: "Nome completo",
+        phone: "Telefone",
+        vehicle: "Veículo",
+        plate: "Placa",
+        document: "Documento",
+        notes: "Observações",
+        photo: "Foto (link)",
+        photoHint: "https://… link direto da imagem",
+        photoBroken:
+          "Não consegui carregar essa imagem. Confira se o link abre a foto direto no navegador.",
+        cancel: "Cancelar",
+        saveChanges: "Salvar alterações",
+        register: "Cadastrar",
+      },
+      privacy: {
+        title: "Direitos do titular",
+        body: "O entregador não tem login aqui, então o pedido dele é exercido pelo restaurante — e por isso as duas ações pedem o motivo por escrito.",
+      },
+    },
     simulation: {
       badge: "Ensaio",
       title: "Daqui até onde?",

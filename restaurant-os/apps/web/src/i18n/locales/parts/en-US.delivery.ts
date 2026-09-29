@@ -513,6 +513,11 @@ const enUSDelivery = {
       confirm: "Receive and settle order",
     },
     couriers: {
+      form: {
+        vehicleMoto: "Motorcycle",
+        vehicleBike: "Bicycle",
+        vehicleCar: "Car",
+      },
       pay: {
         legend: "How this courier is paid",
         model: "Payment model",
@@ -553,40 +558,7 @@ const enUSDelivery = {
       tabsAria: "Courier sections",
       tabTeam: "Team and registration",
       tabSummary: "Summary by period",
-      messages: {
-        updated: "Record updated.",
-        created: "Courier registered.",
-        savedNoPay:
-          "Saved — but this person has no pay rule yet. Without it the period settlement cannot be calculated.",
-        saveError: "Could not save.",
-        updateError: "Could not update.",
-        statusError: "Could not change the status.",
-      },
-      form: {
-        editTitle: "Edit record",
-        newTitle: "New courier",
-        subtitle: "Operational and identification data.",
-        name: "Full name",
-        phone: "Phone",
-        vehicle: "Vehicle",
-        vehicleMoto: "Motorcycle",
-        vehicleBike: "Bicycle",
-        vehicleCar: "Car",
-        plate: "Plate",
-        document: "Document",
-        notes: "Notes",
-        photo: "Photo (link)",
-        photoHint: "https://… direct image link",
-        photoBroken:
-          "Could not load that image. Check that the link opens the photo directly in a browser.",
-        cancel: "Cancel",
-        saveChanges: "Save changes",
-        register: "Register",
-      },
-      privacy: {
-        title: "Data-subject rights",
-        body: "The courier has no login here, so the request is exercised by the restaurant — which is why both actions ask for a written reason.",
-      },
+
       team: {
         title: "Registered team",
         people_one: "{{count}} person",

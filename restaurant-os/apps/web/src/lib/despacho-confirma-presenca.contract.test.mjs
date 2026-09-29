@@ -29,6 +29,7 @@ const relSrc = (file) => `src/${relative(SRC, file).split(sep).join("/")}`;
 
 /** Os modulos que so a recusa do despacho e o ensaio de rota buscam. */
 const ON_DEMAND = [
+  join(DELIVERY, "CourierOperationsModal.tsx"),
   join(DELIVERY, "DispatchPresenceConfirm.tsx"),
   join(DELIVERY, "dispatch-presence.css"),
   join(DELIVERY, "RouteSimulationPanel.tsx"),
@@ -154,7 +155,54 @@ function keyPaths(node, prefix = "") {
   );
 }
 
-test("a parte `deliveryOnDemand` existe nos dois idiomas, registrada, so com os dois paineis e sem repetir a parte da rota", () => {
+test("cadastro aguarda seu catalogo; rotulos de veiculo compartilhados continuam disponiveis na doca", () => {
+  const routes = read(join(DELIVERY, "RoutesDeliveries.tsx"));
+  assert.match(
+    routes,
+    /const CourierOperationsModal = retryableLazyComponent\(\s*withLocalePart\("deliveryOnDemand", \(\) =>\s*import\("\.\/CourierOperationsModal"\)/,
+  );
+  for (const [route, demand] of [
+    [ptBRDelivery, ptBROnDemand],
+    [enUSDelivery, enUSOnDemand],
+  ]) {
+    assert.deepEqual(Object.keys(route.delivery.couriers.form).sort(), [
+      "vehicleBike",
+      "vehicleCar",
+      "vehicleMoto",
+    ]);
+    for (const key of ["messages", "privacy"]) {
+      assert.equal(route.delivery.couriers[key], undefined);
+      assert.ok(Object.keys(demand.delivery.couriers[key]).length > 0);
+    }
+  }
+  const moved = new Set(
+    keyPaths(ptBROnDemand.delivery.couriers, "delivery.couriers"),
+  );
+  const offenders = [];
+  for (const entry of readdirSync(SRC, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (!entry.isFile() || !/\.tsx?$/.test(entry.name)) continue;
+    const file = join(entry.parentPath ?? entry.path, entry.name);
+    if (
+      file === join(DELIVERY, "CourierOperationsModal.tsx") ||
+      file.includes(`${sep}i18n${sep}`)
+    )
+      continue;
+    for (const [, key] of read(file).matchAll(
+      /["'](delivery\.couriers\.[\w.]+)["']/g,
+    )) {
+      if (moved.has(key)) offenders.push(`${relSrc(file)}: ${key}`);
+    }
+    for (const target of staticImports(file))
+      if (target === join(DELIVERY, "CourierOperationsModal.tsx"))
+        offenders.push(`${relSrc(file)}: static modal`);
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test("a parte `deliveryOnDemand` existe nos dois idiomas, registrada, com os paineis e cadastro sem repetir a parte da rota", () => {
   const index = read(join(SRC, "i18n", "index.ts"));
   assert.match(index, /^ {2}"deliveryOnDemand",$/m);
   for (const locale of ["pt-BR", "en-US"]) {
@@ -172,13 +220,17 @@ test("a parte `deliveryOnDemand` existe nos dois idiomas, registrada, so com os 
     assert.deepEqual(Object.keys(part), ["delivery"], locale);
     assert.deepEqual(
       Object.keys(part.delivery).sort(),
-      ["dispatchPresence", "simulation"],
-      `${locale}: so os dois paineis sob demanda`,
+      ["couriers", "dispatchPresence", "simulation"],
+      `${locale}: somente superficies sob demanda`,
     );
     // Nada duplicado: o que chega com o chunk nao repete a parte da rota.
     const routeKeys = new Set(keyPaths(routePart));
     for (const key of keyPaths(part)) {
-      assert.equal(routeKeys.has(key), false, `${locale}: ${key} em duas partes`);
+      assert.equal(
+        routeKeys.has(key),
+        false,
+        `${locale}: ${key} em duas partes`,
+      );
     }
     assert.equal(
       "dispatchPresence" in routePart.delivery,
@@ -211,6 +263,7 @@ test("so os modulos sob demanda leem o texto sob demanda; o que a rota le esta n
     }
   }
   assert.deepEqual([...readers.keys()].sort(), [
+    "src/components/delivery/CourierOperationsModal.tsx",
     "src/components/delivery/DispatchPresenceConfirm.tsx",
     "src/components/delivery/RouteSimulationPanel.tsx",
   ]);
@@ -262,7 +315,10 @@ test("a copia e honesta: confirmar registra so a presenca, nenhum dinheiro, o ac
 test("o gate de orcamento repete a pergunta sobre os chunks construidos", () => {
   const gate = read(
     fileURLToPath(
-      new URL("../../../../scripts/check-web-bundle-budget.mjs", import.meta.url),
+      new URL(
+        "../../../../scripts/check-web-bundle-budget.mjs",
+        import.meta.url,
+      ),
     ),
   );
   const block = gate.slice(gate.indexOf("const LAZY_ONLY_BY_SECTION"));

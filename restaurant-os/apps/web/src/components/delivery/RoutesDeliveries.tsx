@@ -239,10 +239,12 @@ class MapEngineBoundary extends Component<
   }
 }
 // Keep team management and partner logistics out of the map's initial transfer.
-const CourierOperationsModal = retryableLazyComponent(() =>
-  import("./CourierOperationsModal").then((module) => ({
-    default: module.CourierOperationsModal,
-  })),
+const CourierOperationsModal = retryableLazyComponent(
+  withLocalePart("deliveryOnDemand", () =>
+    import("./CourierOperationsModal").then((module) => ({
+      default: module.CourierOperationsModal,
+    })),
+  ),
 );
 // O texto do painel e uma parte propria do catalogo (`ifoodDriver`), que chega
 // junto com este chunk: nem o codigo nem as frases viajam na abertura da rota.
@@ -3651,20 +3653,33 @@ function DeliveryPanelLoading({
         }
       }}
     >
-      <header className="rd-inspector-head">
-        <p className="rd-inspector-loading" role="status">
-          {t("common.loading")}
-        </p>
-        <button
-          type="button"
-          className="rd-btn rd-inspector-close"
-          onClick={onClose}
-          aria-label={t("common.close")}
-        >
-          <X size={18} aria-hidden="true" />
-        </button>
-      </header>
+      <DeliveryLoadingHeader panel onClose={onClose} />
     </aside>
+  );
+}
+
+function DeliveryLoadingHeader({
+  panel = false,
+  onClose,
+}: {
+  panel?: boolean;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <header className={panel ? "rd-inspector-head" : "rd-modal-head"}>
+      <p className={panel ? "rd-inspector-loading" : undefined} role="status">
+        {t("common.loading")}
+      </p>
+      <button
+        type="button"
+        className={panel ? "rd-btn rd-inspector-close" : undefined}
+        onClick={onClose}
+        aria-label={t("common.close")}
+      >
+        <X size={18} aria-hidden="true" />
+      </button>
+    </header>
   );
 }
 
@@ -3689,16 +3704,7 @@ function DeliveryDialogLoading({ onClose }: { onClose: () => void }) {
         tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header className="rd-modal-head">
-          <p role="status">{t("common.loading")}</p>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("common.close")}
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </header>
+        <DeliveryLoadingHeader onClose={onClose} />
       </section>
     </div>,
     document.body,

@@ -1,11 +1,45 @@
 /*
- * Parte "deliveryOnDemand" do catalogo en-US: o texto dos dois paineis da
- * Central que so existem sob demanda (o ensaio de rota e a recusa do
- * despacho pela corrida anterior). Mesmas chaves da pt-BR; o cabecalho de la
+ * Parte "deliveryOnDemand" do catalogo en-US: o texto dos paineis da
+ * Central que so existem sob demanda (ensaio, recusa de despacho e cadastro
+ * do entregador). Mesmas chaves da pt-BR; o cabecalho de la
  * conta o porque.
  */
 const enUSDeliveryOnDemand = {
   delivery: {
+    // Exclusive registration copy arrives with CourierOperationsModal.
+    couriers: {
+      messages: {
+        updated: "Record updated.",
+        created: "Courier registered.",
+        savedNoPay:
+          "Saved — but this person has no pay rule yet. Without it the period settlement cannot be calculated.",
+        saveError: "Could not save.",
+        updateError: "Could not update.",
+        statusError: "Could not change the status.",
+      },
+      form: {
+        editTitle: "Edit record",
+        newTitle: "New courier",
+        subtitle: "Operational and identification data.",
+        name: "Full name",
+        phone: "Phone",
+        vehicle: "Vehicle",
+        plate: "Plate",
+        document: "Document",
+        notes: "Notes",
+        photo: "Photo (link)",
+        photoHint: "https://… direct image link",
+        photoBroken:
+          "Could not load that image. Check that the link opens the photo directly in a browser.",
+        cancel: "Cancel",
+        saveChanges: "Save changes",
+        register: "Register",
+      },
+      privacy: {
+        title: "Data-subject rights",
+        body: "The courier has no login here, so the request is exercised by the restaurant — which is why both actions ask for a written reason.",
+      },
+    },
     simulation: {
       badge: "Dry run",
       title: "From here to where?",

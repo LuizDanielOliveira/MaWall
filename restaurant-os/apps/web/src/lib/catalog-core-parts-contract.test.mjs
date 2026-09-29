@@ -24,6 +24,8 @@ import ptBRDelivery from "../i18n/locales/parts/pt-BR.delivery.ts";
 import enUSDelivery from "../i18n/locales/parts/en-US.delivery.ts";
 import ptBRDeliveryRun from "../i18n/locales/parts/pt-BR.deliveryRun.ts";
 import enUSDeliveryRun from "../i18n/locales/parts/en-US.deliveryRun.ts";
+import ptBROnDemand from "../i18n/locales/parts/pt-BR.deliveryOnDemand.ts";
+import enUSOnDemand from "../i18n/locales/parts/en-US.deliveryOnDemand.ts";
 import ptBRIfoodDriver from "../i18n/locales/parts/pt-BR.ifoodDriver.ts";
 import enUSIfoodDriver from "../i18n/locales/parts/en-US.ifoodDriver.ts";
 
@@ -52,7 +54,15 @@ test("cash, customers, admin e reservations nao moram mais no nucleo", () => {
     ["pt-BR", ptBRCore],
     ["en-US", enUSCore],
   ]) {
-    for (const ns of ["cash", "customers", "admin", "reservations", "menu", "inventory", "onboarding"]) {
+    for (const ns of [
+      "cash",
+      "customers",
+      "admin",
+      "reservations",
+      "menu",
+      "inventory",
+      "onboarding",
+    ]) {
       assert.equal(ns in core, false, `${name}: ${ns} voltou ao nucleo`);
     }
   }
@@ -86,7 +96,14 @@ test("cada parte existe nos dois idiomas com as mesmas chaves", () => {
 
 test("as rotas que leem as partes as carregam junto com o chunk", () => {
   const index = read("../i18n/index.ts");
-  for (const part of ["cash", "customers", "reservations", "menu", "inventory", "onboarding"]) {
+  for (const part of [
+    "cash",
+    "customers",
+    "reservations",
+    "menu",
+    "inventory",
+    "onboarding",
+  ]) {
     assert.match(
       index,
       new RegExp(`^  "${part}",$`, "m"),
@@ -102,9 +119,18 @@ test("as rotas que leem as partes as carregam junto com o chunk", () => {
     }
   }
   const dashboard = read("../pages/OperationalDashboard.tsx");
-  assert.match(dashboard, /withLocalePart\("onboarding",\s*\(\) =>\s*loadSectionModule<typeof OnboardingChecklistModule>/);
-  assert.match(dashboard, /withLocalePart\(\["menu", "inventory"\],\s*\(\) =>\s*loadSectionModule<typeof MenuCenterModule>/);
-  assert.match(dashboard, /withLocalePart\("inventory",\s*\(\) =>\s*loadSectionModule<typeof InventoryCenterModule>/);
+  assert.match(
+    dashboard,
+    /withLocalePart\("onboarding",\s*\(\) =>\s*loadSectionModule<typeof OnboardingChecklistModule>/,
+  );
+  assert.match(
+    dashboard,
+    /withLocalePart\(\["menu", "inventory"\],\s*\(\) =>\s*loadSectionModule<typeof MenuCenterModule>/,
+  );
+  assert.match(
+    dashboard,
+    /withLocalePart\("inventory",\s*\(\) =>\s*loadSectionModule<typeof InventoryCenterModule>/,
+  );
   assert.match(
     dashboard,
     /withLocalePart\("reservations",\s*\(\) =>\s*loadSectionModule<typeof ReservationsCenterModule>\(\s*"reservations"\s*,?\s*\)/,
@@ -115,7 +141,10 @@ test("as rotas que leem as partes as carregam junto com o chunk", () => {
     ["CashCenterModule", "../components/cash/CashCenter"],
     ["CustomersCenterModule", "../components/customers/CustomersCenter"],
     ["SettingsCenterModule", "../components/settings/SettingsCenter"],
-    ["ReservationsCenterModule", "../components/reservations/ReservationsCenter"],
+    [
+      "ReservationsCenterModule",
+      "../components/reservations/ReservationsCenter",
+    ],
   ]) {
     assert.ok(
       dashboard.includes(`import type * as ${alias} from "${path}";`),
@@ -169,7 +198,10 @@ test("nenhum t() das partes e chamado fora da fronteira que as carrega", () => {
     .filter(
       (file) => !file.startsWith("src/i18n/") && !file.endsWith(".test.mjs"),
     )
-    .filter((file) => !/^src\/components\/(cash|customers|admin|reservations)\//.test(file))
+    .filter(
+      (file) =>
+        !/^src\/components\/(cash|customers|admin|reservations)\//.test(file),
+    )
     // prefixo de EVENTO realtime, nao chave de texto
     .filter((file) => file !== "src/realtime/realtime-query-router.ts");
   assert.deepEqual(offenders, [], "chave de parte lida fora da fronteira lazy");
@@ -226,7 +258,10 @@ test("delivery: a parte existe nos dois idiomas com as mesmas chaves", () => {
   // RunCard/RunInspector load more run/collect labels with deliveryRun.
   // The namespace is deep-merged; a shallow spread would discard siblings.
   assert.deepEqual(DELIVERY_RUN_BRANCHES.toSorted(), ["collect", "run"]);
-  assert.deepEqual(Object.keys(enUSDeliveryRun.delivery), DELIVERY_RUN_BRANCHES);
+  assert.deepEqual(
+    Object.keys(enUSDeliveryRun.delivery),
+    DELIVERY_RUN_BRANCHES,
+  );
   const ptRouteKeys = keyPaths(ptBRDelivery);
   const ptRunKeys = keyPaths(ptBRDeliveryRun.delivery, "delivery");
   assert.deepEqual(
@@ -234,10 +269,20 @@ test("delivery: a parte existe nos dois idiomas com as mesmas chaves", () => {
     [],
     "as partes nao duplicam nem sobrescrevem chaves de delivery",
   );
-  const ptKeys = [...ptRouteKeys, ...ptRunKeys].sort();
+  const ptKeys = [
+    ...ptRouteKeys,
+    ...ptRunKeys,
+    ...keyPaths(ptBROnDemand),
+  ].sort();
+  assert.equal(
+    new Set(ptKeys).size,
+    ptKeys.length,
+    "nenhuma folha duplicada entre as partes",
+  );
   const enKeys = [
     ...keyPaths(enUSDelivery),
     ...keyPaths(enUSDeliveryRun.delivery, "delivery"),
+    ...keyPaths(enUSOnDemand),
   ].sort();
   assert.ok(
     ptKeys.length > 500,
@@ -495,7 +540,10 @@ test("ifoodDriver: a parte existe nos dois idiomas, so com o painel", () => {
     }
   }
   const ptKeys = keyPaths(ptBRIfoodDriver).sort();
-  assert.ok(ptKeys.length > 100, `parte ifoodDriver pt-BR com ${ptKeys.length} chaves`);
+  assert.ok(
+    ptKeys.length > 100,
+    `parte ifoodDriver pt-BR com ${ptKeys.length} chaves`,
+  );
   assert.deepEqual(
     keyPaths(enUSIfoodDriver).sort(),
     ptKeys,
@@ -516,7 +564,11 @@ test("ifoodDriver: a parte existe nos dois idiomas, so com o painel", () => {
 
 test("ifoodDriver: a parte chega com o chunk do modal, e so o modal le o painel", () => {
   const index = read("../i18n/index.ts");
-  assert.match(index, /^  "ifoodDriver",$/m, "ifoodDriver fora de LOCALE_PARTS");
+  assert.match(
+    index,
+    /^  "ifoodDriver",$/m,
+    "ifoodDriver fora de LOCALE_PARTS",
+  );
   for (const locale of ["pt-BR", "en-US"]) {
     assert.ok(
       index.includes(
@@ -543,7 +595,11 @@ test("ifoodDriver: a parte chega com o chunk do modal, e so o modal le o painel"
       ),
     )
     .map(relSrc);
-  assert.deepEqual(staticImporters, [], "IfoodDriverModal importado estaticamente");
+  assert.deepEqual(
+    staticImporters,
+    [],
+    "IfoodDriverModal importado estaticamente",
+  );
   // Chaves do painel (tudo em ifoodDriver menos pill/rowCta) so no modal.
   const panelKey = new RegExp(
     `["'\`]delivery\\.ifoodDriver\\.(?!(?:${IFOOD_ROW_KEYS.join("|")})\\b)`,
@@ -562,12 +618,10 @@ test("ifoodDriver: a parte chega com o chunk do modal, e so o modal le o painel"
  * chaves continuam `delivery.sinapse.*`; so o arquivo que as traz mudou.
  */
 test("sinapse: a parte existe nos dois idiomas, com as mesmas chaves, e saiu da parte delivery", async () => {
-  const { default: ptBRSinapse } = await import(
-    "../i18n/locales/parts/pt-BR.sinapse.ts"
-  );
-  const { default: enUSSinapse } = await import(
-    "../i18n/locales/parts/en-US.sinapse.ts"
-  );
+  const { default: ptBRSinapse } =
+    await import("../i18n/locales/parts/pt-BR.sinapse.ts");
+  const { default: enUSSinapse } =
+    await import("../i18n/locales/parts/en-US.sinapse.ts");
   for (const [name, part] of [
     ["pt-BR", ptBRSinapse],
     ["en-US", enUSSinapse],
@@ -580,7 +634,10 @@ test("sinapse: a parte existe nos dois idiomas, com as mesmas chaves, e saiu da 
     );
   }
   const ptKeys = keyPaths(ptBRSinapse).sort();
-  assert.ok(ptKeys.length > 60, `parte sinapse pt-BR com ${ptKeys.length} chaves`);
+  assert.ok(
+    ptKeys.length > 60,
+    `parte sinapse pt-BR com ${ptKeys.length} chaves`,
+  );
   assert.deepEqual(
     keyPaths(enUSSinapse).sort(),
     ptKeys,
@@ -633,9 +690,15 @@ test("sinapse: a parte chega com o chunk do cartao, o cartao so monta em ASSIST,
       ),
     )
     .map(relSrc);
-  assert.deepEqual(staticImporters, [], "SinapseDepartureCard importado estaticamente");
+  assert.deepEqual(
+    staticImporters,
+    [],
+    "SinapseDepartureCard importado estaticamente",
+  );
   const readers = files
-    .filter((file) => /["'`]delivery\.sinapse\./.test(readFileSync(file, "utf8")))
+    .filter((file) =>
+      /["'`]delivery\.sinapse\./.test(readFileSync(file, "utf8")),
+    )
     .map(relSrc)
     .sort();
   assert.deepEqual(readers, [
@@ -650,12 +713,10 @@ test("sinapse: a parte chega com o chunk do cartao, o cartao so monta em ASSIST,
  * texto dele. A parte `settings` so ganha o nome da aba.
  */
 test("sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e so o painel le settings.sinapseArrival", async () => {
-  const { default: pt } = await import(
-    "../i18n/locales/parts/pt-BR.sinapseConfig.ts"
-  );
-  const { default: en } = await import(
-    "../i18n/locales/parts/en-US.sinapseConfig.ts"
-  );
+  const { default: pt } =
+    await import("../i18n/locales/parts/pt-BR.sinapseConfig.ts");
+  const { default: en } =
+    await import("../i18n/locales/parts/en-US.sinapseConfig.ts");
   for (const [name, part] of [
     ["pt-BR", pt],
     ["en-US", en],
@@ -673,7 +734,10 @@ test("sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e
       false,
       `${name}: o texto do painel voltou para a parte settings`,
     );
-    assert.ok(part.settings.tabs.sinapseArrival, `${name}: falta o nome da aba`);
+    assert.ok(
+      part.settings.tabs.sinapseArrival,
+      `${name}: falta o nome da aba`,
+    );
   }
   const index = read("../i18n/index.ts");
   assert.match(index, /^  "sinapseConfig",$/m);
@@ -683,8 +747,14 @@ test("sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e
     /const SinapseArrivalPanel = retryableLazyComponent\(\s*withLocalePart\("sinapseConfig", \(\) =>\s*import\("\.\/SinapseArrivalPanel"\)/,
   );
   // A aba e o painel pedem a MESMA permissao da rota PUT.
-  assert.match(center, /if \(panel === "sinapse-arrival"\) return canManageDelivery;/);
-  assert.match(center, /\{canManageDelivery &&\s*navButton\(\s*"sinapse-arrival"/);
+  assert.match(
+    center,
+    /if \(panel === "sinapse-arrival"\) return canManageDelivery;/,
+  );
+  assert.match(
+    center,
+    /\{canManageDelivery &&\s*navButton\(\s*"sinapse-arrival"/,
+  );
   const files = readdirSync(SRC_DIR, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && /\.(tsx?|jsx?)$/.test(entry.name))
     .map((entry) => join(entry.parentPath ?? entry.path, entry.name))
