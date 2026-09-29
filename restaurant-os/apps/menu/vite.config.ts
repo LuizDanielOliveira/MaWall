@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 // @ts-expect-error -- modulo .mjs sem tipos: as regras do <head> vivem fora
@@ -10,6 +11,8 @@ import {
   publicConfigFingerprint,
   publicConfigInputs,
 } from './public-config-fingerprint.mjs';
+import { minifyPublicScript } from './public-scripts.mjs';
+import { planDictionaryKeys } from './dictionary-keys.mjs';
 
 const HERMETIC_VITE_PROFILE_ENV = 'MAWALL_HERMETIC_VITE_PROFILE_JSON';
 const HERMETIC_VITE_DISABLED_ENV_PREFIX = 'MAWALL_VITE_AUTOMATIC_ENV_DISABLED_';
@@ -245,6 +248,63 @@ function headHintsPlugin(apiUrl: string): Plugin {
         bundleFileNames: Object.keys(ctx.bundle ?? {}),
         apiUrl,
       });
+    },
+  };
+}
+
+/**
+ * OS SCRIPTS DE `public/` VAO MINIFICADOS PARA O `dist` (hoje, so `3ds.js`).
+ *
+ * O Vite copia `public/` no `renderStart` e grava o bundle depois; o asset
+ * emitido aqui, com o MESMO nome, e o que fica no disco. Os dois builds (loja
+ * e portal) copiam `public/` para o mesmo `dist`, entao os dois emitem — senao
+ * o do portal, que roda por ultimo, devolveria a copia crua. O porque, e a
+ * prova de que o script minificado se comporta igual, estao em
+ * `./public-scripts.mjs` e em `3ds-challenge-origin.test.mjs`.
+ */
+const PUBLIC_DIR = fileURLToPath(new URL('./public/', import.meta.url));
+
+function publicScriptsPlugin(): Plugin {
+  return {
+    name: 'menu-public-scripts',
+    apply: 'build',
+    generateBundle() {
+      for (const name of readdirSync(PUBLIC_DIR)) {
+        if (!name.endsWith('.js')) continue;
+        this.emitFile({
+          type: 'asset',
+          fileName: name,
+          source: minifyPublicScript(
+            name,
+            readFileSync(`${PUBLIC_DIR}${name}`, 'utf8'),
+          ),
+        });
+      }
+    },
+  };
+}
+
+/**
+ * AS CHAVES DOS DICIONARIOS DE TEXTO, CURTAS NO BUNDLE (28/09/2026).
+ *
+ * Os fontes de `t` e `ct` sao entregues ao bundler com cada chave trocada por
+ * um nome curto — pelos locais que o verificador de tipos liga ao SIMBOLO da
+ * chave, nunca por texto, e so em objeto cujas chaves nao sao dado (ver
+ * `dictionary-keys.mjs`, que recusa o build se o programa renomeado tiver
+ * qualquer diagnostico). So no build: o dev, os testes e o `tsc -b` leem os
+ * fontes como estao.
+ */
+function dictionaryKeysPlugin(): Plugin {
+  let texts: Map<string, string> | null = null;
+  return {
+    name: 'menu-dictionary-keys',
+    apply: 'build',
+    enforce: 'pre',
+    buildStart() {
+      texts = planDictionaryKeys().texts;
+    },
+    load(id) {
+      return texts?.get(resolve(id.split('?')[0] ?? id)) ?? null;
     },
   };
 }
@@ -596,6 +656,8 @@ export function menuViteConfig(document: MenuDocument) {
         emitManifest: document === 'store',
       }),
       headHintsPlugin(env.VITE_API_URL ?? ''),
+      publicScriptsPlugin(),
+      dictionaryKeysPlugin(),
       // No `vite dev`, `/pedir/e/<token>` cai no fallback de SPA e abre a
       // loja; em producao quem serve `courier.html` nessa rota e `serve.mjs`.
       // Este middleware faz o dev se comportar como a producao.
@@ -617,15 +679,53 @@ export function menuViteConfig(document: MenuDocument) {
       emptyOutDir: document === 'store',
       ...(document === 'courier'
         ? {
-            rolldownOptions: {
+            /*
+             * SEM O POLYFILL DE `modulepreload` NO PORTAL (Entregas V3 5.7 e
+             * folga do menu de 28/09/2026 — os dois ramos chegaram aqui).
+             *
+             * O Vite injeta na entrada um script que, em navegador sem
+             * `modulepreload` (Firefox < 115, Safari < 17), busca por `fetch`
+             * cada `<link rel="modulepreload">` do documento e observa o DOM
+             * inteiro esperando os que o `__vitePreload` insere antes de um
+             * `import()`. O portal nao tem nenhum dos dois: `courier.html`
+             * nao pre-carrega nada (o portal e um pedaco so) e o codigo dele
+             * nao tem `import()`. O polyfill nunca achava o que buscar — so
+             * pesava 216 B brotli e, nesses navegadores, deixava um
+             * `MutationObserver` olhando cada troca de tela. A loja continua
+             * com ele: la o `index.html` pre-carrega dois pedacos e as telas
+             * sob demanda passam pelo `__vitePreload`.
+             *
+             * Se o portal ganhar um `import()`, `courier-bundle.test.mjs`
+             * falha e a decisao volta a mesa. Este ramo vem ANTES de
+             * `rolldownOptions` porque aquele teste le o primeiro ramo
+             * `...(document === 'courier'` da fabrica e exige o flag nele.
+             */
+            modulePreload: { polyfill: false },
+          }
+        : {}),
+      rolldownOptions: {
+        /*
+         * CONSTANTE IMPORTADA VAI INLINE ONDE E USADA (28/09/2026).
+         *
+         * O padrao do Rolldown (`smart`) so troca a referencia pelo valor em
+         * condicao de `if`, ternario e `&&`/`||`/`??`. Com `all`, toda
+         * `export const X = <literal>` importada vira o literal no uso, e a
+         * declaracao some quando nao sobra ninguem lendo. Medido: loja
+         * -143 B brotli (entrada -111), portal sem diferenca. Nao muda
+         * comportamento: so literais primitivos entram, e `const` nao troca de
+         * valor.
+         */
+        optimization: { inlineConst: { mode: 'all' } },
+        ...(document === 'courier'
+          ? {
               input: {
                 courier: fileURLToPath(
                   new URL(`./${COURIER_DOCUMENT}`, import.meta.url),
                 ),
               },
-            },
-          }
-        : {}),
+            }
+          : {}),
+      },
       /*
        * CSS DIVIDIDO POR CHUNK (PERF-003, auditoria de 02/09/2026).
        *

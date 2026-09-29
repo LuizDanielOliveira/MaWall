@@ -1,4 +1,4 @@
-import type { DeliveryDto } from "../../lib/api";
+import type { DeliveryDto, DeliveryRunDto } from "../../lib/api";
 import { formatCurrency } from "../../ui/formatters";
 
 /**
@@ -386,35 +386,373 @@ export function pointAt(
  */
 export const RUN_LINE_MAX_POINTS = 700;
 
+/*
+ * DETALHE PROGRESSIVO (26/09/2026): Douglas-Peucker no lugar de "um vertice a
+ * cada N".
+ *
+ * O QUE ESTAVA ERRADO. `capRoutePoints` cortava a rota pegando um vertice a
+ * cada N, cego para a forma: numa avenida reta ele guardava dezenas de pontos
+ * colineares e num retorno apertado jogava fora exatamente a curva — a linha
+ * atravessava o quarteirao onde a moto contornou. E o corte era o mesmo em
+ * qualquer zoom: a 350 pontos por perna, uma tela com dez corridas mandava
+ * milhares de vertices para o desenhista tesselar, a maioria abaixo de um
+ * pixel.
+ *
+ * O QUE ISTO FAZ. Cada vertice ganha uma IMPORTANCIA em metros
+ * (`routeVertexImportance`): a distancia perpendicular com que o
+ * Douglas-Peucker o removeria. Extremos e ANCORAS (as emendas entre pernas
+ * da corrida — as paradas) valem infinito: a linha desenhada passa SEMPRE
+ * pela loja e por cada casa, em qualquer nivel. Com a importancia em mao:
+ *
+ *  - `simplifyRoutePath` guarda quem passa da tolerancia do nivel de zoom
+ *    (`routeToleranceMeters`: meio pixel no zoom mais fino do nivel) e, se
+ *    ainda sobrar demais, os mais importantes ate o teto;
+ *  - `capRoutePoints` e o corte por teto sozinho (tolerancia zero): a mesma
+ *    quantidade de antes, mas guardando as curvas em vez de amostrar as
+ *    posicoes. Continua sendo o que o preview do planner e o ensaio usam.
+ *
+ * O QUE ISTO NAO TOCA: distancia cobrada, remuneracao, ETA. A simplificacao e
+ * do DESENHO; `cumulative`/`pointAt` da moto recebem a perna em detalhe cheio
+ * (so o teto), e dinheiro nunca passou por aqui.
+ */
+
+/** Projecao local (metros) para o Douglas-Peucker: equiretangular no centro. */
+function localMeters(points: readonly [number, number][]): Float64Array {
+  const xy = new Float64Array(points.length * 2);
+  const lat0 = points[0]?.[0] ?? 0;
+  const lng0 = points[0]?.[1] ?? 0;
+  const kx = 111_320 * Math.cos(toRad(lat0));
+  const ky = 110_574;
+  for (let i = 0; i < points.length; i += 1) {
+    xy[i * 2] = (points[i][1] - lng0) * kx;
+    xy[i * 2 + 1] = (points[i][0] - lat0) * ky;
+  }
+  return xy;
+}
+
+/**
+ * A importancia Douglas-Peucker de cada vertice, em metros. Extremos e
+ * `anchors` = Infinity. Iterativa (pilha), nunca recursiva: uma perna de OSRM
+ * pode ter milhares de pontos. A importancia de um filho nunca passa a do
+ * pai que o expos — assim "guardar quem passa de X" e exatamente o resultado
+ * do Douglas-Peucker com tolerancia X, e os niveis ficam aninhados.
+ */
+export function routeVertexImportance(
+  points: readonly [number, number][],
+  anchors: Iterable<number> = [],
+): Float64Array {
+  const n = points.length;
+  const importance = new Float64Array(n);
+  if (n === 0) return importance;
+  importance[0] = Number.POSITIVE_INFINITY;
+  importance[n - 1] = Number.POSITIVE_INFINITY;
+  const bounds = new Set<number>([0, n - 1]);
+  for (const anchor of anchors) {
+    if (Number.isInteger(anchor) && anchor > 0 && anchor < n - 1) {
+      importance[anchor] = Number.POSITIVE_INFINITY;
+      bounds.add(anchor);
+    }
+  }
+  if (n < 3) return importance;
+  const xy = localMeters(points);
+  const sorted = [...bounds].sort((a, b) => a - b);
+  const stack: Array<[number, number, number]> = [];
+  for (let i = 0; i + 1 < sorted.length; i += 1) {
+    if (sorted[i + 1] - sorted[i] >= 2)
+      stack.push([sorted[i], sorted[i + 1], Number.POSITIVE_INFINITY]);
+  }
+  while (stack.length > 0) {
+    const [from, to, ceiling] = stack.pop() as [number, number, number];
+    const ax = xy[from * 2];
+    const ay = xy[from * 2 + 1];
+    const bx = xy[to * 2];
+    const by = xy[to * 2 + 1];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const length2 = dx * dx + dy * dy;
+    let farthest = -1;
+    let farthestDistance = -1;
+    for (let k = from + 1; k < to; k += 1) {
+      const px = xy[k * 2] - ax;
+      const py = xy[k * 2 + 1] - ay;
+      let distance: number;
+      if (length2 === 0) {
+        distance = Math.hypot(px, py);
+      } else {
+        const t = Math.max(0, Math.min(1, (px * dx + py * dy) / length2));
+        distance = Math.hypot(px - t * dx, py - t * dy);
+      }
+      if (distance > farthestDistance) {
+        farthestDistance = distance;
+        farthest = k;
+      }
+    }
+    if (farthest < 0) continue;
+    const value = Math.min(farthestDistance, ceiling);
+    importance[farthest] = value;
+    if (farthest - from >= 2) stack.push([from, farthest, value]);
+    if (to - farthest >= 2) stack.push([farthest, to, value]);
+  }
+  return importance;
+}
+
+/**
+ * Os indices que sobrevivem: acima da tolerancia, e no maximo `maxPoints` —
+ * salvo os obrigatorios (extremos e paradas), que ficam sempre.
+ */
+function surviving(
+  importance: Float64Array,
+  toleranceMeters: number,
+  maxPoints: number,
+): number[] {
+  const kept: number[] = [];
+  for (let i = 0; i < importance.length; i += 1) {
+    if (importance[i] >= toleranceMeters) kept.push(i);
+  }
+  if (kept.length <= maxPoints) return kept;
+  /*
+   * OS EXTREMOS FICAM ANTES DE QUALQUER CORTE (26/09/2026).
+   *
+   * Ate aqui o corte ordenava por importancia e fatiava: os infinitos
+   * (extremos e ancoras) vinham primeiro, ordenados por indice, e o `slice`
+   * cortava a partir do teto. Quando so ancoras + extremos ja passavam do
+   * teto, quem saia era o de MAIOR indice entre os infinitos — o ULTIMO
+   * VERTICE da linha. A rota desenhada terminava numa parada do meio, nao na
+   * casa (ou na loja, na volta). Desde entao o primeiro e o ultimo vertice
+   * sao reservados fora da fila.
+   *
+   * AS PARADAS TAMBEM FICAM (Entregas V3, incremento 7 — V3-PER06).
+   *
+   * Reservar so os extremos ainda deixava as ANCORAS disputando as vagas:
+   * com mais paradas que o teto, as de maior indice saiam do traco em
+   * silencio (5 de 12 com teto 8, `teto-menor-que-as-paradas.behavior`). A
+   * linha passava reto por cima de casas da corrida. Agora todo vertice de
+   * importancia infinita — extremo ou parada — e obrigatorio, e o teto vale
+   * para o RESTO: quando as obrigatorias sozinhas passam dele, a linha sai
+   * com elas e so elas. O excedente e limitado pelo numero de paradas da
+   * corrida, e e a limitacao explicita que o roteiro pede no lugar do
+   * descarte. Distancia, ETA e dinheiro nao passam por aqui.
+   */
+  const required = kept.filter((index) => importance[index] === Infinity);
+  const seats = Math.max(0, Math.max(2, maxPoints) - required.length);
+  const ranked = kept
+    .filter((index) => importance[index] !== Infinity)
+    .sort((a, b) => importance[b] - importance[a] || a - b)
+    .slice(0, seats);
+  return [...required, ...ranked].sort((a, b) => a - b);
+}
+
+export interface SimplifyRouteOptions {
+  /** Vertices abaixo disto (metros) saem. 0 = so o teto. */
+  toleranceMeters: number;
+  maxPoints: number;
+  /** Indices que ficam SEMPRE (as emendas entre pernas: as paradas). */
+  anchors?: Iterable<number>;
+}
+
+export function simplifyRoutePath(
+  points: [number, number][],
+  options: SimplifyRouteOptions,
+): [number, number][] {
+  const max = Math.max(2, options.maxPoints);
+  const tolerance = Math.max(0, options.toleranceMeters);
+  if (points.length <= 2) return points;
+  if (tolerance === 0 && points.length <= max) return points;
+  const importance = routeVertexImportance(points, options.anchors ?? []);
+  const kept = surviving(importance, tolerance, max);
+  if (kept.length === points.length) return points;
+  return kept.map((index) => points[index]);
+}
+
+/**
+ * Corte por TETO (tolerancia zero). Linhas dentro do teto voltam intactas —
+ * e por isso a checagem vem antes de qualquer conta: e o caminho quente do
+ * preview e do ensaio, quase sempre curtos.
+ */
 export function capRoutePoints(
   points: [number, number][],
   max = 350,
 ): [number, number][] {
   if (points.length <= max) return points;
-  const result: [number, number][] = [points[0]];
-  const step = (points.length - 1) / (max - 1);
-  for (let i = 1; i < max - 1; i += 1)
-    result.push(points[Math.round(i * step)]);
-  result.push(points[points.length - 1]);
-  return result;
+  const importance = routeVertexImportance(points);
+  return surviving(importance, 0, Math.max(2, max)).map(
+    (index) => points[index],
+  );
+}
+
+/**
+ * NIVEIS DE DETALHE POR ZOOM. O nivel e o zoom inteiro (piso), preso entre
+ * 9 e 18: e a chave do cache, e e por isso que e discreto — um `setData` por
+ * troca de nivel, nunca por quadro de zoom. `ROUTE_DETAIL_FULL` e o nivel da
+ * rota SELECIONADA e da perna que a moto anda: sem tolerancia, so o teto.
+ */
+export const ROUTE_DETAIL_FULL = -1;
+export const ROUTE_DETAIL_MIN_LEVEL = 9;
+export const ROUTE_DETAIL_MAX_LEVEL = 18;
+
+export function routeDetailLevel(zoom: number): number {
+  if (!Number.isFinite(zoom)) return ROUTE_DETAIL_MIN_LEVEL;
+  return Math.min(
+    ROUTE_DETAIL_MAX_LEVEL,
+    Math.max(ROUTE_DETAIL_MIN_LEVEL, Math.floor(zoom)),
+  );
+}
+
+/**
+ * Meio pixel no zoom mais FINO do nivel (`level + 1`), na latitude dada.
+ * 156543,03 m/px no zoom 0 no equador (Web Mercator). No nivel 13 em Sao
+ * Paulo da ~4,4 m; no 11, ~17,5 m; no 18, ~14 cm — abaixo disso e o teto que
+ * manda. `ROUTE_DETAIL_FULL` devolve 0.
+ */
+export function routeToleranceMeters(level: number, lat: number): number {
+  if (level === ROUTE_DETAIL_FULL) return 0;
+  const metersPerPixel =
+    (156_543.03 * Math.cos(toRad(Math.max(-85, Math.min(85, lat))))) /
+    2 ** (level + 1);
+  return metersPerPixel / 2;
+}
+
+/**
+ * Cache limitado por chave de texto (assinatura da geometria + nivel). Quando
+ * enche, o mais antigo sai — a tela toca dois ou tres niveis por corrida.
+ * Cada motor prende o seu e o esvazia junto com o mapa.
+ */
+export interface RouteGeometryCache<T> {
+  get(key: string): T | undefined;
+  set(key: string, value: T): T;
+  clear(): void;
+  readonly size: number;
+}
+
+export function createRouteGeometryCache<T>(limit = 64): RouteGeometryCache<T> {
+  const entries = new Map<string, T>();
+  return {
+    get(key) {
+      const value = entries.get(key);
+      if (value !== undefined) {
+        // Reinsere para virar o mais recente (Map preserva ordem de insercao).
+        entries.delete(key);
+        entries.set(key, value);
+      }
+      return value;
+    },
+    set(key, value) {
+      entries.delete(key);
+      entries.set(key, value);
+      while (entries.size > limit) {
+        const oldest = entries.keys().next().value;
+        if (oldest === undefined) break;
+        entries.delete(oldest);
+      }
+      return value;
+    },
+    clear() {
+      entries.clear();
+    },
+    get size() {
+      return entries.size;
+    },
+  };
 }
 
 // A API/React Query publica geometrias imutaveis. Reutilizar a mesma referencia
-// evita serializar todos os pontos a cada mudanca de filtro/selecao/tema.
+// evita passar por todos os pontos a cada mudanca de filtro/selecao/tema.
 const geometrySignatures = new WeakMap<
   NonNullable<DeliveryDto["routeGeometry"]>,
   string
 >();
+
+/*
+ * A ASSINATURA DA GEOMETRIA E UM HASH EXATO, NAO UMA STRING DOS VERTICES
+ * (26/09/2026).
+ *
+ * O QUE ESTAVA CARO. Ate aqui a assinatura era `lng,lat;lng,lat;...`: cada
+ * vertice virava texto. O `WeakMap` acima poupa isso enquanto a referencia
+ * do array e a mesma (troca de filtro, selecao, tema), mas um instantaneo
+ * NOVO — um refetch em que a geometria de fato mudou, ou a primeira carga —
+ * traz arrays novos, e o benchmark (`scripts/bench-delivery-geo-sim.mjs`)
+ * mediu essa serializacao em ~60% do `planRuns` frio: 23,6 de 41,0 ms no
+ * pico (250 paradas) e 95,2 de 144 ms no estresse (1000).
+ *
+ * O QUE ISTO FAZ. Le os 64 bits IEEE-754 de CADA coordenada de CADA vertice
+ * (via `Float64Array` -> `Uint32Array`, sem alocar nem formatar) e os dobra
+ * em duas trilhas de 32 bits independentes — uma no estilo xxHash32
+ * (soma, rotacao, multiplicacao) e outra no estilo FNV-1a (xor,
+ * multiplicacao) — cada uma com a avalanche final do xxHash32. O total de
+ * vertices entra como semente das duas. O resultado sao 64 bits em hex mais
+ * a contagem de vertices em texto: `"<16 hex>:<n>"`.
+ *
+ * O QUE CONTINUA VALENDO. NAO ha amostragem: qualquer bit de qualquer
+ * coordenada, um vertice a mais ou a menos, ou dois vertices trocados de
+ * lugar mudam o hash — a moto nunca fica andando num traco velho porque a
+ * mudanca caiu fora da amostra. Conteudo igual em arrays diferentes da a
+ * MESMA assinatura, e `+ 0` normaliza o zero negativo (`-0` e `0` ja eram
+ * iguais na string de antes). A unica coisa nova e a colisao: duas
+ * geometrias DIFERENTES com o mesmo hash de 64 bits. Para as poucas milhares
+ * de pernas que uma tela ve ao longo do dia isso e da ordem de n^2 / 2^65
+ * (~10^-13) e e tratado como desprezivel; vazio continua sendo `""`, para
+ * que "sem geometria" nunca colida com geometria nenhuma.
+ */
+const coordinateBits = new Float64Array(1);
+const coordinateWords = new Uint32Array(coordinateBits.buffer);
+const XX_PRIME_1 = 0x9e3779b1;
+const XX_PRIME_2 = 0x85ebca77;
+const XX_PRIME_3 = 0xc2b2ae3d;
+const FNV_PRIME = 0x01000193;
+const FNV_OFFSET = 0x811c9dc5;
+
+/** Uma rodada do xxHash32 sobre uma palavra de 32 bits. */
+function mixXx(acc: number, word: number): number {
+  const sum = (acc + Math.imul(word, XX_PRIME_2)) | 0;
+  return Math.imul((sum << 13) | (sum >>> 19), XX_PRIME_1);
+}
+/** Avalanche final do xxHash32: espalha cada bit de entrada pela palavra. */
+function avalanche(hash: number): number {
+  let h = hash;
+  h ^= h >>> 15;
+  h = Math.imul(h, XX_PRIME_2);
+  h ^= h >>> 13;
+  h = Math.imul(h, XX_PRIME_3);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+const hex32 = (word: number) => word.toString(16).padStart(8, "0");
+
+function hashGeometry(geometry: readonly [number, number][]): string {
+  const n = geometry.length;
+  let xx = mixXx(XX_PRIME_1 + n, n);
+  let fnv = Math.imul(FNV_OFFSET ^ n, FNV_PRIME);
+  for (let i = 0; i < n; i += 1) {
+    const point = geometry[i];
+    // `+ 0` leva -0 a +0 sem tocar em nenhum outro valor.
+    coordinateBits[0] = point[0] + 0;
+    const lo0 = coordinateWords[0];
+    const hi0 = coordinateWords[1];
+    coordinateBits[0] = point[1] + 0;
+    const lo1 = coordinateWords[0];
+    const hi1 = coordinateWords[1];
+    xx = mixXx(mixXx(mixXx(mixXx(xx, lo0), hi0), lo1), hi1);
+    fnv = Math.imul(fnv ^ lo0, FNV_PRIME);
+    fnv = Math.imul(fnv ^ hi0, FNV_PRIME);
+    fnv = Math.imul(fnv ^ lo1, FNV_PRIME);
+    fnv = Math.imul(fnv ^ hi1, FNV_PRIME);
+  }
+  return `${hex32(avalanche(xx))}${hex32(avalanche(fnv))}:${n}`;
+}
+
 function geometrySignature(
   geometry: [number, number][] | null | undefined,
 ): string {
-  if (!geometry) return "";
+  if (!geometry || geometry.length === 0) return "";
   const cached = geometrySignatures.get(geometry);
   if (cached !== undefined) return cached;
-  const signature = geometry.map(([lng, lat]) => `${lng},${lat}`).join(";");
+  const signature = hashGeometry(geometry);
   geometrySignatures.set(geometry, signature);
   return signature;
 }
+/** A assinatura exata de uma linha (hash, cacheado por identidade do array). */
+export const lineSignature = geometrySignature;
+
 /**
  * AS DUAS LINHAS DA ENTREGA NUMA ASSINATURA SO.
  *
@@ -433,81 +771,126 @@ export function routeGeometrySignature(delivery: DeliveryDto): string {
 }
 
 /**
- * A CORRIDA: UMA MOTO, UMA LINHA.
+ * A CORRIDA: UMA MOTO, UMA LINHA — E A IDENTIDADE E DO SERVIDOR (Entregas V3
+ * 5.4).
  *
- * O QUE ESTAVA ERRADO, no print que o dono mandou: duas entregas do MESMO
- * entregador desenhavam duas rotas azuis saindo da loja e duas motos partindo
- * juntas. O mapa lia cada entrega como se fosse uma viagem inteira porque o
- * servidor mandava `routeGeometry` como "loja -> casa" para cada uma, e
- * `movementStart` fazia todas partirem de `dispatchedAt`. Duas motos na tela
- * para uma pessoa so e uma mentira sobre quem esta na rua.
+ * ATE AQUI o mapa agrupava as paradas por `courierId@dispatchedAt` e decidia
+ * sozinho qual parada carregava a moto e quando a perna comecava. Duas saidas
+ * do mesmo entregador no mesmo segundo viravam uma corrida so; uma parada
+ * cancelada no meio deixava a perna B->C desenhada e animada a partir de B; a
+ * volta saia sempre da ULTIMA parada por `routeSeq`, mesmo quando a moto
+ * terminou em outra casa.
  *
- * AGORA cada parada carrega a PERNA (parada anterior -> esta parada; a
- * primeira sai da loja) e este modulo as junta de volta na corrida que elas
- * sempre foram:
+ * AGORA a corrida e a do servidor (`runs[]`: `id`, `stopIds` na ordem da rua,
+ * `progress`), e a unica regra de "onde a corrida esta e para onde vai" e a do
+ * servidor (`run-progress.ts`):
  *
- *   - as pernas viram UM caminho continuo (`run.path`): loja -> p1 -> p2, e
- *     -> loja quando a volta esta no ar;
- *   - a parada k so comeca a andar em `saida da loja + soma das pernas
- *     anteriores` (`stop.offsetSec`);
- *   - e SO UMA parada por corrida carrega a moto (`stop.lead`) — a primeira
- *     que ainda nao foi baixada. Escalonar a partida sem isto conserta o
- *     traco e deixa a moto da parada 2 esperando parada em p1 enquanto a da
- *     parada 1 anda: duas motos de novo, so que em lugares diferentes.
+ *   - a parada da vez e `progress.next` (a volta: a casa de onde ela sai);
+ *   - a moto so anda quando a perna ativa tem geometria de rua aceita
+ *     (`geometryQuality: ROUTED`) e o relogio e confiavel (`ON_PLAN`), a
+ *     partir de `activeLeg.startsAt` — o FATO; sem isso, nao ha moto (a rota
+ *     continua desenhada; o que nao existe e o movimento);
+ *   - uma perna so e desenhada quando sai da parada que vem antes dela na
+ *     corrida de AGORA (`legFromKind`/`legFromDeliveryId`, ou a ordem do
+ *     plano na linha antiga): B->C some quando B sai; a perna de uma parada
+ *     concluida so aparece se a anterior foi concluida antes dela;
+ *   - o trecho em linha reta (`routeSource: straight`, ou dois pontos) sai
+ *     da linha de rua e e desenhado pontilhado, sem moto (D5);
+ *   - parada na rua que nenhuma corrida cobre fica sozinha (`solo:<id>`),
+ *     sem moto, e e contada (`uncovered`) — nunca reagrupada aqui.
  *
- * O QUE A CORRIDA E: as entregas do mesmo entregador que estao NA RUA agora.
- * Sem entregador, a entrega e uma corrida de uma parada so — nao ha com quem
- * encadear, e inventar um companheiro seria pior que nao encadear.
+ * COORDENADAS: toda perna, caminho e volta aqui e `[lng, lat]` (`LngLat`), a
+ * ordem do servidor. Os motores convertem para `[lat, lng]` so na hora de
+ * desenhar.
  */
+
+/** `[lng, lat]` — a ordem do GeoJSON, do servidor e das colunas de rota. */
+export type LngLat = [lng: number, lat: number];
+
+/** O movimento que o servidor autorizou para a perna ativa desta corrida. */
+export interface RunMotion {
+  kind: "TO_STOP" | "RETURN";
+  /** O fato que abre a perna (ISO). */
+  startsAt: string;
+  durationSec: number;
+  /** A linha que a moto percorre, `[lng, lat]`. */
+  path: LngLat[];
+}
+
 export interface RunStop {
   deliveryId: string;
-  /** 1 = a parada que sai da loja. */
+  /** 1 = a primeira parada da corrida na ordem da rua. */
   index: number;
-  /**
-   * E ESTA a parada que carrega a moto? So ela. E a primeira ainda nao
-   * baixada — status e dado do servidor, nao palpite do relogio. Baixadas
-   * todas, a moto fica com a ultima, que e quem volta.
-   */
+  /** E esta a parada da vez (a proxima, ou a casa de onde a volta sai)? */
   lead: boolean;
-  /** Ultima parada da corrida: so ela pode ter volta. */
+  /** Ultima parada da corrida. */
   last: boolean;
-  /** Quando a MOTO saiu da loja (o `dispatchedAt` mais antigo da corrida). */
+  /** A saida da loja (a da corrida). */
   departedAt: string | null;
-  /** Segundos da saida da loja ate ESTA perna comecar. `null` = nao sei. */
-  offsetSec: number | null;
-  /** Duracao da PERNA, nunca cumulativa. `null` = nao sei. */
-  legDurationSec: number | null;
-  /** A perna em [lng, lat] — a mesma convencao que o servidor manda. */
-  leg: [number, number][];
   /**
-   * A perna e um risco reto que ESTA TELA desenhou por falta de geometria,
-   * e nao a rua que alguem mediu. Ela sai da parada ANTERIOR da corrida
-   * (ou da loja, na primeira) — partir sempre da loja desenhava um raio
-   * atravessando o bairro para uma moto que estava na esquina.
+   * Quando a perna ATIVA comecou, pelo fato (so na parada da vez com
+   * movimento). `null` = nao ha relogio confiavel para ela.
    */
+  startsAt: string | null;
+  /** Segundos da saida da loja ate `startsAt`; `null` = sem relogio. */
+  offsetSec: number | null;
+  /** Duracao da perna ativa; `null` = nao ha movimento. */
+  legDurationSec: number | null;
+  /** A perna desenhada que chega aqui, `[lng, lat]` (vazia quando nao vale). */
+  leg: LngLat[];
+  /** A perna e um trecho em linha reta (pontilhado, sem moto). */
   legStraight: boolean;
-  /** A volta em [lng, lat]. `null` = nao ha volta desenhavel nem andavel. */
-  returnLeg: [number, number][] | null;
-  /** A parada anterior da mesma corrida; `null` quando a anterior e a loja. */
+  /**
+   * A casa de onde a perna desenhada sai (a ancora `STOP`); `null` quando ela
+   * sai da loja, de um ponto observado ou nao ha perna.
+   */
   previous: { lat: number; lng: number } | null;
+  /** A volta desenhada, quando ela sai DESTA casa e esta no ar. */
+  returnLeg: LngLat[] | null;
+  /** O fim fisico da corrida: a maior conclusao, com todas concluidas. */
+  runCompletedAt: string | null;
+  /** O movimento autorizado, so na parada da vez. */
+  motion: RunMotion | null;
 }
+
 export interface DeliveryRun {
-  /** `courierId`, ou `solo:<id>` quando nao ha entregador. */
+  /** O id da corrida no servidor, ou `solo:<id>`. */
   id: string;
   courierId: string | null;
   departedAt: string | null;
+  runCompletedAt: string | null;
+  planRevision: number;
   stops: RunStop[];
-  /** loja -> p1 -> p2 (-> loja quando a volta esta no ar), em [lng, lat]. */
-  path: [number, number][];
-  /** Muda quando muda qualquer coisa que desenha ou move esta corrida. */
-  signature: string;
+  /** A linha de rua continua (a que contem a perna ativa), `[lng, lat]`. */
+  path: LngLat[];
+  /** As emendas de `path`: onde cada perna termina (ancoras do desenho). */
+  junctions: number[];
+  /** Trechos em linha reta, pontilhados e sem moto. */
+  straight: LngLat[][];
+  /**
+   * O QUE A LINHA DESENHA: corrida, revisao do plano, as pernas desenhadas
+   * (de onde, para onde, geometria exata, qualidade) e as emendas. Status e
+   * carimbos NAO entram: um fato que nao muda o desenho nao reconstroi a
+   * geometria simplificada.
+   */
+  pathSignature: string;
+  /**
+   * O QUE A MOTO FAZ: corrida, revisao, a perna ativa (tipo, destino,
+   * origem, inicio, duracao, a geometria que ela percorre, qualidade, estado
+   * da posicao) e os carimbos que a param. Dinheiro, relogio e frescura do
+   * GPS nao entram.
+   */
+  motionSignature: string;
 }
+
 export interface RunPlan {
   runs: DeliveryRun[];
   byDelivery: ReadonlyMap<string, { run: DeliveryRun; stop: RunStop }>;
+  /** Paradas na rua que nenhuma corrida do servidor cobre (diagnostico). */
+  uncovered: number;
 }
 
-/** O mesmo portao nos dois motores: esta entrega esta NA RUA agora? */
+/** A parada esta NA RUA agora? */
 function onTheRoad(delivery: DeliveryDto): boolean {
   return (
     delivery.status === "DISPATCHED" ||
@@ -521,311 +904,498 @@ function stampMs(iso: string | null | undefined): number {
   return Number.isFinite(ms) ? ms : Number.NaN;
 }
 
-/**
- * A CHAVE DA CORRIDA: UM DESPACHO, NAO UM ENTREGADOR.
- *
- * O servidor embarca de uma vez todas as paradas prontas daquele entregador e
- * carimba o MESMO `dispatchedAt` em todas — e conta o `etaMinutes` cumulativo
- * a partir dali. Se a mesma pessoa receber um pedido novo meia hora depois,
- * aquilo e outra ida, que o servidor tambem encadeia da LOJA. Agrupar so por
- * entregador juntaria as duas numa linha so e faria a parada nova partir do
- * relogio da ida anterior.
- *
- * Sem entregador nao ha com quem encadear, e inventar um companheiro seria
- * pior que nao encadear: a entrega vira uma corrida de uma parada so.
- */
-export function runKeyOf(delivery: DeliveryDto): string {
-  return delivery.courierId
-    ? `${delivery.courierId}@${delivery.dispatchedAt ?? ""}`
-    : `solo:${delivery.id}`;
-}
-
-/** A ordem em que a moto passa: `routeSeq` manda; sem ela, quem saiu antes. */
-export function compareRunStops(a: DeliveryDto, b: DeliveryDto): number {
-  const seqA = a.routeSeq ?? Number.MAX_SAFE_INTEGER;
-  const seqB = b.routeSeq ?? Number.MAX_SAFE_INTEGER;
-  if (seqA !== seqB) return seqA - seqB;
-  const outA = stampMs(a.dispatchedAt);
-  const outB = stampMs(b.dispatchedAt);
-  const msA = Number.isFinite(outA) ? outA : Number.MAX_SAFE_INTEGER;
-  const msB = Number.isFinite(outB) ? outB : Number.MAX_SAFE_INTEGER;
-  if (msA !== msB) return msA - msB;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
+const usableGeometry = (
+  geometry: [number, number][] | null | undefined,
+): LngLat[] | null =>
+  Array.isArray(geometry) && geometry.length >= 2
+    ? (geometry as LngLat[])
+    : null;
 
 /**
- * AS PARADAS DE CADA CORRIDA, JA NA ORDEM DA RUA — e o unico lugar da base
- * que decide o que e uma corrida.
- *
- * Esta funcao NASCEU DE DENTRO de `planRuns`: era ali, inline, que o agrupar
- * e o ordenar viviam. Quando a doca precisou da mesma resposta (o mapa ja
- * desenhava UMA moto por corrida; a lista lateral ainda desenhava uma linha
- * por entrega), a saida barata seria reescrever o agrupamento la. Duas
- * definicoes de corrida na mesma base e o mesmo defeito por outro caminho —
- * o print do dono com duas motos onde havia uma nasceu exatamente disso — e
- * por isso `planRuns` passou a CHAMAR daqui em vez de repetir.
- *
- * O portao e `onTheRoad`: corrida e o que esta na rua AGORA. Quem ja voltou
- * (`returnedAt`) nao entra, e por isso a faixa "Entregues hoje" — que mostra
- * o dia inteiro, retornadas inclusive — continua sendo uma lista de linhas
- * soltas, sem corrida nenhuma para montar.
+ * Linha reta: a fonte diz; sem fonte (linha antiga), dois pontos. A rua MEDIDA
+ * (`mapbox`, `osrm`) passa intacta mesmo com dois pontos: ela e a perna.
  */
-export function groupRuns(
-  deliveries: readonly DeliveryDto[],
-): Map<string, DeliveryDto[]> {
-  const buckets = new Map<string, DeliveryDto[]>();
-  for (const delivery of deliveries) {
-    if (!onTheRoad(delivery)) continue;
-    const key = runKeyOf(delivery);
-    const bucket = buckets.get(key);
-    if (bucket) bucket.push(delivery);
-    else buckets.set(key, [delivery]);
-  }
-  for (const bucket of buckets.values()) bucket.sort(compareRunStops);
-  return buckets;
-}
+const isStraight = (source: string | null | undefined, geometry: LngLat[]) =>
+  source === "straight" || (source == null && geometry.length === 2);
 
 /**
- * QUAL PARADA A MOTO ESTA FAZENDO AGORA: a primeira ainda nao baixada —
- * status e dado do servidor, nao palpite do relogio. Baixadas todas, ela esta
- * com a ultima, que e quem volta.
- *
- * Existe como funcao propria porque a doca precisava da MESMA resposta que o
- * mapa: sem ela a lista inventaria uma segunda regra para "a parada da vez",
- * e ai o cartao marcado e a moto desenhada apontariam para casas diferentes.
+ * A POSICAO DE CADA PARADA NA CORRIDA, pelos `runs[]` do servidor: `index`,
+ * `total` e se e a da vez. E o que a doca e os selos "2/3" leem — a MESMA
+ * corrida e a MESMA parada da vez que o mapa desenha.
  */
-export function leadIndexOf(bucket: readonly DeliveryDto[]): number {
-  const lead = bucket.findIndex((delivery) => delivery.status !== "DELIVERED");
-  return lead < 0 ? bucket.length - 1 : lead;
-}
-
-/** O posto de UMA parada dentro da corrida dela. */
 export interface RunStopIndex {
-  /** A chave de `runKeyOf` — duas paradas com a mesma chave sao uma ida so. */
   runKey: string;
-  /** 1 = a parada que sai da loja. */
   index: number;
-  /** O tamanho da corrida INTEIRA, nunca o pedaco que coube numa faixa. */
   total: number;
-  /** E esta a parada que carrega a moto? So uma por corrida (`leadIndexOf`). */
   lead: boolean;
 }
 
 /**
- * O POSTO DE CADA PARADA, por id de entrega.
- *
- * E o que a doca consome: ela nao tem origem nem geometria para montar
- * `planRuns` (chamar com `origin: null` produziria pernas vazias e um
- * `run.path` que ninguem ia desenhar), e nao precisa — o que a lista pergunta
- * e "de quem e esta parada, qual o numero dela e quantas sao". Mesma chave,
- * mesma ordem, mesma parada da vez que o mapa usa.
+ * A PARADA DA VEZ de uma corrida do servidor: a proxima (`progress.next`), a
+ * casa de onde a volta sai, ou — sem `progress` (servidor antigo, legado) —
+ * a primeira ainda nao concluida.
  */
+export function leadStopId(
+  run: Pick<DeliveryRunDto, "stopIds" | "progress">,
+  statusOf: (id: string) => string | undefined,
+): string | null {
+  const next = run.progress?.next;
+  if (next?.kind === "STOP") return next.deliveryId;
+  if (next?.kind === "RETURN") {
+    const geometry = run.progress?.activeLeg?.geometry;
+    return (
+      geometry?.deliveryId ??
+      run.progress?.returnEstimate?.fromDeliveryId ??
+      run.progress?.reference.deliveryId ??
+      null
+    );
+  }
+  const live = run.stopIds.filter((id) => statusOf(id) !== "CANCELLED");
+  return live.find((id) => statusOf(id) !== "DELIVERED") ?? live.at(-1) ?? null;
+}
+
 export function indexRunStops(
+  runs: readonly DeliveryRunDto[],
   deliveries: readonly DeliveryDto[],
 ): Map<string, RunStopIndex> {
+  const status = new Map(deliveries.map((d) => [d.id, d.status]));
   const posts = new Map<string, RunStopIndex>();
-  for (const [runKey, bucket] of groupRuns(deliveries)) {
-    const lead = leadIndexOf(bucket);
-    bucket.forEach((delivery, i) => {
-      posts.set(delivery.id, {
-        runKey,
+  for (const run of runs) {
+    // So a corrida NA RUA tem posto: a que voltou (a recolher) ou fechou e
+    // lista solta, como sempre foi.
+    if (run.phase !== "ON_ROUTE" && run.phase !== "RETURNING") continue;
+    const live = run.stopIds.filter((id) => status.get(id) !== "CANCELLED");
+    const lead = leadStopId(run, (id) => status.get(id));
+    live.forEach((id, i) => {
+      posts.set(id, {
+        runKey: run.id,
         index: i + 1,
-        total: bucket.length,
-        lead: i === lead,
+        total: live.length,
+        lead: id === lead,
       });
     });
   }
   return posts;
 }
 
+/** A parada saiu da rua: entregue ou cancelada. Status do servidor, nao relogio. */
+function concluded(delivery: DeliveryDto): boolean {
+  return delivery.status === "DELIVERED" || delivery.status === "CANCELLED";
+}
+
+/** O fim da corrida pelo FATO: a maior conclusao, com todas concluidas. */
+function runCompletionStamp(bucket: readonly DeliveryDto[]): string | null {
+  if (bucket.length === 0 || !bucket.every(concluded)) return null;
+  let winner: string | null = null;
+  let winnerMs = Number.NEGATIVE_INFINITY;
+  for (const delivery of bucket) {
+    if (delivery.status !== "DELIVERED") continue;
+    const stamp = completionStamp(delivery);
+    const ms = stampMs(stamp);
+    if (!Number.isFinite(ms)) return null;
+    if (ms > winnerMs) {
+      winnerMs = ms;
+      winner = stamp;
+    }
+  }
+  return winner;
+}
+
+type Anchor = string; // "STORE" | "POINT" | "STOP:<id>"
+
 /**
- * A DURACAO DA PERNA, e nunca o tempo acumulado.
- *
- * `routeDurationSec` e a medicao da propria perna e manda. Sem ela sobra o
- * `etaMinutes`, que e CUMULATIVO desde a loja: a perna e a DIFERENCA para a
- * parada anterior — usar o cumulativo cru daria a segunda parada um percurso
- * do tamanho da corrida inteira. Nao sabendo nenhum dos dois, devolve `null`:
- * "nao sei quanto dura" e resposta, quinze minutos de chute nao e.
+ * Monta as corridas do instantaneo a partir das corridas do SERVIDOR.
+ * `origin` (a loja) so ancora o trecho sem rua que sai dela.
  */
-function legDurationSec(
-  delivery: DeliveryDto,
-  previousEtaMinutes: number | null,
-  first: boolean,
-): number | null {
+export function planRuns(
+  deliveries: readonly DeliveryDto[],
+  origin: { lat: number; lng: number } | null,
+  serverRuns: readonly DeliveryRunDto[] = [],
+): RunPlan {
+  const byId = new Map(deliveries.map((d) => [d.id, d]));
+  const covered = new Set<string>();
+  const runs: DeliveryRun[] = [];
+  const byDelivery = new Map<string, { run: DeliveryRun; stop: RunStop }>();
+  const push = (run: DeliveryRun) => {
+    runs.push(run);
+    for (const stop of run.stops)
+      byDelivery.set(stop.deliveryId, { run, stop });
+  };
+  for (const server of serverRuns) {
+    for (const id of server.stopIds) covered.add(id);
+    if (server.phase !== "ON_ROUTE" && server.phase !== "RETURNING") continue;
+    const run = buildRun(server, byId, origin);
+    if (run) push(run);
+  }
+  let uncovered = 0;
+  for (const delivery of deliveries) {
+    if (covered.has(delivery.id) || !onTheRoad(delivery)) continue;
+    uncovered += 1;
+    push(soloRun(delivery));
+  }
+  return { runs, byDelivery, uncovered };
+}
+
+/** A parada que nenhuma corrida cobre: desenhada sozinha, sem moto. */
+function soloRun(delivery: DeliveryDto): DeliveryRun {
+  const geometry = usableGeometry(delivery.routeGeometry);
+  const straight = geometry
+    ? isStraight(delivery.routeSource, geometry)
+    : false;
+  const leg = geometry ?? [];
+  const stop: RunStop = {
+    deliveryId: delivery.id,
+    index: 1,
+    lead: true,
+    last: true,
+    departedAt: delivery.dispatchedAt,
+    startsAt: null,
+    offsetSec: null,
+    legDurationSec: null,
+    leg,
+    legStraight: straight,
+    previous: null,
+    returnLeg: null,
+    runCompletedAt: completionStamp(delivery),
+    motion: null,
+  };
+  const id = `solo:${delivery.id}`;
+  const path = geometry && !straight ? geometry : [];
+  const legKey = geometry ? geometrySignature(geometry) : "";
+  return {
+    id,
+    courierId: delivery.courierId,
+    departedAt: delivery.dispatchedAt,
+    runCompletedAt: stop.runCompletedAt,
+    planRevision: 0,
+    stops: [stop],
+    path,
+    junctions: path.length > 0 ? [path.length - 1] : [],
+    straight: geometry && straight ? [geometry] : [],
+    pathSignature: `${id}|${straight ? "reta" : "rua"}:${legKey}`,
+    motionSignature: `${id}|parada`,
+  };
+}
+
+function buildRun(
+  server: DeliveryRunDto,
+  byId: ReadonlyMap<string, DeliveryDto>,
+  origin: { lat: number; lng: number } | null,
+): DeliveryRun | null {
+  const progress = server.progress ?? null;
+  const planRevision = progress?.planRevision ?? server.plan?.revision ?? 1;
+  const present = server.stopIds
+    .map((id) => byId.get(id))
+    .filter((d): d is DeliveryDto => d !== undefined);
+  const live = present.filter((d) => d.status !== "CANCELLED");
+  if (live.length === 0) return null;
+  const order = server.stopIds;
+  const statusOf = (id: string) => byId.get(id)?.status;
+  const leadId = leadStopId(server, statusOf);
+  const active = progress?.activeLeg ?? null;
+  const runCompletedAt = runCompletionStamp(live);
+
+  // De onde a perna gravada de cada parada sai: explicita (5.2) ou inferida
+  // pela ordem do plano, com as canceladas no lugar (a regra do servidor).
+  const plannedFrom = (d: DeliveryDto): Anchor => {
+    if (d.legFromKind === "STORE") return "STORE";
+    if (d.legFromKind === "POINT") return "POINT";
+    if (d.legFromKind === "STOP" && d.legFromDeliveryId)
+      return `STOP:${d.legFromDeliveryId}`;
+    const i = order.indexOf(d.id);
+    return i > 0 ? `STOP:${order[i - 1]}` : "STORE";
+  };
+  const doneMs = (d: DeliveryDto | undefined) =>
+    d ? stampMs(completionStamp(d)) : Number.NaN;
+  // O ponto de uma ancora: a loja, ou a casa da parada. O ponto de partida
+  // do replanejamento (POINT) nao tem casa: vale o primeiro ponto gravado.
+  const anchorPoint = (anchor: Anchor): LngLat | null => {
+    if (anchor === "STORE") return origin ? [origin.lng, origin.lat] : null;
+    const stop = anchor.startsWith("STOP:")
+      ? byId.get(anchor.slice("STOP:".length))
+      : undefined;
+    return stop ? [stop.lng, stop.lat] : null;
+  };
+  const activeFrom: Anchor | null = active
+    ? active.from.kind === "STOP" && active.from.deliveryId
+      ? `STOP:${active.from.deliveryId}`
+      : active.from.kind === "POINT"
+        ? "POINT"
+        : "STORE"
+    : null;
+
+  type Leg = {
+    stopId: string;
+    from: Anchor;
+    to: string;
+    points: LngLat[];
+    straight: boolean;
+    active: boolean;
+  };
+  const legs: Leg[] = [];
+  const stops: RunStop[] = [];
+  live.forEach((d, i) => {
+    const expected: Anchor = i === 0 ? "STORE" : `STOP:${live[i - 1].id}`;
+    const geometry = usableGeometry(d.routeGeometry);
+    const target: LngLat = [d.lng, d.lat];
+    const isActiveTarget =
+      active?.kind === "TO_STOP" && active.toDeliveryId === d.id;
+    /*
+     * A PERNA QUE CHEGA AQUI, e de onde ela sai.
+     *
+     * A perna ATIVA e do servidor (ancora, endereco corrigido, ponto do
+     * replanejamento): rua so quando ele aponta a coluna como `ROUTED`; fora
+     * disso, o trecho sem rua sai da ancora que ele diz. As outras valem so
+     * quando o plano gravado bate com a corrida de agora, e a de uma parada
+     * CONCLUIDA so se a anterior foi concluida antes dela (B entregue antes
+     * de A: A->B nao existiu).
+     */
+    let from: Anchor | null;
+    let street: LngLat[] | null = null;
+    if (isActiveTarget) {
+      from = activeFrom;
+      if (active?.geometry?.deliveryId === d.id && geometry) {
+        if (active.geometryQuality === "ROUTED") street = geometry;
+      }
+    } else {
+      from = plannedFrom(d) === expected ? expected : null;
+      if (from && d.status === "DELIVERED" && i > 0) {
+        const before = doneMs(live[i - 1]);
+        const mine = doneMs(d);
+        if (!(Number.isFinite(before) && Number.isFinite(mine) && before <= mine))
+          from = null;
+      }
+      if (from && geometry && !isStraight(d.routeSource, geometry))
+        street = geometry;
+    }
+    /*
+     * O TRECHO SEM RUA (linha reta gravada, ou nenhuma) e desenhado da
+     * ANCORA ate a casa — nunca da loja so porque o servidor antigo mandou
+     * dois pontos a partir dela: na parada 2 isso era um raio atravessando o
+     * bairro por um caminho que a moto nunca fez. Pontilhado e sem moto (D5).
+     */
+    const start = street
+      ? null
+      : from === "POINT"
+        ? (geometry?.[0] ?? null)
+        : from
+          ? anchorPoint(from)
+          : null;
+    const points: LngLat[] = street ?? (start ? [start, target] : []);
+    const straight = street === null && points.length > 0;
+    if (points.length > 0 && from) {
+      legs.push({
+        stopId: d.id,
+        from,
+        to: d.id,
+        points,
+        straight,
+        active: isActiveTarget,
+      });
+    }
+    const anchorStop =
+      points.length > 0 && from?.startsWith("STOP:")
+        ? byId.get(from.slice("STOP:".length))
+        : undefined;
+    stops.push({
+      deliveryId: d.id,
+      index: i + 1,
+      lead: d.id === leadId,
+      last: i === live.length - 1,
+      departedAt: server.dispatchedAt,
+      startsAt: null,
+      offsetSec: null,
+      legDurationSec: null,
+      leg: points,
+      legStraight: straight,
+      previous: anchorStop
+        ? { lat: anchorStop.lat, lng: anchorStop.lng }
+        : null,
+      returnLeg: null,
+      runCompletedAt,
+      motion: null,
+    });
+  });
+
+  // A VOLTA: so a que o servidor aponta — a da casa onde a execucao terminou.
+  if (
+    progress?.next?.kind === "RETURN" &&
+    active?.geometry?.column === "return"
+  ) {
+    const end = byId.get(active.geometry.deliveryId);
+    const points = end ? usableGeometry(end.returnGeometry) : null;
+    if (end && points) {
+      const straight = active.geometryQuality !== "ROUTED";
+      legs.push({
+        stopId: end.id,
+        from: `STOP:${end.id}`,
+        to: "STORE",
+        points,
+        straight,
+        active: true,
+      });
+      const stop = stops.find((s) => s.deliveryId === end.id);
+      if (stop) stop.returnLeg = points;
+    }
+  }
+
+  // A linha de rua CONTINUA que contem a perna ativa (ou a primeira): uma
+  // lacuna nunca vira um risco ligando duas casas que ninguem percorreu.
+  const groups: Leg[][] = [];
+  for (const leg of legs.filter((l) => !l.straight)) {
+    const group = groups.at(-1);
+    const tail = group?.at(-1)?.points.at(-1);
+    const head = leg.points[0];
+    if (group && tail && tail[0] === head[0] && tail[1] === head[1])
+      group.push(leg);
+    else groups.push([leg]);
+  }
+  const chosen =
+    groups.find((group) => group.some((leg) => leg.active)) ?? groups[0] ?? [];
+  const path: LngLat[] = [];
+  const junctions: number[] = [];
+  for (const leg of chosen) {
+    appendLeg(path, leg.points);
+    junctions.push(path.length - 1);
+  }
+  const straightLegs = legs.filter((l) => l.straight);
+
+  // O MOVIMENTO: so com geometria de rua aceita e relogio confiavel.
+  const lead = stops.find((s) => s.lead) ?? null;
+  const motionPath =
+    active?.geometry?.column === "route"
+      ? usableGeometry(byId.get(active.geometry.deliveryId)?.routeGeometry)
+      : active?.geometry?.column === "return"
+        ? usableGeometry(byId.get(active.geometry.deliveryId)?.returnGeometry)
+        : null;
+  if (
+    lead &&
+    active &&
+    motionPath &&
+    active.geometryQuality === "ROUTED" &&
+    active.positionState === "ON_PLAN" &&
+    active.startsAt &&
+    Number.isFinite(stampMs(active.startsAt)) &&
+    active.durationSec != null &&
+    active.durationSec > 0
+  ) {
+    // UM FATO ANTERIOR A SAIDA (relogio torto) PRENDE OS DOIS na saida
+    // (B1, 26/09/2026): `startsAt - offsetSec` e sempre a saida da loja, e e
+    // contra ela que `simulationArrived` mede a promessa.
+    const departed = stampMs(server.dispatchedAt);
+    const fact = stampMs(active.startsAt);
+    const early = Number.isFinite(departed) && fact < departed;
+    const startsAt = early ? server.dispatchedAt : active.startsAt;
+    lead.motion = {
+      kind: active.kind,
+      startsAt,
+      durationSec: active.durationSec,
+      path: motionPath,
+    };
+    lead.startsAt = startsAt;
+    lead.legDurationSec = active.durationSec;
+    // A volta tem relogio proprio, contado da conclusao (offset 0): a
+    // promessa da ida nao se aplica a ela.
+    lead.offsetSec =
+      active.kind === "RETURN" || !Number.isFinite(departed) || early
+        ? 0
+        : (fact - departed) / 1000;
+  }
+
+  const legKey = (leg: Leg) =>
+    `${leg.from}>${leg.to}:${geometrySignature(leg.points)}:${leg.straight ? "reta" : "rua"}`;
+  const pathSignature = [
+    server.id,
+    planRevision,
+    chosen.map(legKey).join(","),
+    straightLegs.map(legKey).join(","),
+    junctions.join("."),
+  ].join("|");
+  const leadDelivery = lead ? byId.get(lead.deliveryId) : undefined;
+  const motionSignature = [
+    server.id,
+    planRevision,
+    active?.kind ?? "",
+    active?.toDeliveryId ?? "",
+    active ? `${active.from.kind}:${active.from.deliveryId ?? ""}` : "",
+    active?.startsAt ?? "",
+    active?.durationSec ?? "",
+    lead?.motion ? geometrySignature(lead.motion.path) : "",
+    active?.geometryQuality ?? "",
+    active?.positionState ?? "",
+    lead?.deliveryId ?? "",
+    leadDelivery?.arrivedAt ?? "",
+    leadDelivery?.courierReportedDeliveredAt ?? "",
+    leadDelivery?.courierReportedReturnAt ?? "",
+    leadDelivery?.attemptNo ?? "",
+  ].join(":");
+  return {
+    id: server.id,
+    courierId: server.courierId,
+    departedAt: server.dispatchedAt,
+    runCompletedAt,
+    planRevision,
+    stops,
+    path,
+    junctions,
+    straight: straightLegs.map((l) => l.points),
+    pathSignature,
+    motionSignature,
+  };
+}
+
+/**
+ * Junta a perna ao caminho sem repetir o ponto de emenda. O vertice entra por
+ * referencia (26/09/2026): ninguem escreve nesses pares — os motores mapeiam
+ * para `[lat, lng]` em arrays novos antes de desenhar.
+ */
+function appendLeg(path: LngLat[], leg: readonly LngLat[]): void {
+  for (const point of leg) {
+    const tail = path[path.length - 1];
+    if (tail && tail[0] === point[0] && tail[1] === point[1]) continue;
+    path.push(point);
+  }
+}
+
+/**
+ * A DURACAO DA PERNA, e nunca o tempo acumulado — so para o relogio da
+ * PROMESSA da linha solta (`simulationArrived` sem corrida). `routeDurationSec`
+ * manda; sem ela, `etaMinutes` (cumulativo desde a loja) na primeira parada.
+ */
+function legDurationSec(delivery: DeliveryDto): number | null {
   const measured = delivery.routeDurationSec;
   if (measured != null && Number.isFinite(measured) && measured > 0)
     return measured;
   const eta = delivery.etaMinutes;
-  if (eta == null || !Number.isFinite(eta)) return null;
-  if (first) return eta > 0 ? eta * 60 : null;
-  if (previousEtaMinutes == null) return null;
-  const delta = eta - previousEtaMinutes;
-  return delta > 0 ? delta * 60 : null;
+  return eta != null && Number.isFinite(eta) && eta > 0 ? eta * 60 : null;
 }
-
-/** Junta a perna ao caminho sem repetir o ponto de emenda. */
-function appendLeg(
-  path: [number, number][],
-  leg: readonly [number, number][],
-): void {
-  for (const point of leg) {
-    const tail = path[path.length - 1];
-    if (tail && tail[0] === point[0] && tail[1] === point[1]) continue;
-    path.push([point[0], point[1]]);
-  }
-}
-
-const usableGeometry = (
-  geometry: [number, number][] | null | undefined,
-): [number, number][] | null =>
-  Array.isArray(geometry) && geometry.length >= 2 ? geometry : null;
 
 /**
- * A entrega SOZINHA, sem plano de corrida: uma corrida de uma parada so, que
- * sai da loja no proprio `dispatchedAt`. E o que sobra para quem chama
- * `movementStart` fora dos motores de mapa — e e exatamente o caso em que
- * nao ha nada para encadear.
+ * A entrega SOZINHA, fora do mapa: o relogio da promessa de uma linha da
+ * lista (`simulationArrived` sem parada de corrida). Sai da loja no proprio
+ * `dispatchedAt`; nunca desenha nem anda no mapa.
  */
 function soloStop(delivery: DeliveryDto): RunStop {
+  const leg = usableGeometry(delivery.routeGeometry) ?? [];
   return {
     deliveryId: delivery.id,
     index: 1,
     lead: true,
     last: true,
     departedAt: delivery.dispatchedAt,
+    startsAt: delivery.dispatchedAt,
     offsetSec: 0,
-    legDurationSec: legDurationSec(delivery, null, true),
-    leg: usableGeometry(delivery.routeGeometry) ?? [],
+    legDurationSec: legDurationSec(delivery),
+    leg,
     legStraight: false,
-    returnLeg: usableGeometry(delivery.returnGeometry),
     previous: null,
+    returnLeg:
+      delivery.status === "DELIVERED"
+        ? usableGeometry(delivery.returnGeometry)
+        : null,
+    runCompletedAt: completionStamp(delivery),
+    motion: null,
   };
-}
-
-/**
- * Monta as corridas do instantaneo. `origin` e o ponto da loja: sem ele a
- * primeira perna sem geometria nao tem de onde sair, e ai ela fica vazia em
- * vez de nascer num lugar inventado.
- */
-export function planRuns(
-  deliveries: readonly DeliveryDto[],
-  origin: { lat: number; lng: number } | null,
-): RunPlan {
-  // A chave, o filtro e a ordem vivem em `groupRuns` — a doca le a MESMA
-  // definicao de corrida daqui, e nao uma copia dela.
-  const buckets = groupRuns(deliveries);
-  const runs: DeliveryRun[] = [];
-  const byDelivery = new Map<string, { run: DeliveryRun; stop: RunStop }>();
-  for (const [runId, bucket] of buckets) {
-    let departedMs = Number.NaN;
-    for (const delivery of bucket) {
-      const ms = stampMs(delivery.dispatchedAt);
-      if (
-        Number.isFinite(ms) &&
-        (!Number.isFinite(departedMs) || ms < departedMs)
-      )
-        departedMs = ms;
-    }
-    const departedAt = Number.isFinite(departedMs)
-      ? new Date(departedMs).toISOString()
-      : null;
-    // A moto esta na primeira parada ainda nao baixada; baixadas todas, ela
-    // esta com a ultima — que e quem tem a volta.
-    const leadIndex = leadIndexOf(bucket);
-
-    const stops: RunStop[] = [];
-    const path: [number, number][] = [];
-    let previous: { lat: number; lng: number } | null = null;
-    let previousEtaMinutes: number | null = null;
-    let offsetSec: number | null = 0;
-    for (let i = 0; i < bucket.length; i += 1) {
-      const delivery = bucket[i];
-      const last = i === bucket.length - 1;
-      /*
-       * O RISCO RETO DO SERVIDOR SAI SEMPRE DA LOJA — e na parada 2 isso e
-       * um raio atravessando o bairro.
-       *
-       * Sem geometria de rua, o servidor manda dois pontos, loja -> casa, e
-       * declara `routeSource: "straight"`. E ele esta sendo honesto: nao ha
-       * rua medida ali. Mas o desenho e da CORRIDA, e a moto que chega na
-       * segunda casa nao veio da loja, veio da primeira. Dois pontos com esse
-       * selo, portanto, nao sao uma perna — sao um "nao sei", e quem redesenha
-       * o "nao sei" daqui em diante e a corrida, partindo da parada ANTERIOR.
-       * A rua medida (`mapbox`, `osrm`) passa intacta: ela e a perna.
-       */
-      const stored = usableGeometry(delivery.routeGeometry);
-      const measured =
-        stored && stored.length === 2 && delivery.routeSource === "straight"
-          ? null
-          : stored;
-      const from = previous ?? origin;
-      // O RISCO RETO SAI DA PARADA ANTERIOR. Partir da loja aqui desenhava,
-      // para a segunda parada, um raio da loja ate a casa do cliente — por
-      // cima do bairro inteiro e por um caminho que a moto nunca fez.
-      const leg: [number, number][] =
-        measured ??
-        (from
-          ? [
-              [from.lng, from.lat],
-              [delivery.lng, delivery.lat],
-            ]
-          : []);
-      const legSec = legDurationSec(delivery, previousEtaMinutes, i === 0);
-      const returnLeg = last ? usableGeometry(delivery.returnGeometry) : null;
-      const stop: RunStop = {
-        deliveryId: delivery.id,
-        index: i + 1,
-        lead: i === leadIndex,
-        last,
-        departedAt,
-        offsetSec,
-        legDurationSec: legSec,
-        leg,
-        legStraight: measured === null && leg.length === 2,
-        returnLeg,
-        previous,
-      };
-      stops.push(stop);
-      appendLeg(path, leg);
-      // A VOLTA SO ENTRA NO TRACO QUANDO ELA ESTA NO AR: a entrega baixada e
-      // ainda nao confirmada de volta. Antes disso, desenhar o caminho de
-      // casa diria que a moto ja esta voltando enquanto ela ainda entrega.
-      if (returnLeg && delivery.status === "DELIVERED")
-        appendLeg(path, returnLeg);
-      previous = { lat: delivery.lat, lng: delivery.lng };
-      previousEtaMinutes = delivery.etaMinutes ?? previousEtaMinutes;
-      offsetSec =
-        offsetSec === null || legSec === null ? null : offsetSec + legSec;
-    }
-    const signature = [
-      runId,
-      departedAt ?? "",
-      ...stops.map((stop, i) =>
-        [
-          stop.deliveryId,
-          stop.index,
-          stop.lead ? "lead" : "",
-          stop.last ? "last" : "",
-          stop.offsetSec ?? "",
-          stop.legDurationSec ?? "",
-          stop.legStraight ? "reta" : "",
-          bucket[i].status,
-          routeGeometrySignature(bucket[i]),
-        ].join(","),
-      ),
-    ].join("|");
-    const run: DeliveryRun = {
-      id: runId,
-      courierId: bucket[0].courierId,
-      departedAt,
-      stops,
-      path,
-      signature,
-    };
-    runs.push(run);
-    for (const stop of stops) byDelivery.set(stop.deliveryId, { run, stop });
-  }
-  return { runs, byDelivery };
 }
 
 /**
@@ -844,9 +1414,11 @@ export function planRuns(
  * "Entreguei" espera confirmacao do restaurante, quem so chegou, chegou.
  * Na VOLTA e `courierReportedReturnAt`.
  *
- * A animacao da VOLTA continua nascendo so de `deliveredAt` (o clique do
- * operador): enquanto ele nao fechou, aquela parada ainda pode mudar, e
- * desenhar a moto voltando apagaria o unico sinal de que falta acao dele.
+ * A animacao da VOLTA nasce da CONCLUSAO DA CORRIDA (`RunStop.runCompletedAt`:
+ * o maior `completionStamp` entre as paradas, quando todas concluiram — o
+ * `deliveredAt` que o toque do motoboy grava, ou a baixa preserva) — nunca
+ * de `settledAt`. Desde 19/09/2026 "Entreguei" e a entrega; o dinheiro
+ * continua na rua, mas a moto ja esta voltando, e e isso que o mapa desenha.
  */
 export type MovementHalt = "arrived" | "reportedDelivered" | "reportedReturn";
 
@@ -881,6 +1453,25 @@ function earliestStamp(a: string | null, b: string | null): string | null {
 }
 
 /**
+ * O INSTANTE EM QUE A PARADA FOI CONCLUIDA, aceito pelo servidor — ou `null`
+ * enquanto ela ainda esta na rua.
+ *
+ * So uma parada `DELIVERED` conclui. O carimbo e o mais cedo entre
+ * `deliveredAt` (a marca canonica; o toque do motoboy a grava com o relogio
+ * da porta e a baixa a preserva) e `courierReportedDeliveredAt` (o relato,
+ * que no empate com a baixa pode vir depois). Nunca `settledAt`: dinheiro na
+ * gaveta nao e a moto saindo da porta, e amarrar a proxima perna a ele foi o
+ * que deixava a moto parada em A ate o operador clicar.
+ */
+export function completionStamp(delivery: DeliveryDto): string | null {
+  if (delivery.status !== "DELIVERED") return null;
+  return earliestStamp(
+    delivery.deliveredAt ?? null,
+    delivery.courierReportedDeliveredAt ?? null,
+  );
+}
+
+/**
  * A MOTO DESTA PARADA — quando existe.
  *
  * `stop` e a parada dentro da corrida (`planRuns`). Sem ele a entrega e
@@ -905,32 +1496,56 @@ export function movementStart(
   delivery: DeliveryDto,
   stop?: RunStop | null,
 ): Movement | null {
-  const leg = stop ?? soloStop(delivery);
-  if (!leg.lead) return null;
+  if (stop) {
+    /*
+     * NA CORRIDA, O SERVIDOR AUTORIZA (Entregas V3 5.4). So a parada da vez
+     * tem movimento, e so quando a perna ativa tem rua aceita e relogio
+     * confiavel (`RunMotion`). A volta anda na casa de onde ela sai, depois
+     * da ultima entrega; a ida, enquanto a parada esta na rua.
+     */
+    const motion = stop.lead ? stop.motion : null;
+    if (!motion) return null;
+    const returning = motion.kind === "RETURN";
+    if (returning) {
+      if (delivery.status !== "DELIVERED" || delivery.returnedAt) return null;
+      // A ida so anda com a tentativa viva (a referencia do servidor ja nao
+      // aponta para a encerrada; a tela nao inventa o contrario, 4.8).
+    } else if (delivery.status !== "DISPATCHED" || delivery.attemptEndedAt)
+      return null;
+    return withHalt(delivery, returning, {
+      startedAt: motion.startsAt,
+      durationSec: motion.durationSec,
+      offsetSec: stop.offsetSec ?? 0,
+    });
+  }
+  // Fora do mapa: o relogio da PROMESSA de uma linha solta — a ida desde a
+  // saida da loja, ou a volta desde a propria conclusao. Nao desenha nada.
+  const solo = soloStop(delivery);
   const returning =
     delivery.status === "DELIVERED" &&
     !delivery.returnedAt &&
-    leg.returnLeg !== null;
-  if (delivery.status !== "DISPATCHED" && !returning) return null;
-  const path = returning ? leg.returnLeg : leg.leg;
-  if (!path || path.length < 2) return null;
+    solo.returnLeg !== null;
+  if ((delivery.status !== "DISPATCHED" || delivery.attemptEndedAt) && !returning)
+    return null;
+  const path = returning ? solo.returnLeg : solo.leg;
   const durationSec = returning
     ? delivery.returnRouteDurationSec
-    : leg.legDurationSec;
+    : solo.legDurationSec;
+  const startedAt = returning ? solo.runCompletedAt : solo.startsAt;
+  if (!path || path.length < 2) return null;
   if (durationSec == null || !Number.isFinite(durationSec) || durationSec <= 0)
     return null;
-  let startedAt: string | null;
-  let offsetSec = 0;
-  if (returning) {
-    startedAt = delivery.deliveredAt;
-  } else {
-    if (leg.offsetSec === null) return null;
-    const departedMs = stampMs(leg.departedAt);
-    if (!Number.isFinite(departedMs)) return null;
-    offsetSec = leg.offsetSec;
-    startedAt = new Date(departedMs + offsetSec * 1000).toISOString();
-  }
-  if (!startedAt) return null;
+  // Sem carimbo legivel nao ha relogio: "sem moto", nunca NaN (B2).
+  if (!startedAt || !Number.isFinite(stampMs(startedAt))) return null;
+  return withHalt(delivery, returning, { startedAt, durationSec, offsetSec: 0 });
+}
+
+/** Os carimbos do motoboy que PARAM a moto (ver o docblock acima). */
+function withHalt(
+  delivery: DeliveryDto,
+  returning: boolean,
+  clock: { startedAt: string; durationSec: number; offsetSec: number },
+): Movement {
   const reportedDelivered = delivery.courierReportedDeliveredAt ?? null;
   const arrived = delivery.arrivedAt ?? null;
   const haltAt = returning
@@ -945,14 +1560,12 @@ export function movementStart(
       : arrived
         ? "arrived"
         : null;
-  return { returning, startedAt, durationSec, offsetSec, haltAt, haltReason };
+  return { returning, ...clock, haltAt, haltReason };
 }
 
 /** A linha que a MOTO percorre neste movimento: a perna na ida, a volta na volta. */
-export function movementPath(
-  movement: Movement,
-  stop: RunStop,
-): [number, number][] {
+export function movementPath(movement: Movement, stop: RunStop): LngLat[] {
+  if (stop.motion) return stop.motion.path;
   return movement.returning ? (stop.returnLeg ?? []) : stop.leg;
 }
 

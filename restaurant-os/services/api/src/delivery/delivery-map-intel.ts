@@ -17,6 +17,8 @@ interface MapDelivery {
   courierId: string | null;
   minutesOut: number | null;
   etaMinutes: number | null;
+  /** A tentativa encerrada pela loja (4.5): ninguem vai mais ao cliente. */
+  attemptEndedAt?: string | null;
 }
 
 interface MapCourier {
@@ -92,7 +94,15 @@ export function deliveryMapLate(deliveries: MapDelivery[]) {
   const codes = new Map(deliveries.map((d) => [d.id, d.code]));
   return lateDeliveries(
     deliveries
-      .filter((d) => d.status === 'DISPATCHED' && d.minutesOut != null)
+      // A parada VOLTANDO com a comida (tentativa encerrada, Entregas V3 4.8)
+      // nao esta atrasada para o cliente: a Central mostra a ocorrencia e a
+      // mercadoria voltando, nao um atraso de entrega que nao vai acontecer.
+      .filter(
+        (d) =>
+          d.status === 'DISPATCHED' &&
+          !d.attemptEndedAt &&
+          d.minutesOut != null,
+      )
       .map((d) => ({
         id: d.id,
         minutesOut: d.minutesOut as number,

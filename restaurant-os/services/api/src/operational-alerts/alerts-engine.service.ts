@@ -36,6 +36,32 @@ import {
   safeErrorDescriptor,
 } from '../observability/safe-log';
 import { SettingsService } from '../settings/settings.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import {
+  DELIVERY_INCIDENT_ROUTED_TYPES,
+  paymentPendingAlertInput,
+  paymentPendingIncidents,
+  routedAlertInput,
+  unattendedAlertInput,
+} from '../delivery/delivery-incident-alerts';
+import {
+  ACTIVE_INCIDENT_STATUSES,
+  DELIVERY_INCIDENT_RENOTIFY_AFTER_MS,
+  DELIVERY_INCIDENT_UNSEEN_ALERT_AFTER_MS,
+  PAYMENT_INCIDENT_KINDS,
+} from '../delivery/delivery-incident';
+import { emitIncidentNotices } from '../delivery/delivery-incident.service';
+import {
+  incidentNotice,
+  INCIDENT_ROW_SELECT,
+  type IncidentNotice,
+} from '../delivery/delivery-incident-write';
+import {
+  findDoorPaymentConflicts,
+  findPaidPaymentIncidents,
+  openDoorConflictWithin,
+  settlePaidPaymentIncidentWithin,
+} from '../delivery/door-payment-conflicts';
 import {
   CHANNEL_API_MISUSE,
   CHANNEL_API_MISUSE_WARNING,
@@ -44,6 +70,9 @@ import {
   CHANNEL_ORDER_HELD,
   CHANNEL_POLLING_FAILING,
   CHANNEL_TOKEN_REFRESH_FAILING,
+  DELIVERY_INCIDENT_UNATTENDED,
+  DELIVERY_PAYMENT_PENDING,
+  DELIVERY_PHYSICAL_EFFECT_PENDING,
   PRINT_FEED_UNATTENDED,
   PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
   PUBLIC_LINK_ORDER_WAITING_DECISION,
@@ -91,6 +120,12 @@ import {
   PUBLIC_STOREFRONT_FLOOD,
   publicStorefrontFloodEntityId,
 } from './public-storefront-flood.service';
+import {
+  findPendingPhysicalEffects,
+  lockPhysicalPendingAlert,
+  PHYSICAL_PENDING_MAX_ROWS,
+  physicalPendingAlertInput,
+} from '../delivery/physical-completion-selector';
 
 /**
  * Janela operacional: além disso, uma reserva atrasada ou uma espera na fila
@@ -277,6 +312,29 @@ const PUBLIC_LINK_WAITING_MAX_ALERTS = 25;
  */
 const PUBLIC_LINK_DEFAULT_PREP_MINUTES = 40;
 
+/**
+ * V3 — ENTREGA QUE ACONTECEU E NAO CONCLUIU POR DENTRO: a carencia, a janela e
+ * o teto do detector.
+ *
+ * DOIS MINUTOS DE CARENCIA contados da hora FISICA: o nucleo conclui no mesmo
+ * commit do "Entreguei", entao uma entrega ainda pendente dois minutos depois
+ * nao e corrida de relogio — e lacuna. A pendencia de estoque que o proprio
+ * nucleo grava ja nasce com alerta, sem esperar a carencia.
+ *
+ * TRINTA DIAS DE JANELA para ABRIR alerta: a varredura roda a cada minuto e
+ * nao pode reler a historia inteira da filial. O legado mais velho que isso e
+ * do reparo (`delivery:physical-repair`). A janela NUNCA fecha alerta: o que
+ * ja esta aberto e reconferido pelo id, com qualquer idade, e so resolve quando
+ * a pendencia some de verdade.
+ */
+const DELIVERY_PHYSICAL_PENDING_GRACE_MS = 2 * 60_000;
+const DELIVERY_PHYSICAL_PENDING_LOOKBACK_MS = 30 * 24 * 3_600_000;
+const DELIVERY_PHYSICAL_PENDING_MAX_ALERTS = 25;
+// Pendencias de pagamento de entrega (Entregas V3 4.4): quantas ocorrencias uma
+// passada mantem em alerta. O fechamento reconfere pelo id, entao o teto nunca
+// fecha um alerta cuja ocorrencia continua aberta.
+const DOOR_PAYMENT_PENDING_MAX_ALERTS = 50;
+
 type BranchScanClaim = {
   tenantId: string;
   branchId: string;
@@ -368,8 +426,16 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     // impressao desassistida e pulada em vez de derrubar a varredura inteira.
     @Optional()
     private readonly printFeedWatch?: PrintFeedWatchService,
+    // Opcional pelo mesmo motivo: sem a sala, a varredura dos conflitos da
+    // porta abre a ocorrencia e o detector reemite o aviso depois (Entregas
+    // V3 4.4). `RealtimeModule` e global; o Nest injeta o real.
+    @Optional()
+    private readonly realtime?: RealtimeService,
     // Opcional pelo mesmo motivo: sem o cofre, a checagem do grant do iFood
     // le so o calendario (vencido/vencendo) e nunca julga a identidade.
+    // Fica DEPOIS da sala porque a ordem posicional e contrato dos specs que
+    // constroem o motor sem o Nest (`delivery-incidents.integration.spec.ts`
+    // passa a sala na 9a posicao desde a V3; o cofre entra na 10a).
     @Optional()
     private readonly secrets?: SecretResolverService,
   ) {}
@@ -553,6 +619,9 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
             now,
             claim,
           );
+          await this.checkDeliveryPhysicalEffectsPending(ctx, now, claim);
+          await this.checkDoorPaymentConflicts(ctx, now, claim);
+          await this.checkDeliveryIncidentsUnattended(ctx, now, claim);
           await this.completeBranchScan(claim);
           result.checked += 1;
         } catch (error) {
@@ -758,9 +827,17 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private async withBranchScanEffect<T>(
     claim: BranchScanClaim,
     operation: (tx: Prisma.TransactionClient) => Promise<T>,
+    /**
+     * Uma trava de transacao a tomar ANTES de qualquer outra coisa — antes da
+     * lease do job (`FOR UPDATE`) e da cerca da filial —, para quem precisa
+     * se serializar com outro escritor sem segurar linha nenhuma enquanto
+     * espera (ver `lockPhysicalPendingAlert`).
+     */
+    serialize?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<T> {
     return this.prisma.$transaction(
       async (tx) => {
+        if (serialize) await serialize(tx);
         // O fence global da fila e o efeito operacional ficam no mesmo commit;
         // o fence por filial continua protegendo slots concorrentes.
         await claim.execution?.assertOwnedWithin(tx);
@@ -775,12 +852,40 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private async upsertAlert(
     claim: BranchScanClaim,
     input: AlertInput,
+    serialize?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<void> {
-    const alert = await this.withBranchScanEffect(claim, (tx) =>
-      this.alerts.createOrUpdate(input, tx, false),
+    const alert = await this.withBranchScanEffect(
+      claim,
+      (tx) => this.alerts.createOrUpdate(input, tx, false),
+      serialize,
     );
     claim.execution?.signal.throwIfAborted();
     this.alerts.publishUpsert(input, alert);
+  }
+
+  /** Fecha os alertas ativos de EXATAMENTE estas entidades (e so delas). */
+  private async resolveReconfirmedAlerts(
+    claim: BranchScanClaim,
+    types: string[],
+    entity: string,
+    entityIds: readonly string[],
+  ): Promise<void> {
+    if (entityIds.length === 0) return;
+    const resolved = await this.withBranchScanEffect(claim, (tx) =>
+      this.alerts.resolveByReferences(
+        claim.tenantId,
+        claim.branchId,
+        types,
+        entity,
+        entityIds,
+        tx,
+        false,
+      ),
+    );
+    claim.execution?.signal.throwIfAborted();
+    if (resolved > 0) {
+      this.alerts.publishResolvedStale(claim.tenantId, claim.branchId, types);
+    }
   }
 
   private async resolveStaleAlerts(
@@ -2599,6 +2704,395 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       claim,
       [PUBLIC_LINK_ORDER_WAITING_DECISION],
       esperando.map((ticket) => ticket.id),
+    );
+  }
+
+  /**
+   * V3 — ENTREGA QUE ACONTECEU E NAO CONCLUIU POR DENTRO.
+   *
+   * O predicado e o de `physical-completion-selector.ts`, o MESMO que o
+   * recolhimento e o reparo usam: entrega DELIVERED com evidencia do fato, da
+   * loja publica, e algo ficou para tras (comanda ou item PRONTO, baixa
+   * `ON_ITEM_DELIVERED` devida e nao feita, pedido que ja podia ser ENTREGUE).
+   * Um alerta por entrega, CRITICAL, sem dado pessoal, com o MESMO texto que o
+   * nucleo grava quando a regra de estoque recusa — `createOrUpdate` reconhece
+   * o alerta aberto e nao o reescreve a cada minuto.
+   *
+   * RESOLVE SOZINHO, e so quando a pendencia some: os alertas abertos sao
+   * reconferidos pelo proprio id (sem janela), e so os que sairam do predicado
+   * sao fechados.
+   *
+   * OS TETOS NAO PODEM MENTIR (27/09/2026). Tres defeitos da primeira versao,
+   * todos da mesma familia — um teto de leitura virando decisao:
+   *
+   *   - "recentes" pegava as 25 pendencias mais velhas da janela, e as
+   *     permanentes (ja alertadas, esperando estoque) enchiam o teto para
+   *     sempre: uma pendencia nova nunca acendia. Agora "recentes" so traz
+   *     entrega SEM alerta ativo; as alertadas sao reconferidas pelo id.
+   *   - o fechamento era `resolveStale` ("fecha tudo o que nao esta na lista
+   *     dos ainda pendentes"): com mais de 500 abertos, os que ficavam alem do
+   *     teto de leitura eram fechados sem reconferencia — e o alerta que o
+   *     nucleo commitava entre as leituras e o fechamento tambem. Agora so
+   *     fecha o que ESTA passada reconferiu E viu deixar de pender.
+   *   - a reconferencia de ate 525 entregas numa consulta com teto de 500
+   *     cortava as ultimas, que viravam "deixou de pender". Agora ela vai em
+   *     lotes do tamanho do teto.
+   *
+   * A CRIACAO e serializada com o nucleo por entrega (`lockPhysicalPendingAlert`),
+   * tomada como a PRIMEIRA trava da transacao de efeito — a varredura nao
+   * segura linha nenhuma enquanto espera o nucleo commitar.
+   */
+  private async checkDeliveryPhysicalEffectsPending(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const scope = { tenantId: ctx.tenantId, branchId: ctx.branchId };
+    const recentes = await findPendingPhysicalEffects(this.prisma, scope, {
+      deliveredAfter: new Date(
+        now.getTime() - DELIVERY_PHYSICAL_PENDING_LOOKBACK_MS,
+      ),
+      deliveredBefore: new Date(
+        now.getTime() - DELIVERY_PHYSICAL_PENDING_GRACE_MS,
+      ),
+      excludeAlerted: true,
+      limit: DELIVERY_PHYSICAL_PENDING_MAX_ALERTS,
+    });
+    for (const pendente of recentes) {
+      await this.upsertAlert(
+        claim,
+        physicalPendingAlertInput(
+          scope,
+          {
+            deliveryId: pendente.deliveryId,
+            orderId: pendente.orderId,
+            code: pendente.code,
+          },
+          {
+            evidence: pendente.evidence,
+            readyTickets: pendente.readyTickets,
+            readyItems: pendente.readyItems,
+            dueUnconsumedItems: pendente.dueUnconsumedItems,
+            minutesSincePhysical: minutesSince(pendente.deliveredAt, now),
+          },
+        ),
+        (tx) => lockPhysicalPendingAlert(tx, scope, pendente.deliveryId),
+      );
+    }
+
+    // Os abertos (de qualquer idade, inclusive os que o nucleo abriu antes da
+    // carencia) sao reconferidos pelo id: so fecha o que deixou de pender. Em
+    // ordem estavel (os mais antigos primeiro): alem do teto, um aberto fica
+    // para a proxima passada — nunca e fechado sem ser reconferido.
+    const abertos = await this.prisma.operationalAlert.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        type: DELIVERY_PHYSICAL_EFFECT_PENDING,
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+        entityId: { not: null },
+      },
+      select: { entityId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: PHYSICAL_PENDING_MAX_ROWS,
+    });
+    const reconferir = [
+      ...new Set([
+        ...recentes.map((pendente) => pendente.deliveryId),
+        ...abertos
+          .map((alerta) => alerta.entityId)
+          .filter((id): id is string => id !== null),
+      ]),
+    ];
+    const aindaPendentes = new Set<string>();
+    for (
+      let inicio = 0;
+      inicio < reconferir.length;
+      inicio += PHYSICAL_PENDING_MAX_ROWS
+    ) {
+      const lote = reconferir.slice(inicio, inicio + PHYSICAL_PENDING_MAX_ROWS);
+      for (const pendente of await findPendingPhysicalEffects(
+        this.prisma,
+        scope,
+        { deliveryIds: lote, limit: lote.length },
+      )) {
+        aindaPendentes.add(pendente.deliveryId);
+      }
+    }
+    await this.resolveReconfirmedAlerts(
+      claim,
+      [DELIVERY_PHYSICAL_EFFECT_PENDING],
+      'DeliveryOrder',
+      reconferir.filter((deliveryId) => !aindaPendentes.has(deliveryId)),
+    );
+  }
+
+  // ---- Conflitos de pagamento da porta (Entregas V3 4.4) ---------------
+
+  /**
+   * `checkDoorPaymentConflicts` (§2.6, PAY07). Duas coisas por passada:
+   *
+   *   1. ABRE o `PAYMENT_CONFLICT` que nenhum comando viu — a porta declarou
+   *      dinheiro e a conta foi paga depois, antes do recolhimento; ou a porta
+   *      ja foi baixada e o Pix ficou preso (`SETTLE_BLOCKED`) depois. Cada
+   *      abertura e UMA transacao de efeito da varredura (cerca da filial) com
+   *      conta -> entrega -> ocorrencia, e reconfere tudo sob as travas;
+   *   2. MANTEM o alerta `DELIVERY_PAYMENT_PENDING` (BILLS) de cada pendencia
+   *      de pagamento ativa, e fecha o das que encerraram.
+   *
+   * Nada e apagado ou estornado daqui: a ocorrencia vai ao financeiro, que
+   * resolve no endpoint dele.
+   */
+  private async checkDoorPaymentConflicts(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const scope = { tenantId: ctx.tenantId, branchId: ctx.branchId };
+    const candidates = await findDoorPaymentConflicts(this.prisma, scope);
+    const notices: IncidentNotice[] = [];
+    for (const candidate of candidates) {
+      const notice = await this.withBranchScanEffect(claim, (tx) =>
+        openDoorConflictWithin(tx, scope, candidate, now),
+      );
+      claim.execution?.signal.throwIfAborted();
+      if (notice) notices.push(notice);
+    }
+    // A PENDENCIA QUE A CONTA QUITOU (Entregas V3 4.5, INC07): o "nao
+    // recebido" e o "recebido em parte" cuja conta zerou fecham sozinhos, com
+    // as travas conta -> entrega -> ocorrencia.
+    for (const paid of await findPaidPaymentIncidents(this.prisma, scope)) {
+      const resolved = await this.withBranchScanEffect(claim, (tx) =>
+        settlePaidPaymentIncidentWithin(tx, scope, paid, now),
+      );
+      claim.execution?.signal.throwIfAborted();
+      notices.push(...resolved);
+    }
+    if (notices.length > 0 && this.realtime) {
+      await emitIncidentNotices(
+        { prisma: this.prisma, realtime: this.realtime, logger: this.logger },
+        scope,
+        notices,
+      );
+    }
+
+    const pending = await paymentPendingIncidents(
+      this.prisma,
+      scope,
+      DOOR_PAYMENT_PENDING_MAX_ALERTS,
+    );
+    for (const incident of pending) {
+      await this.upsertAlert(
+        claim,
+        paymentPendingAlertInput(scope, incident, incident.deliveryCode),
+      );
+    }
+    // Fecha so o que foi RECONFERIDO: o alerta cuja ocorrencia encerrou.
+    const abertos = await this.prisma.operationalAlert.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        type: DELIVERY_PAYMENT_PENDING,
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+        entityId: { not: null },
+      },
+      select: { entityId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: DOOR_PAYMENT_PENDING_MAX_ALERTS * 4,
+    });
+    const alertados = abertos
+      .map((alerta) => alerta.entityId)
+      .filter((id): id is string => id !== null);
+    if (alertados.length > 0) {
+      const ativas = await this.prisma.deliveryIncident.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          id: { in: alertados },
+          status: { in: ['OPEN', 'IN_REVIEW', 'ROUTED'] },
+        },
+        select: { id: true },
+      });
+      const vivas = new Set(ativas.map((row) => row.id));
+      await this.resolveReconfirmedAlerts(
+        claim,
+        [DELIVERY_PAYMENT_PENDING],
+        'DeliveryIncident',
+        alertados.filter((id) => !vivas.has(id)),
+      );
+    }
+  }
+
+  /**
+   * O DETECTOR DAS OCORRENCIAS DA ENTREGA (Entregas V3 4.5, §2.6, D6):
+   *
+   *   1. REEMITE o aviso que nao saiu: ativa, sem `notifiedAt` ha 30 s (o
+   *      carimbo e do caminho do aviso, com a entrada `NOTIFIED`);
+   *   2. ALERTA `DELIVERY_INCIDENT_UNATTENDED` a ativa que ninguem abriu em
+   *      2 min, e fecha o alerta quando alguem abre ou ela encerra;
+   *   3. MANTEM o alerta de ENCAMINHADA no modulo do dono enquanto ela estiver
+   *      `ROUTED` (as de pagamento ja tem `DELIVERY_PAYMENT_PENDING`), e fecha
+   *      quando ela sai de la.
+   *
+   * Um alerta por ocorrencia (entidade), deduplicado pelo indice de alerta
+   * ativo — nenhuma avalanche (INC05). Sem texto livre (D10).
+   */
+  private async checkDeliveryIncidentsUnattended(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const scope = { tenantId: ctx.tenantId, branchId: ctx.branchId };
+    const active = [...ACTIVE_INCIDENT_STATUSES] as string[];
+    const quiet = await this.prisma.deliveryIncident.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        status: { in: active },
+        notifiedAt: null,
+        createdAt: {
+          lte: new Date(now.getTime() - DELIVERY_INCIDENT_RENOTIFY_AFTER_MS),
+        },
+      },
+      select: INCIDENT_ROW_SELECT,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: DOOR_PAYMENT_PENDING_MAX_ALERTS,
+    });
+    if (quiet.length > 0 && this.realtime) {
+      await emitIncidentNotices(
+        { prisma: this.prisma, realtime: this.realtime, logger: this.logger },
+        scope,
+        quiet.map(incidentNotice),
+      );
+    }
+
+    const subject = {
+      id: true,
+      kind: true,
+      severity: true,
+      deliveryId: true,
+      runId: true,
+      routedTo: true,
+      requestedAction: true,
+    } as const;
+    const [unseen, routed] = await Promise.all([
+      this.prisma.deliveryIncident.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          status: { in: active },
+          seenAt: null,
+          createdAt: {
+            lte: new Date(
+              now.getTime() - DELIVERY_INCIDENT_UNSEEN_ALERT_AFTER_MS,
+            ),
+          },
+        },
+        select: subject,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: DOOR_PAYMENT_PENDING_MAX_ALERTS,
+      }),
+      this.prisma.deliveryIncident.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          status: 'ROUTED',
+          kind: { notIn: [...PAYMENT_INCIDENT_KINDS] },
+        },
+        select: subject,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: DOOR_PAYMENT_PENDING_MAX_ALERTS,
+      }),
+    ]);
+    const deliveryIds = [
+      ...new Set(
+        [...unseen, ...routed]
+          .map((row) => row.deliveryId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    const codes =
+      deliveryIds.length === 0
+        ? []
+        : await this.prisma.deliveryOrder.findMany({
+            where: {
+              tenantId: ctx.tenantId,
+              branchId: ctx.branchId,
+              id: { in: deliveryIds },
+            },
+            select: { id: true, code: true },
+          });
+    const codeOf = new Map(codes.map((row) => [row.id, row.code]));
+    const code = (deliveryId: string | null) =>
+      deliveryId ? (codeOf.get(deliveryId) ?? null) : null;
+    for (const incident of unseen) {
+      await this.upsertAlert(
+        claim,
+        unattendedAlertInput(scope, incident, code(incident.deliveryId)),
+      );
+    }
+    for (const incident of routed) {
+      await this.upsertAlert(
+        claim,
+        routedAlertInput(scope, incident, code(incident.deliveryId)),
+      );
+    }
+
+    // Fecha o que foi RECONFERIDO: a ocorrencia que alguem abriu ou encerrou,
+    // e a que saiu de `ROUTED`.
+    const open = await this.prisma.operationalAlert.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        type: {
+          in: [DELIVERY_INCIDENT_UNATTENDED, ...DELIVERY_INCIDENT_ROUTED_TYPES],
+        },
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+        entityId: { not: null },
+      },
+      select: { type: true, entityId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: DOOR_PAYMENT_PENDING_MAX_ALERTS * 4,
+    });
+    if (open.length === 0) return;
+    const referenced = [
+      ...new Set(
+        open
+          .map((alert) => alert.entityId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    const current = await this.prisma.deliveryIncident.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        id: { in: referenced },
+      },
+      select: { id: true, status: true, seenAt: true },
+    });
+    const byId = new Map(current.map((row) => [row.id, row]));
+    const staleUnseen = open
+      .filter((alert) => alert.type === DELIVERY_INCIDENT_UNATTENDED)
+      .map((alert) => alert.entityId as string)
+      .filter((id) => {
+        const row = byId.get(id);
+        return !row || row.seenAt !== null || !active.includes(row.status);
+      });
+    const staleRouted = open
+      .filter((alert) => alert.type !== DELIVERY_INCIDENT_UNATTENDED)
+      .map((alert) => alert.entityId as string)
+      .filter((id) => byId.get(id)?.status !== 'ROUTED');
+    await this.resolveReconfirmedAlerts(
+      claim,
+      [DELIVERY_INCIDENT_UNATTENDED],
+      'DeliveryIncident',
+      [...new Set(staleUnseen)],
+    );
+    await this.resolveReconfirmedAlerts(
+      claim,
+      [...DELIVERY_INCIDENT_ROUTED_TYPES],
+      'DeliveryIncident',
+      [...new Set(staleRouted)],
     );
   }
 

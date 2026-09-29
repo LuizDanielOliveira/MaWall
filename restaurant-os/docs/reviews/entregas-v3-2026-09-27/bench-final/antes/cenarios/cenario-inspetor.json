@@ -1,0 +1,1361 @@
+{
+  "bench": "delivery-scenarios",
+  "version": 1,
+  "scenario": "inspetor",
+  "startedAt": "2026-09-28T22:18:53.978Z",
+  "finishedAt": "2026-09-28T22:21:34.842Z",
+  "settings": {
+    "runs": 5,
+    "seed": 1,
+    "hiddenMin": 5,
+    "soakMin": 30,
+    "idleMs": 10000,
+    "latencies": [
+      0,
+      800,
+      3000
+    ],
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "route": "/app/delivery",
+    "headless": true
+  },
+  "environment": {
+    "capturedAt": "2026-09-28T22:18:51.003Z",
+    "gitSha": null,
+    "gitDirty": null,
+    "node": "v22.23.2",
+    "platform": "linux 6.18.44-fc-v37 x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpuCount": 4,
+    "memoryTotalBytes": 16877547520,
+    "chromium": "Chrome/141.0.7390.37",
+    "chromiumExecutable": "/opt/pw-browsers/chromium-1194/chrome-linux/chrome",
+    "distMtime": "2026-09-28T22:05:08.644Z"
+  },
+  "result": {
+    "profile": "operacao",
+    "snapshot": {
+      "deliveries": 60,
+      "couriers": 15,
+      "runs": 17,
+      "legacyRuns": 3,
+      "byStatus": {
+        "DELIVERED": 37,
+        "DISPATCHED": 9,
+        "ASSIGNED": 5,
+        "PENDING": 9
+      },
+      "byPhase": {
+        "AT_STORE": 5,
+        "RETURNING": 6,
+        "ON_ROUTE": 6
+      },
+      "onRoad": 46,
+      "returned": 0,
+      "unsettledDelivered": 23,
+      "freshPositions": 8,
+      "vertices": 15797,
+      "bytes": 485462
+    },
+    "runs": [
+      {
+        "before": {
+          "heapBytes": 13183376,
+          "nodes": 2121,
+          "jsEventListeners": 685,
+          "documents": 1
+        },
+        "afterInspector": {
+          "heapBytes": 14793708,
+          "nodes": 1965,
+          "jsEventListeners": 715,
+          "documents": 1
+        },
+        "afterTabs": {
+          "heapBytes": 14347992,
+          "nodes": 2415,
+          "jsEventListeners": 709,
+          "documents": 1
+        },
+        "cycles": [
+          {
+            "ok": true,
+            "openMs": 340.10000000009313,
+            "closeMs": 9.399999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 36.10000000009313,
+            "closeMs": 10.199999999720603,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 44.40000000037253,
+            "closeMs": 14.599999999627471,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 39.60000000009313,
+            "closeMs": 11.400000000372529,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 21.100000000093132,
+            "closeMs": 10.399999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 28.90000000037253,
+            "closeMs": 7.399999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 29.5,
+            "closeMs": 7.699999999720603,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 28.100000000093132,
+            "closeMs": 7,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 27.90000000037253,
+            "closeMs": 11.100000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 27.600000000093132,
+            "closeMs": 8.300000000279397,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 22.5,
+            "closeMs": 6.7999999998137355,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 20.600000000093132,
+            "closeMs": 6.600000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 29.300000000279397,
+            "closeMs": 9.600000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 31.800000000279397,
+            "closeMs": 9.299999999813735,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 39.10000000009313,
+            "closeMs": 7.5,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 26.899999999906868,
+            "closeMs": 7.5,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 23.90000000037253,
+            "closeMs": 6.899999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 18.800000000279397,
+            "closeMs": 8,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 30.600000000093132,
+            "closeMs": 7.199999999720603,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 26.700000000186265,
+            "closeMs": 10.399999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          }
+        ],
+        "tabs": {
+          "mechanism": "tabs",
+          "cycles": 20,
+          "beforeBytes": 14183860,
+          "afterBytes": 14968548,
+          "deltaBytes": 784688
+        },
+        "errors": [],
+        "mainThread": {
+          "layouts": 65,
+          "styleRecalcs": 945,
+          "layoutMs": 96.697,
+          "styleMs": 584.461,
+          "scriptMs": 629.81,
+          "busyMs": 2584.85,
+          "ownPerFrameMs": null
+        }
+      },
+      {
+        "before": {
+          "heapBytes": 13181288,
+          "nodes": 1964,
+          "jsEventListeners": 684,
+          "documents": 1
+        },
+        "afterInspector": {
+          "heapBytes": 14800968,
+          "nodes": 1967,
+          "jsEventListeners": 715,
+          "documents": 1
+        },
+        "afterTabs": {
+          "heapBytes": 14408708,
+          "nodes": 2415,
+          "jsEventListeners": 709,
+          "documents": 1
+        },
+        "cycles": [
+          {
+            "ok": true,
+            "openMs": 336.79999999981374,
+            "closeMs": 10.300000000279397,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 29.5,
+            "closeMs": 9.5,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 33,
+            "closeMs": 8.5,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 25.600000000093132,
+            "closeMs": 8.299999999813735,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 21.09999999962747,
+            "closeMs": 8.100000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 24.799999999813735,
+            "closeMs": 10.099999999627471,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 36.5,
+            "closeMs": 8.299999999813735,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 25.90000000037253,
+            "closeMs": 9.899999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 38.799999999813735,
+            "closeMs": 8.899999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 26.600000000093132,
+            "closeMs": 11.099999999627471,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 23.700000000186265,
+            "closeMs": 12,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 23.299999999813735,
+            "closeMs": 6.899999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 29.100000000093132,
+            "closeMs": 10,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 34.799999999813735,
+            "closeMs": 6.899999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 27.299999999813735,
+            "closeMs": 9.799999999813735,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 22.699999999720603,
+            "closeMs": 7.100000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 19.699999999720603,
+            "closeMs": 8.600000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 26.300000000279397,
+            "closeMs": 8.5,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 30.5,
+            "closeMs": 7.199999999720603,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 22.100000000093132,
+            "closeMs": 10.5,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          }
+        ],
+        "tabs": {
+          "mechanism": "tabs",
+          "cycles": 20,
+          "beforeBytes": 14191868,
+          "afterBytes": 14353688,
+          "deltaBytes": 161820
+        },
+        "errors": [],
+        "mainThread": {
+          "layouts": 58,
+          "styleRecalcs": 946,
+          "layoutMs": 84.21100000000001,
+          "styleMs": 559.164,
+          "scriptMs": 595.925,
+          "busyMs": 2463.5730000000003,
+          "ownPerFrameMs": null
+        }
+      },
+      {
+        "before": {
+          "heapBytes": 13154028,
+          "nodes": 1964,
+          "jsEventListeners": 684,
+          "documents": 1
+        },
+        "afterInspector": {
+          "heapBytes": 14784788,
+          "nodes": 1965,
+          "jsEventListeners": 715,
+          "documents": 1
+        },
+        "afterTabs": {
+          "heapBytes": 14377700,
+          "nodes": 2415,
+          "jsEventListeners": 709,
+          "documents": 1
+        },
+        "cycles": [
+          {
+            "ok": true,
+            "openMs": 335.60000000009313,
+            "closeMs": 9,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 27.300000000279397,
+            "closeMs": 11.600000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 30.899999999906868,
+            "closeMs": 7.800000000279397,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 37.39999999990687,
+            "closeMs": 7.300000000279397,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 22.200000000186265,
+            "closeMs": 7.399999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 24.399999999906868,
+            "closeMs": 7.7999999998137355,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 27.300000000279397,
+            "closeMs": 8.100000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 27.800000000279397,
+            "closeMs": 7.600000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 31.399999999906868,
+            "closeMs": 7.300000000279397,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 26.399999999906868,
+            "closeMs": 8.100000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 21.600000000093132,
+            "closeMs": 6.600000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 19,
+            "closeMs": 7.7000000001862645,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 36.5,
+            "closeMs": 9.899999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 26.899999999906868,
+            "closeMs": 10.300000000279397,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 28.700000000186265,
+            "closeMs": 6.7999999998137355,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 35.1999999997206,
+            "closeMs": 7.2000000001862645,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 31.600000000093132,
+            "closeMs": 6.399999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 28.199999999720603,
+            "closeMs": 9.800000000279397,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 28.199999999720603,
+            "closeMs": 9.399999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 25.300000000279397,
+            "closeMs": 10.300000000279397,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          }
+        ],
+        "tabs": {
+          "mechanism": "tabs",
+          "cycles": 20,
+          "beforeBytes": 14173204,
+          "afterBytes": 14950804,
+          "deltaBytes": 777600
+        },
+        "errors": [],
+        "mainThread": {
+          "layouts": 59,
+          "styleRecalcs": 947,
+          "layoutMs": 84.38000000000001,
+          "styleMs": 529.524,
+          "scriptMs": 596.933,
+          "busyMs": 2418.5679999999993,
+          "ownPerFrameMs": null
+        }
+      },
+      {
+        "before": {
+          "heapBytes": 13174024,
+          "nodes": 2121,
+          "jsEventListeners": 685,
+          "documents": 1
+        },
+        "afterInspector": {
+          "heapBytes": 14171408,
+          "nodes": 1973,
+          "jsEventListeners": 684,
+          "documents": 1
+        },
+        "afterTabs": {
+          "heapBytes": 14433128,
+          "nodes": 2415,
+          "jsEventListeners": 709,
+          "documents": 1
+        },
+        "cycles": [
+          {
+            "ok": true,
+            "openMs": 338.5,
+            "closeMs": 12.799999999813735,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 27.100000000093132,
+            "closeMs": 7.899999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 29.200000000186265,
+            "closeMs": 7.7999999998137355,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 28.200000000186265,
+            "closeMs": 7.5,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 28.5,
+            "closeMs": 7,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 21.800000000279397,
+            "closeMs": 6.899999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 38.09999999962747,
+            "closeMs": 7.7999999998137355,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 23.90000000037253,
+            "closeMs": 8.399999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 29.40000000037253,
+            "closeMs": 7.2000000001862645,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 41.700000000186265,
+            "closeMs": 9.799999999813735,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 22.600000000093132,
+            "closeMs": 7.7000000001862645,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 21,
+            "closeMs": 10.200000000186265,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 31.5,
+            "closeMs": 7.300000000279397,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 22.100000000093132,
+            "closeMs": 7.100000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 27.200000000186265,
+            "closeMs": 7.800000000279397,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 22.899999999906868,
+            "closeMs": 7.2999999998137355,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 23.90000000037253,
+            "closeMs": 9.100000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 20,
+            "closeMs": 7,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 28.799999999813735,
+            "closeMs": 7.600000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 24.100000000093132,
+            "closeMs": 7.100000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          }
+        ],
+        "tabs": {
+          "mechanism": "tabs",
+          "cycles": 20,
+          "beforeBytes": 14782108,
+          "afterBytes": 14395200,
+          "deltaBytes": -386908
+        },
+        "errors": [],
+        "mainThread": {
+          "layouts": 54,
+          "styleRecalcs": 947,
+          "layoutMs": 82.648,
+          "styleMs": 521.875,
+          "scriptMs": 579,
+          "busyMs": 2373.098,
+          "ownPerFrameMs": null
+        }
+      },
+      {
+        "before": {
+          "heapBytes": 13160000,
+          "nodes": 1964,
+          "jsEventListeners": 684,
+          "documents": 1
+        },
+        "afterInspector": {
+          "heapBytes": 14789604,
+          "nodes": 1993,
+          "jsEventListeners": 715,
+          "documents": 1
+        },
+        "afterTabs": {
+          "heapBytes": 14953524,
+          "nodes": 2415,
+          "jsEventListeners": 740,
+          "documents": 1
+        },
+        "cycles": [
+          {
+            "ok": true,
+            "openMs": 330.8000000002794,
+            "closeMs": 9.699999999720603,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 28.299999999813735,
+            "closeMs": 11.5,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 29.100000000093132,
+            "closeMs": 8.700000000186265,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 25.199999999720603,
+            "closeMs": 8.399999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 22.100000000093132,
+            "closeMs": 6.800000000279397,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 21,
+            "closeMs": 7.5,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 36.8000000002794,
+            "closeMs": 8.200000000186265,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 31.899999999906868,
+            "closeMs": 7.2000000001862645,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 26.09999999962747,
+            "closeMs": 9.699999999720603,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 33.799999999813735,
+            "closeMs": 6.899999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 22.399999999906868,
+            "closeMs": 7.5,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 19.799999999813735,
+            "closeMs": 7.099999999627471,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 27.899999999906868,
+            "closeMs": 7,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 40.799999999813735,
+            "closeMs": 7.899999999906868,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 24.899999999906868,
+            "closeMs": 7,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00013",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 26.399999999906868,
+            "closeMs": 7.600000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00004",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 20.5,
+            "closeMs": 9.700000000186265,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00001",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 18.5,
+            "closeMs": 10.100000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-010@2026-09-28T22:14:40.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 33.700000000186265,
+            "closeMs": 6.7000000001862645,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "legacy:courier-005@2026-09-28T21:48:24.000Z",
+            "triggerKept": true,
+            "runStillInDock": true
+          },
+          {
+            "ok": true,
+            "openMs": 22.600000000093132,
+            "closeMs": 7.600000000093132,
+            "focusBack": true,
+            "focusAt": null,
+            "blank": false,
+            "runId": "run-00007",
+            "triggerKept": true,
+            "runStillInDock": true
+          }
+        ],
+        "tabs": {
+          "mechanism": "tabs",
+          "cycles": 20,
+          "beforeBytes": 14182480,
+          "afterBytes": 14335808,
+          "deltaBytes": 153328
+        },
+        "errors": [],
+        "mainThread": {
+          "layouts": 54,
+          "styleRecalcs": 947,
+          "layoutMs": 84.314,
+          "styleMs": 553.65,
+          "scriptMs": 568.992,
+          "busyMs": 2446.2690000000002,
+          "ownPerFrameMs": null
+        }
+      }
+    ]
+  }
+}

@@ -123,6 +123,8 @@ describe('grant de producao do iFood com identidade mudada (varredura)', () => {
       null as never,
       undefined,
       undefined,
+      // 9a posicao e a sala (RealtimeService) desde a V3; o cofre e a 10a.
+      undefined,
       options.semCofre ? undefined : (secrets as never),
     );
 

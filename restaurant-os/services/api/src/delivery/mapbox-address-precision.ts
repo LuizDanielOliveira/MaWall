@@ -22,6 +22,27 @@ const ACCURACY_METERS: Record<string, number> = {
   approximate: 800,
 };
 
+/**
+ * O NUMERO QUE A MAPBOX PODE CASAR (28/09/2026).
+ *
+ * "Endereco sem numero" chega como "S/N" (a loja publica e a Central escrevem
+ * assim, e o entregador le assim na comanda). Mandado a Mapbox como
+ * `address_number=S/N`, ele nao casa casa nenhuma: a pergunta precisa volta
+ * vazia, e a larga tambem, porque a entrada estruturada continua exigindo um
+ * numero que nao existe. Sem coordenada, a cotacao da loja respondia 503
+ * "Nao conseguimos localizar esse endereco agora" para todo endereco sem
+ * numero. Aqui "S/N" e as grafias dele viram "sem numero para casar": quem
+ * pergunta pula a busca de casa e vai direto a rua e ao CEP, com a precisao
+ * de quem nao tem porta.
+ */
+const WITHOUT_NUMBER = /^(s\s*\/?\s*n\s*[º°o.]?|sem\s+n[uú]mero)$/i;
+
+export function mapboxHouseNumber(number: string): string | null {
+  const trimmed = number.trim();
+  if (!trimmed || WITHOUT_NUMBER.test(trimmed)) return null;
+  return trimmed;
+}
+
 /** Conservative application ranking; these values are NOT Mapbox guarantees. */
 export function estimateMeters(accuracy?: string, confidence?: string): number {
   const base = ACCURACY_METERS[String(accuracy).toLowerCase()] ?? 800;

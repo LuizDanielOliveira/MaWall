@@ -1697,6 +1697,12 @@
     overflow-y: auto;
     scrollbar-width: none;
     min-height: 0;
+    /* O GRUPO ROLA DENTRO DA PROPRIA FAIXA (Entregas V3, incremento 7). O rail
+       alinha os filhos em `start`, e o grupo tinha a altura do conteudo, nao
+       a da faixa: com 390 px de altura (celular deitado; 1920x1080 com zoom
+       de 200% da 540) os links desciam por cima do avatar da conta, e o
+       `overflow-y` nao cortava nada. Esticado na faixa, ele rola. */
+    align-self: stretch;
   }
 
   .ros-nav-v3 .ros-rail-center::-webkit-scrollbar {

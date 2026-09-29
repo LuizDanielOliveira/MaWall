@@ -931,6 +931,8 @@ describe('AlertsEngine transactional database boundary', () => {
       } as never,
       undefined,
       undefined,
+      // 9a posicao e a sala (RealtimeService) desde a V3; o cofre e a 10a.
+      undefined,
       secretsOverride as SecretResolverService | undefined,
     );
     Object.defineProperty(engine, '__integrationAlerts', { value: alerts });

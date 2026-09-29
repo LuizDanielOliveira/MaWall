@@ -24,7 +24,7 @@ import { PERSONAL_DATA_MODELS } from './retention-policy';
  * POR QUE O `DELETE` INGENUO NAO EXISTE — medido, nao suposto
  * ================================================================
  *
- * 28 modelos apontam para `Tenant` com `onDelete: Restrict` neste schema.
+ * 29 modelos apontam para `Tenant` com `onDelete: Restrict` neste schema.
  * Entre eles: EventStoreEntry, OutboxEvent, InboxMessage, IdempotencyKey,
  * TenantSubscription, BillingInvoice, BillingPayment, BillingEventReceipt,
  * UsageEvent, UsageReservation, RefundIntent, DataRetentionRun e
@@ -194,10 +194,19 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
       'arrivedLongitude',
       'routeGeometry',
       'returnGeometry',
+      'legTargetLatitude',
+      'legTargetLongitude',
       'deliveryProofNote',
     ],
     rationale:
       'Mesma trava: RefundIntent restringe DeliveryOrder. A GEOMETRIA DA ROTA sai junto com o endereco — o tracado ate a porta reidentifica a casa mesmo sem o texto do endereco, e deixa-lo seria anonimizar a etiqueta e guardar o mapa. `returnGeometry` (19/09/2026) sai pelo MESMO motivo e no mesmo gesto: ele COMECA na porta do cliente, entao guardar so a volta seria apagar a ida e manter o mapa do mesmo endereco.',
+  },
+  {
+    model: 'DeliveryRunPlanRevision',
+    disposition: 'DELETE',
+    fields: ['startPoint', 'legs', 'reasonNote'],
+    rationale:
+      'O plano de cada corrida guarda o tracado ate a porta dos clientes e pode guardar a posicao do entregador (Entregas V3 5.2). Nenhuma tabela aponta para ele e nenhum dinheiro depende dele: a corrida, as paradas e o recibo ficam; o documento do plano sai inteiro.',
   },
   {
     model: 'DeliveryProofPhoto',
@@ -212,6 +221,20 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
     fields: ['lastLatitude', 'lastLongitude', 'tokenHash'],
     rationale:
       'Ultima posicao conhecida do entregador e o segredo do link do portal. O link vive trinta dias e e renovado a cada envio; numa conta encerrada ele nao serve para nada e continua sendo rastro de localizacao de um trabalhador — e uma credencial viva para os enderecos dos clientes daquela conta.',
+  },
+  {
+    model: 'DeliveryIncident',
+    disposition: 'REDACT',
+    fields: ['note', 'instruction'],
+    rationale:
+      'A ocorrencia da entrega (Entregas V3 4.4) fica: ela explica uma volta de mercadoria ou um conflito de pagamento que o razao e a custodia registraram. O texto livre sai — a nota do motoboy vira nula e a instrucao da loja vira marcador (a CHECK exige texto quando ha instrucao registrada).',
+  },
+  {
+    model: 'DeliveryIncidentEntry',
+    disposition: 'REDACT',
+    fields: ['body'],
+    rationale:
+      'O fio da ocorrencia repete o texto livre de cada relato e instrucao. As entradas ficam (tipo, hora, autor e ids), o texto vira nulo.',
   },
   {
     model: 'Reservation',

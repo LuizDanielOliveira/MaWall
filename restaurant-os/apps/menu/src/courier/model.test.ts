@@ -10,17 +10,23 @@ import {
 import semValor from "./fixtures/run-sem-valor.json" with { type: "json" };
 import fixture from "./fixtures/run.json" with { type: "json" };
 import {
+  declarationPlan,
+  declarationRequest,
   formatKm,
   formatMoney,
+  formatTenderedInput,
   formatTime,
   headerPill,
   historyDayLabel,
   historyFor,
   lateMinutes,
+  nextOpenStop,
+  parseTendered,
   payBlock,
   paymentLine,
   periodRangeLabel,
   returnLegend,
+  returnSummary,
   routeCounts,
   routeStops,
   serverNowMs,
@@ -98,11 +104,15 @@ test("DELIVERED confirmado pelo restaurante tambem e relatada (colapsa)", () => 
 test("o pill do cabecalho: em rota conta a rota inteira, inclusive a relatada", () => {
   // A rota inteira continua sendo 3 — a relatada so sai da conta quando o
   // restaurante baixa. O que o pill DIZ e o recorte que se mexe a cada toque.
+  // V3-UX08 (4.7): a relatada e dita "entregue" — o toque dele marca a
+  // entrega, e "aguardando o restaurante" ressuscitava uma confirmacao de
+  // entrega que nao existe (o que espera a loja e o dinheiro). Os numeros
+  // nao mudaram.
   assert.equal(routeStops(view), 3);
   assert.deepEqual(routeCounts(view), { total: 3, toDeliver: 2, awaiting: 1 });
   assert.deepEqual(headerPill(view), {
     tone: "neutral",
-    text: "Em rota · 2 a entregar · 1 aguardando o restaurante",
+    text: "Em rota · 2 a entregar · 1 entregue",
   });
 });
 
@@ -119,7 +129,7 @@ test("o pill se mexe a CADA relato: e o elemento mais legivel da tela", () => {
   });
   assert.equal(
     headerPill(entregou).text,
-    "Em rota · 1 a entregar · 2 aguardando o restaurante",
+    "Em rota · 1 a entregar · 2 entregues",
   );
   // Sem nada relatado, o pill nao inventa a segunda metade.
   const nenhuma = withStops(view, (stop) => ({
@@ -138,7 +148,7 @@ test("o pill se mexe a CADA relato: e o elemento mais legivel da tela", () => {
       ...allReported,
       courier: { ...allReported.courier, status: "ON_ROUTE" },
     }).text,
-    "Em rota · 0 a entregar · 3 aguardando o restaurante",
+    "Em rota · 0 a entregar · 3 entregues",
   );
 });
 
@@ -154,7 +164,9 @@ test("retorno relatado aguarda a loja sem indicar rota ativa ou atraso do motobo
           canReturn: false,
         },
       }),
-      { tone: "neutral", text: "Retorno relatado · aguardando a loja" },
+      // V3-UX08 (4.7): presenca e dinheiro separados — o retorno foi
+      // informado; o que falta e o recolhimento, na loja.
+      { tone: "neutral", text: "Retorno informado · aguardando recolhimento" },
     );
   }
   assert.deepEqual(
@@ -446,6 +458,161 @@ test("os metodos do enum do portal chegam em portugues, nao em ingles cru", () =
   // Cortesia COM valor a receber e contradicao do servidor; a tela diz o nome
   // que ele mandou, traduzido, em vez de fingir que sabe o que fazer.
   assert.equal(method("COURTESY"), "Cortesia");
+});
+
+/*
+ * O SELETOR "COMO O CLIENTE PAGOU" (26/09/2026) — o que ele oferece em cada
+ * porta, o que o "Entreguei" leva, e a regra que vale acima de todas: ele
+ * NUNCA bloqueia o toque por falta de resposta.
+ */
+const ativa = view.run.stops[1]!;
+const comPagamento = (
+  payment: Partial<NonNullable<CourierStop["payment"]>> & { method: string },
+): CourierStop => ({
+  ...ativa,
+  payment: {
+    changeForCents: null,
+    totalCents: 8490,
+    declared: null,
+    needsDeclaration: true,
+    ...payment,
+  },
+});
+
+test("declarationPlan: cartao oferece Credito/Debito; UNKNOWN as cinco; dinheiro sem nota so a nota", () => {
+  const cartao = declarationPlan(comPagamento({ method: "CARD_ON_DELIVERY" }));
+  assert.deepEqual(cartao?.choices.map((choice) => choice.method), [
+    "CREDIT_MACHINE",
+    "DEBIT_MACHINE",
+  ]);
+  assert.deepEqual(cartao?.choices.map((choice) => choice.label), [
+    "Crédito",
+    "Débito",
+  ]);
+  assert.equal(cartao?.tenderedPrefillCents, null, "cartao nao tem nota");
+  const balcao = declarationPlan(comPagamento({ method: "UNKNOWN" }));
+  assert.deepEqual(balcao?.choices.map((choice) => choice.method), [
+    "CASH",
+    "CREDIT_MACHINE",
+    "DEBIT_MACHINE",
+    "PIX_EXTERNAL",
+    "VOUCHER",
+  ]);
+  assert.equal(balcao?.tenderedPrefillCents, 8490);
+  // Dinheiro sem nota combinada: nenhum botao, so o campo — ja com o total.
+  const dinheiro = declarationPlan(comPagamento({ method: "CASH_ON_DELIVERY" }));
+  assert.deepEqual(dinheiro?.choices, []);
+  assert.equal(dinheiro?.tenderedPrefillCents, 8490);
+  // O vocabulario antigo (`CASH`, `CARD`) e lido do mesmo jeito.
+  assert.deepEqual(declarationPlan(comPagamento({ method: "CASH" }))?.choices, []);
+  assert.equal(
+    declarationPlan(comPagamento({ method: "CARD" }))?.choices.length,
+    2,
+  );
+  // O servidor nao pediu: nada. Inclusive na fixture inteira (a ativa e
+  // dinheiro COM nota; a proxima pede, mas a proxima nao e a ativa).
+  assert.equal(
+    declarationPlan(comPagamento({ method: "UNKNOWN", needsDeclaration: false })),
+    null,
+  );
+  assert.equal(declarationPlan({ ...ativa, payment: null }), null);
+  assert.equal(declarationPlan(ativa), null);
+});
+
+test("parseTendered: reais como ele digita viram centavos — e o que a tela nao entende e recusado", () => {
+  assert.deepEqual(parseTendered("100"), { kind: "cents", cents: 10000 });
+  assert.deepEqual(parseTendered("100,00"), { kind: "cents", cents: 10000 });
+  assert.deepEqual(parseTendered("100.5"), { kind: "cents", cents: 10050 });
+  assert.deepEqual(parseTendered("R$ 84,90"), { kind: "cents", cents: 8490 });
+  assert.deepEqual(parseTendered(" 20 "), { kind: "cents", cents: 2000 });
+  // Vazio: ele apagou de proposito — a nota fica sem dizer, sem erro.
+  assert.deepEqual(parseTendered(""), { kind: "none" });
+  assert.deepEqual(parseTendered("R$ "), { kind: "none" });
+  // O que nao e um valor em reais NAO vira numero: "1.000" seria lido como
+  // R$ 1,00 por um parser ingenuo, e isso e inventar dinheiro.
+  for (const torto of ["abc", "1.000", "10,000", "0", "0,00", "-5", "1e3"])
+    assert.deepEqual(parseTendered(torto), { kind: "invalid" }, torto);
+  assert.equal(formatTenderedInput(8490), "84,90");
+  assert.equal(formatTenderedInput(10000), "100,00");
+});
+
+test("declarationRequest: o corpo do Entreguei — e nunca um bloqueio por falta de resposta", () => {
+  const cartao = comPagamento({ method: "CARD_ON_DELIVERY" });
+  // Sem escolha: sobe SEM corpo. A declaracao e convite, nao portao.
+  assert.deepEqual(declarationRequest(cartao, null), { ok: true, declaration: null });
+  assert.deepEqual(
+    declarationRequest(cartao, { stopId: "del-1042", method: "DEBIT_MACHINE", tendered: null }),
+    { ok: true, declaration: { paymentMethod: "DEBIT_MACHINE" } },
+  );
+  // A escolha de OUTRA parada nao vale para esta.
+  assert.deepEqual(
+    declarationRequest(cartao, { stopId: "del-1045", method: "DEBIT_MACHINE", tendered: null }),
+    { ok: true, declaration: null },
+  );
+  // Sem plano (o servidor nao pediu): sem corpo, mesmo com rascunho perdido.
+  assert.deepEqual(
+    declarationRequest(ativa, { stopId: "del-1042", method: "CASH", tendered: "100" }),
+    { ok: true, declaration: null },
+  );
+  // Dinheiro sem nota combinada: a forma e dinheiro por definicao, e o toque
+  // sem mexer em nada declara a nota que estava na tela — o total.
+  const dinheiro = comPagamento({ method: "CASH_ON_DELIVERY" });
+  assert.deepEqual(declarationRequest(dinheiro, null), {
+    ok: true,
+    declaration: { paymentMethod: "CASH", tenderedCents: 8490 },
+  });
+  assert.deepEqual(
+    declarationRequest(dinheiro, { stopId: "del-1042", method: null, tendered: "100" }),
+    { ok: true, declaration: { paymentMethod: "CASH", tenderedCents: 10000 } },
+  );
+  // Campo apagado: dinheiro, sem nota — nunca zero.
+  assert.deepEqual(
+    declarationRequest(dinheiro, { stopId: "del-1042", method: null, tendered: "" }),
+    { ok: true, declaration: { paymentMethod: "CASH" } },
+  );
+  // A nota ilegivel e o UNICO caminho que nao manda — e diz o que corrigir.
+  assert.deepEqual(
+    declarationRequest(dinheiro, { stopId: "del-1042", method: null, tendered: "abc" }),
+    { ok: false, error: "Confira a nota recebida: só números, em reais." },
+  );
+  // UNKNOWN com Dinheiro escolhido: a nota tambem sobe, pre-preenchida.
+  assert.deepEqual(
+    declarationRequest(comPagamento({ method: "UNKNOWN" }), { stopId: "del-1042", method: "CASH", tendered: null }),
+    { ok: true, declaration: { paymentMethod: "CASH", tenderedCents: 8490 } },
+  );
+  // Pix escolhido no UNKNOWN: so a forma, mesmo que ele tenha digitado nota.
+  assert.deepEqual(
+    declarationRequest(comPagamento({ method: "UNKNOWN" }), { stopId: "del-1042", method: "PIX_EXTERNAL", tendered: "100" }),
+    { ok: true, declaration: { paymentMethod: "PIX_EXTERNAL" } },
+  );
+});
+
+test("nextOpenStop e returnSummary: a proxima parada e as contagens da volta", () => {
+  assert.equal(nextOpenStop(view)?.deliveryId, "del-1042");
+  assert.equal(nextOpenStop(allReported), null);
+  // A relatada nao conta como proxima; a cancelada tampouco.
+  const cancelada = withStops(view, (stop) =>
+    stop.deliveryId === "del-1042" ? { ...stop, status: "CANCELLED" } : stop,
+  );
+  assert.equal(nextOpenStop(cancelada)?.deliveryId, "del-1045");
+  assert.deepEqual(returnSummary(view), { reported: 1, declared: 0 });
+  const comDeclarada = withStops(allReported, (stop) =>
+    stop.deliveryId === "del-1045"
+      ? {
+          ...stop,
+          payment: {
+            ...stop.payment!,
+            declared: { method: "DEBIT_MACHINE", tenderedCents: null, at: "2026-09-18T23:05:00.000Z" },
+            needsDeclaration: false,
+          },
+        }
+      : stop,
+  );
+  assert.deepEqual(returnSummary(comDeclarada), { reported: 3, declared: 1 });
+  assert.deepEqual(returnSummary(withStops(cancelada, (stop) => stop)), {
+    reported: 1,
+    declared: 0,
+  });
 });
 
 test("tel: a partir do telefone como o servidor o manda", () => {

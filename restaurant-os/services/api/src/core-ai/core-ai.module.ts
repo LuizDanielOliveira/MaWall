@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AuthModule } from '../auth/auth.module';
 import { KitchenModule } from '../kitchen/kitchen.module';
 import { TablesModule } from '../tables/tables.module';
@@ -61,6 +62,17 @@ import { ProviderRouterService } from './providers/provider-router.service';
 import { AiProviderTelemetry } from './providers/ai-provider.telemetry';
 import { AiProviderGateway } from './providers/ai-provider.gateway';
 import { ReviewedHelpService } from './help/reviewed-help.service';
+import { ArrivalController } from './arrival/arrival.controller';
+import { ArrivalDataService } from './arrival/arrival-data.service';
+import { ArrivalConfigService } from './arrival/arrival-config';
+import { ArrivalQualityConfigService } from './arrival/arrival-quality-config';
+import {
+  ArrivalMatrixProvider,
+  SINAPSE_MATRIX_QUOTA_STORE,
+} from './arrival/arrival-matrix-provider';
+import { createQuoteQuotaStore } from '../common/quota-window.store';
+import { ArrivalOutcomeService } from './arrival/arrival-outcome.service';
+import { ArrivalService } from './arrival/arrival.service';
 
 /**
  * CoreAI (Fase 6): retrieval de evidência do spine + reasoning + guard da
@@ -88,9 +100,32 @@ import { ReviewedHelpService } from './help/reviewed-help.service';
     // Users -> RealtimeGateway -> Users; ver common/ai-revision-events.ts.
     RealtimeCoreModule,
   ],
-  controllers: [AiController],
+  /*
+   * SINAPSE CHEGADA (26/09/2026): `ArrivalController` mora aqui, e nao em
+   * `DeliveryModule`, porque le o nucleo puro de core-ai/routing e
+   * core-ai/arrival e so precisa do Prisma (global) — importar Delivery ou
+   * Kitchen para reaproveitar um select criaria ciclo por nada. Rollback:
+   * remover as tres linhas `Arrival*` deste modulo (ou deixar
+   * `SINAPSE_ARRIVAL_MODE` em OBSERVE, que so registra).
+   */
+  controllers: [AiController, ArrivalController],
   providers: [
     ReleaseCapabilityGuard,
+    ArrivalDataService,
+    ArrivalService,
+    ArrivalConfigService,
+    ArrivalQualityConfigService,
+    // 8.8: o resultado das sugestoes de saida (quarto subciclo do runner de
+    // resultados e o resumo da filial).
+    ArrivalOutcomeService,
+    // 8.6: a matriz do roteirizador, com o MESMO contador atomico da cota de
+    // cotacao (Redis do parque; memoria sem REDIS_URL). Desligada por padrao.
+    ArrivalMatrixProvider,
+    {
+      provide: SINAPSE_MATRIX_QUOTA_STORE,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => createQuoteQuotaStore(config),
+    },
     LeaderLockService,
     CostGuardService,
     AiUsageQuotaService,

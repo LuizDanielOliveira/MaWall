@@ -115,6 +115,44 @@ describe('FeatureFlagsService', () => {
     expect(harness.transaction).not.toHaveBeenCalled();
   });
 
+  it('8.3: a chave do ASSIST da Sinapse nasce desligada e so liga com o teto do ambiente em ASSIST (nao com AI_MODE)', async () => {
+    expect(PADRAO.SINAPSE_ARRIVAL_ASSIST_ENABLED).toBe(false);
+    for (const sinapseArrivalMode of [null, 'OBSERVE', 'OFF']) {
+      const harness = setup({ aiMode: 'autonomous', sinapseArrivalMode });
+      harness.readLatest.mockResolvedValue({ afterEnabled: true });
+      await expect(
+        harness.service.isEnabled('tenant-a', 'SINAPSE_ARRIVAL_ASSIST_ENABLED'),
+      ).resolves.toBe(false);
+      await expect(
+        harness.service.recordMutation({
+          tenantId: 'tenant-a',
+          actorId: 'actor-a',
+          key: 'SINAPSE_ARRIVAL_ASSIST_ENABLED',
+          enabled: true,
+          reason: 'piloto da Sinapse',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(harness.transaction).not.toHaveBeenCalled();
+    }
+    const harness = setup({ aiMode: 'off', sinapseArrivalMode: 'assist' });
+    harness.readLatest.mockResolvedValue({ afterEnabled: true });
+    await expect(
+      harness.service.isEnabled('tenant-a', 'SINAPSE_ARRIVAL_ASSIST_ENABLED'),
+    ).resolves.toBe(true);
+    await expect(
+      harness.service.recordMutation({
+        tenantId: 'tenant-a',
+        actorId: 'actor-a',
+        key: 'SINAPSE_ARRIVAL_ASSIST_ENABLED',
+        enabled: true,
+        reason: 'piloto da Sinapse',
+      }),
+    ).resolves.toMatchObject({
+      key: 'SINAPSE_ARRIVAL_ASSIST_ENABLED',
+      enabled: true,
+    });
+  });
+
   it('mantem Help hard-off no beta produtivo mesmo com evento positivo do tenant', async () => {
     const harness = setup({ nodeEnv: 'production' });
     harness.readLatest.mockImplementation(({ where }: LatestReadQuery) =>
@@ -151,7 +189,7 @@ describe('FeatureFlagsService', () => {
     ).rejects.toThrow('database unavailable');
   });
 
-  it('returns the closed five-key map and scopes every read to the server tenant', async () => {
+  it('returns the closed six-key map and scopes every read to the server tenant', async () => {
     const harness = setup();
     harness.readLatest.mockImplementation(({ where }: LatestReadQuery) =>
       where.key === 'HELP_CENTER_ENABLED'
@@ -167,7 +205,8 @@ describe('FeatureFlagsService', () => {
         INTEGRATION_WRITES_ENABLED: false,
       }),
     });
-    expect(harness.readLatest).toHaveBeenCalledTimes(5);
+    // Seis chaves desde 8.3 (SINAPSE_ARRIVAL_ASSIST_ENABLED).
+    expect(harness.readLatest).toHaveBeenCalledTimes(6);
     expect(
       harness.readLatest.mock.calls.every(
         ([query]) => query.where.tenantId === 'tenant-a',
@@ -389,6 +428,7 @@ function setup(
     aiProvider?: string | null;
     aiMode?: string | null;
     nodeEnv?: string | null;
+    sinapseArrivalMode?: string | null;
   } = {},
 ) {
   const aiProvider =
@@ -446,6 +486,8 @@ function setup(
       if (key === 'AI_PROVIDER') return aiProvider;
       if (key === 'AI_MODE') return aiMode;
       if (key === 'NODE_ENV') return nodeEnv;
+      if (key === 'SINAPSE_ARRIVAL_MODE')
+        return ambiente.sinapseArrivalMode ?? null;
       return null;
     }),
   } as unknown as ConfigService;

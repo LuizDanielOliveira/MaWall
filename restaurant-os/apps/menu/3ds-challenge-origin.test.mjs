@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import vm from "node:vm";
+import { minifyPublicScript } from "./public-scripts.mjs";
 
 /**
  * O DESAFIO DO BANCO SO ABRE UM ENDERECO QUE ESTE NAVEGADOR REGISTROU.
@@ -38,6 +40,8 @@ import vm from "node:vm";
 
 const CAMINHO = fileURLToPath(new URL("./public/3ds.js", import.meta.url));
 const FONTE = await readFile(CAMINHO, "utf8");
+/** O que o build publica no `dist` (ver `public-scripts.mjs`). */
+const MINIFICADO = minifyPublicScript("3ds.js", FONTE);
 
 /**
  * O DOM MINIMO QUE `3ds.js` toca — e nada alem disso.
@@ -46,7 +50,12 @@ const FONTE = await readFile(CAMINHO, "utf8");
  * declarada, entao um `document.write` novo apareceria como erro em vez de
  * passar despercebido dentro de uma implementacao completa.
  */
-function abrirPagina({ hash, armazenamento = new Map(), storageQuebrado = false }) {
+function abrirPagina({
+  hash,
+  armazenamento = new Map(),
+  storageQuebrado = false,
+  script = FONTE,
+}) {
   const enviados = [];
   const criados = [];
 
@@ -90,9 +99,14 @@ function abrirPagina({ hash, armazenamento = new Map(), storageQuebrado = false 
         removeItem: (chave) => armazenamento.delete(chave),
       };
 
+  const historico = [];
   const janela = {
     location: { hash, pathname: "/3ds.html" },
-    history: { replaceState() {} },
+    history: {
+      replaceState(...argumentos) {
+        historico.push(argumentos);
+      },
+    },
     localStorage,
   };
 
@@ -110,9 +124,9 @@ function abrirPagina({ hash, armazenamento = new Map(), storageQuebrado = false 
   };
   contexto.globalThis = contexto;
 
-  vm.runInNewContext(FONTE, contexto, { filename: "3ds.js" });
+  vm.runInNewContext(script, contexto, { filename: "3ds.js" });
 
-  return { enviados, aviso, alvo, armazenamento };
+  return { enviados, aviso, alvo, armazenamento, criados, historico };
 }
 
 /** Uma chave com o formato exato que `DoneScreen` gera. */
@@ -254,4 +268,94 @@ test("a tela do pedido grava o registro e manda so a chave no link", async () =>
     /3ds\.html#\$\{dados/,
     "o endereco do emissor nao pode voltar a viajar no link",
   );
+});
+
+/*
+ * O ARQUIVO PUBLICADO NAO E O FONTE: o build troca a copia do `dist` pela saida
+ * minificada (ver `public-scripts.mjs`). Os casos acima provam o fonte; os dois
+ * abaixo provam que o publicado faz exatamente a mesma coisa, e que o publicado
+ * e mesmo esta saida.
+ */
+
+/** Tudo o que a pagina deixa observavel depois de rodar. */
+function desfecho(pagina) {
+  return {
+    enviados: pagina.enviados,
+    aviso: { hidden: pagina.aviso.hidden, textContent: pagina.aviso.textContent },
+    alvo: { hidden: pagina.alvo.hidden },
+    armazenamento: [...pagina.armazenamento.entries()],
+    criados: pagina.criados.map(({ tagName, method, action, target, type, name, value }) => ({
+      tagName,
+      method,
+      action,
+      target,
+      type,
+      name,
+      value,
+    })),
+    historico: pagina.historico,
+  };
+}
+
+test("o 3ds.js minificado tem o mesmo desfecho do fonte em todo cenario", () => {
+  const cenarios = [
+    { hash: "#u=https://site-do-atacante.example/banco-falso" },
+    { hash: "" },
+    { hash: `#k=${CHAVE}`, registro: registro() },
+    { hash: `#k=${CHAVE}`, registro: registro({ c: undefined }) },
+    { hash: `#k=${CHAVE}`, registro: registro({ c: "" }) },
+    { hash: `#k=${CHAVE}&u=https://site-do-atacante.example/`, registro: registro() },
+    { hash: `#k=${CHAVE}`, registro: registro({ exp: Date.now() - 1 }) },
+    { hash: `#k=${CHAVE}`, registro: registro({ exp: "amanha" }) },
+    { hash: `#k=${CHAVE}`, registro: registro({ u: "http://acs.banco.example/x" }) },
+    { hash: `#k=${CHAVE}`, registro: registro({ u: "javascript:alert(1)" }) },
+    { hash: `#k=${CHAVE}`, registro: registro({ u: "nao e url" }) },
+    { hash: `#k=${CHAVE}`, registro: registro({ u: 42 }) },
+    { hash: `#k=${CHAVE}`, registro: "{nao e json" },
+    { hash: `#k=${CHAVE}`, registro: "null" },
+    { hash: `#k=${CHAVE}` },
+    { hash: `#k=${CHAVE}`, storageQuebrado: true },
+    ...["../cart.loja", "cart.loja", "ABC", "0123", ""].map((chave) => ({
+      hash: `#k=${encodeURIComponent(chave)}`,
+      extra: [["mawall.cart.loja", "{}"]],
+    })),
+  ];
+
+  for (const [indice, cenario] of cenarios.entries()) {
+    const abrir = (script) =>
+      desfecho(
+        abrirPagina({
+          hash: cenario.hash,
+          storageQuebrado: cenario.storageQuebrado === true,
+          armazenamento: new Map([
+            ...(cenario.registro === undefined
+              ? []
+              : [[`mawall.3ds.${CHAVE}`, cenario.registro]]),
+            ...(cenario.extra ?? []),
+          ]),
+          script,
+        }),
+      );
+    assert.deepEqual(
+      abrir(MINIFICADO),
+      abrir(FONTE),
+      `cenario ${indice} (${cenario.hash}) divergiu entre fonte e minificado`,
+    );
+  }
+  assert.ok(
+    MINIFICADO.length < FONTE.length / 4,
+    "a saida deveria ser o script minificado, nao uma copia",
+  );
+});
+
+test("o dist publica exatamente o 3ds.js minificado", async (context) => {
+  const publicado = fileURLToPath(new URL("./dist/3ds.js", import.meta.url));
+  if (!existsSync(publicado)) {
+    if (process.env.MENU_ARTIFACT_REQUIRED === "1") {
+      assert.fail("dist/3ds.js ausente depois da fase build-storefront");
+    }
+    context.skip("dist ausente; o gate de build mede o artefato gerado");
+    return;
+  }
+  assert.equal(await readFile(publicado, "utf8"), MINIFICADO);
 });

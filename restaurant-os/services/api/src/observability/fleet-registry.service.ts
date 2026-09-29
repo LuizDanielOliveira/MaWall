@@ -271,7 +271,7 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
   private async connected() {
     if (!this.redis) return;
     if (this.redis.status === 'ready') return;
-    // Mesma forma do `quote-quota.store.ts`: uma unica conexao para todos os
+    // Mesma forma do `common/quota-window.store.ts`: uma unica conexao para todos os
     // chamadores, e a falha limpa a promessa para que a proxima tentativa
     // reconecte em vez de herdar o erro para sempre.
     this.connecting ??= this.openConnection().finally(() => {

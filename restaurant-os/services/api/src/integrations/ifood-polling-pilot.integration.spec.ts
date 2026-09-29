@@ -694,6 +694,13 @@ describe('piloto do iFood por polling (banco real)', () => {
       });
       // Nenhuma execucao pendente: o tick so roda os satelites. A ordem entre
       // os dois upserts e a do ciclo de vida — preparo antes de despacho.
+      // As varreduras sao cross-tenant e o banco e partilhado: ate 27/09/2026
+      // a eleicao era "os 50 vinculos mais velhos da plataforma", e as 300
+      // entregas do caso C10 da logistica reversa, quando aquela suite rodava
+      // antes desta, ocupavam as vagas desta rodada. Com a eleicao justa por
+      // conexao (`channel-order-progress.service.ts`), o vinculo desta
+      // conexao e o primeiro dela e entra na rodada, qualquer que seja o
+      // acumulo das outras.
       await expect(
         scheduler(() => pilot.sync.processPending(1)),
       ).resolves.toEqual([]);
