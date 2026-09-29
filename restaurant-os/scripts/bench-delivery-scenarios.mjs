@@ -36,7 +36,12 @@
  *  - `permanencia` (P05): no perfil operacao, `--soak-min` minutos de uso com
  *    um roteiro curto a cada minuto e o instantaneo renovado a cada 5 min
  *    (mesma semente, `now` novo: as motos voltam a sair). Amostra por minuto
- *    heap, nos DOM, ouvintes, long tasks, quadros e o diagnostico do mapa.
+ *    heap, nos DOM, ouvintes, long tasks, quadros e o diagnostico do mapa;
+ *    desde 29/09/2026 tambem o CENSO dos ouvintes (em que alvo e tipo de
+ *    evento cada degrau entrou) e, a cada `--heap-every` minutos (padrao 5,
+ *    o fim de cada minuto de renovacao, na vista Saidas), o RESUMO do
+ *    instantaneo do heap por construtor (contagem, bytes proprios e retidos;
+ *    nenhum conteudo de string sai da pagina para o relatorio).
  *
  * O QUE NAO MEDE: Mapbox e tiles (sem rede, a tela cai no Leaflet), GPU real
  * (`--disable-gpu`), servidor real (os comandos sao respondidos pelo duble e o
@@ -45,10 +50,15 @@
  *
  * Saida: docs/reviews/entregas-v2-2026-09-26/bench/cenario-<nome>.json e .md.
  * Flags: --scenarios=a,b --runs=N --seed=N --hidden-min=5 --soak-min=30
- *        --latencies=0,800,3000 --viewport=1440x900 --out=<dir>
+ *        --heap-every=5 --heap-dump-dir=<dir> --latencies=0,800,3000
+ *        --viewport=1440x900 --out=<dir>
+ *        (`--heap-dump-dir` grava o `.heapsnapshot` cru, comprimido, para
+ *        analise local: ele tem o conteudo das strings e nao vai para o
+ *        relatorio nem para o repositorio.)
  */
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,6 +119,11 @@ import {
   writeJsonReport,
   writeMarkdownReport,
 } from "./lib/bench-report.mjs";
+import {
+  diffClasses,
+  summarizeHeapSnapshot,
+  topClasses,
+} from "./lib/heap-snapshot-summary.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const DEFAULT_OUT = "docs/reviews/entregas-v2-2026-09-26/bench";
@@ -322,6 +337,177 @@ async function waitCondition(page, name, timeoutMs) {
 
 async function runtimeErrors(page) {
   return bench(page, "bench.errors");
+}
+
+// ---------------------------------------------------------------------------
+// Memoria: O QUE cresce e ONDE entram os ouvintes (permanencia, 29/09/2026)
+// ---------------------------------------------------------------------------
+
+/**
+ * Propriedades globais cujo retido o resumo do heap separa: o instrumento da
+ * medicao (duble da central e do gate) e o diagnostico do mapa, que o
+ * benchmark liga (`mawall.mapDiag`) e a loja nao.
+ */
+const HEAP_GLOBALS = [
+  "__mawallBench",
+  "__restaurantOsQuality",
+  "__waiterQuality",
+  "__mawallMapDiag",
+];
+
+/** O zoom do mapa agora: o nivel de ladrilho da camada de cima do Leaflet. */
+const MAP_ZOOM_EXPRESSION = `(() => {
+  let best = null;
+  for (const level of document.querySelectorAll(".leaflet-tile-container")) {
+    const tile = level.querySelector("img.leaflet-tile");
+    const match = tile && /\\/(\\d+)\\/\\d+\\/\\d+\\.png/.exec(tile.src);
+    if (!match) continue;
+    const z = Number(level.style.zIndex || 0);
+    if (!best || z > best.z) best = { z, zoom: Number(match[1]) };
+  }
+  return best ? best.zoom : null;
+})()`;
+
+/**
+ * O instantaneo do heap por CDP, reduzido na hora ao resumo por construtor
+ * (`heap-snapshot-summary.mjs`): o `.heapsnapshot` cru tem o conteudo das
+ * strings (nomes e telefones da fixture) e nunca vai para disco nem para o
+ * relatorio.
+ */
+async function heapSnapshotSummary(page, { dumpTo = null } = {}) {
+  const chunks = [];
+  const onMessage = (event) => {
+    const text = String(event.data);
+    if (!text.includes('"HeapProfiler.addHeapSnapshotChunk"')) return;
+    const message = JSON.parse(text);
+    if (message.method === "HeapProfiler.addHeapSnapshotChunk")
+      chunks.push(message.params.chunk);
+  };
+  page.socket.addEventListener("message", onMessage);
+  const takenAt = Date.now();
+  try {
+    await page.send("HeapProfiler.takeHeapSnapshot", {
+      reportProgress: false,
+      captureNumericValue: false,
+    });
+  } finally {
+    page.socket.removeEventListener("message", onMessage);
+  }
+  const captureMs = Date.now() - takenAt;
+  const raw = chunks.join("");
+  // `--heap-dump-dir`: o cru, comprimido, para analise LOCAL (caminhos de
+  // retencao no DevTools). Tem o conteudo das strings: nunca vai para o
+  // relatorio nem para o repositorio.
+  if (dumpTo) await writeFile(dumpTo, gzipSync(raw));
+  const summary = summarizeHeapSnapshot(JSON.parse(raw), {
+    globals: HEAP_GLOBALS,
+  });
+  return {
+    ...summary,
+    captureMs,
+    analysisMs: Date.now() - takenAt - captureMs,
+  };
+}
+
+/**
+ * O CENSO DOS OUVINTES: todo `EventTarget` vivo no heap da pagina
+ * (`Runtime.queryObjects` sobre `EventTarget.prototype` — inclui no fora do
+ * documento, `AbortSignal`, `MediaQueryList`...) e os ouvintes de cada um
+ * (`getEventListeners`, da API de linha de comando do DevTools). O alvo e
+ * descrito so por tag e classes (codigo), nunca por texto ou atributo de
+ * dado. A diferenca entre dois censos diz em que alvo e tipo de evento um
+ * degrau de `jsEventListeners` entrou.
+ */
+const CENSUS_SCRIPT = `(() => {
+  const targets = globalThis.__benchCensusTargets || [];
+  delete globalThis.__benchCensusTargets;
+  const describe = (target) => {
+    if (target === globalThis) return "window";
+    if (target === document) return "document";
+    const away = typeof Node !== "undefined" && target instanceof Node && !target.isConnected ? " (fora do documento)" : "";
+    if (typeof Element !== "undefined" && target instanceof Element) {
+      const classes = typeof target.className === "string"
+        ? target.className.trim().split(/\\s+/).filter(Boolean).slice(0, 2).map((name) => "." + name).join("")
+        : "";
+      return target.tagName.toLowerCase() + classes + away;
+    }
+    if (typeof Node !== "undefined" && target instanceof Node) return target.nodeName + away;
+    return (target.constructor && target.constructor.name) || Object.prototype.toString.call(target);
+  };
+  const counts = {};
+  let total = 0;
+  for (const target of targets) {
+    let map;
+    try { map = getEventListeners(target); } catch { continue; }
+    if (!map) continue;
+    for (const type of Object.keys(map)) {
+      const n = map[type].length;
+      if (n === 0) continue;
+      const key = describe(target) + " :: " + type;
+      counts[key] = (counts[key] || 0) + n;
+      total += n;
+    }
+  }
+  return { total, targets: targets.length, counts };
+})()`;
+
+async function listenerCensus(page) {
+  const group = "bench-listener-census";
+  try {
+    const prototype = await page.send("Runtime.evaluate", {
+      expression: "EventTarget.prototype",
+      objectGroup: group,
+    });
+    const found = await page.send("Runtime.queryObjects", {
+      prototypeObjectId: prototype.result.objectId,
+      objectGroup: group,
+    });
+    await page.send("Runtime.callFunctionOn", {
+      objectId: found.objects.objectId,
+      functionDeclaration:
+        "function () { globalThis.__benchCensusTargets = this; }",
+      objectGroup: group,
+    });
+    const response = await page.send("Runtime.evaluate", {
+      expression: CENSUS_SCRIPT,
+      includeCommandLineAPI: true,
+      returnByValue: true,
+    });
+    if (response.exceptionDetails)
+      return {
+        error:
+          response.exceptionDetails.exception?.description ??
+          response.exceptionDetails.text,
+      };
+    return response.result.value;
+  } catch (error) {
+    return { error: String(error?.message ?? error) };
+  } finally {
+    await page
+      .send("Runtime.releaseObjectGroup", { objectGroup: group })
+      .catch(() => {});
+  }
+}
+
+/** O que entrou e saiu entre dois censos, por alvo e tipo (maiores primeiro). */
+function censusDiff(before, after, limit = 30) {
+  if (!before?.counts || !after?.counts) return null;
+  const keys = new Set([
+    ...Object.keys(before.counts),
+    ...Object.keys(after.counts),
+  ]);
+  const changes = [];
+  for (const key of keys) {
+    const delta = (after.counts[key] ?? 0) - (before.counts[key] ?? 0);
+    if (delta !== 0) changes.push([key, delta]);
+  }
+  changes.sort(
+    (a, b) => Math.abs(b[1]) - Math.abs(a[1]) || a[0].localeCompare(b[0]),
+  );
+  return {
+    totalDelta: after.total - before.total,
+    changes: changes.slice(0, limit),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -963,16 +1149,98 @@ async function scenarioSoak(context) {
   const { page } = opened;
   const samples = [];
   const refreshes = [];
+  /*
+   * O QUE CRESCE (29/09/2026). A permanencia de 30 min ficou inconclusiva
+   * (heap subindo ~50 KiB/min, degrau unico de +42 ouvintes no minuto 28).
+   * Agora cada minuto tambem leva o censo dos ouvintes (onde entraram), e os
+   * pontos comparaveis — o fim de cada minuto de renovacao do instantaneo, na
+   * mesma vista (Saidas, depois do roteiro), ~1 min depois da troca — levam o
+   * resumo do instantaneo do heap por construtor.
+   */
+  const heapSnapshots = [];
+  const heapClasses = [];
+  if (options.heapDumpDir)
+    await mkdir(options.heapDumpDir, { recursive: true });
+  const takeHeap = async (minute) => {
+    /*
+     * A MESMA CAMERA EM TODO PONTO COMPARAVEL. O pan do roteiro deriva o
+     * centro a cada minuto e o zoom final varia com o tempo das rodinhas; o
+     * Leaflet guarda as polilinhas no nivel de detalhe do zoom (pontos
+     * projetados por nivel), e na permanencia de 60 min isso sozinho oscilou
+     * ~1 MiB entre pontos. "Centralizar" (o botao da tela) leva ao mesmo
+     * enquadramento antes de cada instantaneo.
+     */
+    const recentered = await clickSelector(
+      page,
+      ".rd-map-controls .rd-map-control",
+    );
+    await delay(1_500);
+    const mapZoom = await bench(page, MAP_ZOOM_EXPRESSION);
+    // O CONTADOR CONTRA O HEAP, NO MESMO INSTANTE: `jsEventListeners` depois
+    // do `collectGarbage` e, logo em seguida, quantos `EventListener` o
+    // instantaneo acha ALCANCAVEIS. A diferenca e ouvinte que nenhum objeto
+    // vivo segura — o degrau do contador sem retencao por tras.
+    const counterBefore = await domCounters(page);
+    const summary = await heapSnapshotSummary(page, {
+      dumpTo: options.heapDumpDir
+        ? join(
+            options.heapDumpDir,
+            `permanencia-min-${String(minute).padStart(3, "0")}.heapsnapshot.gz`,
+          )
+        : null,
+    });
+    const previous = heapClasses.at(-1) ?? null;
+    heapClasses.push({ minute, classes: summary.classes });
+    heapSnapshots.push({
+      minute,
+      recentered,
+      mapZoom,
+      listenersCounter: counterBefore.jsEventListeners,
+      listenersReachable: summary.classes.get("EventListener")?.count ?? null,
+      nodes: summary.nodes,
+      totalBytes: summary.totalBytes,
+      detachedDomNodes: summary.detachedDomNodes,
+      globals: summary.globals,
+      captureMs: summary.captureMs,
+      analysisMs: summary.analysisMs,
+      topRetained: topClasses(summary.classes, "retainedBytes", 30),
+      topCount: topClasses(summary.classes, "count", 20),
+      sincePrevious: previous
+        ? {
+            from: previous.minute,
+            retained: diffClasses(
+              previous.classes,
+              summary.classes,
+              "retainedBytes",
+              15,
+            ),
+            count: diffClasses(previous.classes, summary.classes, "count", 15),
+          }
+        : null,
+    });
+    return summary;
+  };
+  const heapDue = (minute) =>
+    options.heapEvery > 0 &&
+    (minute === 0 ||
+      minute % options.heapEvery === 0 ||
+      minute === options.soakMin);
   try {
     const started = Date.now();
     const baseline = await domCounters(page);
+    let census = await listenerCensus(page);
+    const baselineCensus = census;
     samples.push({
       minute: 0,
       ...baseline,
       window: null,
       diag: await bench(page, "bench.mapDiag()"),
       requests: await bench(page, "bench.requests.length"),
+      census: census?.error
+        ? { error: census.error }
+        : { total: census.total, targets: census.targets },
     });
+    if (heapDue(0)) await takeHeap(0);
     for (let minute = 1; minute <= options.soakMin; minute += 1) {
       if (minute % 5 === 0) {
         // Instantaneo renovado: mesma semente, `now` novo. Troca em voo pelo
@@ -986,6 +1254,15 @@ async function scenarioSoak(context) {
         );
         refreshes.push({ minute, now });
       }
+      // O INSTRUMENTO NAO PODE SER A SUBIDA (29/09/2026). Os registros de
+      // toque e de Event Timing da pagina (`bench.interactions`,
+      // `bench.eventTimings`, `bench.keyPaint`) sao dos cenarios de comando;
+      // a permanencia nao le nenhum, e na de 60 min eles somavam ~30 KiB/min
+      // ao heap medido. Cada minuto comeca com eles vazios.
+      await bench(
+        page,
+        "(bench.interactions.length = 0, bench.eventTimings.length = 0, bench.keyPaint.length = 0, true)",
+      );
       await bench(page, `bench.startWindow("minute")`);
       const routineStart = Date.now();
       await shortRoutine(page, minute);
@@ -994,21 +1271,104 @@ async function scenarioSoak(context) {
       if (wait > 0) await delay(wait);
       const window = await bench(page, `bench.stopWindow("minute")`);
       const counters = await domCounters(page);
+      const nextCensus = await listenerCensus(page);
+      // O CONTADOR DE NOVO, LOGO DEPOIS DO CENSO. `jsEventListeners` conta
+      // tambem ouvinte que NENHUM objeto vivo segura e que o Blink ainda nao
+      // finalizou: com o contador em 751, o instantaneo do heap da mesma
+      // pagina tinha 709 `EventListener` alcancaveis (29/09/2026). A segunda
+      // leitura, segundos depois da primeira, mostra quanto ele oscila de um
+      // instante para o outro; o numero de retencao e o do censo.
+      const afterCensus = await page.send("Memory.getDOMCounters");
+      const { metrics: afterMetrics } = await page.send(
+        "Performance.getMetrics",
+      );
       const sample = {
         minute,
         ...counters,
+        afterCensus: {
+          heapBytes:
+            afterMetrics.find((item) => item.name === "JSHeapUsedSize")
+              ?.value ?? null,
+          nodes: afterCensus.nodes,
+          jsEventListeners: afterCensus.jsEventListeners,
+        },
         routineMs: Date.now() - routineStart,
         window: summarizeWindow(window),
         diag: await bench(page, "bench.mapDiag()"),
         requests: await bench(page, "bench.requests.length"),
         errors: (await runtimeErrors(page)).length,
+        mapZoom: await bench(page, MAP_ZOOM_EXPRESSION),
+        census: nextCensus?.error
+          ? { error: nextCensus.error }
+          : {
+              total: nextCensus.total,
+              targets: nextCensus.targets,
+              diff: censusDiff(census, nextCensus),
+            },
       };
+      if (!nextCensus?.error) census = nextCensus;
       samples.push(sample);
+      const moved = sample.census.diff?.changes ?? [];
       process.stdout.write(
-        `[permanencia] min ${minute}: heap ${formatBytes(sample.heapBytes)} · nos ${sample.nodes} · ouvintes ${sample.jsEventListeners} · long tasks ${sample.window?.longtasks.count} (${formatMs(sample.window?.longtasks.totalMs)} ms) · rAF p95 ${formatMs(sample.window?.raf.p95)} ms · loops ${sample.diag?.loopsAlive ?? "—"} · erros ${sample.errors}\n`,
+        `[permanencia] min ${minute}: heap ${formatBytes(sample.heapBytes)} (apos o censo ${formatBytes(sample.afterCensus.heapBytes)}) · nos ${sample.nodes} · ouvintes ${sample.jsEventListeners} (apos o censo ${sample.afterCensus.jsEventListeners}; censo ${sample.census.total ?? sample.census.error}${sample.census.diff ? `, ${sample.census.diff.totalDelta >= 0 ? "+" : ""}${sample.census.diff.totalDelta}` : ""}) · long tasks ${sample.window?.longtasks.count} (${formatMs(sample.window?.longtasks.totalMs)} ms) · rAF p95 ${formatMs(sample.window?.raf.p95)} ms · loops ${sample.diag?.loopsAlive ?? "—"} · erros ${sample.errors}\n` +
+          (moved.length > 0
+            ? `    ouvintes: ${moved
+                .slice(0, 6)
+                .map(
+                  ([where, delta]) =>
+                    `${where} ${delta > 0 ? "+" : ""}${delta}`,
+                )
+                .join(" | ")}\n`
+            : ""),
       );
+      if (heapDue(minute)) {
+        const summary = await takeHeap(minute);
+        const last = heapSnapshots.at(-1);
+        process.stdout.write(
+          `    heap (instantaneo, zoom ${last.mapZoom ?? "—"}): ${formatBytes(summary.totalBytes)} em ${summary.nodes} nos · ouvintes ${last.listenersCounter} no contador / ${last.listenersReachable ?? "—"} alcancaveis · DOM destacado ${summary.detachedDomNodes ?? "—"} · instrumento ${formatBytes(summary.globals.__mawallBench ?? 0)} + gate ${formatBytes(summary.globals.__restaurantOsQuality ?? 0)} · diag do mapa ${formatBytes(summary.globals.__mawallMapDiag ?? 0)} · ${summary.captureMs + summary.analysisMs} ms` +
+            (last.sincePrevious
+              ? ` · desde o min ${last.sincePrevious.from}: ${last.sincePrevious.retained
+                  .slice(0, 4)
+                  .map(
+                    (row) =>
+                      `${row.name} ${row.retainedBytes >= 0 ? "+" : ""}${formatBytes(row.retainedBytes)} (${row.count >= 0 ? "+" : ""}${row.count})`,
+                  )
+                  .join(", ")}`
+              : "") +
+            "\n",
+        );
+      }
     }
     const errors = await runtimeErrors(page);
+    // A diferenca entre o PRIMEIRO e o ULTIMO ponto comparavel (fim de minuto
+    // de renovacao, mesma vista): o minuto 0 fica de fora — antes do roteiro
+    // os chunks do inspetor e dos cartoes nem carregaram.
+    const comparable = heapClasses.filter((entry) => entry.minute > 0);
+    const heapGrowth =
+      comparable.length >= 2
+        ? {
+            from: comparable[0].minute,
+            to: comparable.at(-1).minute,
+            retained: diffClasses(
+              comparable[0].classes,
+              comparable.at(-1).classes,
+              "retainedBytes",
+              25,
+            ),
+            count: diffClasses(
+              comparable[0].classes,
+              comparable.at(-1).classes,
+              "count",
+              25,
+            ),
+          }
+        : null;
+    const topCensus = (value) =>
+      value?.counts
+        ? Object.entries(value.counts)
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+            .slice(0, 40)
+        : null;
     // Leituras por endpoint na permanencia inteira (P32/F03): a tela le por
     // intervalo, nao por cartao — contagem do duble da central e do gate.
     const requestsByPath = await bench(
@@ -1028,6 +1388,13 @@ async function scenarioSoak(context) {
       refreshes,
       samples,
       errors,
+      heapEvery: options.heapEvery,
+      heapSnapshots,
+      heapGrowth,
+      listeners: {
+        baseline: topCensus(baselineCensus),
+        final: topCensus(census),
+      },
     };
   } finally {
     await opened.close();
@@ -1361,8 +1728,10 @@ function soakMarkdown(result) {
   const rows = every5.map((s) => [
     String(s.minute),
     formatBytes(s.heapBytes),
+    s.afterCensus ? formatBytes(s.afterCensus.heapBytes) : "—",
     String(s.nodes),
     String(s.jsEventListeners),
+    s.afterCensus ? String(s.afterCensus.jsEventListeners) : "—",
     s.window ? String(s.window.longtasks.count) : "—",
     s.window ? formatMs(s.window.longtasks.totalMs) : "—",
     s.window ? formatMs(s.window.raf.p95) : "—",
@@ -1380,8 +1749,10 @@ function soakMarkdown(result) {
       [
         "minuto",
         "heap JS",
+        "heap JS apos o censo",
         "nos DOM",
         "ouvintes JS",
+        "ouvintes JS apos o censo",
         "long tasks no minuto",
         "long tasks total (ms)",
         "rAF p95 (ms)",
@@ -1391,6 +1762,8 @@ function soakMarkdown(result) {
       ],
       rows,
     ),
+    "",
+    '"Apos o censo": o mesmo contador lido de novo segundos depois, logo apos o censo de ouvintes. `jsEventListeners` conta tambem ouvinte que nenhum objeto vivo segura e que o Blink ainda nao finalizou, e por isso oscila de uma leitura para a outra; a retencao e o censo (secao "Onde os ouvintes entram e saem").',
     "",
     `Heap: inicio ${formatBytes(first.heapBytes)}, fim ${formatBytes(last.heapBytes)}, minimo ${formatBytes(Math.min(...heaps))}, maximo ${formatBytes(Math.max(...heaps))}. Nos DOM ${first.nodes} -> ${last.nodes}; ouvintes ${first.jsEventListeners} -> ${last.jsEventListeners}. Erros de runtime: ${result.errors.length}.`,
     "",
@@ -1406,7 +1779,177 @@ function soakMarkdown(result) {
           (count / result.soakMin).toFixed(2),
         ]),
     ),
+    ...soakMemoryMarkdown(result),
   ].join("\n");
+}
+
+/** Os degraus de ouvintes (onde entraram) e o resumo dos instantaneos do heap. */
+function soakMemoryMarkdown(result) {
+  const lines = [];
+  const signed = (value, format = String) =>
+    `${value > 0 ? "+" : value < 0 ? "−" : ""}${format(Math.abs(value))}`;
+  const steps = [];
+  for (let i = 1; i < result.samples.length; i += 1) {
+    const before = result.samples[i - 1];
+    const sample = result.samples[i];
+    const counterDelta = sample.jsEventListeners - before.jsEventListeners;
+    const changes = sample.census?.diff?.changes ?? [];
+    if (counterDelta === 0 && changes.length === 0) continue;
+    steps.push([
+      String(sample.minute),
+      signed(counterDelta),
+      sample.census?.diff ? signed(sample.census.diff.totalDelta) : "—",
+      changes
+        .slice(0, 5)
+        .map(([where, delta]) => `\`${where}\` ${signed(delta)}`)
+        .join("; ") || "—",
+    ]);
+  }
+  if (result.samples.some((s) => s.census)) {
+    lines.push(
+      "",
+      "### Onde os ouvintes entram e saem",
+      "",
+      "Censo de todo `EventTarget` vivo (`Runtime.queryObjects` + `getEventListeners`), depois do `collectGarbage` de cada minuto; alvo descrito por tag e classes. So os minutos em que algo mudou:",
+      "",
+      steps.length > 0
+        ? markdownTable(
+            [
+              "minuto",
+              "ouvintes JS (contador)",
+              "censo",
+              "maiores mudancas (alvo :: evento)",
+            ],
+            steps,
+          )
+        : "Nenhuma mudanca de ouvinte entre os minutos.",
+    );
+  }
+  const snapshots = result.heapSnapshots ?? [];
+  if (snapshots.length > 0) {
+    lines.push(
+      "",
+      "### Instantaneos do heap (resumo por construtor)",
+      "",
+      `A cada ${result.heapEvery} min, no fim do minuto de renovacao do instantaneo (vista Saidas, depois do roteiro e de "Centralizar" o mapa: mesmo enquadramento em todo ponto). "Ouvintes: contador / alcancaveis" e \`jsEventListeners\` depois do \`collectGarbage\` contra os \`EventListener\` que o instantaneo acha alcancaveis logo em seguida. "Instrumento" e o que o proprio benchmark guarda na pagina (\`__mawallBench\` + duble do gate); "diag do mapa" e o diagnostico que o benchmark liga (\`mawall.mapDiag\`).`,
+      "",
+      markdownTable(
+        [
+          "minuto",
+          "zoom do mapa",
+          "heap no instantaneo",
+          "sem o instrumento",
+          "ouvintes: contador / alcancaveis",
+          "objetos",
+          "DOM destacado",
+          "instrumento",
+          "diag do mapa",
+          "maiores variacoes desde o ponto anterior (retido)",
+        ],
+        snapshots.map((entry) => [
+          String(entry.minute),
+          `${entry.mapZoom ?? "—"}${entry.recentered ? " (centralizado)" : ""}`,
+          formatBytes(entry.totalBytes),
+          formatBytes(
+            entry.totalBytes -
+              (entry.globals.__mawallBench ?? 0) -
+              (entry.globals.__restaurantOsQuality ?? 0) -
+              (entry.globals.__waiterQuality ?? 0),
+          ),
+          `${entry.listenersCounter ?? "—"} / ${entry.listenersReachable ?? "—"}`,
+          String(entry.nodes),
+          String(entry.detachedDomNodes ?? "—"),
+          formatBytes(
+            (entry.globals.__mawallBench ?? 0) +
+              (entry.globals.__restaurantOsQuality ?? 0) +
+              (entry.globals.__waiterQuality ?? 0),
+          ),
+          formatBytes(entry.globals.__mawallMapDiag ?? 0),
+          entry.sincePrevious
+            ? entry.sincePrevious.retained
+                .slice(0, 4)
+                .map(
+                  (row) =>
+                    `${row.name} ${signed(row.retainedBytes, formatBytes)} (${signed(row.count)})`,
+                )
+                .join("; ")
+            : "—",
+        ]),
+      ),
+    );
+  }
+  // A SERIE EM DUAS LINHAS: o censo (ouvintes que um objeto vivo segura) e o
+  // heap dos pontos comparaveis sem o instrumento, com a inclinacao por
+  // minimos quadrados — o numero que diz se ha retencao sustentada.
+  const census = result.samples
+    .filter((s) => typeof s.census?.total === "number")
+    .map((s) => [s.minute, s.census.total]);
+  const appHeap = snapshots
+    .filter((entry) => entry.minute > 0)
+    .map((entry) => [
+      entry.minute,
+      entry.totalBytes -
+        (entry.globals.__mawallBench ?? 0) -
+        (entry.globals.__restaurantOsQuality ?? 0) -
+        (entry.globals.__waiterQuality ?? 0),
+    ]);
+  const slope = (points) => {
+    if (points.length < 2) return null;
+    const mx = points.reduce((sum, [x]) => sum + x, 0) / points.length;
+    const my = points.reduce((sum, [, y]) => sum + y, 0) / points.length;
+    let sxy = 0;
+    let sxx = 0;
+    for (const [x, y] of points) {
+      sxy += (x - mx) * (y - my);
+      sxx += (x - mx) ** 2;
+    }
+    return sxx > 0 ? sxy / sxx : null;
+  };
+  if (census.length > 0 || appHeap.length > 0) {
+    const values = census.map(([, total]) => total);
+    const heapSlope = slope(appHeap);
+    lines.push(
+      "",
+      "### Resumo da serie",
+      "",
+      census.length > 0
+        ? `- Censo de ouvintes: minimo ${Math.min(...values)}, maximo ${Math.max(...values)}; minuto ${census[0][0]}: ${census[0][1]}, minuto ${census.at(-1)[0]}: ${census.at(-1)[1]}; inclinacao ${slope(census)?.toFixed(3) ?? "—"} por minuto.`
+        : "- Censo de ouvintes: —",
+      appHeap.length > 0
+        ? `- Heap sem o instrumento nos pontos comparaveis: minimo ${formatBytes(Math.min(...appHeap.map(([, bytes]) => bytes)))}, maximo ${formatBytes(Math.max(...appHeap.map(([, bytes]) => bytes)))}; minuto ${appHeap[0][0]}: ${formatBytes(appHeap[0][1])}, minuto ${appHeap.at(-1)[0]}: ${formatBytes(appHeap.at(-1)[1])}; inclinacao ${heapSlope === null ? "—" : `${(heapSlope / 1024).toFixed(1)} KiB/min`}.`
+        : "- Heap sem o instrumento: —",
+    );
+  }
+  if (result.heapGrowth) {
+    const growth = result.heapGrowth;
+    lines.push(
+      "",
+      `### Do minuto ${growth.from} ao ${growth.to} (primeiro e ultimo ponto comparavel)`,
+      "",
+      markdownTable(
+        ["construtor", "objetos", "bytes proprios", "bytes retidos"],
+        growth.retained.map((row) => [
+          row.name,
+          signed(row.count),
+          signed(row.selfBytes, formatBytes),
+          signed(row.retainedBytes, formatBytes),
+        ]),
+      ),
+      "",
+      "Por contagem de objetos:",
+      "",
+      markdownTable(
+        ["construtor", "objetos", "bytes proprios", "bytes retidos"],
+        growth.count.map((row) => [
+          row.name,
+          signed(row.count),
+          signed(row.selfBytes, formatBytes),
+          signed(row.retainedBytes, formatBytes),
+        ]),
+      ),
+    );
+  }
+  return lines;
 }
 
 const RENDERERS = {
@@ -1435,6 +1978,8 @@ async function main() {
     "seed",
     "hidden-min",
     "soak-min",
+    "heap-every",
+    "heap-dump-dir",
     "latencies",
     "idle-ms",
     "viewport",
@@ -1453,6 +1998,12 @@ async function main() {
     seed: parseInteger(flags.seed, 1, "seed"),
     hiddenMin: parseInteger(flags["hidden-min"], 5, "hidden-min"),
     soakMin: parseInteger(flags["soak-min"], 30, "soak-min"),
+    // Instantaneo do heap a cada N minutos da permanencia (0 desliga).
+    heapEvery: parseInteger(flags["heap-every"], 5, "heap-every"),
+    heapDumpDir:
+      typeof flags["heap-dump-dir"] === "string"
+        ? resolve(flags["heap-dump-dir"])
+        : null,
     idleMs: parseInteger(flags["idle-ms"], 10_000, "idle-ms"),
     latencies: (parseList(flags.latencies) ?? ["0", "800", "3000"]).map(
       (value) => parseInteger(value, 0, "latencies"),
