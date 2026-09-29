@@ -6795,6 +6795,12 @@ model ProviderCommandJournal {
   abandonReason String?
   requestedBy   String?
 
+  /// Ordem de chegada no diário: monotônica e sem colisão. Segunda chave do
+  /// escoamento — `createdAt` tem precisão de milissegundo e dois comandos do
+  /// mesmo tick (preparo, despacho) podem nascer no mesmo instante. É `bigint`
+  /// no client: nunca entra num `select` que chegue a JSON sem converter.
+  sequence BigInt @default(autoincrement())
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

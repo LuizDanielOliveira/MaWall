@@ -3879,7 +3879,12 @@ export async function drainProviderCommands(
       supported,
       now,
     ),
-    orderBy: { createdAt: 'asc' },
+    // `createdAt` tem precisao de milissegundo: preparo e despacho do mesmo
+    // pedido nascem em transacoes separadas no mesmo tick e podem colidir no
+    // mesmo instante. `sequence` (BIGSERIAL) e a ordem de chegada no banco e
+    // desempata; `createdAt` continua primeiro porque as linhas anteriores a
+    // coluna receberam numero na varredura do rewrite, nao por data.
+    orderBy: [{ createdAt: 'asc' }, { sequence: 'asc' }],
     take: 20,
   });
 
