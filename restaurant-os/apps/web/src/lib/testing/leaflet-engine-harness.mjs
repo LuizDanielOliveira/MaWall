@@ -199,5 +199,6 @@ export async function mountLeafletEngine(
     maps,
     render,
     settle,
+    unmount: () => React.act(async () => root.render(null)),
   };
 }

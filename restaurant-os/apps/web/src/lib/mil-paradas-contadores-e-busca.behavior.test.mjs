@@ -192,9 +192,9 @@ test("V3-PER03: mil paradas — as tres abas contam o instantaneo, desenham tudo
   const tab = (tone) => session.$(`.rd-tabs .rd-tab[data-tone="${tone}"]`);
   const band = (name) => session.$(`.rd-list[data-band="${name}"]`);
   const idsIn = (root, selector, attribute) =>
-    [...(root?.querySelectorAll(selector) ?? [])].map((node) =>
-      node.getAttribute(attribute),
-    );
+    [...(root?.querySelectorAll(selector) ?? [])]
+      .filter((node) => !node.closest("[hidden]"))
+      .map((node) => node.getAttribute(attribute));
   const sameSet = (actual, wanted, label) => {
     assert.equal(
       new Set(actual).size,
@@ -358,6 +358,9 @@ test("V3-PER03: mil paradas — as tres abas contam o instantaneo, desenham tudo
   report.search = [];
   for (const { tone, bandName, delivery } of targets) {
     await openTab(tone, bandName);
+    const retainedCards = [
+      ...band(bandName).querySelectorAll("article[data-run-id]"),
+    ];
     await type(delivery.code);
     const root = band(bandName);
     if (bandName === "queue") {
@@ -368,6 +371,20 @@ test("V3-PER03: mil paradas — as tres abas contam o instantaneo, desenham tudo
       );
       report.search.push({ tab: tone, code: delivery.code, rows: 1 });
     } else {
+      assert.ok(
+        retainedCards.every((card) => card.isConnected),
+        "filtrar nao desmonta as corridas",
+      );
+      assert.equal(
+        root.querySelectorAll("article[data-run-id]").length,
+        retainedCards.length,
+        "a busca nao acumula cartoes",
+      );
+      assert.equal(
+        root.querySelectorAll("article[data-run-id]:not([hidden])").length,
+        1,
+        "so o resultado permanece acessivel",
+      );
       const view =
         bandName === "dispatched" ? expected.onRoad : expected.collect;
       const run = view.runs.find((entry) =>

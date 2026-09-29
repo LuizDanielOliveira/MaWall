@@ -1304,6 +1304,11 @@ html[data-rd-page] {
   contain-intrinsic-size: auto 84px;
 }
 
+/* O display de cartao nao deve sobrescrever o hidden nativo da busca. */
+.rd-list > .rd-row[hidden] {
+  display: none !important;
+}
+
 /* -------------------------------------------------------------------------- */
 /* 6. BOTOES — pilulas de 44px. `.rd-btn` e a pilula com borda; `.rd-btn-act`   */
 /* e a acao principal do cartao (fundo do tom a 14 %, texto no tom, avatar).   */
@@ -6088,7 +6093,8 @@ html[data-rd-page] {
 
 /* O recibo e o historico sao longos: o fim deles rola para cima do botao
    flutuante da Sinapse, que mora no canto de baixo da tela. */
-[data-ui-version="2"] .rd-inspector:is([data-mode="receipt"], [data-mode="history"])
+[data-ui-version="2"]
+  .rd-inspector:is([data-mode="receipt"], [data-mode="history"])
   .rd-inspector-body {
   padding-block-end: 4.5rem;
 }

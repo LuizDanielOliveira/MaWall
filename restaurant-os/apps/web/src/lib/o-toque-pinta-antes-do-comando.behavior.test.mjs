@@ -41,11 +41,20 @@ const { React, mount } = await loadCentral();
 function holdTasks(t, view) {
   const RealChannel = globalThis.MessageChannel;
   const messages = [];
+  let closed = 0;
   globalThis.MessageChannel = class HeldChannel {
     constructor() {
-      const port1 = { onmessage: null, close() {} };
+      const port1 = {
+        onmessage: null,
+        close() {
+          closed += 1;
+        },
+      };
       this.port1 = port1;
       this.port2 = {
+        close() {
+          closed += 1;
+        },
         postMessage: () =>
           messages.push(() => port1.onmessage?.({ data: null })),
       };
@@ -57,6 +66,7 @@ function holdTasks(t, view) {
   t.after(restore);
   return {
     pending: () => messages.length,
+    closed: () => closed,
     async release() {
       await React.act(async () => {
         // Uma tarefa pode postar a proxima: solta ate a fila esvaziar.
@@ -129,6 +139,11 @@ test("confirmar: 'Despachando…' e o botao travado ja no render do toque; o des
   );
 
   await tasks.release();
+  assert.equal(
+    tasks.closed(),
+    waiting * 2,
+    "as duas portas saem depois do envio",
+  );
   const sent = view.dispatches();
   assert.equal(sent.length, 1, "um toque, um envio");
   assert.equal(sent[0].path, "/delivery/s6/dispatch");

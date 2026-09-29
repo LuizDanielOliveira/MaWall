@@ -60,9 +60,8 @@ const { QueryClient, QueryClientProvider } =
   await import("@tanstack/react-query");
 const { RoutesDeliveries } =
   await import("../components/delivery/RoutesDeliveries.tsx");
-const { RealtimeConnectionContext, RealtimeContext } = await import(
-  "../realtime/use-realtime.ts"
-);
+const { RealtimeConnectionContext, RealtimeContext } =
+  await import("../realtime/use-realtime.ts");
 // A sessao do painel (Entregas V3 6.5): o recibo le as permissoes dela.
 const { AuthContext } = await import("../auth/use-auth.ts");
 const { ApiError } = await import("./api-error.ts");
@@ -93,7 +92,10 @@ const spaced = (element) => {
   if (!element) return "";
   const parts = [];
   const doc = element.ownerDocument;
-  const walker = doc.createTreeWalker(element, doc.defaultView.NodeFilter.SHOW_TEXT);
+  const walker = doc.createTreeWalker(
+    element,
+    doc.defaultView.NodeFilter.SHOW_TEXT,
+  );
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const piece = node.textContent.replace(/ /g, " ").trim();
     if (piece) parts.push(piece);
@@ -290,7 +292,12 @@ function snapshot() {
     couriers: [
       courier(),
       courier({ id: "courier-b", name: "Bruno", activeCount: 1 }),
-      courier({ id: "courier-c", name: "Carla", vehicle: "BIKE", activeCount: 1 }),
+      courier({
+        id: "courier-c",
+        name: "Carla",
+        vehicle: "BIKE",
+        activeCount: 1,
+      }),
     ],
     deliveries: [
       stop(),
@@ -637,7 +644,11 @@ async function mount(t, options = {}) {
       });
       await React.act(async () =>
         asideRoot.render(
-          React.createElement(QueryClientProvider, { client: asideClient }, element),
+          React.createElement(
+            QueryClientProvider,
+            { client: asideClient },
+            element,
+          ),
         ),
       );
       await flush();
@@ -664,8 +675,10 @@ async function mount(t, options = {}) {
       );
       await flush();
     },
-    collectCalls: () => calls.filter((call) => call.method === "deliveryRunCollect"),
-    historyCalls: () => calls.filter((call) => call.method === "deliveryRunHistory"),
+    collectCalls: () =>
+      calls.filter((call) => call.method === "deliveryRunCollect"),
+    historyCalls: () =>
+      calls.filter((call) => call.method === "deliveryRunHistory"),
     mutations: () =>
       calls.filter(
         (call) =>
@@ -680,7 +693,8 @@ async function mount(t, options = {}) {
      * pedido, com limite, em vez de contar descargas.
      */
     waitFor: async (check, label = "estado esperado") => {
-      for (let attempt = 0; attempt < 40 && !check(); attempt += 1) await flush();
+      for (let attempt = 0; attempt < 40 && !check(); attempt += 1)
+        await flush();
       assert.ok(check(), label);
     },
   };
@@ -693,7 +707,10 @@ async function mount(t, options = {}) {
 
 test("U01: tres etapas numa fileira e o historico no cabecalho; 'Na rua' e 'Recolher' contam corridas com a unidade", async (t) => {
   const view = await mount(t);
-  const label = (tab) => text(tab).replace(text(tab.querySelector("b")), "").trim();
+  const label = (tab) =>
+    text(tab)
+      .replace(text(tab.querySelector("b")), "")
+      .trim();
   /* A DOCA EM ANDARES (27/09/2026): as tres etapas de TRABALHO moram juntas
      na fileira; "Entregues" e o livro do dia e mora no cabecalho. Quatro
      filtros no total — nenhum a mais, nenhum sumido. */
@@ -704,7 +721,10 @@ test("U01: tres etapas numa fileira e o historico no cabecalho; 'Na rua' e 'Reco
   );
   assert.deepEqual(stages.map(label), ["Saídas", "Na rua", "Recolher"]);
   const history = view.$$(".rd-dock-header .rd-tab");
-  assert.deepEqual(history.map((tab) => tab.dataset.tone), ["delivered"]);
+  assert.deepEqual(
+    history.map((tab) => tab.dataset.tone),
+    ["delivered"],
+  );
   assert.equal(label(history[0]), "Entregues");
   assert.equal(text(history[0].querySelector("b")), "3");
   assert.match(history[0].getAttribute("aria-label"), /3 entregues hoje/);
@@ -725,11 +745,16 @@ test("U01: tres etapas numa fileira e o historico no cabecalho; 'Na rua' e 'Reco
     view.$$(".rd-run-card").map((card) => card.dataset.runId),
     [RUN_B],
   );
-  assert.equal(spaced(view.$('[data-band="dispatched"] .rd-band-head')), "Na rua 1 corrida · 1 parada");
+  assert.equal(
+    spaced(view.$('[data-band="dispatched"] .rd-band-head')),
+    "Na rua 1 corrida · 1 parada",
+  );
   /* O rotulo da faixa repete a aba pressionada: fica no nome do cabecalho
      para o leitor de tela e sai da vista. */
   assert.ok(
-    view.$('[data-band="dispatched"] .rd-band-head > span').classList.contains("ros-sr-only"),
+    view
+      .$('[data-band="dispatched"] .rd-band-head > span')
+      .classList.contains("ros-sr-only"),
     "o rotulo repetido da faixa e so para leitor de tela",
   );
   // A parada na rua NAO vira linha solta ao lado do cartao.
@@ -740,28 +765,45 @@ test("U01: tres etapas numa fileira e o historico no cabecalho; 'Na rua' e 'Reco
     view.$$(".rd-run-card").map((card) => card.dataset.runId),
     [RUN_A, RUN_C],
   );
-  assert.equal(spaced(view.$('[data-band="collect"] .rd-band-head')), "Recolher 2 corridas · 3 paradas");
+  assert.equal(
+    spaced(view.$('[data-band="collect"] .rd-band-head')),
+    "Recolher 2 corridas · 3 paradas",
+  );
   assert.ok(
-    view.$('[data-band="collect"] .rd-band-head > span').classList.contains("ros-sr-only"),
+    view
+      .$('[data-band="collect"] .rd-band-head > span')
+      .classList.contains("ros-sr-only"),
   );
 
   await view.tab("delivered");
   assert.equal(view.$(".rd-run-card"), null);
   assert.deepEqual(
-    view.$$("[data-delivery-id]").map((row) => row.dataset.deliveryId).sort(),
+    view
+      .$$("[data-delivery-id]")
+      .map((row) => row.dataset.deliveryId)
+      .sort(),
     ["s1", "s2", "s4"],
   );
   /* Historico aberto: a pilula pressionada, NENHUMA etapa pressionada, e a
      faixa diz a unidade do numero do servidor. */
-  assert.equal(view.$('.rd-dock-header .rd-tab').getAttribute("aria-pressed"), "true");
+  assert.equal(
+    view.$(".rd-dock-header .rd-tab").getAttribute("aria-pressed"),
+    "true",
+  );
   assert.deepEqual(
     view.$$(".rd-tabs .rd-tab").map((tab) => tab.getAttribute("aria-pressed")),
     ["false", "false", "false"],
   );
-  assert.equal(spaced(view.$('[data-band="delivered"] .rd-band-head')), "Entregues 3 entregues hoje");
+  assert.equal(
+    spaced(view.$('[data-band="delivered"] .rd-band-head')),
+    "Entregues 3 entregues hoje",
+  );
   /* Tocar a pilula de novo fecha o livro e volta para Saidas. */
   await view.tab("delivered");
-  assert.equal(view.$('.rd-tab[data-tone="pending"]').getAttribute("aria-pressed"), "true");
+  assert.equal(
+    view.$('.rd-tab[data-tone="pending"]').getAttribute("aria-pressed"),
+    "true",
+  );
   assert.equal(view.$('[data-band="delivered"]'), null);
   assert.ok(view.calls.every((call) => call.method === "deliveryMapSnapshot"));
 });
@@ -822,9 +864,15 @@ test("U01b: cada aviso na etapa dele — atraso em 'Na rua' com selo visivel de 
   const collect = view.$('.rd-tab[data-tone="collect"]');
   assert.equal(pending.dataset.late, undefined);
   assert.equal(onRoad.dataset.late, "");
-  assert.match(onRoad.getAttribute("aria-label"), /1 corrida · 1 parada · 1 atrasado$/);
+  assert.match(
+    onRoad.getAttribute("aria-label"),
+    /1 corrida · 1 parada · 1 atrasado$/,
+  );
   assert.equal(collect.dataset.late, "");
-  assert.match(collect.getAttribute("aria-label"), /2 corridas · 3 paradas · 2 atrasados$/);
+  assert.match(
+    collect.getAttribute("aria-label"),
+    /2 corridas · 3 paradas · 2 atrasados$/,
+  );
   assert.match(onRoad.getAttribute("title"), /1 atrasado/);
 
   // Saidas: a sugestao de lote (atribuicao) aparece; o atraso da rua, nao.
@@ -854,12 +902,19 @@ test("U01c: a linha de contexto so mostra o que age sobre a vista — dinheiro c
     "fila limpa: sem 'R$ 0,00' e sem ordenar o nada",
   );
   await empty.tab("delivered");
-  assert.equal(empty.$(".rd-dock-overview"), null, "o historico segue a ordem da operacao");
+  assert.equal(
+    empty.$(".rd-dock-overview"),
+    null,
+    "o historico segue a ordem da operacao",
+  );
 });
 
 test("U01d: com saidas na fila, dinheiro e ordenar dividem a linha; as outras vistas nao herdam nenhum dos dois", async (t) => {
   const data = snapshot();
-  data.deliveries.push(queued("q1", "2001"), queued("q2", "2002", { totalCents: 4200 }));
+  data.deliveries.push(
+    queued("q1", "2001"),
+    queued("q2", "2002", { totalCents: 4200 }),
+  );
   data.stats = { ...data.stats, pending: 2, pendingValueCents: 12200 };
   const view = await mount(t, { data });
   const overview = view.$(".rd-dock-overview");
@@ -876,7 +931,11 @@ test("U01d: com saidas na fila, dinheiro e ordenar dividem a linha; as outras vi
   assert.ok(sortLabel.classList.contains("ros-sr-only"));
   for (const tone of ["dispatched", "collect", "delivered"]) {
     await view.tab(tone);
-    assert.equal(view.$(".rd-dock-overview"), null, `a vista ${tone} nao herda a linha de Saidas`);
+    assert.equal(
+      view.$(".rd-dock-overview"),
+      null,
+      `a vista ${tone} nao herda a linha de Saidas`,
+    );
   }
   await view.tab("pending");
   assert.ok(view.$(".rd-dock-overview .rd-dock-money"));
@@ -912,11 +971,17 @@ test("U02: o cartao e uma moto — cabecalho, progresso, fase, linha da corrida 
   assert.equal(globalThis.__deliveryMapProps.selectedId, "s2");
   // "Saiu ha N min" e a proxima acao vem do servidor (retorno estimado).
   assert.match(text(card.querySelector(".rd-run-ago")), /^saiu há \d+ min$/);
-  assert.match(text(card.querySelector(".rd-run-next")), /^Retorno estimado \d{2}:\d{2}$/);
+  assert.match(
+    text(card.querySelector(".rd-run-next")),
+    /^Retorno estimado \d{2}:\d{2}$/,
+  );
   // Carla esta na loja pelo servidor e relatou a volta.
   const cardC = view.$(`.rd-run-card[data-run-id="${RUN_C}"]`);
   assert.equal(cardC.dataset.phase, "atStore");
-  assert.equal(text(cardC.querySelector(".rd-run-next")), "Motoboy disse que voltou");
+  assert.equal(
+    text(cardC.querySelector(".rd-run-next")),
+    "Motoboy disse que voltou",
+  );
   assert.ok(view.calls.every((call) => call.method === "deliveryMapSnapshot"));
 });
 
@@ -938,27 +1003,47 @@ test("U03: nenhum botao por parada no cartao; 'Acertar so esta parada' vive no i
   await view.click(more);
   const inspector = view.$("#rd-inspector");
   assert.ok(inspector, "o inspetor nao abriu");
-  assert.equal(inspector.getAttribute("aria-label"), "Detalhes da corrida de Ana");
-  assert.equal(inspector.getAttribute("aria-modal"), null, "o inspetor nunca e modal");
+  assert.equal(
+    inspector.getAttribute("aria-label"),
+    "Detalhes da corrida de Ana",
+  );
+  assert.equal(
+    inspector.getAttribute("aria-modal"),
+    null,
+    "o inspetor nunca e modal",
+  );
   assert.equal(view.document.activeElement, inspector);
   assert.equal(more.getAttribute("aria-expanded"), "true");
   assert.ok(card.classList.contains("is-sel"));
   // Os fatos da parada, como o servidor os mandou.
-  const stopS1 = inspector.querySelector('.rd-inspector-stop[data-stop-id="s1"]');
+  const stopS1 = inspector.querySelector(
+    '.rd-inspector-stop[data-stop-id="s1"]',
+  );
   assert.ok(stopS1);
   assert.match(spaced(stopS1), /Endereço Rua Um, 10/);
-  assert.match(spaced(stopS1), /Motoboy declarou: Dinheiro · cliente entregou R\$ 100,00/);
+  assert.match(
+    spaced(stopS1),
+    /Motoboy declarou: Dinheiro · cliente entregou R\$ 100,00/,
+  );
   // A acao rara so aparece depois de "Mais".
   assert.equal(view.buttonNamed("Acertar só esta parada"), undefined);
   await view.click(stopS1.querySelector(".rd-btn-more"));
   assert.ok(view.buttonNamed("Acertar só esta parada"));
-  assert.equal(view.buttonNamed("Registrar retorno desta parada"), undefined, "sem settledAt o retorno por parada nao nasce");
+  assert.equal(
+    view.buttonNamed("Registrar retorno desta parada"),
+    undefined,
+    "sem settledAt o retorno por parada nao nasce",
+  );
   // Escape fecha e o foco volta ao botao que abriu.
   await view.key(inspector, "Escape");
   assert.equal(view.$("#rd-inspector"), null);
   await view.flush();
   assert.equal(view.document.activeElement, more);
-  assert.equal(view.mutations().length, 0, "abrir e fechar o inspetor nao comanda nada");
+  assert.equal(
+    view.mutations().length,
+    0,
+    "abrir e fechar o inspetor nao comanda nada",
+  );
 });
 
 test("U03b: trocar de corrida com o inspetor aberto refoca o painel e, ao fechar, devolve o foco ao botao da corrida MOSTRADA", async (t) => {
@@ -968,21 +1053,35 @@ test("U03b: trocar de corrida com o inspetor aberto refoca o painel e, ao fechar
   const moreC = view.$(`.rd-run-card[data-run-id="${RUN_C}"] .rd-run-more`);
   moreA.focus();
   await view.click(moreA);
-  assert.equal(view.$("#rd-inspector").getAttribute("aria-label"), "Detalhes da corrida de Ana");
+  assert.equal(
+    view.$("#rd-inspector").getAttribute("aria-label"),
+    "Detalhes da corrida de Ana",
+  );
   assert.equal(view.document.activeElement, view.$("#rd-inspector"));
   // O operador vai ao "Mais" de Carla com o painel de Ana aberto.
   moreC.focus();
   await view.click(moreC);
   await view.flush();
   const inspector = view.$("#rd-inspector");
-  assert.equal(inspector.getAttribute("aria-label"), "Detalhes da corrida de Carla");
-  assert.equal(view.document.activeElement, inspector, "o painel e refocado na corrida nova");
+  assert.equal(
+    inspector.getAttribute("aria-label"),
+    "Detalhes da corrida de Carla",
+  );
+  assert.equal(
+    view.document.activeElement,
+    inspector,
+    "o painel e refocado na corrida nova",
+  );
   assert.equal(moreC.getAttribute("aria-expanded"), "true");
   assert.equal(moreA.getAttribute("aria-expanded"), "false");
   await view.key(inspector, "Escape");
   assert.equal(view.$("#rd-inspector"), null);
   await view.flush();
-  assert.equal(view.document.activeElement, moreC, "o foco volta ao botao da corrida que estava aberta, nao ao da primeira");
+  assert.equal(
+    view.document.activeElement,
+    moreC,
+    "o foco volta ao botao da corrida que estava aberta, nao ao da primeira",
+  );
   assert.equal(view.mutations().length, 0);
 });
 
@@ -995,7 +1094,10 @@ test("U02b: singular do catalogo — '1/1 parada', 'Corrida de Carla · 1 de 1 p
     cardC.querySelector(".rd-run-progress").getAttribute("aria-label"),
     "1 de 1 parada concluída",
   );
-  assert.equal(cardC.getAttribute("aria-label"), "Corrida de Carla · 1 de 1 parada · Na loja");
+  assert.equal(
+    cardC.getAttribute("aria-label"),
+    "Corrida de Carla · 1 de 1 parada · Na loja",
+  );
   assert.equal(
     cardC.querySelector(".rd-runline").getAttribute("aria-label"),
     "Trajeto da corrida: loja e 1 parada",
@@ -1013,10 +1115,20 @@ test("U02b: singular do catalogo — '1/1 parada', 'Corrida de Carla · 1 de 1 p
   const { default: enUS } = await import("../i18n/locales/en-US.ts");
   assert.equal(enUS.common.close, "Close");
   // `delivery.run` mora na parte lazy da Central desde 27/09/2026.
-  const { default: enUSDelivery } = await import("../i18n/locales/parts/en-US.delivery.ts");
-  assert.equal(enUSDelivery.delivery.run.line.aria_one, "Run path: store and {{count}} stop");
-  assert.equal(enUSDelivery.delivery.run.stopsProgress_one, "{{done}}/{{total}} stop");
-  assert.equal(enUSDelivery.delivery.run.cardAria_one, "{{courier}}'s run · {{done}} of {{total}} stop · {{phase}}");
+  const { default: enUSDelivery } =
+    await import("../i18n/locales/parts/en-US.delivery.ts");
+  assert.equal(
+    enUSDelivery.delivery.run.line.aria_one,
+    "Run path: store and {{count}} stop",
+  );
+  assert.equal(
+    enUSDelivery.delivery.run.stopsProgress_one,
+    "{{done}}/{{total}} stop",
+  );
+  assert.equal(
+    enUSDelivery.delivery.run.cardAria_one,
+    "{{courier}}'s run · {{done}} of {{total}} stop · {{phase}}",
+  );
 });
 
 /* ------------------------------------------------------------------------ */
@@ -1030,11 +1142,20 @@ test("U05: o botao diz o compromisso e o valor final do servidor; zero e 'sem di
   assert.equal(text(ctaA), "Recolher R$ 100,00");
   assert.equal(ctaA.disabled, false);
   const summary = view.$(`[data-run-id="${RUN_A}"] .rd-collect-summary`);
-  assert.match(spaced(summary), /Espécie esperada R\$ 100,00 R\$ 80,00 em vendas \+ R\$ 20,00 de fundo de troco/);
-  assert.match(spaced(summary), /Eletrônicos 1002 Pix R\$ 35,00 declarado pelo motoboy/);
+  assert.match(
+    spaced(summary),
+    /Espécie esperada R\$ 100,00 R\$ 80,00 em vendas \+ R\$ 20,00 de fundo de troco/,
+  );
+  assert.match(
+    spaced(summary),
+    /Eletrônicos 1002 Pix R\$ 35,00 declarado pelo motoboy/,
+  );
   const ctaC = view.$(`[data-run-id="${RUN_C}"] .rd-collect-cta`);
   assert.equal(text(ctaC), "Recolher · sem dinheiro em espécie");
-  assert.match(spaced(view.$(`[data-run-id="${RUN_C}"] .rd-collect-summary`)), /Pré-pagos R\$ 60,00/);
+  assert.match(
+    spaced(view.$(`[data-run-id="${RUN_C}"] .rd-collect-summary`)),
+    /Pré-pagos R\$ 60,00/,
+  );
   assert.equal(view.$('[role="dialog"]'), null);
 });
 
@@ -1085,15 +1206,24 @@ test("U06: um clique, um POST com If-Match, summaryVersion e chave do gesto; sem
   const [tokenArg, runIdArg, body, options] = view.collectCalls()[0].args;
   assert.equal(tokenArg, TOKEN);
   assert.equal(runIdArg, RUN_A);
-  assert.deepEqual(body, { summaryVersion: "sv-aaaaaaaa", expectedCashCents: 10000 });
+  assert.deepEqual(body, {
+    summaryVersion: "sv-aaaaaaaa",
+    expectedCashCents: 10000,
+  });
   assert.equal(options.version, 3, "If-Match leva a versao da corrida");
-  assert.match(options.idempotencyKey, /^delivery\.run\.collect\.run_01HXYZABCDEF\./);
+  assert.match(
+    options.idempotencyKey,
+    /^delivery\.run\.collect\.run_01HXYZABCDEF\./,
+  );
   assert.equal(view.$('[role="dialog"]'), null, "recolher nao abre modal");
   // Em voo: rotulo honesto, botao travado, segundo clique nao sai.
   const busy = view.$(`[data-run-id="${RUN_A}"] .rd-collect-cta`);
   assert.equal(text(busy), "Recolhendo…");
   assert.equal(busy.disabled, true);
-  assert.equal(view.$(`[data-run-id="${RUN_A}"]`).dataset.collect, "collecting");
+  assert.equal(
+    view.$(`[data-run-id="${RUN_A}"]`).dataset.collect,
+    "collecting",
+  );
   await React.act(async () => busy.click());
   await React.act(async () => busy.click());
   assert.equal(view.collectCalls().length, 1, "duplo envio");
@@ -1101,12 +1231,17 @@ test("U06: um clique, um POST com If-Match, summaryVersion e chave do gesto; sem
   await React.act(async () => release());
   await view.flush();
   await view.flush();
-  assert.equal(view.$(`[data-run-id="${RUN_A}"]`), null, "a corrida fechada sai de Recolher");
+  assert.equal(
+    view.$(`[data-run-id="${RUN_A}"]`),
+    null,
+    "a corrida fechada sai de Recolher",
+  );
   assert.deepEqual(view.toasts, [
     { tone: "success", message: "Corrida de Ana recolhida · recibo DONE01" },
   ]);
   assert.ok(
-    view.calls.filter((call) => call.method === "deliveryMapSnapshot").length >= 2,
+    view.calls.filter((call) => call.method === "deliveryMapSnapshot").length >=
+      2,
     "o sucesso invalida o instantaneo",
   );
   /*
@@ -1115,17 +1250,26 @@ test("U06: um clique, um POST com If-Match, summaryVersion e chave do gesto; sem
    * memoria da tela e sumia no reload. Agora e o HISTORICO DE CORRIDAS, lido
    * do servidor — e nada dele e lido antes do toque (V2-P30).
    */
-  assert.equal(view.historyCalls().length, 0, "o historico nao e lido sem o toque");
+  assert.equal(
+    view.historyCalls().length,
+    0,
+    "o historico nao e lido sem o toque",
+  );
   await view.click(historyButton(view, "collect"));
   await view.waitFor(
     () => view.$(`#rd-inspector .rr-line-button[data-history-run="${RUN_A}"]`),
     "o historico lista a corrida recolhida",
   );
   assert.equal(view.historyCalls().length, 1);
-  const row = view.$(`#rd-inspector .rr-line-button[data-history-run="${RUN_A}"]`);
+  const row = view.$(
+    `#rd-inspector .rr-line-button[data-history-run="${RUN_A}"]`,
+  );
   assert.match(text(row), /Ana/);
   await view.click(row);
-  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "o recibo abre");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-receipt[data-state]"),
+    "o recibo abre",
+  );
   const inspector = view.$("#rd-inspector");
   assert.ok(inspector);
   assert.match(spaced(inspector), /Recibo DONE01/);
@@ -1137,7 +1281,9 @@ test("U06: um clique, um POST com If-Match, summaryVersion e chave do gesto; sem
   assert.match(spaced(inspector), /Recebido por Marina Caixa/);
   assert.equal(spaced(inspector).includes(OPERATOR_ID), false);
   assert.match(spaced(inspector), /Espécie Esperado R\$ 100,00/);
-  const receiptCalls = view.calls.filter((call) => call.method === "deliveryRunReceipt");
+  const receiptCalls = view.calls.filter(
+    (call) => call.method === "deliveryRunReceipt",
+  );
   assert.equal(receiptCalls.length, 1);
   assert.deepEqual(receiptCalls[0].args.slice(0, 2), [TOKEN, RUN_A]);
 });
@@ -1150,7 +1296,11 @@ test("U07: 409 SUMMARY_CHANGED volta ao mesmo cartao com o valor novo; o proximo
   const view = await mount(t);
   const current = runA({
     version: 4,
-    collect: collectA({ expectedCashCents: 12000, cashSalesCents: 10000, summaryVersion: "sv-bbbbbbbb" }),
+    collect: collectA({
+      expectedCashCents: 12000,
+      cashSalesCents: 10000,
+      summaryVersion: "sv-bbbbbbbb",
+    }),
   });
   let attempt = 0;
   view.handlers.deliveryRunCollect = async () => {
@@ -1174,16 +1324,26 @@ test("U07: 409 SUMMARY_CHANGED volta ao mesmo cartao com o valor novo; o proximo
     text(card.querySelector(".rd-collect-status")),
     "O resumo mudou: confira o novo valor.",
   );
-  assert.equal(text(card.querySelector(".rd-collect-cta")), "Recolher R$ 120,00");
+  assert.equal(
+    text(card.querySelector(".rd-collect-cta")),
+    "Recolher R$ 120,00",
+  );
   assert.equal(card.querySelector(".rd-collect-cta").disabled, false);
   assert.equal(view.$('[role="dialog"]'), null);
-  assert.equal(view.toasts.length, 0, "conflito nao vira toast: a resposta esta no cartao");
+  assert.equal(
+    view.toasts.length,
+    0,
+    "conflito nao vira toast: a resposta esta no cartao",
+  );
 
   await view.click(card.querySelector(".rd-collect-cta"));
   const [first, second] = view.collectCalls();
   assert.equal(first.args[3].version, 3);
   assert.equal(second.args[3].version, 4);
-  assert.deepEqual(second.args[2], { summaryVersion: "sv-bbbbbbbb", expectedCashCents: 12000 });
+  assert.deepEqual(second.args[2], {
+    summaryVersion: "sv-bbbbbbbb",
+    expectedCashCents: 12000,
+  });
   assert.notEqual(
     first.args[3].idempotencyKey,
     second.args[3].idempotencyKey,
@@ -1199,11 +1359,18 @@ test("P18: poll que saiu ANTES do 409 chega depois, e o refetch vem de replica a
   const view = await mount(t);
   const current = runA({
     version: 4,
-    collect: collectA({ expectedCashCents: 12000, cashSalesCents: 10000, summaryVersion: "sv-bbbbbbbb" }),
+    collect: collectA({
+      expectedCashCents: 12000,
+      cashSalesCents: 10000,
+      summaryVersion: "sv-bbbbbbbb",
+    }),
   });
   await view.tab("collect");
   const card = () => view.$(`[data-run-id="${RUN_A}"]`);
-  assert.equal(text(card().querySelector(".rd-collect-cta")), "Recolher R$ 100,00");
+  assert.equal(
+    text(card().querySelector(".rd-collect-cta")),
+    "Recolher R$ 100,00",
+  );
 
   // O poll em voo: saiu com a corrida v3 e so volta quando o teste mandar.
   let releaseLate;
@@ -1233,7 +1400,10 @@ test("P18: poll que saiu ANTES do 409 chega depois, e o refetch vem de replica a
   await React.act(async () => card().querySelector(".rd-collect-cta").click());
   await wait(10);
   assert.equal(card().dataset.collect, "conflict");
-  assert.equal(text(card().querySelector(".rd-collect-cta")), "Recolher R$ 120,00");
+  assert.equal(
+    text(card().querySelector(".rd-collect-cta")),
+    "Recolher R$ 120,00",
+  );
 
   // O poll velho chega DEPOIS do 409 (antes da invalidacao coalescida).
   await React.act(async () => releaseLate());
@@ -1249,21 +1419,36 @@ test("P18: poll que saiu ANTES do 409 chega depois, e o refetch vem de replica a
   await view.flush();
   await view.flush();
   assert.ok(snapshotCalls >= 2, "o 409 pediu o refetch");
-  assert.equal(text(card().querySelector(".rd-collect-cta")), "Recolher R$ 120,00");
+  assert.equal(
+    text(card().querySelector(".rd-collect-cta")),
+    "Recolher R$ 120,00",
+  );
   const cached = view.client.getQueryData(["delivery", "map-snapshot", false]);
   assert.equal(cached.runs.find((run) => run.id === RUN_A).version, 4);
 
   // Quando o servidor finalmente manda uma versao maior, ela vence.
   const v5 = runA({
     version: 5,
-    collect: collectA({ expectedCashCents: 15000, cashSalesCents: 13000, summaryVersion: "sv-cccccccc" }),
+    collect: collectA({
+      expectedCashCents: 15000,
+      cashSalesCents: 13000,
+      summaryVersion: "sv-cccccccc",
+    }),
   });
-  view.handlers.deliveryMapSnapshot = () => ({ ...snapshot(), runs: [v5, runB(), runC()] });
+  view.handlers.deliveryMapSnapshot = () => ({
+    ...snapshot(),
+    runs: [v5, runB(), runC()],
+  });
   await React.act(async () => {
-    await view.client.refetchQueries({ queryKey: ["delivery", "map-snapshot"] });
+    await view.client.refetchQueries({
+      queryKey: ["delivery", "map-snapshot"],
+    });
   });
   await view.flush();
-  assert.equal(text(card().querySelector(".rd-collect-cta")), "Recolher R$ 150,00");
+  assert.equal(
+    text(card().querySelector(".rd-collect-cta")),
+    "Recolher R$ 150,00",
+  );
 });
 
 /* ------------------------------------------------------------------------ */
@@ -1279,27 +1464,43 @@ test("U08: sem forma de pagamento nao ha numero; resolver inline projeta o valor
       expectedCashCents: null,
       electronic: [],
       unknown: [{ deliveryId: "s2", remainingCents: 3500 }],
-      blockers: [{ code: "PAYMENT_UNKNOWN", deliveryId: "s2", message: "sem forma" }],
+      blockers: [
+        { code: "PAYMENT_UNKNOWN", deliveryId: "s2", message: "sem forma" },
+      ],
     }),
   });
   const view = await mount(t, { data });
-  view.handlers.deliveryRunCollect = async () => settledResult(RUN_A, "rcpt_000000RESOLV");
+  view.handlers.deliveryRunCollect = async () =>
+    settledResult(RUN_A, "rcpt_000000RESOLV");
   await view.tab("collect");
   const card = view.$(`[data-run-id="${RUN_A}"]`);
   const cta = () => card.querySelector(".rd-collect-cta");
   assert.equal(text(cta()), "Resolver pagamento e recolher");
   assert.equal(cta().disabled, true);
-  assert.equal(text(card.querySelector(".rd-collect-cash strong")), "—", "nulo e nulo, nunca zero");
-  const unknown = card.querySelector('.rd-collect-unknown[data-delivery-id="s2"]');
-  assert.match(text(unknown.querySelector("legend")), /Como o cliente pagou em 1002\? R\$ 35,00 a receber/);
+  assert.equal(
+    text(card.querySelector(".rd-collect-cash strong")),
+    "—",
+    "nulo e nulo, nunca zero",
+  );
+  const unknown = card.querySelector(
+    '.rd-collect-unknown[data-delivery-id="s2"]',
+  );
+  assert.match(
+    text(unknown.querySelector("legend")),
+    /Como o cliente pagou em 1002\? R\$ 35,00 a receber/,
+  );
 
   // Eletronico: o valor em especie nao muda.
-  await view.click(unknown.querySelector('.rd-collect-method[data-method="pix"]'));
+  await view.click(
+    unknown.querySelector('.rd-collect-method[data-method="pix"]'),
+  );
   assert.equal(text(cta()), "Recolher R$ 100,00");
   assert.equal(cta().disabled, false);
 
   // Dinheiro: pede o que o cliente entregou e o valor entra na especie.
-  await view.click(unknown.querySelector('.rd-collect-method[data-method="cash"]'));
+  await view.click(
+    unknown.querySelector('.rd-collect-method[data-method="cash"]'),
+  );
   assert.equal(text(cta()), "Resolver pagamento e recolher");
   const tendered = unknown.querySelector("input");
   assert.ok(tendered, "o campo do dinheiro entregue");
@@ -1312,7 +1513,9 @@ test("U08: sem forma de pagamento nao ha numero; resolver inline projeta o valor
   assert.deepEqual(body, {
     summaryVersion: "sv-aaaaaaaa",
     expectedCashCents: 13500,
-    resolutions: [{ deliveryId: "s2", paymentMethod: "CASH", tenderedCents: 3500 }],
+    resolutions: [
+      { deliveryId: "s2", paymentMethod: "CASH", tenderedCents: 3500 },
+    ],
   });
 });
 
@@ -1322,19 +1525,26 @@ test("U08: sem forma de pagamento nao ha numero; resolver inline projeta o valor
 
 test("U09: 'Registrar diferenca' pede valor contado e motivo, e viaja no mesmo POST", async (t) => {
   const view = await mount(t);
-  view.handlers.deliveryRunCollect = async () => settledResult(RUN_A, "rcpt_000000DIFF01");
+  view.handlers.deliveryRunCollect = async () =>
+    settledResult(RUN_A, "rcpt_000000DIFF01");
   await view.tab("collect");
   const card = view.$(`[data-run-id="${RUN_A}"]`);
   const cta = () => card.querySelector(".rd-collect-cta");
   await view.click(card.querySelector(".rd-collect-difference-toggle"));
   assert.equal(cta().disabled, true, "aberta sem valor, nao fecha");
-  const received = card.querySelector(".rd-collect-difference .rd-collect-money input");
+  const received = card.querySelector(
+    ".rd-collect-difference .rd-collect-money input",
+  );
   const reason = card.querySelector(".rd-collect-reason");
   await view.type(received, "90,00");
   assert.equal(cta().disabled, true, "sem motivo, nao fecha");
   await view.type(reason, "faltou troco");
   assert.equal(cta().disabled, false);
-  assert.equal(text(cta()), "Recolher R$ 100,00", "o compromisso continua o do servidor");
+  assert.equal(
+    text(cta()),
+    "Recolher R$ 100,00",
+    "o compromisso continua o do servidor",
+  );
   await view.click(cta());
   const [, , body] = view.collectCalls()[0].args;
   assert.deepEqual(body, {
@@ -1410,11 +1620,18 @@ test("U10a: timeout vira 'Confirmando…' e a releitura da corrida decide — gr
     () => view.$(`#rd-inspector .rr-line-button[data-history-run="${RUN_A}"]`),
     "o caminho ate o recibo fica",
   );
-  const row = view.$(`#rd-inspector .rr-line-button[data-history-run="${RUN_A}"]`);
+  const row = view.$(
+    `#rd-inspector .rr-line-button[data-history-run="${RUN_A}"]`,
+  );
   assert.match(text(row), /Ana/);
   await view.click(row);
-  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "o recibo abre");
-  const receiptReads = view.calls.filter((call) => call.method === "deliveryRunReceipt");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-receipt[data-state]"),
+    "o recibo abre",
+  );
+  const receiptReads = view.calls.filter(
+    (call) => call.method === "deliveryRunReceipt",
+  );
   assert.equal(receiptReads.length, 1);
   assert.deepEqual(receiptReads[0].args.slice(0, 2), [TOKEN, RUN_A]);
   assert.match(
@@ -1422,7 +1639,11 @@ test("U10a: timeout vira 'Confirmando…' e a releitura da corrida decide — gr
     /Recibo TIME01/,
     "o recibo aberto e o id que o servidor gravou",
   );
-  assert.equal(view.toasts.length, 0, "nada e afirmado alem do que o servidor gravou");
+  assert.equal(
+    view.toasts.length,
+    0,
+    "nada e afirmado alem do que o servidor gravou",
+  );
 });
 
 test("U10b: timeout sem gravacao devolve o botao com a MESMA chave; releitura que falha diz 'conferir de novo'", async (t) => {
@@ -1430,8 +1651,7 @@ test("U10b: timeout sem gravacao devolve o botao com a MESMA chave; releitura qu
   let collectAttempt = 0;
   view.handlers.deliveryRunCollect = async () => {
     collectAttempt += 1;
-    if (collectAttempt === 1)
-      throw new ApiError("network", 0, null);
+    if (collectAttempt === 1) throw new ApiError("network", 0, null);
     return settledResult(RUN_A, "rcpt_000000RETRY1");
   };
   let readAttempt = 0;
@@ -1486,7 +1706,11 @@ test("U10c: timeout e a releitura volta com OUTRA versao: a chave fecha, o carta
     text(card.querySelector(".rd-collect-status span")),
     "A corrida mudou em outro aparelho: confira o novo valor.",
   );
-  assert.equal(card.querySelector(".rd-collect-cta").disabled, false, "o toque seguinte e oferecido");
+  assert.equal(
+    card.querySelector(".rd-collect-cta").disabled,
+    false,
+    "o toque seguinte e oferecido",
+  );
   await view.click(card.querySelector(".rd-collect-cta"));
   const [first, second] = view.collectCalls();
   assert.equal(first.args[3].version, 3);
@@ -1506,7 +1730,11 @@ test("U10d: timeout e a releitura volta com OUTRO resumo: 'O resumo mudou', valo
   };
   view.handlers.deliveryRun = async () => {
     const current = runA({
-      collect: collectA({ expectedCashCents: 12000, cashSalesCents: 10000, summaryVersion: "sv-bbbbbbbb" }),
+      collect: collectA({
+        expectedCashCents: 12000,
+        cashSalesCents: 10000,
+        summaryVersion: "sv-bbbbbbbb",
+      }),
     });
     view.state.data = { ...view.state.data, runs: [current, runB(), runC()] };
     return current;
@@ -1520,7 +1748,11 @@ test("U10d: timeout e a releitura volta com OUTRO resumo: 'O resumo mudou', valo
     text(card.querySelector(".rd-collect-status span")),
     "O resumo mudou: confira o novo valor.",
   );
-  assert.equal(text(card.querySelector(".rd-collect-cta")), "Recolher R$ 120,00", "o valor relido, nao o mostrado");
+  assert.equal(
+    text(card.querySelector(".rd-collect-cta")),
+    "Recolher R$ 120,00",
+    "o valor relido, nao o mostrado",
+  );
   assert.equal(view.toasts.length, 0, "conflito nao vira toast nem 'falhou'");
 });
 
@@ -1529,7 +1761,8 @@ test("U10e: 504 do gateway sem `code` e incerteza, nao recusa: 'Confirmando…',
   let collectAttempt = 0;
   view.handlers.deliveryRunCollect = async () => {
     collectAttempt += 1;
-    if (collectAttempt === 1) throw new ApiError("gateway", 504, "<html>Gateway Time-out</html>");
+    if (collectAttempt === 1)
+      throw new ApiError("gateway", 504, "<html>Gateway Time-out</html>");
     return settledResult(RUN_A, "rcpt_000000GW0001");
   };
   view.handlers.deliveryRun = async () => runA();
@@ -1542,11 +1775,23 @@ test("U10e: 504 do gateway sem `code` e incerteza, nao recusa: 'Confirmando…',
     1,
     "a verdade e relida do servidor antes de qualquer toque",
   );
-  assert.equal(card.dataset.collect, "idle", "mesma base e nada gravado: o botao volta");
-  assert.equal(view.toasts.length, 0, "nenhum 'Nao foi possivel recolher' para uma resposta que nao veio do servidor");
+  assert.equal(
+    card.dataset.collect,
+    "idle",
+    "mesma base e nada gravado: o botao volta",
+  );
+  assert.equal(
+    view.toasts.length,
+    0,
+    "nenhum 'Nao foi possivel recolher' para uma resposta que nao veio do servidor",
+  );
   await view.click(card.querySelector(".rd-collect-cta"));
   const [first, second] = view.collectCalls();
-  assert.equal(first.args[3].idempotencyKey, second.args[3].idempotencyKey, "o mesmo gesto, a mesma chave");
+  assert.equal(
+    first.args[3].idempotencyKey,
+    second.args[3].idempotencyKey,
+    "o mesmo gesto, a mesma chave",
+  );
   assert.equal(card.dataset.collect, "done");
 });
 
@@ -1559,8 +1804,12 @@ test("U10f: IDEMPOTENCY_COMMAND_PENDING / OUTCOME_UNKNOWN nao rodam a chave; FIN
   let collectAttempt = 0;
   view.handlers.deliveryRunCollect = async () => {
     collectAttempt += 1;
-    if (collectAttempt <= 2) throw new ApiError("conflict", 409, codes[collectAttempt - 1]);
-    if (collectAttempt === 3) throw new ApiError("conflict", 409, { code: "IDEMPOTENCY_FINGERPRINT_MISMATCH" });
+    if (collectAttempt <= 2)
+      throw new ApiError("conflict", 409, codes[collectAttempt - 1]);
+    if (collectAttempt === 3)
+      throw new ApiError("conflict", 409, {
+        code: "IDEMPOTENCY_FINGERPRINT_MISMATCH",
+      });
     return settledResult(RUN_A, "rcpt_000000IDEM01");
   };
   view.handlers.deliveryRun = async () => runA();
@@ -1569,13 +1818,21 @@ test("U10f: IDEMPOTENCY_COMMAND_PENDING / OUTCOME_UNKNOWN nao rodam a chave; FIN
   const cta = () => card.querySelector(".rd-collect-cta");
   await view.click(cta());
   await view.flush();
-  assert.equal(card.dataset.collect, "idle", "PENDING: relido, nada gravado, botao de volta");
+  assert.equal(
+    card.dataset.collect,
+    "idle",
+    "PENDING: relido, nada gravado, botao de volta",
+  );
   await view.click(cta());
   await view.flush();
   assert.equal(card.dataset.collect, "idle", "OUTCOME_UNKNOWN: idem");
   await view.click(cta());
   await view.flush();
-  assert.equal(card.dataset.collect, "conflict", "FINGERPRINT: a chave desta base nao serve mais");
+  assert.equal(
+    card.dataset.collect,
+    "conflict",
+    "FINGERPRINT: a chave desta base nao serve mais",
+  );
   assert.equal(
     text(card.querySelector(".rd-collect-status span")),
     "A corrida mudou em outro aparelho: confira o novo valor.",
@@ -1614,9 +1871,19 @@ test("U10g: releitura que diz 'recolhida' SEM recibo: 'Corrida recolhida', mas s
   const card = view.$(`[data-run-id="${RUN_A}"]`);
   assert.ok(card, "o cartao continua em Recolher");
   assert.equal(card.dataset.collect, "done");
-  assert.match(text(card.querySelector(".rd-collect-done")), /Corrida recolhida/);
-  assert.equal(view.buttonNamed("Ver recibo"), undefined, "sem id de recibo nao ha botao para um recibo que nao existe");
-  assert.equal(view.calls.filter((call) => call.method === "deliveryRunReceipt").length, 0);
+  assert.match(
+    text(card.querySelector(".rd-collect-done")),
+    /Corrida recolhida/,
+  );
+  assert.equal(
+    view.buttonNamed("Ver recibo"),
+    undefined,
+    "sem id de recibo nao ha botao para um recibo que nao existe",
+  );
+  assert.equal(
+    view.calls.filter((call) => call.method === "deliveryRunReceipt").length,
+    0,
+  );
 });
 
 test("U10h: releitura que diz 'recolhida' COM recibo oferece 'Ver recibo' com o id do servidor", async (t) => {
@@ -1643,7 +1910,10 @@ test("U10h: releitura que diz 'recolhida' COM recibo oferece 'Ver recibo' com o 
   const receipt = view.buttonNamed("Ver recibo");
   assert.ok(receipt);
   await view.click(receipt);
-  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "o recibo abre");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-receipt[data-state]"),
+    "o recibo abre",
+  );
   assert.match(spaced(view.$("#rd-inspector")), /Recibo PENDRC/);
 });
 
@@ -1684,12 +1954,20 @@ test("R2-B10: 'Acertar agora' obedece a regra do botao principal — sem resumo,
   await view.click(view.$(`[data-run-id="${RUN_A}"] .rd-collect-cta`));
   const card = () => view.$(`[data-run-id="${RUN_A}"]`);
   assert.equal(card().dataset.collect, "pending");
-  assert.equal(card().querySelector(".rd-collect-cta").disabled, false, "com resumo, acertar e possivel");
+  assert.equal(
+    card().querySelector(".rd-collect-cta").disabled,
+    false,
+    "com resumo, acertar e possivel",
+  );
 
   // 1) O servidor relido nao manda o resumo: nada a mandar, e o cartao DIZ.
   const withoutSummary = snapshot();
   withoutSummary.runs = [
-    runA({ version: 4, settlementPendingReason: "CASH_REGISTER_CLOSED", collect: null }),
+    runA({
+      version: 4,
+      settlementPendingReason: "CASH_REGISTER_CLOSED",
+      collect: null,
+    }),
     runB(),
     runC(),
   ];
@@ -1718,7 +1996,9 @@ test("R2-B10: 'Acertar agora' obedece a regra do botao principal — sem resumo,
       settlementPendingReason: "CASH_REGISTER_CLOSED",
       collect: collectA({
         eligible: false,
-        blockers: [{ code: "STOP_PENDING", deliveryId: "s2", message: "na rua" }],
+        blockers: [
+          { code: "STOP_PENDING", deliveryId: "s2", message: "na rua" },
+        ],
       }),
     }),
     runB(),
@@ -1726,8 +2006,14 @@ test("R2-B10: 'Acertar agora' obedece a regra do botao principal — sem resumo,
   ];
   await view.pushSnapshot(blocked);
   assert.equal(card().querySelector(".rd-collect-cta").disabled, true);
-  assert.equal(card().querySelector(".rd-collect-cta").hasAttribute("aria-describedby"), false);
-  assert.match(text(card().querySelector(".rd-collect-blockers")), /1002 ainda na rua/);
+  assert.equal(
+    card().querySelector(".rd-collect-cta").hasAttribute("aria-describedby"),
+    false,
+  );
+  assert.match(
+    text(card().querySelector(".rd-collect-blockers")),
+    /1002 ainda na rua/,
+  );
 
   // 3) Forma de pagamento desconhecida: desativado ate responder a pergunta.
   const unknown = snapshot();
@@ -1747,10 +2033,16 @@ test("R2-B10: 'Acertar agora' obedece a regra do botao principal — sem resumo,
   await view.pushSnapshot(unknown);
   assert.equal(card().querySelector(".rd-collect-cta").disabled, true);
   await view.click(
-    card().querySelector('.rd-collect-unknown[data-delivery-id="s2"] .rd-collect-method[data-method="pix"]'),
+    card().querySelector(
+      '.rd-collect-unknown[data-delivery-id="s2"] .rd-collect-method[data-method="pix"]',
+    ),
   );
   assert.equal(text(card().querySelector(".rd-collect-cta")), "Acertar agora");
-  assert.equal(card().querySelector(".rd-collect-cta").disabled, false, "respondida a forma, acertar volta");
+  assert.equal(
+    card().querySelector(".rd-collect-cta").disabled,
+    false,
+    "respondida a forma, acertar volta",
+  );
   assert.equal(view.collectCalls().length, before);
 });
 
@@ -1776,18 +2068,34 @@ test("V3-FIN05 (6.0): recarregada, a corrida com acerto pendente diz 'Acertar ag
   await view.tab("collect");
   const card = () => view.$(`[data-run-id="${RUN_A}"]`);
   assert.ok(card(), "a corrida pendente continua em Recolher");
-  assert.equal(card().dataset.collect, "idle", "nada veio da memoria da sessao");
+  assert.equal(
+    card().dataset.collect,
+    "idle",
+    "nada veio da memoria da sessao",
+  );
   const cta = card().querySelector(".rd-collect-cta");
-  assert.equal(text(cta), "Acertar agora", "o acerto pendente e o do servidor, nao 'Recolher R$ …'");
+  assert.equal(
+    text(cta),
+    "Acertar agora",
+    "o acerto pendente e o do servidor, nao 'Recolher R$ …'",
+  );
   assert.equal(cta.disabled, false);
 
   const receipt = [...card().querySelectorAll("button")].find(
     (button) => text(button) === "Ver recibo",
   );
-  assert.ok(receipt, "o recibo que o servidor gravou fica acessivel depois do reload");
+  assert.ok(
+    receipt,
+    "o recibo que o servidor gravou fica acessivel depois do reload",
+  );
   await view.click(receipt);
-  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "o recibo abre");
-  const reads = view.calls.filter((call) => call.method === "deliveryRunReceipt");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-receipt[data-state]"),
+    "o recibo abre",
+  );
+  const reads = view.calls.filter(
+    (call) => call.method === "deliveryRunReceipt",
+  );
   assert.equal(reads.length, 1);
   assert.deepEqual(reads[0].args.slice(0, 2), [TOKEN, RUN_A]);
   assert.match(spaced(view.$("#rd-inspector")), /Recibo SRVPND/);
@@ -1803,7 +2111,10 @@ test("V3-FIN05 (6.0): recarregada, a corrida com acerto pendente diz 'Acertar ag
   assert.equal(view.collectCalls().length, 1);
   const [, runIdArg, body, options] = view.collectCalls()[0].args;
   assert.equal(runIdArg, RUN_A);
-  assert.deepEqual(body, { summaryVersion: "sv-aaaaaaaa", expectedCashCents: 10000 });
+  assert.deepEqual(body, {
+    summaryVersion: "sv-aaaaaaaa",
+    expectedCashCents: 10000,
+  });
   assert.equal(options.version, 4);
 });
 
@@ -1827,11 +2138,17 @@ test("6.0/6.3: o recibo pinta o NOME de quem recebeu, nunca o id do operador", a
   await view.tab("collect");
   await view.click(view.$(`[data-run-id="${RUN_A}"] .rd-collect-cta`));
   await view.click(view.buttonNamed("Ver recibo"));
-  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "o recibo abre");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-receipt[data-state]"),
+    "o recibo abre",
+  );
   const inspector = spaced(view.$("#rd-inspector"));
   assert.match(inspector, /Recibo OPERID/);
   assert.match(inspector, /Recebido por Marina Caixa/);
-  assert.match(inspector, /Recebido no balcão \d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}/);
+  assert.match(
+    inspector,
+    /Recebido no balcão \d{2}\/\d{2}\/\d{4},? \d{2}:\d{2}/,
+  );
   assert.equal(inspector.includes(OPERATOR_ID), false, "um UUID nao e um nome");
 });
 
@@ -1849,13 +2166,19 @@ test("6.3: sem nome no servidor, o recibo diz que nao ha nome — e ainda nunca 
     return {
       ...receipt,
       times: { ...receipt.times, collectedBy: unnamed, returnedBy: unnamed },
-      revisions: receipt.revisions.map((entry) => ({ ...entry, actor: unnamed })),
+      revisions: receipt.revisions.map((entry) => ({
+        ...entry,
+        actor: unnamed,
+      })),
     };
   };
   await view.tab("collect");
   await view.click(view.$(`[data-run-id="${RUN_A}"] .rd-collect-cta`));
   await view.click(view.buttonNamed("Ver recibo"));
-  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "o recibo abre");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-receipt[data-state]"),
+    "o recibo abre",
+  );
   const inspector = spaced(view.$("#rd-inspector"));
   assert.match(inspector, /Recebido por operador sem nome registrado/);
   assert.equal(inspector.includes(OPERATOR_ID), false, "um UUID nao e um nome");
@@ -1866,7 +2189,9 @@ test("6.3: sem nome no servidor, o recibo diz que nao ha nome — e ainda nunca 
 /* ------------------------------------------------------------------------ */
 
 test("U13: recolher exige delivery.deliver E delivery.return — sem as duas o resumo aparece e o botao nao nasce", async (t) => {
-  const view = await mount(t, { permissions: ["delivery.view", "delivery.deliver"] });
+  const view = await mount(t, {
+    permissions: ["delivery.view", "delivery.deliver"],
+  });
   await view.tab("collect");
   const card = view.$(`[data-run-id="${RUN_A}"]`);
   assert.ok(card.querySelector(".rd-collect-summary"));
@@ -1881,13 +2206,18 @@ test("U14: consulta que falha com dados na tela trava o comando e diz a idade; n
     throw new ApiError("down", 503, null);
   };
   await React.act(async () => {
-    await view.client.refetchQueries({ queryKey: ["delivery", "map-snapshot"] });
+    await view.client.refetchQueries({
+      queryKey: ["delivery", "map-snapshot"],
+    });
   });
   await view.flush();
   const card = view.$(`[data-run-id="${RUN_A}"]`);
   assert.ok(card, "os dados anteriores continuam na tela");
   assert.equal(card.querySelector(".rd-collect-cta").disabled, true);
-  assert.match(text(card), /Sem conexão com o servidor: recolha quando a conexão voltar\./);
+  assert.match(
+    text(card),
+    /Sem conexão com o servidor: recolha quando a conexão voltar\./,
+  );
   const stale = view.$(".rd-dock-stale");
   assert.ok(stale, "a idade dos dados e dita");
   assert.equal(stale.hasAttribute("data-failed"), true);
@@ -1919,7 +2249,10 @@ test("U23: setas/Home/End movem o foco entre cartoes; Enter abre o inspetor; Esc
   await view.key(cardA, "Enter");
   await view.flush();
   assert.ok(view.$("#rd-inspector"));
-  assert.equal(view.$("#rd-inspector").getAttribute("aria-label"), "Detalhes da corrida de Ana");
+  assert.equal(
+    view.$("#rd-inspector").getAttribute("aria-label"),
+    "Detalhes da corrida de Ana",
+  );
   await view.key(view.$("#rd-inspector"), "Escape");
   assert.equal(view.$("#rd-inspector"), null);
   // Escape com o inspetor fechado nao recolhe nem cancela nada.
@@ -1947,10 +2280,26 @@ test("M01a: antes do instantaneo a doca diz 'Carregando operacao' — nenhum zer
   assert.ok(skeleton);
   assert.equal(skeleton.getAttribute("role"), "status");
   assert.match(text(skeleton), /^Carregando operação/);
-  assert.equal(view.$(".rd-empty"), null, "fila limpa sem instantaneo seria mentira");
-  assert.equal(view.$(".rd-tab b"), null, "contagem sem instantaneo seria zero inventado");
-  assert.equal(view.$(".rd-tab[data-late]"), null, "atraso sem instantaneo seria invencao");
-  assert.equal(view.$(".rd-dock-overview"), null, "sem instantaneo, nem dinheiro nem ordenar");
+  assert.equal(
+    view.$(".rd-empty"),
+    null,
+    "fila limpa sem instantaneo seria mentira",
+  );
+  assert.equal(
+    view.$(".rd-tab b"),
+    null,
+    "contagem sem instantaneo seria zero inventado",
+  );
+  assert.equal(
+    view.$(".rd-tab[data-late]"),
+    null,
+    "atraso sem instantaneo seria invencao",
+  );
+  assert.equal(
+    view.$(".rd-dock-overview"),
+    null,
+    "sem instantaneo, nem dinheiro nem ordenar",
+  );
   await React.act(async () => release());
   await view.flush();
   assert.equal(view.$(".rd-dock-skeleton"), null);
@@ -2005,12 +2354,19 @@ test("M01c: servidor anterior (sem runs) — a parada nasce solo, sem codigo inv
     text(card.querySelector(".rd-collect-unavailable")),
     "Resumo do recolhimento indisponível nesta versão do servidor.",
   );
-  assert.equal(card.querySelector(".rd-collect-summary"), null, "nenhum numero sem resumo");
+  assert.equal(
+    card.querySelector(".rd-collect-summary"),
+    null,
+    "nenhum numero sem resumo",
+  );
   await view.tab("dispatched");
   // As duas paradas de Ana (s1, s2) NAO viram uma corrida inventada aqui:
   // cada uma aparece sozinha, como o servidor as deixou.
   assert.deepEqual(
-    view.$$(".rd-run-card").map((card) => card.dataset.runId).sort(),
+    view
+      .$$(".rd-run-card")
+      .map((card) => card.dataset.runId)
+      .sort(),
     ["solo:s1", "solo:s2", "solo:s3"].sort(),
   );
 });
@@ -2022,9 +2378,14 @@ test("M01c: servidor anterior (sem runs) — a parada nasce solo, sem codigo inv
 test("M05/M06: com um cartao selecionado a ordem congela; o que chega entra no fim como 'N novas' ate reordenar", async (t) => {
   const view = await mount(t);
   await view.tab("collect");
-  const order = () => view.$$('[data-band="collect"] > .rd-run-card').map((card) => card.dataset.runId);
+  const order = () =>
+    view
+      .$$('[data-band="collect"] > .rd-run-card')
+      .map((card) => card.dataset.runId);
   assert.deepEqual(order(), [RUN_A, RUN_C]);
-  await view.click(view.$(`[data-run-id="${RUN_A}"] .rd-runline-node[data-stop-id="s1"]`));
+  await view.click(
+    view.$(`[data-run-id="${RUN_A}"] .rd-runline-node[data-stop-id="s1"]`),
+  );
   const runD = runC({
     id: "run_01HNEWDDDDDDDD",
     courierId: "courier-d",
@@ -2047,12 +2408,20 @@ test("M05/M06: com um cartao selecionado a ordem congela; o que chega entra no f
   );
   next.runs = [runD, runA(), runC()];
   await view.pushSnapshot(next);
-  assert.deepEqual(order(), [RUN_A, RUN_C, runD.id], "a nova entra no fim, a ordem nao muda debaixo da mao");
+  assert.deepEqual(
+    order(),
+    [RUN_A, RUN_C, runD.id],
+    "a nova entra no fim, a ordem nao muda debaixo da mao",
+  );
   const chip = view.$(".rd-band-new");
   assert.ok(chip);
   assert.equal(text(chip), "1 nova · Reordenar");
   await view.click(chip);
-  assert.deepEqual(order(), [runD.id, RUN_A, RUN_C], "reordenar aplica a ordem do servidor");
+  assert.deepEqual(
+    order(),
+    [runD.id, RUN_A, RUN_C],
+    "reordenar aplica a ordem do servidor",
+  );
   assert.equal(view.$(".rd-band-new"), null);
   assert.ok(view.calls.every((call) => call.method === "deliveryMapSnapshot"));
 });
@@ -2060,15 +2429,29 @@ test("M05/M06: com um cartao selecionado a ordem congela; o que chega entra no f
 test("M06b: com um cartao selecionado, trocar o recorte (ficha ou busca) NAO e 'N novas': o recorte novo reinicia a ancoragem", async (t) => {
   const view = await mount(t);
   await view.tab("collect");
-  const order = () => view.$$('[data-band="collect"] > .rd-run-card').map((card) => card.dataset.runId);
+  const order = () =>
+    view
+      .$$('[data-band="collect"] > .rd-run-card:not([hidden])')
+      .map((card) => card.dataset.runId);
   assert.deepEqual(order(), [RUN_A, RUN_C]);
   // A ficha de Carla pressionada recorta a vista para a corrida dela...
-  const fiche = (name) => view.$$(".rd-courier").find((entry) => text(entry).includes(name));
+  const fiche = (name) =>
+    view.$$(".rd-courier").find((entry) => text(entry).includes(name));
   await view.click(fiche("Carla"));
   assert.equal(fiche("Carla").getAttribute("aria-pressed"), "true");
   assert.deepEqual(order(), [RUN_C]);
+  const cardC = view.$(`[data-run-id="${RUN_C}"]`);
+  cardC.focus();
+  await view.key(cardC, "Home");
+  assert.equal(
+    view.document.activeElement,
+    cardC,
+    "Home nao foca o cartao filtrado",
+  );
   // ...e um pino selecionado congela a ordem COM esse recorte (base = [C]).
-  await view.click(view.$(`[data-run-id="${RUN_C}"] .rd-runline-node[data-stop-id="s4"]`));
+  await view.click(
+    view.$(`[data-run-id="${RUN_C}"] .rd-runline-node[data-stop-id="s4"]`),
+  );
   assert.equal(globalThis.__deliveryMapProps.selectedId, "s4");
   // Trocar para a ficha de Ana: a corrida dela nao "chegou", foi pedida.
   // (Antes, tudo que casava com o recorte novo ia para o fim como "1 nova".)
@@ -2078,7 +2461,11 @@ test("M06b: com um cartao selecionado, trocar o recorte (ficha ou busca) NAO e '
   // Soltar a ficha: a lista inteira volta na ordem natural, sem chip.
   await view.click(fiche("Ana"));
   assert.equal(fiche("Ana").getAttribute("aria-pressed"), "false");
-  assert.deepEqual(order(), [RUN_A, RUN_C], "a ordem natural, nao [C, A] com A no fim");
+  assert.deepEqual(
+    order(),
+    [RUN_A, RUN_C],
+    "a ordem natural, nao [C, A] com A no fim",
+  );
   assert.equal(view.$(".rd-band-new"), null, "soltar a ficha nao e 'nova'");
   // O mesmo pela busca: recortar para Carla e depois limpar.
   const search = view.$('input[type="search"]');
@@ -2086,7 +2473,11 @@ test("M06b: com um cartao selecionado, trocar o recorte (ficha ou busca) NAO e '
   assert.deepEqual(order(), [RUN_C]);
   assert.equal(view.$(".rd-band-new"), null);
   await view.type(search, "");
-  assert.deepEqual(order(), [RUN_A, RUN_C], "limpar a busca nao empurra Ana para o fim");
+  assert.deepEqual(
+    order(),
+    [RUN_A, RUN_C],
+    "limpar a busca nao empurra Ana para o fim",
+  );
   assert.equal(view.$(".rd-band-new"), null, "resultado de busca nao e 'nova'");
   // A ancoragem continua valendo para o que CHEGA de fato com o filtro ativo.
   await view.type(search, "Cliente");
@@ -2113,7 +2504,11 @@ test("M06b: com um cartao selecionado, trocar o recorte (ficha ou busca) NAO e '
   );
   next.runs = [runD, runA(), runC()];
   await view.pushSnapshot(next);
-  assert.deepEqual(order(), [RUN_A, RUN_C, runD.id], "o que chegou entra no fim");
+  assert.deepEqual(
+    order(),
+    [RUN_A, RUN_C, runD.id],
+    "o que chegou entra no fim",
+  );
   assert.equal(text(view.$(".rd-band-new")), "1 nova · Reordenar");
   assert.ok(view.calls.every((call) => call.method === "deliveryMapSnapshot"));
 });
@@ -2142,7 +2537,10 @@ test("M13: com a conexao em tempo real caida a doca diz a idade e oferece recone
   // V2-U14 (incremento 7): o estado e a regiao viva; a idade ("sem atualizar
   // ha N min") ficou fora dela, para o relogio nao ser anunciado.
   assert.equal(stale.getAttribute("role"), null);
-  assert.match(text(stale.querySelector('[role="status"]')), /Sem conexão em tempo real/);
+  assert.match(
+    text(stale.querySelector('[role="status"]')),
+    /Sem conexão em tempo real/,
+  );
   assert.equal(stale.hasAttribute("data-failed"), false);
   assert.match(text(stale), /Sem conexão em tempo real/);
   assert.ok(view.$(`[data-run-id="${RUN_A}"]`), "a lista continua");
@@ -2170,21 +2568,25 @@ test("M13: com a conexao em tempo real caida a doca diz a idade e oferece recone
  */
 function selectorSpecificity(selector) {
   const score = [0, 0, 0];
-  const add = (other) => other.forEach((value, index) => (score[index] += value));
+  const add = (other) =>
+    other.forEach((value, index) => (score[index] += value));
   let rest = selector.replace(/::?(before|after|placeholder|marker)\b/g, () => {
     score[2] += 1;
     return " ";
   });
-  rest = rest.replace(/:(is|not|where|has)\(((?:[^()]|\([^()]*\))*)\)/g, (_, fn, args) => {
-    if (fn !== "where") {
-      const best = splitSelectorList(args)
-        .map(selectorSpecificity)
-        .sort(compareSpecificity)
-        .at(-1);
-      if (best) add(best);
-    }
-    return " ";
-  });
+  rest = rest.replace(
+    /:(is|not|where|has)\(((?:[^()]|\([^()]*\))*)\)/g,
+    (_, fn, args) => {
+      if (fn !== "where") {
+        const best = splitSelectorList(args)
+          .map(selectorSpecificity)
+          .sort(compareSpecificity)
+          .at(-1);
+        if (best) add(best);
+      }
+      return " ";
+    },
+  );
   rest = rest.replace(/\[[^\]]*\]/g, () => {
     score[1] += 1;
     return " ";
@@ -2289,19 +2691,47 @@ async function applyDockStyles(view) {
 /** Dinheiro: numa linha, sem reticencia, sem quebra dentro do numero. */
 function assertMoneyWhole(style, element, label) {
   assert.ok(element, `${label}: elemento ausente`);
-  assert.equal(style(element, "white-space"), "nowrap", `${label}: o valor pode quebrar`);
-  assert.notEqual(style(element, "text-overflow"), "ellipsis", `${label}: reticencia em dinheiro`);
-  assert.notEqual(style(element, "overflow-wrap"), "anywhere", `${label}: quebra dentro do numero`);
+  assert.equal(
+    style(element, "white-space"),
+    "nowrap",
+    `${label}: o valor pode quebrar`,
+  );
+  assert.notEqual(
+    style(element, "text-overflow"),
+    "ellipsis",
+    `${label}: reticencia em dinheiro`,
+  );
+  assert.notEqual(
+    style(element, "overflow-wrap"),
+    "anywhere",
+    `${label}: quebra dentro do numero`,
+  );
 }
 
 /** Nome/endereco: ate duas linhas, reticencia na segunda. */
 function assertTwoLines(style, element, label) {
   assert.ok(element, `${label}: elemento ausente`);
-  assert.equal(style(element, "-webkit-line-clamp"), "2", `${label}: sem teto de 2 linhas`);
-  assert.equal(style(element, "display"), "-webkit-box", `${label}: o teto de linhas nao pega`);
+  assert.equal(
+    style(element, "-webkit-line-clamp"),
+    "2",
+    `${label}: sem teto de 2 linhas`,
+  );
+  assert.equal(
+    style(element, "display"),
+    "-webkit-box",
+    `${label}: o teto de linhas nao pega`,
+  );
   assert.equal(style(element, "overflow"), "hidden", `${label}: transborda`);
-  assert.equal(style(element, "text-overflow"), "ellipsis", `${label}: corta sem reticencia`);
-  assert.equal(style(element, "white-space"), "normal", `${label}: preso numa linha`);
+  assert.equal(
+    style(element, "text-overflow"),
+    "ellipsis",
+    `${label}: corta sem reticencia`,
+  );
+  assert.equal(
+    style(element, "white-space"),
+    "normal",
+    `${label}: preso numa linha`,
+  );
 }
 
 test("U10: endereco de 200 caracteres e R$ 12.345,67 — o valor aparece inteiro; o texto completo existe em title/aria e no inspetor", async (t) => {
@@ -2313,7 +2743,8 @@ test("U10: endereco de 200 caracteres e R$ 12.345,67 — o valor aparece inteiro
   assert.equal(longAddress.length, 200);
   const longName =
     "Maria Aparecida Conceicao de Souza Albuquerque Figueiredo Nascimento dos Santos";
-  const courierName = "Wellington Aparecido Rodrigues da Silva Cavalcanti de Oliveira";
+  const courierName =
+    "Wellington Aparecido Rodrigues da Silva Cavalcanti de Oliveira";
   const data = snapshot();
   data.couriers[0] = courier({ name: courierName });
   data.deliveries[0] = stop({
@@ -2357,7 +2788,12 @@ test("U10: endereco de 200 caracteres e R$ 12.345,67 — o valor aparece inteiro
         expectedCashCents: 1_234_567,
         cashSalesCents: 1_232_567,
         electronic: [
-          { deliveryId: "s2", method: "PIX_EXTERNAL", cents: 1_234_567, declared: true },
+          {
+            deliveryId: "s2",
+            method: "PIX_EXTERNAL",
+            cents: 1_234_567,
+            declared: true,
+          },
         ],
       }),
     }),
@@ -2371,15 +2807,26 @@ test("U10: endereco de 200 caracteres e R$ 12.345,67 — o valor aparece inteiro
   const row = view.$('[data-delivery-id="p1"]');
   assert.ok(row, "o pedido longo esta na fila");
   assert.equal(text(row.querySelector(".rd-row-money b")), "R$ 12.345,67");
-  assertMoneyWhole(style, row.querySelector(".rd-row-money b"), "valor da linha");
+  assertMoneyWhole(
+    style,
+    row.querySelector(".rd-row-money b"),
+    "valor da linha",
+  );
   const where = row.querySelector(".rd-row-where");
-  assert.equal(text(where), longAddress, "o endereco inteiro esta no DOM (leitor de tela le tudo)");
+  assert.equal(
+    text(where),
+    longAddress,
+    "o endereco inteiro esta no DOM (leitor de tela le tudo)",
+  );
   assert.equal(where.getAttribute("title"), longAddress, "e no title");
   assertTwoLines(style, where, "endereco da linha");
   const who = row.querySelector(".rd-row-who");
   assert.equal(who.getAttribute("title"), longName);
   assertTwoLines(style, who, "nome da linha");
-  assert.ok(row.getAttribute("aria-label").includes(longName), "o nome inteiro no rotulo da linha");
+  assert.ok(
+    row.getAttribute("aria-label").includes(longName),
+    "o nome inteiro no rotulo da linha",
+  );
 
   // O cartao de corrida em "Recolher".
   await view.tab("collect");
@@ -2407,22 +2854,46 @@ test("U10: endereco de 200 caracteres e R$ 12.345,67 — o valor aparece inteiro
   const head = inspector.querySelector(".rd-inspector-head strong");
   assert.equal(head.getAttribute("title"), courierName);
   assertTwoLines(style, head, "entregador no inspetor");
-  const stopS1 = inspector.querySelector('.rd-inspector-stop[data-stop-id="s1"]');
+  const stopS1 = inspector.querySelector(
+    '.rd-inspector-stop[data-stop-id="s1"]',
+  );
   const facts = [...stopS1.querySelectorAll(".rd-inspector-facts > div")];
-  const addressFact = facts.find((fact) => text(fact.querySelector("dt")) === "Endereço");
+  const addressFact = facts.find(
+    (fact) => text(fact.querySelector("dt")) === "Endereço",
+  );
   const addressText = addressFact.querySelector("dd");
-  assert.equal(text(addressText), longAddress, "o inspetor tem o endereco integral");
+  assert.equal(
+    text(addressText),
+    longAddress,
+    "o inspetor tem o endereco integral",
+  );
   assert.notEqual(style(addressText, "-webkit-line-clamp"), "2");
-  assert.notEqual(style(addressText, "overflow"), "hidden", "no inspetor o endereco nao e cortado");
-  const paymentFact = facts.find((fact) => text(fact.querySelector("dt")) === "Pagamento");
+  assert.notEqual(
+    style(addressText, "overflow"),
+    "hidden",
+    "no inspetor o endereco nao e cortado",
+  );
+  const paymentFact = facts.find(
+    (fact) => text(fact.querySelector("dt")) === "Pagamento",
+  );
   const paymentValue = paymentFact.querySelector("dd b");
   assert.match(text(paymentValue), /R\$ 12\.345,67$/);
   assertMoneyWhole(style, paymentValue, "valor no inspetor");
   // A linha da parada dentro do inspetor tambem tem o texto inteiro no title.
   const inspectorRow = stopS1.querySelector('[data-delivery-id="s1"]');
-  assert.equal(inspectorRow.querySelector(".rd-row-where").getAttribute("title"), longAddress);
-  assert.equal(text(inspectorRow.querySelector(".rd-row-money b")), "R$ 12.345,67");
-  assertMoneyWhole(style, inspectorRow.querySelector(".rd-row-money b"), "valor da linha no inspetor");
+  assert.equal(
+    inspectorRow.querySelector(".rd-row-where").getAttribute("title"),
+    longAddress,
+  );
+  assert.equal(
+    text(inspectorRow.querySelector(".rd-row-money b")),
+    "R$ 12.345,67",
+  );
+  assertMoneyWhole(
+    style,
+    inspectorRow.querySelector(".rd-row-money b"),
+    "valor da linha no inspetor",
+  );
   assert.equal(
     style(inspectorRow.querySelector(".rd-row-side"), "min-inline-size"),
     "max-content",
@@ -2465,20 +2936,56 @@ test("U04: a fila de saidas diz o motivo do SERVIDOR — pronto (com hora), na c
   assert.equal("kitchenState" in oldServer, false);
   const data = snapshot();
   data.deliveries.push(
-    queued("q1", "3001", { kitchenState: "READY", kitchenReadyAt: readyAt, scheduledFor: null }),
-    queued("q2", "3002", { kitchenState: "READY", kitchenReadyAt: null, scheduledFor: null }),
-    queued("q3", "3003", { kitchenState: "IN_KITCHEN", kitchenReadyAt: null, scheduledFor: null }),
-    queued("q4", "3004", { kitchenState: null, kitchenReadyAt: null, scheduledFor: scheduledAt }),
-    queued("q5", "3005", { kitchenState: null, kitchenReadyAt: null, scheduledFor: null }),
+    queued("q1", "3001", {
+      kitchenState: "READY",
+      kitchenReadyAt: readyAt,
+      scheduledFor: null,
+    }),
+    queued("q2", "3002", {
+      kitchenState: "READY",
+      kitchenReadyAt: null,
+      scheduledFor: null,
+    }),
+    queued("q3", "3003", {
+      kitchenState: "IN_KITCHEN",
+      kitchenReadyAt: null,
+      scheduledFor: null,
+    }),
+    queued("q4", "3004", {
+      kitchenState: null,
+      kitchenReadyAt: null,
+      scheduledFor: scheduledAt,
+    }),
+    queued("q5", "3005", {
+      kitchenState: null,
+      kitchenReadyAt: null,
+      scheduledFor: null,
+    }),
     oldServer,
     // Reserva que ja passou nao segura mais nada.
-    queued("q7", "3007", { kitchenState: null, kitchenReadyAt: null, scheduledFor: iso(30) }),
+    queued("q7", "3007", {
+      kitchenState: null,
+      kitchenReadyAt: null,
+      scheduledFor: iso(30),
+    }),
     // Cozinha e reserva sao fatos independentes: os dois aparecem.
-    queued("q8", "3008", { kitchenState: "IN_KITCHEN", kitchenReadyAt: null, scheduledFor: scheduledAt }),
+    queued("q8", "3008", {
+      kitchenState: "IN_KITCHEN",
+      kitchenReadyAt: null,
+      scheduledFor: scheduledAt,
+    }),
     // Hora ilegivel nao entra (e nao derruba a linha).
-    queued("q9", "3009", { kitchenState: "READY", kitchenReadyAt: "ontem", scheduledFor: "logo" }),
+    queued("q9", "3009", {
+      kitchenState: "READY",
+      kitchenReadyAt: "ontem",
+      scheduledFor: "logo",
+    }),
     // Valor que esta versao nao conhece nao vira motivo.
-    queued("q10", "3010", { kitchenState: "PLATING", kitchenReadyAt: null, scheduledFor: null }),
+    queued("q10", "3010", {
+      kitchenState: "PLATING",
+      kitchenReadyAt: null,
+      scheduledFor: null,
+    }),
     // Atribuida (ainda na fila): o motivo e da comanda, nunca do motoboy.
     queued("q11", "3011", {
       status: "ASSIGNED",
@@ -2507,7 +3014,11 @@ test("U04: a fila de saidas diz o motivo do SERVIDOR — pronto (com hora), na c
   assert.equal(text(reason("q4")), `Agendado ${scheduledTime}`);
   assert.equal(reason("q4").dataset.kitchen, "scheduled");
   assert.equal(text(reason("q8")), `Na cozinha · Agendado ${scheduledTime}`);
-  assert.equal(text(reason("q9")), "Pronto para sair", "hora ilegivel some da frase");
+  assert.equal(
+    text(reason("q9")),
+    "Pronto para sair",
+    "hora ilegivel some da frase",
+  );
 
   // Nunca "pronto" por ausencia: nulo, servidor antigo, reserva vencida, valor desconhecido.
   for (const id of ["q5", "q6", "q7", "q10"]) {
@@ -2526,12 +3037,19 @@ test("U04: a fila de saidas diz o motivo do SERVIDOR — pronto (com hora), na c
 
   // Em en-US as chaves existem com a mesma interpolacao.
   // `delivery.queue` mora na parte lazy da Central desde 27/09/2026.
-  const { default: enUS } = await import("../i18n/locales/parts/en-US.delivery.ts");
+  const { default: enUS } =
+    await import("../i18n/locales/parts/en-US.delivery.ts");
   assert.equal(enUS.delivery.queue.kitchen.ready, "Ready to go");
-  assert.equal(enUS.delivery.queue.kitchen.readyAt, "Ready to go · ready at {{time}}");
+  assert.equal(
+    enUS.delivery.queue.kitchen.readyAt,
+    "Ready to go · ready at {{time}}",
+  );
   assert.equal(enUS.delivery.queue.kitchen.inKitchen, "In the kitchen");
   assert.equal(enUS.delivery.queue.scheduled, "Scheduled {{time}}");
-  assert.ok(view.calls.every((call) => call.method === "deliveryMapSnapshot"), "ler o motivo nao chama nada");
+  assert.ok(
+    view.calls.every((call) => call.method === "deliveryMapSnapshot"),
+    "ler o motivo nao chama nada",
+  );
 });
 
 /* ------------------------------------------------------------------------ */
@@ -2567,7 +3085,8 @@ function branchBSnapshot() {
 
 test("D04/P31: trocar de filial na mesma sessao — nada da filial A (instantaneo, recibos, corrida) aparece depois de trocar para B", async (t) => {
   const view = await mount(t, { scope: "tenant-1:branch-a" });
-  view.handlers.deliveryRunCollect = async () => settledResult(RUN_A, "rcpt_00000BRANCHA");
+  view.handlers.deliveryRunCollect = async () =>
+    settledResult(RUN_A, "rcpt_00000BRANCHA");
   view.handlers.deliveryRunReceipt = async () =>
     receiptOf("rcpt_00000BRANCHA", { settled: true });
   await view.tab("collect");
@@ -2575,8 +3094,15 @@ test("D04/P31: trocar de filial na mesma sessao — nada da filial A (instantane
   // A filial A deixou rastro na tela: corridas, cliente e o recibo aberto
   // (desde 6.3 o recibo vive no inspetor; a lista da sessao saiu).
   await view.click(view.buttonNamed("Ver recibo"));
-  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "o recibo abre");
-  assert.match(spaced(view.$("#rd-inspector")), /Recibo RANCHA/, "o recibo da filial A esta na tela");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-receipt[data-state]"),
+    "o recibo abre",
+  );
+  assert.match(
+    spaced(view.$("#rd-inspector")),
+    /Recibo RANCHA/,
+    "o recibo da filial A esta na tela",
+  );
   assert.match(text(view.$("#root")), /Ana/);
 
   // A troca: o /me traz outra filial, a sessao isola o cache (a MESMA funcao
@@ -2587,25 +3113,46 @@ test("D04/P31: trocar de filial na mesma sessao — nada da filial A (instantane
     new Promise((resolve) => {
       releaseB = () => resolve(branchBSnapshot());
     });
-  const { clearSessionQueryCache } = await import("./session-query-isolation.js");
+  const { clearSessionQueryCache } =
+    await import("./session-query-isolation.js");
   await React.act(async () => {
     await clearSessionQueryCache(view.client);
   });
   assert.equal(
-    view.client.getQueryCache().findAll({ queryKey: ["delivery"] }).filter((query) => query.state.data !== undefined).length,
+    view.client
+      .getQueryCache()
+      .findAll({ queryKey: ["delivery"] })
+      .filter((query) => query.state.data !== undefined).length,
     0,
     "o cache da operacao da filial A foi limpo",
   );
   await view.renderScope("tenant-1:branch-b");
 
   const screen = () => text(view.$("#root"));
-  for (const trace of ["Ana", "Bruno", "Carla", "Cliente Um", "Cliente Dois", "ABCDEF", "RANCHA", "Marina Caixa"]) {
-    assert.doesNotMatch(screen(), new RegExp(trace), `a filial A apareceu na B: ${trace}`);
+  for (const trace of [
+    "Ana",
+    "Bruno",
+    "Carla",
+    "Cliente Um",
+    "Cliente Dois",
+    "ABCDEF",
+    "RANCHA",
+    "Marina Caixa",
+  ]) {
+    assert.doesNotMatch(
+      screen(),
+      new RegExp(trace),
+      `a filial A apareceu na B: ${trace}`,
+    );
   }
   assert.equal(view.$(".rd-run-card"), null);
   assert.equal(view.$("[data-delivery-id]"), null);
   assert.equal(view.$("#rd-inspector"), null);
-  assert.match(screen(), /Carregando operação/, "enquanto a B nao responde, a doca diz que esta carregando");
+  assert.match(
+    screen(),
+    /Carregando operação/,
+    "enquanto a B nao responde, a doca diz que esta carregando",
+  );
 
   // A filial B responde: so ela na tela.
   await React.act(async () => releaseB());
@@ -2617,7 +3164,11 @@ test("D04/P31: trocar de filial na mesma sessao — nada da filial A (instantane
   );
   assert.match(screen(), /Zeca/);
   for (const trace of ["Ana", "Bruno", "Carla", "Cliente Um", "ABCDEF"]) {
-    assert.doesNotMatch(screen(), new RegExp(trace), `a filial A voltou: ${trace}`);
+    assert.doesNotMatch(
+      screen(),
+      new RegExp(trace),
+      `a filial A voltou: ${trace}`,
+    );
   }
 });
 
@@ -2633,7 +3184,8 @@ test("D04/P31: o painel monta a doca com a chave da FILIAL (tenant + filial)", a
     "sem a chave da filial a doca guarda o instantaneo e os recibos da filial anterior",
   );
   // E a troca de filial e mudanca de autorizacao: limpa o cache da sessao.
-  const { authorizationFingerprint } = await import("./authorization-session.ts");
+  const { authorizationFingerprint } =
+    await import("./authorization-session.ts");
   const user = {
     id: "u1",
     tenantId: "tenant-1",
@@ -2646,7 +3198,10 @@ test("D04/P31: o painel monta a doca com a chave da FILIAL (tenant + filial)", a
     authorizationFingerprint({ ...user, branchId: "branch-b" }),
     "a filial faz parte da impressao digital que dispara isolateSessionQueries",
   );
-  const auth = await readFile(new URL("../auth/auth-context.tsx", import.meta.url), "utf8");
+  const auth = await readFile(
+    new URL("../auth/auth-context.tsx", import.meta.url),
+    "utf8",
+  );
   assert.match(auth, /if \(advance\.changed\) \{\s*isolateSessionQueries\(\);/);
 });
 
@@ -2699,7 +3254,11 @@ function closedRunReceipt(over = {}) {
       },
     ],
     current: {
-      ...staffReceipt({ runId: RUN_CLOSED, receiptId: RECEIPT_CLOSED, settled: true }).current,
+      ...staffReceipt({
+        runId: RUN_CLOSED,
+        receiptId: RECEIPT_CLOSED,
+        settled: true,
+      }).current,
       custody: {
         expectedCashCents: 10000,
         cashSalesCents: 8000,
@@ -2732,7 +3291,8 @@ test("V3-FIN02 (6.3): doca recem-montada, corrida fora do instantaneo — histor
     false,
     "a corrida fechada nao esta no instantaneo",
   );
-  view.handlers.deliveryRunHistory = async () => historyPage([closedHistoryItem()]);
+  view.handlers.deliveryRunHistory = async () =>
+    historyPage([closedHistoryItem()]);
   view.handlers.deliveryRunReceipt = async () => closedRunReceipt();
   await view.tab("delivered");
   const button = historyButton(view, "delivered");
@@ -2740,17 +3300,23 @@ test("V3-FIN02 (6.3): doca recem-montada, corrida fora do instantaneo — histor
   assert.equal(text(button), "Histórico de corridas");
   await view.click(button);
   await view.waitFor(
-    () => view.$(`#rd-inspector .rr-line-button[data-history-run="${RUN_CLOSED}"]`),
+    () =>
+      view.$(`#rd-inspector .rr-line-button[data-history-run="${RUN_CLOSED}"]`),
     "o historico lista a corrida fechada",
   );
   const [token, query] = view.historyCalls()[0].args;
   assert.equal(token, TOKEN);
   assert.deepEqual(query, { state: "ALL", limit: 30 });
-  const row = view.$(`#rd-inspector .rr-line-button[data-history-run="${RUN_CLOSED}"]`);
+  const row = view.$(
+    `#rd-inspector .rr-line-button[data-history-run="${RUN_CLOSED}"]`,
+  );
   assert.match(spaced(row), /^Corrida D9QZT7 Bruno Saiu /);
   assert.match(spaced(row), /Dinheiro acertado/);
   await view.click(row);
-  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "o recibo abre");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-receipt[data-state]"),
+    "o recibo abre",
+  );
   const receipt = spaced(view.$("#rd-inspector .rr-receipt"));
   assert.match(receipt, /Recibo CLOSD1/);
   assert.match(receipt, /Esperado R\$ 100,00/);
@@ -2758,29 +3324,51 @@ test("V3-FIN02 (6.3): doca recem-montada, corrida fora do instantaneo — histor
   assert.match(receipt, /Diferença -R\$ 10,00/);
   assert.match(receipt, /Motivo faltou troco na volta/);
   assert.match(receipt, /Recebido por Marina Caixa/);
-  assert.equal(receipt.includes(OPERATOR_ID), false, "o id do operador nunca e nome");
+  assert.equal(
+    receipt.includes(OPERATOR_ID),
+    false,
+    "o id do operador nunca e nome",
+  );
   // O fundo e custodia, fora do caixa; a remuneracao e um bloco IRMAO.
   assert.match(receipt, /Fundo de troco R\$ 20,00 custódia, fora do caixa/);
-  const earnings = spaced(view.$('#rd-inspector [data-section="remuneration"]'));
-  assert.match(earnings, /Remuneração do entregador calculada · não descontada do dinheiro da loja/);
+  const earnings = spaced(
+    view.$('#rd-inspector [data-section="remuneration"]'),
+  );
+  assert.match(
+    earnings,
+    /Remuneração do entregador calculada · não descontada do dinheiro da loja/,
+  );
   assert.doesNotMatch(earnings, /\bpag[ao]\b/i, "remuneracao nunca e 'paga'");
   const cash = spaced(view.$('#rd-inspector [data-section="cash"]'));
-  assert.doesNotMatch(cash, /Remuneração|R\$ 12,00/, "a remuneracao nao entra na especie");
+  assert.doesNotMatch(
+    cash,
+    /Remuneração|R\$ 12,00/,
+    "a remuneracao nao entra na especie",
+  );
   // Quatro relogios separados: presenca, gesto, acerto e fechamento.
   assert.deepEqual(
-    view.$$('#rd-inspector [data-section="times"] [data-row]').map((node) => node.dataset.row),
+    view
+      .$$('#rd-inspector [data-section="times"] [data-row]')
+      .map((node) => node.dataset.row),
     ["presence", "gesture", "settlement", "closure"],
   );
-  const reads = view.calls.filter((call) => call.method === "deliveryRunReceipt");
+  const reads = view.calls.filter(
+    (call) => call.method === "deliveryRunReceipt",
+  );
   assert.equal(reads.length, 1);
   assert.deepEqual(reads[0].args.slice(0, 2), [TOKEN, RUN_CLOSED]);
   // O painel oferece voltar ao historico, sem reler nada.
   await view.click(view.buttonNamed("Voltar ao histórico"));
   await view.waitFor(
-    () => view.$(`#rd-inspector .rr-line-button[data-history-run="${RUN_CLOSED}"]`),
+    () =>
+      view.$(`#rd-inspector .rr-line-button[data-history-run="${RUN_CLOSED}"]`),
     "de volta ao historico, com a mesma corrida",
   );
-  assert.equal(view.$("#rd-inspector .rr-receipt"), null, "o recibo saiu do painel");
+  assert.equal(
+    view.$("#rd-inspector .rr-receipt"),
+    null,
+    "o recibo saiu do painel",
+  );
 });
 
 test("V2-P30 (6.3): nenhuma leitura do historico na montagem nem no poll do instantaneo; pagina de 30; a seguinte so no toque", async (t) => {
@@ -2792,10 +3380,15 @@ test("V2-P30 (6.3): nenhuma leitura do historico na montagem nem no poll do inst
   await view.flush();
   await view.flush();
   assert.ok(
-    view.calls.filter((call) => call.method === "deliveryMapSnapshot").length >= 2,
+    view.calls.filter((call) => call.method === "deliveryMapSnapshot").length >=
+      2,
     "o instantaneo foi relido",
   );
-  assert.equal(view.historyCalls().length, 0, "montagem e poll nao leem o historico");
+  assert.equal(
+    view.historyCalls().length,
+    0,
+    "montagem e poll nao leem o historico",
+  );
   const page = (from) =>
     Array.from({ length: 30 }, (_, index) =>
       closedHistoryItem({
@@ -2808,20 +3401,38 @@ test("V2-P30 (6.3): nenhuma leitura do historico na montagem nem no poll do inst
       ? historyPage(page(30), { hasMore: false, nextCursor: null })
       : historyPage(page(0), { hasMore: true, nextCursor: "cursor-page-2" });
   await view.click(historyButton(view, "collect"));
-  await view.waitFor(() => view.$$("#rd-inspector .rr-line-button").length > 0, "primeira pagina");
+  await view.waitFor(
+    () => view.$$("#rd-inspector .rr-line-button").length > 0,
+    "primeira pagina",
+  );
   assert.equal(view.historyCalls().length, 1);
-  assert.equal(view.$$("#rd-inspector .rr-line-button").length, 30, "no maximo `limit` linhas");
+  assert.equal(
+    view.$$("#rd-inspector .rr-line-button").length,
+    30,
+    "no maximo `limit` linhas",
+  );
   // O poll seguinte do instantaneo com o historico aberto: nada relido.
   await React.act(async () => {
     await view.client.invalidateQueries({ queryKey: ["delivery"] });
   });
   await view.flush();
-  assert.equal(view.historyCalls().length, 1, "o poll do instantaneo nao rele o historico");
+  assert.equal(
+    view.historyCalls().length,
+    1,
+    "o poll do instantaneo nao rele o historico",
+  );
   await view.click(view.buttonNamed("Carregar mais"));
-  await view.waitFor(() => view.$$("#rd-inspector .rr-line-button").length === 60, "segunda pagina");
+  await view.waitFor(
+    () => view.$$("#rd-inspector .rr-line-button").length === 60,
+    "segunda pagina",
+  );
   assert.equal(view.historyCalls().length, 2);
   assert.equal(view.historyCalls()[1].args[1].cursor, "cursor-page-2");
-  assert.equal(view.buttonNamed("Carregar mais"), undefined, "sem mais paginas, sem botao");
+  assert.equal(
+    view.buttonNamed("Carregar mais"),
+    undefined,
+    "sem mais paginas, sem botao",
+  );
 });
 
 test("6.3: os filtros do historico — Pendentes com o selo do servidor, entregador, busca com atraso e periodo", async (t) => {
@@ -2829,34 +3440,79 @@ test("6.3: os filtros do historico — Pendentes com o selo do servidor, entrega
   view.handlers.deliveryRunHistory = async (_token, query) =>
     historyPage(
       query.state === "PENDING"
-        ? [historyItem({ runId: RUN_CLOSED, receiptId: RECEIPT_CLOSED, courier: { id: "courier-b", name: "Bruno" } })]
+        ? [
+            historyItem({
+              runId: RUN_CLOSED,
+              receiptId: RECEIPT_CLOSED,
+              courier: { id: "courier-b", name: "Bruno" },
+            }),
+          ]
         : [closedHistoryItem()],
       { pendingCount: 1 },
     );
   await view.tab("collect");
   await view.click(historyButton(view, "collect"));
-  await view.waitFor(() => view.$("#rd-inspector .rr-line-button"), "historico");
-  const chips = () => view.$$('#rd-inspector .rr-chips[role="group"]')[0].querySelectorAll("button");
-  assert.deepEqual([...chips()].map((chip) => spaced(chip)), ["Pendentes 1", "Encerradas", "Todas"]);
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-line-button"),
+    "historico",
+  );
+  const chips = () =>
+    view
+      .$$('#rd-inspector .rr-chips[role="group"]')[0]
+      .querySelectorAll("button");
+  assert.deepEqual(
+    [...chips()].map((chip) => spaced(chip)),
+    ["Pendentes 1", "Encerradas", "Todas"],
+  );
   await view.click([...chips()][0]);
-  await view.waitFor(() => view.historyCalls().some((call) => call.args[1].state === "PENDING"), "filtro pendentes");
-  assert.match(spaced(view.$("#rd-inspector .rr-line-button")), /acerto pendente/);
+  await view.waitFor(
+    () => view.historyCalls().some((call) => call.args[1].state === "PENDING"),
+    "filtro pendentes",
+  );
+  assert.match(
+    spaced(view.$("#rd-inspector .rr-line-button")),
+    /acerto pendente/,
+  );
   // Entregador: as opcoes sao as da doca.
   const select = view.$("#rd-inspector select");
-  assert.deepEqual([...select.options].map((option) => option.textContent), ["Todos os entregadores", "Ana", "Bruno", "Carla"]);
+  assert.deepEqual(
+    [...select.options].map((option) => option.textContent),
+    ["Todos os entregadores", "Ana", "Bruno", "Carla"],
+  );
   await React.act(async () => {
     select.value = "courier-b";
     select.dispatchEvent(new view.window.Event("change", { bubbles: true }));
   });
-  await view.waitFor(() => view.historyCalls().some((call) => call.args[1].courierId === "courier-b"), "filtro entregador");
+  await view.waitFor(
+    () =>
+      view
+        .historyCalls()
+        .some((call) => call.args[1].courierId === "courier-b"),
+    "filtro entregador",
+  );
   // Busca: so o que a API aceita, e so depois da digitacao parar.
   const before = view.historyCalls().length;
   await view.type(view.$('#rd-inspector input[type="search"]'), "#1001!");
-  assert.equal(view.historyCalls().length, before, "cada tecla nao vira consulta");
-  await view.waitFor(() => view.historyCalls().some((call) => call.args[1].q === "#1001"), "busca com atraso");
+  assert.equal(
+    view.historyCalls().length,
+    before,
+    "cada tecla nao vira consulta",
+  );
+  await view.waitFor(
+    () => view.historyCalls().some((call) => call.args[1].q === "#1001"),
+    "busca com atraso",
+  );
   // Periodo: hoje e um dia da filial (de = ate).
   await view.click(view.buttonNamed("Hoje"));
-  await view.waitFor(() => view.historyCalls().some((call) => call.args[1].from && call.args[1].from === call.args[1].to), "periodo hoje");
+  await view.waitFor(
+    () =>
+      view
+        .historyCalls()
+        .some(
+          (call) => call.args[1].from && call.args[1].from === call.args[1].to,
+        ),
+    "periodo hoje",
+  );
 });
 
 test("V3-FIN04 (6.3): nada a receber na porta — o recibo nunca imprime 'Contado R$ 0,00'", async (t) => {
@@ -2888,31 +3544,58 @@ test("V3-FIN04 (6.3): nada a receber na porta — o recibo nunca imprime 'Contad
     ]);
   view.handlers.deliveryRunReceipt = async () => ({
     ...base,
-    state: { financial: "SETTLED_NOTHING_TO_RECEIVE", settlement: "SETTLED", pendingReason: null },
+    state: {
+      financial: "SETTLED_NOTHING_TO_RECEIVE",
+      settlement: "SETTLED",
+      pendingReason: null,
+    },
     current: {
       ...base.current,
       custody: nothing,
       electronic: [],
       prepaid: [
-        { deliveryId: "s1", stopCode: "1001", cents: 8000, proof: "BILL_ZERO_BALANCE" },
-        { deliveryId: "s2", stopCode: "1002", cents: 3500, proof: "PARTNER_APP" },
+        {
+          deliveryId: "s1",
+          stopCode: "1001",
+          cents: 8000,
+          proof: "BILL_ZERO_BALANCE",
+        },
+        {
+          deliveryId: "s2",
+          stopCode: "1002",
+          cents: 3500,
+          proof: "PARTNER_APP",
+        },
       ],
-      ledgerRefs: { paymentIds: [], cashRegisterIds: [], commandId: RECEIPT_CLOSED },
+      ledgerRefs: {
+        paymentIds: [],
+        cashRegisterIds: [],
+        commandId: RECEIPT_CLOSED,
+      },
     },
     revisions: base.revisions.map((entry) => ({ ...entry, custody: nothing })),
   });
   await view.tab("delivered");
   await view.click(historyButton(view, "delivered"));
-  await view.waitFor(() => view.$("#rd-inspector .rr-line-button"), "historico");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-line-button"),
+    "historico",
+  );
   const row = spaced(view.$("#rd-inspector .rr-line-button"));
   assert.match(row, /Nada a receber na porta/);
   assert.doesNotMatch(row, /Contado R\$ 0,00/);
   await view.click(view.$("#rd-inspector .rr-line-button"));
-  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "o recibo abre");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-receipt[data-state]"),
+    "o recibo abre",
+  );
   const receipt = spaced(view.$("#rd-inspector .rr-receipt"));
   assert.match(receipt, /Nada a receber na porta/);
   assert.match(receipt, /Contagem nada em espécie para contar/);
-  assert.match(receipt, /Pré-pagos Parada 1001 R\$ 80,00 conta quitada antes da saída Parada 1002 R\$ 35,00 no aplicativo do parceiro/);
+  assert.match(
+    receipt,
+    /Pré-pagos Parada 1001 R\$ 80,00 conta quitada antes da saída Parada 1002 R\$ 35,00 no aplicativo do parceiro/,
+  );
   assert.match(receipt, /Pagamentos nada a receber na porta/);
   assert.doesNotMatch(receipt, /Contado R\$ 0,00/);
   assert.doesNotMatch(receipt, /Contado\s*R\$\s*0,00/);
@@ -2967,19 +3650,33 @@ test("V3-FIN03 (6.3): a linha do tempo mostra as revisoes da mais antiga para a 
   view.handlers.deliveryRunReceipt = async () => receipt;
   await view.tab("delivered");
   await view.click(historyButton(view, "delivered"));
-  await view.waitFor(() => view.$("#rd-inspector .rr-line-button"), "historico");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-line-button"),
+    "historico",
+  );
   assert.match(spaced(view.$("#rd-inspector .rr-line-button")), /2 revisões/);
   await view.click(view.$("#rd-inspector .rr-line-button"));
-  await view.waitFor(() => view.$("#rd-inspector .rr-timeline li"), "a linha do tempo");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-timeline li"),
+    "a linha do tempo",
+  );
   assert.match(spaced(view.$("#rd-inspector .rr-head")), /Revisão 2 de 2/);
   const entries = view.$$("#rd-inspector .rr-timeline > li");
-  assert.deepEqual(entries.map((entry) => entry.dataset.revision), [r1, r2], "da mais antiga para a mais nova");
+  assert.deepEqual(
+    entries.map((entry) => entry.dataset.revision),
+    [r1, r2],
+    "da mais antiga para a mais nova",
+  );
   const first = spaced(entries[0]);
   assert.match(first, /^R1 Recolhimento/);
   assert.match(first, /acerto pendente · caixa fechado no recolhimento/);
   assert.match(first, /Contado R\$ 90,00 contado no balcão/);
   assert.match(first, /Diferença -R\$ 10,00/);
-  assert.doesNotMatch(first, /mantido|dinheiro acertado/, "o R1 fica como foi gravado");
+  assert.doesNotMatch(
+    first,
+    /mantido|dinheiro acertado/,
+    "o R1 fica como foi gravado",
+  );
   assert.equal(entries[0].hasAttribute("data-current"), false);
   const second = spaced(entries[1]);
   assert.match(second, /^R2 Acerto do pendente/);
@@ -3013,9 +3710,16 @@ test("6.3: o recibo aberto se refaz com o aviso da PROPRIA corrida, e so com ele
   });
   assert.ok(card);
   await view.click(view.buttonNamed("Ver recibo"));
-  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "o recibo abre");
-  assert.equal(view.$("#rd-inspector .rr-receipt").dataset.state, "PENDING_REGISTER_CLOSED");
-  const reads = () => view.calls.filter((call) => call.method === "deliveryRunReceipt").length;
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-receipt[data-state]"),
+    "o recibo abre",
+  );
+  assert.equal(
+    view.$("#rd-inspector .rr-receipt").dataset.state,
+    "PENDING_REGISTER_CLOSED",
+  );
+  const reads = () =>
+    view.calls.filter((call) => call.method === "deliveryRunReceipt").length;
   assert.equal(reads(), 1);
   // Outra corrida andou: este recibo nao e relido.
   await view.emit("delivery.run.updated", { runId: RUN_B, version: 2 });
@@ -3038,9 +3742,8 @@ test("6.3: o recibo aberto se refaz com o aviso da PROPRIA corrida, e so com ele
 /* Entregas V3 6.4 — as corridas no caixa                                    */
 /* ------------------------------------------------------------------------ */
 
-const { DeliveryRunsPendingPanel, CashRegisterRunsSection } = await import(
-  "../components/delivery/run-receipt/CashDeliveryRuns.tsx"
-);
+const { DeliveryRunsPendingPanel, CashRegisterRunsSection } =
+  await import("../components/delivery/run-receipt/CashDeliveryRuns.tsx");
 
 /** A corrida A recolhida com o caixa fechado: contou 90 contra 100. */
 function pendingRunAReceipt() {
@@ -3054,11 +3757,18 @@ function pendingRunAReceipt() {
     fromSeq: 1,
     fromReceiptId: "rcpt_000000CAIXA1",
   };
-  const custodyNow = { ...receipt.current.custody, count, changeFundReturnedCents: 1000 };
+  const custodyNow = {
+    ...receipt.current.custody,
+    count,
+    changeFundReturnedCents: 1000,
+  };
   return {
     ...receipt,
     current: { ...receipt.current, custody: custodyNow },
-    revisions: receipt.revisions.map((entry) => ({ ...entry, custody: custodyNow })),
+    revisions: receipt.revisions.map((entry) => ({
+      ...entry,
+      custody: custodyNow,
+    })),
   };
 }
 
@@ -3079,12 +3789,20 @@ test("V3-FIN02 (6.4): o caixa e a doca desenham o MESMO texto do recibo para a m
   const payload = pendingRunAReceipt();
   view.handlers.deliveryRunReceipt = async () => structuredClone(payload);
   view.handlers.financeRunReceipt = async () => structuredClone(payload);
-  view.handlers.financeRunHistory = async () => historyPage([pendingRunAItem()]);
+  view.handlers.financeRunHistory = async () =>
+    historyPage([pendingRunAItem()]);
   // A doca: o cartao pendente -> "Ver recibo" -> inspetor.
   await view.tab("collect");
   const card = view.$(`.rd-run-card[data-run-id="${RUN_A}"]`);
-  await view.click([...card.querySelectorAll("button")].find((button) => text(button) === "Ver recibo"));
-  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "recibo na doca");
+  await view.click(
+    [...card.querySelectorAll("button")].find(
+      (button) => text(button) === "Ver recibo",
+    ),
+  );
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-receipt[data-state]"),
+    "recibo na doca",
+  );
   const dockText = spaced(view.$("#rd-inspector .rr-receipt"));
   // O caixa: o painel das pendentes -> "Ver recibo" -> gaveta.
   const aside = await view.mountAside(
@@ -3094,7 +3812,10 @@ test("V3-FIN02 (6.4): o caixa e a doca desenham o MESMO texto do recibo para a m
       settleHref: null,
     }),
   );
-  await view.waitFor(() => aside.host.querySelector(".rr-cash-row"), "painel do caixa");
+  await view.waitFor(
+    () => aside.host.querySelector(".rr-cash-row"),
+    "painel do caixa",
+  );
   await view.click(
     [...aside.host.querySelectorAll(".rr-cash-row button")].find(
       (button) => text(button) === "Ver recibo",
@@ -3104,18 +3825,24 @@ test("V3-FIN02 (6.4): o caixa e a doca desenham o MESMO texto do recibo para a m
     () => view.document.querySelector(".rr-drawer .rr-receipt[data-state]"),
     "recibo na gaveta do caixa",
   );
-  const cashText = spaced(view.document.querySelector(".rr-drawer .rr-receipt"));
+  const cashText = spaced(
+    view.document.querySelector(".rr-drawer .rr-receipt"),
+  );
   assert.equal(cashText, dockText, "o mesmo recibo, o mesmo texto");
   assert.match(cashText, /Recolhida · acerto pendente \(caixa fechado\)/);
   assert.match(cashText, /Contado R\$ 90,00/);
   assert.match(cashText, /Recebido por Marina Caixa/);
   // Cada tela leu pela SUA rota.
   assert.deepEqual(
-    view.calls.filter((call) => call.method === "deliveryRunReceipt").map((call) => call.args.slice(0, 2)),
+    view.calls
+      .filter((call) => call.method === "deliveryRunReceipt")
+      .map((call) => call.args.slice(0, 2)),
     [[TOKEN, RUN_A]],
   );
   assert.deepEqual(
-    view.calls.filter((call) => call.method === "financeRunReceipt").map((call) => call.args.slice(0, 2)),
+    view.calls
+      .filter((call) => call.method === "financeRunReceipt")
+      .map((call) => call.args.slice(0, 2)),
     [[TOKEN, RUN_A]],
   );
   // A gaveta e dialogo modal; Escape fecha e devolve o foco ao "Ver recibo".
@@ -3123,7 +3850,10 @@ test("V3-FIN02 (6.4): o caixa e a doca desenham o MESMO texto do recibo para a m
   assert.equal(drawer.getAttribute("role"), "dialog");
   assert.equal(drawer.getAttribute("aria-modal"), "true");
   await view.key(drawer, "Escape");
-  await view.waitFor(() => view.document.querySelector(".rr-drawer") === null, "a gaveta fecha");
+  await view.waitFor(
+    () => view.document.querySelector(".rr-drawer") === null,
+    "a gaveta fecha",
+  );
 });
 
 test("6.4: o painel do caixa lista as corridas pendentes (entregador, codigo, motivo, numeros) e some sem nenhuma", async (t) => {
@@ -3138,13 +3868,18 @@ test("6.4: o painel do caixa lista as corridas pendentes (entregador, codigo, mo
     });
   const aside = await view.mountAside(panel(null));
   await view.waitFor(() => aside.host.querySelector(".rr-cash-row"), "painel");
-  const [call] = view.calls.filter((entry) => entry.method === "financeRunHistory");
+  const [call] = view.calls.filter(
+    (entry) => entry.method === "financeRunHistory",
+  );
   assert.deepEqual(call.args[1], { state: "PENDING", limit: 20 });
   const panelText = spaced(aside.host.querySelector(".rr-cash-panel"));
   assert.match(panelText, /^Corridas com acerto pendente 1/);
   assert.match(panelText, /Corrida ABCDEF Ana Saiu /);
   assert.match(panelText, /Recolhida · acerto pendente \(caixa fechado\)/);
-  assert.match(panelText, /Esperado R\$ 100,00 Contado R\$ 90,00 Diferença -R\$ 10,00/);
+  assert.match(
+    panelText,
+    /Esperado R\$ 100,00 Contado R\$ 90,00 Diferença -R\$ 10,00/,
+  );
   assert.doesNotMatch(panelText, /Encerrada|\bPago\b|SETTLED/);
   assert.equal(
     aside.host.querySelector(".rr-cash-link"),
@@ -3153,7 +3888,10 @@ test("6.4: o painel do caixa lista as corridas pendentes (entregador, codigo, mo
   );
   // Com as permissoes, o caminho simples ate a aba Recolher (P12).
   const withLink = await view.mountAside(panel("/app/delivery"));
-  await view.waitFor(() => withLink.host.querySelector(".rr-cash-link"), "link");
+  await view.waitFor(
+    () => withLink.host.querySelector(".rr-cash-link"),
+    "link",
+  );
   const link = withLink.host.querySelector(".rr-cash-link");
   assert.equal(text(link), "Acertar na Central de Entregas (aba Recolher)");
   assert.equal(link.getAttribute("href"), "/app/delivery");
@@ -3161,7 +3899,9 @@ test("6.4: o painel do caixa lista as corridas pendentes (entregador, codigo, mo
   items = [];
   const empty = await view.mountAside(panel(null));
   await view.waitFor(
-    () => view.calls.filter((entry) => entry.method === "financeRunHistory").length >= 3,
+    () =>
+      view.calls.filter((entry) => entry.method === "financeRunHistory")
+        .length >= 3,
     "a leitura vazia",
   );
   await view.flush();
@@ -3194,8 +3934,13 @@ test("6.4: 'Recolhimentos neste caixa' pede o historico filtrado pelo caixa e di
       realtimeActive: true,
     });
   const filled = await view.mountAside(section("reg-com-corrida"));
-  await view.waitFor(() => filled.host.querySelector(".rr-cash-row"), "a secao do caixa");
-  const calls = view.calls.filter((entry) => entry.method === "financeRunHistory");
+  await view.waitFor(
+    () => filled.host.querySelector(".rr-cash-row"),
+    "a secao do caixa",
+  );
+  const calls = view.calls.filter(
+    (entry) => entry.method === "financeRunHistory",
+  );
   assert.deepEqual(calls[0].args[1], {
     state: "ALL",
     cashRegisterId: "reg-com-corrida",
@@ -3205,7 +3950,10 @@ test("6.4: 'Recolhimentos neste caixa' pede o historico filtrado pelo caixa e di
   assert.match(filledText, /^Recolhimentos neste caixa Corrida ABCDEF Ana/);
   assert.match(filledText, /Dinheiro acertado/);
   const empty = await view.mountAside(section("reg-sem-corrida"));
-  await view.waitFor(() => empty.host.querySelector(".rr-status"), "vazio dito");
+  await view.waitFor(
+    () => empty.host.querySelector(".rr-status"),
+    "vazio dito",
+  );
   assert.equal(
     spaced(empty.host),
     "Recolhimentos neste caixa Nenhuma corrida teve dinheiro lançado neste caixa.",
@@ -3274,9 +4022,14 @@ async function openPendingReceipt(view) {
   await view.tab("collect");
   const card = view.$(`.rd-run-card[data-run-id="${RUN_A}"]`);
   await view.click(
-    [...card.querySelectorAll("button")].find((button) => text(button) === "Ver recibo"),
+    [...card.querySelectorAll("button")].find(
+      (button) => text(button) === "Ver recibo",
+    ),
   );
-  await view.waitFor(() => view.$("#rd-inspector .rr-receipt[data-state]"), "o recibo abre");
+  await view.waitFor(
+    () => view.$("#rd-inspector .rr-receipt[data-state]"),
+    "o recibo abre",
+  );
 }
 
 const correctionCalls = (view) =>
@@ -3299,7 +4052,11 @@ async function fillCorrection(view, amount, reason) {
   const form = view.$("#rd-inspector .rr-correction-form");
   assert.ok(form, "o formulario abre inline, no recibo");
   const [counted, motivo] = form.querySelectorAll("input");
-  assert.equal(view.document.activeElement === counted, true, "o foco vai para o valor");
+  assert.equal(
+    view.document.activeElement === counted,
+    true,
+    "o foco vai para o valor",
+  );
   await view.type(counted, amount);
   await view.type(motivo, reason);
   return form;
@@ -3341,7 +4098,11 @@ test("V3-FIN03 (6.5): sem contagem gravada (nada em especie) nao ha formulario, 
   };
   semEspecie.current = {
     ...semEspecie.current,
-    custody: { ...semEspecie.current.custody, count: nothing, changeFundReturnedCents: null },
+    custody: {
+      ...semEspecie.current.custody,
+      count: nothing,
+      changeFundReturnedCents: null,
+    },
   };
   view.handlers.deliveryRunReceipt = async () => semEspecie;
   await openPendingReceipt(view);
@@ -3381,7 +4142,11 @@ test("V3-FIN03 (6.5): UM POST com If-Match, a revisao vista e a chave do gesto; 
   const section = view.$("#rd-inspector [data-section='correction']");
   assert.ok(section, "a secao nasce com as duas permissoes e uma contagem");
   // Fechada: so o botao. Nada do formulario no caminho de quem so confere.
-  assert.equal(absent(view.$("#rd-inspector .rr-correction-form")), true, "fechada, sem formulario");
+  assert.equal(
+    absent(view.$("#rd-inspector .rr-correction-form")),
+    true,
+    "fechada, sem formulario",
+  );
   const form = await fillCorrection(view, "95,00", "  Nota achada na mochila ");
   // O formulario mostra os numeros DO SERVIDOR; nenhuma diferenca calculada.
   assert.match(spaced(form), /Esperado R\$ 100,00 Contado agora R\$ 90,00/);
@@ -3431,7 +4196,10 @@ test("V3-FIN03 (6.5): UM POST com If-Match, a revisao vista e a chave do gesto; 
     "a linha do tempo ganha a R2",
   );
   const entries = view.$$("#rd-inspector .rr-timeline > li");
-  assert.deepEqual(entries.map((entry) => entry.dataset.revision), [R1, R2]);
+  assert.deepEqual(
+    entries.map((entry) => entry.dataset.revision),
+    [R1, R2],
+  );
   const first = spaced(entries[0]);
   assert.match(first, /^R1 Recolhimento/);
   assert.match(first, /Contado R\$ 90,00 contado no balcão/);
@@ -3443,7 +4211,11 @@ test("V3-FIN03 (6.5): UM POST com If-Match, a revisao vista e a chave do gesto; 
   assert.match(second, /Motivo Nota achada na mochila/);
   assert.equal(entries[1].hasAttribute("data-current"), true);
   // O formulario fechou e o foco voltou ao botao que o abriu.
-  assert.equal(absent(view.$("#rd-inspector .rr-correction-form")), true, "o formulario fecha");
+  assert.equal(
+    absent(view.$("#rd-inspector .rr-correction-form")),
+    true,
+    "o formulario fecha",
+  );
   assert.equal(
     view.document.activeElement === view.buttonNamed("Corrigir contagem"),
     true,
@@ -3485,13 +4257,20 @@ test("V3-FIN03 (6.5): resposta incerta rele o recibo, prende os campos e 'Confer
     view.$("#rd-inspector .rr-correction-notice").textContent,
     /^Sem confirmação do envio/,
   );
-  await view.waitFor(() => receiptReads(view) > reads, "o recibo e relido na incerteza");
+  await view.waitFor(
+    () => receiptReads(view) > reads,
+    "o recibo e relido na incerteza",
+  );
   // Os campos ficam presos ao que foi enviado.
   const [counted, motivo] = form.querySelectorAll("input");
   assert.equal(counted.readOnly, true);
   assert.equal(motivo.readOnly, true);
   assert.equal(counted.value, "95,00");
-  assert.equal(absent(view.buttonNamed("Registrar correção")), true, "na incerteza nao ha envio novo");
+  assert.equal(
+    absent(view.buttonNamed("Registrar correção")),
+    true,
+    "na incerteza nao ha envio novo",
+  );
 
   await view.click(view.buttonNamed("Conferir envio"));
   await view.waitFor(() => correctionCalls(view).length === 2, "o reenvio");
@@ -3541,11 +4320,20 @@ test("V3-FIN03 (6.5): recusa nomeada (409 recibo mudou) rele o recibo, fecha o g
     view.$("#rd-inspector .rr-correction-notice").getAttribute("role"),
     "alert",
   );
-  await view.waitFor(() => receiptReads(view) > reads, "o recibo velho e relido");
+  await view.waitFor(
+    () => receiptReads(view) > reads,
+    "o recibo velho e relido",
+  );
   // O formulario continua aberto e editavel; o proximo toque e outro gesto.
-  assert.equal(view.$("#rd-inspector .rr-correction-form input").readOnly, false);
+  assert.equal(
+    view.$("#rd-inspector .rr-correction-form input").readOnly,
+    false,
+  );
   await view.click(view.buttonNamed("Registrar correção"));
-  await view.waitFor(() => correctionCalls(view).length === 2, "o segundo gesto");
+  await view.waitFor(
+    () => correctionCalls(view).length === 2,
+    "o segundo gesto",
+  );
   const [first, second] = correctionCalls(view).map((call) => call.args[2]);
   assert.notEqual(second.idempotencyKey, first.idempotencyKey, "chave NOVA");
   await view.waitFor(
@@ -3743,7 +4531,10 @@ function closedRunA() {
 test("V2-M06: recolhida, a corrida sai de 'Recolher' e o foco vai para o cartao vizinho — nunca para o body", async (t) => {
   const view = await mount(t);
   view.handlers.deliveryRunCollect = async () => {
-    view.state.data = { ...view.state.data, runs: [closedRunA(), runB(), runC()] };
+    view.state.data = {
+      ...view.state.data,
+      runs: [closedRunA(), runB(), runC()],
+    };
     return settledResult(RUN_A, "rcpt_000000DONE01");
   };
   await view.tab("collect");
@@ -3757,7 +4548,11 @@ test("V2-M06: recolhida, a corrida sai de 'Recolher' e o foco vai para o cartao 
   await view.click(cta);
   await view.flush();
   await view.flush();
-  assert.equal(view.$(`[data-run-id="${RUN_A}"]`), null, "a corrida fechada sai de Recolher");
+  assert.equal(
+    view.$(`[data-run-id="${RUN_A}"]`),
+    null,
+    "a corrida fechada sai de Recolher",
+  );
   const active = view.document.activeElement;
   assert.notEqual(active?.tagName, "BODY", "o foco caiu no body");
   assert.equal(
@@ -3802,5 +4597,106 @@ test("V2-M06: a ultima corrida de 'Recolher' sai e o foco vai para a aba ativa",
     active === view.$('.rd-tab[data-tone="collect"]'),
     true,
     `o foco foi para ${active?.tagName}.${active?.className}`,
+  );
+});
+
+test("V4: refetch hides the focused run, skips hidden neighbors and preserves an outside interaction", async (t) => {
+  const middleId = "run_01HMIDDLEDDD";
+  const base = snapshot();
+  base.runs = [
+    runA(),
+    runC({ id: middleId, courierId: "courier-d", stopIds: ["s5"] }),
+    runC(),
+  ];
+  base.couriers.push(courier({ id: "courier-d", name: "Duda" }));
+  base.deliveries = base.deliveries.map((entry) => ({
+    ...entry,
+    customerName: "Visivel",
+  }));
+  base.deliveries.push(
+    stop({
+      id: "s5",
+      code: "1005",
+      customerName: "Oculto",
+      courierId: "courier-d",
+      courierName: "Duda",
+      runId: middleId,
+    }),
+  );
+  const view = await mount(t, { data: base });
+  await view.tab("collect");
+  const search = view.$('input[type="search"]');
+  await view.type(search, "Visivel");
+  const cardA = view.$(`[data-run-id="${RUN_A}"]`);
+  const middle = view.$(`[data-run-id="${middleId}"]`);
+  const cardC = view.$(`[data-run-id="${RUN_C}"]`);
+  assert.equal(cardA.nextElementSibling, middle);
+  assert.equal(middle.nextElementSibling, cardC);
+  assert.equal(middle.hidden, true);
+  const withMatches = (a, c) => ({
+    ...base,
+    deliveries: base.deliveries.map((entry) => ({
+      ...entry,
+      customerName: ["s1", "s2"].includes(entry.id)
+        ? a
+          ? "Visivel"
+          : "Corrigido"
+        : entry.id === "s4"
+          ? c
+            ? "Visivel"
+            : "Corrigido"
+          : entry.customerName,
+    })),
+  });
+  await React.act(async () => cardA.querySelector(".rd-collect-cta").focus());
+  await view.pushSnapshot(withMatches(false, true));
+  assert.equal(
+    view.$(`[data-run-id="${RUN_A}"]`),
+    cardA,
+    "filtering retains the mounted card",
+  );
+  assert.equal(cardA.hidden, true);
+  assert.equal(
+    view.document.activeElement,
+    cardC,
+    "forward traversal skips the hidden middle card",
+  );
+
+  await view.pushSnapshot(withMatches(true, true));
+  await view.pushSnapshot(withMatches(true, false));
+  assert.equal(
+    view.document.activeElement,
+    cardA,
+    "backward traversal skips the hidden middle card",
+  );
+
+  await view.pushSnapshot(withMatches(true, true));
+  await React.act(async () => search.focus());
+  await view.pushSnapshot(withMatches(false, true));
+  assert.equal(
+    view.document.activeElement,
+    search,
+    "a background update does not steal search focus",
+  );
+
+  await React.act(async () => cardC.focus());
+  await view.pushSnapshot(withMatches(false, false));
+  assert.equal(
+    view.document.activeElement,
+    view.$('.rd-tab[data-tone="collect"]'),
+    "no visible neighbor falls back to the current tab",
+  );
+
+  await view.pushSnapshot(withMatches(true, true));
+  await React.act(async () => cardA.focus());
+  await view.pushSnapshot({
+    ...withMatches(true, true),
+    runs: [closedRunA(), base.runs[1], runC()],
+  });
+  assert.equal(view.$(`[data-run-id="${RUN_A}"]`), null);
+  assert.equal(
+    view.document.activeElement,
+    cardC,
+    "unmount also skips hidden neighbors",
   );
 });

@@ -156,6 +156,10 @@ const NO_BIRTH: PinBirth = Object.freeze({
 
 /** A borda branca do pino rico (`.rd-pin-drop`), no pino leve. */
 const LIGHT_PIN_STROKE = "rgb(255, 255, 255)";
+// Acima deste volume, linhas completas continuam presentes em um canvas.
+// O SVG fica para as previas e conjuntos pequenos, onde o fluxo animado nao
+// invalida centenas de paths a cada degrau (V4-PER01/07).
+const MAX_SVG_RUNS = 24;
 
 // So escreve o que mudou (V3-PER02, incremento 7): o reconcile de cada
 // batida de GPS passa por todos os pinos ricos, e dois atributos iguais por
@@ -330,7 +334,7 @@ interface RunLines {
   signature: string;
   /** Arremate ESCURO por baixo (o basemap do Leaflet e sempre claro). */
   casing: L.Polyline;
-  /** O tracejado que anda: camada propria desde 19/09 (ver o desenho). */
+  /** Tracejado da corrida: animado no SVG, estatico no renderer de volume. */
   flow: L.Polyline;
   /** A corrida, para pedir a geometria em OUTRO nivel de detalhe. */
   run: DeliveryRun;
@@ -539,6 +543,7 @@ export const LeafletDeliveryMap = memo(
     const previewLayer = useRef<L.LayerGroup | null>(null);
     const simLayer = useRef<L.LayerGroup | null>(null);
     const previewRenderer = useRef<L.SVG | null>(null);
+    const routeRenderer = useRef<L.Canvas | null>(null);
     const vehicles = useRef<Map<string, Vehicle>>(new Map());
     /** Uma entrada por CORRIDA (`run.id`), viva enquanto a corrida existir. */
     const runLines = useRef<Map<string, RunLines>>(new Map());
@@ -639,7 +644,8 @@ export const LeafletDeliveryMap = memo(
      * de todas as motos simuladas.
      */
     const liveCouriersKey = useMemo(
-      () => [...couriersWithLivePosition(data?.couriers ?? [])].sort().join("|"),
+      () =>
+        [...couriersWithLivePosition(data?.couriers ?? [])].sort().join("|"),
       [data?.couriers],
     );
 
@@ -861,8 +867,8 @@ export const LeafletDeliveryMap = memo(
         zoomAnimation: !prefersReducedMotion(),
         fadeAnimation: !prefersReducedMotion(),
         markerZoomAnimation: !prefersReducedMotion(),
-        // SVG evita o race de redraw do Canvas do Leaflet ao trocar rapidamente
-        // rotas/camadas; as geometrias ja sao limitadas a 350 pontos.
+        // Previa, ensaio e zonas conservam SVG. O volume de corridas usa um
+        // renderer dedicado, com a vida do mapa, nunca um Canvas por rota.
         preferCanvas: false,
       });
       // Markers do Leaflet nao propagam cliques ao mapa. A selecao so sai
@@ -1000,6 +1006,7 @@ export const LeafletDeliveryMap = memo(
         simLayer.current = null;
         vehicleLayer.current = null;
         previewRenderer.current = null;
+        routeRenderer.current = null;
         lightLayer.current = null;
         lightRenderer.current = null;
         mountedZoneShapes.clear();
@@ -1079,6 +1086,41 @@ export const LeafletDeliveryMap = memo(
       const stat = staticLayer.current;
       const vlayer = vehicleLayer.current;
       const zonesLayer = zoneLayer.current;
+      if (!routeRenderer.current && runPlan.runs.length > MAX_SVG_RUNS) {
+        const pane = map.createPane("deliveryRoutes");
+        // Sob pinos, zonas e previas; sobre os tiles. Um renderer nao pode
+        // cobrir os controles nem mudar quem recebe o clique do destino.
+        pane.style.zIndex = "399";
+        const renderer = L.canvas({ pane: "deliveryRoutes", padding: 0.1 });
+        // O tracejado continua desenhado. No volume ele nao anima sozinho:
+        // posicao, percurso e tempo continuam pelo unico laco das motos.
+        // O renderer fica ate a desmontagem, mesmo se o volume baixar; nao
+        // oscila a cada despacho/recolhimento e cancela seu redraw ao sair.
+        routeRenderer.current = renderer;
+        // A carga pode crescer com a Central aberta. Migra so os desenhos,
+        // conservando os registros de progresso e os marcadores das motos.
+        // Substituir o Path libera tambem o antigo elemento SVG destacado.
+        const migrate = (path: L.Polyline) => {
+          const next = L.polyline(
+            path.getLatLngs() as L.LatLngExpression[] | L.LatLngExpression[][],
+            { ...path.options, renderer },
+          );
+          vlayer.removeLayer(path);
+          return next.addTo(vlayer);
+        };
+        for (const lines of runLines.current.values()) {
+          lines.casing = migrate(lines.casing);
+          lines.flow = migrate(lines.flow);
+          if (lines.straight) lines.straight = migrate(lines.straight);
+        }
+        for (const vehicle of vehicles.current.values()) {
+          vehicle.remaining = migrate(vehicle.remaining);
+          vehicle.traveled = migrate(vehicle.traveled);
+        }
+        for (const lines of runLines.current.values())
+          lines.flow.bringToFront();
+      }
+      const renderer = routeRenderer.current ?? undefined;
       diag.count("reconciles");
       diag.gauge("uncoveredStops", runPlan.uncovered);
       // Relogio do servidor (mesmo offset das linhas da lista). A idade da
@@ -1271,6 +1313,7 @@ export const LeafletDeliveryMap = memo(
         // Arremate escuro separa a rota colorida do raster nos dois temas.
         // O filtro de tema afeta apenas tiles, nunca esta geometria.
         const casing = L.polyline(runPts, {
+          renderer,
           color: "rgb(24, 21, 19)",
           weight: 9,
           opacity: 0.45,
@@ -1282,6 +1325,7 @@ export const LeafletDeliveryMap = memo(
         // rota esta VIVA. Fino, escuro, por cima do nucleo — e e por isso que
         // ele precisa SUBIR depois que o nucleo da perna nascer.
         const flow = L.polyline(runPts, {
+          renderer,
           color: "rgb(24, 21, 19)",
           weight: 2,
           opacity: 0.6,
@@ -1299,6 +1343,7 @@ export const LeafletDeliveryMap = memo(
                   segment.map(([lng, lat]) => [lat, lng] as [number, number]),
                 ),
                 {
+                  renderer,
                   color: "rgb(24, 21, 19)",
                   weight: 2.5,
                   opacity: 0.5,
@@ -1472,18 +1517,22 @@ export const LeafletDeliveryMap = memo(
           // rota para 1,29:1; ele nao sumiu, mudou de camada (o fluxo da
           // corrida, que sobe por cima no fim da passada).
           const remaining = L.polyline(pts, {
+            renderer,
             color,
             weight: 4.5,
             opacity: 0.9,
             lineCap: "round",
+            interactive: false,
             className: "rd-live-route-remaining",
           }).addTo(vlayer);
           const traveled = L.polyline([pts[0]], {
+            renderer,
             color,
             weight: 6,
             opacity: 0.98,
             lineCap: "round",
             lineJoin: "round",
+            interactive: false,
             className: "rd-live-route-traveled",
           }).addTo(vlayer);
           const courierDisplayName =

@@ -98,10 +98,26 @@ const RESOLUTION_METHODS: Array<{
   tone: "cash" | "card" | "pix" | "voucher";
 }> = [
   { value: "CASH", labelKey: "delivery.collect.methodCash", tone: "cash" },
-  { value: "CREDIT_MACHINE", labelKey: "delivery.collect.methodCredit", tone: "card" },
-  { value: "DEBIT_MACHINE", labelKey: "delivery.collect.methodDebit", tone: "card" },
-  { value: "PIX_EXTERNAL", labelKey: "delivery.collect.methodPix", tone: "pix" },
-  { value: "VOUCHER", labelKey: "delivery.collect.methodVoucher", tone: "voucher" },
+  {
+    value: "CREDIT_MACHINE",
+    labelKey: "delivery.collect.methodCredit",
+    tone: "card",
+  },
+  {
+    value: "DEBIT_MACHINE",
+    labelKey: "delivery.collect.methodDebit",
+    tone: "card",
+  },
+  {
+    value: "PIX_EXTERNAL",
+    labelKey: "delivery.collect.methodPix",
+    tone: "pix",
+  },
+  {
+    value: "VOUCHER",
+    labelKey: "delivery.collect.methodVoucher",
+    tone: "voucher",
+  },
 ];
 
 /**
@@ -131,15 +147,23 @@ function moneyOpenCents(
   dock: DockRun,
   incident: Pick<DeliveryIncidentBrief, "kind" | "deliveryId">,
 ): number | null {
-  if (!isMoneyPendingIncident(incident.kind) || !incident.deliveryId) return null;
+  if (!isMoneyPendingIncident(incident.kind) || !incident.deliveryId)
+    return null;
   const collect = dock.collect;
   if (!collect) return null;
   const id = incident.deliveryId;
   if (incident.kind === "PAYMENT_NOT_RECEIVED")
-    return collect.notReceived?.find((line) => line.deliveryId === id)?.openCents ?? null;
+    return (
+      collect.notReceived?.find((line) => line.deliveryId === id)?.openCents ??
+      null
+    );
   if (incident.kind === "PAYMENT_PARTIAL")
-    return collect.partial?.find((line) => line.deliveryId === id)?.openCents ?? null;
-  return collect.custody?.find((line) => line.deliveryId === id)?.amountCents ?? null;
+    return (
+      collect.partial?.find((line) => line.deliveryId === id)?.openCents ?? null
+    );
+  return (
+    collect.custody?.find((line) => line.deliveryId === id)?.amountCents ?? null
+  );
 }
 
 /**
@@ -167,8 +191,31 @@ function initialsOf(name: string): string {
   return letters || "—";
 }
 
+/** Stay in the visible list when a refetch removes or filters this card. */
+function focusVisibleNeighbor(root: HTMLElement) {
+  for (const direction of [
+    "nextElementSibling",
+    "previousElementSibling",
+  ] as const) {
+    for (let node = root[direction]; node; node = node[direction]) {
+      if (
+        node instanceof HTMLElement &&
+        node.classList.contains("rd-row") &&
+        !node.hidden
+      ) {
+        node.focus();
+        return;
+      }
+    }
+  }
+  root.ownerDocument
+    .querySelector<HTMLElement>('.rd-tab[aria-pressed="true"]')
+    ?.focus();
+}
+
 export const RunCard = memo(function RunCard({
   dock,
+  hidden = false,
   courier,
   view,
   selectedStopId,
@@ -189,6 +236,7 @@ export const RunCard = memo(function RunCard({
   onOpenIncident,
 }: {
   dock: DockRun;
+  hidden?: boolean;
   courier: DeliveryCourier | null;
   view: "onRoad" | "collect";
   selectedStopId: string | null;
@@ -248,7 +296,8 @@ export const RunCard = memo(function RunCard({
   const outMinutes = dock.dispatchedAt
     ? Math.max(0, Math.floor((nowMs - Date.parse(dock.dispatchedAt)) / 60_000))
     : null;
-  const courierName = courier?.name ?? dock.courierName ?? t("delivery.routes.noCourier");
+  const courierName =
+    courier?.name ?? dock.courierName ?? t("delivery.routes.noCourier");
   const vehicleKey = courier ? VEHICLE_KEY[courier.vehicle] : undefined;
   const code = runCodeOf(dock);
   const phase = runPhaseLabel(dock);
@@ -318,16 +367,23 @@ export const RunCard = memo(function RunCard({
    * aba ativa.
    */
   const rootRef = useRef<HTMLElement>(null);
+  // Read before React writes `hidden`: native browsers may already have
+  // blurred the control by the time layout effects run after the commit.
+  const focusedBeforeHide =
+    hidden && Boolean(rootRef.current?.contains(document.activeElement));
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root || !hidden || !focusedBeforeHide) return;
+    const active = root.ownerDocument.activeElement;
+    // A user who moved to the search/filter meanwhile keeps their focus.
+    if (root.contains(active) || active === root.ownerDocument.body)
+      focusVisibleNeighbor(root);
+  }, [hidden, focusedBeforeHide]);
   useLayoutEffect(
     () => () => {
       const root = rootRef.current;
       if (!root?.contains(document.activeElement)) return;
-      const next = [root.nextElementSibling, root.previousElementSibling].find(
-        (element) => element?.classList.contains("rd-row"),
-      ) as HTMLElement | undefined;
-      (
-        next ?? document.querySelector<HTMLElement>('.rd-tab[aria-pressed="true"]')
-      )?.focus();
+      focusVisibleNeighbor(root);
     },
     [],
   );
@@ -349,6 +405,7 @@ export const RunCard = memo(function RunCard({
     <article
       ref={rootRef}
       className={`rd-row rd-run-card${inspectorOpen ? " is-sel" : ""}`}
+      hidden={hidden}
       data-run-id={dock.id}
       data-phase={phase}
       data-view={view}
@@ -495,7 +552,10 @@ export const RunCard = memo(function RunCard({
                   data-unseen={incident.seenAt === null ? "" : undefined}
                   aria-label={
                     stopCode
-                      ? t("deliveryIncident.chip.aria", { kind, code: stopCode })
+                      ? t("deliveryIncident.chip.aria", {
+                          kind,
+                          code: stopCode,
+                        })
                       : t("deliveryIncident.chip.ariaRun", { kind })
                   }
                   onPointerDown={emberPointerDown}
@@ -655,7 +715,9 @@ function CollectSection({
     resolutions[deliveryId]?.outcome === "GOODS_RETURNED";
   const onlyGoodsPending =
     goodsIds.some((id) => !goodsBack(id)) &&
-    (summary?.unknown ?? []).every((entry) => goodsIds.includes(entry.deliveryId));
+    (summary?.unknown ?? []).every((entry) =>
+      goodsIds.includes(entry.deliveryId),
+    );
 
   let label: string | null = null;
   let disabled = pageBusy || apiUnavailable || !differenceReady;
@@ -1014,8 +1076,12 @@ function CollectSection({
               </fieldset>
             );
           })}
-          {summary.unknown.some((entry) => !goodsIds.includes(entry.deliveryId)) && (
-            <p className="rd-collect-hint">{t("delivery.collect.resolveHint")}</p>
+          {summary.unknown.some(
+            (entry) => !goodsIds.includes(entry.deliveryId),
+          ) && (
+            <p className="rd-collect-hint">
+              {t("delivery.collect.resolveHint")}
+            </p>
           )}
           {summary.unknown.map((entry) => {
             // A parada presa por ocorrencia nao pede forma de pagamento: ou a

@@ -24,7 +24,11 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 
 export const PRESS_EMBER_CLASS = "is-pressed";
 
-export function igniteEmber(element: HTMLElement, clientX: number, clientY: number) {
+export function igniteEmber(
+  element: HTMLElement,
+  clientX: number,
+  clientY: number,
+) {
   const rect = element.getBoundingClientRect();
   if (rect.width > 0 && rect.height > 0) {
     element.style.setProperty(
@@ -91,6 +95,7 @@ export function afterPaint(task: () => void) {
   const channel = new MessageChannel();
   channel.port1.onmessage = () => {
     channel.port1.close();
+    channel.port2.close();
     task();
   };
   channel.port2.postMessage(null);

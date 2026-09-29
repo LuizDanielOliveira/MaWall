@@ -246,3 +246,168 @@ test("V2-P23: a leitura da geometria que falha cai no instantaneo inteiro; o err
   await readMapSnapshot(read, geometryServer(toGeometryRefs(whole).lines).read);
   assert.deepEqual(reads, ["ref"]);
 });
+
+// A revisao operacional e reconciliada na Central. Aqui a propriedade e do
+// cache: uma leitura velha nunca retira as pernas da leitura nova, nem uma
+// sessao encerrada pode publicar coordenadas que chegaram depois do logout.
+const geometrySnapshot = (...refs) => ({
+  deliveries: refs.map((ref) => ({
+    id: ref,
+    routeGeometry: null,
+    returnGeometry: null,
+    routeGeometryRef: ref,
+  })),
+});
+const lineA = [
+  [1, 1],
+  [2, 2],
+  [3, 3],
+];
+const lineB = [
+  [4, 4],
+  [5, 5],
+  [6, 6],
+];
+const lineC = [
+  [7, 7],
+  [8, 8],
+  [9, 9],
+];
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+test("V4: hidratacao atrasada preserva suas pernas e nao expulsa a geometria mais nova", async () => {
+  const reader = mapSnapshotReader();
+  const first = await reader(
+    async () => geometrySnapshot("a"),
+    async () => ({ a: lineA }),
+  );
+  const entered = deferred();
+  const release = deferred();
+  const old = reader(
+    async (mode) => {
+      assert.equal(
+        mode,
+        "ref",
+        "eviccao concorrente nao exige instantaneo inteiro",
+      );
+      return geometrySnapshot("a", "b");
+    },
+    async (refs) => {
+      assert.deepEqual(refs, ["b"]);
+      entered.resolve();
+      await release.promise;
+      return { b: lineB };
+    },
+  );
+  await entered.promise;
+  const newer = await reader(
+    async () => geometrySnapshot("c"),
+    async () => ({ c: lineC }),
+  );
+  release.resolve();
+  const previous = await old;
+  assert.equal(
+    previous.deliveries[0].routeGeometry,
+    first.deliveries[0].routeGeometry,
+  );
+  assert.equal(previous.deliveries[1].routeGeometry, lineB);
+  const latest = await reader(
+    async () => geometrySnapshot("c"),
+    async () => assert.fail("a resposta antiga expulsou c"),
+  );
+  assert.equal(
+    latest.deliveries[0].routeGeometry,
+    newer.deliveries[0].routeGeometry,
+  );
+});
+
+test("V4: encerrar sessao limpa o cache e recusa hidratacao que chega atrasada", async () => {
+  const reader = mapSnapshotReader();
+  await reader(
+    async () => geometrySnapshot("a"),
+    async () => ({ a: lineA }),
+  );
+  const entered = deferred();
+  const release = deferred();
+  const pending = reader(
+    async () => geometrySnapshot("a", "b"),
+    async () => {
+      entered.resolve();
+      await release.promise;
+      return { b: lineB };
+    },
+  );
+  await entered.promise;
+  const rejected = assert.rejects(pending, { name: "AbortError" });
+  reader.clear();
+  release.resolve();
+  await rejected;
+  const requests = [];
+  await reader(
+    async () => geometrySnapshot("a"),
+    async (refs) => {
+      requests.push(...refs);
+      return { a: lineA };
+    },
+  );
+  assert.deepEqual(
+    requests,
+    ["a"],
+    "a credencial nova precisa hidratar seu proprio cache",
+  );
+});
+
+test("V4: aborto durante geometria nao inicia leitura integral nem publica cache", async () => {
+  const reader = mapSnapshotReader();
+  const controller = new AbortController();
+  let reads = 0;
+  await assert.rejects(
+    reader(
+      async () => {
+        reads += 1;
+        return geometrySnapshot("a");
+      },
+      async () => {
+        controller.abort();
+        throw new DOMException("aborted", "AbortError");
+      },
+      controller.signal,
+    ),
+    { name: "AbortError" },
+  );
+  assert.equal(reads, 1);
+  let fetches = 0;
+  await reader(
+    async () => geometrySnapshot("a"),
+    async () => {
+      fetches += 1;
+      return { a: lineA };
+    },
+  );
+  assert.equal(fetches, 1);
+});
+
+test("V4: sessao nova testa capacidade de referencia novamente apos API antiga", async () => {
+  const reader = mapSnapshotReader();
+  await reader(async (mode) => {
+    if (mode === "ref")
+      throw Object.assign(new Error("old API"), { status: 400 });
+    return { deliveries: [] };
+  }, assert.fail);
+  reader.clear();
+  const modes = [];
+  await reader(
+    async (mode) => {
+      modes.push(mode);
+      return geometrySnapshot("a");
+    },
+    async () => ({ a: lineA }),
+  );
+  assert.deepEqual(modes, ["ref"]);
+});

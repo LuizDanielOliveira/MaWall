@@ -333,8 +333,6 @@ const RouteSimulationPanel = retryableLazyComponent(
  * o Recolher. Um chunk que falha nao derruba a Central.
  */
 const DISPATCH_REFUSAL = /^DELIVERY_COURIER_(PRESENCE_REQUIRED|RUN_ACTIVE)$/;
-// V2-P23: as pernas do mapa por referencia, uma vez por aba (`snapshot-geometry.ts`).
-const readMapSnapshot = mapSnapshotReader();
 const loadDispatchPresence = withLocalePart(
   "deliveryOnDemand",
   () => import("./DispatchPresenceConfirm"),
@@ -392,6 +390,13 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
 }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  // Geometria privada pertence a esta credencial e a esta montagem. A troca
+  // de sessao nao reutiliza o cache nem aceita a hidratacao que ficou em voo.
+  const readMapSnapshot = useMemo(
+    () => (token ? mapSnapshotReader() : null),
+    [token],
+  );
+  useEffect(() => () => readMapSnapshot?.clear(), [readMapSnapshot]);
   const permissionsRef = useRef(permissions);
   // Atualize durante o render: depois de uma revogacao, nem a janela entre o
   // commit do React e o proximo effect pode conservar autoridade antiga.
@@ -835,6 +840,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     // (`snapshot-monotonic.ts`); sem nada a manter, e o proprio objeto. O
     // cache e lido DEPOIS do await: o que vale e o que ele tem na chegada.
     queryFn: async ({ signal, queryKey }) => {
+      if (!readMapSnapshot) throw new Error("Map session unavailable");
       const arrived = await readMapSnapshot(
         (geometry) =>
           api.deliveryMapSnapshot(token as string, {
@@ -843,6 +849,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             signal,
           }),
         (refs) => api.deliveryMapGeometry(token as string, refs, signal),
+        signal,
       );
       // A perna igual chega com a referencia do cache: o structural sharing
       // nao desce nos vertices (V2-P11, `shareRouteGeometry`). No modo por
@@ -1072,7 +1079,8 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     if (!scroll) return;
     const top = scroll.scrollTop;
     return () => {
-      if (scroll.isConnected && scroll.scrollTop !== top) scroll.scrollTop = top;
+      if (scroll.isConnected && scroll.scrollTop !== top)
+        scroll.scrollTop = top;
     };
   }, [planning]);
   // Estavel (27/09/2026): recriada a cada render, ela mudava a identidade de
@@ -1270,7 +1278,11 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       if (serverErrorCode(error) === "DELIVERY_DISPATCH_COMPOSITION_CHANGED") {
         setCompositionNotice({
           id: value.id,
-          text: operatorErrorMessage(error, t, t("delivery.routes.dispatchError")),
+          text: operatorErrorMessage(
+            error,
+            t,
+            t("delivery.routes.dispatchError"),
+          ),
         });
         void routeOptionsQuery.refetch();
         return;
@@ -1825,7 +1837,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           ?.closest<HTMLElement>(".rd-run-card") ??
         null;
       const scroll = panel?.querySelector<HTMLElement>(".rd-dock-scroll");
-      if (!row || !scroll) return;
+      if (!row || row.hidden || !scroll) return;
       revealPending.current = null;
       const rowRect = row.getBoundingClientRect();
       const scrollRect = scroll.getBoundingClientRect();
@@ -2132,7 +2144,10 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * vazio sem saber por que.
    */
   useEffect(() => {
-    if ((inspector?.mode === "run" || inspector?.mode === "replan") && !inspectorDock)
+    if (
+      (inspector?.mode === "run" || inspector?.mode === "replan") &&
+      !inspectorDock
+    )
       setInspector(null);
   }, [inspector, inspectorDock]);
   // Plano novo publicado (5.6): o instantaneo e relido; o aviso do servidor
@@ -2276,61 +2291,61 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             </div>
           )}
         >
-        {usingMapbox && mapboxToken && data?.origin ? (
-          <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
-            <MapboxDeliveryMap
-              ref={mapboxMapRef}
-              token={mapboxToken}
-              origin={data.origin}
-              zones={data.deliveryConfig?.zones ?? EMPTY_ZONES}
-              maxKm={data.deliveryConfig?.maxKm ?? null}
-              deliveries={data.deliveries}
-              runs={serverRuns}
-              couriers={data.couriers}
-              courierColor={courierColor}
-              selectedId={selectedId}
-              onSelect={focusDelivery}
-              onClearSelection={clearMapSelection}
-              showDelivered={showDelivered}
-              showZones={showZones}
-              previewGeometry={previewGeometry}
-              simRoute={simRoute}
-              planningActive={Boolean(routePlanningId)}
-              mapKind={mapKind}
-              perspective={perspective}
-              clockOffsetMs={clockOffsetMs}
-              simSpeed={simSpeed}
-              reduceMotion={reduceMotion}
-              frame={mapFrame}
-              onFail={onMapboxFail}
-              reachability={reachabilityFeatures}
-              {...mapQualityProps}
-            />
-          </Suspense>
-        ) : leafletData?.origin ? (
-          <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
-            <LeafletDeliveryMap
-              ref={leafletMapRef}
-              data={leafletData}
-              courierColor={courierColor}
-              selectedId={selectedId}
-              onSelect={focusDelivery}
-              onClearSelection={clearMapSelection}
-              showDelivered={showDelivered}
-              showZones={showZones}
-              routeOptions={routeOptionsQuery.data?.options}
-              simRoute={simRoute}
-              routePlanningId={routePlanningId}
-              selectedRouteIndex={selectedRouteIndex}
-              clockOffsetMs={clockOffsetMs}
-              simSpeed={simSpeed}
-              frame={mapFrame}
-              {...mapQualityProps}
-            />
-          </Suspense>
-        ) : (
-          <div className="rd-map" />
-        )}
+          {usingMapbox && mapboxToken && data?.origin ? (
+            <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
+              <MapboxDeliveryMap
+                ref={mapboxMapRef}
+                token={mapboxToken}
+                origin={data.origin}
+                zones={data.deliveryConfig?.zones ?? EMPTY_ZONES}
+                maxKm={data.deliveryConfig?.maxKm ?? null}
+                deliveries={data.deliveries}
+                runs={serverRuns}
+                couriers={data.couriers}
+                courierColor={courierColor}
+                selectedId={selectedId}
+                onSelect={focusDelivery}
+                onClearSelection={clearMapSelection}
+                showDelivered={showDelivered}
+                showZones={showZones}
+                previewGeometry={previewGeometry}
+                simRoute={simRoute}
+                planningActive={Boolean(routePlanningId)}
+                mapKind={mapKind}
+                perspective={perspective}
+                clockOffsetMs={clockOffsetMs}
+                simSpeed={simSpeed}
+                reduceMotion={reduceMotion}
+                frame={mapFrame}
+                onFail={onMapboxFail}
+                reachability={reachabilityFeatures}
+                {...mapQualityProps}
+              />
+            </Suspense>
+          ) : leafletData?.origin ? (
+            <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
+              <LeafletDeliveryMap
+                ref={leafletMapRef}
+                data={leafletData}
+                courierColor={courierColor}
+                selectedId={selectedId}
+                onSelect={focusDelivery}
+                onClearSelection={clearMapSelection}
+                showDelivered={showDelivered}
+                showZones={showZones}
+                routeOptions={routeOptionsQuery.data?.options}
+                simRoute={simRoute}
+                routePlanningId={routePlanningId}
+                selectedRouteIndex={selectedRouteIndex}
+                clockOffsetMs={clockOffsetMs}
+                simSpeed={simSpeed}
+                frame={mapFrame}
+                {...mapQualityProps}
+              />
+            </Suspense>
+          ) : (
+            <div className="rd-map" />
+          )}
         </MapEngineBoundary>
         {/* O DEGRAU DE CIMA DO MAPA (18/09/2026).
             No largo estes dois avisos moram em cantos opostos e este involucro
@@ -2391,9 +2406,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               </span>
               <Suspense
                 fallback={
-                  <CourierLinkSendPlaceholder
-                    phone={dispatchedCourier.phone}
-                  />
+                  <CourierLinkSendPlaceholder phone={dispatchedCourier.phone} />
                 }
               >
                 <CourierLinkSendButton
@@ -2980,18 +2993,18 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           {data &&
             statusFilter === "PENDING" &&
             data.sinapse?.mode === "ASSIST" && (
-            <Suspense fallback={null}>
-              <SinapseDepartureCard
-                token={token as string}
-                snapshot={data}
-                snapshotUpdatedAt={overviewQuery.dataUpdatedAt}
-                returnFocusTo={pendingTabRef}
-                onPrepare={(_courierId, stopIds) => {
-                  if (stopIds[0]) focusDelivery(stopIds[0]);
-                }}
-              />
-            </Suspense>
-          )}
+              <Suspense fallback={null}>
+                <SinapseDepartureCard
+                  token={token as string}
+                  snapshot={data}
+                  snapshotUpdatedAt={overviewQuery.dataUpdatedAt}
+                  returnFocusTo={pendingTabRef}
+                  onPrepare={(_courierId, stopIds) => {
+                    if (stopIds[0]) focusDelivery(stopIds[0]);
+                  }}
+                />
+              </Suspense>
+            )}
           {data && (
             <DeliveryLists
               deliveries={allDeliveries}
@@ -4301,6 +4314,7 @@ function useAnchoredOrder<T>(
    * com o chip "N novas" dizendo que alguma coisa tinha chegado.
    */
   resetKey: string,
+  visible?: ReadonlySet<string>,
 ): { items: T[]; newCount: number; release: () => void } {
   const [base, setBase] = useState<{ key: string; keys: string[] } | null>(
     null,
@@ -4330,7 +4344,13 @@ function useAnchoredOrder<T>(
     () => setBase({ key: resetKey, keys: naturalKeys }),
     [naturalKeys, resetKey],
   );
-  return { items: anchored.items, newCount: anchored.newKeys.length, release };
+  return {
+    items: anchored.items,
+    newCount: visible
+      ? anchored.newKeys.filter((id) => visible.has(id)).length
+      : anchored.newKeys.length,
+    release,
+  };
 }
 
 /**
@@ -4344,7 +4364,9 @@ function moveFocusInList(event: ReactKeyboardEvent<HTMLElement>) {
   if (!(target instanceof HTMLElement) || !target.classList.contains("rd-row"))
     return;
   const cards = [
-    ...event.currentTarget.querySelectorAll<HTMLElement>(":scope > .rd-row"),
+    ...event.currentTarget.querySelectorAll<HTMLElement>(
+      ":scope > .rd-row:not([hidden])",
+    ),
   ];
   const index = cards.indexOf(target);
   if (index < 0) return;
@@ -4595,6 +4617,8 @@ const DeliveryLists = memo(function DeliveryLists({
   );
   /* O recorte que reinicia a ancoragem: busca, entregador e ordem escolhida. */
   const anchorResetKey = `${query}\u0000${courierFilter}\u0000${sort}`;
+  const onRoadVisible = new Set(onRoadFiltered.map((run) => run.id));
+  const collectVisible = new Set(collectFiltered.map((run) => run.id));
   const queueAnchored = useAnchoredOrder(
     queue,
     deliveryKeyOf,
@@ -4602,16 +4626,18 @@ const DeliveryLists = memo(function DeliveryLists({
     anchorResetKey,
   );
   const onRoadAnchored = useAnchoredOrder(
-    onRoadFiltered,
+    onRoadAll,
     dockRunKeyOf,
     anchorFrozen,
     anchorResetKey,
+    onRoadVisible,
   );
   const collectAnchored = useAnchoredOrder(
-    collectFiltered,
+    collectAll,
     dockRunKeyOf,
     anchorFrozen,
     anchorResetKey,
+    collectVisible,
   );
   /*
    * O FIO DO HISTORICO: eyebrow + linha de 1px + contagem DO SERVIDOR
@@ -4687,10 +4713,17 @@ const DeliveryLists = memo(function DeliveryLists({
   );
   // So o cartao que TEM a parada selecionada recebe o id: com o id global,
   // cada selecao renderizava todos os cartoes (memo) da vista.
+  // Filtrar preserva identidade e rascunho. Desmontar centenas de subarvores
+  // a cada tecla bloqueava o input no removeChild do navegador. A retencao
+  // e limitada ao snapshot desta aba; quem sai do snapshot sai do DOM.
+  // hidden tambem tira o cartao da arvore acessivel e da ordem de tabulacao.
   const runCard = (dock: DockRun, view: "onRoad" | "collect") => (
     <RunCard
       key={dock.id}
       dock={dock}
+      hidden={
+        !(view === "onRoad" ? onRoadVisible : collectVisible).has(dock.id)
+      }
       courier={couriersById.get(dock.courierId) ?? null}
       view={view}
       selectedStopId={
@@ -5248,7 +5281,9 @@ function paraSoNoBotao(event: {
  * leva o endereco junto: o bairro sozinho nao acha a casa.
  */
 function whereTitle(d: DeliveryDto) {
-  return d.neighborhood ? `${d.neighborhood} · ${d.addressLine}` : d.addressLine;
+  return d.neighborhood
+    ? `${d.neighborhood} · ${d.addressLine}`
+    : d.addressLine;
 }
 
 /*

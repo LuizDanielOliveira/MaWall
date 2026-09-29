@@ -35,19 +35,43 @@ type Refs = Record<string, Line | string | undefined>;
 export function mapSnapshotReader() {
   let cache = new Map<string, Line>();
   let whole = false;
-  return async (
+  let generation = 0;
+  let sequence = 0;
+  let committed = 0;
+  const reader = async (
     read: (geometry?: "ref") => Promise<DeliveryOverview>,
     lines: (refs: string[]) => Promise<Record<string, Line>>,
+    signal?: AbortSignal,
   ): Promise<DeliveryOverview> => {
-    if (whole) return read();
+    const epoch = generation;
+    const request = ++sequence;
+    const current = () => {
+      signal?.throwIfAborted();
+      if (epoch !== generation)
+        throw new DOMException("Map session changed", "AbortError");
+    };
+    const readWhole = async () => {
+      current();
+      const snapshot = await read();
+      current();
+      if (request >= committed) {
+        committed = request;
+        cache = new Map();
+      }
+      return snapshot;
+    };
+    current();
+    if (whole) return readWhole();
     let snapshot: DeliveryOverview;
     try {
       snapshot = await read("ref");
     } catch (error) {
+      current();
       if ((error as { status?: number }).status !== 400) throw error;
-      whole = true;
-      return read();
+      if (request >= committed) whole = true;
+      return readWhole();
     }
+    current();
     // Cada perna por referencia: a entrega, o campo e a referencia.
     const legs: [Refs, string, string][] = [];
     for (const d of snapshot.deliveries as unknown as Refs[])
@@ -55,8 +79,11 @@ export function mapSnapshotReader() {
         const ref = d[key + "Ref"] as string;
         if (ref) legs.push([d, key, ref]);
       }
+    // Outra leitura pode terminar durante a hidratacao. As pernas que esta
+    // leitura ja tinha continuam validas pelo hash, mesmo se sairem do cache.
+    const available = cache;
     const missing = [...new Set(legs.map((leg) => leg[2]))].filter(
-      (ref) => !cache.has(ref),
+      (ref) => !available.has(ref),
     );
     // Ate 100 referencias por leitura (o teto do servidor), em paralelo.
     const batches = [];
@@ -66,19 +93,33 @@ export function mapSnapshotReader() {
     try {
       got = Object.assign({}, ...(await Promise.all(batches)));
     } catch {
-      return read();
+      current();
+      return readWhole();
     }
+    current();
     const next = new Map<string, Line>();
     for (const [, , ref] of legs) {
-      const line = cache.get(ref) ?? got[ref];
-      if (!line) return read();
+      const line = cache.get(ref) ?? available.get(ref) ?? got[ref];
+      if (!line) return readWhole();
       next.set(ref, line);
     }
-    cache = next;
+    // Uma resposta atrasada pode ser reconciliada pelo leitor operacional,
+    // mas nao expulsa a geometria da leitura mais nova que ja terminou.
+    if (request >= committed) {
+      committed = request;
+      cache = next;
+    }
     for (const [d, key, ref] of legs) {
       d[key] = next.get(ref);
       delete d[key + "Ref"];
     }
     return snapshot;
   };
+  return Object.assign(reader, {
+    clear() {
+      generation += 1;
+      cache = new Map();
+      whole = false;
+    },
+  });
 }
