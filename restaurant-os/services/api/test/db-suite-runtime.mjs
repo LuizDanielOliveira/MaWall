@@ -3,6 +3,13 @@ import { EventEmitter } from 'node:events';
 
 export const DEFAULT_DIAGNOSTIC_TIMEOUT_MS = 8 * 60 * 1_000;
 
+export function databaseSuiteEnvironment(environment) {
+  // O banco descartavel ja usa UTC. pg interpreta TIMESTAMP sem fuso no TZ
+  // do processo, enquanto PrismaPg o normaliza em UTC. Migrações, Jest e
+  // seus filhos precisam compartilhar esse contrato sem mudar o host.
+  return { ...environment, TZ: 'UTC' };
+}
+
 export class ChildProcessTimeoutError extends Error {
   constructor(timeoutMs) {
     super(`Database suite child exceeded ${timeoutMs} ms.`);

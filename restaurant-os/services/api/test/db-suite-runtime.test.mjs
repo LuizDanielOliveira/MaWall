@@ -1,15 +1,65 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   ChildProcessInterruptedError,
   ChildProcessTimeoutError,
+  databaseSuiteEnvironment,
   diagnosticJestArguments,
   executeDisposableDatabaseRun,
   installProcessSignalHandlers,
   parseDbSuiteOptions,
   runManagedChild,
 } from './db-suite-runtime.mjs';
+
+test('database subprocesses and their descendants parse UTC timestamps independently of the host timezone', () => {
+  const originalTimezone = process.env.TZ;
+  const inheritedEnvironment = { ...process.env, TZ: 'America/Sao_Paulo' };
+  const timestampProbe = `
+    console.log(JSON.stringify({
+      timezone: process.env.TZ,
+      offset: new Date('2026-09-27T20:00:00Z').getTimezoneOffset(),
+      timestamp: require('pg').types.getTypeParser(1114)('2026-09-27 20:00:00').toISOString(),
+    }));
+  `;
+  const run = (program, env) => {
+    const child = spawnSync(process.execPath, ['-e', program], {
+      cwd: fileURLToPath(new URL('../', import.meta.url)),
+      env,
+      encoding: 'utf8',
+      timeout: 10_000,
+      windowsHide: true,
+    });
+    assert.equal(child.error, undefined);
+    assert.equal(child.status, 0, child.stderr);
+    return JSON.parse(child.stdout);
+  };
+
+  assert.equal(
+    run(timestampProbe, inheritedEnvironment).timestamp,
+    '2026-09-27T23:00:00.000Z',
+  );
+  const utcEnvironment = databaseSuiteEnvironment(inheritedEnvironment);
+  const expected = {
+    timezone: 'UTC',
+    offset: 0,
+    timestamp: '2026-09-27T20:00:00.000Z',
+  };
+  assert.deepEqual(run(timestampProbe, utcEnvironment), expected);
+  const descendantProbe = `
+    const { spawnSync } = require('node:child_process');
+    const child = spawnSync(process.execPath, ['-e', ${JSON.stringify(timestampProbe)}], {
+      encoding: 'utf8', timeout: 10000, windowsHide: true,
+    });
+    if (child.error || child.status !== 0) throw new Error('descendant failed');
+    process.stdout.write(child.stdout);
+  `;
+  assert.deepEqual(run(descendantProbe, utcEnvironment), expected);
+  assert.equal(inheritedEnvironment.TZ, 'America/Sao_Paulo');
+  assert.equal(process.env.TZ, originalTimezone);
+});
 
 test('certification mode preserves Jest arguments and never adds forceExit', () => {
   const options = parseDbSuiteOptions([

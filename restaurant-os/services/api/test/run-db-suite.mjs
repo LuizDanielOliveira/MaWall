@@ -5,6 +5,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { Client } from 'pg';
 import {
+  databaseSuiteEnvironment,
   diagnosticJestArguments,
   executeDisposableDatabaseRun,
   installProcessSignalHandlers,
@@ -132,7 +133,7 @@ if (options.diagnostic) {
 }
 
 const childEnvironment = {
-  ...process.env,
+  ...databaseSuiteEnvironment(process.env),
   NODE_ENV: 'test',
   DATABASE_URL: testUrl.toString(),
   DATABASE_POOL_SIZE: '2',
@@ -277,7 +278,9 @@ async function createDatabase(markCreated) {
     markCreated();
     // Prisma DateTime e os SQLs de expiração compartilham timestamps UTC.
     // O banco descartável não pode herdar o fuso da instalação local.
-    await client.query(`ALTER DATABASE "${disposableDatabase}" SET timezone TO 'UTC'`);
+    await client.query(
+      `ALTER DATABASE "${disposableDatabase}" SET timezone TO 'UTC'`,
+    );
   });
   const probe = new Client({ connectionString: testUrl.toString() });
   await probe.connect();

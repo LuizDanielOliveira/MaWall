@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import {
   HttpException,
   ValidationPipe,
@@ -1393,7 +1393,9 @@ describe('o pagamento da porta pelos comandos do portal (integracao, Entregas V3
         const pattern =
           /deliveryDoorDeclaration\s*\.\s*(create|createMany|createManyAndReturn|update|updateMany|upsert|delete|deleteMany)\b/g;
         for (const match of text.matchAll(pattern)) {
-          writers.push(`${relative(root, path)}:${match[1]}`);
+          writers.push(
+            `${relative(root, path).split(sep).join('/')}:${match[1]}`,
+          );
         }
       }
     };
