@@ -666,6 +666,24 @@ export function menuViteConfig(document: MenuDocument) {
     build: {
       target: 'es2022',
       /*
+       * A loja usa o Terser nativo do Vite (peer 5.48.0 ja fixado no lock).
+       * Dois passes eliminam estrutura compilada redundante sem retirar
+       * funcionalidades ou textos para caber no teto TOTAL de JS. Propriedades
+       * de contratos/DOM continuam intactas; nenhuma opcao `unsafe` e usada.
+       * O portal preserva Oxc e o script classico 3DS seu minificador proprio.
+       */
+      minify: document === 'store' ? 'terser' : 'oxc',
+      terserOptions:
+        document === 'store'
+          ? {
+              ecma: 2022,
+              compress: { passes: 2, unsafe: false },
+              mangle: { properties: false },
+              format: { comments: 'some' },
+              maxWorkers: 1,
+            }
+          : undefined,
+      /*
        * O PORTAL DO MOTOBOY E OUTRO BUILD (18/09/2026). `courier.html` nao
        * entra como segunda entrada deste: com duas entradas o Rolldown extrai
        * o que elas compartilham (polyfill de modulepreload, `http-contract`,
