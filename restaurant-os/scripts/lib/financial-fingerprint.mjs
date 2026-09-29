@@ -106,6 +106,30 @@ export const FINANCIAL_TABLES = Object.freeze(
       group: "status",
     },
     {
+      // Relatorio de liberacoes do Mercado Pago (D1, 26/09): o arquivo importado
+      // guarda os saldos de abertura e fechamento do periodo.
+      table: "PaymentSettlementImport",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["openingBalanceCents", "closingBalanceCents"],
+      group: "reportKind",
+    },
+    {
+      // Cada linha normalizada da liberacao, agrupada pelo veredito do casador.
+      table: "PaymentSettlementEntry",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: [
+        "grossCents",
+        "netCreditCents",
+        "netDebitCents",
+        "feeCents",
+        "taxesCents",
+        "balanceCents",
+      ],
+      group: "matchStatus",
+    },
+    {
       table: "ExternalPaymentRecord",
       scope: ["tenantId", "branchId"],
       identity: ["id"],
@@ -211,8 +235,81 @@ export const FINANCIAL_TABLES = Object.freeze(
         "deliveryFeeCents",
         "amountReceivedCents",
         "changeCents",
+        // O que o MOTOBOY declarou ter recebido na porta (portal, "Entreguei"),
+        // separado do que a loja acertou (`amountReceivedCents`) — Entregas V2,
+        // 26/09/2026. E o numero que o Recolher confronta com o contado.
+        "courierDeclaredTenderedCents",
       ],
       group: "status",
+    },
+    /*
+     * A CORRIDA (Entregas V2, 26/09/2026): o fundo de troco que saiu com o
+     * motoboy e a especie que o balcao contou no Recolher. Sem ela no drill,
+     * um restore que perdesse o contado de uma corrida passaria "consistente"
+     * — e e esse numero que fecha o caixa do motoboy.
+     */
+    {
+      table: "DeliveryRun",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["changeFundCents", "collectedCashCents"],
+      group: null,
+    },
+    /*
+     * O RECIBO DA CORRIDA, REVISAO A REVISAO (Entregas V3 6.1), logo abaixo da
+     * corrida cujo dinheiro ele historia — a mesma vizinhanca do livro do
+     * repasse com o vinculo. A corrida guarda o contado de AGORA; esta tabela
+     * guarda cada contagem, cada acerto e cada fechamento, na ordem. Um restore
+     * que devolvesse a corrida sem as revisoes devolveria um contado que bate e
+     * uma historia que sumiu.
+     *
+     * As oito colunas de centavos entram inteiras: esperado, contado e
+     * diferenca (a custodia), e as categorias da composicao. `group: "kind"`
+     * quebra o total por fato (recolhimento, acerto, fechamento): "o total bate
+     * mas todo COLLECT virou SETTLEMENT" e um restore quebrado com soma intacta.
+     */
+    {
+      table: "DeliveryRunReceiptRevision",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: [
+        "expectedCashCents",
+        "countedCashCents",
+        "differenceCents",
+        "cashSalesCents",
+        "changeFundCents",
+        "prepaidCents",
+        "electronicCents",
+        "notReceivedCents",
+      ],
+      group: "kind",
+    },
+    /*
+     * A DECLARACAO DA PORTA, REVISAO A REVISAO (Entregas V3 4.1), logo abaixo
+     * do recibo que a consome. Nao e dinheiro recebido — e o que o motoboy
+     * DISSE que recebeu, e e isso que o Recolher confronta e acerta. Um
+     * restore que devolvesse a corrida e o recibo sem as declaracoes perderia
+     * a unica prova de "recebi so R$ 30" ou "nao recebi", e o acerto
+     * pendente ficaria sem a origem.
+     *
+     * As seis colunas de centavos entram inteiras: recebido, especie, nota,
+     * troco, o saldo que o motoboy viu e o que o servidor leu sob a trava.
+     * `group: "outcome"` quebra o total pelo que aconteceu na porta: "o total
+     * bate mas todo NOT_RECEIVED virou RECEIVED" e um restore quebrado.
+     */
+    {
+      table: "DeliveryDoorDeclaration",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: [
+        "receivedCents",
+        "cashAmountCents",
+        "cashTenderedCents",
+        "changeCents",
+        "basisDueCents",
+        "dueAtAcceptCents",
+      ],
+      group: "outcome",
     },
     {
       table: "ChannelOrderLink",

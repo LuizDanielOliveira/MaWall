@@ -7,13 +7,18 @@
  * despacho de acoes e assinatura de eventos.
  *
  * O que este arquivo garante:
- *   - a view na tela e SEMPRE a ultima que o servidor devolveu (sem estado
- *     otimista: um toque poe a acao em voo e desabilita os botoes; a parada
- *     muda quando a resposta chega);
- *   - refaz o GET ao voltar ao foco, ao ficar visivel e a cada 60 s enquanto
- *     visivel — sem WebSocket. A recarga de 60 s PARA enquanto o dedo esta no
- *     campo do codigo da porta: redesenhar debaixo dele custaria o teclado e o
- *     cursor no meio de seis digitos ditados pelo cliente;
+ *   - a view na tela e a MAIS NOVA que o servidor devolveu, e nao a ultima a
+ *     chegar (sem estado otimista: um toque poe o comando em voo e desabilita
+ *     os botoes; a parada muda quando a resposta chega; uma leitura mais
+ *     velha que a tela e descartada — `admissible`, em `state.ts`);
+ *   - uma leitura por vez (`readSnapshot`): o pedido que chega com uma em voo
+ *     vira UMA releitura logo depois dela, e nao se perde (V3-SYN04);
+ *   - refaz o GET ao voltar ao foco, ao ficar visivel e, quando a API anuncia
+ *     o canal de mudancas (`sync.channel`, Entregas V3 3.6), a cada aviso dele
+ *     (`sync.ts`); sem canal, a cada 60 s enquanto visivel — sem WebSocket. A
+ *     recarga passa mesmo com o dedo num campo do cartao: o redesenho e
+ *     localizado (`patch.ts`) e o campo focado, o cursor e o teclado nao sao
+ *     tocados;
  *   - a posicao so sai com o interruptor ligado E a pagina visivel; para ao
  *     esconder a aba, ao desligar, ao fechar e quando o link vence;
  *   - 404 vira a tela "Vencido" com a filial do cache local; 429 vira a frase
@@ -21,15 +26,30 @@
  */
 
 import {
+  ATTEMPT_STALE_CODE,
+  CLIENT_OUTDATED_CODE,
+  COMMAND_PENDING_CODE,
+  COURIER_DECLARED_METHODS,
   CourierRunError,
+  fetchChanges,
+  fetchReceipt,
   fetchRun,
+  fetchRuns,
   fetchJourney,
+  newIntentId,
+  parseReceipt,
+  parseRuns,
+  postCommand,
   setTracking,
   reportArrived,
   reportDelivered,
   reportReturn,
   sendPosition,
+  stampPlan,
   verifyDeliveryCode,
+  type CommandKind,
+  type CourierDeclaredMethod,
+  type CourierDeliveredDeclaration,
   type CourierRunView,
 } from "./api.ts";
 import {
@@ -37,14 +57,23 @@ import {
   type GeolocationLike,
   type PositionOutcome,
 } from "./position.ts";
+import { patch } from "./patch.ts";
+import { createSync } from "./sync.ts";
 import { focusSelectors, renderApp, renderAppFragment } from "./render.ts";
 import {
+  buildEnvelope,
+  canStart,
+  commandTarget,
   initialState,
   isTab,
   normalizarCodigoDigitado,
+  observeCommand,
   reduce,
+  uncertainFailure,
   type Action,
   type AppState,
+  type CommandBody,
+  type CommandEnvelope,
 } from "./state.ts";
 import {
   defaultStore,
@@ -54,13 +83,24 @@ import {
   writeConsent,
   type MemoryStore,
 } from "./storage.ts";
-import { PERIODS, type Period } from "./model.ts";
+import {
+  declarationRequest,
+  payChoice,
+  PERIODS,
+  type Period,
+} from "./model.ts";
 import { ct } from "./strings.ts";
 import { TRACKING_CONSENT_VERSION } from "./journey-types.ts";
 
 export const REFRESH_INTERVAL_MS = 60_000;
 /** O "ha N s" da posicao anda sozinho, sem re-render da pagina inteira. */
 const LIVE_TICK_MS = 1_000;
+/**
+ * A CONFERENCIA DE UM COMANDO INCERTO que o kernel ainda segura
+ * (`IDEMPOTENCY_COMMAND_PENDING`): o MESMO envelope sai de novo depois de 1, 2,
+ * 4 e 8 s — cinco envios no maximo — e, sem desfecho, volta a incerto.
+ */
+export const RECONCILE_BACKOFF_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000];
 
 export type CourierAppDeps = Readonly<{
   api?: Readonly<{
@@ -72,10 +112,24 @@ export type CourierAppDeps = Readonly<{
     verifyDeliveryCode: typeof verifyDeliveryCode;
     fetchJourney?: typeof fetchJourney;
     setTracking?: typeof setTracking;
+    fetchChanges?: typeof fetchChanges;
+    stampPlan?: typeof stampPlan;
+    postCommand?: typeof postCommand;
+    fetchReceipt?: typeof fetchReceipt;
+    fetchRuns?: typeof fetchRuns;
   }>;
   store?: MemoryStore | null;
   geolocation?: GeolocationLike | null;
   now?: () => number;
+  /** A espera entre reenvios da conferencia (os testes a controlam). */
+  wait?: (ms: number) => Promise<void>;
+  /** Os relogios e o sorteio do canal de mudancas (os testes os controlam). */
+  syncTimers?: Readonly<{
+    setTimeout(handler: () => void, ms: number): unknown;
+    clearTimeout(handle: unknown): void;
+    random(): number;
+    now(): number;
+  }>;
   timeZone?: string;
   mapToken?: string | null;
 }>;
@@ -105,6 +159,9 @@ export function mountCourierApp(
     verifyDeliveryCode,
     fetchJourney,
     setTracking,
+    fetchChanges,
+    stampPlan,
+    postCommand,
   };
   const store = deps.store === undefined ? defaultStore() : deps.store;
   const geolocation =
@@ -113,6 +170,9 @@ export function mountCourierApp(
         null)
       : deps.geolocation;
   const now = deps.now ?? (() => performance.now());
+  const wait =
+    deps.wait ??
+    ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const visible = () => document.visibilityState !== "hidden";
 
   let state = initialState({
@@ -123,7 +183,11 @@ export function mountCourierApp(
   let lastHtml = "";
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
   let liveTimer: ReturnType<typeof setInterval> | null = null;
-  let loading = false;
+  /** A leitura em voo (uma so) e o pedido de reler que chegou durante ela. */
+  let reading: Promise<void> | null = null;
+  let rerun = false;
+  /** Tudo o que esta em voo nesta geracao; `gone`/`destroy` cancelam. */
+  let requests = new AbortController();
   let destroyed = false;
   let journeyRequest = 0;
   let journeyScroll = 0;
@@ -131,6 +195,17 @@ export function mountCourierApp(
   let trackingRevision = 0;
   let positionChoice = 0;
   const expandedDetails = new Set<string>();
+  /**
+   * PAY10 (Entregas V3 4.3): a base da porta no instante em que o dedo
+   * ENCOSTOU no "Concluir". Se a tela mudou antes de ele soltar, o toque nao
+   * sai — ele confere o valor novo primeiro.
+   */
+  let armed: Readonly<{ id: string; basis: string }> | null = null;
+  const basisOf = (id: string) =>
+    JSON.stringify(
+      state.view?.run.stops.find((entry) => entry.deliveryId === id)?.payment
+        ?.basis ?? null,
+    );
   const darkQuery = window.matchMedia?.("(prefers-color-scheme: dark)");
 
   const render = () => {
@@ -167,6 +242,9 @@ export function mountCourierApp(
     const focusStop =
       focused?.closest<HTMLElement>("[data-stop]")?.getAttribute("data-stop") ??
       null;
+    // Os alvos do seletor "Como o cliente pagou" partilham acao e alvo: e a
+    // forma que diz qual deles tinha o dedo.
+    const focusMethod = focused?.getAttribute("data-method") ?? null;
     /*
      * O CARET TAMBEM SOBREVIVE, e nao so o foco.
      *
@@ -188,20 +266,57 @@ export function mountCourierApp(
         else expandedDetails.delete(node.dataset.detail);
       });
     lastHtml = html;
-    root.replaceChildren(renderAppFragment(state, env, root.ownerDocument));
+    /*
+     * A RAIZ SO E TROCADA INTEIRA QUANDO A TELA E OUTRA (Entregas V3.5): a fase
+     * (carregando, pronta, vencido, falhou) ou a viagem abrindo e fechando.
+     * Todo o resto — a leitura de 60 s, a posicao, a resposta de um comando —
+     * e escrito so onde mudou (`patch.ts`): o campo em que ele digita, o
+     * cursor, o teclado e os `<details>` abertos ficam onde estao.
+     */
+    const next = renderAppFragment(state, env, root.ownerDocument);
+    const shown = root.firstElementChild;
+    const incoming = next.firstElementChild;
+    if (
+      shown &&
+      incoming &&
+      shown.getAttribute("data-phase") ===
+        incoming.getAttribute("data-phase") &&
+      shown.hasAttribute("data-journey") ===
+        incoming.hasAttribute("data-journey")
+    )
+      patch(shown, incoming);
+    else root.replaceChildren(next);
     root
       .querySelectorAll<HTMLDetailsElement>("details[data-detail]")
       .forEach((node) => {
         if (node.dataset.detail && expandedDetails.has(node.dataset.detail))
           node.open = true;
       });
+    // O controle focado sobreviveu: o foco e o scroll sao dele, e nenhuma
+    // mudanca de fundo os toma (V3-UX06). So quem SAIU da tela precisa do
+    // plano B.
+    if (!focused || focused.isConnected) return;
     for (const selector of focusSelectors(
       focusKey,
       focusStop,
-      focused?.getAttribute("data-id") ?? null,
+      focused.getAttribute("data-id"),
+      focusMethod,
     )) {
       const again = root.querySelector<HTMLElement>(selector);
-      if (again) {
+      /*
+       * NUNCA O BOTAO DE OUTRA PARADA. O plano B generico
+       * (`[data-action="arrive"]`) acharia o "Cheguei" da parada que acabou
+       * de virar ativa — e o proximo toque, dado as cegas, iria para ela.
+       * Quem estava num cartao volta para um controle DESSE cartao, ou para
+       * o proprio cartao.
+       */
+      const home =
+        again?.closest<HTMLElement>("[data-stop]")?.getAttribute("data-stop") ??
+        null;
+      if (
+        again &&
+        (focusStop === null || home === null || home === focusStop)
+      ) {
         again.focus({ preventScroll: true });
         if (caret && again instanceof HTMLInputElement) {
           const end = Math.min(caret.end ?? caret.start, again.value.length);
@@ -247,13 +362,14 @@ export function mountCourierApp(
       clearInterval(handle as ReturnType<typeof setInterval>),
     send: (fix): Promise<PositionOutcome> => {
       const revision = trackingRevision;
-      return api.sendPosition(token, fix).then(
+      const { generation, commandEpoch } = state.sync;
+      return api.sendPosition(token, fix, { signal: requests.signal }).then(
         (view) => {
           // A posicao pode responder a view inteira ou so uma confirmacao
-          // barata (ver `sendPosition`). Veio view, a tela se atualiza de
-          // graca; nao veio, a posicao foi gravada do mesmo jeito e a recarga
-          // de 60 s traz o estado.
-          if (view) accept(view, null, revision);
+          // barata (ver `sendPosition`). Veio view, ela e uma LEITURA como
+          // qualquer outra e passa pela mesma regua; nao veio, a posicao foi
+          // gravada do mesmo jeito e a recarga de 60 s traz o estado.
+          if (view) accept(view, generation, commandEpoch, revision);
           return "sent" as const;
         },
         (error) => {
@@ -294,31 +410,180 @@ export function mountCourierApp(
   /* ── rede ───────────────────────────────────────────────────────────── */
 
   /**
-   * `success` e a frase do relato que TROUXE esta view — a unica resposta
-   * visivel de um toque que deu certo. Leitura de rotina e posicao nao trazem
-   * nenhuma: nada aqui inventa um desfecho que o servidor nao devolveu.
+   * A AUTORIZACAO DE TRAJETO NAO VOLTA POR UMA LEITURA VELHA: a view que saiu
+   * antes da ultima escolha do motoboy (ou durante ela) traz o `tracking` de
+   * antes, e quem vale e o que esta na tela.
    */
-  function accept(
+  function withTracking(
     view: CourierRunView,
-    success: string | null = null,
-    revision = trackingRevision,
-  ): void {
-    if (destroyed || state.phase === "gone") return;
-    if (state.view && (state.trackingBusy || revision !== trackingRevision))
-      view = { ...view, tracking: state.view.tracking };
-    dispatch({ type: "view", view, receivedAt: now(), success });
+    revision: number,
+  ): CourierRunView {
+    return state.view && (state.trackingBusy || revision !== trackingRevision)
+      ? { ...view, tracking: state.view.tracking }
+      : view;
+  }
+
+  /**
+   * Depois de uma view ADMITIDA: a filial para a tela "Vencido", o GPS e a
+   * conferencia SEM REDE dos comandos incertos — a view que ja mostra o efeito
+   * (ou outra tentativa) resolve o incerto sem reenviar nada.
+   */
+  function admitted(view: CourierRunView): void {
+    if (state.view !== view) return;
+    /*
+     * A ROTA ATUALIZADA PELA LOJA (Entregas V3 5.7): a vista com uma revisao
+     * ainda sem carimbo manda o "recebido" sozinho. A chave e da revisao:
+     * repetir so repete o recibo, e a falha volta na proxima leitura. A frase
+     * ao leitor de tela sai do anunciador (`renderNotice`) ate o carimbo.
+     */
+    if (view.planUpdate?.receivedAt === null)
+      api.stampPlan?.(token, "received", view.planUpdate).catch(() => {});
     writeBranchCache(store, {
       name: view.branch.name,
       phone: view.branch.phone,
     });
+    /*
+     * O RECIBO DA CORRIDA NA TELA (Entregas V3 6.6): so na volta (o cartao
+     * do "Voltei" aparece) ou com o acerto pendente de uma recolhida — na
+     * rua o foco e a proxima parada. Lido de novo quando a revisao da vista
+     * muda, e so entao.
+     */
+    const run = view.run;
+    const target =
+      (run.canReturn || run.courierReportedReturnAt || run.returnedAt) && run.id
+        ? run.id
+        : (run.settlement?.runId ?? null);
+    const revision = view.sync?.revision ?? null;
+    if (
+      target &&
+      (state.receipt?.runId !== target || state.receipt.revision !== revision)
+    )
+      void loadReceipt(target, revision);
     syncPosition();
+    listen();
+    for (const command of [...state.commands]) {
+      if (command.phase !== "uncertain") continue;
+      const verdict = observeCommand(state.view, command.envelope);
+      if (verdict !== "unknown")
+        dispatch({
+          type: verdict === "applied" ? "command-observed" : "command-stale",
+          intentId: command.envelope.intentId,
+        });
+    }
+  }
+
+  /**
+   * Uma LEITURA chegou (GET, ou a view que a posicao devolveu). Quem decide se
+   * ela entra e o reducer (`snapshot`): geracao e regua, conferidas contra o
+   * que ja esta na tela.
+   */
+  function accept(
+    view: CourierRunView,
+    generation: number,
+    startedEpoch: number,
+    revision: number,
+  ): void {
+    if (destroyed || state.phase === "gone") return;
+    view = withTracking(view, revision);
+    dispatch({
+      type: "snapshot",
+      view,
+      receivedAt: now(),
+      generation,
+      startedEpoch,
+    });
+    admitted(view);
+  }
+
+  /** O recibo de uma corrida, cru do servidor e lido aqui; falha = `null`. */
+  async function receiptOf(runId: string) {
+    try {
+      return parseReceipt(
+        await (api.fetchReceipt ?? fetchReceipt)(token, runId, {
+          signal: requests.signal,
+        }),
+      );
+    } catch {
+      // Um 404 aqui e a corrida sem resumo, nunca o link vencido: quem diz
+      // isso e a leitura da vista.
+      return null;
+    }
+  }
+
+  async function loadReceipt(runId: string, revision: number | null) {
+    // O resumo que ja estava na tela fica enquanto o novo chega.
+    dispatch({
+      type: "fin",
+      patch: {
+        receipt: {
+          runId,
+          revision,
+          data:
+            state.receipt?.runId === runId ? state.receipt.data : undefined,
+        },
+      },
+    });
+    const data = await receiptOf(runId);
+    if (
+      !destroyed &&
+      state.receipt?.runId === runId &&
+      state.receipt.revision === revision
+    )
+      dispatch({ type: "fin", patch: { receipt: { runId, revision, data } } });
+  }
+
+  /** "Suas corridas" (6.6): a primeira pagina, ou a seguinte pelo cursor. */
+  async function loadRuns(more: boolean) {
+    const before = more ? state.runs : null;
+    if (state.runs?.busy) return;
+    dispatch({
+      type: "fin",
+      patch: { runs: { ...before, items: before?.items ?? [], next: null, busy: true } },
+    });
+    try {
+      const page = parseRuns(
+        await (api.fetchRuns ?? fetchRuns)(token, before?.next ?? null, {
+          signal: requests.signal,
+        }),
+      );
+      dispatch({
+        type: "fin",
+        patch: {
+          runs: {
+            ...state.runs,
+            items: [...(before?.items ?? []), ...page.items],
+            next: page.next,
+            busy: false,
+          },
+        },
+      });
+    } catch {
+      dispatch({
+        type: "fin",
+        patch: {
+          runs: {
+            ...state.runs,
+            items: state.runs?.items ?? [],
+            next: before?.next ?? null,
+            busy: false,
+            failed: true,
+          },
+        },
+      });
+    }
   }
 
   function gone(): void {
     if (destroyed) return;
     sharer.stop();
+    channel.stop();
     journeyRequest++;
+    rerun = false;
+    // A geracao sobe no reducer; o que ainda esta em voo e cancelado aqui, e
+    // o que voltar mesmo assim cai na conferencia de geracao (V3-SYN08).
     dispatch({ type: "gone" });
+    requests.abort();
+    requests = new AbortController();
   }
 
   async function openJourney(id: string, refresh = false): Promise<void> {
@@ -404,14 +669,48 @@ export function mountCourierApp(
     }
   }
 
-  async function load(): Promise<void> {
-    if (loading || destroyed || state.phase === "gone") return;
-    loading = true;
+  /**
+   * UMA LEITURA POR VEZ — e nenhum pedido de reler se perde (V3-SYN04).
+   *
+   * Foco, aba visivel, os 60 s, o botao "Tentar de novo" e o conflito de um
+   * comando pedem a mesma coisa. Com uma leitura em voo, o pedido vira UMA
+   * releitura logo depois dela: a mudanca que aconteceu no servidor entre a
+   * foto e o pedido e lida, e dez pedidos no meio nao viram dez GETs. Quem
+   * chama recebe a promessa da rodada inteira, releitura incluida.
+   */
+  function readSnapshot(): Promise<void> {
+    if (destroyed || state.phase === "gone") return Promise.resolve();
+    if (reading) {
+      rerun = true;
+      return reading;
+    }
+    const generation = state.sync.generation;
+    dispatch({ type: "snapshot-reading", generation, on: true });
+    reading = (async () => {
+      try {
+        do {
+          rerun = false;
+          await readOnce(generation);
+        } while (rerun && !destroyed && generation === state.sync.generation);
+      } finally {
+        reading = null;
+        dispatch({ type: "snapshot-reading", generation, on: false });
+      }
+    })();
+    return reading;
+  }
+
+  async function readOnce(generation: number): Promise<void> {
+    // A regua da leitura e a de QUANDO ELA SAIU: o comando que for respondido
+    // enquanto ela viaja a torna mais velha que a tela (V3-SYN01).
+    const startedEpoch = state.sync.commandEpoch;
     const revision = trackingRevision;
     try {
-      accept(await api.fetchRun(token), null, revision);
+      const view = await api.fetchRun(token, { signal: requests.signal });
+      if (generation === state.sync.generation)
+        accept(view, generation, startedEpoch, revision);
     } catch (error) {
-      if (destroyed) return;
+      if (destroyed || generation !== state.sync.generation) return;
       if (error instanceof CourierRunError) {
         if (error.kind === "gone") gone();
         else
@@ -423,30 +722,109 @@ export function mountCourierApp(
       } else {
         dispatch({ type: "load-failed", kind: "other" });
       }
-    } finally {
-      loading = false;
     }
   }
 
-  async function act(
-    id: string,
-    call: () => Promise<CourierRunView>,
-    success: string,
-  ): Promise<void> {
-    if (state.busy !== null || destroyed) return;
-    dispatch({ type: "busy", id });
+  /**
+   * O GESTO VIRA COMANDO: o envelope nasce aqui (intencao nova, alvo, chave e
+   * corpo congelados) e so entao sai. `false` = nao podia comecar agora — ha
+   * outro comando em voo (V3-CMD02).
+   */
+  function startCommand(
+    kind: CommandKind,
+    deliveryId: string,
+    body: CommandBody = null,
+  ): boolean {
+    if (
+      destroyed ||
+      state.phase !== "ready" ||
+      !canStart(state, kind, commandTarget(state.view, kind, deliveryId))
+    )
+      return false;
+    const envelope = buildEnvelope(
+      state,
+      { kind, deliveryId, body },
+      newIntentId(),
+    );
+    dispatch({ type: "command-start", envelope });
+    void sendEnvelope(envelope);
+    return true;
+  }
+
+  /**
+   * O ENVELOPE VAI COMO ESTA — chave e corpo dele (`key`, `json`), sem reler
+   * rascunho nenhum: o primeiro envio e cada reenvio da conferencia levam os
+   * mesmos bytes. A resposta tambem e uma leitura e passa pela regua; o
+   * desfecho fala do alvo do envelope, nunca da parada que esta ativa quando
+   * ele volta.
+   *
+   * Devolve o desfecho para a conferencia (`reconcile`): `pending` so existe
+   * nela — o `IDEMPOTENCY_COMMAND_PENDING` de um reenvio espera a proxima
+   * volta do intervalo em vez de virar incerto no meio da conferencia.
+   */
+  async function sendEnvelope(
+    envelope: CommandEnvelope,
+    reconciling = false,
+  ): Promise<"done" | "uncertain" | "pending"> {
+    const { kind, target, generation } = envelope;
+    const id = target.deliveryId ?? "";
+    const deps = {
+      signal: requests.signal,
+      idempotencyKey: envelope.key,
+      body: envelope.json,
+    };
     const revision = trackingRevision;
     try {
-      accept(await call(), success, revision);
+      const view = await (kind === "arrive"
+        ? api.reportArrived(token, id, deps)
+        : kind === "deliver"
+          ? api.reportDelivered(
+              token,
+              id,
+              envelope.body as CourierDeliveredDeclaration | null,
+              deps,
+            )
+          : kind === "code"
+            ? // A view devolvida ja vem com `requiresCode` falso naquela
+              // parada: e ela que troca o campo pelo botao "Entreguei".
+              api.verifyDeliveryCode(
+                token,
+                id,
+                (envelope.body as Readonly<{ code: string }>).code,
+                deps,
+              )
+            : kind === "return"
+              ? api.reportReturn(token, id, deps)
+              : /*
+                 * OS COMANDOS DO 4.7: o relato (da parada ou da corrida), o
+                 * "Entendi" (alvo = a ocorrencia) e a correcao da declaracao.
+                 */
+                (api.postCommand ?? postCommand)(
+                  token,
+                  kind === "ack"
+                    ? `/incidents/${encodeURIComponent(id)}/ack`
+                    : id === "run"
+                      ? "/incidents"
+                      : `/stops/${encodeURIComponent(id)}/${kind === "payment" ? "payment" : "incidents"}`,
+                  deps,
+                ));
+      if (destroyed || generation !== state.sync.generation) return "done";
+      const shown = withTracking(view, revision);
+      dispatch({
+        type: "command-response",
+        intentId: envelope.intentId,
+        view: shown,
+        receivedAt: now(),
+      });
+      admitted(shown);
       // Advance only after the server accepts this action. The completed card
       // moves below the remaining stops; leaving its old scroll offset would
       // hide the next destination (or the return card) above the viewport.
       if (
-        !destroyed &&
         state.tab === "agora" &&
         !state.journey &&
         visible() &&
-        (id.startsWith("deliver:") || id === "return")
+        (kind === "deliver" || kind === "return")
       ) {
         const nextStep = root.querySelector<HTMLElement>(
           '.crun-stop[data-state="active"], .crun-stop[data-state="arrived"], .crun-ret',
@@ -454,84 +832,183 @@ export function mountCourierApp(
         nextStep?.focus({ preventScroll: true });
         nextStep?.scrollIntoView?.({ block: "start", behavior: "auto" });
       }
+      return "done";
     } catch (error) {
-      if (destroyed) return;
-      if (error instanceof CourierRunError) {
-        if (error.kind === "gone") {
-          gone();
-        } else {
-          dispatch({
-            type: "action-failed",
-            kind: error.kind,
-            retryAfterSeconds: error.retryAfterSeconds,
-            code: error.code,
-          });
-          // CONFLITO E DESACORDO SOBRE O ESTADO, e quem tem razao e o
-          // servidor: o "Voltei" so e recusado quando ele conta uma parada sem
-          // relato que esta tela nao mostrava. Reler e a unica resposta que
-          // encerra o desacordo em vez de deixar o motoboy tocando de novo.
-          if (error.kind === "conflict") void load();
-        }
-      } else {
-        dispatch({ type: "action-failed", kind: "other" });
+      if (destroyed || generation !== state.sync.generation) return "done";
+      const failure =
+        error instanceof CourierRunError
+          ? error
+          : new CourierRunError("other", 0);
+      if (failure.kind === "gone") {
+        gone();
+        return "done";
       }
+      if (reconciling && failure.code === COMMAND_PENDING_CODE) return "pending";
+      dispatch({
+        type: "command-failed",
+        intentId: envelope.intentId,
+        kind: failure.kind,
+        code: failure.code,
+        restantes: failure.restantes,
+        status: failure.status,
+      });
+      /*
+       * SEM DESFECHO, NADA MAIS ACONTECE: o envelope fica, o campo fica com o
+       * que foi enviado, e ninguem rele a rota como se o servidor tivesse
+       * respondido. So a conferencia (foco, aba visivel, "Conferir envio")
+       * resolve.
+       */
+      if (uncertainFailure(failure.kind, failure.code, failure.status))
+        return "uncertain";
+      /*
+       * O CODIGO ERRADO LIMPA O CAMPO — a unica escrita de `value` num campo
+       * que pode estar focado, e ela e o desfecho do proprio Enter dele. O
+       * redesenho localizado nunca escreve no campo focado (`patch.ts`); sem
+       * esta linha os seis digitos errados ficariam la, e o proximo Enter os
+       * mandaria de novo, gastando outra tentativa.
+       */
+      if (kind === "code" && state.codeDraft?.stopId !== id)
+        for (const field of root.querySelectorAll<HTMLInputElement>(
+          'input[data-action="code"]',
+        ))
+          if (field.getAttribute("data-id") === id) field.value = "";
+      /*
+       * CONFLITO E DESACORDO SOBRE O ESTADO, e quem tem razao e o servidor: o
+       * "Voltei" so e recusado quando ele conta uma parada sem relato que esta
+       * tela nao mostrava, e a tentativa velha (V3-RUN03) quando a entrega ja
+       * saiu de novo. Reler e a unica resposta que encerra o desacordo.
+       *
+       * O CODIGO SO RELE NA TENTATIVA VELHA: fora dela, um 409 do codigo e o
+       * servidor respondendo sobre os digitos que ele acabou de mandar, nao um
+       * desacordo sobre a rota — reler so apagaria a frase antes de ele ler.
+       */
+      if (
+        failure.kind === "conflict" &&
+        (kind !== "code" ||
+          failure.code === ATTEMPT_STALE_CODE ||
+          failure.code === CLIENT_OUTDATED_CODE)
+      )
+        void readSnapshot();
+      return "done";
     }
   }
 
   /**
-   * O CODIGO DA PORTA — acao propria, e nao um `act()` a mais.
+   * "CONFERIR ENVIO" — o desfecho de um comando incerto, sem nunca criar uma
+   * segunda intencao (Entregas V3 3.3, V3-CMD01).
    *
-   * A recusa aqui nao e um aviso da pagina: ela pertence AQUELA parada, diz se
-   * ainda ha tentativa e pode encerrar o caminho (`code-failed`). E o conflito
-   * NAO faz a tela reler sozinha, ao contrario do "Voltei": um 409 daqui e o
-   * servidor respondendo sobre o codigo que ele acabou de digitar, nao um
-   * desacordo sobre o estado da rota — reler so apagaria a frase antes de ele
-   * ter tempo de ler.
+   *   1. A view ADMITIDA ja mostra o efeito na mesma tentativa: confirmado por
+   *      observacao, nada sai do aparelho.
+   *   2. A parada ja e outra tentativa ou corrida: recusado, nada sai.
+   *   3. Senao, o MESMO envelope (mesma chave, mesmos bytes) vai de novo. O
+   *      servidor que ja gravou responde o recibo; o que nao recebeu grava
+   *      agora — uma vez so. Se o kernel ainda segura o primeiro envio
+   *      (`IDEMPOTENCY_COMMAND_PENDING`), a conferencia espera 1, 2, 4 e 8 s
+   *      entre cinco envios e, sem desfecho, volta a incerto.
+   *
+   * Roda no foco, na aba visivel e no botao. Um comando que ja esta sendo
+   * conferido nao e conferido duas vezes (so `uncertain` entra).
    */
-  async function verifyCode(stopId: string, typed: string): Promise<void> {
-    if (destroyed) return;
+  async function reconcile(intentId: string): Promise<void> {
+    const current = () =>
+      state.commands.find((entry) => entry.envelope.intentId === intentId);
+    const command = current();
+    if (destroyed || state.phase !== "ready" || command?.phase !== "uncertain")
+      return;
+    const verdict = observeCommand(state.view, command.envelope);
+    if (verdict !== "unknown") {
+      dispatch({
+        type: verdict === "applied" ? "command-observed" : "command-stale",
+        intentId,
+      });
+      return;
+    }
+    const { envelope } = command;
+    for (let send = 0; ; send++) {
+      dispatch({ type: "command-reconcile", intentId });
+      if ((await sendEnvelope(envelope, true)) !== "pending") return;
+      if (send >= RECONCILE_BACKOFF_MS.length) break;
+      await wait(RECONCILE_BACKOFF_MS[send]!);
+      if (
+        destroyed ||
+        envelope.generation !== state.sync.generation ||
+        !current()
+      )
+        return;
+    }
+    dispatch({
+      type: "command-failed",
+      intentId,
+      kind: "conflict",
+      code: COMMAND_PENDING_CODE,
+      status: 409,
+    });
+  }
+
+  /** A conferencia de todo comando incerto, um por vez (foco, aba visivel). */
+  async function reconcileAll(): Promise<void> {
+    for (const command of [...state.commands])
+      if (command.phase === "uncertain")
+        await reconcile(command.envelope.intentId);
+  }
+
+  /**
+   * O CODIGO DA PORTA. A recusa aqui nao e um aviso da pagina: ela pertence
+   * AQUELA parada, diz se ainda ha tentativa e pode encerrar o caminho.
+   */
+  function verifyCode(stopId: string, typed: string): void {
     /*
      * OCUPADO NAO E MUDO.
      *
-     * O "Conferir" fica apagado enquanto ha acao em voo, mas o Enter do
+     * O "Conferir" fica apagado enquanto ha comando em voo, mas o Enter do
      * teclado numerico manda o formulario do mesmo jeito: ele digitava os seis
      * digitos durante o "Cheguei" (ate 25 s na classe "command"), apertava
      * Enter e a tela nao dizia NADA — nem faixa, nem aviso. Aqui a saida
-     * ocupada passa a responder na faixa da propria parada, que e onde o olho
-     * dele ja esta. Nada falha em silencio nesta casa.
+     * ocupada responde na faixa da propria parada, que e onde o olho dele ja
+     * esta. Nada falha em silencio nesta casa — e nada sai duas vezes.
      */
-    if (state.busy !== null) {
+    if (!destroyed && !startCommand("code", stopId, { code: typed }))
       dispatch({ type: "code-busy", stopId });
-      return;
-    }
-    dispatch({ type: "busy", id: `code:${stopId}` });
-    const revision = trackingRevision;
-    try {
-      // A view devolvida ja vem com `requiresCode` falso naquela parada: e ela
-      // que troca o campo pelo botao "Entreguei", sem a tela adivinhar nada.
-      accept(
-        await api.verifyDeliveryCode(token, stopId, typed),
-        ct.code.ok,
-        revision,
-      );
-    } catch (error) {
-      if (destroyed) return;
-      if (error instanceof CourierRunError) {
-        if (error.kind === "gone") {
-          gone();
-          return;
-        }
-        dispatch({
-          type: "code-failed",
-          stopId,
-          kind: error.kind,
-          code: error.code,
-          restantes: error.restantes,
-        });
-      } else {
-        dispatch({ type: "code-failed", stopId, kind: "other" });
-      }
-    }
+  }
+
+  /* ── canal de mudanças (Entregas V3 3.6) ─────────────────────────────── */
+
+  const timers = deps.syncTimers ?? {
+    setTimeout: (handler: () => void, ms: number) => setTimeout(handler, ms),
+    clearTimeout: (handle: unknown) =>
+      clearTimeout(handle as ReturnType<typeof setTimeout>),
+    random: Math.random,
+    now: Date.now,
+  };
+  /*
+   * Um aviso do canal e uma LEITURA (com a conferencia dos incertos), pela
+   * mesma porta de todas: `readSnapshot`, uma por vez, com a regua da revisao.
+   */
+  const channel = createSync({
+    changes: (after, signal) =>
+      (api.fetchChanges ?? fetchChanges)(token, after, { signal }),
+    read: () =>
+      readSnapshot()
+        .then(reconcileAll)
+        .catch(() => undefined),
+    revision: () => state.sync.revision,
+    status: (connection) => dispatch({ type: "connection", connection }),
+    ...timers,
+  });
+
+  /**
+   * O CANAL SO LIGA QUANDO A VISTA O ANUNCIA (`sync.channel`): contra uma API
+   * sem a rota nada sai, e o 404 de rota inexistente nunca vira "Vencido". Com
+   * a aba escondida tambem nada sai. `start` com o laco rodando nao abre outro.
+   */
+  function listen(): void {
+    if (
+      !destroyed &&
+      state.phase === "ready" &&
+      visible() &&
+      state.view?.sync?.channel === "changes-v1"
+    )
+      channel.start();
   }
 
   /* ── eventos ────────────────────────────────────────────────────────── */
@@ -631,38 +1108,161 @@ export function mountCourierApp(
         return;
       }
       case "arrive":
-        void act(
-          `arrive:${id}`,
-          () => api.reportArrived(token, id),
-          ct.status.arriveOk,
-        );
+        startCommand("arrive", id);
         return;
       case "deliver":
-        void act(
-          `deliver:${id}`,
-          () => api.reportDelivered(token, id),
-          ct.status.deliverOk,
+      case "payment": {
+        /*
+         * O CORPO DO TOQUE NASCE DO PLANO E DO RASCUNHO (`declarationRequest`):
+         * sem seletor, ou sem escolha, o POST sobe sem corpo como sempre. O
+         * unico caminho que NAO manda e a nota ilegivel — e ele responde
+         * dentro do cartao em vez de sumir com o que ele digitou. Montado, o
+         * corpo fica CONGELADO no envelope: o rascunho pode mudar, o que esta
+         * em voo nao.
+         *
+         * A FRASE DE SUCESSO nomeia a entrega tocada e aponta a "Próxima" da
+         * tela que ficou — e "Voltei" so e citado quando o servidor o liberou.
+         */
+        const stop = state.view?.run.stops.find(
+          (entry) => entry.deliveryId === id,
         );
+        if (stop && (state.view?.doorV2 || action === "payment")) {
+          /*
+           * A PORTA v2 (4.3): o corpo leva a base vista no toque e o
+           * pagamento que o botao DIZ. A base mudou entre encostar e soltar,
+           * ou falta escolher: nada sai, e o cartao diz o que fazer.
+           */
+          const seen = armed?.id === id ? armed.basis : null;
+          armed = null;
+          const basis = basisOf(id);
+          const choice = payChoice(
+            stop,
+            state.declarationDraft,
+            control.getAttribute("data-method"),
+          );
+          const refusal =
+            seen !== null && seen !== basis
+              ? ct.pay.changed
+              : (choice.error ?? (choice.wait ? ct.pay.choose : null));
+          if (refusal) {
+            dispatch({ type: "declare-invalid", stopId: id, text: refusal });
+            return;
+          }
+          // A correcao (4.7) e o mesmo gesto: outro comando, mesma base.
+          startCommand(action, id, {
+            paymentBasis: JSON.parse(basis) as unknown,
+            ...(choice.payment ? { payment: choice.payment } : {}),
+          });
+          return;
+        }
+        const request = stop
+          ? declarationRequest(stop, state.declarationDraft)
+          : { ok: true as const, declaration: null };
+        if (!request.ok) {
+          dispatch({ type: "declare-invalid", stopId: id, text: request.error });
+          return;
+        }
+        startCommand("deliver", id, request.declaration);
         return;
+      }
+      case "pay":
+      case "inc": {
+        // A porta v2 e "Tive um problema" (4.7): o campo e o valor vem do
+        // proprio botao, e so os campos de escolha de cada painel — o DOM nao
+        // e fonte de chave livre.
+        const [field, value] = (control.getAttribute("data-method") ?? "").split(
+          ":",
+        );
+        if (
+          value &&
+          (action === "pay" ? /^(method2?|mode|reason)$/ : /^(kind|reason)$/).test(
+            field ?? "",
+          )
+        )
+          dispatch({ type: action, stopId: id, field: field!, value });
+        return;
+      }
+      case "report": {
+        // "Enviar a loja": o corpo nasce do rascunho da parada (ou da corrida)
+        // e fica congelado no envelope. Sem tipo, nada sai.
+        const draft = state.incident?.stopId === id ? state.incident : null;
+        if (draft?.kind)
+          startCommand("incident", id, {
+            kind: draft.kind,
+            ...(draft.reason ? { reasonCode: draft.reason } : {}),
+            ...(draft.note?.trim() ? { note: draft.note.trim() } : {}),
+          });
+        return;
+      }
+      case "ack": {
+        // "Entendi": a instrucao que a tela mostra (o numero entra no CAS).
+        const said = [
+          ...(state.view?.run.incidents ?? []),
+          ...(state.view?.run.stops ?? []).flatMap((stop) => stop.incidents ?? []),
+        ].find((entry) => entry.id === id)?.instruction;
+        if (said) startCommand("ack", id, { instructionSeq: said.seq });
+        return;
+      }
+      case "declare": {
+        // Um toque escolhe. A forma vem do atributo do proprio botao e so
+        // entra se for uma das cinco — o DOM nao e fonte de valor livre.
+        const method = control.getAttribute("data-method");
+        if (COURIER_DECLARED_METHODS.includes(method as CourierDeclaredMethod))
+          dispatch({
+            type: "declare-method",
+            stopId: id,
+            method: method as CourierDeclaredMethod,
+          });
+        return;
+      }
       case "return": {
         // A chave do retorno nasce da ULTIMA parada da rota (ver
         // `idempotencyKeyFor`). Sem parada nao ha rota para encerrar — e o
         // botao nem existe nesse caso.
         const stops = state.view?.run.stops ?? [];
         const last = stops[stops.length - 1];
-        if (!last) return;
-        void act(
-          "return",
-          () => api.reportReturn(token, last.deliveryId),
-          ct.status.returnOk,
-        );
+        if (last) startCommand("return", last.deliveryId);
         return;
       }
       case "retry":
-        dispatch({ type: "busy", id: "retry" });
-        void load().finally(() => {
-          if (state.busy === "retry") dispatch({ type: "busy", id: null });
+        // O botao se apaga enquanto a leitura viaja (`sync.loadingSnapshot`).
+        void readSnapshot();
+        return;
+      case "runs":
+        void loadRuns(id === "more");
+        return;
+      case "run": {
+        // O detalhe de uma corrida: abre (e le o recibo dela) ou fecha.
+        const runs = state.runs;
+        if (!runs) return;
+        const open = runs.open === id ? null : id;
+        dispatch({
+          type: "fin",
+          patch: { runs: { ...runs, open, detail: undefined } },
         });
+        if (open)
+          void receiptOf(open).then((detail) => {
+            if (state.runs?.open === open)
+              dispatch({
+                type: "fin",
+                patch: { runs: { ...state.runs, detail } },
+              });
+          });
+        return;
+      }
+      case "plan-ack": {
+        // "Entendi" (5.7): a chave e da revisao, entao o toque repetido so
+        // repete o recibo; a leitura seguinte tira o botao.
+        const plan = state.view?.planUpdate;
+        if (plan)
+          void api
+            .stampPlan?.(token, "ack", plan)
+            .then(readSnapshot, readSnapshot);
+        return;
+      }
+      case "reconcile":
+        // "Conferir envio": o `data-id` e a intencao, nunca um alvo novo.
+        void reconcile(id);
         return;
       case "dismiss":
         dispatch({ type: "notice", notice: null });
@@ -687,6 +1287,39 @@ export function mountCourierApp(
   const onInput = (event: Event) => {
     const target = event.target;
     if (!(target instanceof HTMLInputElement)) return;
+    if (target.getAttribute("data-action") === "pay-amount") {
+      // O valor da parte (4.3) reescreve o botao e o medidor na hora: o
+      // redesenho localizado nao toca no campo focado (`patch.ts`).
+      dispatch({
+        type: "pay",
+        stopId: target.getAttribute("data-id") ?? "",
+        field: "amount",
+        value: target.value,
+      });
+      return;
+    }
+    if (target.getAttribute("data-action") === "inc-note") {
+      // A observacao da ocorrencia (4.7): so o rascunho, sem redesenhar.
+      quietly({
+        type: "inc",
+        stopId: target.getAttribute("data-id") ?? "",
+        field: "note",
+        value: target.value,
+      });
+      return;
+    }
+    if (target.getAttribute("data-action") === "declare-tendered") {
+      // A nota recebida segue a mesma disciplina do codigo: cada tecla so
+      // atualiza o rascunho, e quem valida e `parseTendered` na hora do toque
+      // — reescrever o campo debaixo do dedo enquanto ele digita "100,5"
+      // apagaria a virgula antes do proximo digito.
+      quietly({
+        type: "declare-tendered",
+        stopId: target.getAttribute("data-id") ?? "",
+        value: target.value,
+      });
+      return;
+    }
     if (target.getAttribute("data-action") !== "code") return;
     /*
      * O QUE ELE COLOU VIRA DIGITO AQUI, NO PROPRIO CAMPO.
@@ -743,36 +1376,43 @@ export function mountCourierApp(
     void verifyCode(stopId, typed);
   };
 
-  /**
-   * ELE ESTA COM O DEDO NO CAMPO DO CODIGO?
-   *
-   * A recarga de rotina para enquanto a resposta for sim. O rascunho sobrevive
-   * ao redesenho por conta propria (`state.codeDraft`), mas redesenhar debaixo
-   * do dedo ainda custa o teclado do celular piscando e o cursor saltando no
-   * meio de seis digitos ditados — e nenhuma leitura de rotina vale isso.
-   */
-  const typingCode = () => {
-    const active = document.activeElement;
-    return (
-      active instanceof HTMLInputElement &&
-      active.getAttribute("data-action") === "code" &&
-      root.contains(active)
-    );
-  };
-
   const onHashChange = () =>
     dispatch({ type: "tab", tab: tabFromHash(location.hash) });
 
+  /*
+   * VOLTAR A TELA E A HORA DE CONFERIR (Entregas V3 3.3): a leitura vem
+   * primeiro — ela sozinha confirma o que ja aparece (`admitted`) — e so o
+   * que continua incerto sai de novo, com o mesmo envelope.
+   */
   const onVisibility = () => {
     syncPosition();
-    if (visible()) void load();
+    if (!visible()) {
+      channel.stop();
+      return;
+    }
+    void readSnapshot().then(reconcileAll);
+    listen();
   };
 
   const onFocus = () => {
-    if (visible()) void load();
+    if (visible()) void readSnapshot().then(reconcileAll);
   };
 
-  const onPageHide = () => sharer.stop();
+  /*
+   * `pagehide` (outro app por cima, bfcache): nada fica pendurado — o pedido
+   * segurado e abortado e os relogios param. O `pageshow` da volta do cache
+   * rele e religa, e o `start` guardado garante UM laco so (V3-SYN12).
+   */
+  const onPageHide = () => {
+    sharer.stop();
+    channel.stop();
+  };
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (!event.persisted || !visible()) return;
+    syncPosition();
+    void readSnapshot().then(reconcileAll);
+    listen();
+  };
   const onImageError = (event: Event) => {
     if (
       event.target instanceof HTMLImageElement &&
@@ -791,7 +1431,19 @@ export function mountCourierApp(
     if (node.textContent !== text) node.textContent = text;
   };
 
+  const onPointerDown = (event: Event) => {
+    const control =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>(
+            '[data-action="deliver"],[data-action="payment"]',
+          )
+        : null;
+    const id = control?.getAttribute("data-id") ?? "";
+    armed = control ? { id, basis: basisOf(id) } : null;
+  };
+
   root.addEventListener("click", onClick);
+  root.addEventListener("pointerdown", onPointerDown);
   root.addEventListener("input", onInput);
   root.addEventListener("submit", onSubmit);
   root.addEventListener("error", onImageError, true);
@@ -800,25 +1452,36 @@ export function mountCourierApp(
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("focus", onFocus);
   window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pageshow", onPageShow);
+  /*
+   * A LEITURA DE 60 S NAO ESPERA ELE SAIR DO CAMPO (Entregas V3.5, V3-SYN05).
+   * Ate o redesenho localizado ela era suspensa com o dedo no codigo ou na
+   * nota: trocar a raiz custava o teclado e o cursor. Agora o campo focado
+   * nao e tocado (`patch.ts`) e a liberacao da loja aparece sem esperar.
+   */
   refreshTimer = setInterval(() => {
-    if (visible() && !typingCode()) {
-      void load();
+    if (visible()) {
+      // Com o canal ligado, quem le e ele (aviso ou leitura periodica dele).
+      if (!channel.running()) void readSnapshot();
       if (state.journey?.data) void openJourney(state.journey.id, true);
     }
   }, REFRESH_INTERVAL_MS);
   liveTimer = setInterval(tickLive, LIVE_TICK_MS);
 
   render();
-  void load();
+  void readSnapshot();
 
   return {
     state: () => state,
-    refresh: load,
+    refresh: readSnapshot,
     destroy() {
       destroyed = true;
       journeyRequest++;
       sharer.stop();
+      channel.stop();
+      requests.abort();
       root.removeEventListener("click", onClick);
+      root.removeEventListener("pointerdown", onPointerDown);
       root.removeEventListener("input", onInput);
       root.removeEventListener("submit", onSubmit);
       root.removeEventListener("error", onImageError, true);
@@ -827,6 +1490,7 @@ export function mountCourierApp(
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
       if (refreshTimer !== null) clearInterval(refreshTimer);
       if (liveTimer !== null) clearInterval(liveTimer);
     },

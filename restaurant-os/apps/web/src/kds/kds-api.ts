@@ -1,4 +1,9 @@
-import { api, type KitchenTicket, type ProductionTicketQuery } from "../lib/api";
+import {
+  api,
+  type KitchenDepartureHintsDto,
+  type KitchenTicket,
+  type ProductionTicketQuery,
+} from "../lib/api";
 // Extensao EXPLICITA, ao contrario dos outros consumidores do manifesto: os
 // testes runtime da fila offline carregam este arquivo em Node puro, e o hook
 // de resolucao (`lib/testing/offline-loader-hooks.mjs`) so re-tenta especifier
@@ -87,6 +92,24 @@ export function kdsPassMutation(
 /** Prefixo do React Query — invalidação realtime cobre ["kitchen"]/["bar"]. */
 export function kdsQueueKey(kind: KdsKind): "kitchen" | "bar" {
   return kind === "bar" ? "bar" : "kitchen";
+}
+
+/**
+ * A DICA DE SAIDA DA SINAPSE (26/09/2026), buscada no MESMO ciclo dos tickets:
+ * a chave fica sob o prefixo da fila, entao o refresh e a invalidacao realtime
+ * que refazem os tickets refazem a dica junto. So a cozinha tem rota
+ * (`/kitchen/departure-hints`); o bar nao prepara prato de entrega e recebe
+ * `null` sem chamar rede nenhuma.
+ */
+export const KDS_DEPARTURE_HINTS_KEY = "departure-hints";
+
+export function kdsDepartureHints(
+  kind: KdsKind,
+  token: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<KitchenDepartureHintsDto | null> {
+  if (kind === "bar") return Promise.resolve(null);
+  return api.kitchenDepartureHints(token, options);
 }
 
 /**

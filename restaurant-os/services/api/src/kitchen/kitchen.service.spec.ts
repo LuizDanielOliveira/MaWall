@@ -845,6 +845,27 @@ describe('KitchenService: o passe nao conclui pedido de canal', () => {
     },
   );
 
+  it('a recusa do pedido da loja com corrida diz quem conclui desde a V3: o "Entreguei" do entregador', async () => {
+    const { service } = build(
+      ticketPronto({
+        origin: OrderOrigin.PUBLIC_LINK,
+        channel: OrderChannel.DELIVERY,
+        delivery: { status: DeliveryStatus.DISPATCHED },
+      }),
+    );
+    await expect(
+      service.deliverTicket(user as never, 'kitchen', 'ticket-1', {}),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'KITCHEN_DELIVER_CHANNEL_ORDER',
+        verdict: 'ROUTE_OWNS_CONCLUSION',
+        message: expect.stringContaining(
+          'Quem conclui e o "Entreguei" do entregador',
+        ) as unknown,
+      },
+    });
+  });
+
   it('a guarda vale para o bar e para a rota da mesa: as tres rotas convergem aqui', async () => {
     const bar = build(
       ticketPronto({

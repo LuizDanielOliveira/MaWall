@@ -36,9 +36,10 @@ function prismaComAmbiente(paradas: AnyRecord[]) {
   const updates: AnyRecord[] = [];
   const tx: AnyRecord = {
     deliveryOrder: {
-      update: jest.fn((args: AnyRecord) => {
+      // A escrita da fila e um CAS escopado (Entregas V3, 5.1).
+      updateMany: jest.fn((args: AnyRecord) => {
         updates.push(args);
-        return Promise.resolve({});
+        return Promise.resolve({ count: 1 });
       }),
     },
   };

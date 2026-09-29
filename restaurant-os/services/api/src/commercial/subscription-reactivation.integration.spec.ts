@@ -88,6 +88,27 @@ describe('Reativacao de assinatura pelo painel da plataforma', () => {
     );
   });
 
+  /*
+   * A LIMPEZA QUE A SUITE IRMA JA FAZ (27/09/2026).
+   *
+   * O `tick` da regua (`subscription-lifecycle.integration.spec.ts`) varre
+   * TODOS os assinantes do banco descartavel, sob escopo de sistema, como em
+   * producao. Sem esta limpeza, as assinaturas SUSPENSAS e vencidas que este
+   * arquivo cria ficavam no banco partilhado e, quando ele rodava antes da
+   * regua (ordem alfabetica, por exemplo), o `tick` delas somava cobrancas nos
+   * contadores do relatorio da outra suite (`chargesFailed: 1` a mais,
+   * `chargesSucceeded: 2` em vez de 1). A ordem respeita as FKs: pagamentos,
+   * depois faturas, depois a assinatura; o `Tenant` fica, pela mesma razao
+   * da suite irma.
+   */
+  afterEach(async () => {
+    await tenantFixture.runInTenant(async () => {
+      await prisma.billingPayment.deleteMany({ where: { tenantId } });
+      await prisma.billingInvoice.deleteMany({ where: { tenantId } });
+      await prisma.tenantSubscription.deleteMany({ where: { tenantId } });
+    });
+  });
+
   afterAll(async () => {
     if (prisma) await prisma.onModuleDestroy();
   });

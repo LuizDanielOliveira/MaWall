@@ -155,7 +155,7 @@ describe('StockService — congelamento no envio', () => {
       },
     });
 
-    await service.consumeOrderItems(tx as never, user as never, ['item-1']);
+    await service.consumeOrderItems(tx as never, user, ['item-1']);
 
     const baixados = movements.map((movement) => movement.ingredientId).sort();
     expect(baixados).toEqual(['carne', 'pao']);
@@ -205,7 +205,7 @@ describe('StockService — congelamento no envio', () => {
       },
     });
 
-    await service.consumeOrderItems(tx as never, user as never, ['item-1']);
+    await service.consumeOrderItems(tx as never, user, ['item-1']);
 
     expect(movements).toHaveLength(1);
     expect(movements[0].unitCostCents).toBe(3_000);
@@ -250,7 +250,7 @@ describe('StockService — congelamento no envio', () => {
 
     const changes = await service.consumeOrderItemsAtTiming(
       tx as never,
-      user as never,
+      user,
       ['item-1'],
       'ON_BILL_CLOSED',
     );
@@ -291,7 +291,7 @@ describe('StockService — congelamento no envio', () => {
 
     await service.consumeOrderItemsAtTiming(
       tx as never,
-      user as never,
+      user,
       ['item-1'],
       'ON_ORDER_SENT',
     );
@@ -336,7 +336,7 @@ describe('StockService — congelamento no envio', () => {
 
     const changes = await service.consumeOrderItemsAtTiming(
       tx as never,
-      user as never,
+      user,
       ['item-legado'],
       'ON_BILL_CLOSED',
     );
@@ -373,7 +373,7 @@ describe('StockService — congelamento no envio', () => {
       },
     });
 
-    await service.consumeOrderItems(tx as never, user as never, ['item-1']);
+    await service.consumeOrderItems(tx as never, user, ['item-1']);
 
     expect(movements).toHaveLength(1);
     expect(movements[0].ingredientId).toBe('carne');
@@ -425,9 +425,7 @@ describe('StockService — congelamento no envio', () => {
         },
       });
 
-      await service.freezeConsumptionSnapshot(tx as never, user as never, [
-        'item-1',
-      ]);
+      await service.freezeConsumptionSnapshot(tx as never, user, ['item-1']);
 
       expect(updates).toHaveLength(1);
       const data = updates[0].data;
@@ -461,9 +459,7 @@ describe('StockService — congelamento no envio', () => {
         product: { costCents: 1_250, recipe: null },
       });
 
-      await service.freezeConsumptionSnapshot(tx as never, user as never, [
-        'item-1',
-      ]);
+      await service.freezeConsumptionSnapshot(tx as never, user, ['item-1']);
 
       expect(updates[0].data.unitCostSnapshotCents).toBe(1_250);
       expect(updates[0].data.costSourceSnapshot).toBe('MANUAL');
@@ -479,9 +475,7 @@ describe('StockService — congelamento no envio', () => {
         product: { costCents: 0, recipe: null },
       });
 
-      await service.freezeConsumptionSnapshot(tx as never, user as never, [
-        'item-1',
-      ]);
+      await service.freezeConsumptionSnapshot(tx as never, user, ['item-1']);
 
       expect(updates[0].data.unitCostSnapshotCents).toBeNull();
       expect(updates[0].data.costSourceSnapshot).toBe('UNKNOWN');
@@ -522,9 +516,7 @@ describe('StockService — congelamento no envio', () => {
         },
       });
 
-      await service.freezeConsumptionSnapshot(tx as never, user as never, [
-        'item-1',
-      ]);
+      await service.freezeConsumptionSnapshot(tx as never, user, ['item-1']);
 
       expect(updates[0].data.unitCostSnapshotCents).toBe(1_200);
       expect(updates[0].data.costSourceSnapshot).toBe('MANUAL');
@@ -551,9 +543,7 @@ describe('StockService — congelamento no envio', () => {
         },
       });
 
-      await service.freezeConsumptionSnapshot(tx as never, user as never, [
-        'item-1',
-      ]);
+      await service.freezeConsumptionSnapshot(tx as never, user, ['item-1']);
 
       expect(updates[0].data.unitCostSnapshotCents).toBeNull();
       expect(updates[0].data.costSourceSnapshot).toBe('UNKNOWN');
@@ -574,9 +564,7 @@ describe('StockService — congelamento no envio', () => {
         product: { costCents: 700, recipe: null },
       });
 
-      await service.freezeConsumptionSnapshot(tx as never, user as never, [
-        'item-1',
-      ]);
+      await service.freezeConsumptionSnapshot(tx as never, user, ['item-1']);
 
       expect(updates).toHaveLength(0);
     });

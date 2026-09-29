@@ -35,7 +35,18 @@ export interface PolygonFeature {
   properties: Record<string, string | number>;
 }
 
-export type GeoFeature = LineFeature | PolygonFeature;
+/**
+ * Feature GeoJSON de ponto (26/09/2026): os pinos LEVES — acima do teto de
+ * marcadores HTML (lib/map-quality.ts), o destino vira um circulo desenhado
+ * pelo proprio GL, com a cor de estado nas propriedades.
+ */
+export interface PointFeature {
+  type: "Feature";
+  geometry: { type: "Point"; coordinates: LngLatLike };
+  properties: Record<string, string | number>;
+}
+
+export type GeoFeature = LineFeature | PolygonFeature | PointFeature;
 
 export interface FeatureCollection {
   type: "FeatureCollection";
@@ -48,7 +59,7 @@ export interface MapboxGeoJSONSource {
 
 export interface LayerSpec {
   id: string;
-  type: "line" | "fill" | "symbol";
+  type: "line" | "fill" | "symbol" | "circle";
   source: string;
   "source-layer"?: string;
   minzoom?: number;
@@ -151,6 +162,15 @@ export interface MapboxMap {
   loaded(): boolean;
   /** Alguma transicao de camera (arraste, zoom, rotacao, easeTo) em curso. */
   isMoving(): boolean;
+  /**
+   * As features desenhadas debaixo de um ponto da tela, nas camadas pedidas.
+   * E como um clique num pino LEVE (camada circle) acha a entrega: o pino
+   * leve nao tem elemento HTML para receber o clique.
+   */
+  queryRenderedFeatures?(
+    point: { x: number; y: number },
+    options?: { layers?: string[] },
+  ): Array<{ properties?: Record<string, unknown> | null }>;
 }
 
 export interface MapboxMarkerOptions {

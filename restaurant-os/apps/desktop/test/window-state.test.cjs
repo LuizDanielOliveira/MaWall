@@ -9,7 +9,7 @@ const { MAX_STATE_BYTES, defaultWindowState, readWindowState, placeWindow, write
 
 function directory(t) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mawall-window-state-'));
-  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   return folder;
 }
 

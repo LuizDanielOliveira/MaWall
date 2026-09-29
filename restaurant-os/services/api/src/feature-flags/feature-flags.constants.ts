@@ -4,6 +4,9 @@ export const TENANT_FEATURE_FLAG_KEYS = [
   'AI_CONTEXTUAL_DRAWER_ENABLED',
   'INTEGRATION_HUB_V2_ENABLED',
   'HELP_CENTER_ENABLED',
+  // Entregas V3 8.3: o tenant libera o ASSIST da Sinapse Chegada. So pode ser
+  // ligada com o teto do ambiente (`SINAPSE_ARRIVAL_MODE`) em ASSIST.
+  'SINAPSE_ARRIVAL_ASSIST_ENABLED',
 ] as const;
 
 export type TenantFeatureFlagKey = (typeof TENANT_FEATURE_FLAG_KEYS)[number];
@@ -28,6 +31,7 @@ export function disabledFeatureFlags(): EffectiveFeatureFlags {
     AI_CONTEXTUAL_DRAWER_ENABLED: false,
     INTEGRATION_HUB_V2_ENABLED: false,
     HELP_CENTER_ENABLED: false,
+    SINAPSE_ARRIVAL_ASSIST_ENABLED: false,
   };
 }
 
@@ -51,6 +55,8 @@ export function defaultFeatureFlags(ambiente: {
     INTEGRATION_HUB_V2_ENABLED: false,
     // Conteudo estrutural nao equivale a conteudo operacional revisado.
     HELP_CENTER_ENABLED: false,
+    // A sugestao da Sinapse na doca nasce desligada: o tenant decide.
+    SINAPSE_ARRIVAL_ASSIST_ENABLED: false,
   };
 }
 

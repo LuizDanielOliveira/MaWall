@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ApiError } from "./api-error.ts";
-import { operatorErrorMessage, serverErrorCode } from "./operator-error.ts";
+import {
+  operatorErrorMessage,
+  serverErrorCode,
+  serverErrorInteger,
+} from "./operator-error.ts";
 
 const COPY = {
   "api.errors.network": "Sem conexão.",
@@ -45,6 +49,17 @@ test("código estruturado vence tudo, com retryAfter interpolado", () => {
     operatorErrorMessage(http(401, { code: "ACCOUNT_TEMPORARILY_LOCKED", retryAfterSeconds: 610 }), t, FALLBACK),
     "Bloqueada por 11 min.",
   );
+});
+
+test("serverErrorInteger: só inteiro não negativo do corpo estruturado; string, negativo, fração e não-ApiError dão null", () => {
+  assert.equal(serverErrorInteger(http(400, { code: "SETTLEMENT_CSV_INVALID", line: 3 }), "line"), 3);
+  assert.equal(serverErrorInteger(http(400, { code: "SETTLEMENT_CSV_INVALID", line: 0 }), "line"), 0);
+  assert.equal(serverErrorInteger(http(400, { code: "SETTLEMENT_CSV_INVALID", line: "3" }), "line"), null);
+  assert.equal(serverErrorInteger(http(400, { code: "SETTLEMENT_CSV_INVALID", line: -1 }), "line"), null);
+  assert.equal(serverErrorInteger(http(400, { code: "SETTLEMENT_CSV_INVALID", line: 2.5 }), "line"), null);
+  assert.equal(serverErrorInteger(http(400, { code: "SETTLEMENT_CSV_INVALID" }), "line"), null);
+  assert.equal(serverErrorInteger(http(400, "texto"), "line"), null);
+  assert.equal(serverErrorInteger(new Error("x"), "line"), null);
 });
 
 test("código desconhecido: cai na frase do servidor quando ela é frase de gente", () => {

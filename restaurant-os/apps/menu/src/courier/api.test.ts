@@ -4,13 +4,17 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  commandBody,
+  commandKey,
   CourierRunError,
   DELIVERY_CODE_LOCKED,
   DELIVERY_CODE_WRONG,
+  fetchChanges,
   fetchRun,
   freshIdempotencyKey,
   idempotencyKeyFor,
   IDEMPOTENCY_KEY_PATTERN,
+  newIntentId,
   parseRunView,
   POSITION_UNUSABLE_CODE,
   reportArrived,
@@ -155,7 +159,7 @@ test("toda chamada e no-store, sem credencial e pede JSON", async () => {
   const { fetcher, calls } = fetcherOf(() => ok());
   await fetchRun(TOKEN, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
-  await reportDelivered(TOKEN, "del-1042", { fetcher });
+  await reportDelivered(TOKEN, "del-1042", null, { fetcher });
   await reportReturn(TOKEN, "del-1045", { fetcher });
   await sendPosition(TOKEN, { lat: -23.5, lng: -46.6 }, { fetcher });
   assert.equal(calls.length, 5);
@@ -173,7 +177,7 @@ test("as seis rotas: metodo, sufixo e corpo exatos", async () => {
   const { fetcher, calls } = fetcherOf(() => ok());
   await fetchRun(TOKEN, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
-  await reportDelivered(TOKEN, "del-1045", { fetcher });
+  await reportDelivered(TOKEN, "del-1045", null, { fetcher });
   await reportReturn(TOKEN, "del-1045", { fetcher });
   await sendPosition(TOKEN, { lat: -23.556, lng: -46.69 }, { fetcher });
   await verifyDeliveryCode(TOKEN, "del-1045", "482915", { fetcher });
@@ -202,7 +206,7 @@ test("os TRES relatos e o CODIGO mandam Idempotency-Key; so a posicao nao manda"
   const { fetcher, calls } = fetcherOf(() => ok());
   await fetchRun(TOKEN, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
-  await reportDelivered(TOKEN, "del-1042", { fetcher });
+  await reportDelivered(TOKEN, "del-1042", null, { fetcher });
   await reportReturn(TOKEN, "del-1045", { fetcher });
   await sendPosition(TOKEN, { lat: -23.556, lng: -46.69 }, { fetcher });
   await verifyDeliveryCode(TOKEN, "del-1045", "482915", { fetcher });
@@ -234,8 +238,8 @@ test("os TRES relatos e o CODIGO mandam Idempotency-Key; so a posicao nao manda"
 
 test("a chave e ESTAVEL: duas chamadas iguais produzem a mesma, e o toque duplo vira uma escrita", async () => {
   const { fetcher, calls } = fetcherOf(() => ok());
-  await reportDelivered(TOKEN, "del-1042", { fetcher });
-  await reportDelivered(TOKEN, "del-1042", { fetcher });
+  await reportDelivered(TOKEN, "del-1042", null, { fetcher });
+  await reportDelivered(TOKEN, "del-1042", null, { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
   await reportArrived(TOKEN, "del-1042", { fetcher });
   await reportReturn(TOKEN, "del-1045", { fetcher });
@@ -360,7 +364,7 @@ test("429 vira rate, com o Retry-After quando o servidor o manda", async () => {
   const { fetcher } = fetcherOf(
     () => new Response("", { status: 429, headers: { "retry-after": "60" } }),
   );
-  const error = await failureOf(reportDelivered(TOKEN, "del-1042", { fetcher }));
+  const error = await failureOf(reportDelivered(TOKEN, "del-1042", null, { fetcher }));
   assert.equal(error.kind, "rate");
   assert.equal(error.retryAfterSeconds, 60);
 });
@@ -376,6 +380,58 @@ test("falha de rede e 5xx tem nomes proprios, e o corpo torto e malformed", asyn
 
   const torto = fetcherOf(() => ok({ courier: { name: "x" } }));
   assert.equal((await failureOf(fetchRun(TOKEN, torto))).kind, "malformed");
+});
+
+test("Entregas V3 3.6: o canal de mudancas — GET com a revisao na query, token so no caminho, sem cache, corpo so revisao e relogio", async () => {
+  const { fetcher, calls } = fetcherOf(() =>
+    ok({ revision: 12, serverNow: "2026-09-18T22:58:00.000Z", extra: "x" }),
+  );
+  assert.deepEqual(await fetchChanges(TOKEN, 11, { fetcher }), {
+    revision: 12,
+    serverNow: "2026-09-18T22:58:00.000Z",
+  });
+  const [call] = calls;
+  const url = new URL(call!.url, "https://portal.example");
+  assert.equal(url.pathname.endsWith(`/public/v1/run/${TOKEN}/changes`), true);
+  assert.equal(url.search, "?after=11");
+  assert.equal(url.search.includes(TOKEN), false, "o token nunca vai na query");
+  assert.equal(call!.init.method, "GET");
+  assert.equal(call!.init.cache, "no-store");
+  assert.equal(call!.init.credentials, "omit");
+  assert.equal(headerOf(call!, "idempotency-key"), null);
+  // O cursor sai inteiro e nunca negativo.
+  await fetchChanges(TOKEN, -3.7, { fetcher });
+  assert.equal(new URL(calls[1]!.url, "https://x.example").search, "?after=0");
+});
+
+test("Entregas V3 3.6: os desfechos do canal — 404 e gone, 503 traz o Retry-After, corpo torto e malformed", async () => {
+  const gone = fetcherOf(
+    () =>
+      new Response(JSON.stringify({ message: "Link não encontrado" }), {
+        status: 404,
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  assert.equal((await failureOf(fetchChanges(TOKEN, 1, gone))).kind, "gone");
+  const cheio = fetcherOf(
+    () => new Response("", { status: 503, headers: { "retry-after": "15" } }),
+  );
+  const busy = await failureOf(fetchChanges(TOKEN, 1, cheio));
+  assert.equal(busy.kind, "unavailable");
+  assert.equal(busy.retryAfterSeconds, 15);
+  for (const body of [
+    { revision: 1.5, serverNow: "x" },
+    { revision: "12", serverNow: "x" },
+    { revision: 12 },
+    [],
+  ]) {
+    const torto = fetcherOf(() => ok(body));
+    assert.equal((await failureOf(fetchChanges(TOKEN, 1, torto))).kind, "malformed");
+  }
+  const rede = fetcherOf(() => {
+    throw new TypeError("Failed to fetch");
+  });
+  assert.equal((await failureOf(fetchChanges(TOKEN, 1, rede))).kind, "network");
 });
 
 test("campo obrigatorio ausente ou de outro tipo derruba a view inteira", () => {
@@ -453,7 +509,7 @@ test("o corpo torto da posicao nao e erro; o dos relatos continua sendo", async 
   // O mesmo corpo num relato continua derrubando a resposta: la a tela DEPENDE
   // da view devolvida para mudar a parada.
   assert.equal(
-    (await failureOf(reportDelivered(TOKEN, "del-1042", torto))).kind,
+    (await failureOf(reportDelivered(TOKEN, "del-1042", null, torto))).kind,
     "malformed",
   );
 });
@@ -587,6 +643,155 @@ test("409 DELIVERY_CODE_LOCKED e conflito nomeado; contagem torta vira 'nao sei'
   assert.equal(outro.restantes, null);
 });
 
+/*
+ * A DECLARACAO DE COMO O CLIENTE PAGOU (26/09/2026) — o corpo opcional do
+ * "Entreguei", e a chave que NAO muda com ele.
+ */
+test("o 'Entreguei' com declaracao leva o corpo exato — e sem declaracao continua SEM corpo", async () => {
+  const { fetcher, calls } = fetcherOf(() => ok());
+  await reportDelivered(TOKEN, "del-1045", null, { fetcher });
+  await reportDelivered(
+    TOKEN,
+    "del-1045",
+    { paymentMethod: "DEBIT_MACHINE" },
+    { fetcher },
+  );
+  await reportDelivered(
+    TOKEN,
+    "del-1042",
+    { paymentMethod: "CASH", tenderedCents: 10000 },
+    { fetcher },
+  );
+  // Sem declaracao: o POST de sempre, sem corpo e sem content-type — a API
+  // anterior a esta frente le exatamente o mesmo toque.
+  assert.equal(calls[0]?.init.body, undefined);
+  assert.equal(headerOf(calls[0]!, "content-type"), null);
+  // Forma sem nota: a nota AUSENTE nao vira `null` no corpo. Nulo e ausente
+  // sao a mesma coisa para o servidor, e o fingerprint do kernel nao pode
+  // divergir por serializacao.
+  assert.equal(
+    calls[1]?.init.body,
+    JSON.stringify({ paymentMethod: "DEBIT_MACHINE" }),
+  );
+  assert.deepEqual(Object.keys(JSON.parse(String(calls[1]?.init.body))), [
+    "paymentMethod",
+  ]);
+  assert.equal(headerOf(calls[1]!, "content-type"), "application/json");
+  assert.equal(
+    calls[2]?.init.body,
+    JSON.stringify({ paymentMethod: "CASH", tenderedCents: 10000 }),
+  );
+  // O token continua so no caminho: nunca no corpo.
+  for (const call of calls)
+    assert.equal(String(call.init.body ?? "").includes(TOKEN), false);
+});
+
+test("a declaracao acompanha a RETENTATIVA da mesma chave: mesma chave, mesmo corpo", async () => {
+  /*
+   * Rede ruim: o primeiro toque nao sai da maquina. O segundo — o mesmo dedo,
+   * a mesma escolha — tem de produzir a MESMA chave e o MESMO corpo, senao o
+   * recibo do servidor nao casa e a entrega e gravada duas vezes (ou o kernel
+   * recusa a retentativa legitima como conflito).
+   */
+  const declaration = { paymentMethod: "CREDIT_MACHINE" } as const;
+  const rede = fetcherOf(() => {
+    throw new TypeError("Failed to fetch");
+  });
+  assert.equal(
+    (await failureOf(reportDelivered(TOKEN, "del-1045", declaration, rede)))
+      .kind,
+    "network",
+  );
+  const depois = fetcherOf(() => ok());
+  await reportDelivered(TOKEN, "del-1045", declaration, depois);
+  assert.equal(
+    headerOf(rede.calls[0]!, "idempotency-key"),
+    headerOf(depois.calls[0]!, "idempotency-key"),
+  );
+  assert.equal(
+    headerOf(depois.calls[0]!, "idempotency-key"),
+    idempotencyKeyFor("delivered", "del-1045"),
+  );
+  assert.equal(rede.calls[0]?.init.body, depois.calls[0]?.init.body);
+  // E a chave nao depende do corpo: com ou sem declaracao, a mesma intencao
+  // ("entreguei esta parada") tem a mesma chave — o corpo e que distingue.
+  const sem = fetcherOf(() => ok());
+  await reportDelivered(TOKEN, "del-1045", null, sem);
+  assert.equal(
+    headerOf(sem.calls[0]!, "idempotency-key"),
+    headerOf(depois.calls[0]!, "idempotency-key"),
+  );
+});
+
+test("payment.declared e needsDeclaration: a fixture os traz; a API anterior nao — null e false", () => {
+  const view = parseRunView(fixture);
+  assert.deepEqual(
+    view.run.stops.map((stop) => stop.payment?.needsDeclaration),
+    // Ja pago, dinheiro com nota combinada, cartao na porta (credito x debito).
+    [false, false, true],
+  );
+  assert.deepEqual(
+    view.run.stops.map((stop) => stop.payment?.declared),
+    [null, null, null],
+  );
+  // Painel e Portal sobem em servicos diferentes: a API anterior a esta frente
+  // manda o pagamento sem os dois campos, e "nao pede, nao declarou" e a
+  // verdade historica de toda parada criada antes dela.
+  const antiga = {
+    ...fixture.run.stops[2],
+    payment: { method: "CARD_ON_DELIVERY", changeForCents: null, totalCents: 12990 },
+  };
+  const velha = parseRunView({
+    ...fixture,
+    run: { ...fixture.run, stops: [antiga] },
+  });
+  assert.equal(velha.run.stops[0]?.payment?.needsDeclaration, false);
+  assert.equal(velha.run.stops[0]?.payment?.declared, null);
+  // Declarada: forma, nota e hora como o servidor gravou.
+  const at = "2026-09-26T20:00:00.000Z";
+  const declarada = parseRunView({
+    ...fixture,
+    run: {
+      ...fixture.run,
+      stops: [
+        {
+          ...fixture.run.stops[2],
+          payment: {
+            ...fixture.run.stops[2]!.payment,
+            declared: { method: "DEBIT_MACHINE", tenderedCents: null, at },
+            needsDeclaration: false,
+          },
+        },
+      ],
+    },
+  });
+  assert.deepEqual(declarada.run.stops[0]?.payment?.declared, {
+    method: "DEBIT_MACHINE",
+    tenderedCents: null,
+    at,
+  });
+  // Declaracao sem hora e resposta torta, nao uma declaracao sem hora.
+  assert.throws(
+    () =>
+      parseRunView({
+        ...fixture,
+        run: {
+          ...fixture.run,
+          stops: [
+            {
+              ...fixture.run.stops[2],
+              payment: {
+                ...fixture.run.stops[2]!.payment,
+                declared: { method: "CASH", tenderedCents: 1000 },
+              },
+            },
+          ],
+        },
+      }),
+    /declared\.at: string/,
+  );
+});
+
 test("requiresCode: a fixture pede codigo na terceira parada, e a API antiga nao pede em nenhuma", () => {
   const view = parseRunView(fixture);
   assert.deepEqual(
@@ -603,4 +808,328 @@ test("requiresCode: a fixture pede codigo na terceira parada, e a API antiga nao
     run: { ...fixture.run, stops: [antiga] },
   });
   assert.equal(velha.run.stops[0]?.requiresCode, false);
+});
+
+/*
+ * ENTREGAS V3 — revisao, corrida, tentativa e desfecho do comando.
+ *
+ * A API de hoje NAO manda nenhum deles, e a tela tem de continuar lendo a view
+ * exatamente como lia: cada campo novo e opcional (`null` quando falta). Quando
+ * vem, vem conferido: uma revisao que nao e inteira ordenaria a tela por um
+ * numero que o servidor nao mandou.
+ */
+const semCamposV3 = (value: ReturnType<typeof parseRunView>) => {
+  const { sync: _sync, command: _command, run, ...rest } = value;
+  const {
+    id: _id,
+    dispatchedAt: _at,
+    legacy: _legacy,
+    stops,
+    ...runRest
+  } = run;
+  return {
+    ...rest,
+    run: {
+      ...runRest,
+      stops: stops.map(({ attempt: _attempt, ...stop }) => stop),
+    },
+  };
+};
+
+test("Entregas V3: os campos novos sao opcionais — a view de hoje le igual, com null no lugar", () => {
+  const hoje = parseRunView(fixture);
+  assert.equal(hoje.sync, null);
+  assert.equal(hoje.command, null);
+  assert.equal(hoje.run.id, null);
+  assert.equal(hoje.run.dispatchedAt, null);
+  assert.equal(hoje.run.legacy, null);
+  assert.deepEqual(
+    hoje.run.stops.map((stop) => stop.attempt),
+    [null, null, null],
+  );
+  const v3 = parseRunView({
+    ...fixture,
+    sync: { revision: 11, channel: "changes-v1" },
+    command: {
+      outcome: "already-applied",
+      target: { deliveryId: "del-1042", runId: "run-A", attempt: 2 },
+    },
+    run: {
+      ...fixture.run,
+      id: "run-A",
+      dispatchedAt: "2026-09-18T22:30:00.000Z",
+      legacy: false,
+      stops: fixture.run.stops.map((stop) => ({
+        ...stop,
+        attempt: { runId: "run-A", no: 2 },
+      })),
+    },
+  });
+  assert.deepEqual(v3.sync, { revision: 11, channel: "changes-v1" });
+  assert.deepEqual(v3.command, {
+    outcome: "already-applied",
+    target: { deliveryId: "del-1042", runId: "run-A", attempt: 2 },
+  });
+  assert.equal(v3.run.id, "run-A");
+  assert.equal(v3.run.dispatchedAt, "2026-09-18T22:30:00.000Z");
+  assert.equal(v3.run.legacy, false);
+  assert.deepEqual(v3.run.stops[1]?.attempt, { runId: "run-A", no: 2 });
+  // Tudo o que existia antes sai IDENTICO nas duas leituras.
+  assert.deepEqual(semCamposV3(v3), semCamposV3(hoje));
+  // Um canal que esta tela nao conhece nao e erro: ela so nao o usa.
+  assert.equal(
+    parseRunView({ ...fixture, sync: { revision: 3, channel: "changes-v9" } })
+      .sync?.channel,
+    null,
+  );
+  // O alvo do comando pode vir sem tentativa (API legada da corrida).
+  assert.deepEqual(
+    parseRunView({
+      ...fixture,
+      command: { outcome: "applied", target: { deliveryId: null } },
+    }).command,
+    {
+      outcome: "applied",
+      target: { deliveryId: null, runId: null, attempt: null },
+    },
+  );
+});
+
+test("Entregas V3 3.4: a reserva da proxima saida e opcional; presente, vem conferida e so com codigo, bairro e itens", () => {
+  assert.equal(parseRunView(fixture).reservation, null);
+  assert.equal(parseRunView({ ...fixture, reservation: null }).reservation, null);
+  const view = parseRunView({
+    ...fixture,
+    reservation: {
+      stops: [
+        {
+          deliveryId: "del-2001",
+          code: "#D-2001",
+          neighborhood: null,
+          items: [{ name: "Pizza", quantity: 2 }, { name: "Suco" }],
+          // Campo a mais (ou que uma API futura mande) nao entra na tela.
+          customerName: "Nao deveria vir",
+        },
+      ],
+    },
+  });
+  assert.deepEqual(view.reservation, {
+    stops: [
+      {
+        deliveryId: "del-2001",
+        code: "#D-2001",
+        neighborhood: null,
+        items: [
+          { name: "Pizza", quantity: 2 },
+          { name: "Suco", quantity: 1 },
+        ],
+      },
+    ],
+  });
+  assert.throws(
+    () => parseRunView({ ...fixture, reservation: { stops: {} } }),
+    /reservation\.stops: array/,
+  );
+  assert.throws(
+    () =>
+      parseRunView({
+        ...fixture,
+        reservation: { stops: [{ deliveryId: 1, code: "x", items: [] }] },
+      }),
+    /reservation\.stops\[0\]\.deliveryId: string/,
+  );
+});
+
+test("Entregas V3: revisao e tentativa sao inteiros, e o desfecho e um dos tres — senao a view e torta", () => {
+  for (const revision of [10.5, "10", -1, Number.MAX_SAFE_INTEGER + 1, null]) {
+    assert.throws(
+      () => parseRunView({ ...fixture, sync: { revision, channel: null } }),
+      /sync\.revision: integer/,
+      String(revision),
+    );
+  }
+  assert.throws(
+    () =>
+      parseRunView({
+        ...fixture,
+        run: {
+          ...fixture.run,
+          stops: [
+            { ...fixture.run.stops[0], attempt: { runId: "r", no: 1.5 } },
+          ],
+        },
+      }),
+    /run\.stops\[0\]\.attempt\.no: integer/,
+  );
+  assert.throws(
+    () =>
+      parseRunView({
+        ...fixture,
+        command: { outcome: "done", target: {} },
+      }),
+    /command\.outcome/,
+  );
+  assert.throws(
+    () => parseRunView({ ...fixture, command: { outcome: "applied" } }),
+    /command\.target: object/,
+  );
+  assert.throws(
+    () => parseRunView({ ...fixture, run: { ...fixture.run, legacy: "sim" } }),
+    /run\.legacy: boolean/,
+  );
+});
+
+test("o envelope do comando leva a MESMA chave de hoje; o sinal cancela a chamada", async () => {
+  const { fetcher, calls } = fetcherOf(() => ok());
+  // A chave que o envelope carrega (`commandKey`) e a que a rota calcularia.
+  await reportArrived(TOKEN, "del-1042", {
+    fetcher,
+    idempotencyKey: commandKey("arrive", "del-1042", "x"),
+  });
+  await reportDelivered(TOKEN, "del-1042", null, {
+    fetcher,
+    idempotencyKey: commandKey("deliver", "del-1042", "x"),
+  });
+  await reportReturn(TOKEN, "del-1045", {
+    fetcher,
+    idempotencyKey: commandKey("return", "del-1045", "x"),
+  });
+  const intent = newIntentId();
+  assert.match(intent, /^[0-9a-f]{32}$/);
+  await verifyDeliveryCode(TOKEN, "del-1045", "482915", {
+    fetcher,
+    idempotencyKey: commandKey("code", "del-1045", intent),
+  });
+  assert.deepEqual(
+    calls.map((call) => headerOf(call, "idempotency-key")),
+    [
+      idempotencyKeyFor("arrived", "del-1042"),
+      idempotencyKeyFor("delivered", "del-1042"),
+      idempotencyKeyFor("return", "del-1045"),
+      `courier.code.${intent}`,
+    ],
+  );
+  // O corpo continua o de hoje: sem corrida, sem tentativa.
+  assert.equal(calls[1]?.init.body, undefined);
+  assert.equal(calls[3]?.init.body, JSON.stringify({ code: "482915" }));
+  // Cancelada (link vencido, pagina desmontada), a chamada nao vira view.
+  const controller = new AbortController();
+  const hanging = fetcherOf(
+    (call) =>
+      new Promise<Response>((_resolve, reject) =>
+        call.init.signal?.addEventListener("abort", () =>
+          reject(new DOMException("aborted", "AbortError")),
+        ),
+      ),
+  );
+  const pending = fetchRun(TOKEN, {
+    fetcher: hanging.fetcher,
+    signal: controller.signal,
+  });
+  controller.abort();
+  await assert.rejects(pending, (error: unknown) => {
+    assert.ok(error instanceof CourierRunError);
+    assert.equal(error.kind, "network");
+    return true;
+  });
+});
+
+/*
+ * ENTREGAS V3 3.3 — O ENVELOPE V2: chave da intencao e corpo com a tentativa.
+ */
+test("envelope v2: a chave e da intencao (tipo, corrida, entrega, tentativa, gesto) e cabe no alfabeto do kernel", () => {
+  const run = "5d7b3c2a-1f4e-4c8b-9a6d-2e1f0c9b8a71";
+  const intent = newIntentId();
+  const identity = { runId: run, attempt: 2 };
+  const keys = [
+    commandKey("arrive", "del-1042", intent, identity),
+    commandKey("deliver", "del-1042", intent, identity),
+    commandKey("code", "del-1042", intent, identity),
+    commandKey("return", "del-1045", intent, { runId: run, attempt: null }),
+    commandKey("deliver", "del-1042", intent, { runId: null, attempt: 0 }),
+  ];
+  assert.deepEqual(keys, [
+    `courier.v2.arrive.${run}.del-1042.2.${intent}`,
+    `courier.v2.deliver.${run}.del-1042.2.${intent}`,
+    `courier.v2.code.${run}.del-1042.2.${intent}`,
+    `courier.v2.return.${run}.run.0.${intent}`,
+    `courier.v2.deliver.legacy.del-1042.0.${intent}`,
+  ]);
+  for (const key of keys) {
+    assert.match(key, IDEMPOTENCY_KEY_PATTERN);
+    assert.ok(key.length <= 200);
+  }
+  // Um gesto novo e outra chave; o mesmo gesto, a mesma.
+  assert.notEqual(
+    commandKey("deliver", "del-1042", newIntentId(), identity),
+    keys[1],
+  );
+  assert.equal(commandKey("deliver", "del-1042", intent, identity), keys[1]);
+  // Texto do servidor fora do alfabeto (ou o ponto separador) nao quebra a
+  // chave: vira hifen, e o tamanho fica dentro dos 200.
+  const torta = commandKey("deliver", "del/10.42#x", intent, {
+    runId: "r".repeat(300),
+    attempt: 1,
+  });
+  assert.match(torta, IDEMPOTENCY_KEY_PATTERN);
+  assert.equal(torta.split(".").length, 7);
+  // Sem tentativa anunciada: a chave de antes, byte a byte.
+  assert.equal(
+    commandKey("deliver", "del-1042", intent),
+    idempotencyKeyFor("delivered", "del-1042"),
+  );
+});
+
+test("envelope v2: o corpo leva a tentativa junto do toque; o legado e o de antes; o corpo do envelope e o que viaja", async () => {
+  const run = "5d7b3c2a-1f4e-4c8b-9a6d-2e1f0c9b8a71";
+  const identity = { runId: run, attempt: 2 };
+  assert.deepEqual(commandBody("arrive", identity, null), {
+    runId: run,
+    attempt: 2,
+  });
+  assert.deepEqual(
+    commandBody("deliver", identity, { paymentMethod: "CASH", tenderedCents: 5000 }),
+    { runId: run, attempt: 2, paymentMethod: "CASH", tenderedCents: 5000 },
+  );
+  assert.deepEqual(commandBody("code", identity, { code: "482915" }), {
+    runId: run,
+    attempt: 2,
+    code: "482915",
+  });
+  // A parada sem corrida diz so o numero; o "Voltei" so a corrida.
+  assert.deepEqual(
+    commandBody("arrive", { runId: null, attempt: 0 }, null),
+    { attempt: 0 },
+  );
+  assert.deepEqual(commandBody("return", { runId: run, attempt: null }, null), {
+    runId: run,
+  });
+  assert.equal(commandBody("return", { runId: null, attempt: null }, null), null);
+  // Legado: exatamente o corpo de antes.
+  assert.equal(commandBody("arrive", null, null), null);
+  assert.deepEqual(commandBody("code", null, { code: "482915" }), {
+    code: "482915",
+  });
+
+  // O CORPO DO ENVELOPE vence o corpo legado da rota — e sai byte a byte.
+  const { fetcher, calls } = fetcherOf(() => ok());
+  const json = JSON.stringify(commandBody("arrive", identity, null));
+  await reportArrived(TOKEN, "del-1042", {
+    fetcher,
+    idempotencyKey: "courier.v2.arrive.x.del-1042.2.abcdef0123456789",
+    body: json,
+  });
+  await reportDelivered(TOKEN, "del-1042", { paymentMethod: "CASH" }, {
+    fetcher,
+    body: null,
+  });
+  assert.equal(calls[0]?.init.body, json);
+  assert.equal(headerOf(calls[0]!, "content-type"), "application/json");
+  assert.equal(
+    headerOf(calls[0]!, "idempotency-key"),
+    "courier.v2.arrive.x.del-1042.2.abcdef0123456789",
+  );
+  // `null` e "sem corpo", nem a declaracao legada.
+  assert.equal(calls[1]?.init.body, undefined);
+  assert.equal(headerOf(calls[1]!, "content-type"), null);
 });

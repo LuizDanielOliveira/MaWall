@@ -214,7 +214,13 @@ function tryRefresh(): Promise<boolean> {
   return refreshPromise;
 }
 
-async function apiFetch<T>(
+/**
+ * Exportada para os modulos SOB DEMANDA fazerem as proprias leituras sem
+ * crescer o objeto `api`, que viaja no fecho estatico de toda rota do painel:
+ * o recibo da corrida (Entregas V3 6.3, `run-receipt-api.ts`) e os paineis
+ * da Sinapse buscados por `import()` (8.3).
+ */
+export async function apiFetch<T>(
   path: string,
   options: ApiOptions = {},
   retried = false,
@@ -800,11 +806,15 @@ export type OperationalAlertTarget = {
     | "inventory"
     | "reservations"
     | "integrations"
-    | "alerts";
+    | "alerts"
+    /** A ocorrencia da entrega na Central (Entregas V3 4.8). */
+    | "delivery";
   entity: string | null;
   entityId: string | null;
   label: string;
   date?: string;
+  /** `/app/delivery?run=<corrida>&incident=<ocorrencia>` (4.8). */
+  href?: string;
 };
 
 export type OperationalAlert = {
@@ -5664,18 +5674,40 @@ export type DeliveryDto = {
    * volta" e uma resposta, desenhar um palpite nao e.
    */
   returnGeometry: [number, number][] | null;
+  /**
+   * De onde sai a perna gravada (`STORE`/`STOP`/`POINT`) e a origem da volta
+   * (`mapbox`/`osrm`/`straight`) — Entregas V3 5.4. Opcionais: o servidor
+   * anterior nao manda, e a linha anterior ao 5.2 vem nula (cadeia inferida
+   * pela ordem).
+   */
+  legFromKind?: string | null;
+  legFromDeliveryId?: string | null;
+  returnRouteSource?: string | null;
+  /** A tentativa desta saida (0 = legado). Opcional para o servidor antigo. */
+  attemptNo?: number;
+  /**
+   * A TENTATIVA ENCERRADA PELA LOJA (Entregas V3 4.5, lida no 4.8): a parada
+   * segue DISPATCHED com a comida na moto, mas ninguem vai mais ao cliente —
+   * nada de perna, previsao, contagem ou "Baixar" ate ele. Ausente = servidor
+   * anterior, que nunca encerra tentativa.
+   */
+  attemptEndedAt?: string | null;
   arrivedAt: string | null;
   settledAt: string | null;
   returnedAt: string | null;
   /**
-   * O RELATO DO MOTOBOY pelo link (18/09/2026), ao lado da baixa do operador.
+   * O RELATO DO MOTOBOY pelo link (18/09/2026), ao lado do acerto do operador.
    *
-   * `courierReportedDeliveredAt` com `status === "DISPATCHED"` e "entregue
-   * pelo motoboy · confirmar" — a baixa continua sendo `deliveryDeliver`.
-   * `courierReportedReturnAt` e "motoboy disse que voltou · confirmar" — a
-   * confirmacao continua sendo `deliveryConfirmReturn`. `returnDueAt` e o
-   * retorno PREVISTO e `returnLate` e o SERVIDOR dizendo que passaram 10 min
-   * dele sem confirmacao: a tela nao calcula atraso com o relogio do tablet.
+   * Desde 19/09/2026 "Entreguei" E a entrega: o toque grava `status:
+   * DELIVERED` e `deliveredAt` com o relogio da porta, e
+   * `courierReportedDeliveredAt` fica como auditoria de QUEM marcou. O que o
+   * toque nao grava e `settledAt` (dinheiro conferido pela loja): "entregue,
+   * dinheiro na rua" e `DELIVERED` com `settledAt` nulo. A perna seguinte da
+   * corrida e a volta partem desse fato (`geo-sim.ts`, `completionStamp`),
+   * nunca da baixa. `courierReportedReturnAt` e "motoboy disse que voltou";
+   * `returnDueAt` e o retorno PREVISTO e `returnLate` e o SERVIDOR dizendo
+   * que passaram 10 min dele sem confirmacao: a tela nao calcula atraso com o
+   * relogio do tablet.
    */
   courierReportedDeliveredAt: string | null;
   courierReportedReturnAt: string | null;
@@ -5739,6 +5771,85 @@ export type DeliveryDto = {
   requiresCode: boolean;
   codeReason: string | null;
   codeAttemptsLeft: number | null;
+  /**
+   * A CORRIDA DESTA PARADA E O QUE O MOTOBOY DECLAROU NA PORTA (26/09/2026).
+   *
+   * `runId` liga a parada a `DeliveryOverview.runs[]` — a identidade
+   * persistida da corrida (ou a legada, `legacy:<courierId>@<dispatchedAt>`,
+   * para linhas de antes da tabela existir). `null` fora da rua.
+   *
+   * Os tres `courierDeclared*` sao o RELATO do portal sobre o dinheiro: a
+   * forma que o cliente usou e, em dinheiro, quanto entregou. Sao declaracao,
+   * nunca recebimento — quem recebe e a loja, no recolhimento da corrida, e e
+   * la que estes campos entram como pre-preenchimento (nunca como fato).
+   */
+  runId: string | null;
+  courierDeclaredPaymentMethod: PaymentMethod | null;
+  courierDeclaredTenderedCents: number | null;
+  courierDeclaredAt: string | null;
+  /**
+   * O MOTIVO DA FILA DE SAIDAS, lido da cozinha e da reserva (27/09/2026, U04).
+   *
+   * `kitchenState` e o estado da comanda na cozinha (`READY` = pronta,
+   * `IN_KITCHEN` = em preparo) e `kitchenReadyAt` e quando ela ficou pronta;
+   * `scheduledFor` e a hora pedida pelo cliente num pedido agendado. Os tres
+   * sao OPCIONAIS de proposito: servidor anterior a esta frente nao os manda,
+   * e ausencia (ou `null`) quer dizer "nao sei" — a fila nunca diz "pronto"
+   * por falta de dado. Nada disto e presenca do motoboy.
+   */
+  kitchenState?: "READY" | "IN_KITCHEN" | null;
+  kitchenReadyAt?: string | null;
+  scheduledFor?: string | null;
+  /**
+   * A PORTA COMO O PORTAL A LE (Entregas V3 4.2) — a mesma projecao do
+   * servidor para as duas telas. OPCIONAL: servidor anterior nao a manda, e
+   * ausencia quer dizer "leia os campos de sempre". So tipo: nenhuma tela a le
+   * ainda (a Central ganha os blocos no 4.8).
+   */
+  doorPayment?: DeliveryDoorPayment | null;
+};
+/**
+ * O ESTADO DA PORTA do servidor: `PAID` so com prova (V3-PAY05); o Pix online
+ * nao confirmado e `ONLINE_PENDING`, nunca "pago".
+ */
+export type DeliveryDoorPaymentState =
+  | "DUE"
+  | "ONLINE_PENDING"
+  | "PAID"
+  | "COURTESY"
+  | "PARTNER"
+  | "UNKNOWN";
+export type DeliveryDoorPaymentPart = {
+  method: PaymentMethod;
+  amountCents: number;
+  tenderedCents: number | null;
+};
+export type DeliveryDoorPayment = {
+  method: string;
+  changeForCents: number | null;
+  totalCents: number | null;
+  needsDeclaration: boolean;
+  state: DeliveryDoorPaymentState;
+  dueCents: number | null;
+  expected: string;
+  allowedMethods: PaymentMethod[];
+  basis: {
+    dueCents: number | null;
+    state: DeliveryDoorPaymentState;
+    declarationRevision: number | null;
+  };
+  declaration: {
+    id: string;
+    revision: number;
+    outcome: "RECEIVED" | "PARTIAL" | "NOT_RECEIVED" | "METHOD_UNKNOWN";
+    reasonCode: string | null;
+    parts: DeliveryDoorPaymentPart[];
+    receivedCents: number;
+    changeCents: number;
+    at: string;
+    correctable: boolean;
+  } | null;
+  proven: { paidCents: number; online: "NONE" | "PENDING" | "PAID" };
 };
 /**
  * UMA PARADA DA CORRIDA QUE ACABOU DE SAIR — o que o despacho devolve.
@@ -6203,7 +6314,22 @@ export type DeliveryRouteOption = {
 export type DeliveryRouteOptions = {
   deliveryId: string;
   computedAt: string;
+  /**
+   * A COMPOSICAO DA SAIDA (Entregas V3 5.6, V2-U05), pela mesma conta do
+   * despacho: as sacolas que saem junto e as que ficam, com o motivo. `null`
+   * sem entregador. Os ids voltam em `expectedStopIds` no despacho.
+   */
+  composition?: DeliveryDispatchComposition | null;
   options: DeliveryRouteOption[];
+};
+export type DeliveryDispatchComposition = {
+  stops: Array<{ id: string; code: string; customerName: string }>;
+  skipped: Array<{
+    id: string;
+    code: string;
+    customerName: string;
+    reason: "ORDER_NOT_READY" | "PARTNER_LOGISTICS" | "SCHEDULED_NOT_DUE";
+  }>;
 };
 export type DeliveryLate = { id: string; overdueMin: number; code: string };
 export type DeliveryLocation = {
@@ -6243,12 +6369,504 @@ export type DeliveryOverview = {
     pendingValueCents: number;
     avgTicketCents: number;
     feesTodayCents: number;
+    /** Ocorrencias ativas da filial (Entregas V3 4.8): a pilula da doca. */
+    openIncidents?: number;
   };
   intel: {
     batches: DeliveryBatch[];
     routes: DeliveryRoutePlan[];
     late: DeliveryLate[];
   };
+  /**
+   * AS CORRIDAS NA RUA, uma por moto (26/09/2026).
+   *
+   * Persistidas ou legadas (`legacy: true`, id `legacy:<courierId>@<ISO>`),
+   * cada uma ja traz o RESUMO DO RECOLHIMENTO (`collect`) calculado pelo
+   * servidor sobre o mesmo instantaneo: a doca nao soma dinheiro por conta
+   * propria. Um servidor anterior a esta frente nao manda o campo, e a tela
+   * trata a ausencia como "resumo indisponivel" — nunca como zero.
+   */
+  runs: DeliveryRunDto[];
+  /**
+   * O modo da Sinapse Chegada nesta filial (Entregas V3 8.2). A doca so monta
+   * o cartao de saida em ASSIST; ausente (servidor anterior) conta como "nao
+   * monta" — o cartao nao aparece em OBSERVE mesmo, e nao se baixa um chunk
+   * para descobrir isso.
+   */
+  sinapse?: { mode: SinapseDeparturesMode };
+  /**
+   * AS OCORRENCIAS ATIVAS da filial (Entregas V3 4.8), as mais novas primeiro:
+   * ids, tipo, estado, carimbos e versao — nunca texto livre. A pilula da doca
+   * conta `stats.openIncidents`; os chips do cartao de corrida e a ordem da
+   * doca leem daqui. Ausente = servidor anterior (nenhuma pilula).
+   */
+  incidents?: DeliveryIncidentBrief[];
+};
+
+/** Uma ocorrencia ATIVA no instantaneo da Central (Entregas V3 4.8). */
+export type DeliveryIncidentBrief = {
+  id: string;
+  kind: string;
+  severity: "INFO" | "WARNING" | "CRITICAL" | string;
+  status: "OPEN" | "IN_REVIEW" | "ROUTED" | string;
+  deliveryId: string | null;
+  runId: string | null;
+  createdAt: string;
+  /** Alguem da loja abriu a ocorrencia (D5); nulo = ninguem viu ainda. */
+  seenAt: string | null;
+  /** Sobe a cada mudanca: o painel aberto rele o detalhe por ela. */
+  version: number;
+};
+
+/** A fase FISICA da corrida, decidida pelo servidor a partir dos carimbos. */
+export type DeliveryRunPhase = "ON_ROUTE" | "RETURNING" | "AT_STORE" | "CLOSED";
+
+/**
+ * O QUE IMPEDE O RECOLHIMENTO AGORA, por codigo. `deliveryId` aponta a parada
+ * quando o bloqueio e de uma parada (codigo pendente, entrega ainda na rua).
+ */
+export type DeliveryRunCollectBlocker = {
+  code:
+    | "STOP_PENDING"
+    | "CODE_PENDING"
+    | "ALREADY_COLLECTED"
+    | "PAYMENT_UNKNOWN"
+    /**
+     * Parada na rua com ocorrencia aberta de mercadoria (Entregas V3 4.5): o
+     * proprio Recolher resolve com "Mercadoria voltou" (`GOODS_RETURNED`).
+     */
+    | "INCIDENT_OPEN";
+  deliveryId?: string;
+  message: string;
+};
+
+/**
+ * O RESUMO DO RECOLHIMENTO, calculado pelo servidor.
+ *
+ * `expectedCashCents` e `null` quando alguma parada tem metodo DESCONHECIDO
+ * (`unknown`): sem saber como o cliente pagou, nao existe "especie esperada"
+ * — e a tela pede a resolucao em vez de mostrar um numero. `summaryVersion`
+ * viaja de volta no POST para o servidor recusar um recolhimento montado
+ * sobre um resumo que ja mudou.
+ */
+export type DeliveryRunCollectSummary = {
+  eligible: boolean;
+  blockers: DeliveryRunCollectBlocker[];
+  expectedCashCents: number | null;
+  cashSalesCents: number;
+  changeFundCents: number;
+  electronic: Array<{
+    deliveryId: string;
+    method: PaymentMethod;
+    cents: number;
+    /** Declarado pelo motoboy no portal, ainda nao conferido pela loja. */
+    declared: boolean;
+  }>;
+  prepaidCents: number;
+  alreadySettledCents: number;
+  /**
+   * As paradas que o servidor NAO sabe fechar. `reason` diz por que
+   * (`StopUnknownReason` do servidor); `declaredTenderedCents` e a nota que o
+   * motoboy declarou quando a razao e `UNDERPAID_DECLARED`.
+   */
+  unknown: Array<{
+    deliveryId: string;
+    remainingCents: number;
+    reason: DeliveryRunUnknownReason | null;
+    declaredTenderedCents: number | null;
+  }>;
+  /*
+   * AS LINHAS DA PORTA E DAS OCORRENCIAS (Entregas V3 4.4/4.5, lidas no 4.8).
+   * Opcionais: o servidor anterior nao as manda, e ausencia e "nenhuma".
+   * `expectedCashCents` = vendas + fundo + custodia, os tres separados.
+   */
+  /** Dinheiro da porta que a conta nao deve mais: custodia, nunca venda. */
+  custodyCents?: number;
+  custody?: Array<{ deliveryId: string; incidentId: string | null; amountCents: number }>;
+  /** Recebido em parte na porta: o resto continua devendo. */
+  partial?: Array<{ deliveryId: string; receivedCents: number; openCents: number }>;
+  /** Nada recebido nesta porta (declaracao do motoboy ou decisao da loja). */
+  notReceived?: Array<{
+    deliveryId: string;
+    openCents: number;
+    source: "OPERATOR" | "DECLARATION";
+    reasonCode: string | null;
+  }>;
+  /** A mercadoria que volta para a loja (tentativa encerrada). */
+  goodsToReturn?: Array<{ deliveryId: string; incidentId: string | null }>;
+  /**
+   * As paradas do bloqueio `INCIDENT_OPEN` com o dinheiro que cada uma soma
+   * no esperado (Entregas V3 4.8): o que sai do botao com "Mercadoria voltou".
+   */
+  incidentOpen?: Array<{ deliveryId: string; incidentIds: string[]; cashCents: number }>;
+  summaryVersion: string;
+};
+
+/** Por que uma parada e desconhecida no resumo (`StopUnknownReason`). */
+export type DeliveryRunUnknownReason =
+  | "NO_METHOD"
+  | "CARD_BRAND_UNKNOWN"
+  | "ONLINE_NOT_CONFIRMED"
+  | "NO_ACCOUNT"
+  | "UNDERPAID_DECLARED"
+  /** Entregas V3 4.3: a declaracao da porta passa do saldo de agora. */
+  | "DECLARED_ABOVE_DUE";
+
+export type DeliveryRunDto = {
+  /** Id persistido, ou `legacy:<courierId>@<dispatchedAt ISO>`. */
+  id: string;
+  legacy: boolean;
+  /** Versao otimista: vai em `If-Match` (com aspas; `"0"` no legado). */
+  version: number;
+  courierId: string;
+  dispatchedAt: string;
+  /** Ids das paradas na ORDEM DA RUA. */
+  stopIds: string[];
+  changeFundCents: number | null;
+  returnDueAt: string | null;
+  courierReportedReturnAt: string | null;
+  returnedAt: string | null;
+  collectedAt: string | null;
+  collectionReceiptId: string | null;
+  /** Ex.: `CASH_REGISTER_CLOSED` — retorno registrado, acerto ainda pendente. */
+  settlementPendingReason: string | null;
+  closedAt: string | null;
+  phase: DeliveryRunPhase;
+  collect: DeliveryRunCollectSummary;
+  /** O plano em vigor (Entregas V3 5.3). Ausente no grupo legado. */
+  plan?: DeliveryRunPlanDto;
+  /**
+   * A REFERENCIA OPERACIONAL (Entregas V3 5.3): a mesma do servidor para o
+   * mapa, o portal e a previsao de volta. Ausente = "sem moto" no mapa.
+   */
+  progress?: DeliveryRunProgressDto;
+};
+
+export type DeliveryRunPlanDto = {
+  revision: number;
+  appliedAt: string | null;
+  reason: string;
+  receivedAt: string | null;
+  acknowledgedAt: string | null;
+  ackRequired: boolean;
+  limitations: string[];
+};
+
+export type DeliveryRunProgressAnchor = {
+  kind: "STORE" | "STOP" | "POINT";
+  deliveryId?: string;
+};
+
+export type DeliveryRunProgressDto = {
+  planRevision: number;
+  reference: {
+    kind: "STORE_DEPARTURE" | "STOP_COMPLETED" | "REPLAN_START";
+    deliveryId?: string;
+    at: string;
+  };
+  next: { kind: "STOP"; deliveryId: string } | { kind: "RETURN" } | null;
+  activeLeg: null | {
+    kind: "TO_STOP" | "RETURN";
+    toDeliveryId: string | null;
+    from: DeliveryRunProgressAnchor;
+    startsAt: string | null;
+    startsAtBasis:
+      | "DEPARTURE"
+      | "STOP_COMPLETED"
+      | "REPLAN_APPLIED"
+      | "GPS_OBSERVED"
+      | "PLAN_CHANGED"
+      | null;
+    geometry: { deliveryId: string; column: "route" | "return" } | null;
+    geometryQuality: "ROUTED" | "STRAIGHT" | "NONE";
+    durationSec: number | null;
+    positionState: "ON_PLAN" | "UNCERTAIN";
+  };
+  removed: Array<{
+    deliveryId: string;
+    reason: "CANCELLED" | "UNASSIGNED";
+    visited: boolean;
+    goodsOnBoard: boolean;
+  }>;
+  divergence: string[];
+  needsReview: boolean;
+  returnEstimate: {
+    fromDeliveryId: string | null;
+    dueAt: string | null;
+    basis: "ROUTER" | "PENDING" | "UNKNOWN_ORIGIN";
+  } | null;
+};
+
+/** A forma que o operador escolhe ao resolver uma parada de metodo desconhecido. */
+export type DeliveryRunResolutionMethod =
+  | "CASH"
+  | "CREDIT_MACHINE"
+  | "DEBIT_MACHINE"
+  | "PIX_EXTERNAL"
+  | "VOUCHER";
+
+export type DeliveryRunCollectBody = {
+  summaryVersion: string;
+  expectedCashCents: number | null;
+  /** So quando o operador contou OUTRO valor ("Registrar diferenca"). */
+  receivedCashCents?: number;
+  resolutions?: Array<{
+    deliveryId: string;
+    /** "Mercadoria voltou" (Entregas V3 4.5): a parada volta a fila. */
+    outcome?: "GOODS_RETURNED";
+    paymentMethod?: DeliveryRunResolutionMethod;
+    tenderedCents?: number;
+  }>;
+  note?: string;
+};
+
+export type DeliveryRunCollectResult = {
+  ok: true;
+  receiptId: string;
+  runId: string;
+  collectedAt: string;
+  returnedAt: string;
+  /** `PENDING` = retorno registrado, acerto adiado (ex.: caixa fechado). */
+  settlement: "SETTLED" | "PENDING";
+  settlementPendingReason: string | null;
+  cashCollectedCents: number;
+  changeFundReturnedCents: number;
+  differenceCents: number;
+  closed: boolean;
+  stops: Array<{
+    deliveryId: string;
+    settled: boolean;
+    paymentStatus: string;
+    receivedCents: number | null;
+    changeCents: number;
+  }>;
+};
+
+/*
+ * O RECIBO DA CORRIDA (v2, Entregas V3 6.3) nao tem tipo nem metodo aqui: a
+ * leitura e os tipos moram em `components/delivery/run-receipt/
+ * run-receipt-api.ts`, que viaja so com o chunk que desenha o recibo. Este
+ * arquivo esta no fecho estatico de toda rota do painel.
+ */
+
+/*
+ * A SINAPSE NA DOCA (26/09/2026): a sugestao de SAIDA calculada no servidor.
+ *
+ * `mode` diz se a loja so OBSERVA (nenhuma sugestao chega, `suggestion` e
+ * null) ou se ASSISTE (uma sugestao por vez, com a decisao registrada em
+ * `decisionId`). Os ids sao de `DeliveryOrder`: nome, codigo e endereco vem
+ * do instantaneo do mapa que a doca ja tem — este DTO nao os repete.
+ *
+ * `expiresAt` e o prazo de validade do plano: passado, a tela NAO pode mostrar
+ * a sugestao como atual. `dataQuality` e `missing` dizem de onde veio a conta
+ * (matriz do roteirizador ou estimada) e o que faltou — nunca se escondem.
+ */
+/** OFF desde 8.3: desligada pelo servidor ou pela filial; nada calculado. */
+export type SinapseDeparturesMode = "OFF" | "OBSERVE" | "ASSIST";
+
+export type SinapseStopQuality = "LOW" | "ATTENTION" | "HIGH" | "UNKNOWN";
+
+/*
+ * `arriveAt`, `departAt` e `lateSec` chegam `null` a partir do primeiro arco
+ * sem tempo da corrida, e `travelSecFromPrev` e `null` no trecho ausente
+ * (Entregas V3, 8.1): sem o trecho nao ha hora que seja estimativa. A doca ja
+ * le `null` como "chegada sem previsao" / "atraso sem previsao".
+ */
+export type SinapsePlanStopDto = {
+  id: string;
+  sequence: number;
+  arriveAt: string | null;
+  departAt: string | null;
+  waitSec: number;
+  lateSec: number | null;
+  travelSecFromPrev: number | null;
+  metersFromPrev: number | null;
+};
+
+/**
+ * MOTIVO COMO CODIGO (R2-B6, 27/09/2026): o que o painel TRADUZ. `reasons`
+ * continua vindo em portugues (registro e servidor antigo); `reasonCodes` traz
+ * o nome fechado e os parametros crus (ids, contagens, horas ISO). Opcional:
+ * servidor anterior nao o manda, e ai a tela cai para `reasons`.
+ */
+export type SinapseReasonCodeDto = {
+  code: string;
+  params: Record<string, string | number>;
+};
+
+export type SinapsePlanRunDto = {
+  courierId: string;
+  departAt: string;
+  returnAt: string | null;
+  totalTravelSec: number;
+  totalLateSec: number;
+  loadUnits: number;
+  /**
+   * A carga contra o limite do entregador, em itens (aprox.) e paradas, com
+   * a fonte de cada limite (8.4). Ausente em servidor anterior.
+   */
+  capacity?: {
+    unit: "ITEMS_APPROX";
+    load: number;
+    limit: number;
+    limitSource: "COURIER" | "BRANCH" | "SYSTEM";
+    stops: number;
+    maxStops: number;
+    maxStopsSource: "COURIER" | "BRANCH" | "SYSTEM";
+  } | null;
+  reasons: string[];
+  /** Paralelo a `reasons` (mesmo tamanho e ordem) quando existe. */
+  reasonCodes?: SinapseReasonCodeDto[];
+  stops: SinapsePlanStopDto[];
+};
+
+export type SinapsePlanDto = {
+  id: string;
+  status: "FEASIBLE" | "PARTIAL" | "INFEASIBLE";
+  runs: SinapsePlanRunDto[];
+  unassigned: Array<{ id: string; reason: string }>;
+  violations: Array<{
+    code: string;
+    detail: string;
+    stopId?: string;
+    courierId?: string;
+  }>;
+  dataQuality: {
+    matrixSource: "provider" | "estimate" | "mixed";
+    missingArcs: number;
+    stopsWithoutReadyAt: number;
+    stopsWithoutPromise: number;
+    /** Arcos por fonte e o roteirizador (8.6); ausentes em servidor anterior. */
+    providerArcs?: number;
+    estimatedArcs?: number;
+    unreachableArcs?: number;
+    matrixProvider?: {
+      status: string;
+      disabledBy: string | null;
+      until: string | null;
+      oldestCellAgeSec: number | null;
+    };
+  };
+};
+
+export type SinapseSuggestionKind =
+  | "DEPART_NOW"
+  | "WAIT_FOR_READY"
+  | "NO_COURIER";
+
+export type SinapseSuggestionDto = {
+  kind: SinapseSuggestionKind;
+  courierId: string | null;
+  stopIds: string[];
+  departAt: string | null;
+  waitingForStopIds: string[];
+  reasons: string[];
+  /** Sem repeticao e NAO paralelo a `reasons`; ausente em servidor antigo. */
+  reasonCodes?: SinapseReasonCodeDto[];
+  /**
+   * A sugestao PODE ser aplicada como esta (8.1/8.7): ASSIST, DEPART_NOW com
+   * prontidao OBSERVADA, entregador presente, plano na validade e nenhuma
+   * parada dele fora da corrida. So com `true` o cartao oferece "Despachar
+   * esta corrida". Ausente em servidor anterior: vale `false`.
+   */
+  applicable?: boolean;
+  /** O que segura a corrida sugerida, por fonte (8.1); ausente em servidor antigo. */
+  blockers?: Array<{
+    kind: string;
+    stopId?: string;
+    courierId?: string;
+    at?: string;
+  }>;
+};
+
+export type SinapseDepartureStopDto = {
+  id: string;
+  readyAt: string | null;
+  readyBasis: "observed" | "forecast" | "unknown";
+  /**
+   * A previsao de prontidao ja venceu e o pedido segue em preparo (8.2):
+   * `readyAt` fica preso em "agora" e a tela diz "previsao vencida, ainda em
+   * preparo", nunca "pronto ~HH:MM". Ausente em servidor anterior.
+   */
+  forecastExpired?: boolean;
+  promisedAt: string | null;
+  /** O nivel de RISCO na chegada (8.5), nao de confianca. */
+  quality: SinapseStopQuality;
+  /**
+   * De onde o risco veio (8.5): `source` NONE (sem regra da loja), CONFIG
+   * (regra) ou OBSERVED (amostra). `observedIssueRate` so com `minSamples`
+   * observacoes, e a tela a diria como "N de M", nunca percentual. Ausente em
+   * servidor anterior.
+   */
+  qualityDetail?: {
+    level: SinapseStopQuality;
+    source: "CONFIG" | "OBSERVED" | "NONE";
+    confidence: "INSUFFICIENT" | "RULE" | "OBSERVED";
+    limitMinutes: number | null;
+    minutesAfterReady: number | null;
+    sampleSize: number;
+    minSamples: number;
+    observedIssueRate: number | null;
+    incompatibleTags: string[];
+  };
+};
+
+export type SinapseDeparturesDto = {
+  mode: SinapseDeparturesMode;
+  basedOnNow: string;
+  computedAt: string;
+  expiresAt: string;
+  decisionId: string | null;
+  plan: SinapsePlanDto | null;
+  /** Sempre `null` em OBSERVE. */
+  suggestion: SinapseSuggestionDto | null;
+  stops: SinapseDepartureStopDto[];
+  /** O que faltou para a conta, nomeado; nunca preenchido por estimativa. */
+  missing: string[];
+};
+
+export type SinapseDecisionOperatorAction =
+  | "ACCEPTED"
+  | "OVERRIDDEN"
+  | "IGNORED";
+
+export type SinapseDecisionActionBody = {
+  action: SinapseDecisionOperatorAction;
+  overrideReason?: string;
+};
+
+export type SinapseDecisionActionResult = {
+  decisionId: string;
+  operatorAction: SinapseDecisionOperatorAction;
+  overrideReason: string | null;
+};
+
+/**
+ * A DICA DE SAIDA NO KDS: para cada pedido de entrega que a Sinapse ja colocou
+ * numa corrida, a hora em que a moto sai e ate quando o prato precisa estar
+ * pronto. `blocking` = a corrida inteira espera este pedido. Vazio quando a
+ * loja nao esta em ASSIST. E uma dica, nunca um comando: a fila da cozinha nao
+ * se reordena por ela.
+ */
+export type KitchenDepartureHintDto = {
+  orderId: string;
+  deliveryId: string;
+  courierId: string | null;
+  departAt: string;
+  readyBy: string;
+  runStopCount: number;
+  blocking: boolean;
+  /**
+   * Quem segura a saida da corrida agora (8.2): o entregador, a cozinha, ou
+   * sem hora comparavel. Ausente em servidor anterior.
+   */
+  blockedBy?: "KITCHEN" | "COURIER" | "UNKNOWN";
+};
+
+export type KitchenDepartureHintsDto = {
+  basedOnNow: string;
+  expiresAt: string;
+  hints: KitchenDepartureHintDto[];
 };
 
 // Passo 2 (atribuicao de credito): o que a IA aprendeu que funciona por
@@ -9473,6 +10091,16 @@ export const api = {
   kitchenRanking(token: string) {
     return apiFetch<RankedKitchenItem[]>("/kitchen/ranking", { token });
   },
+  /**
+   * A DICA DE SAIDA DO KDS (26/09/2026): lida no MESMO ciclo dos tickets.
+   * Falha aqui nao e erro da cozinha — o selo simplesmente nao aparece.
+   */
+  kitchenDepartureHints(token: string, options: { signal?: AbortSignal } = {}) {
+    return apiFetch<KitchenDepartureHintsDto>("/kitchen/departure-hints", {
+      token,
+      signal: options.signal,
+    });
+  },
 
   operationalLoadCurrent(token: string) {
     return apiFetch<OperationalLoadSnapshot>("/operational-load/current", {
@@ -9787,12 +10415,36 @@ export const api = {
    * `skipped` e a parte honesta da resposta: parada que o roteirizador nao
    * soube ligar a corrida NAO vira uma perna inventada — ela volta aqui, com
    * o id, para que ninguem confunda "ficou de fora" com "saiu junto".
+   *
+   * `courierPresent` E A PRESENCA DECLARADA (Entregas V3, 5.6, V2-C07). O
+   * servidor recusa com 409 `DELIVERY_COURIER_PRESENCE_REQUIRED` a saida de
+   * quem ainda esta VOLTANDO da corrida anterior; com `true`, ele grava na
+   * corrida anterior so que a pessoa esta na loja — nenhum dinheiro, o acerto
+   * continua no Recolher. Ausente, o corpo e o de sempre (`{ routeIndex }`).
+   *
+   * `expectedStopIds` E A COMPOSICAO QUE O PLANEJADOR MOSTROU (Entregas V3
+   * 5.6, V2-U05): se ela mudou ate o clique, 409
+   * `DELIVERY_DISPATCH_COMPOSITION_CHANGED` sem escrita nenhuma.
+   *
+   * A CHAVE CONTINUA SORTEADA POR ENVIO (`apiFetch`). O kernel fecha a
+   * impressao digital sobre o CORPO: repetir a chave do envio recusado com
+   * `courierPresent` seria `CONFLICT_FINGERPRINT`. Por isso a confirmacao e um
+   * GESTO NOVO, com chave nova, e nunca uma retentativa automatica.
    */
-  deliveryDispatch(token: string, id: string, routeIndex = 0) {
+  deliveryDispatch(
+    token: string,
+    id: string,
+    routeIndex = 0,
+    options: { courierPresent?: boolean; expectedStopIds?: string[] } = {},
+  ) {
     return apiFetch<DeliveryDispatchResult>(`/delivery/${id}/dispatch`, {
       token,
       method: "POST",
-      body: { routeIndex },
+      body: {
+        routeIndex,
+        courierPresent: options.courierPresent,
+        expectedStopIds: options.expectedStopIds,
+      },
     });
   },
   deliveryDeliver(
@@ -9823,6 +10475,89 @@ export const api = {
       returnMeters: number;
       totalTravelMeters: number;
     }>(`/delivery/${id}/return`, { token, method: "POST", body: body ?? {} });
+  },
+  /**
+   * A CORRIDA, LIDA SOZINHA (26/09/2026). Serve a doca depois de um resultado
+   * INCERTO do recolhimento (timeout, rede caiu com o POST no ar): antes de
+   * qualquer novo gesto a tela releia o `run` e decida pelo que o servidor
+   * gravou, nunca pelo que ela achou que mandou.
+   */
+  deliveryRun(token: string, runId: string, options: { signal?: AbortSignal } = {}) {
+    return apiFetch<DeliveryRunDto>(
+      `/delivery/runs/${encodeURIComponent(runId)}`,
+      { token, signal: options.signal },
+    );
+  },
+  /**
+   * RECOLHER A CORRIDA EM UM COMANDO (26/09/2026): o entregador voltou, o
+   * dinheiro e os materiais entram, as paradas acertam de uma vez.
+   *
+   * DUAS TRAVAS VIAJAM NO CABECALHO, e as duas sao de quem chama:
+   *
+   *  - `If-Match: "<version>"` (com aspas; `"0"` na corrida legada) e a
+   *    versao da corrida que a tela MOSTROU. Dois tablets recolhendo a mesma
+   *    moto: o segundo recebe 409 `DELIVERY_RUN_VERSION_CONFLICT` com o
+   *    `current` dentro, e a tela redesenha o cartao com ele.
+   *  - `Idempotency-Key` e a chave DO GESTO (`run-collect.ts`,
+   *    `createRunCollectAttempts`): o duplo clique e a retentativa depois de
+   *    um timeout carregam a MESMA chave e o servidor grava UM recolhimento.
+   *    `apiFetch` sortearia uma chave nova por chamada, e cada retentativa
+   *    viraria um segundo recibo sobre dinheiro ja contado.
+   *
+   * `summaryVersion` no corpo e a terceira trava: o resumo que o operador
+   * viu. Mudou o resumo (outra parada foi baixada, o motoboy declarou outra
+   * forma), o servidor recusa com 409 `DELIVERY_RUN_SUMMARY_CHANGED` e
+   * devolve o `current` para a tela mostrar o valor novo e pedir OUTRO gesto.
+   *
+   * Caixa fechado NAO e erro: 200 com `settlement: "PENDING"` e
+   * `settlementPendingReason: "CASH_REGISTER_CLOSED"` — o retorno fica
+   * registrado, o acerto espera o caixa abrir. A tela nunca marca isso como
+   * recolhido.
+   */
+  deliveryRunCollect(
+    token: string,
+    runId: string,
+    body: DeliveryRunCollectBody,
+    options: { version: number; idempotencyKey: string; signal?: AbortSignal },
+  ) {
+    return apiFetch<DeliveryRunCollectResult>(
+      `/delivery/runs/${encodeURIComponent(runId)}/collect`,
+      {
+        token,
+        method: "POST",
+        body,
+        idempotencyKey: options.idempotencyKey,
+        headers: { "If-Match": `"${options.version}"` },
+        signal: options.signal,
+      },
+    );
+  },
+  /**
+   * A SUGESTAO DE SAIDA DA SINAPSE (26/09/2026), no ritmo do instantaneo do
+   * mapa. Em OBSERVE a resposta vem sem `suggestion` e a doca nao desenha
+   * cartao nenhum; em ASSIST a sugestao chega com o `decisionId` que a acao
+   * do operador referencia.
+   */
+  sinapseDepartures(token: string, options: { signal?: AbortSignal } = {}) {
+    return apiFetch<SinapseDeparturesDto>("/delivery/sinapse/departures", {
+      token,
+      signal: options.signal,
+    });
+  },
+  /**
+   * O QUE O OPERADOR FEZ COM A SUGESTAO. `ACCEPTED` NAO despacha: e o registro
+   * de que a doca vai preparar o despacho pela sugestao. `OVERRIDDEN` leva o
+   * motivo; fechar sem motivo e `IGNORED`.
+   */
+  sinapseDecisionAction(
+    token: string,
+    decisionId: string,
+    body: SinapseDecisionActionBody,
+  ) {
+    return apiFetch<SinapseDecisionActionResult>(
+      `/delivery/sinapse/decisions/${encodeURIComponent(decisionId)}/action`,
+      { token, method: "POST", body },
+    );
   },
   /**
    * O LINK DO ENTREGADOR (18/09/2026). Mandar garante um link vivo (cria ou
@@ -12615,6 +13350,58 @@ export const api = {
   },
 
   /**
+   * A CONCILIACAO D+1 — o relatorio de liberacoes do Mercado Pago, importado e
+   * casado com o razao, dia a dia.
+   *
+   * `importMercadoPago` manda o CSV inteiro como texto (o servidor abre 6 MiB
+   * so nessa rota) com o SHA-256 que a tela calculou: se um byte mudar no
+   * caminho, o servidor recusa em vez de gravar o que o operador nao viu.
+   * Pode exigir segundo fator — `apiFetch` ja repete depois do codigo — e vai
+   * com `Idempotency-Key` como toda mutacao. A resposta e o RESUMO (contagens,
+   * hash, saldo), nunca as linhas; quem quer as linhas le `import(id)`.
+   */
+  paymentSettlements: {
+    importMercadoPago(
+      token: string,
+      body: {
+        csvText: string;
+        reason: string;
+        fileName?: string;
+        expectedSha256?: string;
+      },
+    ) {
+      return apiFetch<SettlementImportReceipt>(
+        "/payments/settlements/mercadopago/imports",
+        { method: "POST", token, body },
+      );
+    },
+    imports(token: string, query: { page?: number; limit?: number } = {}) {
+      return apiFetch<{
+        data: SettlementImportView[];
+        total: number;
+        page: number;
+        limit: number;
+      }>("/payments/settlements/mercadopago/imports", { token, query });
+    },
+    import(
+      token: string,
+      id: string,
+      query: { page?: number; limit?: number } = {},
+    ) {
+      return apiFetch<SettlementImportDetail>(
+        `/payments/settlements/mercadopago/imports/${id}`,
+        { token, query },
+      );
+    },
+    days(token: string, query: { from: string; to: string }) {
+      return apiFetch<SettlementDaysView>(
+        "/payments/settlements/mercadopago/days",
+        { token, query },
+      );
+    },
+  },
+
+  /**
    * O PAREAMENTO DA MAQUININHA — quatro comandos, nenhum deles com credencial.
    *
    * Toda resposta devolve o retrato INTEIRO (`PaymentTerminalsView`) e nao um
@@ -13358,4 +14145,97 @@ export type MercadoPagoAccountStatus = {
     pixMode: "disabled" | "offered" | "required";
     cardOffered: boolean;
   } | null;
+};
+
+/**
+ * A CONCILIACAO D+1 — o vocabulario FECHADO do casamento, igual ao CHECK no
+ * banco (`PaymentSettlementEntry_status_check`). Cada linha do relatorio de
+ * liberacoes cai em exatamente um destes.
+ */
+export type SettlementMatchStatus =
+  | "MATCHED"
+  | "UNMATCHED_NO_CHARGE"
+  | "AMOUNT_MISMATCH"
+  | "REFUND_MATCHED"
+  | "REFUND_MISMATCH"
+  | "REFUND_WITHOUT_INTENT"
+  | "RESERVE"
+  | "BALANCE_ROW"
+  | "IGNORED";
+
+export type SettlementDay = {
+  day: string;
+  rows: number;
+  creditsCents: number;
+  debitsCents: number;
+  feesCents: number;
+  matched: number;
+  unmatchedNoCharge: number;
+  amountMismatch: number;
+  refundMatched: number;
+  refundMismatch: number;
+  refundWithoutIntent: number;
+  reserve: number;
+  ignored: number;
+  chargesWithoutRelease: number;
+};
+
+export type SettlementImportView = {
+  id: string;
+  fileName: string | null;
+  fileSha256: string;
+  rowCount: number;
+  ledgerRowCount: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+  openingBalanceCents: number | null;
+  closingBalanceCents: number | null;
+  balanceConsistent: boolean;
+  importedAt: string;
+  importedBy: string;
+  byStatus: Record<SettlementMatchStatus, number>;
+  chargesWithoutRelease: number;
+  ignoredColumns: string[];
+  warnings: string[];
+};
+
+export type SettlementImportReceipt = SettlementImportView & {
+  duplicate: boolean;
+};
+
+export type SettlementEntryView = {
+  id: string;
+  lineNumber: number;
+  sourceId: string | null;
+  description: string;
+  occurredAt: string | null;
+  settlementDay: string | null;
+  grossCents: number;
+  netCreditCents: number;
+  netDebitCents: number;
+  feeCents: number;
+  paymentMethod: string | null;
+  paymentMethodType: string | null;
+  matchStatus: SettlementMatchStatus;
+  paymentChargeId: string | null;
+  refundIntentId: string | null;
+  mismatchDetail: string | null;
+};
+
+export type SettlementImportDetail = {
+  import: SettlementImportView & { days: SettlementDay[] };
+  entries: {
+    data: SettlementEntryView[];
+    total: number;
+    page: number;
+    limit: number;
+  };
+};
+
+export type SettlementDaysView = {
+  from: string;
+  to: string;
+  days: SettlementDay[];
+  imports: number;
+  lastImportedAt: string | null;
 };

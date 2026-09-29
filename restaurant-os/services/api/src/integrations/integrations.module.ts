@@ -31,6 +31,7 @@ import { IntegrationSyncService } from './integration-sync.service';
 import { DeliveryModule } from '../delivery/delivery.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { BackgroundJobLeaseService } from '../background-jobs/background-job-lease.service';
+import { BackgroundJobWatermarkService } from '../background-jobs/background-job-watermark.service';
 import { CatalogImportController } from './catalog-import.controller';
 import { CatalogImportService } from './catalog-import.service';
 import { CatalogPublicationController } from './catalog-publication.controller';
@@ -131,6 +132,10 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
     // lease vive no Postgres, entao uma segunda instancia e inofensiva — a
     // exclusao mutua continua sendo a linha da tabela, nao o objeto.
     BackgroundJobLeaseService,
+    // Mesmo motivo e mesmo desenho: o checkpoint da varredura de logistica
+    // (`ChannelLogisticsReporterService`) vive em `BackgroundJobWatermark`, no
+    // Postgres; a instancia aqui e so o acesso a essa linha.
+    BackgroundJobWatermarkService,
     SuperAdminGuard,
     FixtureBrPosAdapter,
     CsvBrPosAdapter,

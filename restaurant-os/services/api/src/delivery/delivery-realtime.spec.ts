@@ -1,6 +1,10 @@
 import { CourierStatus, DeliveryStatus } from '@prisma/client';
 import { RealtimeService } from '../realtime/realtime.service';
 import { DeliveryService } from './delivery.service';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 /**
  * A CENTRAL ACENDE SOZINHA — os quatro momentos em que a entrega muda de mao.
@@ -153,6 +157,8 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
         // aviso, e a rota otimizada tem prova propria.
         findMany: jest.fn().mockResolvedValue([]),
       },
+      deliveryIncident: emptyDeliveryIncidentDelegate(),
+      deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
       courier: {
         findFirst: jest.fn().mockResolvedValue({
           id: COURIER_ID,
@@ -217,7 +223,12 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
       // distancia e o aviso.
       publicOrderTicket: { findFirst: jest.fn().mockResolvedValue(null) },
       bill: { findFirst: jest.fn().mockResolvedValue(null) },
+      deliveryIncident: emptyDeliveryIncidentDelegate(),
+      deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
       courier: { update: jest.fn().mockResolvedValue(undefined) },
+      // O despacho pergunta pela corrida fisicamente ativa (Entregas V3,
+      // 5.1): nenhuma corrida aberta, o entregador sai.
+      deliveryRun: { findMany: jest.fn().mockResolvedValue([]) },
       branch: {
         findFirst: jest.fn().mockResolvedValue({
           latitude: -23.55,
@@ -230,11 +241,28 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
           throw new Error('IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK');
         }
         return (operacao as (tx: AnyRecord) => Promise<unknown>)({
+          // As travas do nucleo da saida (8.7): entregas por id, depois o
+          // entregador. Todas concedidas aqui.
+          $queryRaw: jest.fn().mockResolvedValue([{ id: 'travada' }]),
           deliveryOrder: {
             update: jest.fn().mockResolvedValue({}),
             updateMany: jest.fn().mockResolvedValue({ count: 1 }),
           },
-          courier: { update: jest.fn().mockResolvedValue(undefined) },
+          deliveryIncident: emptyDeliveryIncidentDelegate(),
+          deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
+          courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+          // O DESPACHO CRIA A CORRIDA (26/09/2026) na mesma transacao que
+          // carimba DISPATCHED, e refaz a checagem da corrida ativa sob a
+          // trava do entregador (5.1). O que este spec mede continua sendo o
+          // AVISO.
+          deliveryRun: {
+            create: jest.fn().mockResolvedValue(undefined),
+            findMany: jest.fn().mockResolvedValue([]),
+          },
+          // A revisao 1 do plano nasce junto com a corrida (Entregas V3 5.2).
+          deliveryRunPlanRevision: {
+            create: jest.fn().mockResolvedValue(undefined),
+          },
         });
       }),
     };
@@ -287,6 +315,22 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
           orderId: 'order-1',
           courierId: COURIER_ID,
           order: { bill: { id: 'bill-1' } },
+        }),
+        // V3: a leitura do nucleo da conclusao fisica, sob a trava. Pedido
+        // INTERNAL (o passe conclui): so o fato, e o spec mede a ORDEM do aviso.
+        findFirst: jest.fn().mockResolvedValue({
+          id: DELIVERY_ID,
+          code: 'ENT-1',
+          status: 'DELIVERED',
+          deliveredAt: new Date('2026-09-19T20:00:00.000Z'),
+          runId: null,
+          orderId: 'order-1',
+          order: {
+            id: 'order-1',
+            origin: 'INTERNAL',
+            channel: 'DELIVERY',
+            status: 'READY',
+          },
         }),
         update: jest.fn().mockResolvedValue(settled),
       },
@@ -471,6 +515,8 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
       },
       // `updateMany` com tenant/filial no WHERE: a liberacao do entregador e a
       // MESMA rotina do cancelamento e da desatribuicao.
+      deliveryIncident: emptyDeliveryIncidentDelegate(),
+      deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
       courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     const h = buildService(prisma);

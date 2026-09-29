@@ -39,12 +39,14 @@ const reportMobileNavigator =
 const impact = read("apps/web/src/components/impact/ImpactCockpit.tsx");
 const css = read("apps/web/src/reports.css");
 const html = read("apps/web/index.html");
-// A rota e dois modulos desde 26/09/2026: a entrada (catalogo, passo a passo,
-// diagnostico) e a central operacional, que chega por import(). O contrato e
-// da ROTA, entao le os dois.
+// A rota e tres modulos desde 26/09/2026: a entrada (catalogo, passo a passo,
+// diagnostico), a central operacional e o painel de autoridade, cada um no
+// seu chunk (os dois ultimos chegam por import()). O contrato e da ROTA,
+// entao le os tres.
 const integrations = [
   "apps/web/src/components/integrations/IntegrationCenter.tsx",
   "apps/web/src/components/integrations/IntegrationManagementCenter.tsx",
+  "apps/web/src/components/integrations/IntegrationAuthorityPanel.tsx",
 ]
   .map(read)
   .join("\n");

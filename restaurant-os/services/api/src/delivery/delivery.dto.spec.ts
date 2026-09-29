@@ -3,6 +3,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { ValidationPipe } from '@nestjs/common';
 import {
+  CollectDeliveryRunDto,
   CompleteDeliveryDto,
   ConfirmCourierReturnDto,
   CreateDeliveryDto,
@@ -146,5 +147,83 @@ describe('Delivery DTOs', () => {
     });
     await expect(validate(valid)).resolves.toHaveLength(0);
     expect(await validate(invalid)).not.toHaveLength(0);
+  });
+
+  /**
+   * O FUNDO DE TROCO do despacho (26/09/2026): opcional, inteiro, nunca
+   * negativo. Ausente e nulo — "a loja nao registrou fundo" —, e nao zero.
+   */
+  it('o fundo de troco do despacho e opcional, inteiro e nao negativo', async () => {
+    const semFundo = plainToInstance(DispatchDeliveryDto, {});
+    const comFundo = plainToInstance(DispatchDeliveryDto, {
+      routeIndex: 0,
+      changeFundCents: 3000,
+    });
+    const negativo = plainToInstance(DispatchDeliveryDto, {
+      changeFundCents: -1,
+    });
+    const quebrado = plainToInstance(DispatchDeliveryDto, {
+      changeFundCents: 30.5,
+    });
+    await expect(validate(semFundo)).resolves.toHaveLength(0);
+    expect(semFundo.changeFundCents).toBeUndefined();
+    await expect(validate(comFundo)).resolves.toHaveLength(0);
+    expect(await validate(negativo)).not.toHaveLength(0);
+    expect(await validate(quebrado)).not.toHaveLength(0);
+  });
+
+  /**
+   * RECOLHER A CORRIDA: `expectedCashCents` e `number | null` e o nulo e um
+   * VALOR — a tela mostrou "desconhecido" e o operador esta trazendo a
+   * resolucao. O pipe roda como no servidor (whitelist + transform) para
+   * provar que o nulo chega nulo, e nao vira zero nem e recusado.
+   */
+  it('o recolhimento aceita especie esperada nula e exige a versao do resumo', async () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    });
+    const desconhecido = (await pipe.transform(
+      {
+        summaryVersion: 'a'.repeat(64),
+        expectedCashCents: null,
+        resolutions: [
+          { deliveryId: 'd-1', paymentMethod: 'CASH', tenderedCents: 10000 },
+          {
+            deliveryId: 'd-2',
+            payments: [{ method: 'PIX_EXTERNAL', amountCents: 4000 }],
+          },
+        ],
+      },
+      { type: 'body', metatype: CollectDeliveryRunDto },
+    )) as CollectDeliveryRunDto;
+    expect(desconhecido.expectedCashCents).toBeNull();
+    expect(desconhecido.resolutions).toHaveLength(2);
+
+    // Sem a versao do resumo nao ha como conferir o que o operador viu.
+    await expect(
+      pipe.transform(
+        { expectedCashCents: 10000 },
+        { type: 'body', metatype: CollectDeliveryRunDto },
+      ),
+    ).rejects.toThrow();
+    // Especie negativa e forma fora da lista da porta sao recusadas.
+    await expect(
+      pipe.transform(
+        { summaryVersion: 'a'.repeat(64), expectedCashCents: -1 },
+        { type: 'body', metatype: CollectDeliveryRunDto },
+      ),
+    ).rejects.toThrow();
+    await expect(
+      pipe.transform(
+        {
+          summaryVersion: 'a'.repeat(64),
+          expectedCashCents: 0,
+          resolutions: [{ deliveryId: 'd-1', paymentMethod: 'COURTESY' }],
+        },
+        { type: 'body', metatype: CollectDeliveryRunDto },
+      ),
+    ).rejects.toThrow();
   });
 });

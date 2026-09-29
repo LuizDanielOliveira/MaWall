@@ -33,7 +33,10 @@ do relógio de retenção. A execução em produção continua condicionada às 
 de retenção e aos bloqueios legais existentes.
 
 > **Versão 2 — 30/08/2026.** Política de retenção executável correspondente:
-> `2026-09-22.v10` (`services/api/src/data-retention/retention-policy.ts`),
+> `2026-09-28.v14` (`services/api/src/data-retention/retention-policy.ts`:
+> a v12 do plano da corrida com a declaração da porta e a v12 da ocorrência
+> da entrega, feitas em paralelo, juntas; a v14 acrescenta o resultado da
+> Sinapse, `SinapseArrivalOutcome`, que não guarda dado pessoal),
 > com o incremento de trajetos descrito acima.
 >
 > A versão 1 (29/08) deixou **catorze** modelos sem prazo nenhum. A versão 2
@@ -127,11 +130,24 @@ vinculado fica fora da purga. Evidência financeira vence minimização.
 | `latitude`, `longitude`, `arrivedLatitude`, `arrivedLongitude` | Art. 7, V | 730 dias | idem |
 | `routeGeometry` (Json) — o traçado até a porta | Art. 7, V | 730 dias | idem |
 | `returnGeometry` (Json) — o traçado **a partir da** porta (última parada → filial) | Art. 7, V | 730 dias | idem |
+| `legTargetLatitude`, `legTargetLongitude` — a coordenada da casa quando a perna foi medida (Entregas V3 5.2) | Art. 7, V | 730 dias | idem |
 | `deliveryProofNote` — a prova de entrega em texto livre, que às vezes **nomeia quem recebeu** | Art. 7, IX | 730 dias | idem |
 
 A nota e a conta continuam no `Order`/`Bill`, que esta purga **não** toca:
 `DeliveryOrder` aponta para `Order`, e não o contrário. Entrega com estorno
 vinculado fica pela obrigação fiscal.
+
+### `DeliveryRunPlanRevision` — o plano da corrida (Entregas V3 5.2)
+
+| Campo | Base legal | Prazo | Quem acessa |
+| --- | --- | --- | --- |
+| `legs` (Json) — o traçado de cada perna até a porta dos clientes | Art. 7, V | **730 dias** (DELETE automático), o prazo da `DeliveryOrder` | `delivery.view` / `delivery.dispatch` |
+| `startPoint` (Json) — de onde o plano parte; no replanejamento pode ser a posição GPS do entregador | Art. 7, V | 730 dias; prévia não aplicada sai em **7 dias** | idem |
+| `reasonNote` — o motivo do replanejamento em texto livre do operador; pode nomear alguém | Art. 7, IX | 730 dias | idem |
+
+A revisão 1 nasce no despacho; cada replanejamento aplicado acrescenta uma.
+Nenhuma tabela aponta para a revisão e nenhum dinheiro depende dela: a purga e
+a anonimização de conta apagam a linha inteira, e a corrida e as paradas ficam.
 
 ### `DeliveryProofPhoto` — a foto da entrega
 
@@ -197,6 +213,40 @@ da linha e não redação de coluna — só o `DELETE` alcança o eco no JSON.
 | --- | --- | --- | --- |
 | `Courier.name`, `.phone`, `.document`, `.plate` | Art. 7, V (contrato) | **sem prazo por relógio, decidido** — ver **D-7** | `delivery.courier.manage` |
 | `CourierRunToken.lastLatitude`, `.lastLongitude`, `.tokenHash` | Art. 7, V | **30 dias** (DELETE automático) | o próprio entregador, pelo portal do link (`GET /public/v1/run/:token`); o painel vê só `linkActive`, `lastSeenAt`, `lastPositionAt` e a posição quando fresca (`delivery.view`) — ver decisões **D-3** e **D-12** |
+| `DeliveryRunReceiptRevision.countReason` — o motivo, em texto livre, da diferença na contagem do Recolher; pode nomear o entregador | Art. 7, II e IX | 1.825 dias, `ARCHIVE_ONLY`, a mesma classe `AUDIT` da nota de `delivery.run.difference` | `delivery.view` (o entregador vê só que há motivo, não o texto) |
+| `DeliveryDoorDeclaration.courierId`, `.actor` — quem declarou o pagamento na porta (Entregas V3 4.1); sem texto livre | Art. 7, II e V | 1.825 dias, `ARCHIVE_ONLY`, classe `AUDIT` (a mesma do recibo que a consome) | o próprio entregador, pelo portal (só a declaração da parada dele); `delivery.view` |
+| `DeliveryIncident.note`, `.instruction` — o texto livre do "Tive um problema" (a nota do entregador, até 140) e da instrução da loja (até 280); pode nomear o cliente, um terceiro ou o próprio entregador (Entregas V3 4.4) | Art. 7, V e IX | **90 dias depois de encerrada** (DELETE automático, `PERSONAL_INTAKE`); aberta nunca sai por relógio | o próprio entregador, pelo portal (só as ocorrências da parada dele); `delivery.view` |
+| `DeliveryIncidentEntry.body` — o fio da ocorrência, com o mesmo texto livre e, na correção do destino (Entregas V3 4.6), o endereço e o ponto antigos e novos da parada | Art. 7, V e IX | 90 dias, e só com a ocorrência encerrada (sai antes dela: a chave do fio é `RESTRICT`) | `delivery.view` |
+
+**A declaração da porta (Entregas V3, 28/09/2026).** O que o entregador disse
+sobre o pagamento de cada porta — recebeu, recebeu em parte, não recebeu, não
+sabe a forma — fica em `DeliveryDoorDeclaration`, revisão a revisão (a correção
+é uma linha nova). Só identificadores, centavos e códigos: nenhum nome,
+telefone, endereço ou texto livre (a nota da ocorrência chega com a ocorrência,
+no incremento 4.5, com prazo próprio). A entrega com declaração sai da purga
+de 730 dias da `DeliveryOrder` pelo mesmo predicado da entrega com estorno: a
+chave estrangeira é `RESTRICT`, e a declaração é evidência do acerto.
+
+**A ocorrência da entrega (Entregas V3, 28/09/2026).** O "Tive um problema"
+do entregador e a resposta da loja ficam em `DeliveryIncident` e no fio
+`DeliveryIncidentEntry`. O texto livre (a nota do relato, a instrução) é
+opcional, curto e **nunca** vai para evento de domínio, outbox, alerta ou
+recibo de idempotência — esses levam só ids e códigos (D10). O relógio de 90
+dias começa quando a ocorrência encerra: a aberta (um conflito de pagamento
+ainda sem prova) não sai por prazo. A anonimização de conta redige as duas
+colunas e o texto do fio; as linhas ficam, porque explicam a volta da
+mercadoria e o conflito de pagamento que o razão e a custódia registraram. A
+eliminação individual do titular segue a regra da `DeliveryOrder`: o pedido
+mostra quando o prazo apaga, sem redigir antes.
+
+**O recibo da corrida é só de acréscimo (Entregas V3, 27/09/2026).** Cada
+recolhimento, acerto e fechamento acrescenta uma revisão; nenhuma é reescrita
+(o banco recusa `UPDATE`, `DELETE` e `TRUNCATE`). O motivo escrito na diferença
+é o mesmo texto que a trilha de auditoria recebe como `note` em
+`delivery.run.difference` e, na correção da contagem (Entregas V3 6.5), em
+`delivery.run.receipt_corrected` — lá a chave é redigida na escrita, aqui ele
+fica, porque é a explicação da diferença registrada. Por isso a classe e o prazo são
+os da trilha, e a tabela está entre as que impedem a exclusão da conta.
 
 O link do entregador vive 30 dias (`COURIER_LINK_TTL_MS`) e é renovado a cada
 envio sem trocar o token — `issue` faz `updateMany` **na mesma linha**, e é por
@@ -698,6 +748,54 @@ carimbar a identidade guardada no `localStorage` (nome, telefone e endereço) co
 30 dias renováveis na escrita, e a expirar o **snapshot do pedido** — o corpo
 canônico em JSON claro — aos 30 dias contados do nascimento, inclusive quando o
 desfecho nunca chegou. Antes, os dois ficavam para sempre.
+
+### D-13 — A conciliação D+1 do Mercado Pago nasce **sem** dado pessoal, por construção (26/09/2026)
+
+Entraram duas tabelas para o relatório de liberações do Mercado Pago:
+`PaymentSettlementImport` (um arquivo importado: sha256 do texto, nome do
+arquivo, contagens, saldo de abertura/fechamento, resumo por dia, quem importou
+e quando) e `PaymentSettlementEntry` (uma linha do relatório: `SOURCE_ID` da
+operação no provedor, datas, valores em centavos, taxa, método de pagamento,
+unidade de negócio, e o resultado do casamento com `PaymentCharge`/`RefundIntent`).
+
+**Nenhuma das duas carrega dado pessoal, e isso não é uma promessa sobre o
+arquivo — é uma propriedade do código.** O importador
+(`services/api/src/payments/settlement/mercadopago-released-money.parser.ts`)
+lê o CSV por uma **lista fechada de quinze colunas** (`DATE`, `SOURCE_ID`,
+`DESCRIPTION`, `NET_CREDIT_AMOUNT`, `NET_DEBIT_AMOUNT`, `GROSS_AMOUNT`,
+`MP_FEE_AMOUNT`, `TAXES_AMOUNT`, `PAYMENT_METHOD`, `TRANSACTION_APPROVAL_DATE`,
+`BUSINESS_UNIT`, `SUB_UNIT`, `BALANCE_AMOUNT`, `PAYMENT_METHOD_TYPE`,
+`PURCHASE_ID`). Qualquer outra coluna que o relatório real venha a ter —
+inclusive nome, e-mail ou documento do pagador — é descartada antes de existir
+em memória como valor: só o **nome** da coluna aparece em `ignoredColumns`,
+para o operador saber que ela existia. O spec do parser prova isso com valores
+sentinela em `PAYER_NAME`/`PAYER_EMAIL`/`PAYER_DOC` e exige que nenhum deles
+sobreviva em nenhum campo do resultado.
+
+A lista é lida pela **posição** de cada coluna no cabeçalho, e por isso a
+propriedade só vale para linhas com a **mesma largura** do cabeçalho: numa
+linha com um separador a menos, o valor de uma coluna de pagador posicionada
+depois da lista deslizaria para a posição de `PURCHASE_ID`. Desde 26/09/2026
+uma linha de largura diferente é **recusada** (400 com o número da linha e as
+duas contagens, nunca a célula), e não apenas avisada — o spec prova o
+sentinela numa linha desalinhada nos dois sentidos (separador a menos com
+`PAYER_*` depois da lista; separador a mais com `PAYER_*` antes) e exige que
+ele não sobreviva nem na mensagem de erro. Pelo mesmo desenho, todo campo
+textual que persiste (`sourceId`, `description`, método, unidade,
+`purchaseId`) tem teto de 64 caracteres, como `ignoredColumns`.
+
+A trilha de auditoria (`AuditLog`, ação `payment.settlement.imported`) guarda
+sha256, contagens, motivo e nome do arquivo — nunca uma linha do relatório. As
+respostas HTTP devolvem ids de operação, datas, centavos e status.
+
+**Decisão:** as duas tabelas **não entram** em `PERSONAL_DATA_MODELS`
+(`retention-policy.ts`) porque não há dado pessoal nelas, e ficam **sem
+relógio de retenção** pelo mesmo motivo do razão financeiro que elas conferem:
+são a prova de que uma liberação foi conciliada, e apagá-las apagaria a prova.
+Se um dia o dono decidir persistir alguma coluna de pagador (não há pedido
+nem motivo hoje), a coluna precisa nascer declarada aqui e no inventário, com
+prazo — e o parser precisa ganhá-la na lista, o que o spec de não-vazamento
+vai acusar.
 
 ## Lacunas abertas — pauta do dono
 

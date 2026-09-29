@@ -70,7 +70,11 @@ function serve() {
     const wanted = url.pathname === "/" ? "/salon-studio.html" : url.pathname;
     const file = resolve(dist, `.${wanted}`);
     // Nunca servir fora de dist-studio, mesmo com um caminho hostil.
-    if (!file.startsWith(`${dist}${sep}`) || !existsSync(file) || !statSync(file).isFile()) {
+    if (
+      !file.startsWith(`${dist}${sep}`) ||
+      !existsSync(file) ||
+      !statSync(file).isFile()
+    ) {
       response.writeHead(404).end("not found");
       return;
     }
@@ -80,7 +84,9 @@ function serve() {
     });
     response.end(readFileSync(file));
   });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
+  return new Promise((done) =>
+    server.listen(0, "127.0.0.1", () => done(server)),
+  );
 }
 
 async function browserTarget(port) {
@@ -89,9 +95,13 @@ async function browserTarget(port) {
     try {
       const listed = await fetch(`http://127.0.0.1:${port}/json/list`);
       const targets = await listed.json();
-      const page = targets.find((target) => target.type === "page" && target.webSocketDebuggerUrl);
+      const page = targets.find(
+        (target) => target.type === "page" && target.webSocketDebuggerUrl,
+      );
       if (page) return page;
-    } catch { /* O Chromium ainda esta subindo. */ }
+    } catch {
+      /* O Chromium ainda esta subindo. */
+    }
     if (Date.now() > deadline) throw new Error("CHROMIUM_DEVTOOLS_TIMEOUT");
     await new Promise((done) => setTimeout(done, 150));
   }
@@ -107,7 +117,13 @@ class Cdp {
       const message = JSON.parse(String(event.data));
       if (message.method === "Runtime.consoleAPICalled") {
         const text = (message.params.args ?? [])
-          .map((argument) => argument.value ?? argument.description ?? argument.unserializableValue ?? "")
+          .map(
+            (argument) =>
+              argument.value ??
+              argument.description ??
+              argument.unserializableValue ??
+              "",
+          )
           .map(String)
           .join(" ");
         this.consoleMessages.push({ level: message.params.type, text });
@@ -124,7 +140,10 @@ class Cdp {
       const request = this.pending.get(message.id);
       if (!request) return;
       this.pending.delete(message.id);
-      if (message.error) request.reject(new Error(`${request.method}: ${message.error.message}`));
+      if (message.error)
+        request.reject(
+          new Error(`${request.method}: ${message.error.message}`),
+        );
       else request.resolve(message.result);
     });
   }
@@ -132,9 +151,18 @@ class Cdp {
   static async connect(url) {
     const socket = new WebSocket(url);
     await new Promise((done, fail) => {
-      const timer = setTimeout(() => fail(new Error("CDP_WEBSOCKET_TIMEOUT")), 15_000);
-      socket.addEventListener("open", () => { clearTimeout(timer); done(); });
-      socket.addEventListener("error", () => { clearTimeout(timer); fail(new Error("CDP_WEBSOCKET_FAILED")); });
+      const timer = setTimeout(
+        () => fail(new Error("CDP_WEBSOCKET_TIMEOUT")),
+        15_000,
+      );
+      socket.addEventListener("open", () => {
+        clearTimeout(timer);
+        done();
+      });
+      socket.addEventListener("error", () => {
+        clearTimeout(timer);
+        fail(new Error("CDP_WEBSOCKET_FAILED"));
+      });
     });
     return new Cdp(socket);
   }
@@ -149,10 +177,14 @@ class Cdp {
 
   async evaluate(expression) {
     const result = await this.send("Runtime.evaluate", {
-      expression, awaitPromise: true, returnByValue: true,
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
     });
     if (result.exceptionDetails) {
-      throw new Error(result.exceptionDetails.exception?.description ?? "EVALUATE_FAILED");
+      throw new Error(
+        result.exceptionDetails.exception?.description ?? "EVALUATE_FAILED",
+      );
     }
     return result.result?.value;
   }
@@ -166,15 +198,28 @@ let profile;
 try {
   if (!skipBuild) {
     // Reutiliza o pnpm do gate; no Windows, .cmd nao e um executavel nativo.
-    const invocation = pnpmInvocation(["exec", "vite", "build", "--config", "vite.studio.config.ts"]);
+    const invocation = pnpmInvocation([
+      "exec",
+      "vite",
+      "build",
+      "--config",
+      "vite.studio.config.ts",
+    ]);
     const build = spawnSync(invocation.command, invocation.args, {
-      cwd: web, stdio: "inherit", shell: false, windowsHide: true,
+      cwd: web,
+      stdio: "inherit",
+      shell: false,
+      windowsHide: true,
     });
     if (build.error) {
-      throw new Error(`STUDIO_BUILD_LAUNCH_FAILED: ${build.error.code ?? "UNKNOWN"}`);
+      throw new Error(
+        `STUDIO_BUILD_LAUNCH_FAILED: ${build.error.code ?? "UNKNOWN"}`,
+      );
     }
     if (build.status !== 0) {
-      throw new Error(`STUDIO_BUILD_FAILED: status=${build.status ?? "null"}, signal=${build.signal ?? "none"}`);
+      throw new Error(
+        `STUDIO_BUILD_FAILED: status=${build.status ?? "null"}, signal=${build.signal ?? "none"}`,
+      );
     }
   }
   if (!existsSync(join(dist, "salon-studio.html"))) {
@@ -185,25 +230,29 @@ try {
   const origin = `http://127.0.0.1:${server.address().port}/`;
   profile = mkdtempSync(join(tmpdir(), "mawall-studio-console-"));
   const port = 9411;
-  chromium = spawn(findBrowserExecutable(), [
-    "--headless=new",
-    "--disable-background-networking",
-    "--disable-component-update",
-    "--disable-dev-shm-usage",
-    "--disable-extensions",
-    "--no-first-run",
-    "--no-sandbox",
-    // WebGL DE VERDADE, por software. Sem isto o renderizador cai no atalho
-    // de indisponibilidade e o portao mediria uma cena que nunca desenhou.
-    "--use-gl=angle",
-    "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
-    "--window-size=1280,860",
-    "--remote-debugging-address=127.0.0.1",
-    `--remote-debugging-port=${port}`,
-    `--user-data-dir=${profile}`,
-    "about:blank",
-  ], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  chromium = spawn(
+    findBrowserExecutable(),
+    [
+      "--headless=new",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-dev-shm-usage",
+      "--disable-extensions",
+      "--no-first-run",
+      "--no-sandbox",
+      // WebGL DE VERDADE, por software. Sem isto o renderizador cai no atalho
+      // de indisponibilidade e o portao mediria uma cena que nunca desenhou.
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--window-size=1280,860",
+      "--remote-debugging-address=127.0.0.1",
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${profile}`,
+      "about:blank",
+    ],
+    { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+  );
 
   const target = await browserTarget(port);
   const cdp = await Cdp.connect(target.webSocketDebuggerUrl);
@@ -223,7 +272,9 @@ try {
     look();
   })`);
   if (ready !== "webgl") {
-    failures.push(`o showroom nao chegou ao renderizador WebGL (obtido: ${ready ?? "nenhum canvas"})`);
+    failures.push(
+      `o showroom nao chegou ao renderizador WebGL (obtido: ${ready ?? "nenhum canvas"})`,
+    );
   }
 
   // Alguns quadros com a cena viva antes de julgar o console.
@@ -258,10 +309,14 @@ try {
   // que a cena sobrevive ao `data-theme` sem refazer o contexto, e que o
   // caminho de reserva da cor da poça funciona quando a folha nao tem o token.
   if (depois.mark !== "antes" || depois.renderer !== "webgl") {
-    failures.push("trocar de tema recriou o <canvas>: o renderizador nao pode ser refeito por causa de cor");
+    failures.push(
+      "trocar de tema recriou o <canvas>: o renderizador nao pode ser refeito por causa de cor",
+    );
   }
   if (depois.canvasCount !== 1) {
-    failures.push(`o showroom manteve ${depois.canvasCount} canvas de cena; esperado 1`);
+    failures.push(
+      `o showroom manteve ${depois.canvasCount} canvas de cena; esperado 1`,
+    );
   }
 
   // ARRASTAR BAIXA A RESOLUCAO, SOLTAR DEVOLVE A NITIDEZ.
@@ -279,14 +334,22 @@ try {
     const box = document.querySelector('canvas[data-studio-renderer]').getBoundingClientRect();
     return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
   })()`);
-  const resolucao = () => cdp.evaluate(`(() => {
+  const resolucao = () =>
+    cdp.evaluate(`(() => {
     const canvas = document.querySelector('canvas[data-studio-renderer]');
     const largura = canvas.getBoundingClientRect().width;
     return largura > 0 ? Number((canvas.width / largura).toFixed(3)) : null;
   })()`);
-  const arrasto = (type, extra = {}) => cdp.send("Input.dispatchMouseEvent", {
-    type, x: alvoCanvas.x, y: alvoCanvas.y, button: "right", buttons: 2, clickCount: 1, ...extra,
-  });
+  const arrasto = (type, extra = {}) =>
+    cdp.send("Input.dispatchMouseEvent", {
+      type,
+      x: alvoCanvas.x,
+      y: alvoCanvas.y,
+      button: "right",
+      buttons: 2,
+      clickCount: 1,
+      ...extra,
+    });
 
   const emRepouso = await resolucao();
   await arrasto("mousePressed");
@@ -295,7 +358,10 @@ try {
     // Sem espera entre evento e amostra: a volta a nitidez tem 180 ms de
     // carencia e uma pausa longa aqui restauraria a resolucao no meio do teste.
     await cdp.send("Input.dispatchMouseEvent", {
-      type: "mouseMoved", button: "right", buttons: 2, clickCount: 1,
+      type: "mouseMoved",
+      button: "right",
+      buttons: 2,
+      clickCount: 1,
       x: Math.round(alvoCanvas.x + Math.sin(passo / 4) * 140),
       y: Math.round(alvoCanvas.y + Math.cos(passo / 6) * 40),
     });
@@ -309,32 +375,51 @@ try {
   if (!(emRepouso > 0)) {
     failures.push("nao deu para ler a resolucao do canvas do salao");
   } else if (!(menorArrastando < emRepouso - 0.01)) {
-    failures.push(`arrastar a camera nao baixou a resolucao (repouso ${emRepouso}, menor ${menorArrastando === Infinity ? "nenhuma amostra" : menorArrastando}): a fiacao regress/AdaptiveDpr caiu e o mapa volta a arrastar a 713 desenhos em resolucao cheia`);
+    failures.push(
+      `arrastar a camera nao baixou a resolucao (repouso ${emRepouso}, menor ${menorArrastando === Infinity ? "nenhuma amostra" : menorArrastando}): a fiacao regress/AdaptiveDpr caiu e o mapa volta a arrastar a 713 desenhos em resolucao cheia`,
+    );
   } else if (!(depoisDeSoltar >= emRepouso - 0.01)) {
-    failures.push(`soltar a camera nao devolveu a nitidez (repouso ${emRepouso}, depois ${depoisDeSoltar}): o mapa fica borrado parado, que e pior que lento`);
+    failures.push(
+      `soltar a camera nao devolveu a nitidez (repouso ${emRepouso}, depois ${depoisDeSoltar}): o mapa fica borrado parado, que e pior que lento`,
+    );
   }
 
   for (const { id, pattern } of DENY) {
-    const hit = cdp.consoleMessages.find((message) => pattern.test(message.text));
-    if (hit) failures.push(`${id} (console.${hit.level}): ${hit.text.slice(0, 240)}`);
+    const hit = cdp.consoleMessages.find((message) =>
+      pattern.test(message.text),
+    );
+    if (hit)
+      failures.push(`${id} (console.${hit.level}): ${hit.text.slice(0, 240)}`);
   }
-  const exceptions = cdp.consoleMessages.filter((message) => message.level === "exception");
+  const exceptions = cdp.consoleMessages.filter(
+    (message) => message.level === "exception",
+  );
   for (const exception of exceptions.slice(0, 5)) {
     failures.push(`excecao nao tratada: ${exception.text.slice(0, 240)}`);
   }
 
-  console.log(`Salao 3D no console: ${cdp.consoleMessages.length} mensagens (${claro} antes da troca de tema).`);
+  console.log(
+    `Salao 3D no console: ${cdp.consoleMessages.length} mensagens (${claro} antes da troca de tema).`,
+  );
   for (const message of cdp.consoleMessages.slice(0, 12)) {
     console.log(`  console.${message.level}: ${message.text.slice(0, 200)}`);
   }
-  console.log(`Renderizador: ${ready}; marca da folha na folha do showroom: "${flip.antes}" -> "${depois.brand}".`);
+  console.log(
+    `Renderizador: ${ready}; marca da folha na folha do showroom: "${flip.antes}" -> "${depois.brand}".`,
+  );
   cdp.close?.();
 } catch (error) {
   failures.push(error instanceof Error ? error.message : String(error));
 } finally {
   chromium?.kill("SIGKILL");
   server?.close();
-  if (profile) { try { rmSync(profile, { recursive: true, force: true }); } catch { /* perfil temporario */ } }
+  if (profile) {
+    try {
+      rmSync(profile, { recursive: true, force: true });
+    } catch {
+      /* perfil temporario */
+    }
+  }
 }
 
 if (failures.length) {
@@ -342,5 +427,7 @@ if (failures.length) {
   for (const failure of failures) console.error(`  - ${failure}`);
   process.exitCode = 1;
 } else {
-  console.log("PASS salao 3D: WebGL ativo, console sem laço de sombra, contexto preservado na troca de tema, resolucao cai ao arrastar e volta ao soltar.");
+  console.log(
+    "PASS salao 3D: WebGL ativo, console sem laço de sombra, contexto preservado na troca de tema, resolucao cai ao arrastar e volta ao soltar.",
+  );
 }

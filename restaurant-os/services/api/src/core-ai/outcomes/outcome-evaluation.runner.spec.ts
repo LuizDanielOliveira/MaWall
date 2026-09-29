@@ -218,3 +218,97 @@ describe('OutcomeEvaluationRunner resilience', () => {
     });
   });
 });
+
+/*
+ * O QUARTO SUBCICLO (Entregas V3 8.8): o resultado das sugestoes de saida da
+ * Sinapse roda sob o mesmo job e a mesma lease, independente dos outros tres.
+ */
+describe('OutcomeEvaluationRunner — resultado da Sinapse Chegada (8.8)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const arrivalResult = {
+    scanned: 5,
+    written: 2,
+    finalized: 1,
+    unchanged: 2,
+    skipped: 1,
+    failed: 0,
+  };
+
+  function withArrival(evaluatePending: jest.Mock) {
+    const base = build();
+    const arrival = { evaluatePending };
+    return {
+      ...base,
+      arrival,
+      runner: new OutcomeEvaluationRunner(
+        base.outcomes as never,
+        base.actions as never,
+        arrival as never,
+      ),
+    };
+  }
+
+  it('roda com o mesmo fence e entra no resultado, sem mudar os outros tres', async () => {
+    const { arrival, runner } = withArrival(
+      jest.fn().mockResolvedValue(arrivalResult),
+    );
+    const execution = {
+      leaseName: 'sinapse.outcome.evaluate',
+      fence: 7n,
+      signal: new AbortController().signal,
+      assertOwnedWithin: jest.fn(),
+    };
+
+    await expect(
+      runner.run(scheduledAt, { throwOnFailure: true, execution }),
+    ).resolves.toEqual({
+      ...successfulEvaluation,
+      expiredRecommendations: 4,
+      expiryFailures: 0,
+      expiryFailed: false,
+      recoveredExecutions: 2,
+      recoveryFailures: 0,
+      recoveryFailed: false,
+      arrivalOutcomes: { ...arrivalResult, failedStage: false },
+    });
+    expect(arrival.evaluatePending).toHaveBeenCalledWith(scheduledAt, {
+      execution,
+    });
+  });
+
+  it('falha do quarto subciclo nao impede os outros e, no modo estrito, derruba o ciclo', async () => {
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const { outcomes, actions, runner } = withArrival(
+      jest.fn().mockRejectedValue(new Error('banco fora')),
+    );
+
+    const lenient = await runner.run(scheduledAt);
+    expect(lenient.arrivalOutcomes).toMatchObject({
+      failed: 1,
+      failedStage: true,
+    });
+    expect(outcomes.evaluatePending).toHaveBeenCalled();
+    expect(actions.expireDueRecommendations).toHaveBeenCalled();
+    expect(actions.recoverStaleExecutions).toHaveBeenCalled();
+
+    await expect(
+      runner.run(scheduledAt, { throwOnFailure: true }),
+    ).rejects.toMatchObject({
+      name: 'OutcomeEvaluationCycleError',
+      result: { arrivalOutcomes: { failedStage: true } },
+    });
+  });
+
+  it('item com falha no resultado da Sinapse tambem conta como falha do subciclo', async () => {
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const { runner } = withArrival(
+      jest.fn().mockResolvedValue({ ...arrivalResult, failed: 1 }),
+    );
+    await expect(
+      runner.run(scheduledAt, { throwOnFailure: true }),
+    ).rejects.toMatchObject({
+      result: { arrivalOutcomes: { failed: 1, failedStage: true } },
+    });
+  });
+});

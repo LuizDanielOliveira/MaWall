@@ -1,3 +1,4 @@
+import { BadRequestException, type HttpException } from '@nestjs/common';
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { requiredPermissions } from '../testing/controller-metadata';
 import { DeliveryController } from './delivery.controller';
@@ -45,12 +46,131 @@ describe('DeliveryController permissions', () => {
     ['issueCourierLink', 'delivery.dispatch'],
     ['courierLinkStatus', 'delivery.view'],
     ['revokeCourierLink', 'delivery.courier.manage'],
+    // A corrida (26/09/2026): ler a ficha e o recibo e leitura, como o mapa.
+    ['readRun', 'delivery.view'],
+    ['runReceipt', 'delivery.view'],
+    // O historico e o recibo canonico (Entregas V3 6.2): a MESMA leitura por
+    // duas portas — a da operacao (`delivery.view`) e a do caixa
+    // (`cash_register.view`, P3). Nenhuma das duas exige a outra.
+    ['listRuns', 'delivery.view'],
+    ['listFinanceRuns', 'cash_register.view'],
+    ['financeRunReceipt', 'cash_register.view'],
+    // O replanejamento da corrida (Entregas V3 5.5): a mesma autoridade de
+    // quem monta a saida (D12), na previa e na aplicacao.
+    ['replanPreview', 'delivery.dispatch'],
+    ['replanApply', 'delivery.dispatch'],
   ] as Array<[keyof DeliveryController, string]>)(
     '%s requires %s',
     (method, permission) => {
       expect(permissionFor(method)).toEqual([permission]);
     },
   );
+
+  /**
+   * RECOLHER exige as DUAS autoridades, e a ordem nao importa: o clique
+   * registra dinheiro (a baixa de cada parada, `delivery.deliver` no caminho
+   * unitario) e presenca (o retorno, `delivery.return`). `PermissionGuard`
+   * exige TODAS as chaves do decorador, entao um cargo que pode uma e nao a
+   * outra nao pode o gesto que faz as duas.
+   */
+  it('collectRun requires delivery.deliver AND delivery.return', () => {
+    expect([...(permissionFor('collectRun') ?? [])].sort()).toEqual([
+      'delivery.deliver',
+      'delivery.return',
+    ]);
+  });
+
+  /**
+   * CORRIGIR A CONTAGEM DO RECIBO (Entregas V3 6.5, P5) exige as DUAS
+   * autoridades: `delivery.deliver` e `cash_register.adjust`. Quem so baixa
+   * entrega nao reescreve o que foi contado; quem so ajusta caixa nao mexe
+   * no recibo da corrida.
+   */
+  it('correctRunCount requires delivery.deliver AND cash_register.adjust', () => {
+    expect([...(permissionFor('correctRunCount') ?? [])].sort()).toEqual([
+      'cash_register.adjust',
+      'delivery.deliver',
+    ]);
+  });
+
+  describe('correctRunCount: o contrato HTTP antes do servico', () => {
+    const user = {
+      sub: 'operador',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      email: 'operador@mawall.invalid',
+      authVersion: 1,
+    };
+    const body = {
+      countedCashCents: 9_500,
+      reason: 'Recontado',
+      baseReceiptId: '8a3c9a4e-7d1b-4f0e-9c2a-1b2c3d4e5f60',
+    };
+    const build = () => {
+      const correct = jest.fn().mockResolvedValue({ ok: true });
+      const controller = new DeliveryController(
+        {} as never,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { correct } as never,
+      );
+      return { controller, correct };
+    };
+
+    it('sem Idempotency-Key: 400 antes do servico', () => {
+      const { controller, correct } = build();
+      expect(() =>
+        controller.correctRunCount(user, 'run-1', body, undefined, '"3"'),
+      ).toThrow(BadRequestException);
+      expect(correct).not.toHaveBeenCalled();
+    });
+
+    it('sem If-Match: 428; If-Match fraco ou torto: 400', () => {
+      const { controller, correct } = build();
+      const status = (ifMatch: string | undefined) => {
+        try {
+          void controller.correctRunCount(
+            user,
+            'run-1',
+            body,
+            'delivery.run.receipt.correct.run-1.k1',
+            ifMatch,
+          );
+        } catch (error) {
+          return (error as HttpException).getStatus();
+        }
+        return 0;
+      };
+      expect(status(undefined)).toBe(428);
+      expect(status('W/"3"')).toBe(400);
+      expect(status('"tres"')).toBe(400);
+      expect(correct).not.toHaveBeenCalled();
+    });
+
+    it('com chave e versao, o servico recebe a versao numerica e a chave normalizada', async () => {
+      const { controller, correct } = build();
+      await controller.correctRunCount(
+        user,
+        'run-1',
+        body,
+        'delivery.run.receipt.correct.run-1.k1',
+        '"3"',
+      );
+      expect(correct).toHaveBeenCalledWith(
+        'tenant-1',
+        'branch-1',
+        'run-1',
+        body,
+        user,
+        'delivery.run.receipt.correct.run-1.k1',
+        3,
+      );
+    });
+  });
 
   it('does not grant delivery commands through generic order/report permissions', () => {
     const forbiddenAliases = new Set(['order.create', 'report.view']);
@@ -60,8 +180,15 @@ describe('DeliveryController permissions', () => {
           name !== 'constructor' &&
           name !== 'branch' &&
           name !== 'deliveryVersion' &&
-          // Ajudante privado do link do entregador, nao rota.
-          name !== 'courierLinks',
+          // Ajudantes privados do link do entregador, da corrida, do recibo,
+          // das ocorrencias e do replanejamento, nao rotas.
+          name !== 'courierLinks' &&
+          name !== 'deliveryRuns' &&
+          name !== 'runReceipts' &&
+          name !== 'scope' &&
+          name !== 'deliveryIncidents' &&
+          name !== 'runReceiptCorrections' &&
+          name !== 'runReplans',
       )
       .map((name) => name as keyof DeliveryController);
 

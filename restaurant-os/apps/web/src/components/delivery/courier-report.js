@@ -63,8 +63,14 @@ export function courierReportState(delivery) {
     return { kind: "reportedDelivered", tone: "report", at: null };
   }
   // "Cheguei" so fala enquanto a entrega esta EM ROTA: depois da baixa o
-  // carimbo continua no DTO, mas o que o cartao pede ja e outro.
-  if (delivery.status === "DISPATCHED" && isStamp(delivery.arrivedAt)) {
+  // carimbo continua no DTO, mas o que o cartao pede ja e outro. Com a
+  // tentativa encerrada (Entregas V3 4.8) quem fala e a ocorrencia: a
+  // mercadoria volta, e "chegou" nao pede mais nada da loja.
+  if (
+    delivery.status === "DISPATCHED" &&
+    !isStamp(delivery.attemptEndedAt) &&
+    isStamp(delivery.arrivedAt)
+  ) {
     return { kind: "reportedArrived", tone: "report", at: delivery.arrivedAt };
   }
   if (isStamp(delivery.returnedAt)) return null;

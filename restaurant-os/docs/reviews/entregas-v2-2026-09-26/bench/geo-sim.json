@@ -1,0 +1,795 @@
+{
+  "bench": "delivery-geo-sim",
+  "version": 1,
+  "source": "apps/web/src/components/delivery/geo-sim.ts",
+  "settings": {
+    "runs": 5,
+    "warmup": 2,
+    "seed": 1,
+    "profiles": [
+      "vazio",
+      "pequeno",
+      "operacao",
+      "pico",
+      "estresse",
+      "historico"
+    ]
+  },
+  "environment": {
+    "capturedAt": "2026-09-26T22:17:31.981Z",
+    "gitSha": "68c580d650d379af17e3fb07c4657f705bfd95ec",
+    "gitDirty": false,
+    "node": "v22.22.2",
+    "platform": "linux 6.18.44-fc-v37 x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpuCount": 4,
+    "memoryTotalBytes": 16877547520
+  },
+  "results": [
+    {
+      "profile": "vazio",
+      "seed": 1,
+      "snapshot": {
+        "deliveries": 0,
+        "couriers": 3,
+        "runs": 0,
+        "legacyRuns": 0,
+        "byStatus": {},
+        "byPhase": {},
+        "onRoad": 0,
+        "returned": 0,
+        "unsettledDelivered": 0,
+        "freshPositions": 0,
+        "vertices": 0,
+        "bytes": 1658,
+        "generationMs": 1.9465300000000525,
+        "stringifyMs": 0.0068860000000086075,
+        "parseMs": 0.03968300000008185
+      },
+      "facts": {
+        "runs": 0,
+        "pathVertices": 0,
+        "posts": 0,
+        "movements": 0,
+        "signatureChars": 0
+      },
+      "metrics": {
+        "planRunsCold": {
+          "n": 5,
+          "min": 0.0013079999999945358,
+          "p50": 0.0025950000000420914,
+          "p95": 0.08275159999998322,
+          "max": 0.10091699999998127,
+          "mean": 0.02348300000001018
+        },
+        "planRunsWarm": {
+          "n": 5,
+          "min": 0.0007799999999633656,
+          "p50": 0.002588999999943553,
+          "p95": 0.006626599999981407,
+          "max": 0.007568999999989501,
+          "mean": 0.003109999999969659
+        },
+        "indexRunStops": {
+          "n": 5,
+          "min": 0.001134000000092783,
+          "p50": 0.0015369999999848005,
+          "p95": 0.005368799999996553,
+          "max": 0.006258000000002539,
+          "mean": 0.002423399999997855
+        },
+        "movementStartAll": {
+          "n": 5,
+          "min": 0.0002590000000282089,
+          "p50": 0.00040500000000065484,
+          "p95": 0.0008988000000044849,
+          "max": 0.0009850000000142245,
+          "mean": 0.0005204000000048836
+        },
+        "signatureCold": {
+          "n": 5,
+          "min": 0.00023499999997511622,
+          "p50": 0.0002829999999676147,
+          "p95": 0.00037720000002536833,
+          "max": 0.00039800000001832814,
+          "mean": 0.0002966000000014901
+        },
+        "signatureWarm": {
+          "n": 5,
+          "min": 0.0002369999999700667,
+          "p50": 0.0002879999999549909,
+          "p95": 0.0003672000000506159,
+          "max": 0.00038700000004610047,
+          "mean": 0.0002924000000120941
+        }
+      },
+      "samples": [
+        {
+          "planRunsCold": 0.0025950000000420914,
+          "planRunsWarm": 0.0017550000000028376,
+          "indexRunStops": 0.006258000000002539,
+          "movementStartAll": 0.00040500000000065484,
+          "signatureWarm": 0.0002879999999549909,
+          "signatureCold": 0.0002829999999676147
+        },
+        {
+          "planRunsCold": 0.01008999999999105,
+          "planRunsWarm": 0.002588999999943553,
+          "indexRunStops": 0.001134000000092783,
+          "movementStartAll": 0.0002590000000282089,
+          "signatureWarm": 0.0002369999999700667,
+          "signatureCold": 0.00023499999997511622
+        },
+        {
+          "planRunsCold": 0.10091699999998127,
+          "planRunsWarm": 0.007568999999989501,
+          "indexRunStops": 0.0015369999999848005,
+          "movementStartAll": 0.0005539999999655265,
+          "signatureWarm": 0.00028800000006867776,
+          "signatureCold": 0.0002729999999928623
+        },
+        {
+          "planRunsCold": 0.002505000000041946,
+          "planRunsWarm": 0.0007799999999633656,
+          "indexRunStops": 0.001375999999936539,
+          "movementStartAll": 0.0009850000000142245,
+          "signatureWarm": 0.00038700000004610047,
+          "signatureCold": 0.00039800000001832814
+        },
+        {
+          "planRunsCold": 0.0013079999999945358,
+          "planRunsWarm": 0.002856999999949039,
+          "indexRunStops": 0.0018119999999726133,
+          "movementStartAll": 0.0003990000000158034,
+          "signatureWarm": 0.0002620000000206346,
+          "signatureCold": 0.0002940000000535292
+        }
+      ]
+    },
+    {
+      "profile": "pequeno",
+      "seed": 1,
+      "snapshot": {
+        "deliveries": 10,
+        "couriers": 3,
+        "runs": 3,
+        "legacyRuns": 0,
+        "byStatus": {
+          "DISPATCHED": 3,
+          "DELIVERED": 4,
+          "PENDING": 2,
+          "ASSIGNED": 1
+        },
+        "byPhase": {
+          "ON_ROUTE": 1,
+          "AT_STORE": 1,
+          "RETURNING": 1
+        },
+        "onRoad": 7,
+        "returned": 0,
+        "unsettledDelivered": 1,
+        "freshPositions": 2,
+        "vertices": 2985,
+        "bytes": 90590,
+        "generationMs": 16.542529999999942,
+        "stringifyMs": 0.8541079999999965,
+        "parseMs": 0.6099380000000565
+      },
+      "facts": {
+        "runs": 3,
+        "pathVertices": 2636,
+        "posts": 7,
+        "movements": 3,
+        "signatureChars": 210
+      },
+      "metrics": {
+        "planRunsCold": {
+          "n": 5,
+          "min": 0.11782900000002883,
+          "p50": 0.14601999999990767,
+          "p95": 0.1980854000000363,
+          "max": 0.20760900000004767,
+          "mean": 0.15046600000000582
+        },
+        "planRunsWarm": {
+          "n": 5,
+          "min": 0.06828700000005483,
+          "p50": 0.07016699999996945,
+          "p95": 0.09990119999999933,
+          "max": 0.10681499999998323,
+          "mean": 0.07747480000002724
+        },
+        "indexRunStops": {
+          "n": 5,
+          "min": 0.0071659999999837964,
+          "p50": 0.008398999999940315,
+          "p95": 0.011715999999978521,
+          "max": 0.01176799999996092,
+          "mean": 0.009314399999993839
+        },
+        "movementStartAll": {
+          "n": 5,
+          "min": 0.008653999999978623,
+          "p50": 0.009519999999952233,
+          "p95": 0.0856151999999838,
+          "max": 0.09906399999999849,
+          "mean": 0.031546999999977746
+        },
+        "signatureCold": {
+          "n": 5,
+          "min": 0.0281760000000304,
+          "p50": 0.029689999999959582,
+          "p95": 0.05733419999999114,
+          "max": 0.060070999999993546,
+          "mean": 0.038693799999987274
+        },
+        "signatureWarm": {
+          "n": 5,
+          "min": 0.00223700000003646,
+          "p50": 0.002268000000071879,
+          "p95": 0.00307119999997667,
+          "max": 0.003202999999984968,
+          "mean": 0.002499200000011115
+        }
+      },
+      "samples": [
+        {
+          "planRunsCold": 0.20760900000004767,
+          "planRunsWarm": 0.10681499999998323,
+          "indexRunStops": 0.011508000000048924,
+          "movementStartAll": 0.09906399999999849,
+          "signatureWarm": 0.0025439999999434804,
+          "signatureCold": 0.046386999999981526
+        },
+        {
+          "planRunsCold": 0.1599909999999909,
+          "planRunsWarm": 0.07224600000006376,
+          "indexRunStops": 0.008398999999940315,
+          "movementStartAll": 0.03181999999992513,
+          "signatureWarm": 0.003202999999984968,
+          "signatureCold": 0.060070999999993546
+        },
+        {
+          "planRunsCold": 0.14601999999990767,
+          "planRunsWarm": 0.06985900000006495,
+          "indexRunStops": 0.0077310000000352375,
+          "movementStartAll": 0.009519999999952233,
+          "signatureWarm": 0.0022440000000187865,
+          "signatureCold": 0.029689999999959582
+        },
+        {
+          "planRunsCold": 0.11782900000002883,
+          "planRunsWarm": 0.06828700000005483,
+          "indexRunStops": 0.0071659999999837964,
+          "movementStartAll": 0.00867700000003424,
+          "signatureWarm": 0.00223700000003646,
+          "signatureCold": 0.029144999999971333
+        },
+        {
+          "planRunsCold": 0.12088100000005397,
+          "planRunsWarm": 0.07016699999996945,
+          "indexRunStops": 0.01176799999996092,
+          "movementStartAll": 0.008653999999978623,
+          "signatureWarm": 0.002268000000071879,
+          "signatureCold": 0.0281760000000304
+        }
+      ]
+    },
+    {
+      "profile": "operacao",
+      "seed": 1,
+      "snapshot": {
+        "deliveries": 60,
+        "couriers": 15,
+        "runs": 17,
+        "legacyRuns": 3,
+        "byStatus": {
+          "DELIVERED": 37,
+          "DISPATCHED": 9,
+          "ASSIGNED": 5,
+          "PENDING": 9
+        },
+        "byPhase": {
+          "AT_STORE": 5,
+          "RETURNING": 6,
+          "ON_ROUTE": 6
+        },
+        "onRoad": 46,
+        "returned": 0,
+        "unsettledDelivered": 23,
+        "freshPositions": 8,
+        "vertices": 15797,
+        "bytes": 485462,
+        "generationMs": 13.375357000000008,
+        "stringifyMs": 3.3963880000000017,
+        "parseMs": 2.784772999999973
+      },
+      "facts": {
+        "runs": 17,
+        "pathVertices": 14056,
+        "posts": 46,
+        "movements": 17,
+        "signatureChars": 1320
+      },
+      "metrics": {
+        "planRunsCold": {
+          "n": 5,
+          "min": 0.807551999999987,
+          "p50": 1.0465789999999515,
+          "p95": 1.0716218000000026,
+          "max": 1.0755570000000034,
+          "mean": 0.9854019999999991
+        },
+        "planRunsWarm": {
+          "n": 5,
+          "min": 0.452132000000006,
+          "p50": 0.6559650000000374,
+          "p95": 0.707980799999973,
+          "max": 0.7174569999999676,
+          "mean": 0.6269044000000121
+        },
+        "indexRunStops": {
+          "n": 5,
+          "min": 0.046202999999991334,
+          "p50": 0.06479899999999361,
+          "p95": 0.0792599999999311,
+          "max": 0.08247699999992619,
+          "mean": 0.06432859999997617
+        },
+        "movementStartAll": {
+          "n": 5,
+          "min": 0.03896599999995942,
+          "p50": 0.04745299999990493,
+          "p95": 0.07054039999998167,
+          "max": 0.07124399999997877,
+          "mean": 0.05373019999997268
+        },
+        "signatureCold": {
+          "n": 5,
+          "min": 0.27649800000006053,
+          "p50": 0.323242999999934,
+          "p95": 0.3440486000000192,
+          "max": 0.3449200000000019,
+          "mean": 0.32054420000001754
+        },
+        "signatureWarm": {
+          "n": 5,
+          "min": 0.010330999999951018,
+          "p50": 0.014043000000015127,
+          "p95": 0.015182999999979074,
+          "max": 0.01518399999997655,
+          "mean": 0.01372119999998631
+        }
+      },
+      "samples": [
+        {
+          "planRunsCold": 0.9414410000000544,
+          "planRunsWarm": 0.6700759999999946,
+          "indexRunStops": 0.061772000000019034,
+          "movementStartAll": 0.07124399999997877,
+          "signatureWarm": 0.01518399999997655,
+          "signatureCold": 0.27649800000006053
+        },
+        {
+          "planRunsCold": 1.0755570000000034,
+          "planRunsWarm": 0.6559650000000374,
+          "indexRunStops": 0.08247699999992619,
+          "movementStartAll": 0.04745299999990493,
+          "signatureWarm": 0.015178999999989173,
+          "signatureCold": 0.3449200000000019
+        },
+        {
+          "planRunsCold": 0.807551999999987,
+          "planRunsWarm": 0.452132000000006,
+          "indexRunStops": 0.046202999999991334,
+          "movementStartAll": 0.03896599999995942,
+          "signatureWarm": 0.010330999999951018,
+          "signatureCold": 0.323242999999934
+        },
+        {
+          "planRunsCold": 1.0558809999999994,
+          "planRunsWarm": 0.6388920000000553,
+          "indexRunStops": 0.06479899999999361,
+          "movementStartAll": 0.06772599999999329,
+          "signatureWarm": 0.013868999999999687,
+          "signatureCold": 0.3405630000000883
+        },
+        {
+          "planRunsCold": 1.0465789999999515,
+          "planRunsWarm": 0.7174569999999676,
+          "indexRunStops": 0.06639199999995071,
+          "movementStartAll": 0.043262000000027,
+          "signatureWarm": 0.014043000000015127,
+          "signatureCold": 0.317497000000003
+        }
+      ]
+    },
+    {
+      "profile": "pico",
+      "seed": 1,
+      "snapshot": {
+        "deliveries": 250,
+        "couriers": 60,
+        "runs": 83,
+        "legacyRuns": 16,
+        "byStatus": {
+          "DELIVERED": 125,
+          "DISPATCHED": 67,
+          "PENDING": 38,
+          "ASSIGNED": 20
+        },
+        "byPhase": {
+          "AT_STORE": 29,
+          "ON_ROUTE": 42,
+          "RETURNING": 12
+        },
+        "onRoad": 192,
+        "returned": 0,
+        "unsettledDelivered": 69,
+        "freshPositions": 25,
+        "vertices": 68145,
+        "bytes": 2084854,
+        "generationMs": 40.01266199999998,
+        "stringifyMs": 16.16964299999995,
+        "parseMs": 33.76566700000001
+      },
+      "facts": {
+        "runs": 83,
+        "pathVertices": 58080,
+        "posts": 192,
+        "movements": 83,
+        "signatureChars": 5750
+      },
+      "metrics": {
+        "planRunsCold": {
+          "n": 5,
+          "min": 10.042439999999942,
+          "p50": 10.505760999999893,
+          "p95": 10.720970999999963,
+          "max": 10.75709299999994,
+          "mean": 10.453892199999974
+        },
+        "planRunsWarm": {
+          "n": 5,
+          "min": 2.0685829999999896,
+          "p50": 2.304779000000053,
+          "p95": 9.142264599999907,
+          "max": 10.82910199999992,
+          "mean": 3.975070599999981
+        },
+        "indexRunStops": {
+          "n": 5,
+          "min": 0.15661999999997533,
+          "p50": 0.20081499999992047,
+          "p95": 0.3494693999998617,
+          "max": 0.37583699999981945,
+          "mean": 0.23037299999996322
+        },
+        "movementStartAll": {
+          "n": 5,
+          "min": 0.1285090000001219,
+          "p50": 0.15289300000017647,
+          "p95": 0.22052980000012212,
+          "max": 0.2301710000001549,
+          "mean": 0.166224000000102
+        },
+        "signatureCold": {
+          "n": 5,
+          "min": 1.0947790000000168,
+          "p50": 1.1239689999999882,
+          "p95": 1.388311399999975,
+          "max": 1.451332999999977,
+          "mean": 1.1808991999999763
+        },
+        "signatureWarm": {
+          "n": 5,
+          "min": 0.030964999999923748,
+          "p50": 0.0331260000000384,
+          "p95": 0.05039300000003095,
+          "max": 0.052423000000089814,
+          "mean": 0.03818839999999
+        }
+      },
+      "samples": [
+        {
+          "planRunsCold": 10.387684000000036,
+          "planRunsWarm": 2.3949149999998554,
+          "indexRunStops": 0.20081499999992047,
+          "movementStartAll": 0.15289300000017647,
+          "signatureWarm": 0.0331260000000384,
+          "signatureCold": 1.0981899999999314
+        },
+        {
+          "planRunsCold": 10.75709299999994,
+          "planRunsWarm": 2.304779000000053,
+          "indexRunStops": 0.37583699999981945,
+          "movementStartAll": 0.18196499999999105,
+          "signatureWarm": 0.052423000000089814,
+          "signatureCold": 1.1239689999999882
+        },
+        {
+          "planRunsCold": 10.042439999999942,
+          "planRunsWarm": 2.2779740000000857,
+          "indexRunStops": 0.24399900000003072,
+          "movementStartAll": 0.2301710000001549,
+          "signatureWarm": 0.0422729999997955,
+          "signatureCold": 1.0947790000000168
+        },
+        {
+          "planRunsCold": 10.576483000000053,
+          "planRunsWarm": 10.82910199999992,
+          "indexRunStops": 0.17459400000007008,
+          "movementStartAll": 0.1285090000001219,
+          "signatureWarm": 0.030964999999923748,
+          "signatureCold": 1.451332999999977
+        },
+        {
+          "planRunsCold": 10.505760999999893,
+          "planRunsWarm": 2.0685829999999896,
+          "indexRunStops": 0.15661999999997533,
+          "movementStartAll": 0.13758200000006582,
+          "signatureWarm": 0.03215500000010252,
+          "signatureCold": 1.1362249999999676
+        }
+      ]
+    },
+    {
+      "profile": "estresse",
+      "seed": 1,
+      "snapshot": {
+        "deliveries": 1000,
+        "couriers": 200,
+        "runs": 318,
+        "legacyRuns": 63,
+        "byStatus": {
+          "DELIVERED": 546,
+          "DISPATCHED": 224,
+          "PENDING": 150,
+          "ASSIGNED": 80
+        },
+        "byPhase": {
+          "AT_STORE": 158,
+          "RETURNING": 34,
+          "ON_ROUTE": 126
+        },
+        "onRoad": 770,
+        "returned": 0,
+        "unsettledDelivered": 312,
+        "freshPositions": 100,
+        "vertices": 269560,
+        "bytes": 8239460,
+        "generationMs": 147.16452099999992,
+        "stringifyMs": 64.77010600000017,
+        "parseMs": 61.99440400000003
+      },
+      "facts": {
+        "runs": 318,
+        "pathVertices": 237262,
+        "posts": 770,
+        "movements": 318,
+        "signatureChars": 22760
+      },
+      "metrics": {
+        "planRunsCold": {
+          "n": 5,
+          "min": 14.77597199999991,
+          "p50": 19.911802999999964,
+          "p95": 25.075889000000277,
+          "max": 26.25830500000029,
+          "mean": 19.786147200000052
+        },
+        "planRunsWarm": {
+          "n": 5,
+          "min": 10.55520400000023,
+          "p50": 12.9132239999999,
+          "p95": 15.385210200000255,
+          "max": 15.655598000000282,
+          "mean": 12.986184800000046
+        },
+        "indexRunStops": {
+          "n": 5,
+          "min": 0.4731809999998404,
+          "p50": 0.49176500000021406,
+          "p95": 0.671652400000039,
+          "max": 0.7008190000001377,
+          "mean": 0.5402835999999297
+        },
+        "movementStartAll": {
+          "n": 5,
+          "min": 0.4886919999999009,
+          "p50": 0.509324000000106,
+          "p95": 0.6302401999997528,
+          "max": 0.6438249999996515,
+          "mean": 0.543264999999883
+        },
+        "signatureCold": {
+          "n": 5,
+          "min": 4.268438999999944,
+          "p50": 4.3945819999999,
+          "p95": 5.258651799999916,
+          "max": 5.39449999999988,
+          "mean": 4.628724599999896
+        },
+        "signatureWarm": {
+          "n": 5,
+          "min": 0.2095249999997577,
+          "p50": 0.2617720000002919,
+          "p95": 0.27190279999977063,
+          "max": 0.2741579999997157,
+          "mean": 0.24792139999999563
+        }
+      },
+      "samples": [
+        {
+          "planRunsCold": 19.911802999999964,
+          "planRunsWarm": 15.655598000000282,
+          "indexRunStops": 0.4806669999998121,
+          "movementStartAll": 0.509324000000106,
+          "signatureWarm": 0.2095249999997577,
+          "signatureCold": 5.39449999999988
+        },
+        {
+          "planRunsCold": 17.638430999999855,
+          "planRunsWarm": 14.303659000000152,
+          "indexRunStops": 0.5549859999996443,
+          "movementStartAll": 0.4886919999999009,
+          "signatureWarm": 0.2628819999999905,
+          "signatureCold": 4.268438999999944
+        },
+        {
+          "planRunsCold": 20.34622500000023,
+          "planRunsWarm": 10.55520400000023,
+          "indexRunStops": 0.4731809999998404,
+          "movementStartAll": 0.5759010000001581,
+          "signatureWarm": 0.23127000000022235,
+          "signatureCold": 4.370842999999695
+        },
+        {
+          "planRunsCold": 26.25830500000029,
+          "planRunsWarm": 11.503238999999667,
+          "indexRunStops": 0.49176500000021406,
+          "movementStartAll": 0.6438249999996515,
+          "signatureWarm": 0.2617720000002919,
+          "signatureCold": 4.3945819999999
+        },
+        {
+          "planRunsCold": 14.77597199999991,
+          "planRunsWarm": 12.9132239999999,
+          "indexRunStops": 0.7008190000001377,
+          "movementStartAll": 0.49858299999959854,
+          "signatureWarm": 0.2741579999997157,
+          "signatureCold": 4.71525900000006
+        }
+      ]
+    },
+    {
+      "profile": "historico",
+      "seed": 1,
+      "snapshot": {
+        "deliveries": 10010,
+        "couriers": 3,
+        "runs": 3,
+        "legacyRuns": 0,
+        "byStatus": {
+          "DELIVERED": 10004,
+          "DISPATCHED": 3,
+          "PENDING": 2,
+          "ASSIGNED": 1
+        },
+        "byPhase": {
+          "ON_ROUTE": 1,
+          "AT_STORE": 1,
+          "RETURNING": 1
+        },
+        "onRoad": 7,
+        "returned": 10000,
+        "unsettledDelivered": 1,
+        "freshPositions": 1,
+        "vertices": 2985,
+        "bytes": 16134351,
+        "generationMs": 205.90761199999997,
+        "stringifyMs": 112.04732300000069,
+        "parseMs": 60.43572700000004
+      },
+      "facts": {
+        "runs": 3,
+        "pathVertices": 2636,
+        "posts": 7,
+        "movements": 3,
+        "signatureChars": 10210
+      },
+      "metrics": {
+        "planRunsCold": {
+          "n": 5,
+          "min": 1.2956829999993715,
+          "p50": 1.3266899999998714,
+          "p95": 1.843433399999776,
+          "max": 1.9723329999997077,
+          "mean": 1.444216399999823
+        },
+        "planRunsWarm": {
+          "n": 5,
+          "min": 1.112088999999287,
+          "p50": 1.2282539999996516,
+          "p95": 1.4203057999997326,
+          "max": 1.4439739999997983,
+          "mean": 1.2672135999995588
+        },
+        "indexRunStops": {
+          "n": 5,
+          "min": 0.39741400000002614,
+          "p50": 0.42961900000045716,
+          "p95": 0.6745323999997708,
+          "max": 0.7257339999996475,
+          "mean": 0.486562000000049
+        },
+        "movementStartAll": {
+          "n": 5,
+          "min": 1.189431999999215,
+          "p50": 5.692758999999569,
+          "p95": 6.047062399999777,
+          "max": 6.091951999999765,
+          "mean": 4.0516123999996125
+        },
+        "signatureCold": {
+          "n": 5,
+          "min": 0.6238710000006904,
+          "p50": 0.7473360000003595,
+          "p95": 0.8806653999998162,
+          "max": 0.8911399999997229,
+          "mean": 0.7542216000001645
+        },
+        "signatureWarm": {
+          "n": 5,
+          "min": 0.3969299999998839,
+          "p50": 0.43693100000018603,
+          "p95": 0.5915167999999539,
+          "max": 0.6174989999999525,
+          "mean": 0.46860799999994923
+        }
+      },
+      "samples": [
+        {
+          "planRunsCold": 1.32783500000005,
+          "planRunsWarm": 1.4439739999997983,
+          "indexRunStops": 0.39741400000002614,
+          "movementStartAll": 1.416414999999688,
+          "signatureWarm": 0.4040919999997641,
+          "signatureCold": 0.7473360000003595
+        },
+        {
+          "planRunsCold": 1.3266899999998714,
+          "planRunsWarm": 1.2282539999996516,
+          "indexRunStops": 0.42961900000045716,
+          "movementStartAll": 1.189431999999215,
+          "signatureWarm": 0.3969299999998839,
+          "signatureCold": 0.8911399999997229
+        },
+        {
+          "planRunsCold": 1.9723329999997077,
+          "planRunsWarm": 1.2261179999995875,
+          "indexRunStops": 0.41031699999984994,
+          "movementStartAll": 5.692758999999569,
+          "signatureWarm": 0.6174989999999525,
+          "signatureCold": 0.838767000000189
+        },
+        {
+          "planRunsCold": 1.2985410000001139,
+          "planRunsWarm": 1.3256329999994705,
+          "indexRunStops": 0.7257339999996475,
+          "movementStartAll": 5.867503999999826,
+          "signatureWarm": 0.4875879999999597,
+          "signatureCold": 0.6699939999998605
+        },
+        {
+          "planRunsCold": 1.2956829999993715,
+          "planRunsWarm": 1.112088999999287,
+          "indexRunStops": 0.4697260000002643,
+          "movementStartAll": 6.091951999999765,
+          "signatureWarm": 0.43693100000018603,
+          "signatureCold": 0.6238710000006904
+        }
+      ]
+    }
+  ]
+}

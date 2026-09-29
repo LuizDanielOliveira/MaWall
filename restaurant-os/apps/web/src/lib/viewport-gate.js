@@ -23,6 +23,24 @@ import { SECTION_ACCESS } from "./section-access.js";
 export const ADMIN_MIN_WIDTH = 768;
 
 /**
+ * A CENTRAL DE ENTREGAS ABRE COM ZOOM (Entregas V3, V3-UX10, 28/09/2026).
+ *
+ * O limiar de 768 fala do APARELHO (o celular e do modo garcom), mas a janela
+ * so conhece px CSS, e o zoom do navegador divide a largura: um monitor de
+ * 1440 com zoom de 200% tem 720 px CSS. Com a regra global, quem precisa de
+ * letra grande via o aviso de tela pequena no lugar da Central, e o aviso
+ * ainda caia por cima da marca (achado de V2-U17/F02).
+ *
+ * So a Central desce o piso, e so ate 600 px: ela ja tem layout proprio
+ * abaixo de 760 px (a doca vira folha inferior, `delivery-v2.css` §18). 600
+ * cobre 200% de toda janela de 1200 px para cima (1280 → 640, 1366 → 683,
+ * 1440 → 720) e fica acima de todo celular em pe (<= 480), que continua no
+ * aviso. As outras rotas operacionais continuam no limiar de 768.
+ */
+export const ZOOMED_MIN_WIDTH = 600;
+const ZOOMED_SECTIONS = Object.freeze(["delivery"]);
+
+/**
  * Seções que NÃO comandam a operação e por isso continuam disponíveis em tela
  * pequena. Consulta e configuração: ler, buscar, ajustar — nunca despachar.
  */
@@ -119,6 +137,12 @@ export function resolveViewportAccess(input) {
     );
   }
 
+  // A Central de Entregas com zoom (ver ZOOMED_MIN_WIDTH): abre inteira, com
+  // o layout estreito dela, e nao como consulta.
+  if (ZOOMED_SECTIONS.includes(section) && width >= ZOOMED_MIN_WIDTH) {
+    return decision(true, "full", null, section, false, allowedSections);
+  }
+
   if (isSmallScreenSection(section) && allowedSections.includes(section)) {
     return decision(
       true,
@@ -168,3 +192,16 @@ function decision(
  * dois nunca discordem sobre onde está o limiar.
  */
 export const ADMIN_MIN_WIDTH_QUERY = `(min-width: ${ADMIN_MIN_WIDTH}px)`;
+
+/** O piso da Central com zoom, para o hook reavaliar ao cruza-lo. */
+export const ZOOMED_MIN_WIDTH_QUERY = `(min-width: ${ZOOMED_MIN_WIDTH}px)`;
+
+/**
+ * O PAINEL AVISA QUE TROCOU DE SECAO (V3-UX10, 28/09/2026). A trava depende da
+ * rota, e o painel troca de secao por `history.pushState`, que nao dispara
+ * evento nenhum. Sem este aviso, quem abriu a Central com zoom (720 px)
+ * tocava em "Pedidos" na barra de baixo e via Pedidos espremido, sem a trava
+ * de 768. O `navigateDashboard` dispara o evento, e o `useViewportAccess`
+ * reavalia (o voltar do navegador chega por `popstate`).
+ */
+export const DASHBOARD_NAVIGATION_EVENT = "restaurant-os:dashboard-navigation";

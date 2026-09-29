@@ -36,6 +36,32 @@ import {
   safeErrorDescriptor,
 } from '../observability/safe-log';
 import { SettingsService } from '../settings/settings.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import {
+  DELIVERY_INCIDENT_ROUTED_TYPES,
+  paymentPendingAlertInput,
+  paymentPendingIncidents,
+  routedAlertInput,
+  unattendedAlertInput,
+} from '../delivery/delivery-incident-alerts';
+import {
+  ACTIVE_INCIDENT_STATUSES,
+  DELIVERY_INCIDENT_RENOTIFY_AFTER_MS,
+  DELIVERY_INCIDENT_UNSEEN_ALERT_AFTER_MS,
+  PAYMENT_INCIDENT_KINDS,
+} from '../delivery/delivery-incident';
+import { emitIncidentNotices } from '../delivery/delivery-incident.service';
+import {
+  incidentNotice,
+  INCIDENT_ROW_SELECT,
+  type IncidentNotice,
+} from '../delivery/delivery-incident-write';
+import {
+  findDoorPaymentConflicts,
+  findPaidPaymentIncidents,
+  openDoorConflictWithin,
+  settlePaidPaymentIncidentWithin,
+} from '../delivery/door-payment-conflicts';
 import {
   CHANNEL_API_MISUSE,
   CHANNEL_API_MISUSE_WARNING,
@@ -44,6 +70,9 @@ import {
   CHANNEL_ORDER_HELD,
   CHANNEL_POLLING_FAILING,
   CHANNEL_TOKEN_REFRESH_FAILING,
+  DELIVERY_INCIDENT_UNATTENDED,
+  DELIVERY_PAYMENT_PENDING,
+  DELIVERY_PHYSICAL_EFFECT_PENDING,
   PRINT_FEED_UNATTENDED,
   PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
   PUBLIC_LINK_ORDER_WAITING_DECISION,
@@ -65,12 +94,24 @@ import {
 } from '../integrations/ifood-misuse-metrics';
 import { ifoodApplicationMaterial } from '../integrations/ifood-application-identity';
 import {
+  ifoodConnectionIdentityKey,
+  resolveIfoodConnectionIdentity,
+  type IfoodConnectionIdentity,
+} from '../integrations/ifood-connection-identity';
+import {
   formatIfoodGrantDate,
   IFOOD_GRANT_WARNING_DAYS,
   ifoodGrantBand,
   ifoodGrantDaysLeft,
+  ifoodGrantRowState,
+  ifoodGrantSourceMismatch,
+  type IfoodGrantRowState,
+  type IfoodGrantSourceField,
 } from '../integrations/ifood-production-grant-expiry';
+import { IfoodProductionDenied } from '../integrations/ifood-production-policy';
 import { IfoodMisuseMetricsService } from '../integrations/ifood-misuse-metrics.service';
+import { isSecretVaultError } from '../secrets/master-key.provider';
+import { SecretResolverService } from '../secrets/secret-resolver.service';
 import {
   OperationalAlertsService,
   type AlertInput,
@@ -79,6 +120,12 @@ import {
   PUBLIC_STOREFRONT_FLOOD,
   publicStorefrontFloodEntityId,
 } from './public-storefront-flood.service';
+import {
+  findPendingPhysicalEffects,
+  lockPhysicalPendingAlert,
+  PHYSICAL_PENDING_MAX_ROWS,
+  physicalPendingAlertInput,
+} from '../delivery/physical-completion-selector';
 
 /**
  * Janela operacional: além disso, uma reserva atrasada ou uma espera na fila
@@ -116,6 +163,40 @@ const CHANNEL_ORDER_HELD_SAMPLE = 20;
  */
 const IFOOD_GRANT_RENEW_HINT =
   'Renove em Pedidos do iFood no console da plataforma.';
+/**
+ * E o que fazer quando o grant vivo ja nao descreve a fonte: ele nao se
+ * renova, e substituido por um novo — na mesma tela do console.
+ */
+const IFOOD_GRANT_REISSUE_HINT =
+  'Emita uma nova autorização em Pedidos do iFood no console da plataforma.';
+/**
+ * Quanto tempo uma identidade ILEGIVEL fica em cache antes de o motor voltar
+ * ao cofre. Sucesso nao tem prazo (a chave do cache ja muda quando a fonte
+ * muda); erro tem, porque um cofre indisponivel por um minuto nao pode virar
+ * BLOCKED ate o proximo deploy — nem uma decriptacao por minuto por conexao.
+ */
+const IFOOD_IDENTITY_RETRY_MS = 5 * 60_000;
+/** Como a mensagem nomeia cada campo do grant que deixou de bater. */
+const IFOOD_GRANT_SOURCE_LABEL: Record<IfoodGrantSourceField, string> = {
+  clientId: 'o aplicativo',
+  merchantId: 'a loja',
+  credential: 'a credencial',
+  adapterVersion: 'a versão do adapter',
+  executionRevision: 'a revisão da conexão',
+};
+/**
+ * Erros de identidade que sao do PROCESSO, nao da conexao: a chave do grant
+ * (`IFOOD_PRODUCTION_GRANT_KEY`) ou a chave-mestra do cofre ausente onde o
+ * motor roda. Um CRITICAL por conexao viva — inclusive de madrugada, que o
+ * silencio noturno nao engole CRITICAL — seria pagear a filial inteira por
+ * uma var de deploy. Nesses casos o motor nao sabe julgar a identidade: loga
+ * e fica no calendario (vencido/vencendo), como antes.
+ */
+const IFOOD_IDENTITY_PROCESS_ERRORS = new Set([
+  'IFOOD_PRODUCTION_KEY_MISSING',
+  'SECRET_KEY_UNAVAILABLE',
+  'SECRET_KEY_UNKNOWN_VERSION',
+]);
 /**
  * Patamares da pressao de comandos ambiguos, em fracao do teto do tenant.
  *
@@ -231,6 +312,29 @@ const PUBLIC_LINK_WAITING_MAX_ALERTS = 25;
  */
 const PUBLIC_LINK_DEFAULT_PREP_MINUTES = 40;
 
+/**
+ * V3 — ENTREGA QUE ACONTECEU E NAO CONCLUIU POR DENTRO: a carencia, a janela e
+ * o teto do detector.
+ *
+ * DOIS MINUTOS DE CARENCIA contados da hora FISICA: o nucleo conclui no mesmo
+ * commit do "Entreguei", entao uma entrega ainda pendente dois minutos depois
+ * nao e corrida de relogio — e lacuna. A pendencia de estoque que o proprio
+ * nucleo grava ja nasce com alerta, sem esperar a carencia.
+ *
+ * TRINTA DIAS DE JANELA para ABRIR alerta: a varredura roda a cada minuto e
+ * nao pode reler a historia inteira da filial. O legado mais velho que isso e
+ * do reparo (`delivery:physical-repair`). A janela NUNCA fecha alerta: o que
+ * ja esta aberto e reconferido pelo id, com qualquer idade, e so resolve quando
+ * a pendencia some de verdade.
+ */
+const DELIVERY_PHYSICAL_PENDING_GRACE_MS = 2 * 60_000;
+const DELIVERY_PHYSICAL_PENDING_LOOKBACK_MS = 30 * 24 * 3_600_000;
+const DELIVERY_PHYSICAL_PENDING_MAX_ALERTS = 25;
+// Pendencias de pagamento de entrega (Entregas V3 4.4): quantas ocorrencias uma
+// passada mantem em alerta. O fechamento reconfere pelo id, entao o teto nunca
+// fecha um alerta cuja ocorrencia continua aberta.
+const DOOR_PAYMENT_PENDING_MAX_ALERTS = 50;
+
 type BranchScanClaim = {
   tenantId: string;
   branchId: string;
@@ -240,6 +344,30 @@ type BranchScanClaim = {
   leaseName: string;
   lockIdentity: string;
   execution?: BackgroundJobLeaseExecutionContext;
+};
+
+/**
+ * O que o motor lembra da identidade de uma conexao entre varreduras. `key` e
+ * `ifoodConnectionIdentityKey` no momento da leitura: se a conexao mudar de
+ * segredo, loja, revisao ou adapter, a chave muda e a entrada e refeita.
+ */
+type IfoodIdentityCacheEntry = {
+  key: string;
+  identity: IfoodConnectionIdentity | null;
+  /** `IfoodProductionDenied.code`, o codigo do cofre, ou SOURCE_INVALID. */
+  error: string | null;
+  /** So com erro: ate quando a resposta vale sem voltar ao cofre. */
+  retryAtMs: number;
+};
+
+/** O que a checagem do grant precisa saber de uma conexao iFood viva. */
+type IfoodGrantConnection = {
+  id: string;
+  displayName: string;
+  secretRef: string | null;
+  config: Prisma.JsonValue | null;
+  adapterVersion: number;
+  executionRevision: number;
 };
 
 class AlertsEngineFenceLostError extends Error {
@@ -278,6 +406,11 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private degradedSinceMs: number | null = null;
   /** `tenant:conexao` -> ultimo dia ja gravado no livro de uso do iFood. */
   private readonly ifoodUsageDayWritten = new Map<string, string>();
+  /** `tenant:conexao` -> identidade efetiva lida por ultimo (ver o tipo). */
+  private readonly ifoodIdentityCache = new Map<
+    string,
+    IfoodIdentityCacheEntry
+  >();
 
   constructor(
     private readonly config: ConfigService,
@@ -293,6 +426,18 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     // impressao desassistida e pulada em vez de derrubar a varredura inteira.
     @Optional()
     private readonly printFeedWatch?: PrintFeedWatchService,
+    // Opcional pelo mesmo motivo: sem a sala, a varredura dos conflitos da
+    // porta abre a ocorrencia e o detector reemite o aviso depois (Entregas
+    // V3 4.4). `RealtimeModule` e global; o Nest injeta o real.
+    @Optional()
+    private readonly realtime?: RealtimeService,
+    // Opcional pelo mesmo motivo: sem o cofre, a checagem do grant do iFood
+    // le so o calendario (vencido/vencendo) e nunca julga a identidade.
+    // Fica DEPOIS da sala porque a ordem posicional e contrato dos specs que
+    // constroem o motor sem o Nest (`delivery-incidents.integration.spec.ts`
+    // passa a sala na 9a posicao desde a V3; o cofre entra na 10a).
+    @Optional()
+    private readonly secrets?: SecretResolverService,
   ) {}
 
   onModuleInit() {
@@ -474,6 +619,9 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
             now,
             claim,
           );
+          await this.checkDeliveryPhysicalEffectsPending(ctx, now, claim);
+          await this.checkDoorPaymentConflicts(ctx, now, claim);
+          await this.checkDeliveryIncidentsUnattended(ctx, now, claim);
           await this.completeBranchScan(claim);
           result.checked += 1;
         } catch (error) {
@@ -679,9 +827,17 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private async withBranchScanEffect<T>(
     claim: BranchScanClaim,
     operation: (tx: Prisma.TransactionClient) => Promise<T>,
+    /**
+     * Uma trava de transacao a tomar ANTES de qualquer outra coisa — antes da
+     * lease do job (`FOR UPDATE`) e da cerca da filial —, para quem precisa
+     * se serializar com outro escritor sem segurar linha nenhuma enquanto
+     * espera (ver `lockPhysicalPendingAlert`).
+     */
+    serialize?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<T> {
     return this.prisma.$transaction(
       async (tx) => {
+        if (serialize) await serialize(tx);
         // O fence global da fila e o efeito operacional ficam no mesmo commit;
         // o fence por filial continua protegendo slots concorrentes.
         await claim.execution?.assertOwnedWithin(tx);
@@ -696,12 +852,40 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private async upsertAlert(
     claim: BranchScanClaim,
     input: AlertInput,
+    serialize?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<void> {
-    const alert = await this.withBranchScanEffect(claim, (tx) =>
-      this.alerts.createOrUpdate(input, tx, false),
+    const alert = await this.withBranchScanEffect(
+      claim,
+      (tx) => this.alerts.createOrUpdate(input, tx, false),
+      serialize,
     );
     claim.execution?.signal.throwIfAborted();
     this.alerts.publishUpsert(input, alert);
+  }
+
+  /** Fecha os alertas ativos de EXATAMENTE estas entidades (e so delas). */
+  private async resolveReconfirmedAlerts(
+    claim: BranchScanClaim,
+    types: string[],
+    entity: string,
+    entityIds: readonly string[],
+  ): Promise<void> {
+    if (entityIds.length === 0) return;
+    const resolved = await this.withBranchScanEffect(claim, (tx) =>
+      this.alerts.resolveByReferences(
+        claim.tenantId,
+        claim.branchId,
+        types,
+        entity,
+        entityIds,
+        tx,
+        false,
+      ),
+    );
+    claim.execution?.signal.throwIfAborted();
+    if (resolved > 0) {
+      this.alerts.publishResolvedStale(claim.tenantId, claim.branchId, types);
+    }
   }
 
   private async resolveStaleAlerts(
@@ -1302,6 +1486,31 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
    * emitido), e com `IFOOD_ORDERS_ENABLED` desligado o agendador sai antes de
    * olhar o grant — renovar nao devolveria o polling, e um alerta mandando
    * renovar seria mentira nos dois casos.
+   *
+   * O GRANT QUE NAO VALE MAIS SEM NINGUEM VER (D3, 26/09/2026).
+   *
+   * O calendario nao e a unica forma de perder o grant. Ele repete a fonte
+   * (aplicativo da credencial selada, loja, impressao digital da credencial,
+   * versao do adapter e revisao da conexao), e o agendador exige que TUDO
+   * bata (`hasGrant`): mudou qualquer um, o grant vivo e ignorado e a conexao
+   * e pulada — em silencio, exatamente como no vencimento. O console chama
+   * isso de `stale`; ate aqui o motor so lia `expiresAt`.
+   *
+   * Agora, quando ha grant vivo e nao vencido, o motor le a identidade
+   * efetiva da conexao com a MESMA funcao do console
+   * (`resolveIfoodConnectionIdentity`) e poe a linha no MESMO estado
+   * (`ifoodGrantRowState`): identidade ilegivel → BLOCKED, fonte diferente →
+   * STALE, senao a faixa de dias. Os dois sobem no tipo VENCIDO com
+   * `metadata.reason` proprio: o efeito operacional e o mesmo (polling
+   * parado), a acao mora na mesma tela (emitir grant novo no console), e a
+   * Central ja mostra titulo e mensagem do servidor. A ordem e a do console —
+   * vencido vence sobre stale, stale vence sobre vencendo — para o quadro e a
+   * Central nunca contarem verdades diferentes.
+   *
+   * SEM ABRIR O COFRE A CADA TICK: a identidade fica em cache por conexao,
+   * com chave nas entradas dela (ver `ifoodConnectionIdentity`), e so e lida
+   * quando o calendario ja nao decide sozinho — sem grant, ou vencido, o
+   * alerta ja e CRITICAL e a identidade nao mudaria o veredito.
    */
   private async checkIfoodGrantExpiry(
     ctx: Ctx,
@@ -1322,7 +1531,14 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           ],
         },
       },
-      select: { id: true, displayName: true },
+      select: {
+        id: true,
+        displayName: true,
+        secretRef: true,
+        config: true,
+        adapterVersion: true,
+        executionRevision: true,
+      },
     });
     const expiring: string[] = [];
     const expired: string[] = [];
@@ -1338,10 +1554,17 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           revokedAt: null,
         },
         orderBy: [{ expiresAt: 'desc' }, { id: 'asc' }],
-        select: { id: true, expiresAt: true },
+        select: {
+          id: true,
+          expiresAt: true,
+          clientId: true,
+          merchantId: true,
+          credentialFingerprint: true,
+          adapterVersion: true,
+          executionRevision: true,
+        },
       });
       const band = ifoodGrantBand(grant, now);
-      if (band === 'VALID') continue;
       if (!grant) {
         // Sem grant vivo: revogado sem substituto, ou nunca emitido. O ultimo
         // grant da conexao diz qual dos dois — e a data que o dono reconhece.
@@ -1398,6 +1621,73 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         });
         continue;
       }
+      // Grant vivo e nao vencido: so aqui a identidade muda o veredito
+      // (VALID/EXPIRING podem virar STALE ou BLOCKED).
+      let state: IfoodGrantRowState = band;
+      if (this.secrets) {
+        const read = await this.ifoodConnectionIdentity(
+          ctx,
+          connection,
+          this.secrets,
+          now,
+        );
+        // Erro do processo (chave ausente onde o motor roda): nao se sabe
+        // julgar a identidade. Fica o calendario, e o log que o helper fez.
+        if (!read.error || !IFOOD_IDENTITY_PROCESS_ERRORS.has(read.error))
+          state = ifoodGrantRowState({
+            identityError: read.error,
+            identity: read.identity,
+            grant,
+            connection,
+            now,
+          });
+        if (state === 'BLOCKED') {
+          expired.push(connection.id);
+          await this.upsertAlert(claim, {
+            ...ctx,
+            type: CHANNEL_GRANT_EXPIRED,
+            severity: AlertSeverity.CRITICAL,
+            title: 'Autorização do iFood sem identidade legível',
+            message: `${connection.displayName}: a credencial selada ou a loja da conexão não pôde ser lida (${read.error ?? 'IFOOD_PRODUCTION_SOURCE_INVALID'}), então a autorização de produção do iFood não pode ser conferida. O polling não roda e nenhum pedido chega. Corrija a credencial ou a loja da conexão em Integrações. ${IFOOD_GRANT_REISSUE_HINT}`,
+            entity: 'IntegrationConnection',
+            entityId: connection.id,
+            metadata: {
+              reason: 'BLOCKED',
+              identityError: read.error,
+              grantId: grant.id,
+              expiresAt: grant.expiresAt.toISOString(),
+            },
+          });
+          continue;
+        }
+        if (state === 'STALE') {
+          // STALE so sai de `ifoodGrantRowState` com identidade lida; a
+          // lista existe para a mensagem e para a trilha, nunca o valor.
+          const changed = read.identity
+            ? ifoodGrantSourceMismatch(grant, read.identity, connection)
+            : [];
+          expired.push(connection.id);
+          await this.upsertAlert(claim, {
+            ...ctx,
+            type: CHANNEL_GRANT_EXPIRED,
+            severity: AlertSeverity.CRITICAL,
+            title: 'Autorização do iFood não vale mais',
+            message: `${connection.displayName}: a autorização de produção do iFood não vale mais — ${describeIfoodGrantSourceChange(changed)} desde que ela foi emitida. O polling não roda e nenhum pedido chega. ${IFOOD_GRANT_REISSUE_HINT}`,
+            entity: 'IntegrationConnection',
+            entityId: connection.id,
+            metadata: {
+              reason: 'STALE',
+              grantId: grant.id,
+              expiresAt: grant.expiresAt.toISOString(),
+              changed,
+              grantExecutionRevision: grant.executionRevision,
+              connectionExecutionRevision: connection.executionRevision,
+            },
+          });
+          continue;
+        }
+      }
+      if (state === 'VALID') continue;
       const daysLeft = ifoodGrantDaysLeft(grant.expiresAt, now);
       const prazo =
         daysLeft === 0
@@ -1425,6 +1715,79 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     }
     await this.resolveStaleAlerts(claim, [CHANNEL_GRANT_EXPIRING], expiring);
     await this.resolveStaleAlerts(claim, [CHANNEL_GRANT_EXPIRED], expired);
+  }
+
+  /**
+   * A identidade efetiva da conexao (aplicativo, loja e impressao digital da
+   * credencial), SEM abrir o cofre a cada tick.
+   *
+   * A chave do cache sao as ENTRADAS da identidade — ref do segredo,
+   * configuracao lida, revisao e versao do adapter
+   * (`ifoodConnectionIdentityKey`) — e nao `updatedAt`: o polling escreve na
+   * conexao a cada 30 s e `updatedAt` invalidaria o cache a cada varredura.
+   * Sucesso fica sem prazo (a chave muda quando a fonte muda); erro fica
+   * `IFOOD_IDENTITY_RETRY_MS`, para um cofre indisponivel por um minuto nao
+   * virar erro eterno nem uma decriptacao por minuto. O relogio e o `now` da
+   * varredura, como o resto da checagem. Teto de memoria como o livro de uso:
+   * perder o cache custa uma decriptacao por conexao, nunca um alerta errado.
+   */
+  private async ifoodConnectionIdentity(
+    ctx: Ctx,
+    connection: IfoodGrantConnection,
+    secrets: Pick<SecretResolverService, 'resolve'>,
+    now: Date,
+  ): Promise<IfoodIdentityCacheEntry> {
+    const memoKey = `${ctx.tenantId}:${connection.id}`;
+    const key = ifoodConnectionIdentityKey(connection);
+    const cached = this.ifoodIdentityCache.get(memoKey);
+    if (
+      cached &&
+      cached.key === key &&
+      (cached.identity !== null || cached.retryAtMs > now.getTime())
+    ) {
+      return cached;
+    }
+    if (this.ifoodIdentityCache.size > 5_000) this.ifoodIdentityCache.clear();
+    const entry: IfoodIdentityCacheEntry = {
+      key,
+      identity: null,
+      error: null,
+      retryAtMs: 0,
+    };
+    try {
+      entry.identity = await resolveIfoodConnectionIdentity(
+        {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          provider: 'ifood',
+          secretRef: connection.secretRef,
+          config: connection.config,
+        },
+        secrets,
+        this.config.get<string>('IFOOD_PRODUCTION_GRANT_KEY') ??
+          process.env.IFOOD_PRODUCTION_GRANT_KEY ??
+          '',
+      );
+    } catch (error) {
+      // O codigo que o console mostraria na mesma linha (`identityError`): o
+      // da politica do iFood, ou SOURCE_INVALID para tudo o que ela nao
+      // nomeia — exceto os erros de CHAVE do cofre, que sao do processo.
+      const denied = error instanceof IfoodProductionDenied;
+      entry.error = denied
+        ? error.code
+        : isSecretVaultError(error) &&
+            IFOOD_IDENTITY_PROCESS_ERRORS.has(error.code)
+          ? error.code
+          : 'IFOOD_PRODUCTION_SOURCE_INVALID';
+      entry.retryAtMs = now.getTime() + IFOOD_IDENTITY_RETRY_MS;
+      // Erro do processo, ou erro que a politica nao nomeia: vai para o log
+      // com o descritor seguro — o alerta (quando ha) so diz SOURCE_INVALID,
+      // e alguem precisa saber o que o cofre respondeu de fato.
+      if (!denied || IFOOD_IDENTITY_PROCESS_ERRORS.has(entry.error))
+        this.logFailure('ifood_grant_identity', error, ctx.branchId);
+    }
+    this.ifoodIdentityCache.set(memoKey, entry);
+    return entry;
   }
 
   /**
@@ -2344,6 +2707,395 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /**
+   * V3 — ENTREGA QUE ACONTECEU E NAO CONCLUIU POR DENTRO.
+   *
+   * O predicado e o de `physical-completion-selector.ts`, o MESMO que o
+   * recolhimento e o reparo usam: entrega DELIVERED com evidencia do fato, da
+   * loja publica, e algo ficou para tras (comanda ou item PRONTO, baixa
+   * `ON_ITEM_DELIVERED` devida e nao feita, pedido que ja podia ser ENTREGUE).
+   * Um alerta por entrega, CRITICAL, sem dado pessoal, com o MESMO texto que o
+   * nucleo grava quando a regra de estoque recusa — `createOrUpdate` reconhece
+   * o alerta aberto e nao o reescreve a cada minuto.
+   *
+   * RESOLVE SOZINHO, e so quando a pendencia some: os alertas abertos sao
+   * reconferidos pelo proprio id (sem janela), e so os que sairam do predicado
+   * sao fechados.
+   *
+   * OS TETOS NAO PODEM MENTIR (27/09/2026). Tres defeitos da primeira versao,
+   * todos da mesma familia — um teto de leitura virando decisao:
+   *
+   *   - "recentes" pegava as 25 pendencias mais velhas da janela, e as
+   *     permanentes (ja alertadas, esperando estoque) enchiam o teto para
+   *     sempre: uma pendencia nova nunca acendia. Agora "recentes" so traz
+   *     entrega SEM alerta ativo; as alertadas sao reconferidas pelo id.
+   *   - o fechamento era `resolveStale` ("fecha tudo o que nao esta na lista
+   *     dos ainda pendentes"): com mais de 500 abertos, os que ficavam alem do
+   *     teto de leitura eram fechados sem reconferencia — e o alerta que o
+   *     nucleo commitava entre as leituras e o fechamento tambem. Agora so
+   *     fecha o que ESTA passada reconferiu E viu deixar de pender.
+   *   - a reconferencia de ate 525 entregas numa consulta com teto de 500
+   *     cortava as ultimas, que viravam "deixou de pender". Agora ela vai em
+   *     lotes do tamanho do teto.
+   *
+   * A CRIACAO e serializada com o nucleo por entrega (`lockPhysicalPendingAlert`),
+   * tomada como a PRIMEIRA trava da transacao de efeito — a varredura nao
+   * segura linha nenhuma enquanto espera o nucleo commitar.
+   */
+  private async checkDeliveryPhysicalEffectsPending(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const scope = { tenantId: ctx.tenantId, branchId: ctx.branchId };
+    const recentes = await findPendingPhysicalEffects(this.prisma, scope, {
+      deliveredAfter: new Date(
+        now.getTime() - DELIVERY_PHYSICAL_PENDING_LOOKBACK_MS,
+      ),
+      deliveredBefore: new Date(
+        now.getTime() - DELIVERY_PHYSICAL_PENDING_GRACE_MS,
+      ),
+      excludeAlerted: true,
+      limit: DELIVERY_PHYSICAL_PENDING_MAX_ALERTS,
+    });
+    for (const pendente of recentes) {
+      await this.upsertAlert(
+        claim,
+        physicalPendingAlertInput(
+          scope,
+          {
+            deliveryId: pendente.deliveryId,
+            orderId: pendente.orderId,
+            code: pendente.code,
+          },
+          {
+            evidence: pendente.evidence,
+            readyTickets: pendente.readyTickets,
+            readyItems: pendente.readyItems,
+            dueUnconsumedItems: pendente.dueUnconsumedItems,
+            minutesSincePhysical: minutesSince(pendente.deliveredAt, now),
+          },
+        ),
+        (tx) => lockPhysicalPendingAlert(tx, scope, pendente.deliveryId),
+      );
+    }
+
+    // Os abertos (de qualquer idade, inclusive os que o nucleo abriu antes da
+    // carencia) sao reconferidos pelo id: so fecha o que deixou de pender. Em
+    // ordem estavel (os mais antigos primeiro): alem do teto, um aberto fica
+    // para a proxima passada — nunca e fechado sem ser reconferido.
+    const abertos = await this.prisma.operationalAlert.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        type: DELIVERY_PHYSICAL_EFFECT_PENDING,
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+        entityId: { not: null },
+      },
+      select: { entityId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: PHYSICAL_PENDING_MAX_ROWS,
+    });
+    const reconferir = [
+      ...new Set([
+        ...recentes.map((pendente) => pendente.deliveryId),
+        ...abertos
+          .map((alerta) => alerta.entityId)
+          .filter((id): id is string => id !== null),
+      ]),
+    ];
+    const aindaPendentes = new Set<string>();
+    for (
+      let inicio = 0;
+      inicio < reconferir.length;
+      inicio += PHYSICAL_PENDING_MAX_ROWS
+    ) {
+      const lote = reconferir.slice(inicio, inicio + PHYSICAL_PENDING_MAX_ROWS);
+      for (const pendente of await findPendingPhysicalEffects(
+        this.prisma,
+        scope,
+        { deliveryIds: lote, limit: lote.length },
+      )) {
+        aindaPendentes.add(pendente.deliveryId);
+      }
+    }
+    await this.resolveReconfirmedAlerts(
+      claim,
+      [DELIVERY_PHYSICAL_EFFECT_PENDING],
+      'DeliveryOrder',
+      reconferir.filter((deliveryId) => !aindaPendentes.has(deliveryId)),
+    );
+  }
+
+  // ---- Conflitos de pagamento da porta (Entregas V3 4.4) ---------------
+
+  /**
+   * `checkDoorPaymentConflicts` (§2.6, PAY07). Duas coisas por passada:
+   *
+   *   1. ABRE o `PAYMENT_CONFLICT` que nenhum comando viu — a porta declarou
+   *      dinheiro e a conta foi paga depois, antes do recolhimento; ou a porta
+   *      ja foi baixada e o Pix ficou preso (`SETTLE_BLOCKED`) depois. Cada
+   *      abertura e UMA transacao de efeito da varredura (cerca da filial) com
+   *      conta -> entrega -> ocorrencia, e reconfere tudo sob as travas;
+   *   2. MANTEM o alerta `DELIVERY_PAYMENT_PENDING` (BILLS) de cada pendencia
+   *      de pagamento ativa, e fecha o das que encerraram.
+   *
+   * Nada e apagado ou estornado daqui: a ocorrencia vai ao financeiro, que
+   * resolve no endpoint dele.
+   */
+  private async checkDoorPaymentConflicts(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const scope = { tenantId: ctx.tenantId, branchId: ctx.branchId };
+    const candidates = await findDoorPaymentConflicts(this.prisma, scope);
+    const notices: IncidentNotice[] = [];
+    for (const candidate of candidates) {
+      const notice = await this.withBranchScanEffect(claim, (tx) =>
+        openDoorConflictWithin(tx, scope, candidate, now),
+      );
+      claim.execution?.signal.throwIfAborted();
+      if (notice) notices.push(notice);
+    }
+    // A PENDENCIA QUE A CONTA QUITOU (Entregas V3 4.5, INC07): o "nao
+    // recebido" e o "recebido em parte" cuja conta zerou fecham sozinhos, com
+    // as travas conta -> entrega -> ocorrencia.
+    for (const paid of await findPaidPaymentIncidents(this.prisma, scope)) {
+      const resolved = await this.withBranchScanEffect(claim, (tx) =>
+        settlePaidPaymentIncidentWithin(tx, scope, paid, now),
+      );
+      claim.execution?.signal.throwIfAborted();
+      notices.push(...resolved);
+    }
+    if (notices.length > 0 && this.realtime) {
+      await emitIncidentNotices(
+        { prisma: this.prisma, realtime: this.realtime, logger: this.logger },
+        scope,
+        notices,
+      );
+    }
+
+    const pending = await paymentPendingIncidents(
+      this.prisma,
+      scope,
+      DOOR_PAYMENT_PENDING_MAX_ALERTS,
+    );
+    for (const incident of pending) {
+      await this.upsertAlert(
+        claim,
+        paymentPendingAlertInput(scope, incident, incident.deliveryCode),
+      );
+    }
+    // Fecha so o que foi RECONFERIDO: o alerta cuja ocorrencia encerrou.
+    const abertos = await this.prisma.operationalAlert.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        type: DELIVERY_PAYMENT_PENDING,
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+        entityId: { not: null },
+      },
+      select: { entityId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: DOOR_PAYMENT_PENDING_MAX_ALERTS * 4,
+    });
+    const alertados = abertos
+      .map((alerta) => alerta.entityId)
+      .filter((id): id is string => id !== null);
+    if (alertados.length > 0) {
+      const ativas = await this.prisma.deliveryIncident.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          id: { in: alertados },
+          status: { in: ['OPEN', 'IN_REVIEW', 'ROUTED'] },
+        },
+        select: { id: true },
+      });
+      const vivas = new Set(ativas.map((row) => row.id));
+      await this.resolveReconfirmedAlerts(
+        claim,
+        [DELIVERY_PAYMENT_PENDING],
+        'DeliveryIncident',
+        alertados.filter((id) => !vivas.has(id)),
+      );
+    }
+  }
+
+  /**
+   * O DETECTOR DAS OCORRENCIAS DA ENTREGA (Entregas V3 4.5, §2.6, D6):
+   *
+   *   1. REEMITE o aviso que nao saiu: ativa, sem `notifiedAt` ha 30 s (o
+   *      carimbo e do caminho do aviso, com a entrada `NOTIFIED`);
+   *   2. ALERTA `DELIVERY_INCIDENT_UNATTENDED` a ativa que ninguem abriu em
+   *      2 min, e fecha o alerta quando alguem abre ou ela encerra;
+   *   3. MANTEM o alerta de ENCAMINHADA no modulo do dono enquanto ela estiver
+   *      `ROUTED` (as de pagamento ja tem `DELIVERY_PAYMENT_PENDING`), e fecha
+   *      quando ela sai de la.
+   *
+   * Um alerta por ocorrencia (entidade), deduplicado pelo indice de alerta
+   * ativo — nenhuma avalanche (INC05). Sem texto livre (D10).
+   */
+  private async checkDeliveryIncidentsUnattended(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const scope = { tenantId: ctx.tenantId, branchId: ctx.branchId };
+    const active = [...ACTIVE_INCIDENT_STATUSES] as string[];
+    const quiet = await this.prisma.deliveryIncident.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        status: { in: active },
+        notifiedAt: null,
+        createdAt: {
+          lte: new Date(now.getTime() - DELIVERY_INCIDENT_RENOTIFY_AFTER_MS),
+        },
+      },
+      select: INCIDENT_ROW_SELECT,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: DOOR_PAYMENT_PENDING_MAX_ALERTS,
+    });
+    if (quiet.length > 0 && this.realtime) {
+      await emitIncidentNotices(
+        { prisma: this.prisma, realtime: this.realtime, logger: this.logger },
+        scope,
+        quiet.map(incidentNotice),
+      );
+    }
+
+    const subject = {
+      id: true,
+      kind: true,
+      severity: true,
+      deliveryId: true,
+      runId: true,
+      routedTo: true,
+      requestedAction: true,
+    } as const;
+    const [unseen, routed] = await Promise.all([
+      this.prisma.deliveryIncident.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          status: { in: active },
+          seenAt: null,
+          createdAt: {
+            lte: new Date(
+              now.getTime() - DELIVERY_INCIDENT_UNSEEN_ALERT_AFTER_MS,
+            ),
+          },
+        },
+        select: subject,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: DOOR_PAYMENT_PENDING_MAX_ALERTS,
+      }),
+      this.prisma.deliveryIncident.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          status: 'ROUTED',
+          kind: { notIn: [...PAYMENT_INCIDENT_KINDS] },
+        },
+        select: subject,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: DOOR_PAYMENT_PENDING_MAX_ALERTS,
+      }),
+    ]);
+    const deliveryIds = [
+      ...new Set(
+        [...unseen, ...routed]
+          .map((row) => row.deliveryId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    const codes =
+      deliveryIds.length === 0
+        ? []
+        : await this.prisma.deliveryOrder.findMany({
+            where: {
+              tenantId: ctx.tenantId,
+              branchId: ctx.branchId,
+              id: { in: deliveryIds },
+            },
+            select: { id: true, code: true },
+          });
+    const codeOf = new Map(codes.map((row) => [row.id, row.code]));
+    const code = (deliveryId: string | null) =>
+      deliveryId ? (codeOf.get(deliveryId) ?? null) : null;
+    for (const incident of unseen) {
+      await this.upsertAlert(
+        claim,
+        unattendedAlertInput(scope, incident, code(incident.deliveryId)),
+      );
+    }
+    for (const incident of routed) {
+      await this.upsertAlert(
+        claim,
+        routedAlertInput(scope, incident, code(incident.deliveryId)),
+      );
+    }
+
+    // Fecha o que foi RECONFERIDO: a ocorrencia que alguem abriu ou encerrou,
+    // e a que saiu de `ROUTED`.
+    const open = await this.prisma.operationalAlert.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        type: {
+          in: [DELIVERY_INCIDENT_UNATTENDED, ...DELIVERY_INCIDENT_ROUTED_TYPES],
+        },
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+        entityId: { not: null },
+      },
+      select: { type: true, entityId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: DOOR_PAYMENT_PENDING_MAX_ALERTS * 4,
+    });
+    if (open.length === 0) return;
+    const referenced = [
+      ...new Set(
+        open
+          .map((alert) => alert.entityId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    const current = await this.prisma.deliveryIncident.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        id: { in: referenced },
+      },
+      select: { id: true, status: true, seenAt: true },
+    });
+    const byId = new Map(current.map((row) => [row.id, row]));
+    const staleUnseen = open
+      .filter((alert) => alert.type === DELIVERY_INCIDENT_UNATTENDED)
+      .map((alert) => alert.entityId as string)
+      .filter((id) => {
+        const row = byId.get(id);
+        return !row || row.seenAt !== null || !active.includes(row.status);
+      });
+    const staleRouted = open
+      .filter((alert) => alert.type !== DELIVERY_INCIDENT_UNATTENDED)
+      .map((alert) => alert.entityId as string)
+      .filter((id) => byId.get(id)?.status !== 'ROUTED');
+    await this.resolveReconfirmedAlerts(
+      claim,
+      [DELIVERY_INCIDENT_UNATTENDED],
+      'DeliveryIncident',
+      [...new Set(staleUnseen)],
+    );
+    await this.resolveReconfirmedAlerts(
+      claim,
+      [...DELIVERY_INCIDENT_ROUTED_TYPES],
+      'DeliveryIncident',
+      [...new Set(staleRouted)],
+    );
+  }
+
   // ---- Reservas ----------------------------------------------------------
 
   private async checkReservations(
@@ -2515,6 +3267,19 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
 }
 
 type Ctx = { tenantId: string; branchId: string };
+
+/**
+ * "o aplicativo mudou" / "a loja e a credencial mudaram": a lista dos campos
+ * do grant que deixaram de bater, em portugues, sem citar valor nenhum.
+ */
+function describeIfoodGrantSourceChange(
+  changed: IfoodGrantSourceField[],
+): string {
+  const labels = changed.map((field) => IFOOD_GRANT_SOURCE_LABEL[field]);
+  if (labels.length === 0) return 'a fonte mudou';
+  if (labels.length === 1) return `${labels[0]} mudou`;
+  return `${labels.slice(0, -1).join(', ')} e ${labels[labels.length - 1]} mudaram`;
+}
 
 /** Nome do item no parceiro, guardado na pendencia (`expected.productName`). */
 function heldItemName(expected: Prisma.JsonValue | null): string | null {

@@ -23,7 +23,13 @@ test("courier DOM keeps hostile server fields and code drafts as text", () => {
     raw.run.stops[1].requiresCode = true;
     const view = parseRunView(raw);
     const state = {
-      ...reduce(initialState(), { type: "view", view, receivedAt: 1000 }),
+      ...reduce(initialState(), {
+        type: "snapshot",
+        view,
+        receivedAt: 1000,
+        generation: 0,
+        startedEpoch: 0,
+      }),
       codeDraft: { stopId: view.run.stops[1].deliveryId, value: hostile },
     };
     const root = window.document.getElementById("root");

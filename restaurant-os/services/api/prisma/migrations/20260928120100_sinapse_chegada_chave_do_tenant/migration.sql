@@ -1,0 +1,11 @@
+-- SINAPSE CHEGADA: A CHAVE DO TENANT (Entregas V3, subpasso 8.3).
+--
+-- O modo efetivo e o menor de tres camadas; a do meio e a decisao do tenant,
+-- gravada no livro de flags que ja existe ("TenantFeatureFlagEvent"), com a
+-- mesma trilha, motivo e revisao das outras chaves.
+--
+-- Um valor de enum novo, sozinho nesta migration: o PostgreSQL nao remove
+-- valor de enum (a volta e restore, nao rollback). Nenhuma linha usa o valor
+-- ate um tenant decidir; a versao N-1 da aplicacao le o livro sempre pela
+-- chave dela, e nunca encontra esta. Sem padrao, sem backfill.
+ALTER TYPE "TenantFeatureFlagKey" ADD VALUE IF NOT EXISTS 'SINAPSE_ARRIVAL_ASSIST_ENABLED';

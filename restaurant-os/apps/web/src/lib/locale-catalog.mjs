@@ -30,6 +30,39 @@ export async function loadCatalogCore(locale) {
   return module.default;
 }
 
+/**
+ * O catalogo como OBJETO que a ROTA ve: o nucleo fundido (deep, como o
+ * `addResourceBundle` do app) com as partes que ela carrega por
+ * `withLocalePart`. Para o contrato que pergunta por uma chave de uma tela cujo
+ * texto mora numa parte — `delivery.simulation.*` vive em
+ * `parts/<locale>.delivery.ts` desde 27/09/2026, e perguntar so ao nucleo
+ * daria "falta a chave" apontando para o lugar errado. Copia antes de fundir:
+ * o objeto importado do nucleo nao pode ganhar chaves que o nucleo nao tem.
+ */
+export async function loadCatalogWithParts(locale, parts) {
+  const catalog = structuredClone(await loadCatalogCore(locale));
+  for (const part of parts) {
+    const module = await import(`../i18n/locales/parts/${locale}.${part}.ts`);
+    mergeDeep(catalog, module.default);
+  }
+  return catalog;
+}
+
+function mergeDeep(target, source) {
+  for (const [key, value] of Object.entries(source)) {
+    if (
+      value !== null &&
+      typeof value === "object" &&
+      target[key] !== null &&
+      typeof target[key] === "object"
+    ) {
+      mergeDeep(target[key], value);
+    } else {
+      target[key] = value;
+    }
+  }
+}
+
 /** Valor de "a.b.c" no catalogo, ou `undefined` se o caminho nao existe. */
 export function catalogValue(catalog, key) {
   let node = catalog;

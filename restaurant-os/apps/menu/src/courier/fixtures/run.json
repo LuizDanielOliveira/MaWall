@@ -20,7 +20,7 @@
         "canArrive": false,
         "canDeliver": false,
         "requiresCode": false,
-        "payment": { "method": "PAID_ONLINE", "changeForCents": null, "totalCents": null }
+        "payment": { "method": "PAID_ONLINE", "changeForCents": null, "totalCents": null, "declared": null, "needsDeclaration": false }
       },
       {
         "deliveryId": "del-1042",
@@ -42,7 +42,7 @@
         "canArrive": true,
         "canDeliver": true,
         "requiresCode": false,
-        "payment": { "method": "CASH", "changeForCents": 10000, "totalCents": 8490 }
+        "payment": { "method": "CASH", "changeForCents": 10000, "totalCents": 8490, "declared": null, "needsDeclaration": false }
       },
       {
         "deliveryId": "del-1045",
@@ -63,7 +63,7 @@
         "canArrive": false,
         "canDeliver": false,
         "requiresCode": true,
-        "payment": { "method": "CARD_ON_DELIVERY", "changeForCents": null, "totalCents": 12990 }
+        "payment": { "method": "CARD_ON_DELIVERY", "changeForCents": null, "totalCents": 12990, "declared": null, "needsDeclaration": true }
       }
     ],
     "canReturn": false,

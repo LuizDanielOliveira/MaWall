@@ -305,10 +305,46 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // desligado, as tres rotas do link somem (404) sem tocar nas outras.
   'GET /delivery/couriers/:id/link | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/couriers/summary | delivery.view | ReleaseCapabilityGuard',
+  // 27/09/2026 — O RECIBO DA CORRIDA NO CAIXA (Entregas V3 6.2, P3). O MESMO
+  // historico e o MESMO recibo da operacao (uma leitura so,
+  // `DeliveryRunReceiptService`), por `cash_register.view`: quem confere o
+  // caixa le o recolhimento sem precisar ver o mapa. Duas rotas, e nao uma com
+  // "uma OU outra", porque `PermissionGuard` exige TODAS as chaves listadas.
+  // Moram em `DeliveryController` porque um controller de caixa importando o
+  // modulo de entregas fecharia o ciclo Delivery -> Bills -> CashRegisters.
+  'GET /delivery/finance/runs | cash_register.view | ReleaseCapabilityGuard',
+  'GET /delivery/finance/runs/:runId/receipt | cash_register.view | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 4.5) — as OCORRENCIAS na Central. Ler a lista e o
+  // detalhe e `delivery.view`, como o mapa: estado do problema, a conversa
+  // curta e a instrucao — nunca telefone, endereco ou link do portal.
+  'GET /delivery/incidents | delivery.view | ReleaseCapabilityGuard',
+  'GET /delivery/incidents/:incidentId | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/isochrone | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/location | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/map-snapshot | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/overview | delivery.view | ReleaseCapabilityGuard',
+  // 26/09/2026 — A CORRIDA. Ler a ficha (resumo do recolhimento: especie
+  // esperada, eletronicos, pendencias) e o recibo e `delivery.view`, como o
+  // mapa: sao leituras de estado, e o valor do codigo da porta nao sai delas.
+  // 27/09/2026 (Entregas V3 6.2) — o HISTORICO de corridas tambem: uma linha
+  // por corrida, sem paradas nem dado de cliente, e a busca e por codigo.
+  'GET /delivery/runs | delivery.view | ReleaseCapabilityGuard',
+  'GET /delivery/runs/:runId | delivery.view | ReleaseCapabilityGuard',
+  'GET /delivery/runs/:runId/receipt | delivery.view | ReleaseCapabilityGuard',
+  // 26/09/2026 — SINAPSE CHEGADA. Ler o plano de saidas e `delivery.view`,
+  // como o mapa: e leitura de estado (ids de parada e horas), sem nome,
+  // telefone nem endereco. A capability e a do modulo de entregas.
+  // 28/09/2026 (Entregas V3 8.3) — a configuracao da Sinapse da filial: modo
+  // efetivo, as tres camadas e as regras de espera. Leitura como a doca.
+  'GET /delivery/sinapse/config | delivery.view | ReleaseCapabilityGuard',
+  'GET /delivery/sinapse/departures | delivery.view | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.8) — o resumo do resultado das sugestoes de
+  // saida: so agregados (seguido, erros por base, P80), nenhuma linha.
+  'GET /delivery/sinapse/outcomes/summary | delivery.view | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.5) — embalagens e regras de qualidade da
+  // filial, com os nomes das categorias e produtos para escolher o alvo.
+  // Leitura como a doca: regra operacional, sem dado de cliente.
+  'GET /delivery/sinapse/quality | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/summary | delivery.view | ReleaseCapabilityGuard',
   'GET /documents/bar-ticket/:ticketId | document.print_bar',
   'GET /documents/bar-ticket/:ticketId/escpos | document.print_bar',
@@ -377,6 +413,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /integrations/readiness | settings.view',
   'GET /kitchen-stations | product.view',
   'GET /kitchen-stations/:id | product.view',
+  // 26/09/2026 — SINAPSE CHEGADA: a dica de "pronto ate quando" para a
+  // cozinha custa a mesma permissao da fila do KDS. Sob `ReleaseCapabilityGuard`
+  // (DELIVERY_ENABLED) porque deriva do plano de entregas.
+  'GET /kitchen/departure-hints | kitchen.queue.view | ReleaseCapabilityGuard',
   'GET /kitchen/ranking | kitchen.queue.view',
   'GET /kitchen/tickets | kitchen.queue.view',
   'GET /kitchen/tickets/:id | kitchen.queue.view',
@@ -402,6 +442,14 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /payments/accounts/mercadopago/callback | PUBLIC',
   'GET /payments/charges | bill.payment.register',
   'GET /payments/charges/:id | bill.payment.register',
+  // 26/09/2026: conciliacao D+1 do relatorio de liberacoes do Mercado Pago.
+  // As tres leituras (por dia, lista de imports, um import com as linhas)
+  // sao `settings.view`, a mesma chave da aba Recebimento onde moram — quem
+  // ve a conta que recebe ve como cada dia fechou. Nenhuma devolve dado de
+  // pagador: as tabelas nao o tem por desenho (allowlist do parser).
+  'GET /payments/settlements/mercadopago/days | settings.view',
+  'GET /payments/settlements/mercadopago/imports | settings.view',
+  'GET /payments/settlements/mercadopago/imports/:id | settings.view',
   'GET /payments/terminals | settings.view',
   'GET /permissions | role.view',
   'GET /platform/background-jobs/dead-letter | AUTHENTICATED | SuperAdminGuard',
@@ -431,6 +479,14 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // some antes de ler o token. Le a corrida do PROPRIO entregador e o
   // historico dele sem nome, telefone ou endereco de cliente.
   'GET /public/v1/run/:token | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  // 28/09/2026 — o canal de mudancas do mesmo portal (Entregas V3 3.6): os
+  // MESMOS dois guards, e o corpo e so `{ revision, serverNow }`.
+  'GET /public/v1/run/:token/changes | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  // 28/09/2026 — o recibo da corrida no portal (Entregas V3 6.6, FIN06): os
+  // MESMOS dois guards; o servico filtra pelo entregador do token (a corrida
+  // de outro e 404) e devolve a reducao do entregador (`toCourierView`).
+  'GET /public/v1/run/:token/runs | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'GET /public/v1/run/:token/runs/:runId/receipt | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'GET /public/v1/run/:token/stops/:deliveryId/journey | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'GET /public/v1/s/:storeSlug | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/menu | PUBLIC | PublicStoreGuard',
@@ -665,7 +721,17 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // seguir sem a prova de que o motoboy chegou.
   'POST /delivery/:id/code/waive | delivery.code.waive | ReleaseCapabilityGuard',
   'POST /delivery/:id/deliver | delivery.deliver | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 4.6) — CORRIGIR O DESTINO da parada e
+  // `delivery.dispatch` (D8), como instruir e resolver a ocorrencia que ela
+  // resolve: quem manda na rua corrige para onde a rua vai. Nao muda preco,
+  // taxa nem repasse; a geometria nova e do replanejamento (mesma permissao).
+  'POST /delivery/:id/destination | delivery.dispatch | ReleaseCapabilityGuard',
   'POST /delivery/:id/dispatch | delivery.dispatch | ReleaseCapabilityGuard',
+  // 27/09/2026 — ENTREGAS V3: REAPLICAR os efeitos fisicos (conclusao do
+  // pedido e baixa `ON_ITEM_DELIVERED`) de uma entrega JA entregue, depois de
+  // uma pendencia de estoque ou em linha legada. `delivery.deliver`, a mesma
+  // autoridade de quem baixa a entrega; nao move dinheiro.
+  'POST /delivery/:id/physical-effects/apply | delivery.deliver | ReleaseCapabilityGuard',
   'POST /delivery/:id/reassign | delivery.assign | ReleaseCapabilityGuard',
   'POST /delivery/:id/return | delivery.return | ReleaseCapabilityGuard',
   'POST /delivery/:id/route-options | delivery.dispatch | ReleaseCapabilityGuard',
@@ -680,8 +746,44 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // credencial da pessoa, e a mesma autoridade que desativa a ficha.
   'POST /delivery/couriers/:id/link | delivery.dispatch | ReleaseCapabilityGuard',
   'POST /delivery/couriers/:id/link/revoke | delivery.courier.manage | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 4.5) — "Vi" e `delivery.view`: carimba que a
+  // Central olhou, nao decide nada. INSTRUIR o motoboy e RESOLVER a ocorrencia
+  // sao `delivery.dispatch`: quem poe o motoboy na rua e quem responde pelo
+  // que ele faz com a comida. Resolver nao move dinheiro nem estoque —
+  // encaminhar abre alerta; fechar com evidencia so CONFERE o que ja existe.
+  'POST /delivery/incidents/:incidentId/instruction | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /delivery/incidents/:incidentId/resolve | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /delivery/incidents/:incidentId/seen | delivery.view | ReleaseCapabilityGuard',
   'POST /delivery/location | delivery.config.manage | ReleaseCapabilityGuard',
   'POST /delivery/quote | delivery.create | ReleaseCapabilityGuard',
+  // 26/09/2026 — RECOLHER a corrida exige as DUAS autoridades (o `+` e E
+  // logico): o clique registra DINHEIRO — a baixa de cada parada, que no
+  // caminho unitario custa `delivery.deliver` — e registra PRESENCA — o
+  // retorno do entregador, que no unitario custa `delivery.return`. Um cargo
+  // que pode uma e nao a outra nao pode o gesto que faz as duas.
+  'POST /delivery/runs/:runId/collect | delivery.deliver+delivery.return | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 6.5) — CORRIGIR A CONTAGEM do recibo da corrida
+  // exige as DUAS autoridades: `delivery.deliver`, de quem mexe no dinheiro
+  // da porta, e `cash_register.adjust`, a de reescrever o saldo esperado do
+  // caixa — corrigir o que foi CONTADO na volta do motoboy e a mesma coisa.
+  // Nao move dinheiro: acrescenta uma revisao ao recibo e sobe a versao.
+  'POST /delivery/runs/:runId/receipt/corrections | delivery.deliver+cash_register.adjust | ReleaseCapabilityGuard',
+  // 28/09/2026 — Entregas V3 5.5: REPLANEJAR a corrida na rua (previa e
+  // aplicacao) e `delivery.dispatch` (D12): quem monta a saida e quem
+  // reordena o que falta dela. Nao move dinheiro nem troca parada.
+  'POST /delivery/runs/:runId/replan/apply | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /delivery/runs/:runId/replan/preview | delivery.dispatch | ReleaseCapabilityGuard',
+  // 26/09/2026 — SINAPSE CHEGADA: dizer o que fez com a sugestao (aceitou,
+  // sobrepos, ignorou) e `delivery.dispatch` — quem pode despachar e quem
+  // responde pela decisao de sair ou esperar. Nao move entrega nenhuma.
+  'POST /delivery/sinapse/decisions/:decisionId/action | delivery.dispatch | ReleaseCapabilityGuard',
+  // Entregas V3 8.7: "Despachar esta corrida" atribui E despacha — as duas
+  // autoridades (PD12).
+  'POST /delivery/sinapse/decisions/:decisionId/dispatch | delivery.assign+delivery.dispatch | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.5) — criar embalagem e regra de qualidade da
+  // Sinapse: `delivery.config.manage`, como a configuracao da filial.
+  'POST /delivery/sinapse/quality/packaging | delivery.config.manage | ReleaseCapabilityGuard',
+  'POST /delivery/sinapse/quality/rules | delivery.config.manage | ReleaseCapabilityGuard',
   'POST /documents/print-log | document.view',
   // 29/08/2026 — o batimento do vigia, mesma permissao da leitura ao lado.
   'POST /edge-print/watch/heartbeat | order.view',
@@ -727,6 +829,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /payments/charges/reconcile | bill.payment.register',
   'POST /payments/refund-intents/:id/close | bill.payment.reverse',
   'POST /payments/refund-intents/:id/redrive | bill.payment.reverse',
+  // 26/09/2026: importar o relatorio de liberacoes grava, em nome da filial,
+  // "isto e o que o provedor liberou" — a mesma classe de acao que vincular a
+  // conta, e por isso `settings.manage` + segundo fator (guard de metodo, como
+  // nas rotas de vinculo de produto do iFood). Nao move dinheiro; confere.
+  'POST /payments/settlements/mercadopago/imports | settings.manage | StepUpGuard',
   'POST /payments/terminals/:publicId/activate | settings.manage',
   'POST /payments/terminals/discover | settings.manage',
   'POST /payments/terminals/pair | settings.manage',
@@ -794,6 +901,17 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // neste link anonimo faz o restaurante avisar o CANAL EXTERNO (iFood) que o
   // entregador chegou ao cliente. E o que o canal quer saber — e por isso
   // fica, declarado, em vez de acontecer calado.
+  // 28/09/2026 (Entregas V3 4.5) — as OCORRENCIAS do portal: RELATO do
+  // motoboy (da parada ou da corrida) e o "Entendi" da instrucao. Mesma dupla
+  // de guards; relato, nunca baixa, pagamento, estorno ou estoque — so a linha
+  // da ocorrencia, na entrega/corrida do proprio entregador.
+  'POST /public/v1/run/:token/incidents | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/incidents/:incidentId/ack | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  // Entregas V3 5.7: o recebido e a ciencia da rota atualizada pela loja —
+  // mesma dupla de guards; carimbos na revisao do plano da corrida ATIVA do
+  // proprio entregador, nunca dinheiro nem status.
+  'POST /public/v1/run/:token/plan/ack | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/plan/received | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/position | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/return | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
@@ -804,6 +922,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // deterministica, e um digito errado prenderia a entrega legitima num 409.
   'POST /public/v1/run/:token/stops/:deliveryId/code | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/delivered | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/stops/:deliveryId/incidents | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  // Entregas V3 4.3 (D2): a CORRECAO da declaracao da porta — mesma dupla de
+  // guards do portal; declaracao, nunca recebimento (nada de baixa, pagamento
+  // ou conta), so na entrega do proprio entregador, antes do acerto.
+  'POST /public/v1/run/:token/stops/:deliveryId/payment | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/tracking | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/s/:storeSlug/beacon | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/orders | PUBLIC | PublicStoreGuard',
@@ -842,6 +965,14 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PUT /bills/:id/splits | bill.payment.register',
   'PUT /channel-prices/connections/:publicId/products/:productId | menu.manage+product.view',
   'PUT /channel-shipping/external-order/:deliveryOrderId | delivery.manage | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.3) — mudar o modo e as regras da Sinapse da
+  // filial e configurar a entrega: `delivery.config.manage`, a mesma das
+  // zonas e da taxa. If-Match da revisao e trilha na mesma transacao.
+  'PUT /delivery/sinapse/config | delivery.config.manage | ReleaseCapabilityGuard',
+  // 28/09/2026 (Entregas V3 8.5) — mudar ou desativar embalagem e regra de
+  // qualidade: a mesma permissao, If-Match da revisao da linha.
+  'PUT /delivery/sinapse/quality/packaging/:id | delivery.config.manage | ReleaseCapabilityGuard',
+  'PUT /delivery/sinapse/quality/rules/:id | delivery.config.manage | ReleaseCapabilityGuard',
   'PUT /floor-maps/:id/layout | floor_map.edit',
   'PUT /floor-maps/:id/studio | floor_map.edit',
   'PUT /integrations/connections/:publicId/authority | settings.manage | ReleaseCapabilityGuard',

@@ -15,13 +15,14 @@
  *    e telefone das paradas ATIVAS; nunca o valor do pedido, nunca o documento.
  *    Entrega encerrada vira historico SEM nome, telefone ou endereco. Um link
  *    que vaza nao pode virar lista de clientes.
- * 3. **Nada retrocede, e relato nao e baixa.** "Entreguei" nao volta para
- *    "cheguei", entrega ja encerrada ignora toque repetido, e o que o motoboy
- *    relata (`courierReportedDeliveredAt`, `courierReportedReturnAt`) nunca
- *    escreve `deliveredAt`, `settledAt` nem `returnedAt` — esses tres sao do
- *    operador. `settledAt` e o que registra DINHEIRO conferido, `returnedAt` e
- *    o que libera gente, e `deliveredAt` e a marca da entrega em si; hoje os
- *    dois primeiros nascem no mesmo instante, na baixa.
+ * 3. **Nada retrocede, e relato nao e dinheiro.** "Entreguei" nao volta para
+ *    "cheguei" e entrega ja encerrada ignora toque repetido. Desde 19/09/2026
+ *    "Entreguei" E a entrega: grava `status: DELIVERED` e `deliveredAt` com o
+ *    relogio da porta (ver `CourierLinkService.reportDelivered`). O que o
+ *    motoboy NUNCA escreve e `settledAt` (dinheiro conferido pela loja) nem
+ *    `returnedAt` (a presenca dele na loja, confirmada por quem o recebe):
+ *    esses dois sao do recolhimento, que e do operador. `courierReportedReturnAt`
+ *    continua sendo so relato.
  */
 
 import {
@@ -30,6 +31,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
+import type { PaymentMethod } from '@prisma/client';
 
 /**
  * Tempo de vida do LINK do entregador: 30 dias.
@@ -222,6 +224,16 @@ export type CourierStop = {
   /** O que o motoboy pode fazer AGORA nesta parada. */
   canArrive: boolean;
   canDeliver: boolean;
+  /**
+   * A MERCADORIA VOLTA (Entregas V3 4.5, §2.3): a loja autorizou a volta
+   * (`RETURN_TO_STORE`) e a parada continua DISPATCHED ate o Recolher
+   * receber a comida. Nao e ativa nem a proxima: nao conta em `remaining` e
+   * nao pede "Cheguei". `canDeliver` continua valendo (D9): se o cliente
+   * aparecer, o fato fisico vence e a loja e avisada.
+   */
+  returningGoods: boolean;
+  /** Quando a loja encerrou a tentativa (nulo fora da volta). */
+  attemptEndedAt: string | null;
   /** Itens em texto curto, so para ele conferir a sacola. Sem preco. */
   items: string[];
 };
@@ -250,6 +262,13 @@ export type DeliveryRow = {
   /** Opcionais para as linhas antigas: ausente vale como "nao relatado". */
   courierReportedDeliveredAt?: Date | null;
   deliveredAt?: Date | null;
+  /**
+   * A TENTATIVA ENCERRADA PELA LOJA (Entregas V3 4.5). O portal a le da
+   * OCORRENCIA que a autorizou (resolvida com `RETURN_TO_STORE`, mercadoria
+   * com o entregador), nao da coluna da entrega: e a ocorrencia que o gatilho
+   * da revisao do portal observa. Ausente = tentativa em curso.
+   */
+  attemptEndedAt?: Date | null;
   items: unknown;
 };
 
@@ -274,6 +293,10 @@ export function buildCourierRunView(input: {
     })
     .map((delivery) => {
       const reported = delivery.courierReportedDeliveredAt ?? null;
+      const returningGoods =
+        delivery.status === 'DISPATCHED' &&
+        reported === null &&
+        (delivery.attemptEndedAt ?? null) !== null;
       return {
         deliveryId: delivery.id,
         code: delivery.code,
@@ -296,8 +319,14 @@ export function buildCourierRunView(input: {
         canArrive:
           delivery.status === 'DISPATCHED' &&
           delivery.arrivedAt === null &&
-          reported === null,
+          reported === null &&
+          !returningGoods,
+        // D9: a volta autorizada nao tira o "Entreguei" — o fato fisico vence.
         canDeliver: delivery.status === 'DISPATCHED' && reported === null,
+        returningGoods,
+        attemptEndedAt: returningGoods
+          ? (delivery.attemptEndedAt?.toISOString() ?? null)
+          : null,
         items: readItemNames(delivery.items),
       };
     });
@@ -306,10 +335,12 @@ export function buildCourierRunView(input: {
     courierName: input.courierName,
     origin: input.origin,
     stops,
+    // A parada cuja mercadoria volta nao e mais "a fazer" na rua (4.5).
     remaining: stops.filter(
       (stop) =>
         OPEN_DELIVERY_STATUS.has(stop.status) &&
-        stop.courierReportedDeliveredAt === null,
+        stop.courierReportedDeliveredAt === null &&
+        !stop.returningGoods,
     ).length,
   };
 }
@@ -345,6 +376,112 @@ export function readItemLines(
     });
   }
   return lines;
+}
+
+/*
+ * ===========================================================================
+ * O QUE O MOTOBOY DECLAROU NA PORTA (26/09/2026)
+ * ===========================================================================
+ *
+ * O recolhimento da corrida calcula a ESPECIE esperada no retorno somando o
+ * que cada parada recebeu em dinheiro. Ha tres portas em que o sistema nao
+ * sabe como o cliente pagou: a intencao "cartao" do pedido publico nao diz se
+ * a maquininha rodou credito ou debito; a entrega de balcao criada sem forma
+ * (`UNKNOWN`) nao diz nada; e o dinheiro sem nota combinada nao diz quanto o
+ * cliente estendeu. Quem sabe essas tres coisas e quem estava na porta, no
+ * segundo em que aconteceram — entao o "Entreguei" aceita a declaracao dele.
+ *
+ * E DECLARACAO, NAO RECEBIMENTO. Ela nao grava `settledAt`, nao cria
+ * `ExternalPaymentRecord` e nao move dinheiro: e o que o recolhimento le para
+ * nao pedir ao operador que redigite o que ja foi informado, e o que a
+ * auditoria le para saber o que o motoboy afirmou. A gaveta continua sendo
+ * fechada por quem recebe a moto de volta.
+ */
+
+/**
+ * As formas que o motoboy pode declarar — e SO elas.
+ *
+ * Sao os cinco valores de `PaymentMethod` que existem numa porta: `COURTESY`
+ * e `PENDING` nao sao coisa que se recebe, e o dinheiro do marketplace nunca
+ * passa pela mao dele. O DTO do controller e o servico leem esta lista para
+ * que a validacao e a escrita nunca discordem sobre o que e declaravel.
+ */
+export const COURIER_DECLARED_PAYMENT_METHODS = [
+  'CASH',
+  'CREDIT_MACHINE',
+  'DEBIT_MACHINE',
+  'PIX_EXTERNAL',
+  'VOUCHER',
+] as const satisfies readonly PaymentMethod[];
+
+export type CourierDeclaredPaymentMethod =
+  (typeof COURIER_DECLARED_PAYMENT_METHODS)[number];
+
+/** A declaracao como o portal a le: forma, a nota (so em dinheiro) e a hora. */
+export type CourierStopDeclaration = {
+  method: PaymentMethod;
+  tenderedCents: number | null;
+  at: string;
+};
+
+/**
+ * A declaracao gravada na linha, ou `null`.
+ *
+ * Forma E hora sao exigidas juntas: a escrita as grava no mesmo `data`, entao
+ * uma linha com so uma das duas e uma linha que ninguem desta casa escreveu, e
+ * a resposta honesta para ela e "nao declarado" — nunca uma declaracao com a
+ * hora inventada. Campos ausentes (chamador antigo) valem como nulos.
+ */
+export function readCourierDeclaration(
+  row:
+    | {
+        courierDeclaredPaymentMethod?: PaymentMethod | null;
+        courierDeclaredTenderedCents?: number | null;
+        courierDeclaredAt?: Date | null;
+      }
+    | undefined,
+): CourierStopDeclaration | null {
+  const method = row?.courierDeclaredPaymentMethod ?? null;
+  const at = row?.courierDeclaredAt ?? null;
+  if (method === null || at === null) return null;
+  return {
+    method,
+    tenderedCents: row?.courierDeclaredTenderedCents ?? null,
+    at: at.toISOString(),
+  };
+}
+
+/**
+ * ESTA PARADA AINDA PRECISA QUE O MOTOBOY DIGA COMO O CLIENTE PAGOU?
+ *
+ * Verdadeiro em exatamente tres situacoes, e as tres sao as em que o
+ * recolhimento nao consegue calcular a especie sem perguntar a alguem:
+ *
+ *   - `CARD_ON_DELIVERY`: a intencao do pedido diz "cartao", e credito x
+ *     debito e o que a maquininha decidiu na porta;
+ *   - `UNKNOWN` com saldo a receber: a entrega de balcao sem forma nenhuma;
+ *   - `CASH_ON_DELIVERY` sem a nota combinada (`changeForCents` nulo): o
+ *     troco a devolver depende do que o cliente estendeu.
+ *
+ * Falso quando ja pago ou cortesia (nao ha o que declarar) e quando ja
+ * declarado (a primeira declaracao vale; a correcao e do recolhimento). Pix e
+ * vale na porta nao entram: a forma ja esta dita e nao ha nota.
+ */
+export function needsCourierDeclaration(
+  payment: {
+    method: string;
+    changeForCents: number | null;
+    totalCents: number | null;
+  },
+  declared: CourierStopDeclaration | null,
+): boolean {
+  if (declared !== null) return false;
+  if (payment.method === 'CARD_ON_DELIVERY') return true;
+  if (payment.method === 'UNKNOWN') return (payment.totalCents ?? 0) > 0;
+  if (payment.method === 'CASH_ON_DELIVERY') {
+    return payment.changeForCents === null;
+  }
+  return false;
 }
 
 /**
@@ -438,6 +575,15 @@ export type ReturnRow = {
   returnDueAt: Date | null;
   returnedAt: Date | null;
   courierReportedReturnAt: Date | null;
+  /**
+   * O "VOLTEI" RELAXADO (Entregas V3 4.5, §2.3): a parada despachada sem
+   * relato NAO segura a volta quando a loja ja encerrou a tentativa
+   * (`attemptEndedAt`) ou quando ha ocorrencia aberta que nao e de pagamento
+   * — o motoboy volta com a comida antes de a loja responder, e o Recolher
+   * decide (`INCIDENT_OPEN` -> `GOODS_RETURNED`). Ausentes = regra de sempre.
+   */
+  attemptEndedAt?: Date | null;
+  openIncident?: boolean;
 };
 
 /**
@@ -479,7 +625,10 @@ export function readReturnState(
     (row) => row.courierReportedReturnAt === null,
   );
   const unreported = pending.filter(
-    (row) => row.status === 'DISPATCHED' && !row.courierReportedDeliveredAt,
+    (row) =>
+      row.status === 'DISPATCHED' &&
+      !row.courierReportedDeliveredAt &&
+      !returnMayCarryGoods(row),
   );
   // A previsao e a da frente que ainda espera a volta; so quando nao ha mais
   // nenhuma ela pode falar pelo que ficou pendente de confirmacao.
@@ -515,6 +664,18 @@ export function readReturnState(
     returnedAt: returned?.toISOString() ?? null,
     courierReportedReturnAt: reported?.toISOString() ?? null,
   };
+}
+
+/**
+ * A parada despachada sem relato que NAO segura o "Voltei" (4.5): tentativa
+ * encerrada pela loja, ou ocorrencia aberta que nao e de pagamento. A MESMA
+ * pergunta da guarda do servidor (`reportReturn`) e do botao da tela.
+ */
+export function returnMayCarryGoods(row: {
+  attemptEndedAt?: Date | null;
+  openIncident?: boolean;
+}): boolean {
+  return (row.attemptEndedAt ?? null) !== null || row.openIncident === true;
 }
 
 /**

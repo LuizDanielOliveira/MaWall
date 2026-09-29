@@ -1,4 +1,4 @@
-import { DeliveryMapIntel } from './delivery-map-intel';
+import { DeliveryMapIntel, deliveryMapLate } from './delivery-map-intel';
 
 const origin = { lat: -23.5, lng: -47.4 };
 const couriers = [{ id: 'courier', name: 'João', status: 'AVAILABLE' }];
@@ -152,5 +152,36 @@ describe('delivery map routing cache', () => {
     expect(
       cache.get('a', 'one', origin, deliveries, couriers).batches,
     ).not.toBe(fresh.batches);
+  });
+});
+
+/**
+ * O ATRASO DO MAPA DA CENTRAL NAO CONTA A PARADA VOLTANDO (Entregas V3 4.8).
+ *
+ * Com a tentativa encerrada pela loja (`attemptEndedAt`, 4.5), a parada segue
+ * DISPATCHED com a comida na moto, mas ninguem vai mais ao cliente: dizer
+ * "atrasada" para ela seria prometer uma entrega que nao vai acontecer. A
+ * Central mostra a ocorrencia e a mercadoria voltando.
+ */
+describe('deliveryMapLate (Entregas V3 4.8)', () => {
+  const onRoad = (extra: { attemptEndedAt?: string | null } = {}) => ({
+    ...deliveries[0],
+    status: 'DISPATCHED',
+    courierId: 'courier' as string | null,
+    minutesOut: 60 as number | null,
+    attemptEndedAt: null as string | null,
+    ...extra,
+  });
+
+  it('a parada na rua passou da previsao: atrasada', () => {
+    expect(deliveryMapLate([onRoad()]).map((late) => late.code)).toEqual([
+      '#1',
+    ]);
+  });
+
+  it('a mesma parada com a tentativa encerrada nao e atraso de entrega', () => {
+    expect(
+      deliveryMapLate([onRoad({ attemptEndedAt: '2026-09-28T12:00:00.000Z' })]),
+    ).toEqual([]);
   });
 });

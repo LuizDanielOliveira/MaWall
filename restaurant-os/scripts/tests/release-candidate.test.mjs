@@ -1576,7 +1576,28 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // function/trigger, with PostgreSQL fixtures and whole-file digest binding.
   // 30 -> 33: terminal expand-only enums, zero production census and hard-off.
   // 33 -> 35: source-revision trigger keeps legacy NULL and fences races.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 35);
+  // 35 -> 44 (27/09/2026): Entregas V3 — seis funcoes e o bloco dos gatilhos
+  // adiados da revisao do portal (so na migration dos gatilhos,
+  // 20260927180100; a da coluna e da tabela, 20260927180000, nao gera
+  // finding), mais a funcao e o gatilho append-only do recibo da corrida,
+  // cada um preso ao arquivo inteiro e a prova PG18 dos bytes finais.
+  // 44 -> 47 (28/09/2026): Entregas V3 3.6 — a courier_portal_bump que passa
+  // a avisar o canal, a funcao do aviso de revogacao do link e o bloco dos
+  // dois gatilhos de CourierRunToken (20260928090000), presos ao arquivo
+  // inteiro e a prova PG18 do aviso so depois do COMMIT.
+  // 47 -> 49 (28/09/2026): Entregas V3 4.4 — a funcao e o bloco dos dois
+  // gatilhos adiados da revisao do portal na tabela NOVA das ocorrencias
+  // (20260928140000_ocorrencias_da_entrega), presos ao arquivo inteiro e a
+  // prova PG18.
+  // 49 -> 50 (28/09/2026, juncao com o 5.5): o bloco dos dois gatilhos da
+  // revisao do plano (20260928140000_revisao_do_plano_no_portal), preso ao
+  // arquivo inteiro e a prova PG18 de uma subida por replanejamento e de
+  // nenhuma pelas linhas do plano.
+  // 50 -> 51 (28/09/2026, juncao com o 8.3): o valor de enum da chave de
+  // tenant da Sinapse Chegada (SINAPSE_ARRIVAL_ASSIST_ENABLED), sozinho no
+  // proprio arquivo, sem padrao nem backfill, provado em PG18 contra leitor e
+  // escritor N-1 do livro de flags.
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 51);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

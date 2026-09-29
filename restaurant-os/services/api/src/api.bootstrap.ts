@@ -14,6 +14,7 @@ import { parseTrustProxy } from './config/trust-proxy';
 import { BrowserOriginPolicy } from './security/browser-origin-policy';
 import { SafeStructuredLogger } from './observability/structured-logger';
 import { studioLayoutBodyParser } from './floor-maps/studio-layout-body-parser';
+import { settlementImportBodyParser } from './payments/settlement/settlement-body-parser';
 import { resolveListenHost } from './config/listen-host';
 
 export { parseTrustProxy } from './config/trust-proxy';
@@ -84,6 +85,9 @@ export async function bootstrapApi() {
   // The optional graphic layout has its own bounded payload. Other routes,
   // including signed webhooks, retain Nest's parser and original limits.
   app.use(studioLayoutBodyParser);
+  // O import do relatorio de liberacoes carrega o CSV inteiro como texto no
+  // JSON; um mes real passa dos 100 KB do parser padrao. So essa rota abre.
+  app.use(settlementImportBodyParser);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

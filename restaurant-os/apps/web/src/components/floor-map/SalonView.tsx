@@ -451,7 +451,7 @@ export function SalonView({
   }
 
   // Cerebro operacional: mesmo queryKey da aba IA → decisao compartilhada,
-  // sem duplicar chamadas ao Claude nem inflar o AiDecisionLog.
+  // sem duplicar chamadas ao provedor de IA nem inflar o AiDecisionLog.
   //
   // AI_MODE fora de read-only/autonomous (a MESMA lista que o guard de
   // /assistant e /brain cobra no servidor) = modulo desligado pelo release:

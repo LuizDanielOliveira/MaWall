@@ -1,5 +1,5 @@
 {
-  "version": 13,
+  "version": 14,
   "scopeClasses": {
     "global": [
       "PlatformRetentionRun",
@@ -73,11 +73,18 @@
       "CouponRedemption",
       "Courier",
       "CourierDeliveryTrace",
+      "CourierPortalRevision",
       "CourierRunToken",
       "Customer",
       "CustomerNote",
+      "DeliveryDoorDeclaration",
+      "DeliveryIncident",
+      "DeliveryIncidentEntry",
       "DeliveryOrder",
       "DeliveryProofPhoto",
+      "DeliveryRun",
+      "DeliveryRunPlanRevision",
+      "DeliveryRunReceiptRevision",
       "ExternalPaymentRecord",
       "FiscalDocumentMirror",
       "FloorArea",
@@ -113,6 +120,8 @@
       "PaymentProviderAccount",
       "PaymentTerminal",
       "PaymentReversal",
+      "PaymentSettlementEntry",
+      "PaymentSettlementImport",
       "Product",
       "ProductChannelPrice",
       "ProductModifierGroup",
@@ -126,6 +135,10 @@
       "Reservation",
       "RestaurantTable",
       "Shift",
+      "SinapseArrivalBranchConfig",
+      "SinapseArrivalOutcome",
+      "SinapsePackagingProfile",
+      "SinapseQualityRule",
       "StockMovement",
       "StorefrontHourlyVisit",
       "Supplier",
@@ -296,6 +309,68 @@
   },
   "criticalRelations": [
     {
+      "model": "DeliveryOrder",
+      "field": "run",
+      "target": "DeliveryRun",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "runId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryOrder_tenantId_branchId_runId_fkey"
+    },
+    {
+      "model": "DeliveryRunPlanRevision",
+      "field": "run",
+      "target": "DeliveryRun",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "runId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryRunPlanRevision_tenantId_branchId_runId_fkey"
+    },
+    {
+      "model": "DeliveryRunReceiptRevision",
+      "field": "run",
+      "target": "DeliveryRun",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "runId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryRunReceiptRevision_tenantId_branchId_runId_fkey"
+    },
+    {
+      "model": "DeliveryRun",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "DeliveryRun_tenantId_branchId_fkey"
+    },
+    {
       "model": "CourierDeliveryTrace",
       "field": "delivery",
       "target": "DeliveryOrder",
@@ -312,6 +387,54 @@
       "constraint": "CourierDeliveryTrace_tenantId_branchId_deliveryId_fkey"
     },
     {
+      "model": "DeliveryDoorDeclaration",
+      "field": "delivery",
+      "target": "DeliveryOrder",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "deliveryId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryDoorDeclaration_tenantId_branchId_deliveryId_fkey"
+    },
+    {
+      "model": "DeliveryIncident",
+      "field": "delivery",
+      "target": "DeliveryOrder",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "deliveryId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryIncident_tenantId_branchId_deliveryId_fkey"
+    },
+    {
+      "model": "DeliveryIncidentEntry",
+      "field": "incident",
+      "target": "DeliveryIncident",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "incidentId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "DeliveryIncidentEntry_tenantId_branchId_incidentId_fkey"
+    },
+    {
       "model": "IntegrationProductionGrant",
       "field": "connection",
       "target": "IntegrationConnection",
@@ -320,12 +443,84 @@
       "constraint": "IntegrationProductionGrant_scope_fkey"
     },
     {
+      "model": "PaymentSettlementImport",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "PaymentSettlementImport_tenantId_branchId_fkey"
+    },
+    {
+      "model": "PaymentSettlementEntry",
+      "field": "import",
+      "target": "PaymentSettlementImport",
+      "fields": ["tenantId", "branchId", "importId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "PaymentSettlementEntry_import_scope_fkey"
+    },
+    {
+      "model": "PaymentSettlementEntry",
+      "field": "paymentCharge",
+      "target": "PaymentCharge",
+      "fields": ["tenantId", "branchId", "paymentChargeId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "PaymentSettlementEntry_charge_scope_fkey"
+    },
+    {
+      "model": "PaymentSettlementEntry",
+      "field": "refundIntent",
+      "target": "RefundIntent",
+      "fields": ["tenantId", "branchId", "refundIntentId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "PaymentSettlementEntry_refund_scope_fkey"
+    },
+    {
       "model": "OperationalMetricCaptureCheckpoint",
       "field": "branch",
       "target": "Branch",
       "fields": ["tenantId", "branchId"],
       "references": ["tenantId", "id"],
       "constraint": "OperationalMetricCaptureCheckpoint_tenantId_branchId_fkey"
+    },
+    {
+      "model": "SinapseArrivalBranchConfig",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "SinapseArrivalBranchConfig_tenantId_branchId_fkey"
+    },
+    {
+      "model": "SinapseArrivalOutcome",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "SinapseArrivalOutcome_tenantId_branchId_fkey"
+    },
+    {
+      "model": "SinapsePackagingProfile",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "SinapsePackagingProfile_tenantId_branchId_fkey"
+    },
+    {
+      "model": "SinapseQualityRule",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "SinapseQualityRule_tenantId_branchId_fkey"
+    },
+    {
+      "model": "SinapseQualityRule",
+      "field": "packaging",
+      "target": "SinapsePackagingProfile",
+      "fields": ["tenantId", "branchId", "packagingProfileId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "SinapseQualityRule_packaging_fkey"
     },
     {
       "model": "OperationalMetricSnapshot",
@@ -1173,11 +1368,41 @@
     }
   ],
   "requiredValidatedConstraints": [
+    "SinapseArrivalBranchConfig_tenantId_branchId_fkey",
+    "SinapseArrivalOutcome_tenantId_branchId_fkey",
+    "SinapsePackagingProfile_tenantId_branchId_fkey",
+    "SinapseQualityRule_tenantId_branchId_fkey",
+    "SinapseQualityRule_packaging_fkey",
+    "DeliveryOrder_tenantId_branchId_runId_fkey",
+    "DeliveryRun_tenantId_branchId_fkey",
+    "DeliveryRunPlanRevision_tenantId_branchId_runId_fkey",
+    "DeliveryRunReceiptRevision_tenantId_branchId_runId_fkey",
     "IntegrationProductionGrant_scope_fkey",
+    "PaymentSettlementImport_tenantId_branchId_fkey",
+    "PaymentSettlementEntry_import_scope_fkey",
+    "PaymentSettlementEntry_charge_scope_fkey",
+    "PaymentSettlementEntry_refund_scope_fkey",
     "OperationalMetricCaptureCheckpoint_tenantId_branchId_fkey",
     "OperationalMetricCaptureCheckpoint_time_check",
     "OperationalMetricCaptureCheckpoint_counts_check",
     "CourierDeliveryTrace_tenantId_branchId_deliveryId_fkey",
+    "DeliveryDoorDeclaration_tenantId_branchId_deliveryId_fkey",
+    "DeliveryDoorDeclaration_outcome_check",
+    "DeliveryDoorDeclaration_source_check",
+    "DeliveryDoorDeclaration_reason_check",
+    "DeliveryDoorDeclaration_parts_check",
+    "DeliveryDoorDeclaration_cash_check",
+    "DeliveryDoorDeclaration_revision_check",
+    "DeliveryDoorDeclaration_basis_check",
+    "DeliveryIncident_tenantId_branchId_deliveryId_fkey",
+    "DeliveryIncidentEntry_tenantId_branchId_incidentId_fkey",
+    "DeliveryIncident_vocabulary_check",
+    "DeliveryIncident_target_check",
+    "DeliveryIncident_report_check",
+    "DeliveryIncident_seen_check",
+    "DeliveryIncident_instruction_check",
+    "DeliveryIncident_resolution_check",
+    "DeliveryIncidentEntry_entry_check",
     "OperationalMetricSnapshot_tenantId_branchId_fkey",
     "RestaurantTable_tenantId_branchId_fkey",
     "TableSession_tenantId_branchId_tableId_fkey",

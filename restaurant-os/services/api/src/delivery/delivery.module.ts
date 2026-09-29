@@ -5,9 +5,19 @@ import { CommercialModule } from '../commercial/commercial.module';
 import { CourierLinkGuard } from './courier-link.guard';
 import { CourierLinkPublicController } from './courier-link-public.controller';
 import { CourierLinkService } from './courier-link.service';
+import { CourierPortalChanges } from './courier-portal-changes';
+import { CourierPortalSignals } from './courier-portal-signals';
 import { DeliveryAccountGate } from './delivery-account-gate';
 import { DeliveryController } from './delivery.controller';
+import { DeliveryIncidentService } from './delivery-incident.service';
+import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
+import { DeliveryRunReceiptCorrectionService } from './delivery-run-receipt-correction.service';
+import { DeliveryRunReceiptService } from './delivery-run-receipt.service';
+import { DeliveryRunReplanService } from './delivery-run-replan.service';
+import { DeliveryRunService } from './delivery-run.service';
 import { DeliveryService } from './delivery.service';
+import { SinapsePlanDispatchController } from './sinapse-plan-dispatch.controller';
+import { SinapsePlanDispatchService } from './sinapse-plan-dispatch.service';
 import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
 import { AddressSearchService } from './address-search.service';
@@ -16,6 +26,7 @@ import { InventoryModule } from '../inventory/inventory.module';
 import { RealtimeModule } from '../realtime/realtime.module';
 import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 import { PaymentsModule } from '../payments/payments.module';
+import { OperationalAlertsModule } from '../operational-alerts/operational-alerts.module';
 
 /**
  * Rotas & Entregas (delivery): módulo da nova Central de entregas com mapa real.
@@ -62,6 +73,16 @@ import { PaymentsModule } from '../payments/payments.module';
      * Mail, e nenhum deles conhece delivery.
      */
     CommercialModule,
+    /*
+     * `OperationalAlertsModule` entra pela conclusao fisica (V3): a recusa da
+     * regra de estoque depois do fato aceito vira o alerta
+     * `DELIVERY_PHYSICAL_EFFECT_PENDING` na MESMA transacao. O servico e
+     * `@Optional()` no `DeliveryService` (specs por posicao) e a presenca em
+     * producao e travada por `grafo-de-injecao.spec.ts`. Nao fecha ciclo: o
+     * modulo de alertas importa Auth, Settings, DomainEvents, as metricas do
+     * iFood e a impressao, e nenhum deles conhece delivery.
+     */
+    OperationalAlertsModule,
   ],
   /*
    * O PORTAL DO ENTREGADOR mora aqui, e nao em `PublicStoreModule`, porque a
@@ -70,12 +91,65 @@ import { PaymentsModule } from '../payments/payments.module';
    * O que ele partilha com o storefront e o PADRAO (token no caminho, hash,
    * 404 uniforme, cabecalhos), nao o codigo.
    */
-  controllers: [DeliveryController, CourierLinkPublicController],
+  /*
+   * "DESPACHAR ESTA CORRIDA" (Entregas V3 8.7): a aplicacao da sugestao da
+   * Sinapse mora aqui porque passa pelos nucleos do despacho; o que ela le da
+   * Sinapse e puro (`core-ai/arrival/arrival-plan-application.ts`).
+   */
+  controllers: [
+    DeliveryController,
+    CourierLinkPublicController,
+    SinapsePlanDispatchController,
+  ],
   providers: [
     ReleaseCapabilityGuard,
     DeliveryService,
+    /*
+     * A CORRIDA E O RECOLHIMENTO (26/09/2026). Servico proprio, e nao mais
+     * metodos no `DeliveryService`: ele depende do `DeliveryService` (o nucleo
+     * da baixa, `settleDeliveryWithin`) e nao o contrario, e o controller o
+     * recebe como quarto argumento opcional — o Nest injeta o real, o default
+     * so alcanca quem constroi o controller a mao num spec.
+     */
+    DeliveryRunService,
+    /*
+     * O REPLANEJAMENTO DA CORRIDA (Entregas V3 5.5): previa e aplicacao, sobre
+     * a referencia operacional (`run-progress`) e o roteirizador.
+     */
+    DeliveryRunReplanService,
+    /*
+     * A APLICACAO DO PLANO DA SINAPSE (Entregas V3 8.7): atribuicao e saida
+     * pelos nucleos canonicos (`assignWithin`, `dispatchRunWithin`).
+     */
+    SinapsePlanDispatchService,
+    /*
+     * O RECIBO CANONICO E O HISTORICO (Entregas V3 6.2): a unica leitura do
+     * recibo da corrida, para a doca e para o caixa. O cursor assinado do
+     * historico e o mesmo codec dos pedidos e das integracoes, provido aqui
+     * como la (ele depende so do `ConfigService`, global).
+     */
+    DeliveryRunReceiptService,
+    /*
+     * A CORRECAO DA CONTAGEM DO RECIBO (Entregas V3 6.5): comando proprio,
+     * que le o recibo atual pela leitura unica acima para o 409.
+     */
+    DeliveryRunReceiptCorrectionService,
+    OpaqueCursorCodec,
+    /*
+     * AS OCORRENCIAS DA ENTREGA (Entregas V3 4.4/4.5): o relato do motoboy, a
+     * resposta da loja e o aviso depois do commit. A escrita que acompanha um
+     * fato mora em `delivery-incident-write.ts`, na transacao do fato.
+     */
+    DeliveryIncidentService,
     CourierLinkService,
     CourierLinkGuard,
+    /*
+     * O CANAL DE MUDANCAS DO PORTAL (Entregas V3 3.6): o ouvido do banco
+     * (`LISTEN courier_portal`, um `pg.Client` proprio, aberto so no primeiro
+     * pedido) e o long-poll que ele acorda.
+     */
+    CourierPortalSignals,
+    CourierPortalChanges,
     // O portao que recusa ABRIR entrega quando a plataforma cortou a conta ou a
     // assinatura esta bloqueada. Terminar entrega nao passa por ele.
     DeliveryAccountGate,

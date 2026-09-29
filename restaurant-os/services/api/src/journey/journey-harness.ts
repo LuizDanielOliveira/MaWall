@@ -13,6 +13,7 @@ import { EntitlementsService } from '../commercial/entitlements.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { PrismaService } from '../database/prisma.service';
+import { purgeDeliveryRunReceiptRevisionsForTest } from '../testing/delivery-run-receipt-revisions';
 import { TenantContextService } from '../database/tenant-context.service';
 import type { AddressSearchService } from '../delivery/address-search.service';
 import { DeliveryService } from '../delivery/delivery.service';
@@ -34,7 +35,7 @@ import { PublicOrderInboxService } from '../public-store/public-order-inbox.serv
 import { PublicOrderService } from '../public-store/public-order.service';
 import { PublicStoreResolverService } from '../public-store/public-store-resolver.service';
 import { QuoteQuotaService } from '../public-store/quote-quota.service';
-import { MemoryQuoteQuotaStore } from '../public-store/quote-quota.store';
+import { MemoryQuoteQuotaStore } from '../common/quota-window.store';
 import { StorefrontAdminService } from '../public-store/storefront-admin.service';
 import { StorefrontFunnelService } from '../public-store/storefront-funnel.service';
 import { MetricsService } from '../observability/metrics.service';
@@ -1488,7 +1489,21 @@ async function cleanupJourneyWorld(
     // Canal público + entrega primeiro: PublicOrderTicket e DeliveryOrder
     // apontam para Order, e DeliveryOrder aponta para Courier.
     await prisma.publicOrderTicket.deleteMany({ where: { tenantId } });
+    // A DECLARACAO DA PORTA (Entregas V3 4.1) e RESTRICT para a entrega: sai
+    // antes dela.
+    await prisma.deliveryDoorDeclaration.deleteMany({ where: { tenantId } });
+    // A OCORRENCIA (Entregas V3 4.4) e RESTRICT para a entrega, e o fio e
+    // RESTRICT para ela: fio, ocorrencia, entrega.
+    await prisma.deliveryIncidentEntry.deleteMany({ where: { tenantId } });
+    await prisma.deliveryIncident.deleteMany({ where: { tenantId } });
     await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+    // O RECIBO DA CORRIDA (Entregas V3 6.1) e so de acrescimo e RESTRICT para
+    // a corrida: o fechamento pelo caminho unitario o escreve, entao ele sai
+    // antes dela, pelo atalho que so existe no banco descartavel.
+    await purgeDeliveryRunReceiptRevisionsForTest(tenantId);
+    // A CORRIDA (DeliveryRun, 26/09/2026) aponta para Courier com RESTRICT:
+    // o despacho a cria, entao ela sai depois das paradas e antes da pessoa.
+    await prisma.deliveryRun.deleteMany({ where: { tenantId } });
     await prisma.courier.deleteMany({ where: { tenantId } });
 
     await prisma.cashMethodReconciliation.deleteMany({ where: { tenantId } });
