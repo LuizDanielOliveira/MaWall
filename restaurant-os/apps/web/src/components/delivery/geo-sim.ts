@@ -550,6 +550,20 @@ export interface SimplifyRouteOptions {
   anchors?: Iterable<number>;
 }
 
+/*
+ * A IMPORTANCIA E DA LINHA, NAO DO NIVEL (29/09/2026, V2-P11). O nivel so
+ * decide o corte (`surviving`); o Douglas-Peucker da linha inteira e o mesmo
+ * em todo nivel. Com mil paradas, refaze-lo a cada troca de nivel eram ~900
+ * mil distancias por zoom (long task de 110-150 ms no benchmark da doca).
+ * Fica preso a MESMA linha (referencia) e as MESMAS ancoras: os motores criam
+ * a linha uma vez por corrida e nao a alteram depois.
+ */
+const importanceOf = new WeakMap<
+  object,
+  { anchors: Iterable<number>; importance: Float64Array }
+>();
+const NO_ANCHORS: number[] = [];
+
 export function simplifyRoutePath(
   points: [number, number][],
   options: SimplifyRouteOptions,
@@ -558,8 +572,13 @@ export function simplifyRoutePath(
   const tolerance = Math.max(0, options.toleranceMeters);
   if (points.length <= 2) return points;
   if (tolerance === 0 && points.length <= max) return points;
-  const importance = routeVertexImportance(points, options.anchors ?? []);
-  const kept = surviving(importance, tolerance, max);
+  const anchors = options.anchors ?? NO_ANCHORS;
+  let memo = importanceOf.get(points);
+  if (memo?.anchors !== anchors) {
+    memo = { anchors, importance: routeVertexImportance(points, anchors) };
+    importanceOf.set(points, memo);
+  }
+  const kept = surviving(memo.importance, tolerance, max);
   if (kept.length === points.length) return points;
   return kept.map((index) => points[index]);
 }

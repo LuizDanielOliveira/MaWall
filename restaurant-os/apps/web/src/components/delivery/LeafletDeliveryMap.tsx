@@ -337,8 +337,11 @@ interface RunLines {
 /**
  * A linha da corrida no NIVEL pedido, do cache por (assinatura, nivel) — o
  * par de `runLineFor` do Mapbox, em [lat, lng]. Douglas-Peucker com as
- * paradas de ancora: a poda e do desenho, o plano fica inteiro.
+ * paradas de ancora: a poda e do desenho, o plano fica inteiro. A linha em
+ * [lat, lng] e UMA por corrida: e nela que o geo-sim guarda a importancia,
+ * e trocar de nivel so recorta (V2-P11, 29/09/2026).
  */
+const runLatLngs = new WeakMap<DeliveryRun, [number, number][]>();
 function runLatLngsAt(
   run: DeliveryRun,
   level: number,
@@ -349,7 +352,11 @@ function runLatLngsAt(
   const cached = cache.get(key);
   if (cached) return cached;
   onRebuild();
-  const latLng = run.path.map(([lng, lat]) => [lat, lng] as [number, number]);
+  let latLng = runLatLngs.get(run);
+  if (!latLng) {
+    latLng = run.path.map(([lng, lat]) => [lat, lng] as [number, number]);
+    runLatLngs.set(run, latLng);
+  }
   return cache.set(
     key,
     simplifyRoutePath(latLng, {
