@@ -13,7 +13,7 @@ const { EventEmitter } = require('node:events');
 const slip = Buffer.from('TEST ONLY\n').toString('base64');
 function fixture(t, options = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mawall-desktop-test-'));
-  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   let now = 1000;
   const store = new DesktopStore(directory, { now: () => now });
   const printers = [{ name: 'Kitchen A', status: 0, isDefault: true }, { name: 'Cashier B', status: 0 }];

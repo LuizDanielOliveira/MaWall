@@ -1,16 +1,20 @@
+import type { IfoodConnectionIdentity } from './ifood-connection-identity';
+
 /**
- * VALIDADE DO GRANT DE PRODUCAO DO IFOOD — as regras de calendario num lugar
- * so (26/09/2026).
+ * VALIDADE DO GRANT DE PRODUCAO DO IFOOD — as regras de calendario e de
+ * identidade num lugar so (26/09/2026).
  *
  * O console da plataforma ja repetia estes numeros em
  * `apps/web/src/lib/ifood-production-grant-ui.js` (`GRANT_MAX_DAYS`,
- * `GRANT_WARNING_DAYS`, `grantDaysLeft`). Ate aqui o servidor so conhecia o
- * teto de 30 dias, escrito como literal em `ifood-production-grants.service.ts`;
- * a faixa de aviso de 5 dias existia SO na tela — e uma faixa que existe so
- * na tela e um aviso que so chega a quem abre a tela. O motor de alertas
- * operacionais passou a avaliar as duas faixas, e ele precisa da MESMA conta
- * que o console faz, senao o quadro diz "vence em breve" e o alerta cala (ou
- * o contrario).
+ * `GRANT_WARNING_DAYS`, `grantDaysLeft`, `grantRowState`). Ate aqui o servidor
+ * so conhecia o teto de 30 dias, escrito como literal em
+ * `ifood-production-grants.service.ts`; a faixa de aviso de 5 dias existia SO
+ * na tela — e uma faixa que existe so na tela e um aviso que so chega a quem
+ * abre a tela. O motor de alertas operacionais passou a avaliar as duas faixas
+ * e, depois, o estado inteiro da linha (inclusive `stale`: grant vivo que ja
+ * nao descreve a fonte), e ele precisa da MESMA conta que o console faz, senao
+ * o quadro diz "Nao vale mais" e o alerta diz "vence em 3 dias" (ou o
+ * contrario).
  *
  * Funcoes puras, sem banco e sem relogio: o motor e o console passam `now`.
  */
@@ -33,11 +37,11 @@ export function ifoodGrantDaysLeft(expiresAt: Date, now: Date): number {
 }
 
 /**
- * A faixa do grant vivo mais recente: `VALID`, `EXPIRING` (vale, mas vence em
- * ate `IFOOD_GRANT_WARNING_DAYS`) ou `EXPIRED` (vencido, ou nenhum grant vivo —
- * revogado sem substituto). Espelha `grantRowState` da web, sem os estados
- * que dependem da identidade da credencial (`blocked`, `stale`): esses o motor
- * nao le, porque exigiriam abrir o segredo a cada varredura.
+ * A faixa de CALENDARIO do grant vivo mais recente: `VALID`, `EXPIRING` (vale,
+ * mas vence em ate `IFOOD_GRANT_WARNING_DAYS`) ou `EXPIRED` (vencido, ou
+ * nenhum grant vivo — revogado sem substituto). So o relogio entra aqui; os
+ * estados que dependem da identidade da credencial (`BLOCKED`, `STALE`) sao
+ * de `ifoodGrantRowState`, abaixo, que combina esta faixa com a identidade.
  */
 export type IfoodGrantBand = 'VALID' | 'EXPIRING' | 'EXPIRED';
 
@@ -49,6 +53,80 @@ export function ifoodGrantBand(
   return ifoodGrantDaysLeft(grant.expiresAt, now) <= IFOOD_GRANT_WARNING_DAYS
     ? 'EXPIRING'
     : 'VALID';
+}
+
+/** O que o grant repete da fonte e pode ter mudado desde a emissao. */
+export type IfoodGrantSourceField =
+  | 'clientId'
+  | 'merchantId'
+  | 'credential'
+  | 'adapterVersion'
+  | 'executionRevision';
+
+/** O que o grant gravou da fonte no dia em que foi emitido. */
+export type IfoodGrantSource = {
+  clientId: string;
+  merchantId: string;
+  credentialFingerprint: string;
+  adapterVersion: number;
+  executionRevision: number;
+};
+
+/**
+ * As cinco comparacoes que dizem se o grant ainda descreve a fonte — as
+ * mesmas de `hasGrant` (o agendador) e do `valid` do quadro do console, na
+ * mesma ordem. Devolve os campos que divergem; vazio = o grant bate. Nunca
+ * cita o valor: a impressao digital da credencial nao sai daqui, e o campo se
+ * chama `credential` de proposito, para nem o nome dela aparecer num alerta.
+ */
+export function ifoodGrantSourceMismatch(
+  grant: IfoodGrantSource,
+  identity: IfoodConnectionIdentity,
+  connection: { adapterVersion: number; executionRevision: number },
+): IfoodGrantSourceField[] {
+  const changed: IfoodGrantSourceField[] = [];
+  if (grant.clientId !== identity.clientId) changed.push('clientId');
+  if (grant.merchantId !== identity.merchantId) changed.push('merchantId');
+  if (grant.credentialFingerprint !== identity.credentialFingerprint)
+    changed.push('credential');
+  if (grant.adapterVersion !== connection.adapterVersion)
+    changed.push('adapterVersion');
+  if (grant.executionRevision !== connection.executionRevision)
+    changed.push('executionRevision');
+  return changed;
+}
+
+/**
+ * O estado da linha do console (`grantRowState` em
+ * `apps/web/src/lib/ifood-production-grant-ui.js`), na MESMA ordem: sem
+ * identidade legivel → `BLOCKED`; sem grant vivo → `NONE`; grant que bate e
+ * nao venceu → `EXPIRING`/`VALID` pela faixa de dias; vencido → `EXPIRED`;
+ * vivo, mas descrevendo outra fonte → `STALE`.
+ *
+ * A ordem e a regra: um grant vencido E de outra revisao e "vencido" nos dois
+ * lugares, e um que vence em tres dias E de outra revisao e "nao vale mais"
+ * nos dois — nunca "vence em 3 dias" na Central com "Nao vale mais" no console.
+ */
+export type IfoodGrantRowState =
+  'BLOCKED' | 'NONE' | 'VALID' | 'EXPIRING' | 'EXPIRED' | 'STALE';
+
+export function ifoodGrantRowState(input: {
+  identityError: string | null;
+  identity: IfoodConnectionIdentity | null;
+  grant: (IfoodGrantSource & { expiresAt: Date }) | null;
+  connection: { adapterVersion: number; executionRevision: number };
+  now: Date;
+}): IfoodGrantRowState {
+  if (input.identityError) return 'BLOCKED';
+  const { grant } = input;
+  if (!grant) return 'NONE';
+  const expired = grant.expiresAt.getTime() <= input.now.getTime();
+  const matches =
+    input.identity !== null &&
+    ifoodGrantSourceMismatch(grant, input.identity, input.connection).length ===
+      0;
+  if (matches && !expired) return ifoodGrantBand(grant, input.now);
+  return expired ? 'EXPIRED' : 'STALE';
 }
 
 /**

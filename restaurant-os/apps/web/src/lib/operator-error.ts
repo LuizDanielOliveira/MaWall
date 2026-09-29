@@ -42,6 +42,22 @@ export function serverErrorCode(error: unknown): string | null {
   return typeof code === "string" && SERVER_CODE.test(code) ? code : null;
 }
 
+/**
+ * Um campo NUMERICO inteiro e nao negativo do corpo estruturado do servidor
+ * (ex.: `line` de uma recusa de CSV), ou null. So numero: nunca uma string do
+ * corpo, para nenhuma tela interpolar texto do servidor por este caminho.
+ */
+export function serverErrorInteger(
+  error: unknown,
+  field: string,
+): number | null {
+  if (!(error instanceof ApiError)) return null;
+  const value = payloadOf(error)?.[field];
+  return typeof value === "number" && Number.isInteger(value) && value >= 0
+    ? value
+    : null;
+}
+
 /** Frase do servidor quando ela e frase de gente: 4xx, curta, sem cara de diagnostico. */
 export function serverOperatorPhrase(error: unknown): string | null {
   if (!(error instanceof ApiError)) return null;

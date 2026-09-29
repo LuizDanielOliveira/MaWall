@@ -119,6 +119,7 @@
     "<rootDir>/payments/mercadopago-oauth-link.integration.spec.ts",
     "<rootDir>/payments/mercadopago-oauth-environment-race.integration.spec.ts",
     "<rootDir>/payments/payment-attention.integration.spec.ts",
+    "<rootDir>/payments/payment-settlement-import.integration.spec.ts",
     "<rootDir>/payments/pix-charge-lifecycle.integration.spec.ts",
     "<rootDir>/payments/pix-online-webhook.integration.spec.ts",
     "<rootDir>/payments/terminal-charge-lifecycle.integration.spec.ts",

@@ -1,0 +1,489 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseReleasedMoneyCsv } from './mercadopago-released-money.parser';
+import {
+  dayInOffset,
+  matchSettlementRows,
+  type SettlementChargeSnapshot,
+  type SettlementRefundSnapshot,
+} from './settlement-matcher';
+
+const FIXTURE = join(
+  __dirname,
+  '../../../test/fixtures/providers/mercadopago/released-money-2026-09.csv',
+);
+
+const OFFSET = '-03:00';
+
+function charge(
+  overrides: Partial<SettlementChargeSnapshot> & { providerChargeId: string },
+): SettlementChargeSnapshot {
+  return {
+    id: `charge-${overrides.providerChargeId}`,
+    amountCents: 100,
+    feeCents: null,
+    netCents: null,
+    status: 'SETTLED',
+    rail: 'CARD',
+    paidAt: new Date('2026-09-21T02:00:00.000Z'),
+    settledAt: null,
+    settlementDate: null,
+    ...overrides,
+  };
+}
+
+function refund(
+  overrides: Partial<SettlementRefundSnapshot> & { paymentChargeId: string },
+): SettlementRefundSnapshot {
+  return {
+    id: `refund-${overrides.paymentChargeId}`,
+    amountCents: 100,
+    providerRefundedCents: 100,
+    status: 'SUCCEEDED',
+    outcome: 'REFUNDED',
+    providerConfirmedAt: new Date('2026-09-23T02:54:47.000Z'),
+    ...overrides,
+  };
+}
+
+const HEADER =
+  'DATE;SOURCE_ID;DESCRIPTION;NET_CREDIT_AMOUNT;NET_DEBIT_AMOUNT;GROSS_AMOUNT;MP_FEE_AMOUNT;TAXES_AMOUNT;PAYMENT_METHOD;TRANSACTION_APPROVAL_DATE;BUSINESS_UNIT;SUB_UNIT;BALANCE_AMOUNT;PAYMENT_METHOD_TYPE;PURCHASE_ID';
+const OPENING =
+  '2026-09-01T00:00:00.000-03:00;;;0.32;0.00;0.32;0.00;0.00;;;;;0.32;;';
+const CLOSING = ';;;0.32;0.00;0.32;0.00;0.00;;;;;0.00;;';
+
+function report(lines: string[]) {
+  return parseReleasedMoneyCsv(`${HEADER}\n${lines.join('\n')}\n`);
+}
+
+function paymentLine(
+  sourceId: string,
+  gross = '1.00',
+  net = '0.96',
+  fee = '-0.02',
+) {
+  return `2026-09-21T23:02:28.000-03:00;${sourceId};payment;${net};0.00;${gross};${fee};0.00;visa;2026-09-21T23:02:28.000-03:00;Mercado Pago;Checkouts;1.28;credit_card;`;
+}
+
+function refundLine(
+  sourceId: string,
+  gross = '-1.00',
+  net = '0.96',
+  fee = '0.02',
+) {
+  return `2026-09-22T23:54:47.000-03:00;${sourceId};refund;0.00;${net};${gross};${fee};0.00;visa;2026-09-22T23:54:47.000-03:00;Mercado Pago;Checkouts;0.32;credit_card;`;
+}
+
+const window = {
+  windowStart: new Date('2026-09-01T03:00:00.000Z'),
+  windowEnd: new Date('2026-09-26T02:59:59.999Z'),
+  utcOffset: OFFSET,
+};
+
+describe('casador do relatorio de liberacoes', () => {
+  it('CASO-ESPELHO da transcricao: 3 MATCHED, 3 REFUND_MATCHED, 6 RESERVE, 2 BALANCE_ROW, saldo 32 -> 32', () => {
+    const parsed = parseReleasedMoneyCsv(readFileSync(FIXTURE, 'utf8'));
+    const charges = [
+      charge({
+        providerChargeId: '180264030918',
+        rail: 'CARD',
+        paidAt: new Date('2026-09-22T02:02:28.000Z'),
+      }),
+      charge({
+        providerChargeId: '180561088968',
+        rail: 'CARD',
+        paidAt: new Date('2026-09-23T22:15:43.000Z'),
+      }),
+      charge({
+        providerChargeId: '180817615060',
+        rail: 'PIX',
+        paidAt: new Date('2026-09-25T14:32:40.000Z'),
+      }),
+    ];
+    const refunds = charges.map((item) => refund({ paymentChargeId: item.id }));
+
+    const { rows, summary } = matchSettlementRows(
+      parsed,
+      charges,
+      refunds,
+      window,
+    );
+
+    expect(summary.byStatus).toEqual({
+      MATCHED: 3,
+      UNMATCHED_NO_CHARGE: 0,
+      AMOUNT_MISMATCH: 0,
+      REFUND_MATCHED: 3,
+      REFUND_MISMATCH: 0,
+      REFUND_WITHOUT_INTENT: 0,
+      RESERVE: 6,
+      BALANCE_ROW: 2,
+      IGNORED: 0,
+    });
+    expect(summary.openingBalanceCents).toBe(32);
+    expect(summary.closingBalanceCents).toBe(32);
+    expect(summary.balanceConsistent).toBe(true);
+    expect(summary.chargesWithoutRelease).toEqual([]);
+    // Taxa nula na cobranca nao vira divergencia: vira aviso, um por pagamento.
+    expect(summary.warnings).toEqual([
+      'FEE_UNREPORTED:180264030918',
+      'FEE_UNREPORTED:180561088968',
+      'FEE_UNREPORTED:180817615060',
+    ]);
+    // Liquido do periodo: 0,96+0,96+0,99 liberado, o mesmo devolvido, taxa liquida zero.
+    expect(summary.creditsCents).toBe(291);
+    expect(summary.debitsCents).toBe(291);
+    expect(summary.feesCents).toBe(0);
+    expect(summary.days.map((day) => day.day)).toEqual([
+      '2026-09-21',
+      '2026-09-22',
+      '2026-09-23',
+      '2026-09-25',
+    ]);
+    expect(summary.days[0]).toMatchObject({
+      day: '2026-09-21',
+      matched: 1,
+      creditsCents: 96,
+      feesCents: -2,
+    });
+    expect(summary.days[1]).toMatchObject({
+      day: '2026-09-22',
+      refundMatched: 1,
+      reserve: 2,
+      debitsCents: 96,
+      feesCents: 2,
+    });
+    expect(summary.days[3]).toMatchObject({
+      day: '2026-09-25',
+      matched: 1,
+      refundMatched: 1,
+      reserve: 2,
+      creditsCents: 99,
+      debitsCents: 99,
+    });
+
+    const refundRow = rows.find((row) => row.kind === 'REFUND');
+    expect(refundRow).toMatchObject({
+      matchStatus: 'REFUND_MATCHED',
+      paymentChargeId: 'charge-180264030918',
+      refundIntentId: 'refund-charge-180264030918',
+      mismatchDetail: null,
+    });
+    const reserveRow = rows.find((row) => row.kind === 'RESERVE');
+    expect(reserveRow).toMatchObject({
+      matchStatus: 'RESERVE',
+      paymentChargeId: 'charge-180264030918',
+    });
+  });
+
+  it('SOURCE_ID sem cobranca no escopo (inclusive de outra filial, que nem chega aqui) = UNMATCHED_NO_CHARGE', () => {
+    const parsed = report([OPENING, paymentLine('999'), CLOSING]);
+    const { rows, summary } = matchSettlementRows(parsed, [], [], window);
+    expect(rows[1]).toMatchObject({
+      matchStatus: 'UNMATCHED_NO_CHARGE',
+      paymentChargeId: null,
+    });
+    expect(summary.byStatus.UNMATCHED_NO_CHARGE).toBe(1);
+    expect(summary.days[0]).toMatchObject({ unmatchedNoCharge: 1 });
+  });
+
+  it('bruto diferente do valor da cobranca = AMOUNT_MISMATCH com GROSS:<csv>/<cobranca>', () => {
+    const parsed = report([OPENING, paymentLine('1', '1.50', '1.46'), CLOSING]);
+    const { rows } = matchSettlementRows(
+      parsed,
+      [charge({ providerChargeId: '1' })],
+      [],
+      window,
+    );
+    expect(rows[1]).toMatchObject({
+      matchStatus: 'AMOUNT_MISMATCH',
+      paymentChargeId: 'charge-1',
+      mismatchDetail: 'GROSS:150/100',
+    });
+  });
+
+  it('taxa conhecida e diferente = AMOUNT_MISMATCH com FEE; taxa nula = MATCHED com aviso', () => {
+    const parsed = report([
+      OPENING,
+      paymentLine('1'),
+      paymentLine('2'),
+      CLOSING,
+    ]);
+    const { rows, summary } = matchSettlementRows(
+      parsed,
+      [
+        charge({ providerChargeId: '1', feeCents: 5 }),
+        charge({ providerChargeId: '2', feeCents: null }),
+      ],
+      [],
+      window,
+    );
+    expect(rows[1]).toMatchObject({
+      matchStatus: 'AMOUNT_MISMATCH',
+      mismatchDetail: 'FEE:2/5',
+    });
+    expect(rows[2]).toMatchObject({
+      matchStatus: 'MATCHED',
+      mismatchDetail: null,
+    });
+    expect(summary.warnings).toEqual(['FEE_UNREPORTED:2']);
+  });
+
+  it('taxa conhecida e IGUAL a do relatorio = MATCHED sem aviso', () => {
+    const parsed = report([OPENING, paymentLine('1'), CLOSING]);
+    const { rows, summary } = matchSettlementRows(
+      parsed,
+      [charge({ providerChargeId: '1', feeCents: 2 })],
+      [],
+      window,
+    );
+    expect(rows[1]).toMatchObject({ matchStatus: 'MATCHED' });
+    expect(summary.warnings).toEqual([]);
+  });
+
+  it('provedor liberou dinheiro de cobranca que o razao nao considera paga = AMOUNT_MISMATCH STATUS:<status>', () => {
+    const parsed = report([OPENING, paymentLine('1'), CLOSING]);
+    const { rows } = matchSettlementRows(
+      parsed,
+      [charge({ providerChargeId: '1', status: 'EXPIRED' })],
+      [],
+      window,
+    );
+    expect(rows[1]).toMatchObject({
+      matchStatus: 'AMOUNT_MISMATCH',
+      mismatchDetail: 'STATUS:EXPIRED',
+    });
+  });
+
+  it('refund sem RefundIntent = REFUND_WITHOUT_INTENT; sem cobranca = UNMATCHED_NO_CHARGE (detalhe REFUND)', () => {
+    const parsed = report([OPENING, refundLine('1'), refundLine('2'), CLOSING]);
+    const { rows } = matchSettlementRows(
+      parsed,
+      [charge({ providerChargeId: '1' })],
+      [],
+      window,
+    );
+    expect(rows[1]).toMatchObject({
+      matchStatus: 'REFUND_WITHOUT_INTENT',
+      paymentChargeId: 'charge-1',
+    });
+    expect(rows[2]).toMatchObject({
+      matchStatus: 'UNMATCHED_NO_CHARGE',
+      mismatchDetail: 'REFUND',
+    });
+  });
+
+  it('refund com valor ou estado diferente da intencao = REFUND_MISMATCH', () => {
+    const parsed = report([
+      OPENING,
+      refundLine('1', '-0.50', '0.48', '0.01'),
+      refundLine('2'),
+      CLOSING,
+    ]);
+    const charges = [
+      charge({ providerChargeId: '1' }),
+      charge({ providerChargeId: '2' }),
+    ];
+    const refunds = [
+      refund({ paymentChargeId: 'charge-1' }),
+      refund({
+        paymentChargeId: 'charge-2',
+        status: 'DEAD_LETTER',
+        outcome: null,
+        providerRefundedCents: null,
+      }),
+    ];
+    const { rows } = matchSettlementRows(parsed, charges, refunds, window);
+    expect(rows[1]).toMatchObject({
+      matchStatus: 'REFUND_MISMATCH',
+      mismatchDetail: 'GROSS:50/100',
+    });
+    expect(rows[2]).toMatchObject({
+      matchStatus: 'REFUND_MISMATCH',
+      mismatchDetail: 'STATUS:DEAD_LETTER',
+    });
+  });
+
+  it('SOURCE_ID liberado DUAS vezes no arquivo: a segunda linha e AMOUNT_MISMATCH DUPLICATE_RELEASE, com aviso, e conta como diferenca do dia', () => {
+    const parsed = report([
+      OPENING,
+      paymentLine('1'),
+      paymentLine('1'),
+      paymentLine('2'),
+      CLOSING,
+    ]);
+    const { rows, summary } = matchSettlementRows(
+      parsed,
+      [
+        charge({ providerChargeId: '1', feeCents: 2 }),
+        charge({ providerChargeId: '2', feeCents: 2 }),
+      ],
+      [],
+      window,
+    );
+    expect(rows[1]).toMatchObject({
+      matchStatus: 'MATCHED',
+      paymentChargeId: 'charge-1',
+      mismatchDetail: null,
+    });
+    expect(rows[2]).toMatchObject({
+      matchStatus: 'AMOUNT_MISMATCH',
+      paymentChargeId: 'charge-1',
+      mismatchDetail: 'DUPLICATE_RELEASE',
+    });
+    expect(rows[3]).toMatchObject({ matchStatus: 'MATCHED' });
+    expect(summary.byStatus).toMatchObject({
+      MATCHED: 2,
+      AMOUNT_MISMATCH: 1,
+    });
+    expect(summary.warnings).toEqual(['DUPLICATE_SOURCE_ID:1']);
+    // O liquido do arquivo e o que o arquivo diz (3 x 0,96); a diferenca
+    // aparece na coluna certa do dia, nao escondida no total.
+    expect(summary.creditsCents).toBe(288);
+    expect(summary.days[0]).toMatchObject({
+      day: '2026-09-21',
+      rows: 3,
+      matched: 2,
+      amountMismatch: 1,
+    });
+    // Um arquivo do proprio provedor com a dobra fecharia o saldo: o casador e
+    // o unico ponto que acusa (a linha vale 0,32 + 3 x 0,96 = 3,20 e o
+    // fechamento diz 0,32, entao aqui o saldo NAO fecha — o que so reforca).
+    expect(summary.balanceConsistent).toBe(false);
+  });
+
+  it('SOURCE_ID liberado duas vezes SEM cobranca: as duas sao UNMATCHED_NO_CHARGE, a segunda com DUPLICATE_RELEASE e aviso', () => {
+    const parsed = report([
+      OPENING,
+      paymentLine('9'),
+      paymentLine('9'),
+      CLOSING,
+    ]);
+    const { rows, summary } = matchSettlementRows(parsed, [], [], window);
+    expect(rows[1]).toMatchObject({
+      matchStatus: 'UNMATCHED_NO_CHARGE',
+      mismatchDetail: null,
+    });
+    expect(rows[2]).toMatchObject({
+      matchStatus: 'UNMATCHED_NO_CHARGE',
+      mismatchDetail: 'DUPLICATE_RELEASE',
+    });
+    expect(summary.byStatus.UNMATCHED_NO_CHARGE).toBe(2);
+    expect(summary.warnings).toEqual(['DUPLICATE_SOURCE_ID:9']);
+  });
+
+  it('estorno do mesmo SOURCE_ID duas vezes: o primeiro casa o RefundIntent, o segundo e REFUND_MISMATCH DUPLICATE_RELEASE', () => {
+    const parsed = report([
+      OPENING,
+      paymentLine('1'),
+      refundLine('1'),
+      refundLine('1'),
+      CLOSING,
+    ]);
+    const charges = [charge({ providerChargeId: '1', feeCents: 2 })];
+    const { rows, summary } = matchSettlementRows(
+      parsed,
+      charges,
+      [refund({ paymentChargeId: 'charge-1' })],
+      window,
+    );
+    expect(rows[2]).toMatchObject({
+      matchStatus: 'REFUND_MATCHED',
+      refundIntentId: 'refund-charge-1',
+    });
+    expect(rows[3]).toMatchObject({
+      matchStatus: 'REFUND_MISMATCH',
+      paymentChargeId: 'charge-1',
+      refundIntentId: 'refund-charge-1',
+      mismatchDetail: 'DUPLICATE_RELEASE',
+    });
+    expect(summary.byStatus).toMatchObject({
+      MATCHED: 1,
+      REFUND_MATCHED: 1,
+      REFUND_MISMATCH: 1,
+    });
+    expect(summary.warnings).toEqual(['DUPLICATE_SOURCE_ID:1']);
+    // O par de reservas da fixture (mesmo id, credito e debito) NAO e dobra:
+    // reservas ficam fora da conta.
+    const fixture = parseReleasedMoneyCsv(readFileSync(FIXTURE, 'utf8'));
+    expect(
+      matchSettlementRows(fixture, [], [], window).summary.warnings,
+    ).toEqual([]);
+  });
+
+  it('cobranca paga dentro da janela e ausente do relatorio = cobranca sem liberacao, no dia do pagamento (offset do relatorio)', () => {
+    const parsed = report([OPENING, paymentLine('1'), CLOSING]);
+    const charges = [
+      charge({ providerChargeId: '1' }),
+      // 23:30 de 10/09 em -03:00 = 02:30 UTC de 11/09: o dia e 10/09.
+      charge({
+        providerChargeId: '999999999999',
+        paidAt: new Date('2026-09-11T02:30:00.000Z'),
+      }),
+      charge({
+        providerChargeId: 'fora',
+        paidAt: new Date('2026-10-02T12:00:00.000Z'),
+      }),
+      charge({
+        providerChargeId: 'pendente',
+        status: 'PENDING',
+        paidAt: new Date('2026-09-11T02:30:00.000Z'),
+      }),
+      charge({
+        providerChargeId: 'cb',
+        status: 'CHARGED_BACK',
+        paidAt: new Date('2026-09-11T02:30:00.000Z'),
+      }),
+    ];
+    const { summary } = matchSettlementRows(parsed, charges, [], window);
+    expect(summary.chargesWithoutRelease).toEqual([
+      expect.objectContaining({
+        id: 'charge-999999999999',
+        providerChargeId: '999999999999',
+        day: '2026-09-10',
+      }),
+    ]);
+    expect(summary.days.find((day) => day.day === '2026-09-10')).toMatchObject({
+      chargesWithoutRelease: 1,
+      rows: 0,
+    });
+    expect(summary.days.find((day) => day.day === '2026-09-21')).toMatchObject({
+      matched: 1,
+      chargesWithoutRelease: 0,
+    });
+  });
+
+  it('sem janela nao ha cobranca sem liberacao: a ausencia nao prova nada', () => {
+    const parsed = report([OPENING, paymentLine('1'), CLOSING]);
+    const { summary } = matchSettlementRows(
+      parsed,
+      [charge({ providerChargeId: '2' })],
+      [],
+      { windowStart: null, windowEnd: null, utcOffset: OFFSET },
+    );
+    expect(summary.chargesWithoutRelease).toEqual([]);
+  });
+
+  it('balanceCheck: verdadeiro quando o saldo fecha, falso quando nao', () => {
+    const ok = report([OPENING, paymentLine('1'), refundLine('1'), CLOSING]);
+    expect(
+      matchSettlementRows(ok, [], [], window).summary.balanceConsistent,
+    ).toBe(true);
+    const broken = report([OPENING, paymentLine('1'), CLOSING]);
+    expect(
+      matchSettlementRows(broken, [], [], window).summary.balanceConsistent,
+    ).toBe(false);
+  });
+
+  it('dayInOffset agrupa pelo fuso do relatorio', () => {
+    expect(dayInOffset(new Date('2026-09-22T02:02:28.000Z'), '-03:00')).toBe(
+      '2026-09-21',
+    );
+    expect(dayInOffset(new Date('2026-09-22T02:02:28.000Z'), 'Z')).toBe(
+      '2026-09-22',
+    );
+    expect(dayInOffset(new Date('2026-09-21T22:30:00.000Z'), '+02:00')).toBe(
+      '2026-09-22',
+    );
+  });
+});
