@@ -325,7 +325,7 @@ function RealtimeAppShell(props: ComponentProps<typeof AppShell>) {
 
 export function OperationalDashboard() {
   const { t } = useTranslation();
-  const { token, user, logout } = useAuth();
+  const { token, user, logout, sessionVersion, authorizationIdentity } = useAuth();
   // Only the generic BranchSettings editor participates in this draft. Keeping
   // it above key={activeSection} preserves sidebar/back navigation without
   // rewriting browser history, auto-saving, or persisting sensitive settings.
@@ -1961,8 +1961,10 @@ export function OperationalDashboard() {
                mesma sessao limpa o cache (`isolateSessionQueries`), mas a doca
                montada guardava o instantaneo anterior como placeholder e o
                estado local (recibos da sessao, selecao, inspetor) — a filial
-               A aparecia na B ate o proximo poll. A chave remonta a doca. */
-            key={`${user?.tenantId ?? ""}:${user?.branchId ?? ""}`}
+               A aparecia na B ate o proximo poll. Sessao e autorizacao
+               tambem delimitam os rascunhos: o token de cookie e constante.
+               O pulso de refresh (authorizationRevision) nao remonta. */
+            key={`${user?.tenantId ?? ""}:${user?.branchId ?? ""}:${sessionVersion}:${authorizationIdentity}`}
             token={token}
             realtimeActive={connected}
             permissions={deliveryPermissions}
