@@ -39,6 +39,13 @@ const ptBRDeliveryOnDemand = {
   delivery: {
     // Exclusive registration copy arrives with CourierOperationsModal.
     couriers: {
+      pay: {
+        percentEmpty: "Informe o percentual da taxa de entrega.",
+        percentFormat: "Use apenas números no percentual (ex.: 12,5).",
+        percentRange: "O percentual precisa ficar entre 0 e 100.",
+        zonesHint:
+          "Um valor por faixa, na mesma ordem das faixas de entrega da filial.",
+      },
       messages: {
         updated: "Cadastro atualizado.",
         created: "Entregador cadastrado.",

@@ -24,7 +24,7 @@ import { serverRunsOf } from "./testing/server-runs.mjs";
  *    nao criam outro Map, nao recarregam o SDK e nao reescrevem a fonte de
  *    rotas;
  *  - TETO DE RICOS (H2.3): 30 destinos -> 12 marcadores HTML, 18 pontos na
- *    camada leve e 18 botoes na lista textual; o selecionado vira rico; um
+ *    camada leve e 18 botoes na lista textual aberta; o selecionado vira rico; um
  *    clique num pino leve seleciona;
  *  - MODO LEVE (H2.6): a preferencia 'lite' escreve o atributo na raiz, a
  *    razao `quality` do vidro, desliga 3D/rotulos por config e avisa o pai;
@@ -606,8 +606,18 @@ test("H2.3 — no maximo 12 pinos ricos; os outros sao camada leve com lista tex
     assert.equal(feature.geometry.type, "Point");
     assert.equal(typeof feature.properties.color, "string");
     assert.equal(feature.properties.id.startsWith("d-"), true);
-    // A lista textual: um botao por pino leve, com o rotulo do pino rico.
-    const buttons = app.element.querySelectorAll("ul.ros-sr-only li button");
+    // Fechada nao cria botoes ocultos; abrir expoe todos os pinos leves.
+    const disclosure = app.element.querySelector(".rd-map-destinations");
+    assert.ok(disclosure);
+    assert.equal(disclosure.open, false);
+    assert.equal(
+      app.element.querySelectorAll(".rd-map-light-list button").length,
+      0,
+    );
+    await act(async () => disclosure.querySelector("summary").click());
+    await flush();
+    assert.equal(disclosure.open, true);
+    const buttons = app.element.querySelectorAll(".rd-map-light-list li button");
     assert.equal(buttons.length, 18);
     assert.match(buttons[0].textContent, /#10\d\d, Cliente \d+, Rua \d+, 10, delivery\.status\.pending/);
     // Os ricos sao os mais proximos do centro (o centro e a loja): d-1..d-12.

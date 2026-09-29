@@ -8,6 +8,13 @@ const enUSDeliveryOnDemand = {
   delivery: {
     // Exclusive registration copy arrives with CourierOperationsModal.
     couriers: {
+      pay: {
+        percentEmpty: "Enter the percentage of the delivery fee.",
+        percentFormat: "Use digits only for the percentage (e.g. 12.5).",
+        percentRange: "The percentage must be between 0 and 100.",
+        zonesHint:
+          "One amount per band, in the same order as the branch delivery bands.",
+      },
       messages: {
         updated: "Record updated.",
         created: "Courier registered.",

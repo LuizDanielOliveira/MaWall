@@ -47,7 +47,7 @@ const enUSDelivery = {
       unavailableStill:
         "Still no map: reloading the screen fetches the files again. Unsaved drafts on this screen may need to be redone.",
       unavailableReload: "Reload the screen",
-      lightPinsList: "Stops outside the map focus",
+      lightPinsList: "Other stops",
       zoneTooltip: "Up to {{km}} km · {{fee}}",
       courierFallback: "Courier",
       tagDelivery: "delivery",
@@ -531,11 +531,6 @@ const enUSDelivery = {
         fixed: "Amount per delivery",
         perKm: "Amount per km travelled, round trip",
         percent: "Percentage of the fee charged to the customer (%)",
-        percentEmpty: "Enter the percentage of the delivery fee.",
-        percentFormat: "Use digits only for the percentage (e.g. 12.5).",
-        percentRange: "The percentage must be between 0 and 100.",
-        zonesHint:
-          "One amount per band, in the same order as the branch delivery bands.",
         zone: "Band {{numero}}",
         missing: "No pay rule",
         fixAction: "Set up pay",

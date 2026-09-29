@@ -47,7 +47,7 @@ const ptBRDelivery = {
       unavailableStill:
         "Ainda sem o mapa: recarregar a tela busca os arquivos de novo. Rascunhos não salvos nesta tela podem precisar ser refeitos.",
       unavailableReload: "Recarregar a tela",
-      lightPinsList: "Paradas fora do foco do mapa",
+      lightPinsList: "Outras paradas",
       zoneTooltip: "Até {{km}} km · {{fee}}",
       courierFallback: "Entregador",
       tagDelivery: "entrega",
@@ -641,11 +641,6 @@ const ptBRDelivery = {
         fixed: "Valor por entrega",
         perKm: "Valor por km rodado, ida e volta",
         percent: "Percentual da taxa cobrada do cliente (%)",
-        percentEmpty: "Informe o percentual da taxa de entrega.",
-        percentFormat: "Use apenas números no percentual (ex.: 12,5).",
-        percentRange: "O percentual precisa ficar entre 0 e 100.",
-        zonesHint:
-          "Um valor por faixa, na mesma ordem das faixas de entrega da filial.",
         zone: "Faixa {{numero}}",
         /*
          * A PENDENCIA, NO SINGULAR, REUSADA EM QUATRO LUGARES: o cartao da

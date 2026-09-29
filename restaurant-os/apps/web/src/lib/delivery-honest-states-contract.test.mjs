@@ -27,6 +27,7 @@ const readCatalogWithDelivery = async (locale) =>
     await Promise.all([
       read(`../i18n/locales/${locale}.ts`),
       read(`../i18n/locales/parts/${locale}.delivery.ts`),
+      read(`../i18n/locales/parts/${locale}.deliveryOnDemand.ts`),
     ])
   ).join("\n");
 
@@ -47,9 +48,8 @@ const [
   read("../components/delivery/CourierOperationsModal.tsx"),
   read("../components/delivery/DeliveryLocationCard.tsx"),
   read("../components/delivery/NewDeliveryModal.tsx"),
-  // Nucleo + parte `delivery`: desde 27/09/2026 os ramos que so a Central le
-  // moram em `parts/<locale>.delivery.ts`. O texto e o mesmo de antes, em
-  // dois arquivos — inclusive para as ausencias que este contrato afirma.
+  // Core + delivery + deliveryOnDemand: registration validation arrives with
+  // CourierOperationsModal, which waits for its existing locale boundary.
   readCatalogWithDelivery("pt-BR"),
   readCatalogWithDelivery("en-US"),
   read("../components/delivery/delivery-v2.css"),
@@ -197,6 +197,7 @@ test("toda chave nova de entrega existe nos DOIS catalogos", () => {
     "percentEmpty:",
     "percentFormat:",
     "percentRange:",
+    "zonesHint:",
     "periodUnavailable:",
     "countUnknown:",
     "zonesLoadError:",
