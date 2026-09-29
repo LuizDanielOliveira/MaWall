@@ -8,6 +8,29 @@ const enUSDeliveryOnDemand = {
   delivery: {
     // Exclusive registration copy arrives with CourierOperationsModal.
     couriers: {
+      ledger: {
+        title: "Delivery ledger",
+        subtitle: "Financial and operational traceability per order",
+        records_one: "{{count}} record",
+        records_other: "{{count}} records",
+        deliveriesCount_one: "{{count}} delivery",
+        deliveriesCount_other: "{{count}} deliveries",
+        colOrder: "Order",
+        colTimeToCustomer: "Time to customer",
+        colPayment: "Payment",
+        colReceivedChange: "Received / change",
+        colOutReturn: "Out / back",
+        colSla: "SLA",
+        colReturn: "Return",
+        linkedCash: "linked to the register",
+        noCash: "no register linked",
+        changeSuffix: "{{value}} change",
+        totalKm: "{{km}} km total",
+        onTime: "On time",
+        lateFem: "Late",
+        returnConfirmed: "Confirmed",
+        returnPending: "Pending",
+      },
       pay: {
         percentEmpty: "Enter the percentage of the delivery fee.",
         percentFormat: "Use digits only for the percentage (e.g. 12.5).",

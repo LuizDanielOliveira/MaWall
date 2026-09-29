@@ -39,6 +39,29 @@ const ptBRDeliveryOnDemand = {
   delivery: {
     // Exclusive registration copy arrives with CourierOperationsModal.
     couriers: {
+      ledger: {
+        title: "Livro de entregas",
+        subtitle: "Rastreabilidade financeira e operacional por pedido",
+        records_one: "{{count}} registro",
+        records_other: "{{count}} registros",
+        deliveriesCount_one: "{{count}} entrega",
+        deliveriesCount_other: "{{count}} entregas",
+        colOrder: "Pedido",
+        colTimeToCustomer: "Tempo até cliente",
+        colPayment: "Pagamento",
+        colReceivedChange: "Recebido / troco",
+        colOutReturn: "Ida / volta",
+        colSla: "SLA",
+        colReturn: "Retorno",
+        linkedCash: "vinculado ao caixa",
+        noCash: "sem caixa vinculado",
+        changeSuffix: "{{value}} troco",
+        totalKm: "{{km}} km total",
+        onTime: "No prazo",
+        lateFem: "Atrasada",
+        returnConfirmed: "Confirmado",
+        returnPending: "Pendente",
+      },
       pay: {
         percentEmpty: "Informe o percentual da taxa de entrega.",
         percentFormat: "Use apenas números no percentual (ex.: 12,5).",
