@@ -197,7 +197,12 @@ interface Vehicle {
   lastPositionMs: number;
   /** Parado no destino (classe `is-parked`, trocada so na transicao). */
   parked: boolean;
-  element: HTMLElement | null;
+  /**
+   * O DESENHO da moto (`.rd-vehicle-art`): o laco gira ELE, pelo `transform`
+   * (o mesmo `rotate()` da folha). Escrever `--bearing` no `.rd-veh` fazia o
+   * marcador inteiro herdar a mudanca a cada passo (V2-P11, 29/09/2026).
+   */
+  element: SVGElement | null;
   /** A raiz do marcador (o `leaflet-marker-icon`): e nela que as classes de
    *  movimento entram, como na raiz `rd-mbx-marker` do Mapbox. */
   root: HTMLElement | null;
@@ -303,7 +308,8 @@ function setVehicleLive(layer: L.LayerGroup, vehicle: Vehicle, live: boolean) {
   }
   vehicle.marker.addTo(layer);
   vehicle.root = vehicle.marker.getElement() ?? null;
-  vehicle.element = vehicle.root?.querySelector<HTMLElement>(".rd-veh") ?? null;
+  vehicle.element =
+    vehicle.root?.querySelector<SVGElement>(".rd-vehicle-art") ?? null;
 }
 
 function prefersReducedMotion() {
@@ -1528,8 +1534,9 @@ export const LeafletDeliveryMap = memo(
             lastPositionMs: 0,
             parked: false,
             element:
-              marker.getElement()?.querySelector<HTMLElement>(".rd-veh") ??
-              null,
+              marker
+                .getElement()
+                ?.querySelector<SVGElement>(".rd-vehicle-art") ?? null,
             root: marker.getElement() ?? null,
             moving: false,
           };
@@ -1930,11 +1937,13 @@ export const LeafletDeliveryMap = memo(
           );
           vehicle.marker.setLatLng(pos);
           // Rumo continuo: a folha suaviza a rotacao (transition 400 ms) e a
-          // virada de 359 para 1 grau nao gira ao contrario.
+          // virada de 359 para 1 grau nao gira ao contrario. O giro vai no
+          // desenho, nao herdado (ver `Vehicle.element`).
           const bearing = unwrapBearing(vehicle.lastBearing, brg);
           if (!(Math.abs(bearing - vehicle.lastBearing) < 0.5)) {
             vehicle.lastBearing = bearing;
-            vehicle.element?.style.setProperty("--bearing", `${bearing}deg`);
+            if (vehicle.element)
+              vehicle.element.style.transform = `rotate(${bearing}deg)`;
           }
           if (idx !== vehicle.lastIdx || fraction >= 1) {
             vehicle.traveled.setLatLngs([
