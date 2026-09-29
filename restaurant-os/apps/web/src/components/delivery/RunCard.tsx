@@ -218,13 +218,33 @@ export const RunCard = memo(function RunCard({
   onOpenIncident: (runId: string, incidentId: string) => void;
 }) {
   const { t } = useTranslation();
-  // Folha do relogio: so "saiu ha N min" envelhece aqui, e so este cartao
-  // repinta no tique — nunca o pai (contrato de desempenho do mapa).
-  const nowMs = useSyncExternalStore(
-    clock.subscribe,
-    clock.getSnapshot,
-    clock.getSnapshot,
-  );
+  /*
+   * OS CHIPS DA CORRIDA (Entregas V3 4.8): as ocorrencias ativas dela — a nao
+   * vista primeiro, depois a mais grave — com a idade ou o dinheiro que a
+   * conta ainda deve; e a mercadoria que volta (tentativa encerrada). Tocar
+   * num chip abre a ocorrencia no inspetor.
+   */
+  const runIncidents = incidentsOfRun(incidents, {
+    id: dock.id,
+    stopIds: dock.stops.map((stop) => stop.id),
+  });
+  /*
+   * Folha do relogio: so "saiu ha N min" e a idade dos chips envelhecem aqui,
+   * e so este cartao repinta no tique — nunca o pai (contrato de desempenho
+   * do mapa). E so no MINUTO (V2-P11, 29/09/2026): o relogio bate a cada 1 s,
+   * e assinar o milissegundo repintava todo cartao (e a linha da corrida) por
+   * segundo — com mil paradas, 127 cartoes numa tarefa de 45 a 68 ms, no meio
+   * de qualquer gesto. O seletor devolve os minutos que o cartao mostra; o
+   * React so re-renderiza quando um deles vira.
+   */
+  const shownMinutes = () => {
+    const at = clock.getSnapshot();
+    return [dock.dispatchedAt, ...runIncidents.map((item) => item.createdAt)]
+      .map((iso) => (iso ? Math.floor((at - Date.parse(iso)) / 60_000) : ""))
+      .join();
+  };
+  useSyncExternalStore(clock.subscribe, shownMinutes, shownMinutes);
+  const nowMs = clock.getSnapshot();
   const outMinutes = dock.dispatchedAt
     ? Math.max(0, Math.floor((nowMs - Date.parse(dock.dispatchedAt)) / 60_000))
     : null;
@@ -238,16 +258,6 @@ export const RunCard = memo(function RunCard({
   const lead = dock.leadIndex >= 0 ? dock.stops[dock.leadIndex] : null;
   const pendingReasonText = (reason: string | null) =>
     reason ? pendingReasonOf(t, reason) : null;
-  /*
-   * OS CHIPS DA CORRIDA (Entregas V3 4.8): as ocorrencias ativas dela — a nao
-   * vista primeiro, depois a mais grave — com a idade ou o dinheiro que a
-   * conta ainda deve; e a mercadoria que volta (tentativa encerrada). Tocar
-   * num chip abre a ocorrencia no inspetor.
-   */
-  const runIncidents = incidentsOfRun(incidents, {
-    id: dock.id,
-    stopIds: dock.stops.map((stop) => stop.id),
-  });
   const goodsBack = dock.collect?.goodsToReturn ?? [];
 
   /*
