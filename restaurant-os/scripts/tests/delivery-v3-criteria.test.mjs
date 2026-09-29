@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
@@ -22,6 +24,24 @@ import {
  * "fechar" a tabela.
  */
 const doc = JSON.parse(readFileSync(CRITERIA_PATH, "utf8"));
+
+test("a CLI executa tambem no Windows e o gate nao vira sucesso vazio", () => {
+  const script = fileURLToPath(
+    new URL("../check-delivery-v3-criteria.mjs", import.meta.url),
+  );
+  const result = spawnSync(process.execPath, [script, "--gate"], {
+    encoding: "utf8",
+    timeout: 10_000,
+    windowsHide: true,
+  });
+  assert.equal(result.error, undefined);
+  assert.match(result.stdout, /\[delivery-v3\] 230 requisitos/);
+  const summary = criteriaSummary(doc);
+  const incomplete = ["rejected", "failed", "blocked", "pending"].some(
+    (key) => summary.notApproved[key].length > 0,
+  );
+  assert.equal(result.status, incomplete ? 1 : 0);
+});
 
 test("a matriz real e consistente", () => {
   assert.deepEqual(criteriaProblems(doc), []);
