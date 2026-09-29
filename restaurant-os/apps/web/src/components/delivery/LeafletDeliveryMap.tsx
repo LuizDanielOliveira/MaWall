@@ -720,10 +720,14 @@ export const LeafletDeliveryMap = memo(
           nameInteractiveMarker(marker, markerLabel);
         }
         diag.note(`pins:${reason}:rich=${rich.size}`);
-        // Os leves: circulos em canvas, reconciliados por assinatura.
+        // Os leves: circulos em canvas, reconciliados por assinatura. Quem sai
+        // da camada leve e quem virou rico ou sumiu — as duas perguntas por
+        // conjunto: `light.some` aqui dentro eram ~1 milhao de comparacoes por
+        // chamada com mil paradas, e esta funcao roda em todo `moveend`
+        // (V2-P11, 29/09/2026).
         const light = records.filter((record) => !rich.has(record.id));
         for (const [id, marker] of lightMarkers.current) {
-          if (light.some((record) => record.id === id)) continue;
+          if (!rich.has(id) && pinData.current.has(id)) continue;
           lightLayer.current?.removeLayer(marker);
           lightMarkers.current.delete(id);
           lightSignatures.current.delete(id);
@@ -1223,9 +1227,14 @@ export const LeafletDeliveryMap = memo(
       // As corridas cujo tracejado precisa subir de novo (ver `elevarFluxo`).
       const fluxosParaSubir = new Set<string>();
       // A corrida da entrega selecionada nasce em detalhe CHEIO; as outras,
-      // no nivel do zoom (ver `applyRunDetail`).
-      const selectedRunId = selectedId
-        ? (runPlan.byDelivery.get(selectedId)?.run.id ?? null)
+      // no nivel do zoom (ver `applyRunDetail`). A selecao e lida do ref, e
+      // NAO e dependencia deste efeito (V2-P11, 29/09/2026): trocar o
+      // destaque relia as mil entregas, traduzia e formatava mil rotulos e
+      // reconciliava tudo. Quem acompanha a selecao sao os efeitos dela
+      // (`reconcileRichPins("selection")`, o balao e `applyRunDetail`).
+      const focusId = clearSelectionRef.current.selectedId;
+      const selectedRunId = focusId
+        ? (runPlan.byDelivery.get(focusId)?.run.id ?? null)
         : null;
       const rebuilt = () => diag.count("sourceGeometryRebuilds");
 
@@ -1581,7 +1590,6 @@ export const LeafletDeliveryMap = memo(
       courierColor,
       couriersById,
       showDelivered,
-      selectedId,
       reconcileRichPins,
       applyRunDetail,
       diag,
