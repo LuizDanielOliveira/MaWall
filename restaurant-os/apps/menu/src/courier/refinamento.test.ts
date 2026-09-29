@@ -348,7 +348,10 @@ const documentOf = (html: string): Document =>
   new JSDOM(`<!doctype html><body>${html}</body>`).window.document;
 
 test("V3-UX07: a faixa de conexao so fala de estado — 'Atualizado ha N min' nao e regiao viva; a queda e a volta sao", () => {
-  const base = ready({ ...view(), sync: { revision: 10, channel: "changes-v1" } });
+  const base = ready({
+    ...view(),
+    sync: { revision: 10, channel: "changes-v1" },
+  });
   const conn = (connection: AppState["sync"]["connection"]) =>
     documentOf(
       renderApp(
@@ -426,7 +429,10 @@ function mediaBlocks(css: string): Array<{ query: string; body: string }> {
       else if (css[index] === "}") depth -= 1;
       index += 1;
     }
-    out.push({ query: match[1]!.trim(), body: css.slice(pattern.lastIndex, index - 1) });
+    out.push({
+      query: match[1]!.trim(),
+      body: css.slice(pattern.lastIndex, index - 1),
+    });
   }
   return out;
 }
@@ -632,7 +638,11 @@ test("V3-INC02 / V3-UX07 no portal: a correcao que chega com ele na rua e dita U
     await tick();
     assert.equal(announcer(), "Endereço de #D-1042 corrigido pela loja.");
     assert.match(
-      text(h.root.querySelector('.crun-stop[data-stop="del-1042"] .crun-stop__who')),
+      text(
+        h.root.querySelector(
+          '.crun-stop[data-stop="del-1042"] .crun-stop__who',
+        ),
+      ),
       /Rua Corrigida, 99.*Endereço corrigido pela loja/,
     );
     // A mesma vista de novo nao e outra correcao: nada muda no anunciador.
@@ -716,7 +726,9 @@ test("V3-UX02: nome, endereco, bairro e recado longos chegam inteiros ao cartao,
   const reported = doc.querySelector('.crun-stop[data-stop="del-1041"]');
   assert.ok(reported);
   assert.equal(
-    text(reported.querySelector(".crun-stop__meta > span:not(.crun-stop__state)")),
+    text(
+      reported.querySelector(".crun-stop__meta > span:not(.crun-stop__state)"),
+    ),
     LONG.reportedName,
   );
 });
@@ -764,7 +776,11 @@ test("V3-UX02: as folhas do portal nao cortam nem encolhem o essencial da parada
   // composto do seletor (".crun-stop-instructions b" estiliza o rotulo).
   const targets = (selector: string) =>
     selector.split(",").some((part) => {
-      const last = part.trim().split(/[\s>+~]+/).pop() ?? "";
+      const last =
+        part
+          .trim()
+          .split(/[\s>+~]+/)
+          .pop() ?? "";
       return ESSENTIAL.some((name) =>
         new RegExp(`\\.${name}(?![\\w-])`).test(last),
       );
@@ -772,18 +788,33 @@ test("V3-UX02: as folhas do portal nao cortam nem encolhem o essencial da parada
   const styled = rules.filter((rule) => targets(rule.selector));
   assert.ok(styled.length >= 10, `regras achadas: ${styled.length}`);
   for (const rule of styled) {
-    assert.doesNotMatch(rule.body, /text-overflow\s*:\s*ellipsis/, rule.selector);
+    assert.doesNotMatch(
+      rule.body,
+      /text-overflow\s*:\s*ellipsis/,
+      rule.selector,
+    );
     assert.doesNotMatch(rule.body, /line-clamp/, rule.selector);
     assert.doesNotMatch(rule.body, /white-space\s*:\s*nowrap/, rule.selector);
-    assert.doesNotMatch(rule.body, /overflow(-x)?\s*:\s*(hidden|clip)/, rule.selector);
+    assert.doesNotMatch(
+      rule.body,
+      /overflow(-x)?\s*:\s*(hidden|clip)/,
+      rule.selector,
+    );
     const size = /font-size\s*:\s*([^;]+)/.exec(rule.body)?.[1];
     if (size === undefined) continue;
     const px = fontPx(size, tokens);
-    assert.ok(px !== null, `${rule.selector}: font-size ${size} sem valor conhecido`);
+    assert.ok(
+      px !== null,
+      `${rule.selector}: font-size ${size} sem valor conhecido`,
+    );
     assert.ok(px >= 14, `${rule.selector}: ${size} = ${px} px`);
   }
   // Nome, endereco e recado quebram a palavra que sozinha nao cabe.
-  for (const name of ["crun-stop__name", "crun-stop__addr", "crun-stop-instructions"])
+  for (const name of [
+    "crun-stop__name",
+    "crun-stop__addr",
+    "crun-stop-instructions",
+  ])
     assert.ok(
       rules.some(
         (rule) =>

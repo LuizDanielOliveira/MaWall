@@ -106,7 +106,8 @@ describe('alerta de enxurrada no link publico', () => {
   it('endereco que nao vira ponto: alerta critico com a causa, na mesma linha por filial', async () => {
     const { signals, createOrUpdate } = build();
 
-    for (let i = 0; i < 3; i += 1) signals.addressLookupFailed(loja, 'geocoder');
+    for (let i = 0; i < 3; i += 1)
+      signals.addressLookupFailed(loja, 'geocoder');
     await drenar();
 
     expect(createOrUpdate).toHaveBeenCalledTimes(1);

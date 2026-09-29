@@ -951,31 +951,31 @@ export class PublicStoreController {
 
     try {
       return await this.quotes.quote(store, {
-      address: located.address,
-      // O texto que só o morador conhece é sanitizado aqui e viaja DENTRO do
-      // token: reenviá-lo no corpo do pedido deixaria a comanda dizer uma coisa
-      // e a cotação outra.
-      number: sanitizeText(dto.number, 12),
-      complement,
-      reference,
-      coordinate: located.coordinate,
-      inputsFingerprint,
-      /*
-       * O CUPOM ENTRA PELA ROTA QUE JÁ EXISTE, e sai DENTRO do token assinado
-       * (§D1) — pelo mesmo motivo da taxa: o corpo do pedido não informa
-       * dinheiro. Uma rota `POST /coupon/validate` anônima seria um oráculo de
-       * enumeração de códigos com resposta binária.
-       *
-       * `subtotalCents` viaja junto porque desconto percentual e piso mínimo
-       * são perguntas sobre a SACOLA, não sobre o endereço. Ele é o eco que a
-       * loja usa para decidir se mostra o campo de cupom: enquanto estes dois
-       * campos não atravessavam, o storefront escondia o campo em vez de
-       * oferecer um que responderia "não foi possível aplicar" a códigos
-       * válidos. Com esta linha, o cupom acende sem deploy novo da loja.
-       */
-      couponCode: release.PUBLIC_COUPON ? dto.couponCode : undefined,
-      subtotalCents: release.PUBLIC_COUPON ? dto.subtotalCents : undefined,
-    });
+        address: located.address,
+        // O texto que só o morador conhece é sanitizado aqui e viaja DENTRO do
+        // token: reenviá-lo no corpo do pedido deixaria a comanda dizer uma coisa
+        // e a cotação outra.
+        number: sanitizeText(dto.number, 12),
+        complement,
+        reference,
+        coordinate: located.coordinate,
+        inputsFingerprint,
+        /*
+         * O CUPOM ENTRA PELA ROTA QUE JÁ EXISTE, e sai DENTRO do token assinado
+         * (§D1) — pelo mesmo motivo da taxa: o corpo do pedido não informa
+         * dinheiro. Uma rota `POST /coupon/validate` anônima seria um oráculo de
+         * enumeração de códigos com resposta binária.
+         *
+         * `subtotalCents` viaja junto porque desconto percentual e piso mínimo
+         * são perguntas sobre a SACOLA, não sobre o endereço. Ele é o eco que a
+         * loja usa para decidir se mostra o campo de cupom: enquanto estes dois
+         * campos não atravessavam, o storefront escondia o campo em vez de
+         * oferecer um que responderia "não foi possível aplicar" a códigos
+         * válidos. Com esta linha, o cupom acende sem deploy novo da loja.
+         */
+        couponCode: release.PUBLIC_COUPON ? dto.couponCode : undefined,
+        subtotalCents: release.PUBLIC_COUPON ? dto.subtotalCents : undefined,
+      });
     } catch (error) {
       lookupFailed(error);
       throw error;
