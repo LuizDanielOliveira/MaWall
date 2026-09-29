@@ -8,7 +8,8 @@
  * headless por CDP, mesmo duble dos endpoints (`benchFixtureScript`) — aqui
  * com o SERVIDOR SIMULADO DOS COMANDOS ligado (despachar e recolher respondem
  * 200 na forma de `api.ts`, com latencia configuravel em TODA resposta de
- * `/api/delivery/*`). Nada sai para a rede.
+ * `/api/delivery/*`). Imagens/tiles nativos ainda podem acessar a rede;
+ * para isolamento completo execute o Chromium em rede desabilitada.
  *
  * CENARIOS (`--scenarios=a,b`; padrao: todos menos `permanencia`):
  *  - `comandos` (P04, P36): no perfil pico, despachar (linha -> planejador ->
@@ -43,10 +44,10 @@
  *    instantaneo do heap por construtor (contagem, bytes proprios e retidos;
  *    nenhum conteudo de string sai da pagina para o relatorio).
  *
- * O QUE NAO MEDE: Mapbox e tiles (sem rede, a tela cai no Leaflet), GPU real
- * (`--disable-gpu`), servidor real (os comandos sao respondidos pelo duble e o
- * instantaneo nao muda depois deles) e aparelho de loja. Os numeros sao da
- * propria app numa CPU compartilhada de 4 vCPUs.
+ * Nao mede servidor real nem aparelho de loja. Mapbox exige token publico
+ * valido e nao esta na fixture. GPU software e o padrao; --gpu=hardware pede
+ * aceleracao e o CDP registra o renderer efetivo. CPU/RAM e eventual limite
+ * do conteiner devem acompanhar a evidencia, nunca ser presumidos.
  *
  * Saida: docs/reviews/entregas-v2-2026-09-26/bench/cenario-<nome>.json e .md.
  * Flags: --scenarios=a,b --runs=N --seed=N --hidden-min=5 --soak-min=30
@@ -82,9 +83,11 @@ import {
   heapCycles,
   key,
   launchChromium,
+  gpuInfo,
   mouse,
   panZoomMap,
   parseViewport,
+  parseGpu,
   rectOf,
   resolveChromium,
   scrollDock,
@@ -165,18 +168,22 @@ function instrumentScript() {
       const classes = typeof target.className === "string" ? target.className.trim().split(/\\s+/).slice(0, 3).join(".") : "";
       return target.tagName.toLowerCase() + (classes ? "." + classes : "");
     };
-    // Do toque ao proximo quadro: o ouvinte em CAPTURA roda antes do React;
-    // o rAF marca o inicio do quadro seguinte e o MessageChannel, o fim dele
-    // (depois da pintura). E a parte do INP que a tela controla.
+    // O ouvinte em CAPTURA roda antes do React; rAF + MessageChannel marca
+    // uma oportunidade de feedback. Esse fence nao prova que um quadro foi
+    // rasterizado/apresentado; Event Timing e trace sao evidencias separadas.
     bench.interactions = [];
     for (const type of ["pointerdown", "click", "keydown"]) {
       document.addEventListener(type, (event) => {
-        const entry = { type, target: describe(event.target), at: event.timeStamp, nextFrameMs: null, afterPaintMs: null };
+        const entry = { type, target: describe(event.target), deliveryId: event.target instanceof Element ? event.target.closest("[data-delivery-id]")?.getAttribute("data-delivery-id") ?? null : null, at: event.timeStamp, nextFrameMs: null, afterPaintMs: null };
         bench.interactions.push(entry);
         requestAnimationFrame((frameAt) => {
           entry.nextFrameMs = frameAt - event.timeStamp;
           const channel = new MessageChannel();
-          channel.port1.onmessage = () => { entry.afterPaintMs = performance.now() - event.timeStamp; };
+          channel.port1.onmessage = () => {
+            entry.afterPaintMs = performance.now() - event.timeStamp;
+            channel.port1.close();
+            channel.port2.close();
+          };
           channel.port2.postMessage(0);
         });
       }, { capture: true });
@@ -556,8 +563,38 @@ async function flingMap(page) {
 
 /** O toque no alvo, com o instante (performance.now da pagina) do pointerdown. */
 async function tapAndStamp(page, selector) {
-  const box = await rectOf(page, selector);
+  let box = await rectOf(page, selector);
   if (!box) return null;
+  // scrollIntoView desbloqueia content-visibility: a altura real dos
+  // cartoes pode mover o alvo no proximo quadro. A coordenada antiga tocava
+  // outra linha, e era registrada como um comando que nunca abriu painel.
+  // Estabilizar o alvo e preparacao do gesto, ANTES do pointerdown medido.
+  let stable = false;
+  let settledFrames = 0;
+  await mouse(page, "mouseMoved", box.x, box.y);
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    await evaluate(
+      page,
+      "new Promise(resolve => requestAnimationFrame(() => resolve(true)))",
+    );
+    const next = await rectOf(page, selector, { scroll: false });
+    if (!next) return null;
+    const hit = await evaluate(
+      page,
+      `(() => {
+      const target = document.querySelector(${JSON.stringify(selector)});
+      return target?.contains(document.elementFromPoint(${next.x}, ${next.y})) ?? false;
+    })()`,
+    );
+    settledFrames =
+      hit && Math.abs(next.x - box.x) < 0.5 && Math.abs(next.y - box.y) < 0.5
+        ? settledFrames + 1
+        : 0;
+    stable = settledFrames >= 3;
+    box = next;
+    if (stable) break;
+  }
+  if (!stable) throw new Error(`BENCH_TARGET_NOT_STABLE: ${selector}`);
   const before = await bench(page, "bench.interactions.length");
   await click(page, box.x, box.y);
   await delay(30);
@@ -587,7 +624,7 @@ async function tapNth(page, selector, index) {
 
 async function interactionAfter(page, pointerdown) {
   if (!pointerdown) return null;
-  // Espera o quadro depois da pintura (afterPaintMs) ou 3 s.
+  // Espera o proxy rAF + MessageChannel (campo historico afterPaintMs), ou 3 s.
   const deadline = Date.now() + 3_000;
   let entry = null;
   while (Date.now() < deadline) {
@@ -646,7 +683,23 @@ async function measureDispatch(page, { latencyMs, moving }) {
     latencyMs + WAIT.CONDITION_SLACK,
   );
   if (!plannerReady || plannerReady.metAt === null) {
-    return { ok: false, reason: "planejador sem rota para confirmar", target };
+    return {
+      ok: false,
+      reason: "planejador sem rota para confirmar",
+      target,
+      openTap,
+      openInteraction,
+      plannerOpen,
+      diagnostics: await evaluate(
+        page,
+        `({
+        planner: document.querySelector(".rd-route-planner")?.innerText ?? null,
+        requests: globalThis.__mawallBench?.requests?.slice(-12) ?? [],
+        errors: globalThis.__mawallBench?.errors ?? []
+        , interactions: globalThis.__mawallBench?.interactions?.slice(-8) ?? []
+      })`,
+      ),
+    };
   }
   await delay(250);
   await bench(
@@ -837,6 +890,20 @@ async function scenarioInspector(context) {
         5_000,
       );
       await delay(800);
+      const readCanonical = () =>
+        bench(
+          page,
+          `({
+        activeTab: document.querySelector('.rd-tabs .rd-tab[aria-pressed="true"]')?.getAttribute('data-tone') ?? null,
+        search: document.querySelector('.rd-triage-search input')?.value ?? null,
+        inspectorCount: document.querySelectorAll('#rd-inspector').length,
+        runIds: Array.from(document.querySelectorAll('.rd-panel .rd-dock-scroll .rd-run-card')).map((node) => node.dataset.runId),
+        leafletMaps: document.querySelectorAll('.rd-map.leaflet-container').length,
+        mapboxCanvases: document.querySelectorAll('.mapboxgl-canvas').length,
+        bodyOverflow: document.body.style.overflow,
+      })`,
+        );
+      const canonicalBefore = await readCanonical();
       const before = await domCounters(page);
       const cycles = [];
       const threadBefore = await mainThreadMetrics(page);
@@ -932,8 +999,15 @@ async function scenarioInspector(context) {
       const threadAfter = await mainThreadMetrics(page);
       const mainThread = mainThreadDelta(threadBefore, threadAfter, 0);
       const afterInspector = await domCounters(page);
+      const canonicalAfterInspector = await readCanonical();
       const tabs = await heapCycles(page, 20);
       const afterTabs = await domCounters(page);
+      const canonicalAfterTabs = await readCanonical();
+      const changedKeys = (after) =>
+        Object.keys(canonicalBefore).filter(
+          (key) =>
+            JSON.stringify(canonicalBefore[key]) !== JSON.stringify(after[key]),
+        );
       const errors = await runtimeErrors(page);
       runs.push({
         before,
@@ -943,6 +1017,13 @@ async function scenarioInspector(context) {
         tabs,
         errors,
         mainThread,
+        canonical: {
+          before: canonicalBefore,
+          afterInspector: canonicalAfterInspector,
+          afterTabs: canonicalAfterTabs,
+          changedAfterInspector: changedKeys(canonicalAfterInspector),
+          changedAfterTabs: changedKeys(canonicalAfterTabs),
+        },
       });
       process.stdout.write(
         `[inspetor] execucao ${run + 1}: ${cycles.filter((item) => item.ok).length}/20 ciclos · heap ${formatBytes(before.heapBytes)} -> ${formatBytes(afterInspector.heapBytes)} -> ${formatBytes(afterTabs.heapBytes)} · nos ${before.nodes} -> ${afterInspector.nodes} -> ${afterTabs.nodes} · ouvintes ${before.jsEventListeners} -> ${afterInspector.jsEventListeners} -> ${afterTabs.jsEventListeners}\n`,
@@ -1164,12 +1245,37 @@ async function shortRoutine(page, minute) {
 
 async function scenarioSoak(context) {
   const { options } = context;
+  const profile = options.soakProfile;
   let now = new Date().toISOString();
-  let snapshot = generateDeliverySnapshot("operacao", options.seed, { now });
+  let snapshot = generateDeliverySnapshot(profile, options.seed, { now });
   const opened = await openPage(context, { snapshot, mutations: false });
   const { page } = opened;
   const samples = [];
   const refreshes = [];
+  const requestTotals = new Map();
+  let fixtureRequests = 0;
+  const drainRequests = async () => {
+    const batch = await bench(
+      page,
+      `(() => {
+        const fixtureCount = bench.requests.length;
+        const gate = globalThis.__restaurantOsQuality?.requests || [];
+        const counts = {};
+        for (const list of [bench.requests, gate]) {
+          for (const request of list) {
+            const path = request.method + " " + request.path;
+            counts[path] = (counts[path] || 0) + 1;
+          }
+          list.length = 0;
+        }
+        return { fixtureCount, counts };
+      })()`,
+    );
+    fixtureRequests += batch.fixtureCount;
+    for (const [path, count] of Object.entries(batch.counts))
+      requestTotals.set(path, (requestTotals.get(path) || 0) + count);
+    return fixtureRequests;
+  };
   /*
    * O QUE CRESCE (29/09/2026). A permanencia de 30 min ficou inconclusiva
    * (heap subindo ~50 KiB/min, degrau unico de +42 ouvintes no minuto 28).
@@ -1180,6 +1286,33 @@ async function scenarioSoak(context) {
    */
   const heapSnapshots = [];
   const heapClasses = [];
+  const startedAt = new Date().toISOString();
+  const checkpoint = (status, error = null) =>
+    writeJsonReport(
+      resolve(context.outDir, "cenario-permanencia-progress.json"),
+      {
+        bench: "delivery-scenarios",
+        scenario: "permanencia",
+        status,
+        startedAt,
+        capturedAt: new Date().toISOString(),
+        settings: options,
+        environment: context.environment,
+        profile,
+        completedMinutes: samples.at(-1)?.minute ?? 0,
+        error,
+        snapshot: snapshotSummary(snapshot),
+        instrumentation: {
+          requestHistory:
+            "Drained each minute into bounded endpoint totals outside the page",
+          fixtureRequests,
+          requestsByPath: [...requestTotals],
+        },
+        refreshes,
+        samples,
+        heapSnapshots,
+      },
+    );
   if (options.heapDumpDir)
     await mkdir(options.heapDumpDir, { recursive: true });
   const takeHeap = async (minute) => {
@@ -1247,7 +1380,12 @@ async function scenarioSoak(context) {
       minute % options.heapEvery === 0 ||
       minute === options.soakMin);
   try {
+    // A permanencia nao consulta corpos CDP. NetworkResourcesData guardava
+    // respostas de tiles no heap do renderer; desligar o dominio libera so
+    // essa instrumentacao, sem impedir rede/fetch/cache ou alterar o app.
+    await page.send("Network.disable");
     const started = Date.now();
+    await drainRequests();
     const baseline = await domCounters(page);
     let census = await listenerCensus(page);
     const baselineCensus = census;
@@ -1256,18 +1394,19 @@ async function scenarioSoak(context) {
       ...baseline,
       window: null,
       diag: await bench(page, "bench.mapDiag()"),
-      requests: await bench(page, "bench.requests.length"),
+      requests: fixtureRequests,
       census: census?.error
         ? { error: census.error }
         : { total: census.total, targets: census.targets },
     });
     if (heapDue(0)) await takeHeap(0);
+    await checkpoint("running");
     for (let minute = 1; minute <= options.soakMin; minute += 1) {
       if (minute % 5 === 0) {
         // Instantaneo renovado: mesma semente, `now` novo. Troca em voo pelo
         // duble (a proxima leitura da tela ve o novo).
         now = new Date().toISOString();
-        snapshot = generateDeliverySnapshot("operacao", options.seed, { now });
+        snapshot = generateDeliverySnapshot(profile, options.seed, { now });
         const json = JSON.stringify(snapshot);
         await evaluate(
           page,
@@ -1291,6 +1430,7 @@ async function scenarioSoak(context) {
       const wait = target - Date.now();
       if (wait > 0) await delay(wait);
       const window = await bench(page, `bench.stopWindow("minute")`);
+      await drainRequests();
       const counters = await domCounters(page);
       const nextCensus = await listenerCensus(page);
       // O CONTADOR DE NOVO, LOGO DEPOIS DO CENSO. `jsEventListeners` conta
@@ -1316,7 +1456,7 @@ async function scenarioSoak(context) {
         routineMs: Date.now() - routineStart,
         window: summarizeWindow(window),
         diag: await bench(page, "bench.mapDiag()"),
-        requests: await bench(page, "bench.requests.length"),
+        requests: fixtureRequests,
         errors: (await runtimeErrors(page)).length,
         mapZoom: await bench(page, MAP_ZOOM_EXPRESSION),
         census: nextCensus?.error
@@ -1329,6 +1469,7 @@ async function scenarioSoak(context) {
       };
       if (!nextCensus?.error) census = nextCensus;
       samples.push(sample);
+      await checkpoint("running");
       const moved = sample.census.diff?.changes ?? [];
       process.stdout.write(
         `[permanencia] min ${minute}: heap ${formatBytes(sample.heapBytes)} (apos o censo ${formatBytes(sample.afterCensus.heapBytes)}) · nos ${sample.nodes} · ouvintes ${sample.jsEventListeners} (apos o censo ${sample.afterCensus.jsEventListeners}; censo ${sample.census.total ?? sample.census.error}${sample.census.diff ? `, ${sample.census.diff.totalDelta >= 0 ? "+" : ""}${sample.census.diff.totalDelta}` : ""}) · long tasks ${sample.window?.longtasks.count} (${formatMs(sample.window?.longtasks.totalMs)} ms) · rAF p95 ${formatMs(sample.window?.raf.p95)} ms · loops ${sample.diag?.loopsAlive ?? "—"} · erros ${sample.errors}\n` +
@@ -1358,6 +1499,7 @@ async function scenarioSoak(context) {
               : "") +
             "\n",
         );
+        await checkpoint("running");
       }
     }
     const errors = await runtimeErrors(page);
@@ -1392,17 +1534,11 @@ async function scenarioSoak(context) {
         : null;
     // Leituras por endpoint na permanencia inteira (P32/F03): a tela le por
     // intervalo, nao por cartao — contagem do duble da central e do gate.
-    const requestsByPath = await bench(
-      page,
-      `(() => {
-        const all = [...bench.requests, ...((globalThis.__restaurantOsQuality && globalThis.__restaurantOsQuality.requests) || [])];
-        const counts = {};
-        for (const r of all) { const k = r.method + " " + r.path; counts[k] = (counts[k] || 0) + 1; }
-        return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-      })()`,
-    );
+    await drainRequests();
+    const requestsByPath = [...requestTotals].sort((a, b) => b[1] - a[1]);
+    await checkpoint("complete");
     return {
-      profile: "operacao",
+      profile,
       soakMin: options.soakMin,
       requestsByPath,
       snapshot: snapshotSummary(snapshot),
@@ -1417,6 +1553,9 @@ async function scenarioSoak(context) {
         final: topCensus(census),
       },
     };
+  } catch (error) {
+    await checkpoint("failed", String(error?.message ?? error));
+    throw error;
   } finally {
     await opened.close();
   }
@@ -1444,6 +1583,34 @@ const medMax = (values, format = formatMs) => {
 };
 
 function commandsMarkdown(result) {
+  const p95Rows = result.cells.flatMap((cell) =>
+    ["planner", "dispatch", "collect"].map((command) => {
+      const interactions = cell.runs.map((run) =>
+        command === "planner"
+          ? run.dispatch.open?.interaction
+          : command === "dispatch"
+            ? run.dispatch.confirm?.interaction
+            : run.collect.interaction,
+      );
+      const paint = percentiles(
+        interactions.map((entry) => entry?.afterPaintMs),
+      );
+      const event = percentiles(
+        interactions.map((entry) => entry?.eventTiming?.duration),
+      );
+      return [
+        `${cell.latencyMs} ms`,
+        cell.moving ? "em movimento" : "parado",
+        command,
+        `${paint.n}/${cell.runs.length}`,
+        formatMs(paint.p95),
+        formatMs(paint.max),
+        `${event.n}/${cell.runs.length}`,
+        formatMs(event.p95),
+        formatMs(event.max),
+      ];
+    }),
+  );
   const rows = result.cells.map((cell) => {
     const d = cell.runs.map((run) => run.dispatch);
     const c = cell.runs.map((run) => run.collect);
@@ -1506,10 +1673,10 @@ function commandsMarkdown(result) {
         "latencia",
         "mapa",
         "concluidos (desp. · rec.)",
-        "despachar: toque -> quadro pintado",
+        "despachar: toque -> proxy de feedback (rAF + canal)",
         "despachar: tela mostra 'Despachando'",
         "despachar: planejador fecha (resposta aplicada)",
-        "recolher: toque -> quadro pintado",
+        "recolher: toque -> proxy de feedback (rAF + canal)",
         "recolher: botao em andamento",
         "recolher: 'Recolhido' na tela",
         "long tasks na janela (n)",
@@ -1524,12 +1691,31 @@ function commandsMarkdown(result) {
       [
         "latencia",
         "mapa",
-        "toque -> quadro pintado",
+        "toque -> proxy de feedback (rAF + canal)",
         "painel visivel",
         "rota pronta para confirmar",
       ],
       plannerRows,
     ),
+    "",
+    "### Percentis por celula (sem substituir p95 por media)",
+    "",
+    markdownTable(
+      [
+        "latencia",
+        "mapa",
+        "acao",
+        "amostras do proxy",
+        "proxy p95 (ms)",
+        "proxy max (ms)",
+        "amostras Event Timing",
+        "Event Timing p95 (ms)",
+        "Event Timing max (ms)",
+      ],
+      p95Rows,
+    ),
+    "",
+    "Event Timing tem limiar de 16 ms. Entradas ausentes permanecem ausentes, nao viram zero; a tabela informa o denominador observado. Percentis com cinco interacoes sao estimativas de laboratorio, nao INP de campo.",
     "",
     `Event Timing (entradas >= 16 ms, minimo da API): ${reported.length} de ${eventTimings.length} toques de comando geraram entrada; ` +
       (reported.length
@@ -1557,6 +1743,21 @@ function inspectorMarkdown(result) {
     "## Inspetor e doca abertos repetidamente (P21)",
     "",
     `Perfil **operacao** (${result.snapshot.deliveries} entregas, ${result.snapshot.runs} corridas), vista "Na rua". Por execucao: 20 ciclos abrir (botao "..." do cartao, alternando cartoes) / fechar (Escape) do inspetor, depois 20 ciclos Saidas <-> Na rua (desmonta e remonta os cartoes). Contadores apos \`HeapProfiler.collectGarbage\`: antes -> depois do inspetor -> depois das abas.`,
+    "",
+    "O JSON compara o estado canonico de DOM antes/depois: aba, busca, ids ordenados das corridas, inspetor fechado, quantidade de mapas e overflow do body. Foco e tempos seguem medidos separadamente; o relogio de negocio nao e congelado.",
+    "",
+    markdownTable(
+      [
+        "execucao",
+        "campos alterados apos inspetor",
+        "campos alterados apos abas",
+      ],
+      result.runs.map((run, index) => [
+        String(index + 1),
+        run.canonical?.changedAfterInspector.join(", ") || "nenhum",
+        run.canonical?.changedAfterTabs.join(", ") || "nenhum",
+      ]),
+    ),
     "",
     markdownTable(
       [
@@ -1764,7 +1965,7 @@ function soakMarkdown(result) {
   return [
     `## ${result.soakMin} minutos de operacao (P05)`,
     "",
-    `Perfil **operacao**. A cada minuto: rolar a doca, 2 selecoes, alternar Na rua/Recolher (abrindo e fechando o inspetor na vista Na rua), voltar a Saidas, pan + zoom; o resto do minuto parado (a tela continua lendo o instantaneo no intervalo dela). Instantaneo renovado nos minutos ${result.refreshes.map((r) => r.minute).join(", ") || "—"} (mesma semente, \`now\` novo). Contadores apos \`collectGarbage\`.`,
+    `Perfil **${result.profile}**. A cada minuto: rolar a doca, 2 selecoes, alternar Na rua/Recolher (abrindo e fechando o inspetor na vista Na rua), voltar a Saidas, pan + zoom; o resto do minuto parado (a tela continua lendo o instantaneo no intervalo dela). Instantaneo renovado nos minutos ${result.refreshes.map((r) => r.minute).join(", ") || "—"} (mesma semente, \`now\` novo). Contadores apos \`collectGarbage\`.`,
     "",
     markdownTable(
       [
@@ -2005,6 +2206,7 @@ async function main() {
     "seed",
     "hidden-min",
     "soak-min",
+    "soak-profile",
     "heap-every",
     "heap-dump-dir",
     "latencies",
@@ -2013,6 +2215,8 @@ async function main() {
     "out",
     "trace",
     "quality",
+    "gpu",
+    "dist",
   ]);
   const scenarios = parseList(flags.scenarios) ?? DEFAULT_SCENARIOS;
   for (const scenario of scenarios) {
@@ -2027,6 +2231,7 @@ async function main() {
     seed: parseInteger(flags.seed, 1, "seed"),
     hiddenMin: parseInteger(flags["hidden-min"], 5, "hidden-min"),
     soakMin: parseInteger(flags["soak-min"], 30, "soak-min"),
+    soakProfile: flags["soak-profile"] ?? "operacao",
     // Instantaneo do heap a cada N minutos da permanencia (0 desliga).
     heapEvery: parseInteger(flags["heap-every"], 5, "heap-every"),
     heapDumpDir:
@@ -2038,16 +2243,23 @@ async function main() {
       (value) => parseInteger(value, 0, "latencies"),
     ),
     viewport: parseViewport(flags.viewport),
+    gpu: parseGpu(flags.gpu),
+    dist: resolve(
+      root,
+      typeof flags.dist === "string" ? flags.dist : "apps/web/dist",
+    ),
     trace: typeof flags.trace === "string" ? resolve(flags.trace) : null,
     // So o cenario `comandos`: fixa o modo do mapa (o `qualidade` ja roda os
     // tres). Sem a flag, o automatico, como o operador abre a Central.
     commandQuality: parseQuality(flags.quality),
   };
+  if (!["operacao", "pico", "estresse"].includes(options.soakProfile))
+    throw new Error(`BENCH_INVALID_SOAK_PROFILE: ${options.soakProfile}`);
   const outDir = resolve(
     root,
     typeof flags.out === "string" ? flags.out : DEFAULT_OUT,
   );
-  const distIndex = resolve(root, "apps/web/dist/index.html");
+  const distIndex = resolve(options.dist, "index.html");
   if (!existsSync(distIndex)) {
     process.stderr.write(
       "WEB_BUILD_MISSING: gere o build antes (pnpm --filter web build)\n",
@@ -2068,7 +2280,7 @@ async function main() {
   try {
     const previewPort = await availablePort();
     const previewUrl = `http://127.0.0.1:${previewPort}`;
-    preview = await startCompressedPreview(previewPort);
+    preview = await startCompressedPreview(previewPort, options.dist);
     await waitForHttp(
       `${previewUrl}/login`,
       WAIT.PREVIEW_NOT_READY,
@@ -2084,6 +2296,7 @@ async function main() {
       userDataDirectory: profileDirectory,
       headful: false,
       viewport: options.viewport,
+      gpu: options.gpu,
     });
     const browserOutput = captureOutput(browser);
     browserVersion = await waitForBrowserJson({
@@ -2094,12 +2307,19 @@ async function main() {
       browserOutput,
     });
     browserCdp = await CdpClient.connect(browserVersion.webSocketDebuggerUrl);
+    environment.gpu = await gpuInfo(browserCdp);
     const context = {
       browserCdp,
       port,
       previewUrl,
       fixtureScript: authenticatedQualityFixtureScript(),
       options,
+      outDir,
+      environment: {
+        ...environment,
+        chromium: browserVersion.Browser,
+        distMtime,
+      },
     };
     for (const scenario of scenarios) {
       const startedAt = new Date().toISOString();
@@ -2132,9 +2352,9 @@ async function main() {
         "",
         environmentLines(environment, {
           Chromium: `${browserVersion.Browser} (${executable})`,
-          Viewport: `${options.viewport.width}×${options.viewport.height}, headless, \`--disable-gpu\``,
+          Viewport: `${options.viewport.width}×${options.viewport.height}, headless, GPU solicitada: ${options.gpu} (CDP no JSON)`,
           "Modo do mapa":
-            "leaflet (sem token Mapbox; tiles indisponiveis sem rede)",
+            "leaflet (fixture sem token Mapbox; acesso a tiles depende da rede do ambiente)",
           "Build (dist/index.html)": distMtime,
           Execucao: `${startedAt} -> ${document.finishedAt}`,
         }),
@@ -2144,8 +2364,8 @@ async function main() {
         "## Limitacoes",
         "",
         "- Servidor SIMULADO: despachar e recolher respondem 200 na forma de `api.ts`, mas o instantaneo nao muda depois do comando; a coerencia do servidor e das corridas e provada pelas suites de integracao da API, nao aqui.",
-        "- Sem Mapbox nem tiles (sem rede): Leaflet com tiles falhando. Sem GPU (`--disable-gpu`), CPU compartilhada de 4 vCPUs: medianas valem mais que maximos.",
-        "- `toque -> quadro pintado` e medido na pagina (ouvinte em captura + rAF + MessageChannel); nao e o INP de campo de um aparelho de loja.",
+        "- Fixture sem token Mapbox; imagens/tiles nativos nao sao interceptados pelo mock HTTP. Informe se a rede externa foi bloqueada no ambiente. Software e o padrao; hardware e opt-in. GPU efetiva, CPU e RAM estao no JSON; a flag sozinha nao comprova aceleracao.",
+        "- `toque -> proxy de feedback (rAF + canal)` e medido na pagina (ouvinte em captura + rAF + MessageChannel). E um proxy, nao uma prova de rasterizacao/apresentacao, nem INP de campo. Aceite visual exige Event Timing valido junto do estado ocupado observado e/ou trace de DrawFrame/apresentacao em ensaio separado. Campos raw afterPaintMs permanecem por compatibilidade.",
         "",
         `Dados brutos: \`${jsonPath.replace(`${root}/`, "")}\`.`,
       ].join("\n");
