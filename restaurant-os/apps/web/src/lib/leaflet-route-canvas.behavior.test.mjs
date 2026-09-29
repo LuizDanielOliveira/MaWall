@@ -95,6 +95,10 @@ test("V4: crescer para mil paradas preserva rotas, motos e progresso em um canva
   await engine.settle();
   assert.equal(routePaths(engine).length, count);
   assert.equal(engine.maps.length, 1);
+  await engine.React.act(async () =>
+    engine.document.querySelector(".rd-map-destinations summary").click(),
+  );
+  await engine.settle();
   const light = engine.document.querySelectorAll(
     ".rd-map-light-list li",
   ).length;

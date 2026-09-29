@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./leaflet-map-theme.css";
+import { MapLightDestinations } from "./MapLightDestinations";
 import type { DeliveryOverview, DeliveryRouteOption } from "../../lib/api";
 import {
   MAP_LOOP_STEP_LITE_MS,
@@ -2132,26 +2133,12 @@ export const LeafletDeliveryMap = memo(
     return (
       <>
         <div ref={mapRef} className="rd-map rd-leaflet-map" />
-        {/* OS PINOS LEVES EM TEXTO (par do Mapbox): um circulo em canvas nao
-            entra no Tab nem e lido. A lista, visualmente oculta e nunca
-            `display: none`, devolve a cada um o rotulo e o clique do pino
-            rico — a lista do mapa continua completa. */}
         {lightPins.length > 0 ? (
-          <ul
-            className="ros-sr-only rd-map-light-list"
-            aria-label={t("delivery.map.lightPinsList")}
-          >
-            {lightPins.map((pin) => (
-              <li key={pin.id}>
-                <button
-                  type="button"
-                  onClick={() => onSelectRef.current(pin.id)}
-                >
-                  {pin.label}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <MapLightDestinations
+            pins={lightPins}
+            label={t("delivery.map.lightPinsList")}
+            onSelect={onSelectRef}
+          />
         ) : null}
       </>
     );

@@ -127,6 +127,11 @@ test("tema escuro filtra apenas tiles e preserva mapa/camera; movimentos explici
   const marker = host.querySelector(".leaflet-marker-icon");
   assert.ok(marker, "origin marker should remain outside the raster layer");
   assert.equal(dom.window.getComputedStyle(tile).filter, "none");
+  assert.equal(
+    dom.window.getComputedStyle(tile).transition,
+    "filter 180ms ease-out",
+    "native Leaflet opacity interpolation must not start another CSS fade",
+  );
   const initialFitCount = fitCalls.length;
   const initialPanCount = panCalls.length;
   dom.window.document.documentElement.dataset.theme = "dark";

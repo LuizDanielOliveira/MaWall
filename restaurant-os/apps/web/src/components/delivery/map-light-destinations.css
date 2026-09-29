@@ -1,0 +1,73 @@
+/* Separate from the zoom/recenter rail and the dock. Native details owns Tab
+   visibility; the list is mounted only while the operator asks to read it. */
+[data-ui-version="2"] .rd-map-destinations {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: 4.5rem;
+  inset-inline-end: 4.5rem;
+  inline-size: min(20rem, calc(100% - var(--rd-dock-w) - 6.5rem));
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+}
+
+[data-ui-version="2"] .rd-map-destinations summary {
+  min-block-size: 2.75rem;
+  padding: 0.625rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+[data-ui-version="2"] .rd-map-light-list {
+  max-block-size: min(
+    20rem,
+    max(2.75rem, calc(100dvh - var(--ros-shell-topbar-h, 78px) - 18rem))
+  );
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+[data-ui-version="2"] .rd-map-light-list button {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0.625rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-map-destinations :is(summary, button):focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: -3px;
+}
+
+[data-ui-version="2"]
+  .rd-page:is([data-inspector="true"], [data-planning="true"])
+  .rd-map-destinations {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  [data-ui-version="2"] .rd-map-destinations {
+    inset-inline: 1rem 7.75rem;
+    inline-size: auto;
+  }
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-map-destinations {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 35rem) {
+  [data-ui-version="2"] .rd-map-destinations {
+    inset-inline-end: 12rem;
+  }
+}

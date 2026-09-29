@@ -3,9 +3,9 @@
    em suas camadas originais. Nenhum tile e baixado novamente ao trocar tema. */
 .rd-leaflet-map .rd-leaflet-basemap .leaflet-tile {
   filter: none;
-  transition:
-    opacity 160ms linear,
-    filter 180ms ease-out;
+  /* Leaflet interpola opacity por frame. Uma segunda transicao CSS reinicia
+     o fade a cada escrita e multiplica eventos de transicao durante o zoom. */
+  transition: filter 180ms ease-out;
 }
 
 [data-theme="dark"] .rd-leaflet-map .rd-leaflet-basemap .leaflet-tile {

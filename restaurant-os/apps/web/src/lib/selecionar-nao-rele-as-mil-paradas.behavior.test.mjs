@@ -80,7 +80,12 @@ test("V2-P11: cinco selecoes e um moveend com mil paradas — nenhuma releitura 
   console.log(`[V2-P11 selecao] pinos=${pins} ${JSON.stringify(report)}`);
 
   // Os pinos continuam la: a selecao nao tirou nada do mapa (o selecionado e
-  // rico, os outros continuam leves ou ricos).
+  // rico, os outros continuam leves ou ricos). A lista textual agora so
+  // monta quando solicitada; abrir continua expondo TODOS os destinos.
+  await engine.React.act(async () =>
+    engine.document.querySelector(".rd-map-destinations summary").click(),
+  );
+  await engine.settle();
   const light = engine.document.querySelectorAll(
     ".rd-map-light-list li",
   ).length;

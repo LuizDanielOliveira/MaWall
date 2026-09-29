@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { MapLightDestinations } from "./MapLightDestinations";
 import type {
   DeliveryCourier,
   DeliveryDto,
@@ -2105,7 +2106,9 @@ export const MapboxDeliveryMap = memo(
           ? [...zones].sort((a, b) => b.maxKm - a.maxKm)
           : [];
         const zoneColor = (index: number) =>
-          palette.zones[(sortedZones.length - 1 - index) % palette.zones.length];
+          palette.zones[
+            (sortedZones.length - 1 - index) % palette.zones.length
+          ];
         let zonesSignature = `${originLng}:${originLat}|`;
         sortedZones.forEach((zone, index) => {
           zonesSignature += `${zone.maxKm}:${zone.feeCents}:${zoneColor(index)}|`;
@@ -3392,49 +3395,36 @@ export const MapboxDeliveryMap = memo(
       );
 
       return (
-        <div className="rd-map rd-mbx-root" data-map-engine="mapbox">
-          <div ref={hostRef} className="rd-mbx-host" />
-          {loadFailed ? (
-            <div className="rd-mbx-status is-error" role="alert">
-              {t("delivery.map.mapboxError")}
-            </div>
-          ) : !styleReady ? (
-            <div className="rd-mbx-status">
-              {t("delivery.map.mapboxLoading")}
-            </div>
-          ) : null}
-          {styleReady && !loadFailed && mapAccessDenied ? (
-            <div
-              className="rd-mbx-access-warning"
-              role="status"
-              aria-live="polite"
-            >
-              {t("delivery.map.accessError")}
-            </div>
-          ) : null}
-          {/* OS PINOS LEVES EM TEXTO. Acima do teto de marcadores HTML o
-              destino e um circulo na camada do GL, sem elemento — e um circulo
-              nao entra no Tab nem e lido. Esta lista (visualmente oculta, nunca
-              `display: none`) devolve a cada um deles o mesmo rotulo do pino
-              rico e o mesmo clique: a lista do mapa continua completa. */}
+        <>
+          <div className="rd-map rd-mbx-root" data-map-engine="mapbox">
+            <div ref={hostRef} className="rd-mbx-host" />
+            {loadFailed ? (
+              <div className="rd-mbx-status is-error" role="alert">
+                {t("delivery.map.mapboxError")}
+              </div>
+            ) : !styleReady ? (
+              <div className="rd-mbx-status">
+                {t("delivery.map.mapboxLoading")}
+              </div>
+            ) : null}
+            {styleReady && !loadFailed && mapAccessDenied ? (
+              <div
+                className="rd-mbx-access-warning"
+                role="status"
+                aria-live="polite"
+              >
+                {t("delivery.map.accessError")}
+              </div>
+            ) : null}
+          </div>
           {lightPins.length > 0 ? (
-            <ul
-              className="ros-sr-only rd-map-light-list"
-              aria-label={t("delivery.map.lightPinsList")}
-            >
-              {lightPins.map((pin) => (
-                <li key={pin.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectRef.current(pin.id)}
-                  >
-                    {pin.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <MapLightDestinations
+              pins={lightPins}
+              label={t("delivery.map.lightPinsList")}
+              onSelect={onSelectRef}
+            />
           ) : null}
-        </div>
+        </>
       );
     },
   ),
