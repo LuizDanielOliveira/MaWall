@@ -5552,13 +5552,18 @@ html[data-rd-page] {
 }
 
 [data-ui-version="2"] .rd-collect-summary > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: baseline;
   gap: 0.25rem 0.75rem;
 }
 
+/* Com texto ampliado, o valor passa à próxima linha sem esmagar o rótulo. */
 [data-ui-version="2"] .rd-collect-summary dt {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
   color: var(--ros-text-muted);
   font-size: 0.6875rem;
   font-weight: 600;
@@ -5568,6 +5573,7 @@ html[data-rd-page] {
 
 [data-ui-version="2"] .rd-collect-summary dd {
   min-inline-size: 0;
+  max-inline-size: 100%;
   margin: 0;
   color: var(--ros-text);
   font-family: var(--ros-font-mono);
@@ -5577,10 +5583,6 @@ html[data-rd-page] {
 }
 
 /* A especie esperada e o numero grande — estavel e final, nunca animado. */
-[data-ui-version="2"] .rd-collect-cash {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 [data-ui-version="2"] .rd-collect-cash dd {
   display: grid;
   gap: 0.125rem;
