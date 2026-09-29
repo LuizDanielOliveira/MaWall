@@ -162,6 +162,6 @@ test("o html nao tem :has() e a doca escondida pelo planejador nao recalcula a f
   );
   assert.match(
     source,
-    /if \(scroll\.isConnected && scroll\.scrollTop !== top\) scroll\.scrollTop = top;/,
+    /if \(scroll\.isConnected && scroll\.scrollTop !== top\)\s+scroll\.scrollTop = top;/,
   );
 });

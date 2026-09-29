@@ -151,8 +151,15 @@ function round(n) {
   );
 }
 
-test("V3-PER02 (motor): 3 rodadas de GPS de 15 entregadores — zero vertice lido, zero setData, um Map, e o DOM escrito e so o das motos ao vivo", async () => {
+test("V3-PER02 (motor): 3 rodadas de GPS de 15 entregadores — zero vertice lido, zero setData, um Map, e o DOM escrito e so o das motos ao vivo", async (context) => {
   assert.ok(withGps.length >= 3, `a fixture precisa de GPS (${withGps.length})`);
+  // GPS e passagem do tempo sao eventos diferentes. O laco legitimo das
+  // motos simuladas roda a cada segundo mesmo com movimento reduzido; sob
+  // carga ele atravessava a terceira rodada e contaminava o censo de GPS.
+  // O relogio de parede fica fixo nesta fase; abaixo o avancamos de proposito
+  // para verificar que a simulacao segue funcionando, sem desligar o laco.
+  let wallNow = Date.parse(NOW);
+  context.mock.method(Date, "now", () => wallNow);
   const app = await mount(MapboxDeliveryMap, props(SNAPSHOT.couriers));
   const spy = spyDomWrites(window);
   try {
@@ -195,6 +202,7 @@ test("V3-PER02 (motor): 3 rodadas de GPS de 15 entregadores — zero vertice lid
         domWrites: spy.writes,
         nodesTouched: spy.touched.size,
         outsideLive: outside.length,
+        outsideKinds: outside.map((element) => element.className),
         live: liveRoots.length,
       });
     }
@@ -213,6 +221,26 @@ test("V3-PER02 (motor): 3 rodadas de GPS de 15 entregadores — zero vertice lid
     }
     assert.equal(fake.created.length, 1, "o GPS criou outro Map");
     assert.equal(map.removed, false);
+
+    // Controle positivo: o mesmo laco deve mover as motos simuladas quando
+    // o tempo avanca, independentemente de uma nova rodada de GPS.
+    const simulated = fake.aliveMarkers().filter((marker) =>
+      marker.element.querySelector(".rd-veh:not(.is-live)"),
+    );
+    assert.ok(simulated.length > 0, "a fixture tem motos simuladas");
+    const positionsBefore = simulated.reduce(
+      (sum, marker) => sum + marker.history.length,
+      0,
+    );
+    wallNow += 10_000;
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 1_050));
+    });
+    assert.ok(
+      simulated.reduce((sum, marker) => sum + marker.history.length, 0) >
+        positionsBefore,
+      "o relogio avanca a simulacao sem um evento de GPS",
+    );
 
     // A assinatura do alcance pela identidade nao cega o motor: um contorno
     // NOVO (o servidor recalculou) reescreve a fonte uma vez, e so ela.

@@ -176,7 +176,7 @@ test("so a secao (e a parte pura dela) le `settings.sinapseOutcome`", () => {
   ]);
 });
 
-test("a copia e honesta: contado, nunca percentual; sem economia nem causa; a entrega e o 'Entreguei'", () => {
+test("a copia e honesta: contado, nunca percentual; sem economia nem causa; a entrega usa a hora relatada na porta", () => {
   for (const part of [ptBROutcome, enUSOutcome]) {
     for (const key of keyPaths(part)) {
       const value = key.split(".").reduce((node, name) => node[name], part);
@@ -186,7 +186,8 @@ test("a copia e honesta: contado, nunca percentual; sem economia nem causa; a en
   const pt = ptBROutcome.settings.sinapseOutcome;
   assert.match(pt.p80, /\{\{covered\}\} de \{\{total\}\}/);
   assert.match(pt.disclaimer, /Não mede economia nem diz o que causou o quê/);
-  assert.match(pt.stops.delivered, /Entreguei/);
+  assert.match(pt.stops.delivered, /hora relatada na porta: \{\{count\}\}/);
+  assert.match(enUSOutcome.settings.sinapseOutcome.stops.delivered, /time reported at the door: \{\{count\}\}/);
   assert.match(pt.stops.unknown, /sem hora da porta/);
   assert.match(pt.band, /min · .* min/);
 });
