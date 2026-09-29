@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { loadComponent, mount } from "../../web/src/lib/test-support/component-harness.mjs";
+import { act, loadComponent, mount } from "../../web/src/lib/test-support/component-harness.mjs";
+import { pathFor } from "./state/steps.ts";
 
 // Exercise the real receipt DOM before the first tracking response arrives.
 // No production API or payment is contacted by these fixtures.
@@ -28,6 +29,59 @@ const base = {
   newOrderBlocked: false, onTrackingConfirmed: noop, onOrderSettled: noop,
   onNewOrder: noop, onViewMenu: noop,
 };
+
+test("the bank challenge opens its root document from the final tracking URL with a fresh one-use registry", async () => {
+  const previousUrl = window.location.href;
+  const previousOpen = window.open;
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const opened: Array<{ url: string; target: string | undefined }> = [];
+  const issuer = "https://acs.issuer.example/challenge";
+  const creq = "fixture+creq/value==";
+  const trackingPath = pathFor(base.slug, { step: "done", token: base.token });
+  window.history.replaceState(null, "", trackingPath);
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: window.localStorage });
+  window.open = (url, target) => { opened.push({ url: String(url), target }); return null; };
+  const before = Date.now();
+  const screen = await mount(DoneScreen, { ...base, cardChallenge: { url: issuer, creq } });
+  const keys: string[] = [];
+  try {
+    const button = screen.element.querySelector<HTMLButtonElement>(".shop-note.is-action button");
+    assert.ok(button);
+    assert.equal(opened.length, 0, "opening the receipt must not open the bank automatically");
+    for (let gesture = 0; gesture < 2; gesture++) {
+      await act(async () => button.click());
+      assert.equal(opened.length, gesture + 1);
+      const target = new URL(opened[gesture].url, window.location.href);
+      assert.equal(window.location.pathname, trackingPath);
+      assert.equal(target.pathname, "/3ds.html", "a relative link resolves under the tracking route and the production server returns 404");
+      assert.equal(target.origin, window.location.origin);
+      assert.equal(target.search, "");
+      assert.match(target.hash, /^#k=[0-9a-f]{32}$/);
+      assert.equal(opened[gesture].target, "_blank");
+      assert.ok(!opened[gesture].url.includes(issuer));
+      assert.ok(!opened[gesture].url.includes(creq));
+      const key = `mawall.3ds.${target.hash.slice(3)}`;
+      keys.push(key);
+      const record = JSON.parse(localStorage.getItem(key)!);
+      assert.equal(record.u, issuer);
+      assert.equal(record.c, creq);
+      assert.ok(record.exp >= before + 600_000);
+      assert.ok(record.exp <= Date.now() + 600_000);
+      // The challenge document consumes this key before posting. A second
+      // explicit gesture must create a new key, not revive that old record.
+      localStorage.removeItem(key);
+      assert.equal(localStorage.getItem(key), null);
+    }
+    assert.notEqual(keys[0], keys[1]);
+  } finally {
+    await screen.unmount();
+    for (const key of keys) localStorage.removeItem(key);
+    window.open = previousOpen;
+    window.history.replaceState(null, "", previousUrl);
+    if (previousStorage) Object.defineProperty(globalThis, "localStorage", previousStorage);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
+});
 
 for (const fulfillment of ["PICKUP", "DELIVERY", null]) {
   test(`receipt pending approval distinguishes receipt from acceptance (${fulfillment})`, async () => {

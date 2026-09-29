@@ -262,7 +262,7 @@ test("a tela do pedido grava o registro e manda so a chave no link", async () =>
   );
 
   assert.match(tela, /localStorage\.setItem\(\s*`mawall\.3ds\.\$\{chave\}`/);
-  assert.match(tela, /\.\/3ds\.html#k=\$\{chave\}/);
+  assert.match(tela, /window\.open\(`\/3ds\.html#k=\$\{chave\}`/);
   assert.doesNotMatch(
     tela,
     /3ds\.html#\$\{dados/,

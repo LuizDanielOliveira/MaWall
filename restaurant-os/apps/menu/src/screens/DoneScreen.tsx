@@ -1248,7 +1248,9 @@ export function DoneScreen({
                   // navegador). A aba abre e recusa com a frase certa, que e
                   // melhor que um botao que nao faz nada.
                 }
-                window.open(`./3ds.html#k=${chave}`, '_blank');
+                // A confirmacao vive em /pedir/:slug/p/:token; o documento
+                // estatico do desafio vive na raiz, independentemente da rota.
+                window.open(`/3ds.html#k=${chave}`, '_blank');
               }}
             >
               {t.track.challengeAction}
