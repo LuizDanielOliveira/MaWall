@@ -1776,7 +1776,7 @@
         border-color 120ms;
     }
     .crun-stop-details[open] > :not(summary),
-    .crun-navigation-options {
+    .crun-navigation-choice[open] > .crun-navigation-options {
       animation: crun-reveal 180ms ease-out;
     }
     @keyframes crun-reveal {
