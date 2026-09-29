@@ -44,3 +44,7 @@ scripts/baselines/
 
 # Fixtures que valem pelo conteudo LITERAL: reformatar muda o que o teste mede.
 **/__fixtures__/
+
+# Gerado de criterios.json por scripts/check-delivery-v3-criteria.mjs --write-trace;
+# um teste compara byte a byte com o que o gerador produz.
+docs/reviews/entregas-v3-2026-09-27/rastreabilidade.md

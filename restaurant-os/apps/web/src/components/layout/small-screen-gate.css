@@ -28,13 +28,20 @@
   inset: 0;
   z-index: 9998;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* O PALCO NAO ENCOLHE ABAIXO DO PROPRIO TEXTO (Entregas V3, V3-UX10).
+     Com `minmax(0, 1fr)` a linha do meio cabia a forca na janela baixa (720x450
+     de um monitor de 1440x900 com zoom de 200%): o palco transbordava a linha,
+     o titulo subia por cima da marca e o diagnostico descia por cima do ultimo
+     cartao. Com `1fr` (piso = conteudo) a grade cresce e a pagina rola. */
+  grid-template-rows: auto 1fr auto;
   gap: 20px;
   width: 100%;
   height: 100dvh;
   min-height: 100svh;
   padding: clamp(20px, 5vw, 34px);
   overflow-y: auto;
+  /* O "OS" fantasma sai pela direita de proposito; a rolagem e so vertical. */
+  overflow-x: hidden;
   isolation: isolate;
   background: var(--gate-canvas);
   color: var(--gate-ink);

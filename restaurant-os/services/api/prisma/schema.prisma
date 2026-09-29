@@ -470,6 +470,9 @@ enum TenantFeatureFlagKey {
   AI_CONTEXTUAL_DRAWER_ENABLED
   INTEGRATION_HUB_V2_ENABLED
   HELP_CENTER_ENABLED
+  /// Entregas V3 8.3: o tenant libera o ASSIST da Sinapse Chegada (teto do
+  /// tenant entre o do ambiente e o da filial). Padrao: desligado.
+  SINAPSE_ARRIVAL_ASSIST_ENABLED
 }
 
 enum KafkaInboxAttemptStatus {
@@ -788,6 +791,9 @@ model Tenant {
   billingPayments         BillingPayment[]
   billingEventReceipts    BillingEventReceipt[]
   featureFlagEvents       TenantFeatureFlagEvent[]
+  /// O recibo da corrida, revisao a revisao (Entregas V3 6.1): evidencia de
+  /// dinheiro, RESTRICT como a fatura e o pagamento.
+  runReceiptRevisions     DeliveryRunReceiptRevision[]
 
   @@index([lifecycleStatus])
 }
@@ -877,6 +883,11 @@ model Branch {
 
   couriers                Courier[]
   deliveryOrders          DeliveryOrder[]
+  deliveryRuns            DeliveryRun[]
+  sinapseArrivalConfig    SinapseArrivalBranchConfig?
+  sinapsePackaging        SinapsePackagingProfile[]
+  sinapseQualityRules     SinapseQualityRule[]
+  sinapseArrivalOutcomes  SinapseArrivalOutcome[]
   retentionHolds          DataRetentionHold[]
   retentionRuns           DataRetentionRun[]
   usageEvents             UsageEvent[]
@@ -2544,6 +2555,12 @@ model Courier {
   /// `http://` sumiria em silencio na tela.
   photoUrl String?
 
+  /// Sinapse Chegada (Entregas V3 8.4): quanto esta pessoa leva por corrida,
+  /// em "itens (aprox.)" (soma das quantidades), e quantas paradas. `null` =
+  /// herda o padrao da filial. Nunca toca remuneracao.
+  capacityUnits Int?
+  maxStops      Int?
+
   /// Como esta pessoa ganha. Ver `CourierPayModel`.
   ///
   /// Os valores abaixo são TODOS opcionais de propósito: cada modelo usa um, e
@@ -2569,6 +2586,9 @@ model Courier {
   branch     Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
   deliveries DeliveryOrder[]
   runs       CourierRunToken[]
+  /// As IDAS desta pessoa (`DeliveryRun`): uma saida, N paradas, um recolhimento.
+  /// `runs`, acima, e o LINK do portal (nome historico), nao a viagem.
+  deliveryRuns DeliveryRun[]
 
   @@index([tenantId, branchId])
   @@index([status])
@@ -2650,6 +2670,39 @@ model CourierRunToken {
   /// entregador no dia seguinte.
   @@index([tenantId, branchId])
   @@index([courierId, revokedAt, expiresAt])
+}
+
+/// A REVISAO DO PORTAL DO ENTREGADOR (Entregas V3 3.1, 27/09/2026).
+///
+/// Um contador por entregador, mantido pelo BANCO: gatilhos de restricao
+/// adiados em `DeliveryOrder`, `DeliveryRun`, `Bill`, `PublicOrderTicket` e
+/// `Courier` (ver as migrations `20260927180000_courier_portal_revision` e
+/// `20260927180100_courier_portal_revision_triggers`) somam 1 no COMMIT de toda
+/// transacao que muda uma coluna que a vista do portal le. Desde o 3.6
+/// (`20260928090000_courier_portal_notify`) a subida tambem avisa
+/// `courier_portal` com `<tenant>:<branch>:<courier>:<revisao>` (so ids, so no
+/// COMMIT), e quem escuta e o canal de mudancas do portal.
+/// A aplicacao NUNCA escreve aqui: um escritor esquecido nao pode deixar uma
+/// leitura atrasada parecer nova.
+///
+/// ORDENA, e so isso. `readRun` le esta linha e a vista no MESMO retrato
+/// (RepeatableRead), entao a revisao que desce e exatamente a do conteudo; a
+/// tela nunca aceita uma revisao menor que a que ja mostra (V3-SYN01/SYN03).
+/// Por entregador, e nao por corrida: a troca de corrida tambem e ordenada.
+///
+/// `Int`, e nao BigInt, para o JSON do portal nunca receber um BigInt. Sem
+/// chave estrangeira de proposito: o gatilho roda no COMMIT, e uma FK faria a
+/// transacao que apaga o entregador (ou a conta) falhar por causa de uma
+/// revisao enfileirada antes do DELETE. Posicao GPS, `lastSeenAt` e tracking
+/// NAO sobem esta revisao (V3-SYN09).
+model CourierPortalRevision {
+  tenantId  String
+  branchId  String
+  courierId String
+  revision  Int      @default(0)
+  updatedAt DateTime @default(now())
+
+  @@id([tenantId, branchId, courierId])
 }
 
 /// Bounded observed GPS segments, separate from route quotes and courier pay.
@@ -2937,9 +2990,90 @@ model DeliveryOrder {
   createdAt              DateTime       @default(now())
   updatedAt              DateTime       @updatedAt
 
+  /// ===== A CORRIDA a que esta parada pertence (26/09/2026) =====
+  ///
+  /// `runId` aponta para a `DeliveryRun` gravada no despacho. NULA nas linhas
+  /// anteriores a esta frente: o painel agrupa essas pelo par
+  /// `courierId + dispatchedAt` (adaptador legado, so onde a associacao e
+  /// demonstravel) e o recolhimento as materializa numa corrida na primeira
+  /// vez em que sao recolhidas juntas. Nenhum backfill em massa: uma linha
+  /// antiga ambigua fica identificada como legado, nunca completada com um
+  /// fato inventado.
+  runId String?
+
+  /// ===== A TENTATIVA desta parada (Entregas V3, 27/09/2026) =====
+  ///
+  /// Quantas vezes esta entrega SAIU da loja: o despacho soma 1 na MESMA
+  /// escrita que grava `runId` e `DISPATCHED`, e a nova tentativa (incremento
+  /// 4) soma de novo. `runId` identifica a saida; `attemptNo` numera as saidas
+  /// da MESMA entrega, que e o que separa o relato da tentativa antiga do da
+  /// nova quando o `deliveryId` e o mesmo (V3-RUN03).
+  ///
+  /// ZERO QUER DIZER LEGADO, e nao "tentativa zero": nenhum backfill. Uma
+  /// linha despachada antes desta coluna fica em 0, e o portal a trata como
+  /// entrega sem numero de tentativa conhecido — inventar "1" afirmaria um
+  /// historico que ninguem contou.
+  attemptNo Int @default(0)
+
+  /// ===== O QUE O MOTOBOY DECLAROU NA PORTA (26/09/2026) =====
+  ///
+  /// Capturado no "Entreguei", no mesmo contexto da entrega, so quando a
+  /// forma efetiva e realmente desconhecida (credito x debito, dinheiro com
+  /// nota diferente da combinada). E DECLARACAO, nao recebimento: quem grava
+  /// dinheiro na gaveta e o recolhimento (`settledAt`, `ExternalPaymentRecord`).
+  /// O resumo do recolhimento le estes campos para calcular a especie
+  /// esperada sem pedir ao operador que redigite o que ja foi informado.
+  courierDeclaredPaymentMethod PaymentMethod?
+  /// A nota que o cliente entregou, em centavos (dinheiro). Nulo = nao declarado.
+  courierDeclaredTenderedCents Int?
+  courierDeclaredAt            DateTime?
+
+  /// ===== A TENTATIVA ENCERRADA SEM ENTREGA (Entregas V3 4.5) =====
+  ///
+  /// A loja autorizou a volta da mercadoria (`RETURN_TO_STORE` numa
+  /// ocorrencia). A parada CONTINUA `DISPATCHED` — a comida esta na moto — e
+  /// nunca vira `DELIVERED` por isso: o Recolher recebe a mercadoria e devolve
+  /// a parada para a fila (`GOODS_RETURN`), limpando estas tres colunas. Se o
+  /// cliente aparecer, o "Concluir" ainda vale (D9) e tambem as limpa.
+  /// `attemptEndIncidentId` e o ponteiro para a ocorrencia que autorizou, sem
+  /// chave estrangeira: a evidencia mora na ocorrencia.
+  attemptEndedAt       DateTime?
+  attemptEndedBy       String?
+  attemptEndIncidentId String?
+
+  /// ===== DE ONDE SAI A PERNA QUE CHEGA AQUI (Entregas V3 5.2, 28/09/2026) =====
+  ///
+  /// A PROVENIENCIA de `routeGeometry`: a perna gravada comeca na LOJA
+  /// (`STORE`), na parada anterior (`STOP`, com `legFromDeliveryId`) ou num
+  /// ponto observado (`POINT`, so no replanejamento a partir do GPS).
+  /// `legPlanRevision` e a revisao do plano que gravou a perna, e
+  /// `legTarget*` a coordenada DESTA parada quando a perna foi medida: se o
+  /// endereco for corrigido depois, a perna velha deixa de chegar aqui e a
+  /// leitura (`run-progress.ts`) recusa desenha-la.
+  ///
+  /// NULO QUER DIZER LEGADO: a linha despachada antes desta coluna tem a
+  /// cadeia inferida da ordem da revisao 1. Nenhum backfill.
+  ///
+  /// `legTarget*` e a coordenada da casa do cliente: dado pessoal, redigido
+  /// junto com `latitude`/`longitude` (ver `retention-policy.ts`).
+  legFromKind        String?
+  legFromDeliveryId  String?
+  legPlanRevision    Int?
+  legTargetLatitude  Float?
+  legTargetLongitude Float?
+  /// A ORIGEM DE `returnGeometry`: `mapbox`, `osrm` ou `straight`. Nula quando
+  /// nenhuma volta foi medida (parada do meio, linha legada). Sem ela uma volta
+  /// em linha reta era desenhada como rua.
+  returnRouteSource  String?
+
   branch  Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
   courier Courier? @relation(fields: [courierId], references: [id], onDelete: SetNull)
   order   Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  /// Composta por tenant+filial: uma parada nunca aponta para a corrida de
+  /// outra loja. RESTRICT porque uma corrida com paradas e historico de
+  /// dinheiro e presenca — e porque SET NULL numa chave composta zeraria
+  /// tambem `tenantId`/`branchId` da parada.
+  run DeliveryRun? @relation(fields: [tenantId, branchId, runId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryOrder_tenantId_branchId_runId_fkey")
 
   /// Sob Demanda: o pedido de entregador do parceiro para ESTA entrega (no
   /// máximo um — ver ChannelDriverRequest.deliveryOrderId).
@@ -2947,9 +3081,14 @@ model DeliveryOrder {
   refundIntents        RefundIntent[]
   proofPhoto           DeliveryProofPhoto?
   courierTraces        CourierDeliveryTrace[]
+  /// O que o motoboy declarou na porta, revisao a revisao (Entregas V3 4.1).
+  doorDeclarations     DeliveryDoorDeclaration[]
+  /// As ocorrencias desta entrega, de todas as tentativas (Entregas V3 4.4).
+  incidents            DeliveryIncident[]
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, runId])
   @@index([tenantId, branchId, deliveredAt])
   @@index([status])
   @@index([courierId])
@@ -2957,6 +3096,625 @@ model DeliveryOrder {
   @@index([tenantId, branchId, promisedDeadlineAt])
   @@index([returnedAt], map: "DeliveryOrder_returnedAt_idx")
   @@index([settledAt], map: "DeliveryOrder_settledAt_idx")
+  /// Cursor da varredura de logistica (`ChannelLogisticsReporterService`):
+  /// pagina por (`updatedAt`, `id`) a partir do checkpoint. Sem este indice a
+  /// retomada vira seq scan a cada tick conforme a tabela cresce.
+  @@index([updatedAt, id], map: "DeliveryOrder_updatedAt_id_idx")
+  /// A busca do historico de corridas pelo codigo da parada (Entregas V3 6.1,
+  /// usada a partir do 6.2).
+  @@index([tenantId, branchId, code])
+}
+
+/// A CORRIDA (26/09/2026): UMA saida de UM entregador com N paradas encadeadas,
+/// UM retorno e UM recolhimento.
+///
+/// POR QUE UMA TABELA. Ate aqui a corrida era o par `courierId + dispatchedAt`
+/// lido pelo painel, e o link do portal (`CourierRunToken`) era a unica coisa
+/// com nome de "run" — uma credencial de 30 dias, que nao e uma viagem. O
+/// caminho normal da operacao passou a ser DESPACHAR e RECOLHER, e recolher e
+/// uma declaracao sobre a CORRIDA inteira (dinheiro, materiais e a presenca da
+/// pessoa), com versao, recibo e estado proprios. Sem uma linha para isso, o
+/// operador continuava dando baixa parada por parada.
+///
+/// O QUE E FATO E O QUE E DERIVADO. Os fatos fisicos continuam nas paradas
+/// (`DeliveryOrder.deliveredAt`, `courierReportedDeliveredAt`, `settledAt`).
+/// Aqui vivem os fatos DA CORRIDA: a saida, a presenca de volta
+/// (`returnedAt` + `returnSource`: quem viu — o operador no recolhimento, ou
+/// a confirmacao legada por parada), o fundo de troco entregue na saida e o
+/// recolhimento (um por corrida, `collectionReceiptId` unico). Contagens,
+/// especie esperada e "parada da vez" sao derivadas das paradas na leitura.
+///
+/// NULO E NULO. `changeFundCents` nulo quer dizer "a loja nao registrou fundo",
+/// nao zero; `settlementPendingReason` preenchido quer dizer que o retorno foi
+/// registrado mas o acerto NAO — caixa fechado, divergencia — e a corrida so
+/// fecha (`closedAt`) quando o acerto acontece ou fica explicitamente pendente.
+/// SINAPSE CHEGADA: o modo em tres camadas (Entregas V3 8.3). OFF nao le nem
+/// grava nada; OBSERVE mede e registra sem mostrar; ASSIST sugere. Nunca AUTO.
+enum SinapseArrivalMode {
+  OFF
+  OBSERVE
+  ASSIST
+}
+
+/// A configuracao da Sinapse Chegada POR FILIAL (Entregas V3 8.3). Sem linha,
+/// valem os padroes (os mesmos das colunas). O modo efetivo e o menor de tres
+/// camadas: `SINAPSE_ARRIVAL_MODE` do ambiente, a chave do tenant
+/// `SINAPSE_ARRIVAL_ASSIST_ENABLED` e `mode` daqui. As regras de espera entram
+/// no calculo (planejador e previsao de preparo); nada daqui muda preco,
+/// promessa, despacho ou dinheiro.
+model SinapseArrivalBranchConfig {
+  id                        String             @id @default(uuid())
+  tenantId                  String
+  branchId                  String
+  /// Trava otimista das rotas de configuracao (`If-Match`).
+  revision                  Int                @default(1)
+  mode                      SinapseArrivalMode @default(OBSERVE)
+  /// Espera maxima na loja por prontidao antes de a parada ficar de fora.
+  waitAtStoreForReadyMaxSec Int                @default(900)
+  /// Segundos parados na casa do cliente (estacionar, entregar, cobrar).
+  serviceSec                Int                @default(180)
+  /// Folga de coleta: a cozinha precisa ter o pedido pronto antes da saida.
+  pickupSlackSec            Int                @default(120)
+  /// O plano conta a volta a loja.
+  returnToStore             Boolean            @default(true)
+  /// Comandas simultaneas por estacao na previsao de preparo.
+  stationParallelism        Int                @default(2)
+  /// Minutos por unidade quando nao ha regra nem amostra de preparo.
+  prepFallbackMinutes       Int                @default(15)
+  /// Velocidade da estimativa em linha reta (km/h, antes da sinuosidade).
+  estimateSpeedKmh          Int                @default(25)
+  /// Padrao da filial para quem nao tem capacidade propria (8.4): itens
+  /// (aprox.) e paradas por corrida.
+  defaultCapacityUnits      Int                @default(6)
+  defaultMaxStops           Int                @default(4)
+  /// Qualidade (8.5): o limite de minutos so AVISA (WARN) ou vira restricao
+  /// do plano (ENFORCE); carga incompativel avisa ou separa (SEPARATE).
+  qualityLimitPolicy        SinapseQualityPolicy @default(WARN)
+  loadCompatibilityPolicy   SinapseLoadPolicy    @default(WARN)
+  /// Roteirizador (8.6): a matriz dirigida do provedor (Mapbox, perfil de
+  /// carro), desligada por padrao, com orcamento diario de ELEMENTOS. MAPBOX
+  /// exige orcamento > 0 (CHECK).
+  matrixProvider            SinapseMatrixProvider @default(OFF)
+  matrixDailyElementBudget  Int                   @default(0)
+  updatedBy                 String?
+  createdAt                 DateTime           @default(now())
+  updatedAt                 DateTime           @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "SinapseArrivalBranchConfig_tenantId_branchId_fkey")
+
+  @@unique([tenantId, branchId])
+}
+
+enum SinapseMatrixProvider {
+  OFF
+  MAPBOX
+}
+
+enum SinapseQualityTarget {
+  CATEGORY
+  PRODUCT
+}
+
+enum SinapseQualityPolicy {
+  WARN
+  ENFORCE
+}
+
+enum SinapseLoadPolicy {
+  WARN
+  SEPARATE
+}
+
+/// Perfil de embalagem da filial (Entregas V3 8.5): limite de minutos depois
+/// de pronto, marcas da carga e marcas com que nao pode viajar. Regra
+/// operacional declarada; nao mede temperatura nem garante seguranca
+/// sanitaria. Desativar (`isActive`) e o caminho; nunca apagar debaixo de
+/// uma regra.
+model SinapsePackagingProfile {
+  id                   String   @id @default(uuid())
+  tenantId             String
+  branchId             String
+  name                 String
+  maxMinutesAfterReady Int?
+  tags                 String[] @default([])
+  incompatibleTags     String[] @default([])
+  isActive             Boolean  @default(true)
+  revision             Int      @default(1)
+  updatedBy            String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  branch Branch               @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "SinapsePackagingProfile_tenantId_branchId_fkey")
+  rules  SinapseQualityRule[]
+
+  @@unique([tenantId, branchId, name])
+  @@unique([tenantId, branchId, id])
+}
+
+/// Regra de qualidade por categoria ou produto (Entregas V3 8.5). A de
+/// produto vence a de categoria; o limite efetivo e o menor entre o da regra
+/// e o do perfil; as marcas sao a uniao.
+model SinapseQualityRule {
+  id                   String               @id @default(uuid())
+  tenantId             String
+  branchId             String
+  targetType           SinapseQualityTarget
+  targetId             String
+  packagingProfileId   String?
+  maxMinutesAfterReady Int?
+  tags                 String[]             @default([])
+  isActive             Boolean              @default(true)
+  revision             Int                  @default(1)
+  updatedBy            String?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  branch    Branch                   @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "SinapseQualityRule_tenantId_branchId_fkey")
+  packaging SinapsePackagingProfile? @relation(fields: [tenantId, branchId, packagingProfileId], references: [tenantId, branchId, id], onDelete: Restrict, map: "SinapseQualityRule_packaging_fkey")
+
+  @@unique([tenantId, branchId, targetType, targetId])
+  @@index([tenantId, branchId, packagingProfileId])
+}
+
+/// O RESULTADO DE UMA DECISAO DE SAIDA DA SINAPSE (Entregas V3 8.8, V3-AI10).
+///
+/// O que a sugestao previu contra o que FISICAMENTE aconteceu, parada a
+/// parada, com a base de cada fato (`ticket`, `run`, `courier_report`,
+/// `reported`, `collect_upper_bound`) e as ausencias ditas
+/// (`PHYSICAL_TIME_UNKNOWN`, `CANCELLED`, `NOT_DISPATCHED`). A entrega vale
+/// pela conclusao fisica do incremento 2 — nunca `settledAt`, nunca o
+/// Recolher.
+///
+/// Uma linha por decisao (`decisionId` unico), escrita pelo avaliador do job
+/// `SinapseOutcomeEvaluate`: `revision` sobe so quando o digest dos fatos
+/// muda (CAS por `revision` + `factsDigest`). So ids, horas e numeros: nenhum
+/// dado pessoal. Some com a decisao (cascata) e com a filial.
+model SinapseArrivalOutcome {
+  id          String                 @id @default(uuid())
+  tenantId    String
+  branchId    String
+  decisionId  String                 @unique
+  /// A corrida de verdade (a aplicada, ou a das paradas); sem chave: ela
+  /// tem o proprio ciclo de vida.
+  runId       String?
+  followed    SinapseOutcomeFollowed
+  status      SinapseOutcomeStatus   @default(OPEN)
+  /// RUN_COMPLETED | RUN_CANCELLED | NOT_DISPATCHED | WINDOW_ELAPSED; so FINAL.
+  finalReason String?
+  revision    Int                    @default(1)
+  /// sha256 do JSON canonico dos fatos (sem `evaluatedAt`).
+  factsDigest String
+  stops       Json
+  run         Json
+  metrics     Json
+  /// A hora da decisao (a janela do resumo).
+  decidedAt   DateTime
+  evaluatedAt DateTime
+  /// A primeira vez que a linha ficou FINAL; revisao tardia nao a move.
+  finalizedAt DateTime?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  branch   Branch        @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  decision AiDecisionLog @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, branchId, decidedAt])
+  @@index([tenantId, branchId, finalizedAt])
+}
+
+enum SinapseOutcomeStatus {
+  OPEN
+  FINAL
+}
+
+enum SinapseOutcomeFollowed {
+  APPLIED
+  MANUAL_SAME
+  MANUAL_DIFFERENT
+  NOT_DISPATCHED
+  UNKNOWN
+}
+
+model DeliveryRun {
+  id        String @id @default(uuid())
+  tenantId  String
+  branchId  String
+  courierId String
+
+  /// Trava otimista do recolhimento: o resumo que o operador viu leva a versao,
+  /// e um comando com versao velha devolve conflito legivel em vez de recolher
+  /// um valor que ele nao viu.
+  version Int @default(0)
+
+  /// A saida fisica da loja — o MESMO `dispatchedAt` carimbado nas paradas.
+  dispatchedAt DateTime
+  dispatchedBy String?
+
+  /// Fundo de troco entregue ao motoboy na saida, em centavos. Custodia, nao
+  /// receita: volta na especie recolhida e nunca entra na venda.
+  changeFundCents Int?
+
+  /// A volta prevista: conclusao aceita da ultima parada + volta medida no
+  /// despacho. Estimativa; nunca vira presenca por decurso de tempo.
+  returnDueAt DateTime?
+  /// "Voltei" do motoboy pelo portal. Relato.
+  courierReportedReturnAt DateTime?
+  /// Presenca na loja registrada por quem a observou.
+  returnedAt   DateTime?
+  returnedBy   String?
+  /// `COLLECT` (o operador recolheu), `LEGACY_STOP` (confirmacao antiga por
+  /// parada), `COURIER_REPORT_ACCEPTED` (o relato do motoboy aceito pelo
+  /// recolhimento) ou `DISPATCH_ATTESTED` (presenca declarada ao despachar a
+  /// saida seguinte; so presenca, nada de dinheiro). Quem disse, e nao so
+  /// quando.
+  returnSource String?
+
+  /// ===== O RECOLHIMENTO =====
+  collectedAt DateTime?
+  collectedBy String?
+  /// A especie que o operador VIU no botao e declarou ter recebido.
+  collectedCashCents Int?
+  /// A composicao do recibo: por parada (metodo, devido, recebido, troco,
+  /// declarado pelo motoboy), fundo devolvido, eletronicos e pendencias.
+  collectionSummary Json?
+  /// Recibo UNICO da corrida: o replay da mesma intencao devolve o mesmo id.
+  collectionReceiptId String? @unique
+  /// Retorno registrado com acerto financeiro PENDENTE (caixa fechado,
+  /// divergencia nao resolvida): o motivo, legivel para a tela.
+  settlementPendingReason String?
+
+  /// Fechamento operacional da corrida.
+  closedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  /// A ULTIMA revisao do recibo (`DeliveryRunReceiptRevision.seq`), zero antes
+  /// do primeiro recolhimento (Entregas V3 6.1). Sobe na MESMA escrita que
+  /// acrescenta a revisao; a lista do historico diz "revisado" sem join.
+  receiptSeq Int @default(0)
+
+  /// ===== O PLANO DA CORRIDA (Entregas V3 5.2, 28/09/2026) =====
+  ///
+  /// `planRevision` e a revisao do plano em vigor: 1 no despacho, e cada
+  /// replanejamento aplicado soma 1 (CAS). O documento de cada revisao mora em
+  /// `DeliveryRunPlanRevision`; as paradas carregam a projecao (`routeSeq`,
+  /// `routeGeometry`, `leg*`, `returnGeometry`). Default 1 sem backfill: a
+  /// corrida anterior a esta coluna TEVE um plano, o do despacho, mesmo que o
+  /// documento dele nao exista.
+  planRevision   Int       @default(1)
+  /// Quando a revisao em vigor foi aplicada (nulo: a do despacho).
+  planAppliedAt  DateTime?
+  /// O motivo da revisao em vigor (`DISPATCH` implicito quando nulo).
+  planReason     String?
+  /// `ON_PLAN` | `UNCERTAIN`: se a perna ativa comecou num fato que o plano
+  /// antigo ja mandava para o mesmo destino, ou nao.
+  planStartState String?
+
+  /// ===== DE ONDE VEIO A COMPOSICAO (Entregas V3 8.7, 28/09/2026) =====
+  ///
+  /// `MANUAL` (o operador montou a saida) ou `SINAPSE` (a decisao aprovada da
+  /// Sinapse Chegada virou esta corrida pelo nucleo canonico do despacho).
+  /// Nulo nas corridas anteriores a coluna. Com `SINAPSE`: a decisao
+  /// (`AiDecisionLog.id`), o plano, as paradas na ORDEM aprovada e o digest
+  /// (entregador, ordem, versoes conferidas e geometria medida na aplicacao).
+  /// CHECK `DeliveryRun_plan_source_check`; uma decisao, no maximo uma
+  /// corrida (indice unico parcial `DeliveryRun_plan_decision_key`, so SQL).
+  planSource     String?
+  planDecisionId String?
+  planId         String?
+  planStopIds    String[] @default([])
+  planDigest     String?
+
+  // RESTRICT nas duas: uma corrida e historico de dinheiro e de presenca.
+  branch  Branch  @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "DeliveryRun_tenantId_branchId_fkey")
+  courier Courier @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  stops   DeliveryOrder[]
+  /// O recibo, revisao a revisao (Entregas V3 6.1).
+  receiptRevisions DeliveryRunReceiptRevision[]
+  /// O plano, revisao a revisao, e as previas (Entregas V3 5.2).
+  planRevisions DeliveryRunPlanRevision[]
+
+  @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId, courierId, closedAt])
+  @@index([tenantId, branchId, dispatchedAt])
+}
+
+/// A DECLARACAO DA PORTA, REVISAO A REVISAO (Entregas V3, incremento 4).
+///
+/// O QUE O MOTOBOY DISSE que aconteceu com o pagamento numa porta: recebeu
+/// tudo (em uma a quatro formas), recebeu uma parte, nao recebeu, ou recebeu
+/// sem saber dizer a forma. E DECLARACAO, NAO RECEBIMENTO: nenhuma linha daqui
+/// move dinheiro, fecha conta ou grava `ExternalPaymentRecord` — quem faz isso
+/// e o recolhimento, que le a revisao mais recente da tentativa atual.
+///
+/// SO DE ACRESCIMO POR CONTRATO DE CODIGO: a correcao do motoboy (D2, ate 3
+/// revisoes, so antes da baixa e do recolhimento) e uma linha NOVA que aponta
+/// para a anterior (`supersedesId`); nada aqui e reescrito. Sem gatilho de
+/// banco de proposito (a migracao fica sem funcao nem gatilho): o unico
+/// escritor e `recordDoorDeclarationWithin`.
+///
+/// `basis*` e o que o motoboy VIU quando tocou (PAY06/PAY10), e
+/// `dueAtAcceptCents` o saldo que o servidor leu SOB A TRAVA ao aceitar. As
+/// colunas `courierDeclared*` de `DeliveryOrder` continuam como projecao de
+/// compatibilidade durante o rollout.
+///
+/// Sem dado pessoal alem da identidade do entregador (`courierId`/`actor`):
+/// nenhum texto livre. A nota da ocorrencia chega com a ocorrencia (4.5).
+model DeliveryDoorDeclaration {
+  id                String   @id @default(uuid())
+  tenantId          String
+  branchId          String
+  deliveryId        String
+  /// A corrida e a tentativa em que a porta aconteceu, congeladas.
+  runId             String?
+  attemptNo         Int
+  courierId         String?
+  /// 1..n por (entrega, tentativa). So a primeira nao substitui ninguem.
+  revision          Int
+  supersedesId      String?
+  /// COURIER | OPERATOR (so COURIER e escrito no incremento 4).
+  source            String
+  /// `courier:<id>` ou o `sub` do usuario (DomainActor).
+  actor             String
+  /// A intencao do envelope v2 que escreveu a revisao.
+  intentId          String
+  /// RECEIVED | PARTIAL | NOT_RECEIVED | METHOD_UNKNOWN.
+  outcome           String
+  reasonCode        String?
+  /// `[{ method, amountCents, tenderedCents }]`, conferido por `door-payment.ts`.
+  parts             Json
+  receivedCents     Int
+  cashAmountCents   Int
+  cashTenderedCents Int?
+  changeCents       Int
+  basisDueCents     Int?
+  basisState        String
+  basisRevision     Int?
+  dueAtAcceptCents  Int?
+  /// A ocorrencia de pagamento ligada (incremento 4.5). Sem chave estrangeira
+  /// ate a tabela existir.
+  incidentId        String?
+  createdAt         DateTime @default(now())
+
+  /// Composta por tenant+filial e RESTRICT: a declaracao e evidencia do que
+  /// aconteceu com dinheiro numa porta, e a entrega nao some com ela dentro.
+  delivery DeliveryOrder @relation(fields: [tenantId, branchId, deliveryId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryDoorDeclaration_tenantId_branchId_deliveryId_fkey")
+
+  @@unique([tenantId, branchId, deliveryId, attemptNo, revision], map: "DeliveryDoorDeclaration_revision_key")
+  @@unique([tenantId, branchId, intentId], map: "DeliveryDoorDeclaration_intent_key")
+}
+
+/// A OCORRENCIA DA ENTREGA — "Tive um problema" (Entregas V3, 4.4 e 4.5).
+///
+/// UMA ATIVA por (entrega, tentativa, tipo): o indice unico PARCIAL
+/// `DeliveryIncident_active_stop_key` (criado na migration; o Prisma nao
+/// representa predicado em `@@unique`) faz o segundo relato do mesmo tipo
+/// virar `REPEATED` na que ja existe (INC05). A de nivel corrida
+/// (`COURIER_UNABLE`) tem `deliveryId` nulo e o indice `_active_run_key`.
+///
+/// A ENTREGA SO MUDA ESTADO OPERACIONAL: instrucao, nova tentativa, volta da
+/// mercadoria, destino, encaminhamento. Estorno, baixa de estoque e perda nunca
+/// sao executados daqui — `ROUTE` entrega a pendencia ao dono, e a ocorrencia
+/// so fecha com a PROVA do que o dono fez (`resolutionRef`, so ids).
+///
+/// Notificada (`notifiedAt`), vista (`seenAt`) e resolvida (`status`) sao tres
+/// fatos; nenhum implica o outro. Um gatilho adiado sobe a revisao do portal
+/// do entregador congelado em `courierId` (ver a migration), fora
+/// `instructionFetchedAt` e `seenBy`.
+///
+/// Texto livre (`note`, `instruction`, e o `body` do fio) e dado pessoal
+/// possivel: retido por 90 dias depois de encerrada (D10) e nunca copiado para
+/// EventStore, outbox ou recibo de idempotencia.
+model DeliveryIncident {
+  id                   String    @id @default(uuid())
+  tenantId             String
+  branchId             String
+  /// Nula so na ocorrencia de nivel corrida (`COURIER_UNABLE`).
+  deliveryId           String?
+  /// A corrida, a tentativa e o entregador do RELATO, congelados.
+  runId                String?
+  attemptNo            Int
+  courierId            String?
+  kind                 String
+  reasonCode           String?
+  note                 String?
+  /// REFUND | REDELIVER | DISCARD — pedido, nunca efeito.
+  requestedAction      String?
+  /// COURIER | OPERATOR | SYSTEM.
+  source               String
+  reportedBy           String
+  intentId             String?
+  /// OPEN | IN_REVIEW | ROUTED | RESOLVED | VOID.
+  status               String
+  severity             String
+  /// WITH_COURIER | RETURNED_TO_STORE.
+  goodsCustody         String?
+  notifiedAt           DateTime?
+  seenAt               DateTime?
+  seenBy               String?
+  instruction          String?
+  instructionSeq       Int       @default(0)
+  instructionAt        DateTime?
+  instructionBy        String?
+  instructionFetchedAt DateTime?
+  instructionAckAt     DateTime?
+  resolution           String?
+  /// So ids: `{ type, id }` da prova, ou `{ chargeId }` do conflito.
+  resolutionRef        Json?
+  /// BILLS | INVENTORY | ORDERS | CHANNEL.
+  routedTo             String?
+  resolvedAt           DateTime?
+  resolvedBy           String?
+  version              Int       @default(0)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  /// Composta e RESTRICT: evidencia do que aconteceu naquela porta.
+  delivery DeliveryOrder?          @relation(fields: [tenantId, branchId, deliveryId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryIncident_tenantId_branchId_deliveryId_fkey")
+  entries  DeliveryIncidentEntry[]
+
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, intentId], map: "DeliveryIncident_intent_key")
+  @@index([tenantId, branchId, status])
+  @@index([tenantId, branchId, deliveryId])
+  @@index([tenantId, branchId, runId])
+  @@index([tenantId, branchId, courierId, goodsCustody])
+}
+
+/// O FIO DA OCORRENCIA, so de acrescimo por contrato de codigo: o unico
+/// escritor e `delivery-incident-write.ts`. `seq` 1..n por ocorrencia.
+model DeliveryIncidentEntry {
+  id         String   @id @default(uuid())
+  tenantId   String
+  branchId   String
+  incidentId String
+  seq        Int
+  /// REPORTED | REPEATED | NOTIFIED | SEEN | INSTRUCTION | INSTRUCTION_FETCHED
+  /// | COURIER_ACK | ROUTED | ADDRESS_CORRECTED | RESOLVED | AUTO_RESOLVED.
+  type       String
+  actor      String
+  /// Texto livre (a nota do relato, a instrucao): sob a retencao de 90 dias.
+  body       String?
+  /// So ids e codigos.
+  data       Json?
+  createdAt  DateTime @default(now())
+
+  incident DeliveryIncident @relation(fields: [tenantId, branchId, incidentId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryIncidentEntry_tenantId_branchId_incidentId_fkey")
+
+  @@unique([tenantId, branchId, incidentId, seq], map: "DeliveryIncidentEntry_seq_key")
+}
+
+/// O RECIBO DA CORRIDA, REVISAO A REVISAO (Entregas V3 6.1).
+///
+/// SO DE ACRESCIMO: um gatilho recusa UPDATE, DELETE e TRUNCATE. Cada fato de
+/// dinheiro da corrida — o recolhimento (COLLECT), o acerto da pendencia
+/// (SETTLEMENT), o fechamento pelo caminho unitario (STOP_SETTLEMENT /
+/// STOP_CLOSURE) e, a partir do 6.5, a correcao da contagem — acrescenta UMA
+/// linha, na mesma transacao do fato. A revisao anterior nunca e reescrita: o
+/// que foi contado na primeira volta continua legivel depois do acerto.
+///
+/// A revisao DESCREVE dinheiro que ja foi gravado (`ExternalPaymentRecord`,
+/// conta, parada). Ela nao move nada; apaga-la nao desfaria pagamento algum.
+///
+/// Por categoria, e de proposito sem total geral: especie esperada, vendas em
+/// especie, fundo, pre-pago, eletronico e nao recebido nao se somam.
+model DeliveryRunReceiptRevision {
+  /// = id do recibo. No recolhimento, o id do comando do journal.
+  id       String @id
+  tenantId String
+  branchId String
+  runId    String
+
+  /// 1..n, sem buraco. Dois escritores concorrentes colidem no unique.
+  seq          Int
+  /// COLLECT | SETTLEMENT | STOP_SETTLEMENT | STOP_CLOSURE | COUNT_CORRECTION.
+  kind         String
+  /// A revisao anterior (nula so na primeira).
+  supersedesId String?
+  /// O id do journal do comando que escreveu a revisao. E por ele que a
+  /// recuperacao de uma resposta perdida acha o recibo DO PROPRIO GESTO.
+  commandId    String?  @unique
+  /// `sub` do usuario (ou `courier:`/`system:`), quando houver.
+  actorId      String?
+  createdAt    DateTime @default(now())
+
+  /// SETTLED | PENDING, e o motivo da pendencia.
+  settlement              String
+  settlementPendingReason String?
+
+  /// A especie que devia voltar (vendas em especie + fundo).
+  expectedCashCents Int?
+  /// CONFIRMED_EXPECTED | COUNTED | NOT_APPLICABLE | CARRIED | CORRECTED | NONE.
+  countKind         String
+  countedCashCents  Int?
+  differenceCents   Int?
+  /// Texto livre do operador sobre a diferenca: pode nomear alguem. Mesma
+  /// classe da nota de `delivery.run.difference` (ver retention-policy.ts).
+  countReason       String?
+
+  cashSalesCents   Int
+  changeFundCents  Int?
+  prepaidCents     Int
+  electronicCents  Int
+  notReceivedCents Int
+
+  /// Os caixas dos pagamentos que esta revisao descreve pela primeira vez
+  /// (os gravados no proprio fato). Indice GIN.
+  cashRegisterIds String[] @default([])
+  /// `schema: 2`. Por parada: codigo, plano, parcelas e `paymentIds`. Sem PII.
+  body            Json
+
+  run    DeliveryRun @relation(fields: [tenantId, branchId, runId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryRunReceiptRevision_tenantId_branchId_runId_fkey")
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict, map: "DeliveryRunReceiptRevision_tenantId_fkey")
+
+  @@unique([tenantId, branchId, runId, seq], map: "DeliveryRunReceiptRevision_run_seq_key")
+  @@index([cashRegisterIds], type: Gin, map: "DeliveryRunReceiptRevision_cashRegisterIds_idx")
+}
+
+/// O PLANO DA CORRIDA, REVISAO A REVISAO (Entregas V3 5.2, 28/09/2026).
+///
+/// Uma linha por PLANO: a revisao 1 nasce no despacho (motivo `DISPATCH`,
+/// saida da loja), e cada replanejamento acrescenta uma PREVIA (`revision`
+/// nulo, `validUntil` em 5 minutos) que vira `APPLIED` com o numero seguinte,
+/// ou expira. O documento (sequencia, pernas com a geometria, estimativas,
+/// capacidade, limitacoes e a base que a previa viu) fica aqui para sempre
+/// dizer o que foi publicado ao entregador e quando; as paradas carregam so a
+/// projecao do plano em vigor.
+///
+/// DADO PESSOAL: `startPoint` pode ser uma posicao GPS do entregador e `legs`
+/// traz o tracado ate a porta dos clientes. Mesmo prazo da `DeliveryOrder`
+/// (730 dias); previa nao aplicada sai em 7 dias (ver `retention-policy.ts`).
+model DeliveryRunPlanRevision {
+  id        String @id @default(uuid())
+  tenantId  String
+  branchId  String
+  runId     String
+  courierId String
+
+  /// 1..n quando APPLIED; nulo enquanto PREVIEW ou EXPIRED.
+  revision     Int?
+  /// A revisao sobre a qual a previa foi calculada (0 na do despacho).
+  baseRevision Int
+  /// PREVIEW | APPLIED | EXPIRED.
+  state        String
+  /// DISPATCH | STOP_CANCELLED | ADDRESS_CORRECTED | FAILED_ATTEMPT |
+  /// GOODS_RETURN | ORDER_DIFFERS | OPERATOR.
+  reason       String
+  reasonNote   String?
+
+  /// `{kind: STORE|STOP|POINT, deliveryId?, at, ageSec?, accuracyMeters?}`.
+  startPoint  Json
+  /// `[{deliveryId, code, attemptNo, sequence}]`, na ordem do plano.
+  sequence    Json
+  /// `[{from, to, geometry, geometrySource, durationSec, distanceMeters,
+  /// estimateBasis}]`. A geometria e [lng, lat].
+  legs        Json
+  estimates   Json?
+  capacity    Json?
+  limitations Json?
+  /// O que a previa viu (status, tentativa, coordenada, carimbos por parada;
+  /// revisao e presenca da corrida). A aplicacao rele sob trava e compara.
+  basis       Json?
+  basisHash   String?
+
+  validUntil DateTime?
+  createdBy  String?
+  createdAt  DateTime  @default(now())
+  appliedBy  String?
+  appliedAt  DateTime?
+  /// O comando de aplicacao (journal): a resposta perdida e achada por ele.
+  commandId  String?   @unique
+
+  /// O celular do entregador recebeu esta revisao / o entregador tocou
+  /// "Entendi". Nunca sobem `DeliveryRun.version` nem a revisao do portal.
+  portalReceivedAt     DateTime?
+  portalAcknowledgedAt DateTime?
+  acknowledgedVia      String?
+
+  run DeliveryRun @relation(fields: [tenantId, branchId, runId], references: [tenantId, branchId, id], onDelete: Restrict, map: "DeliveryRunPlanRevision_tenantId_branchId_runId_fkey")
+
+  @@unique([tenantId, branchId, runId, revision], map: "DeliveryRunPlanRevision_run_revision_key")
+  @@index([tenantId, branchId, runId, state], map: "DeliveryRunPlanRevision_run_state_idx")
 }
 
 /**
@@ -4398,6 +5156,8 @@ model AiDecisionLog {
 
   branch   Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
   feedback AiFeedback[]
+  /// O resultado de uma decisao de saida da Sinapse (8.8), quando ha.
+  sinapseArrivalOutcome SinapseArrivalOutcome?
 
   @@index([tenantId, branchId])
   @@index([tenantId, branchId, createdAt, id])
@@ -5928,10 +6688,13 @@ enum ProviderCommandType {
   REPORT_GOING_TO_ORIGIN
   /// O entregador esta NA LOJA para coletar.
   ///
-  /// Gatilho REAL: `DeliveryOrder.assignedAt`. Nao e o mesmo fato que o
-  /// `assignDriver` — este afirma a POSICAO do entregador, e ela e verdadeira
-  /// naquele instante por definicao do proprio schema (ASSIGNED = "ainda na
-  /// loja"). Sai logo depois do assign, na ordem da escada.
+  /// Gatilho REAL (26/09/2026): `DeliveryOrder.assignedAt` SOMENTE quando, naquele
+  /// instante, o entregador nao tinha outra entrega despachada e ainda nao
+  /// retornada (`arrivedAtOriginBasis` em `channel-logistics-reporter.service.ts`).
+  /// Atribuido nao e chegou: com o entregador na rua, o degrau so sai no
+  /// `dispatchedAt` desta entrega (carimbo do despacho, criado antes dele na
+  /// ordem da escada); sem despacho, nada e reportado. Nao e o mesmo fato que o
+  /// `assignDriver` — este afirma a POSICAO do entregador.
   REPORT_ARRIVED_AT_ORIGIN
   /// Informa que o pedido saiu para entrega com a frota propria.
   REPORT_DISPATCHED

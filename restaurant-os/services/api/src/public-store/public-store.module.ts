@@ -27,7 +27,7 @@ import { PublicStoreResolverService } from './public-store-resolver.service';
 import { PublicStoreController } from './public-store.controller';
 import { PublicStoreGuard } from './public-store.guard';
 import { QUOTE_QUOTA_STORE, QuoteQuotaService } from './quote-quota.service';
-import { createQuoteQuotaStore } from './quote-quota.store';
+import { createQuoteQuotaStore } from '../common/quota-window.store';
 import { StorefrontAdminController } from './storefront-admin.controller';
 import { StorefrontAdminService } from './storefront-admin.service';
 import { StoreAccountGate } from './store-account-gate';

@@ -23,7 +23,6 @@ export const t = {
     // Fala do RESULTADO, não do processo: o cliente quer saber quando come.
     prepReady: (min: number, max: number) => `Pronto em ${min}–${max} min`,
     pickupOnly: "Retirada no balcão",
-    minOrder: (value: string) => `Pedido mínimo ${value}`,
     // O CARTÃO FECHADO responde a pergunta de quem chegou: "quando abre?".
     // Três formas porque "hoje às 19:00" informa mais que "sexta-feira às
     // 19:00" quando É sexta — a pessoa não deveria ter de saber que dia é.
@@ -50,7 +49,6 @@ export const t = {
 
   menu: {
     searchPlaceholder: "Buscar no cardápio",
-    searchEmpty: "Nenhum item com esse nome.",
     searchEmptyHint: "Tente outra palavra ou veja as categorias.",
     searchClear: "Limpar busca",
     searchCount: (n: number) =>
@@ -89,14 +87,11 @@ export const t = {
   },
 
   item: {
-    add: "Adicionar",
     addNamed: (name: string) => `Adicionar ${name} ao pedido`,
     addToOrder: "Adicionar ao pedido",
     update: "Atualizar item",
     unitPrice: "por unidade",
     inOrder: (n: number) => `${n} no pedido`,
-    decrease: "Diminuir quantidade",
-    increase: "Aumentar quantidade",
     decreaseNamed: (name: string) => `Diminuir quantidade de ${name}`,
     increaseNamed: (name: string) => `Aumentar quantidade de ${name}`,
     noteLabel: "Alguma observação?",
@@ -248,8 +243,6 @@ export const t = {
     /** Paga agora, dentro do site: aqui a palavra tem de ser "pagar". */
     submitPay: "Pagar",
     submitting: "Enviando…",
-    payAtPickup: "Você paga na retirada.",
-    payAtDelivery: "Você paga na entrega.",
     // O slot do CTA vira a frase que falta cumprir, como no pedido mínimo. É
     // um BOTÃO e leva ao passo que falta: com cara de botão e sem resposta ao
     // toque, o único caminho era um controle no meio da página até onde o
@@ -320,9 +313,6 @@ export const t = {
       "Obrigatório para enviar. Fica registrado com a data e a versão do aviso.",
     recoverOrder: "Verificar o pedido sem duplicar",
     recoveringOrder: "Verificando pedido…",
-    // A linha sob o CTA de pagar (Tela 02 do mockup): a razao de a pessoa
-    // continuar, dita ANTES de ela hesitar. Cadeado ao lado, nunca sozinho.
-    secureLine: "Confira os dados antes de enviar",
     pixTiming: "Você paga pelo Pix na próxima etapa.",
     cardTiming: "Pagamento sujeito à confirmação do seu banco.",
     pickupPaymentTiming: "Você paga na retirada. Este envio não faz uma cobrança online.",
@@ -338,7 +328,6 @@ export const t = {
     // um campo aberto no meio do fechamento é uma pergunta a mais para todo
     // mundo — inclusive um convite a sair da página para caçar um código.
     have: "Tenho um cupom",
-    conditions: "Condições do desconto",
     minimum: (value: string) => `Válido a partir de ${value} em produtos.`,
     missing: (value: string) => `Acrescente ${value} em produtos para este desconto voltar a valer.`,
     automatic: "Frete grátis aplicado automaticamente",
@@ -347,9 +336,6 @@ export const t = {
     placeholder: "Digite o código",
     apply: "Aplicar",
     checking: "Conferindo…",
-    // Diz o CÓDIGO aplicado: numa loja que roda três promoções, "cupom
-    // aplicado" não conta ao cliente qual delas ele conseguiu.
-    applied: (code: string) => `Cupom ${code} aplicado.`,
     remove: "Remover cupom",
     // UMA frase para toda recusa — código que não existe, vencido, esgotado,
     // fora da modalidade ou sacola abaixo do mínimo. Não é preguiça de
@@ -437,7 +423,6 @@ export const t = {
     // significa fica no hint, e não dentro do botão.
     now: "Para agora",
     later: "Agendar",
-    nowHint: "A cozinha começa assim que a loja confirmar o pedido.",
     laterHint: "Escolha o dia e a hora. A loja confirma no envio.",
     fieldLabel: "Dia e hora",
     /*
@@ -868,7 +853,6 @@ export const t = {
 
     // CANCELAR O PEDIDO — só existe enquanto a loja não decidiu. Duas etapas
     // de propósito: um toque acidental não pode desfazer um jantar.
-    cancelAction: "Cancelar pedido",
     cancelConfirmTitle: "Cancelar este pedido?",
     cancelConfirmBody:
       "A loja ainda não confirmou. Cancelando agora, o pedido não será preparado.",
@@ -928,11 +912,12 @@ export const t = {
      * O ETA PROTAGONISTA (Onda 5). A faixa relativa ("Pronto em 20–40 min") e
      * o que responde a pergunta de quem espera; a hora ABSOLUTA vira legenda.
      * Quando a janela prometida existe, a relativa e RECONTADA do relogio do
-     * servidor — e por isso ela pode degenerar: faixa de um minuto so vira
-     * `etaSingle`, e janela ja vencida vira `etaAnyMoment` em vez de
-     * "Pronto em 0–0 min", que e um relogio afirmando o absurdo.
+     * servidor — e por isso ela pode degenerar: janela ja vencida vira
+     * `etaAnyMoment` em vez de "Pronto em 0–0 min", que e um relogio
+     * afirmando o absurdo. (A faixa de um minuto so tinha frase propria,
+     * `etaSingle`, ate a Onda Paridade trocar o numero pela hora com
+     * `etaAbout`; a chave saiu em 28/09/2026 junto com as outras sem leitor.)
      */
-    etaSingle: (minutos: number) => `Pronto em ~${minutos} min`,
     etaAnyMoment: "Deve ficar pronto a qualquer momento",
     /*
      * O ETA DA TELA 03 (Onda Paridade): kicker uppercase em cima, o NUMERO

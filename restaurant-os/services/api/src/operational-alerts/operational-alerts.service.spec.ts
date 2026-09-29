@@ -205,3 +205,80 @@ describe('OperationalAlertsService resolution', () => {
     );
   });
 });
+
+describe('OperationalAlertsService: o destino da ocorrencia da entrega (Entregas V3 4.8)', () => {
+  function listing(records: ReturnType<typeof alert>[]) {
+    const { service, prisma } = setup();
+    Object.assign(prisma.operationalAlert, {
+      findMany: jest.fn().mockResolvedValue(records),
+    });
+    prisma.userRole.findMany.mockResolvedValue([
+      {
+        role: {
+          permissions: [
+            { permission: { key: 'bill.view' } },
+            { permission: { key: 'inventory.view' } },
+          ],
+        },
+      },
+    ]);
+    return service.list(user, {});
+  }
+
+  it('nao vista, pagamento pendente e encaminhada abrem a OCORRENCIA na Central, com a corrida e a ocorrencia no endereco', async () => {
+    const result = await listing([
+      alert({
+        id: 'a-unattended',
+        type: 'DELIVERY_INCIDENT_UNATTENDED',
+        entity: 'DeliveryIncident',
+        entityId: 'inc-1',
+        metadata: { incidentId: 'inc-1', runId: 'run-1', deliveryId: 'd-1' },
+      }),
+      alert({
+        id: 'a-payment',
+        type: 'DELIVERY_PAYMENT_PENDING',
+        entity: 'DeliveryIncident',
+        entityId: 'inc-2',
+        metadata: { incidentId: 'inc-2', runId: 'run-2', deliveryId: 'd-2' },
+      }),
+      alert({
+        id: 'a-routed',
+        type: 'DELIVERY_INCIDENT_ROUTED_INVENTORY',
+        entity: 'DeliveryIncident',
+        entityId: 'inc-3',
+        // A ocorrencia de uma parada legada: sem corrida, so a ocorrencia.
+        metadata: { incidentId: 'inc-3', runId: null },
+      }),
+    ]);
+    const byId = new Map(result.map((view) => [view.id, view]));
+    expect(byId.get('a-unattended')?.target).toEqual({
+      section: 'delivery',
+      entity: 'DeliveryIncident',
+      entityId: 'inc-1',
+      label: 'Abrir a ocorrência na Central de entregas',
+      href: '/app/delivery?run=run-1&incident=inc-1',
+    });
+    // O MODULO continua o do dono (quem ve o alerta); so o destino e a Central.
+    expect(byId.get('a-payment')).toMatchObject({
+      module: 'BILLS',
+      target: {
+        section: 'delivery',
+        href: '/app/delivery?run=run-2&incident=inc-2',
+      },
+    });
+    expect(byId.get('a-routed')).toMatchObject({
+      module: 'INVENTORY',
+      target: { section: 'delivery', href: '/app/delivery?incident=inc-3' },
+    });
+  });
+
+  it('o alvo das outras entidades nao muda: o insumo continua no estoque', async () => {
+    const [view] = await listing([alert()]);
+    expect(view.target).toEqual({
+      section: 'inventory',
+      entity: 'Ingredient',
+      entityId: 'ingredient-1',
+      label: 'Abrir ingrediente no estoque',
+    });
+  });
+});

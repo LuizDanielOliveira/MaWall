@@ -12,16 +12,25 @@
  */
 
 import type {
+  CourierDeclaredMethod,
+  CourierDeliveredDeclaration,
   CourierHistoryEntry,
   CourierPay,
   CourierRunView,
   CourierStop,
   CourierStopPayment,
   CourierTotals,
+  DoorDeclaration,
 } from "./api.ts";
 import { ct } from "./strings.ts";
 
-export type StopState = "reported" | "arrived" | "active" | "next" | "closed";
+export type StopState =
+  | "reported"
+  | "arrived"
+  | "active"
+  | "next"
+  | "closed"
+  | "returning";
 
 export type Period = "today" | "days7" | "days30";
 
@@ -61,13 +70,15 @@ export function isOpen(stop: CourierStop): boolean {
  * A ativa e a PRIMEIRA aberta: quem ja chegou na porta continua sendo a ativa
  * (com o carimbo), a seguinte e "proxima". Relatada colapsa. Um status que a
  * tela nao conhece (cancelada, por exemplo) fica "encerrada" — sem botao,
- * sem endereco.
+ * sem endereco. A parada cuja tentativa a loja encerrou (4.5) volta com a
+ * mercadoria: nem ativa nem proxima.
  */
 export function stopStates(stops: readonly CourierStop[]): StopState[] {
   let activeFound = false;
   return stops.map((stop) => {
     if (isReported(stop)) return "reported";
     if (!OPEN_STATUS.has(stop.status)) return "closed";
+    if (stop.returningGoods) return "returning";
     if (activeFound) return "next";
     activeFound = true;
     return stop.arrivedAt !== null ? "arrived" : "active";
@@ -85,6 +96,9 @@ export function stopStates(stops: readonly CourierStop[]): StopState[] {
  * mexe no status: o elemento mais alto e mais legivel da tela ficava imovel a
  * rota inteira. `routeCounts` separa o total nas duas metades que de fato se
  * movem, e o pill diz as duas (`ct.header.onRoute`).
+ *
+ * A PARADA CUJA COMIDA VOLTA (4.5, `returningGoods`) nao e "a entregar" —
+ * o `remaining` do servidor tambem a tira — nem entregue.
  */
 export function routeStops(view: CourierRunView): number {
   return view.run.stops.filter((stop) => ON_ROUTE_STATUS.has(stop.status))
@@ -104,11 +118,13 @@ export function routeCounts(view: CourierRunView): RouteCounts {
   const onRoute = view.run.stops.filter((stop) =>
     ON_ROUTE_STATUS.has(stop.status),
   );
-  const toDeliver = onRoute.filter((stop) => !isReported(stop)).length;
+  const awaiting = onRoute.filter(isReported).length;
   return {
     total: onRoute.length,
-    toDeliver,
-    awaiting: onRoute.length - toDeliver,
+    toDeliver: onRoute.filter(
+      (stop) => !isReported(stop) && !stop.returningGoods,
+    ).length,
+    awaiting,
   };
 }
 
@@ -439,6 +455,21 @@ export function paymentLine(
   payment: CourierStopPayment | null,
 ): Readonly<{ method: string; details: readonly string[] }> | null {
   if (!payment) return null;
+  /*
+   * COM O ESTADO DO SERVIDOR (Entregas V3 4.2), "Já pago" SO EM `PAID` — que o
+   * servidor so diz com prova (V3-PAY05). Pix online nao confirmado, cortesia
+   * e parceiro dizem o que sao; so a API anterior, sem `state`, cai na leitura
+   * legada de "total nulo".
+   */
+  const state = payment.state;
+  if (state && state !== "DUE")
+    return {
+      method: ct.stop.door[state as keyof typeof ct.stop.door] ?? ct.stop.door.UNKNOWN,
+      details:
+        state === "ONLINE_PENDING" && payment.totalCents !== null
+          ? [formatMoney(payment.totalCents)]
+          : [],
+    };
   if (payment.totalCents === null) return { method: ct.stop.paid, details: [] };
   const details = [formatMoney(payment.totalCents)];
   if (
@@ -448,6 +479,188 @@ export function paymentLine(
     details.push(ct.stop.changeFor(formatMoney(payment.changeForCents)));
   }
   return { method: ct.stop.paymentMethod(payment.method), details };
+}
+
+/* ── Como o cliente pagou: o seletor que acompanha o "Entreguei" ─────────── */
+
+/**
+ * A PARADA QUE VIROU ATIVA depois de um toque — a primeira aberta na view que
+ * o servidor acabou de devolver, ou `null` quando nao sobrou nenhuma. E dela
+ * que a frase de sucesso do "Entreguei" tira "Próxima: <codigo> · <bairro>".
+ */
+export function nextOpenStop(view: CourierRunView): CourierStop | null {
+  const states = stopStates(view.run.stops);
+  const index = states.findIndex(
+    (state) => state === "active" || state === "arrived",
+  );
+  return index === -1 ? null : (view.run.stops[index] ?? null);
+}
+
+export type DeclarationChoice = Readonly<{
+  method: CourierDeclaredMethod;
+  label: string;
+}>;
+
+/**
+ * O QUE O SELETOR OFERECE nesta parada — e so o que faz sentido nela.
+ *
+ *   - `choices` vazio: a unica duvida e a NOTA (dinheiro sem nota combinada);
+ *     a forma e dinheiro por definicao e so o campo "Nota recebida" aparece.
+ *   - cartao na porta: so Credito/Debito — foi isso que a maquininha decidiu.
+ *   - sem forma nenhuma (`UNKNOWN`): as cinco.
+ *
+ * `tenderedPrefillCents` e o total a receber, que e o que o campo da nota
+ * mostra antes de ele mexer: a nota exata e o caso comum, e ele so digita
+ * quando o cliente deu outra.
+ *
+ * `null` quando o servidor nao pediu (`needsDeclaration` falso) — pago,
+ * cortesia, pix, vale, dinheiro com nota combinada, ou ja declarado. A tela
+ * entao nao desenha nada, e o "Entreguei" e o de sempre.
+ */
+export type DeclarationPlan = Readonly<{
+  choices: readonly DeclarationChoice[];
+  tenderedPrefillCents: number | null;
+}>;
+
+const CHOICE: Record<CourierDeclaredMethod, DeclarationChoice> = {
+  CASH: { method: "CASH", label: ct.declare.cash },
+  CREDIT_MACHINE: { method: "CREDIT_MACHINE", label: ct.declare.credit },
+  DEBIT_MACHINE: { method: "DEBIT_MACHINE", label: ct.declare.debit },
+  PIX_EXTERNAL: { method: "PIX_EXTERNAL", label: ct.declare.pix },
+  VOUCHER: { method: "VOUCHER", label: ct.declare.voucher },
+};
+
+export function declarationPlan(stop: CourierStop): DeclarationPlan | null {
+  const payment = stop.payment;
+  if (!payment || !payment.needsDeclaration) return null;
+  if (payment.method === "CARD_ON_DELIVERY" || payment.method === "CARD") {
+    return {
+      choices: [CHOICE.CREDIT_MACHINE, CHOICE.DEBIT_MACHINE],
+      tenderedPrefillCents: null,
+    };
+  }
+  if (payment.method === "CASH_ON_DELIVERY" || payment.method === "CASH") {
+    return { choices: [], tenderedPrefillCents: payment.totalCents };
+  }
+  return {
+    choices: [
+      CHOICE.CASH,
+      CHOICE.CREDIT_MACHINE,
+      CHOICE.DEBIT_MACHINE,
+      CHOICE.PIX_EXTERNAL,
+      CHOICE.VOUCHER,
+    ],
+    tenderedPrefillCents: payment.totalCents,
+  };
+}
+
+/** "84,90" — o valor em reais como o campo da nota o mostra, sem simbolo. */
+export function formatTenderedInput(cents: number): string {
+  return (cents / 100).toFixed(2).replace(".", ",");
+}
+
+/**
+ * O QUE ELE DIGITOU NO CAMPO DA NOTA, em centavos — ou a recusa honesta.
+ *
+ *   `none` ..... campo vazio: ele apagou de proposito, e a nota fica sem dizer
+ *                (a forma dinheiro ainda vale).
+ *   `invalid` .. texto que nao e um valor em reais (letras, tres casas,
+ *                separador de milhar): a tela NAO manda um numero que nao
+ *                entende — dizer "R$ 1,00" onde ele escreveu "1.000" seria
+ *                inventar dinheiro.
+ *   `cents` .... "100", "100,00", "100.5" e "R$ 100" sao a mesma nota.
+ */
+export type TenderedInput =
+  | Readonly<{ kind: "none" }>
+  | Readonly<{ kind: "invalid" }>
+  | Readonly<{ kind: "cents"; cents: number }>;
+
+export function parseTendered(text: string): TenderedInput {
+  const trimmed = text.replace(/R\$/gi, "").replace(/\s/g, "");
+  if (trimmed === "") return { kind: "none" };
+  const match = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(trimmed);
+  if (!match) return { kind: "invalid" };
+  const cents = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return cents > 0 ? { kind: "cents", cents } : { kind: "invalid" };
+}
+
+/** O que ele escolheu e digitou na parada que pede declaracao. */
+export type DeclarationDraft = Readonly<{
+  stopId: string;
+  method: CourierDeclaredMethod | null;
+  /** O texto do campo da nota; `null` = nao mexeu, vale o pre-preenchido. */
+  tendered: string | null;
+  /**
+   * A PORTA v2 (Entregas V3 4.3): a excecao escolhida em "Pagou de outra
+   * forma" (`split`, `partial`, `none`, `unknown`; nulo = uma forma so), o
+   * valor digitado, a segunda forma do split e o motivo.
+   */
+  mode?: string | null;
+  amount?: string | null;
+  method2?: string | null;
+  reason?: string | null;
+}> | null;
+
+export type DeclarationRequest =
+  | Readonly<{ ok: true; declaration: CourierDeliveredDeclaration | null }>
+  | Readonly<{ ok: false; error: string }>;
+
+/**
+ * O CORPO QUE O "ENTREGUEI" LEVA — montado do plano e do rascunho.
+ *
+ * NUNCA BLOQUEIA POR FALTA DE RESPOSTA: sem plano, ou com plano e nenhuma
+ * forma escolhida, o toque sobe sem corpo, como sempre. O unico `ok: false` e
+ * a nota ilegivel — e ai a tela diz o que corrigir em vez de mandar um numero
+ * que nao entendeu ou de descartar em silencio o que ele escreveu.
+ *
+ * Na parada em que so a nota e duvida, a forma e dinheiro por definicao e o
+ * campo ja vem com o total: o toque sem mexer em nada declara a nota exata,
+ * que e o que ele viu na tela antes de tocar.
+ */
+export function declarationRequest(
+  stop: CourierStop,
+  draft: DeclarationDraft,
+): DeclarationRequest {
+  const plan = declarationPlan(stop);
+  if (!plan) return { ok: true, declaration: null };
+  const own = draft?.stopId === stop.deliveryId ? draft : null;
+  const method = plan.choices.length === 0 ? "CASH" : (own?.method ?? null);
+  if (method === null) return { ok: true, declaration: null };
+  if (method !== "CASH") return { ok: true, declaration: { paymentMethod: method } };
+  const text =
+    own?.tendered ??
+    (plan.tenderedPrefillCents === null
+      ? ""
+      : formatTenderedInput(plan.tenderedPrefillCents));
+  const tendered = parseTendered(text);
+  if (tendered.kind === "invalid") return { ok: false, error: ct.declare.invalid };
+  return {
+    ok: true,
+    declaration:
+      tendered.kind === "none"
+        ? { paymentMethod: "CASH" }
+        : { paymentMethod: "CASH", tenderedCents: tendered.cents },
+  };
+}
+
+/**
+ * O RESUMO CURTO DA VOLTA: quantas paradas desta rota estao relatadas e
+ * quantas ja levam a forma declarada. Contagens da view, e nada de dinheiro —
+ * a especie esperada e conta do recolhimento, na loja.
+ */
+export function returnSummary(
+  view: CourierRunView,
+): Readonly<{ reported: number; declared: number }> {
+  const reported = view.run.stops.filter(
+    (stop) => stop.status !== "CANCELLED" && isReported(stop),
+  );
+  return {
+    reported: reported.length,
+    declared: reported.filter(
+      (stop) =>
+        stop.payment?.declared != null || stop.payment?.declaration != null,
+    ).length,
+  };
 }
 
 /** `tel:` a partir do que o servidor mandou; `null` quando nao ha numero. */
@@ -464,4 +677,153 @@ export function telHref(phone: string | null): string | null {
   }
   if (digits.length === 10 || digits.length === 11) return `tel:+55${digits}`;
   return `tel:${digits}`;
+}
+
+/* ── A porta v2 (Entregas V3 4.3): o que o "Concluir" declara ─────────────── */
+
+/** Os motivos do "nao recebi"/"recebi so uma parte", na ordem da tela. */
+export const PAY_REASONS = [
+  "CUSTOMER_REFUSED",
+  "CARD_DECLINED",
+  "CUSTOMER_CLAIMS_PAID_ONLINE",
+  "PAY_LATER",
+  "NO_CHANGE",
+  "OTHER",
+] as const;
+
+/** A forma que a porta ja espera, quando e uma so (cartao pede a bandeira). */
+const EXPECTED: Record<string, string> = {
+  CASH_ON_DELIVERY: "CASH",
+  PIX_ON_DELIVERY: "PIX_EXTERNAL",
+  VOUCHER_ON_DELIVERY: "VOUCHER",
+};
+
+/**
+ * O QUE FALTA RECEBER nesta porta, pela tela v2 — ou nulo quando nao ha
+ * dinheiro a receber (pago, cortesia, parceiro): ai o botao e so "Concluir
+ * entrega" e o corpo nao leva pagamento.
+ */
+export function doorDue(stop: CourierStop): number | null {
+  const payment = stop.payment;
+  return payment?.state === "DUE" || payment?.state === "ONLINE_PENDING"
+    ? (payment.basis?.dueCents ?? payment.totalCents)
+    : null;
+}
+
+/** A nota COMBINADA no pedido, pronta para o campo — identificada, nao prova. */
+export function agreedNote(stop: CourierStop): number | null {
+  const note = stop.payment?.changeForCents ?? null;
+  return note !== null && note > (doorDue(stop) ?? 0) ? note : null;
+}
+
+const word = (method: string) =>
+  method === "PIX_EXTERNAL"
+    ? "Pix"
+    : ct.declare.method(method).toLowerCase();
+
+export type PayChoice = Readonly<{
+  label: string;
+  /** Ausente = nada a declarar (porta sem dinheiro). */
+  payment?: Readonly<Record<string, unknown>>;
+  /** Ainda falta escolher (a forma, o valor): o botao fica apagado. */
+  wait?: boolean;
+  /** O toque nao sai: a tela diz o que corrigir. */
+  error?: string;
+  danger?: boolean;
+  /** A forma da primeira parte, quando ja se sabe (o campo da nota depende dela). */
+  method?: string;
+}>;
+
+/**
+ * O "CONCLUIR" DESTA PORTA — o rotulo que diz o que ele declara e o
+ * pagamento que o corpo leva, montados do MESMO rascunho (um envio so).
+ * `pick` e a bandeira do botao de cartao tocado.
+ */
+export function payChoice(
+  stop: CourierStop,
+  draft: DeclarationDraft,
+  pick: string | null = null,
+): PayChoice {
+  const due = doorDue(stop);
+  if (due === null) return { label: ct.pay.done };
+  const own = draft?.stopId === stop.deliveryId ? draft : null;
+  const mode = own?.mode ?? null;
+  const reason = own?.reason ? { reasonCode: own.reason } : {};
+  if (mode === "none")
+    return {
+      label: ct.pay.none,
+      danger: true,
+      payment: { outcome: "NOT_RECEIVED", ...reason },
+    };
+  if (mode === "unknown")
+    return { label: ct.pay.unknown, payment: { outcome: "METHOD_UNKNOWN" } };
+  const allowed: readonly string[] = stop.payment?.allowedMethods ?? [];
+  // A forma escolhida, senao a que a porta ja espera (nunca no cartao, que
+  // pede a bandeira, nem no Pix online nao confirmado, D4).
+  const method =
+    pick ?? own?.method ?? EXPECTED[stop.payment?.method ?? ""] ?? null;
+  if (!method || !allowed.includes(method))
+    return { label: ct.pay.choose, wait: true };
+  let cents = due;
+  if (mode) {
+    const typed = parseTendered(own?.amount ?? "");
+    if (typed.kind !== "cents" || typed.cents >= due)
+      return { label: ct.pay.amount, wait: true, method };
+    cents = typed.cents;
+  }
+  const part: Record<string, unknown> = { method, amountCents: cents };
+  const other = own?.method2 ?? "";
+  const choice: PayChoice = {
+    method,
+    ...(mode === "partial"
+      ? {
+          label: ct.pay.part(formatMoney(cents), formatMoney(due)),
+          payment: { outcome: "PARTIAL", parts: [part], ...reason },
+        }
+      : mode === "split"
+        ? other && other !== method && allowed.includes(other)
+          ? {
+              label: ct.pay.split(
+                formatMoney(cents),
+                word(method),
+                formatMoney(due - cents),
+                word(other),
+              ),
+              payment: {
+                outcome: "RECEIVED",
+                parts: [part, { method: other, amountCents: due - cents }],
+              },
+            }
+          : { label: ct.pay.choose, wait: true }
+        : {
+            label: ct.pay.got(formatMoney(due), word(method)),
+            payment: { outcome: "RECEIVED", parts: [part] },
+          }),
+  };
+  // A nota so em dinheiro, e so quando ha uma: sem nota e sem troco.
+  if (method !== "CASH" || mode === "partial" || choice.wait) return choice;
+  const note = agreedNote(stop);
+  const tendered = parseTendered(
+    own?.tendered ?? (note === null ? "" : formatTenderedInput(note)),
+  );
+  if (tendered.kind === "invalid") return { ...choice, error: ct.declare.invalid };
+  if (tendered.kind === "cents") {
+    if (tendered.cents < cents) return { ...choice, error: ct.pay.short };
+    part.tenderedCents = tendered.cents;
+  }
+  return choice;
+}
+
+/**
+ * O QUE ELE JA INFORMOU nesta porta (a revisao atual da declaracao, 4.3), em
+ * palavras: as partes como o servidor as gravou, ou o desfecho sem partes.
+ */
+export function toldText(declaration: DoorDeclaration): string {
+  return declaration.parts.length
+    ? declaration.parts
+        .map((part) => `${formatMoney(part.amountCents)} em ${word(part.method)}`)
+        .join(" + ")
+    : (ct.pay.modes[
+        declaration.outcome === "NOT_RECEIVED" ? "none" : "unknown"
+      ] ?? "");
 }

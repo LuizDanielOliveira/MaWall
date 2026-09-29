@@ -73,6 +73,83 @@ export const LOCALE_PARTS = [
   "inventory",
   "onboarding",
   "salonStudio",
+  /*
+   * "delivery" saiu do nucleo em 27/09/2026, mas so em parte: os ramos que so
+   * a Central de Rotas le. `delivery.address`, `.location` e `.new` ficam no
+   * nucleo porque Configuracoes e Pedidos montam componentes de
+   * `components/delivery/` que os leem; `.status` e pequeno e generico. O gate
+   * de script por rota marcava settings 399,32 / delivery 398,54 KiB sob o
+   * teto de 400 — a proxima chave de qualquer tela reprovaria Configuracoes.
+   */
+  "delivery",
+  /*
+   * "ifoodDriver" e o texto do painel "Entregador iFood", que ja era um chunk
+   * proprio dentro da Central (27/09/2026). Na parte `delivery` ele custava
+   * ~2,5 KiB a toda abertura de `/app/delivery` e deixava a rota 0,86 KiB
+   * acima do teto; agora chega com o modal. Fica em `delivery` so o que a
+   * fila desenha antes do toque (`ifoodDriver.pill`, `.rowCta`).
+   */
+  "ifoodDriver",
+  /*
+   * "sinapse" e o texto do cartao "A Sinapse sugere" da doca (28/09/2026,
+   * Entregas V3 8.2). O cartao ja era um chunk proprio, e agora a doca so o
+   * monta em ASSIST; na parte `delivery` o texto viajava com toda abertura
+   * de `/app/delivery`, inclusive nas filiais em OBSERVE, que nunca o veem.
+   */
+  "sinapse",
+  /*
+   * "sinapseConfig" e o painel "Sinapse Chegada" das Configuracoes (8.3),
+   * buscado por `import()` quando a aba abre. Parte propria, e nao a
+   * `sinapse` do cartao da doca: quem abre a doca nao baixa o painel, e quem
+   * abre o painel nao baixa o cartao.
+   */
+  "sinapseConfig",
+  /*
+   * "sinapseDispatch" e o painel "Despachar esta corrida" do cartao da
+   * Sinapse (Entregas V3 8.7), buscado por `import()` so no toque. Parte
+   * propria, e nao a `sinapse` do cartao: quem so ve a sugestao nao baixa o
+   * texto da confirmacao.
+   */
+  "sinapseDispatch",
+  /*
+   * "sinapseOutcome" e a secao Resultados do painel da Sinapse nas
+   * Configuracoes (Entregas V3 8.8), buscada por `import()` so no toque em
+   * "Ver os resultados". Parte propria: quem abre o painel nao baixa o texto
+   * dos resultados.
+   */
+  "sinapseOutcome",
+  /*
+   * "deliveryOnDemand" e o texto dos dois paineis da Central que so existem
+   * sob demanda (Entregas V3, 5.6): o ensaio de rota, que abre com um
+   * endereco escolhido na busca, e a recusa do despacho pela corrida anterior,
+   * que so existe depois de um 409. Chega com o chunk de cada um; uma parte
+   * so para os dois, porque cada parte custa um carregador AQUI, no chunk de
+   * entrada que toda rota baixa.
+   */
+  "deliveryOnDemand",
+  /*
+   * "runReceipt" (Entregas V3 6.3/6.4): o recibo canonico da corrida e o
+   * historico de corridas. Chega com o chunk do inspetor da Central e com o
+   * painel do Caixa — as DUAS rotas o desenham, e o Caixa nao carrega a parte
+   * `delivery`, entao estados, motivos e formas de pagamento moram aqui.
+   */
+  "runReceipt",
+  /*
+   * "deliveryRun" (Entregas V3 5.6): o replanejamento da corrida — o chip e o
+   * "Revisar a corrida" do cartao, a linha "Rota publicada · recebida no
+   * celular" e o painel da previa. Chega com o cartao de corrida e com o
+   * inspetor, que ja sao chunks sob demanda; nada disso viaja na abertura de
+   * `/app/delivery`.
+   */
+  "deliveryRun",
+  /*
+   * "deliveryIncident" (Entregas V3 4.8): as ocorrencias da entrega na
+   * Central — os chips e as linhas do Recolher no cartao de corrida, o que o
+   * inspetor mostra em cada parada e o painel da ocorrencia (lista, detalhe,
+   * instrucao, resolver). Chega com esses chunks sob demanda; a pilula da
+   * doca, que e da rota, fica na parte `delivery`.
+   */
+  "deliveryIncident",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -95,6 +172,16 @@ const partLoaders: Record<
     inventory: () => import("./locales/parts/pt-BR.inventory"),
     onboarding: () => import("./locales/parts/pt-BR.onboarding"),
     salonStudio: () => import("./locales/parts/pt-BR.salonStudio"),
+    delivery: () => import("./locales/parts/pt-BR.delivery"),
+    ifoodDriver: () => import("./locales/parts/pt-BR.ifoodDriver"),
+    sinapse: () => import("./locales/parts/pt-BR.sinapse"),
+    sinapseConfig: () => import("./locales/parts/pt-BR.sinapseConfig"),
+    sinapseDispatch: () => import("./locales/parts/pt-BR.sinapseDispatch"),
+    sinapseOutcome: () => import("./locales/parts/pt-BR.sinapseOutcome"),
+    deliveryOnDemand: () => import("./locales/parts/pt-BR.deliveryOnDemand"),
+    runReceipt: () => import("./locales/parts/pt-BR.runReceipt"),
+    deliveryRun: () => import("./locales/parts/pt-BR.deliveryRun"),
+    deliveryIncident: () => import("./locales/parts/pt-BR.deliveryIncident"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -111,6 +198,16 @@ const partLoaders: Record<
     inventory: () => import("./locales/parts/en-US.inventory"),
     onboarding: () => import("./locales/parts/en-US.onboarding"),
     salonStudio: () => import("./locales/parts/en-US.salonStudio"),
+    delivery: () => import("./locales/parts/en-US.delivery"),
+    ifoodDriver: () => import("./locales/parts/en-US.ifoodDriver"),
+    sinapse: () => import("./locales/parts/en-US.sinapse"),
+    sinapseConfig: () => import("./locales/parts/en-US.sinapseConfig"),
+    sinapseDispatch: () => import("./locales/parts/en-US.sinapseDispatch"),
+    sinapseOutcome: () => import("./locales/parts/en-US.sinapseOutcome"),
+    deliveryOnDemand: () => import("./locales/parts/en-US.deliveryOnDemand"),
+    runReceipt: () => import("./locales/parts/en-US.runReceipt"),
+    deliveryRun: () => import("./locales/parts/en-US.deliveryRun"),
+    deliveryIncident: () => import("./locales/parts/en-US.deliveryIncident"),
   },
 };
 

@@ -58,8 +58,16 @@ const linkActions = ler(
 );
 const folha = ler(lib, "..", "components", "delivery", "delivery-v2.css");
 const clienteApi = ler(lib, "api.ts");
-const ptBR = ler(lib, "..", "i18n", "locales", "pt-BR.ts");
-const enUS = ler(lib, "..", "i18n", "locales", "en-US.ts");
+// Nucleo + parte `delivery`: `delivery.couriers` mora na parte lazy da
+// Central desde 27/09/2026 (o mesmo texto de antes, em dois arquivos).
+const ptBR = [
+  ler(lib, "..", "i18n", "locales", "pt-BR.ts"),
+  ler(lib, "..", "i18n", "locales", "parts", "pt-BR.delivery.ts"),
+].join("\n");
+const enUS = [
+  ler(lib, "..", "i18n", "locales", "en-US.ts"),
+  ler(lib, "..", "i18n", "locales", "parts", "en-US.delivery.ts"),
+].join("\n");
 const courierPayServidor = ler(
   raiz,
   "services",

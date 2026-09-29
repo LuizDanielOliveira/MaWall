@@ -148,6 +148,37 @@ describe('sinais do link publico', () => {
     expect(pressoes[0].activeUntilMs).toBeGreaterThanOrEqual(antes + 1_800_000);
   });
 
+  /*
+   * 28/09/2026: a loja passou uma noite sem localizar endereco nenhum e so
+   * soube por reclamacao de cliente.
+   */
+  it('endereco que nao vira ponto: acusa na terceira falha em dez minutos, com a causa, e conta por causa no /metrics', () => {
+    const { metrics, signals, pressoes } = build();
+
+    signals.addressLookupFailed(loja, 'postal_code');
+    signals.addressLookupFailed(loja, 'postal_code');
+    expect(pressoes).toHaveLength(0);
+
+    signals.addressLookupFailed(loja, 'postal_code');
+    expect(pressoes).toHaveLength(1);
+    expect(pressoes[0]).toMatchObject({
+      kind: 'address_lookup',
+      refusals: 3,
+      lookupCause: 'postal_code',
+      scope: loja,
+    });
+    expect(pressoes[0].activeUntilMs).toBeGreaterThan(Date.now());
+
+    const output = metrics.renderPrometheus();
+    expect(output).toContain(
+      'restaurant_os_public_address_lookup_failures_total{cause="postal_code"} 3',
+    );
+    expect(output).toContain(
+      'restaurant_os_public_address_lookup_failures_total{cause="geocoder"} 0',
+    );
+    expect(output).not.toContain(loja.branchId);
+  });
+
   it('conta a filial de cada loja na sua propria janela', () => {
     // Sem isto, nove recusas de uma loja mais uma de outra acenderiam alerta
     // para a segunda — que nao fez nada.

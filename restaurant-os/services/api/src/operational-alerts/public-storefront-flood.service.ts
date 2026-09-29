@@ -158,6 +158,7 @@ export class PublicStorefrontFloodService implements OnModuleInit {
         refusals: pressure.refusals,
         windowMs: pressure.windowMs,
         ...(pressure.reason ? { refusalReason: pressure.reason } : {}),
+        ...(pressure.lookupCause ? { lookupCause: pressure.lookupCause } : {}),
         // Lido pela varredura, que roda em OUTRO processo e nao enxerga a
         // janela em memoria de quem recusou. Sem esta data o alerta ficaria
         // aberto para sempre depois que a condicao passasse.
@@ -204,6 +205,23 @@ export class PublicStorefrontFloodService implements OnModuleInit {
             `O link recusou ${pressure.refusals} pedidos em ${Math.round(pressure.windowMs / 60_000)} min ` +
             'por causa dos tetos da filial. Cliente de verdade está recebendo a mesma recusa. ' +
             'Abra Configurações → Link público para ajustar os tetos ou despublicar o link.',
+        };
+
+      case 'address_lookup':
+        return {
+          type: PUBLIC_STOREFRONT_FLOOD,
+          // CRITICAL pelo mesmo motivo da cota de cotacao: enquanto durar,
+          // nenhum cliente consegue pedir entrega pelo link.
+          severity: AlertSeverity.CRITICAL,
+          title: 'Link público não está localizando endereços',
+          message:
+            `${pressure.refusals} clientes não conseguiram calcular a entrega em ` +
+            `${Math.round(pressure.windowMs / 60_000)} min: o endereço não foi localizado ` +
+            (pressure.lookupCause === 'postal_code'
+              ? '(as bases de CEP não responderam ao servidor). '
+              : '(o CEP foi encontrado, mas o serviço de mapa não devolveu o ponto). ') +
+            'A retirada continua funcionando. Avise o suporte do MaWall; ' +
+            'o alerta some sozinho quando os endereços voltarem a ser localizados.',
         };
 
       case 'card_testing':

@@ -22,6 +22,45 @@ function workerLanes() {
 }
 
 describe('MetricsService', () => {
+  it('gauge do legado da corrida (Entregas V3, 5.0): so depois do primeiro instantaneo, sem rotulo, e o ultimo valor vale', () => {
+    const metrics = new MetricsService();
+    // Antes de qualquer instantaneo o zero afirmaria "sem legado".
+    expect(metrics.renderPrometheus()).not.toContain(
+      'restaurant_os_delivery_legacy_run_groups',
+    );
+    metrics.setDeliveryLegacyRunGroups(3);
+    metrics.setDeliveryLegacyRunGroups(1);
+    // Valor invalido nao corrompe a exposicao.
+    metrics.setDeliveryLegacyRunGroups(Number.NaN);
+    metrics.setDeliveryLegacyRunGroups(-2);
+    const output = metrics.renderPrometheus();
+    expect(output).toContain(
+      '# TYPE restaurant_os_delivery_legacy_run_groups gauge',
+    );
+    expect(output).toMatch(/^restaurant_os_delivery_legacy_run_groups 1$/m);
+    expect(output).not.toMatch(/restaurant_os_delivery_legacy_run_groups\{/);
+  });
+
+  it('contador da volta nao derivada (Entregas V3, 5.3): sempre exposto, zero antes, sem rotulo', () => {
+    const metrics = new MetricsService();
+    // Sai zerado: o alerta separa "nenhuma falha" de "a metrica sumiu".
+    expect(metrics.renderPrometheus()).toMatch(
+      /^restaurant_os_delivery_return_leg_failures_total 0$/m,
+    );
+    metrics.incDeliveryReturnLegFailure();
+    metrics.incDeliveryReturnLegFailure();
+    const output = metrics.renderPrometheus();
+    expect(output).toContain(
+      '# TYPE restaurant_os_delivery_return_leg_failures_total counter',
+    );
+    expect(output).toMatch(
+      /^restaurant_os_delivery_return_leg_failures_total 2$/m,
+    );
+    expect(output).not.toMatch(
+      /restaurant_os_delivery_return_leg_failures_total\{/,
+    );
+  });
+
   it('expõe counters e histogramas Prometheus com buckets cumulativos', () => {
     const metrics = new MetricsService();
     metrics.requestStarted();

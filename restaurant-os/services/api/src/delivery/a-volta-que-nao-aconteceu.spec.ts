@@ -1,6 +1,10 @@
 import { DeliveryStatus, Prisma } from '@prisma/client';
 import { DeliveryService } from './delivery.service';
 import { ROUTE_LEG_RESET } from './cancel-delivery-within';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 /**
  * A VOLTA QUE NAO ACONTECEU — e o dinheiro que ela tirava do caixa.
@@ -142,7 +146,9 @@ const TRECHOS_DA_CORRIDA = {
 function dispatchPrisma(paradas: ParadaFake[], clicadaId: string) {
   const escritas: EscritaPrisma[] = [];
   const updateMany = jest.fn((args: EscritaPrisma) => {
-    escritas.push(args);
+    // A fila renumerada pelo otimizador antes da saida (CAS escopado,
+    // Entregas V3, 5.1) nao e escrita do DESPACHO.
+    if (args.data.status === DeliveryStatus.DISPATCHED) escritas.push(args);
     return Promise.resolve({ count: 1 });
   });
   const clicada = paradas.find((parada) => parada.id === clicadaId);
@@ -185,7 +191,11 @@ function dispatchPrisma(paradas: ParadaFake[], clicadaId: string) {
         ),
       ),
     },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: { update: jest.fn().mockResolvedValue(undefined) },
+    // Nenhuma corrida aberta: o entregador esta livre para sair (5.1).
+    deliveryRun: { findMany: jest.fn().mockResolvedValue([]) },
     branch: { findFirst: jest.fn().mockResolvedValue(ORIGEM) },
     publicOrderTicket: { findFirst: jest.fn().mockResolvedValue(null) },
     bill: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -195,8 +205,25 @@ function dispatchPrisma(paradas: ParadaFake[], clicadaId: string) {
         throw new Error('IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK');
       }
       return (operacao as (tx: AnyRecord) => Promise<unknown>)({
+        // As travas do nucleo da saida (8.7): entregas por id, depois o
+        // entregador. Todas concedidas aqui; a medida e a da volta.
+        $queryRaw: jest.fn().mockResolvedValue([{ id: 'travada' }]),
         deliveryOrder: { update: jest.fn(), updateMany },
-        courier: { update: jest.fn() },
+        deliveryIncident: emptyDeliveryIncidentDelegate(),
+        deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
+        courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+        // O DESPACHO CRIA A CORRIDA (26/09/2026) na mesma transacao que
+        // carimba DISPATCHED, e refaz sob a trava do entregador a checagem
+        // da corrida ativa (5.1). A bancada cresce; o que este arquivo mede
+        // continua sendo a distancia da volta.
+        deliveryRun: {
+          create: jest.fn().mockResolvedValue(undefined),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        // A revisao 1 do plano nasce junto com a corrida (Entregas V3 5.2).
+        deliveryRunPlanRevision: {
+          create: jest.fn().mockResolvedValue(undefined),
+        },
       });
     }),
   };
@@ -268,6 +295,8 @@ function returnPrisma(linha: Record<string, unknown>) {
       }),
       count: jest.fn().mockResolvedValue(0),
     },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
   };
   const prisma: AnyRecord = {

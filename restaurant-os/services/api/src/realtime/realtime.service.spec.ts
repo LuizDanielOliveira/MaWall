@@ -102,6 +102,41 @@ describe('RealtimeService', () => {
     );
   });
 
+  it('routes the run receipt revision (cash_register.delivery_run.updated) only to the cash_register.view room, with ids only', () => {
+    const emit = jest.fn();
+    const to = jest.fn().mockReturnValue({ emit });
+    const cashRoom =
+      'tenant:tenant-1:branch:branch-1:permission:cash_register.view';
+    const namespace = {
+      to,
+      adapter: { rooms: new Map([[cashRoom, new Set(['socket-1'])]]) },
+      server: { engine: { clientsCount: 1 } },
+    };
+    const service = new RealtimeService();
+    service.bindNamespace(namespace as never);
+
+    service.emitToBranch(
+      'tenant-1',
+      'branch-1',
+      'cash_register.delivery_run.updated',
+      { runId: 'run-1', receiptId: 'rcpt-2', seq: 2 },
+    );
+
+    expect(to).toHaveBeenCalledTimes(1);
+    expect(to).toHaveBeenCalledWith([cashRoom]);
+    expect(to).not.toHaveBeenCalledWith(['tenant:tenant-1:branch:branch-1']);
+    expect(to).not.toHaveBeenCalledWith([
+      'tenant:tenant-1:branch:branch-1:permission:delivery.view',
+    ]);
+    expect(emit).toHaveBeenCalledWith(
+      'cash_register.delivery_run.updated',
+      expect.objectContaining({
+        event: 'cash_register.delivery_run.updated',
+        data: { runId: 'run-1', receiptId: 'rcpt-2', seq: 2 },
+      }),
+    );
+  });
+
   it('defers an emission owned by an idempotent transaction until commit', () => {
     const emit = jest.fn();
     const to = jest.fn().mockReturnValue({ emit });

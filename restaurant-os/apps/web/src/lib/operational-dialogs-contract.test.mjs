@@ -13,7 +13,7 @@ const [
   intake,
   documentPreview,
   courierOperations,
-  routesDelivery,
+  settlementModal,
   tableOperation,
   appStyles,
   documentStyles,
@@ -25,7 +25,7 @@ const [
   read("../components/orders/NewOrderIntakeModal.tsx"),
   read("../components/documents/DocumentPreviewModal.tsx"),
   read("../components/delivery/CourierOperationsModal.tsx"),
-  read("../components/delivery/RoutesDeliveries.tsx"),
+  read("../components/delivery/DeliverySettlementModal.tsx"),
   read("../components/table-action/TableOperationModal.tsx"),
   read("../styles.css"),
   read("../documents.print.css"),
@@ -148,7 +148,8 @@ test("screen-reader-only dialog descriptions never enter the visual layout", () 
 });
 
 test("delivery operations and settlement share portal lifecycle and fixed chrome", () => {
-  for (const source of [courierOperations, routesDelivery]) {
+  // O acerto mora no proprio arquivo desde o 5.4 (chunk carregado no clique).
+  for (const source of [courierOperations, settlementModal]) {
     assert.match(source, /import \{ createPortal \} from ['"]react-dom['"]/);
     assert.match(source, /useDialogLifecycle\(/);
     assert.match(source, /return createPortal\(/);
@@ -162,7 +163,7 @@ test("delivery operations and settlement share portal lifecycle and fixed chrome
   }
 
   assert.match(courierOperations, /className="rd-modal-scroll"/);
-  assert.match(routesDelivery, /className="rd-settlement-body"/);
+  assert.match(settlementModal, /className="rd-settlement-body"/);
   assert.match(
     appStyles,
     /\.rd-modal\s*\{[^}]*grid-template-rows:\s*auto auto minmax\(0, 1fr\)[^}]*100dvh[^}]*overflow:\s*hidden/,

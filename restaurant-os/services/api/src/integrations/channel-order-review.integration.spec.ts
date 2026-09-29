@@ -136,7 +136,10 @@ describe('channel order review (database)', () => {
           publicId: randomUUID(),
           provider: 'ifood',
           displayName: 'iFood',
-          mode: IntegrationMode.SYSTEM_OF_RECORD,
+          // `SYSTEM_OF_RECORD` nunca existiu no enum: o ts-jest (isolatedModules)
+          // deixava passar `undefined` e o Prisma aplicava o default. Este e o
+          // default, dito com o nome certo (26/09/2026).
+          mode: IntegrationMode.SHADOW_READ_ONLY,
           status: IntegrationConnectionStatus.ACTIVE,
           externalAccountRef: 'merchant-1',
         },

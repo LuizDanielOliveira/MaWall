@@ -17,6 +17,7 @@ import {
   invalidateOperationalQueries,
   resyncOperationalQueries,
 } from "./realtime-query-router";
+import { patchCourierPosition } from "./delivery-query-invalidation";
 import {
   createRealtimeAuthRecovery,
   type RealtimeAuthError,
@@ -277,6 +278,13 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
             emitAuthorizationInvalidated();
           }
           scheduleEventRender(emittedAt);
+          // V3-PER02: a batida de GPS legivel ajusta o instantaneo do mapa
+          // no cache, sem refetch nem geometria; so a ilegivel invalida.
+          if (
+            event === "courier.position" &&
+            patchCourierPosition(queryClient, payload?.data)
+          )
+            return;
           scheduleInvalidation(event);
         };
 
