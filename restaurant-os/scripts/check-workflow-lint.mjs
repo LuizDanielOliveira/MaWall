@@ -58,6 +58,7 @@ import {
 import { join, resolve } from "node:path";
 import { actionlintAsset } from "./lib/actionlint-asset.mjs";
 import { parseStrictZip } from "./lib/strict-zip.mjs";
+import { workflowDockerLint } from "./lib/workflow-docker-lint.mjs";
 
 const REPO = resolve(import.meta.dirname, "..", "..");
 const WORKFLOWS = join(REPO, ".github", "workflows");
@@ -224,6 +225,17 @@ function locateActionlint(pin) {
 
 const pin = pinned();
 const version = pin.version;
+// Opt in only: the native path and the CI policy remain unchanged. Useful
+// when native Windows subprocesses hang on a workflow but Linux can analyze
+// the same file. Docker still requires both tools and the exact CI version.
+if (process.env.WORKFLOW_LINT_DOCKER === "1") {
+  const files = readdirSync(WORKFLOWS)
+    .filter((name) => /\.ya?ml$/u.test(name))
+    .map((name) => join(WORKFLOWS, name));
+  const result = workflowDockerLint({ repo: REPO, files, version });
+  process.stdout.write(result.output);
+  process.exit(result.status);
+}
 const actionlint = locateActionlint(pin);
 const shellcheck = locate("shellcheck", "SHELLCHECK_BIN");
 const faltando = [];
