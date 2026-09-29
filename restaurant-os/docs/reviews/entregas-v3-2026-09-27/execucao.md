@@ -5517,3 +5517,23 @@ aparecer na hora, em vez de chegar por reclamação de cliente.
 - **Testes:** sinais (terceira falha, causa, métrica), alerta (tipo,
   severidade, texto, `activeUntilMs`) e a rota. Na rota, conta a causa certa
   e outro 503 não conta.
+
+### Gate do fechamento
+
+- **Primeira rodada, no `d1bcfe21`: reprovada** numa etapa, o orçamento de
+  lint da API. Era o prettier no bloco `try` novo do controller da loja
+  pública.
+- **Correção:** só formatação, no `363c4253`.
+- **Segunda rodada:** `pnpm gate:local -- --required --fail-fast` no
+  `363c4253`, OK, 53 etapas verdes em 24,1 min.
+
+| Verificação | Resultado |
+| --- | --- |
+| Unitários da API | 672 suítes, 9.354 testes |
+| Integração | 138 suítes, 1.066 testes |
+| `pnpm test:e2e` | 13 suítes, 41/41 |
+| Orçamento de lint da API | 897, PASS (igual) |
+| `/app/delivery` | 397,53 KiB de 400 |
+| Configurações | 392,30 KiB de 400 |
+
+Nenhum teto subiu.
