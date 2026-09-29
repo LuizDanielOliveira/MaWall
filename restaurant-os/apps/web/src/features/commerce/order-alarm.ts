@@ -87,6 +87,39 @@ export async function unlockAudio() {
   emit();
 }
 
+/**
+ * Cria o contexto ANTES do primeiro gesto, na tela ociosa (StorefrontAlert
+ * chama na montagem). Devolve o cancelamento.
+ *
+ * CRIAR é o passo caro: no Chromium o primeiro `AudioContext` sobe o serviço
+ * de áudio, 46 a 107 ms medidos por trace DENTRO do `pointerdown`
+ * (29/09/2026). Esse toque era o confirmar do despacho na Central, e o quadro
+ * do "Despachando" esperava o áudio (V3-PER01).
+ *
+ * O destravar NÃO sai do gesto. Criado aqui, o contexto nasce suspenso (sem
+ * gesto ainda), e o primeiro gesto só faz o `resume()` dentro dele, que é
+ * barato e é o que todo navegador aceita, Safari incluído. Se o gesto chegar
+ * antes da tela ociosa, `unlockAudio` cria ali mesmo, como sempre: o
+ * "destrava no PRIMEIRO gesto" do topo deste arquivo não depende de a
+ * preparação ter rodado.
+ */
+export function prepareAudio(): () => void {
+  if (context) return () => {};
+  const create = () => {
+    try {
+      ensureContext();
+    } catch {
+      // Sem contexto agora, o gesto tenta de novo (e reporta o bloqueio).
+    }
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    const id = window.requestIdleCallback(create, { timeout: 2000 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = setTimeout(create, 0);
+  return () => clearTimeout(id);
+}
+
 /** Duração de um toque e do intervalo entre eles, dentro de um ciclo. */
 const BURST_SECONDS = 0.9;
 const BURST_GAP_SECONDS = 0.26;
