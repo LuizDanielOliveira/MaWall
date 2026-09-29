@@ -279,6 +279,11 @@ const INVOCACOES: Invocacao[] = [
     metodo: 'mapSnapshot',
     chamar: (c) => Promise.resolve(c.mapSnapshot(USER, {})),
   },
+  {
+    metodo: 'mapGeometry',
+    chamar: (c) =>
+      c.mapGeometry(USER, { refs: 'a'.repeat(16) }, { setHeader: () => c }),
+  },
   { metodo: 'summary', chamar: (c) => Promise.resolve(c.summary(USER)) },
   { metodo: 'location', chamar: (c) => Promise.resolve(c.location(USER)) },
   { metodo: 'isochrone', chamar: (c) => Promise.resolve(c.isochrone(USER)) },
@@ -574,6 +579,7 @@ function servicoFalso() {
   const service = {
     overview: metodo('overview'),
     mapSnapshot: metodo('mapSnapshot'),
+    mapGeometry: metodo('mapGeometry'),
     summary: metodo('summary'),
     location: metodo('location'),
     setLocation: metodo('setLocation'),
@@ -785,8 +791,9 @@ describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () =
     // 33 -> 38 (Entregas V3 4.5): as cinco rotas das ocorrencias; -> 39
     // (Entregas V3 6.5): a correcao da contagem do recibo; -> 41 (Entregas V3
     // 5.5, juntado depois): a previa e a aplicacao do replanejamento; -> 42
-    // (Entregas V3 4.6): a correcao do destino.
-    expect(INVOCACOES.length - comPortao.size).toBe(42);
+    // (Entregas V3 4.6): a correcao do destino; -> 43 (V2-P23): a leitura das
+    // pernas por referencia do mapa.
+    expect(INVOCACOES.length - comPortao.size).toBe(43);
     expect(chamadas).toHaveLength(INVOCACOES.length - comPortao.size);
   });
 

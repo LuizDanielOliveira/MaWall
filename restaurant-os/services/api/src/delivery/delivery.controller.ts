@@ -11,9 +11,11 @@ import {
   HttpException,
   HttpStatus,
   Optional,
+  Res,
   ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import type { JwtPayload } from '../auth/auth.types';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import {
@@ -61,6 +63,7 @@ import {
   DeliveryIncidentInstructionDto,
   DeliveryIncidentListQueryDto,
   DeliveryIncidentResolveDto,
+  DeliveryMapGeometryQueryDto,
   DeliveryMapSnapshotQueryDto,
   DeliveryQuoteDto,
   DispatchDeliveryDto,
@@ -264,11 +267,46 @@ export class DeliveryController {
     @CurrentUser() user: JwtPayload,
     @Query() query: DeliveryMapSnapshotQueryDto,
   ) {
-    return this.delivery.mapSnapshot(
+    const branchId = this.branch(user);
+    const includeReturned = query.includeReturned === 'true';
+    // V2-P23: a geometria por referencia so com o pedido explicito do
+    // cliente; sem ele, a resposta de sempre (o bundle antigo nao muda nada).
+    return query.geometry === 'ref'
+      ? this.delivery.mapSnapshotByRef(user.tenantId, branchId, includeReturned)
+      : this.delivery.mapSnapshot(user.tenantId, branchId, includeReturned);
+  }
+
+  /**
+   * AS COORDENADAS POR REFERENCIA (V2-P23): a outra metade de
+   * `map-snapshot?geometry=ref`. Leitura (`delivery.view`, como o mapa),
+   * escopada pela filial do token — a referencia e endereco de conteudo, nao
+   * chave de acesso: a de outra filial nao e achada.
+   *
+   * O CONTEUDO DE UMA REFERENCIA NUNCA MUDA, entao a resposta completa e
+   * imutavel e o navegador pode guarda-la. Com alguma referencia de fora (a
+   * perna mudou entre o instantaneo e esta leitura), `no-store`: a mesma URL
+   * nao pode ficar presa a uma falta.
+   */
+  @RequirePermissions('delivery.view')
+  @Get('map-geometry')
+  async mapGeometry(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: DeliveryMapGeometryQueryDto,
+    @Res({ passthrough: true }) response: Pick<Response, 'setHeader'>,
+  ) {
+    const refs = new Set(query.refs.split(','));
+    const lines = await this.delivery.mapGeometry(
       user.tenantId,
       this.branch(user),
-      query.includeReturned === 'true',
+      [...refs],
     );
+    response.setHeader(
+      'Cache-Control',
+      Object.keys(lines).length === refs.size
+        ? 'private, max-age=31536000, immutable'
+        : 'no-store',
+    );
+    return lines;
   }
 
   @RequirePermissions('delivery.view')
