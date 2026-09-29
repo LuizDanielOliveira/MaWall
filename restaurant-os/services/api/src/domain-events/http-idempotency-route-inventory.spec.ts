@@ -453,11 +453,21 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // transacao; o kernel trava, confere tudo ou nada, atribui e despacha. Nao
   // e skip: um duplo clique nao pode criar duas corridas (e o indice unico
   // por decisao e a ultima linha de defesa). Com a do 4.6: 316 e 266.
-  total: 316,
-  required: 266,
+  //
+  // +1 REQUIRED (26/09/2026): `POST /payments/settlements/mercadopago/imports`,
+  // a conciliacao D+1 do relatorio de liberacoes. `execution: 'http'` porque
+  // o handler nao toca a rede (parse, casamento, tres escritas e `AuditLog`
+  // no nosso banco). A idempotencia de NEGOCIO e pelo sha256 do arquivo
+  // (unique no banco, devolve `duplicate: true` sem escrever); o recibo HTTP
+  // cobre o duplo clique com o MESMO arquivo em voo e persiste so o resumo,
+  // nunca as linhas.
+  // Com a conciliacao D+1 (28/09/2026, juncao com a main da Entregas V3):
+  // 316 + 1 = 317 em `total`, 266 + 1 = 267 em `required`.
+  total: 317,
+  required: 267,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '0a16c6b9a9371c10f3facf8e5b8c5dbecc964b08273afc77033c163bad07293f',
+  sha256: '8b332648ab512f8e753e8dd0be999ca029d6801b800b8ecef2744e3f92da1624',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

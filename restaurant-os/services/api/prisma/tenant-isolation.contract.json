@@ -1,5 +1,5 @@
 {
-  "version": 13,
+  "version": 14,
   "scopeClasses": {
     "global": [
       "PlatformRetentionRun",
@@ -120,6 +120,8 @@
       "PaymentProviderAccount",
       "PaymentTerminal",
       "PaymentReversal",
+      "PaymentSettlementEntry",
+      "PaymentSettlementImport",
       "Product",
       "ProductChannelPrice",
       "ProductModifierGroup",
@@ -439,6 +441,38 @@
       "fields": ["tenantId", "branchId", "connectionId"],
       "references": ["tenantId", "branchId", "id"],
       "constraint": "IntegrationProductionGrant_scope_fkey"
+    },
+    {
+      "model": "PaymentSettlementImport",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "PaymentSettlementImport_tenantId_branchId_fkey"
+    },
+    {
+      "model": "PaymentSettlementEntry",
+      "field": "import",
+      "target": "PaymentSettlementImport",
+      "fields": ["tenantId", "branchId", "importId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "PaymentSettlementEntry_import_scope_fkey"
+    },
+    {
+      "model": "PaymentSettlementEntry",
+      "field": "paymentCharge",
+      "target": "PaymentCharge",
+      "fields": ["tenantId", "branchId", "paymentChargeId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "PaymentSettlementEntry_charge_scope_fkey"
+    },
+    {
+      "model": "PaymentSettlementEntry",
+      "field": "refundIntent",
+      "target": "RefundIntent",
+      "fields": ["tenantId", "branchId", "refundIntentId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "PaymentSettlementEntry_refund_scope_fkey"
     },
     {
       "model": "OperationalMetricCaptureCheckpoint",
@@ -1344,6 +1378,10 @@
     "DeliveryRunPlanRevision_tenantId_branchId_runId_fkey",
     "DeliveryRunReceiptRevision_tenantId_branchId_runId_fkey",
     "IntegrationProductionGrant_scope_fkey",
+    "PaymentSettlementImport_tenantId_branchId_fkey",
+    "PaymentSettlementEntry_import_scope_fkey",
+    "PaymentSettlementEntry_charge_scope_fkey",
+    "PaymentSettlementEntry_refund_scope_fkey",
     "OperationalMetricCaptureCheckpoint_tenantId_branchId_fkey",
     "OperationalMetricCaptureCheckpoint_time_check",
     "OperationalMetricCaptureCheckpoint_counts_check",
