@@ -1290,6 +1290,7 @@
   }
 
   .crun-nav a {
+    grid-template-columns: minmax(0, 1fr);
     min-height: 3.5rem;
     gap: var(--store-space-1);
     padding: var(--store-space-1);
@@ -1391,13 +1392,22 @@
 
   .crun-navigate,
   .crun-navigate--contact {
-    grid-template-columns: minmax(0, 1fr) 3.5rem;
-    align-items: start;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
     gap: var(--store-space-2);
     margin-top: var(--store-space-2);
   }
-  .crun-navigate--contact {
-    grid-template-columns: minmax(0, 1fr) 3.5rem 3.5rem;
+  .crun-navigate > .crun-navigation-main,
+  .crun-navigate > .crun-navigation-choice {
+    flex: 1 1 9rem;
+  }
+  .crun-navigate > .crun-call,
+  .crun-navigate > button {
+    flex: 1 1 3.5rem;
+  }
+  .crun-navigate > .crun-navigation-swap {
+    flex-basis: 100%;
   }
 
   .crun-navigation-choice {
@@ -1541,6 +1551,7 @@
   .crun-completion,
   .crun-code.crun-completion {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--store-space-3);
     width: 100%;
     margin: 0;
@@ -1578,6 +1589,9 @@
     min-height: 3.5rem;
     font-size: var(--store-text-title);
     letter-spacing: 0.18em;
+  }
+  .crun-completion .crun-code__go {
+    min-inline-size: 0;
   }
   .crun-code__hint {
     margin-block: var(--store-space-1) var(--store-space-2);
@@ -1686,6 +1700,28 @@
     margin-block: var(--store-space-2) var(--store-space-3);
     color: var(--store-text-muted);
   }
+  /* Enlarged browser text must wrap the settings, not push its switch and
+     description beyond the viewport. Keep the switch's full touch target. */
+  .crun-pos__head {
+    flex-wrap: wrap;
+  }
+  .crun-pos__head > div {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+    overflow-wrap: break-word;
+  }
+  .crun-facts li {
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+  }
+  .crun-facts li > div,
+  .crun-nav a > span {
+    min-inline-size: 0;
+    overflow-wrap: break-word;
+  }
+  .crun-nav a > span {
+    max-inline-size: 100%;
+    text-align: center;
+  }
   .crun-runs > h2 {
     font-size: var(--store-text-item);
   }
@@ -1705,6 +1741,29 @@
     }
     .crun-nav {
       position: static;
+    }
+  }
+
+  /* Media rem units follow the browser's default text size. At 200% text,
+     narrow phones use a readable in-flow menu instead of three broken words
+     in a fixed bar. The ordinary 320px / 16px layout is unchanged. */
+  @media (max-width: 15rem) {
+    .crun[data-phase="ready"] {
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .crun-nav {
+      position: static;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .crun-nav a {
+      grid-template-columns: auto minmax(0, 1fr);
+      justify-items: start;
+      gap: var(--store-space-3);
+      padding: var(--store-space-3);
+    }
+    .crun-nav a > span {
+      text-align: start;
     }
   }
 
