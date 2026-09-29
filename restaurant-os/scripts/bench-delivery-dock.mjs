@@ -282,6 +282,35 @@ export function benchFixtureScript(snapshot, { mutations = false } = {}) {
     bench.arm("dockCards", ".rd-panel .rd-dock-scroll .rd-row");
     bench.arm("leaflet", ".rd-map.leaflet-container .leaflet-control-zoom-in");
 
+    // ---- o modo do mapa ao longo do tempo (29/09/2026, V2-P11) --------------
+    // O medidor de qualidade (lib/map-quality.ts) troca o mapa para o modo
+    // LEVE quando o aparelho engasga, e o leve desenha menos (sem tracejado
+    // andando, sem blur). A mesma janela medida em modos diferentes nao se
+    // compara: cada janela diz quanto dela passou no modo completo.
+    bench.quality = [];
+    new MutationObserver((records) => {
+      for (const record of records)
+        bench.quality.push({ at: nowMs(), value: record.target.getAttribute("data-map-quality") });
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-map-quality"] });
+    const qualityAt = (at) => {
+      let value = null;
+      for (const change of bench.quality) if (change.at <= at) value = change.value;
+      return value;
+    };
+    const fullMsBetween = (from, to) => {
+      let total = 0;
+      let cursor = from;
+      let value = qualityAt(from);
+      for (const change of bench.quality) {
+        if (change.at <= from || change.at >= to) continue;
+        if (value === "full") total += change.at - cursor;
+        cursor = change.at;
+        value = change.value;
+      }
+      if (value === "full") total += to - cursor;
+      return total;
+    };
+
     // ---- tecla -> quadro pintado (V2-P03, V2-U23) ---------------------------
     // Ouvinte em captura: do instante do keydown ao primeiro callback depois
     // da pintura seguinte (rAF + MessageChannel). Mede o tempo ate a tecla
@@ -356,10 +385,16 @@ export function benchFixtureScript(snapshot, { mutations = false } = {}) {
         const durations = state.longtasks.filter((_, i) => state.starts[i] >= phase.at && state.starts[i] < until);
         return { phase: phase.name, ...summarizeDurations(durations), samples: durations };
       });
+      const stoppedAt = nowMs();
       return {
-        durationMs: nowMs() - state.startedAt,
+        durationMs: stoppedAt - state.startedAt,
         longtasks: summarizeDurations(state.longtasks),
         ...(byPhase.length > 0 ? { longtasksByPhase: byPhase } : {}),
+        mapQuality: {
+          atStart: qualityAt(state.startedAt),
+          atEnd: qualityAt(stoppedAt),
+          fullMs: fullMsBetween(state.startedAt, stoppedAt),
+        },
         frameIntervals: state.frames,
         longtaskError: state.longtaskError,
       };
@@ -1048,6 +1083,7 @@ export function summarizeWindow(window) {
     durationMs: window.durationMs,
     longtasks: window.longtasks,
     ...(byPhase ? { longtasksByPhase: byPhase } : {}),
+    mapQuality: window.mapQuality ?? null,
     longtaskError: window.longtaskError,
     raf: {
       frames: frames.n,
@@ -1323,6 +1359,9 @@ function aggregate(runs) {
     ownPerFrameMs: summarize(
       pick((run) => run[name]?.mainThread?.ownPerFrameMs ?? null),
     ),
+    fullQualityMs: summarize(
+      pick((run) => run[name]?.mapQuality?.fullMs ?? null),
+    ),
   });
   return {
     runs: runs.length,
@@ -1564,7 +1603,7 @@ async function main() {
               : null,
         });
         process.stdout.write(
-          `doca ${formatMs(result.readiness.dockCardsMs)} ms · cartoes de corrida ${formatMs(result.readiness.runCardsFromClickMs)} ms · parado: ${result.idle?.longtasks.count ?? "—"} long tasks, rAF p95 ${formatMs(result.idle?.raf.p95)} ms · gestos: ${result.gestures?.longtasks.count ?? "—"} long tasks (${(result.gestures?.longtasksByPhase ?? []).map((entry) => `${entry.phase} ${entry.count}/${formatMs(entry.maxMs)}`).join(", ")}), rAF p95 ${formatMs(result.gestures?.raf.p95)} ms · heap Δ ${formatBytes(result.heap.deltaBytes)} · 503/sem resposta: ${result.requestsOutsideAllowlist.length}\n`,
+          `doca ${formatMs(result.readiness.dockCardsMs)} ms · cartoes de corrida ${formatMs(result.readiness.runCardsFromClickMs)} ms · parado: ${result.idle?.longtasks.count ?? "—"} long tasks, rAF p95 ${formatMs(result.idle?.raf.p95)} ms · gestos: ${result.gestures?.longtasks.count ?? "—"} long tasks (${(result.gestures?.longtasksByPhase ?? []).map((entry) => `${entry.phase} ${entry.count}/${formatMs(entry.maxMs)}`).join(", ")}), rAF p95 ${formatMs(result.gestures?.raf.p95)} ms · modo completo: parado ${formatMs(result.idle?.mapQuality?.fullMs)} ms, gestos ${formatMs(result.gestures?.mapQuality?.fullMs)} ms · heap Δ ${formatBytes(result.heap.deltaBytes)} · 503/sem resposta: ${result.requestsOutsideAllowlist.length}\n`,
         );
         runs.push({ index: index + 1, warmup, ...result });
       }
@@ -1843,6 +1882,19 @@ function renderMarkdown(
           medMax(row.totalMs),
         ]),
       ),
+    ),
+    "",
+    "### Modo do mapa por janela (ms no modo completo; mediana / max)",
+    "",
+    "O medidor de qualidade troca o mapa para o modo leve quando o aparelho engasga (menos desenho: sem tracejado andando, sem blur). Uma janela passada mais tempo no modo completo desenha mais; compare as long tasks com esta coluna ao lado.",
+    "",
+    markdownTable(
+      ["perfil", "parado", "gestos"],
+      perProfile.map((entry) => [
+        entry.profile,
+        medMax(entry.aggregate.idle.fullQualityMs),
+        medMax(entry.aggregate.gestures.fullQualityMs),
+      ]),
     ),
     "",
     "## Thread principal por janela (`Performance.getMetrics`; mediana / max entre execucoes)",
