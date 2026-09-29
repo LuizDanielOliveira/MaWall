@@ -5218,6 +5218,12 @@ function RoutePlannerPanel({
     plannerRef.current?.focus({ preventScroll: true });
     return () => {
       window.requestAnimationFrame(() => {
+        if (
+          document.querySelector(".rd-route-planner") ||
+          returnFocusRef.current !== trigger
+        )
+          return;
+        returnFocusRef.current = null;
         if (trigger instanceof HTMLElement && trigger.isConnected)
           trigger.focus({ preventScroll: true });
       });

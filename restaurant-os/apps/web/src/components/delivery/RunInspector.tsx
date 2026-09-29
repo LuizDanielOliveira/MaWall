@@ -26,7 +26,11 @@ import { emberPointerDown } from "../../ui/press-ember";
 import { formatCurrency } from "../../ui/formatters";
 import type { DockRun } from "./delivery-dock-views";
 import { sortIncidents } from "./delivery-incident-view";
-import { paymentMethodText, runCodeOf, runPhaseLabel } from "./run-collect-view";
+import {
+  paymentMethodText,
+  runCodeOf,
+  runPhaseLabel,
+} from "./run-collect-view";
 import { RunPlanLine } from "./RunPlanLine";
 import type { ReplanApplied } from "./run-replan-api";
 import type { IncidentPanelView } from "./DeliveryIncidentPanel";
@@ -200,7 +204,12 @@ export function RunInspector({
     panelRef.current?.focus({ preventScroll: true });
     return () => {
       window.requestAnimationFrame(() => {
-        if (panelRef.current?.isConnected) return;
+        if (
+          document.getElementById("rd-inspector") ||
+          returnFocusRef.current !== trigger
+        )
+          return;
+        returnFocusRef.current = null;
         if (trigger instanceof HTMLElement && trigger.isConnected)
           trigger.focus({ preventScroll: true });
       });
@@ -296,7 +305,9 @@ export function RunInspector({
         )}
         {mode === "history" && (
           <Suspense
-            fallback={<InspectorLoading text={t("runReceipt.history.loading")} />}
+            fallback={
+              <InspectorLoading text={t("runReceipt.history.loading")} />
+            }
           >
             <RunHistoryList
               token={token}
@@ -315,7 +326,9 @@ export function RunInspector({
           </Suspense>
         )}
         {mode === "receipt" && runId && (
-          <Suspense fallback={<InspectorLoading text={t("runReceipt.loading")} />}>
+          <Suspense
+            fallback={<InspectorLoading text={t("runReceipt.loading")} />}
+          >
             <RunReceiptView token={token} source="delivery" runId={runId} />
           </Suspense>
         )}
@@ -350,7 +363,9 @@ export function RunInspector({
         )}
         {mode === "replan" && dock && (
           <Suspense
-            fallback={<InspectorLoading text={t("deliveryRun.panel.loading")} />}
+            fallback={
+              <InspectorLoading text={t("deliveryRun.panel.loading")} />
+            }
           >
             <RunReplanPanel
               key={dock.id}
@@ -548,7 +563,10 @@ function StopFacts({
       {delivery.requiresCode && (
         <div>
           <dt>{t("delivery.run.facts.code")}</dt>
-          <dd className="rd-inspector-code" data-code={codeLocked ? "locked" : "waiting"}>
+          <dd
+            className="rd-inspector-code"
+            data-code={codeLocked ? "locked" : "waiting"}
+          >
             {codeLocked ? (
               <LockKeyhole size={12} aria-hidden="true" />
             ) : (
