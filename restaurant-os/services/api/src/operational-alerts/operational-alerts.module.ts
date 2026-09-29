@@ -4,6 +4,7 @@ import { SettingsModule } from '../settings/settings.module';
 import { DomainEventsModule } from '../domain-events/domain-events.module';
 import { EdgePrintModule } from '../edge-print/edge-print.module';
 import { IfoodMisuseMetricsModule } from '../integrations/ifood-misuse-metrics.module';
+import { SecretsModule } from '../secrets/secrets.module';
 import { AlertDeliveryService } from './alert-delivery.service';
 import { WebPushTransport } from './alert-push.transport';
 import { AlertsEngineService } from './alerts-engine.service';
@@ -25,12 +26,18 @@ import { PushSubscriptionController } from './push-subscription.controller';
   // consumindo o feed de impressao. O registro mora no Redis justamente
   // porque quem recebe o batimento (API) e quem pergunta (worker) sao
   // processos diferentes.
+  // SecretsModule entra por causa de `checkIfoodGrantExpiry`: para dizer que
+  // o grant do iFood nao descreve mais a fonte, o motor le a credencial
+  // selada da conexao (com cache por revisao). O modulo e `@Global()` e o
+  // AppModule ja o carrega, mas a dependencia e DESTE modulo e fica escrita
+  // aqui — a licao de 26/08 (`grafo-de-injecao.spec.ts`).
   imports: [
     AuthModule,
     SettingsModule,
     DomainEventsModule,
     IfoodMisuseMetricsModule,
     EdgePrintModule,
+    SecretsModule,
   ],
   controllers: [OperationalAlertsController, PushSubscriptionController],
   providers: [
