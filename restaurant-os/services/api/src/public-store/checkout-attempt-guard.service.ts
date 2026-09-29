@@ -16,7 +16,7 @@ import { opaqueOperationalRef } from '../observability/safe-log';
 import { PUBLIC_CHECKOUT_ATTEMPTS_EXCEEDED_MESSAGE } from './public-store-error-copy';
 import { publicStoreTokenKeyring } from './public-store-token-keyring';
 import { QUOTE_QUOTA_STORE } from './quote-quota.service';
-import type { QuoteQuotaStore } from './quote-quota.store';
+import type { QuoteQuotaStore } from '../common/quota-window.store';
 
 /** As duas chaves de escopo, e só elas — igual a `QuoteQuotaService`. */
 export type CheckoutScope = { tenantId: string; branchId: string };

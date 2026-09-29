@@ -1,4 +1,13 @@
-import type { PaymentMethod, PublicOrderPaymentIntent } from '@prisma/client';
+import type { CourierStopDeclaration } from './courier-run';
+import {
+  doorPaymentPolicy,
+  doorPaymentView,
+  type DoorPaymentBill,
+  type DoorPaymentCharge,
+  type DoorPaymentPolicy,
+  type DoorPaymentRow,
+  type DoorPaymentTicket,
+} from './door-payment';
 
 /**
  * QUANTO O MOTOBOY RECEBE NESTA PORTA — uma definicao, dois leitores.
@@ -12,6 +21,11 @@ import type { PaymentMethod, PublicOrderPaymentIntent } from '@prisma/client';
  * verdades sobre dinheiro que divergiriam na primeira mudanca.
  *
  * Mover foi a operacao inteira: nenhuma linha de logica mudou de forma.
+ *
+ * Em 26/09/2026 a conta ganhou duas perguntas a mais, lidas pelo portal e
+ * pelo recolhimento: o que o motoboy DECLAROU na porta (`declared`) e se a
+ * parada ainda precisa dessa declaracao (`needsDeclaration`). As duas nascem
+ * em `courier-run.ts` e sao so calculadas aqui, sobre a mesma linha.
  */
 
 /**
@@ -38,95 +52,70 @@ export type CourierStopPayment = {
   changeForCents: number | null;
   /** Quanto receber na porta: o que falta da conta, ou o total. Pago = null. */
   totalCents: number | null;
+  /**
+   * O QUE O MOTOBOY DECLAROU no "Entreguei" (26/09/2026), ou `null`. E
+   * declaracao, nao recebimento: quem fecha a gaveta e o recolhimento.
+   */
+  declared: CourierStopDeclaration | null;
+  /**
+   * A tela deve pedir a declaracao junto do "Entreguei"? Verdadeiro so onde o
+   * recolhimento nao consegue calcular a especie sem perguntar a alguem
+   * (ver `needsCourierDeclaration`). NUNCA bloqueia o toque: e um convite.
+   */
+  needsDeclaration: boolean;
 };
 
 /**
- * A forma de pagamento da parada, do que o sistema GRAVOU.
+ * A forma de pagamento da parada, do que o sistema GRAVOU — desde Entregas V3
+ * 4.2, a PROJECAO de compatibilidade de `doorPaymentView` (`door-payment.ts`),
+ * que e o unico calculador da porta (FIN06). Os cinco campos continuam com o
+ * significado de sempre; quem precisa do estado, da base e da declaracao
+ * (`readRun`, a Central) chama `doorPaymentView` direto.
  *
- * Ja pago (`paymentStatus === 'PREPAID'`, intencao online ou do parceiro, ou
- * conta sem saldo) → `PREPAID` e nada a receber. Na porta → a intencao do
- * ticket quando ha ticket (e o troco prometido, so em dinheiro); sem ticket,
- * a forma gravada na entrega. `totalCents` e o que FALTA da conta quando ela
- * existe — o mesmo numero que a baixa cobra sob trava — e o total do pedido
- * quando nao ha conta. Nada aqui e recalculado: e o que a Central mostra.
+ * PRE-PAGO E O COMPROVADO, NAO O PRETENDIDO. Ja pago = o carimbo da propria
+ * baixa (`paymentStatus === 'PREPAID'`), a conta sem saldo, ou — SEM conta —
+ * uma cobranca PAID/SETTLED do ticket (`context.ticketCharges`). Ate 27/09/2026
+ * a intencao online sem conta valia sozinha como pago, e o portal imprimia
+ * "Já pago" para um Pix abandonado (V3-PAY05); sem a cobranca, agora, a porta
+ * segue devendo o total do pedido.
+ *
+ * Na porta → a intencao do ticket quando ha ticket (e a nota combinada, so em
+ * dinheiro); sem ticket, a forma gravada na entrega. `totalCents` e o que FALTA
+ * da conta quando ela existe — o mesmo numero que a baixa cobra sob trava — e
+ * o total do pedido quando nao ha conta.
+ *
+ * "TROCO PARA R$ 100,00" — O VALOR E A NOTA, NAO O TROCO. `changeForCents` e o
+ * `cashTenderedCents` do ticket, o que o cliente VAI ENTREGAR; o portal so
+ * imprime a linha quando ele e MAIOR que o total (`model.ts`, `paymentLine`).
+ * Mandar o troco calculado fazia a linha sumir em silencio.
+ *
+ * As colunas `courierDeclared*` sao OPCIONAIS na linha porque o despacho
+ * (`delivery.service`) chama esta funcao com uma linha que nao as traz — ali a
+ * pergunta e so "quanto e como", e ausencia vale como "nao declarado". Sem
+ * `context.policy`, vale a politica de balcao (as cinco formas de porta, D1):
+ * e so ela que decide `needsDeclaration`.
  */
 export function stopPayment(
-  row:
-    | {
-        totalCents: number;
-        paymentStatus: string;
-        paymentMethod: PaymentMethod | null;
-      }
-    | undefined,
-  ticket:
-    | {
-        paymentIntent: PublicOrderPaymentIntent | null;
-        cashTenderedCents?: number | null;
-        cashChangeCents: number | null;
-      }
-    | undefined,
-  bill: { totalCents: number; paidCents: number } | undefined,
+  row: DoorPaymentRow | undefined,
+  ticket: (DoorPaymentTicket & { cashChangeCents?: number | null }) | undefined,
+  bill: DoorPaymentBill | undefined,
+  context: {
+    ticketCharges?: readonly DoorPaymentCharge[];
+    policy?: DoorPaymentPolicy;
+  } = {},
 ): CourierStopPayment {
-  if (!row)
-    return { method: 'UNKNOWN', changeForCents: null, totalCents: null };
-  const remaining = bill
-    ? Math.max(0, bill.totalCents - bill.paidCents)
-    : row.totalCents;
-  const paid =
-    row.paymentStatus === 'PREPAID' ||
-    ticket?.paymentIntent === 'PIX_ONLINE' ||
-    ticket?.paymentIntent === 'CARD_ONLINE' ||
-    (bill !== undefined && remaining === 0);
-  if (paid)
-    return { method: 'PREPAID', changeForCents: null, totalCents: null };
-  if (row.paymentMethod === 'COURTESY') {
-    return { method: 'COURTESY', changeForCents: null, totalCents: null };
-  }
-  const method: CourierStopPaymentMethod =
-    ticket?.paymentIntent === 'CASH_ON_DELIVERY' ||
-    ticket?.paymentIntent === 'CARD_ON_DELIVERY' ||
-    ticket?.paymentIntent === 'PIX_ON_DELIVERY' ||
-    ticket?.paymentIntent === 'VOUCHER_ON_DELIVERY'
-      ? ticket.paymentIntent
-      : row.paymentMethod === 'CASH'
-        ? 'CASH_ON_DELIVERY'
-        : row.paymentMethod === 'CREDIT_MACHINE' ||
-            row.paymentMethod === 'DEBIT_MACHINE'
-          ? 'CARD_ON_DELIVERY'
-          : row.paymentMethod === 'PIX_EXTERNAL'
-            ? 'PIX_ON_DELIVERY'
-            : row.paymentMethod === 'VOUCHER'
-              ? 'VOUCHER_ON_DELIVERY'
-              : 'UNKNOWN';
+  const view = doorPaymentView({
+    row,
+    ticket,
+    bill,
+    ticketCharges: context.ticketCharges,
+    policy: context.policy ?? doorPaymentPolicy(null, null, null),
+  });
   return {
-    method,
-    /*
-     * "TROCO PARA R$ 100,00" — O VALOR E A NOTA, NAO O TROCO.
-     *
-     * Este campo estava sendo preenchido com `cashChangeCents`, que e o troco
-     * CALCULADO (`tendered - total`, em `payment-intent.ts`). O Portal do
-     * Motoboy sempre leu este campo como o valor que o cliente VAI ENTREGAR —
-     * esta escrito no proprio contrato dele (`strings.ts`: "`changeFor` e o
-     * valor que o cliente vai entregar, nao o troco em si") e fixado no teste
-     * (`model.test.ts`: total 8490 com `changeForCents` 10000 imprime "troco
-     * para R$ 100,00").
-     *
-     * O efeito de mandar o numero errado nao era uma frase errada na tela: era
-     * frase NENHUMA. O portal so imprime a linha quando o valor e MAIOR que o
-     * total (`model.ts`, `paymentLine`), e o troco real quase nunca e — conta
-     * de R$ 84,90 com nota de R$ 100 da troco de R$ 15,10, que e menor. A
-     * guarda engolia a linha em silencio e o motoboy chegava na porta sem
-     * saber que precisava de troco para cem.
-     *
-     * `cashTenderedCents` e o numero que o cliente digitou, gravado no ticket
-     * desde o pedido. O campo opcional mantem compatibilidade com qualquer
-     * chamador que ainda nao o traga; nesse caso a linha continua ausente, que
-     * e o comportamento de hoje — nunca um numero inventado.
-     */
-    changeForCents:
-      method === 'CASH_ON_DELIVERY'
-        ? (ticket?.cashTenderedCents ?? null)
-        : null,
-    totalCents: remaining,
+    method: view.method,
+    changeForCents: view.changeForCents,
+    totalCents: view.totalCents,
+    declared: view.declared,
+    needsDeclaration: view.needsDeclaration,
   };
 }

@@ -2,16 +2,22 @@ import {
   composeAddressLine,
   formatPostalCode,
   lookupPostalCode,
+  lookupPostalCodeDetailed,
   normalizePostalCode,
   resetPostalCodeCache,
 } from './brazilian-address';
 
-function jsonResponse(body: unknown, ok = true) {
+function jsonResponse(body: unknown, ok = true, status = ok ? 200 : 500) {
   return {
     ok,
+    status,
     json: () => Promise.resolve(body),
   } as unknown as Response;
 }
+
+/** As chamadas feitas a uma base, pelo host. */
+const callsTo = (fetchImpl: jest.Mock, host: string) =>
+  fetchImpl.mock.calls.filter(([url]) => String(url).includes(host)).length;
 
 const PAULISTA = {
   cep: '01310-100',
@@ -73,11 +79,122 @@ describe('endereço brasileiro', () => {
     expect(acerto).toHaveBeenCalledTimes(1);
 
     // Cachear a falha faria um soluço de 4 segundos virar 24 horas de CEP
-    // quebrado para todo mundo que digitasse aquele número.
+    // quebrado para todo mundo que digitasse aquele número. Desde 28/09/2026
+    // cada consulta tenta as DUAS bases, entao a conta e por base.
     const falha = jest.fn().mockRejectedValue(new Error('timeout'));
     await lookupPostalCode('04538133', falha as never);
     await lookupPostalCode('04538133', falha as never);
-    expect(falha).toHaveBeenCalledTimes(2);
+    expect(callsTo(falha, 'viacep.com.br')).toBe(2);
+    expect(callsTo(falha, 'brasilapi.com.br')).toBe(2);
+  });
+
+  /*
+   * 28/09/2026, producao: a loja respondia 503 "Nao conseguimos localizar esse
+   * endereco" para CEP valido (11719-100, Praia Grande). O ViaCEP derruba
+   * conexao vinda de datacenter de tempos em tempos ("connection reset"), e
+   * ele era a UNICA base: sem CEP nao ha rua, e sem rua o geocoder nem era
+   * chamado.
+   */
+  describe('a segunda base (BrasilAPI)', () => {
+    const TUPIRY = {
+      cep: '11719100',
+      state: 'SP',
+      city: 'Praia Grande',
+      neighborhood: 'Tupiry',
+      street: 'Rua Ildefonso Galeano',
+    };
+
+    it('o ViaCEP derruba a conexao e a BrasilAPI responde: o endereco sai inteiro e fica no cache', async () => {
+      const fetchImpl = jest.fn((url: string) =>
+        url.includes('viacep.com.br')
+          ? Promise.reject(new TypeError('fetch failed: connection reset'))
+          : Promise.resolve(jsonResponse(TUPIRY)),
+      );
+
+      await expect(
+        lookupPostalCodeDetailed('11719-100', fetchImpl as never),
+      ).resolves.toEqual({
+        status: 'found',
+        address: {
+          postalCode: '11719100',
+          street: 'Rua Ildefonso Galeano',
+          district: 'Tupiry',
+          city: 'Praia Grande',
+          state: 'SP',
+        },
+      });
+      await lookupPostalCode('11719100', fetchImpl as never);
+      expect(callsTo(fetchImpl, 'viacep.com.br')).toBe(1);
+      expect(callsTo(fetchImpl, 'brasilapi.com.br')).toBe(1);
+    });
+
+    it('o ViaCEP responde 5xx e a BrasilAPI responde: tambem vale', async () => {
+      const fetchImpl = jest.fn((url: string) =>
+        Promise.resolve(
+          url.includes('viacep.com.br')
+            ? jsonResponse({}, false, 503)
+            : jsonResponse(TUPIRY),
+        ),
+      );
+      const result = await lookupPostalCodeDetailed(
+        '11719100',
+        fetchImpl as never,
+      );
+      expect(result.status).toBe('found');
+      expect(result.address?.city).toBe('Praia Grande');
+    });
+
+    it('o ViaCEP desatualizado nao conhece o CEP novo, a BrasilAPI conhece', async () => {
+      const fetchImpl = jest.fn((url: string) =>
+        Promise.resolve(
+          url.includes('viacep.com.br')
+            ? jsonResponse({ erro: 'true' })
+            : jsonResponse(TUPIRY),
+        ),
+      );
+      const result = await lookupPostalCodeDetailed(
+        '11719100',
+        fetchImpl as never,
+      );
+      expect(result.status).toBe('found');
+    });
+
+    it('as duas dizem que nao existe: `not_found`, e o "nao existe" vai para o cache', async () => {
+      const fetchImpl = jest.fn((url: string) =>
+        Promise.resolve(
+          url.includes('viacep.com.br')
+            ? jsonResponse({ erro: 'true' })
+            : jsonResponse({ message: 'CEP nao encontrado' }, false, 404),
+        ),
+      );
+      await expect(
+        lookupPostalCodeDetailed('11991049', fetchImpl as never),
+      ).resolves.toEqual({ status: 'not_found', address: null });
+      await lookupPostalCodeDetailed('11991049', fetchImpl as never);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    });
+
+    it('uma diz que nao existe e a outra esta fora do ar: `not_found`, mas SEM cache (pode ser base desatualizada)', async () => {
+      const fetchImpl = jest.fn((url: string) =>
+        url.includes('viacep.com.br')
+          ? Promise.resolve(jsonResponse({ erro: 'true' }))
+          : Promise.reject(new Error('timeout')),
+      );
+      const first = await lookupPostalCodeDetailed(
+        '11991049',
+        fetchImpl as never,
+      );
+      expect(first.status).toBe('not_found');
+      await lookupPostalCodeDetailed('11991049', fetchImpl as never);
+      expect(callsTo(fetchImpl, 'viacep.com.br')).toBe(2);
+    });
+
+    it('nenhuma responde: `unavailable` (o cliente tenta de novo), sem cache', async () => {
+      const fetchImpl = jest.fn().mockRejectedValue(new Error('timeout'));
+      await expect(
+        lookupPostalCodeDetailed('11719100', fetchImpl as never),
+      ).resolves.toEqual({ status: 'unavailable', address: null });
+    });
   });
 
   it('monta a linha na ordem que o brasileiro lê em voz alta', () => {

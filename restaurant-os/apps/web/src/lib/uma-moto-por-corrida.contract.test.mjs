@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
+import { serverRunsOf } from "./testing/server-runs.mjs";
 
 /**
  * UMA MOTO POR CORRIDA, UMA LINHA SO.
@@ -48,7 +49,15 @@ const geoSim = await importarTs(
     "const formatCurrency = (cents) => String(cents);",
   ),
 );
-const { planRuns, movementStart, movementPath, simulationArrived } = geoSim;
+const { movementStart, movementPath, simulationArrived } = geoSim;
+/*
+ * DESDE O 5.4 (Entregas V3) a identidade da corrida e a referencia
+ * operacional vem do SERVIDOR (`runs[]` com `stopIds` e `progress`). O cenario
+ * segue descrito por fatos; as corridas que o servidor mandaria para eles saem
+ * da MESMA funcao do servidor (`testing/server-runs.mjs`).
+ */
+const planRuns = (lista, loja) =>
+  geoSim.planRuns(lista, loja, serverRunsOf(lista));
 
 const T0 = Date.parse("2026-09-19T18:00:00.000Z");
 const MIN = 60_000;
@@ -157,11 +166,19 @@ test("(a) a corrida tem UMA moto, e a parada 2 so parte quando a 1 termina", () 
   const s1 = plano.byDelivery.get("d-1").stop;
   const s2 = plano.byDelivery.get("d-2").stop;
 
-  // O escalonamento: a segunda perna comeca depois da primeira inteira.
+  /*
+   * O escalonamento: a segunda perna comeca depois da primeira inteira.
+   * Ate o 5.4 isso era um relogio PLANEJADO na parada 2 (offset 600, perna
+   * 300) antes mesmo de a 1 terminar. Desde a referencia operacional do
+   * servidor (V3-RUN05), so a perna ATIVA tem relogio: a da parada 2 nao
+   * existe ate o fato que conclui a 1 — a forma mais forte de "so parte
+   * quando a 1 termina". A perna 1 anda da saida, com a duracao MEDIDA.
+   */
   assert.equal(s1.offsetSec, 0);
-  assert.equal(s2.offsetSec, 600);
+  assert.equal(s2.offsetSec, null);
   assert.equal(s1.legDurationSec, 600);
-  assert.equal(s2.legDurationSec, 300);
+  assert.equal(s2.legDurationSec, null);
+  assert.equal(s2.startsAt, null, "a parada 2 ganhou relogio antes do fato");
 
   // E a moto e UMA: so a parada da vez a carrega.
   assert.equal(s1.lead, true);
@@ -175,8 +192,18 @@ test("(a) a corrida tem UMA moto, e a parada 2 so parte quando a 1 termina", () 
     "duas motos saindo juntas: o defeito do print",
   );
 
-  // Baixada a primeira, a moto passa para a segunda — e ela parte no minuto
-  // 10, nao no zero.
+  /*
+   * ENTREGUE a primeira, a moto passa para a segunda — e ela parte no FATO,
+   * nao no plano (26/09/2026). Ate aqui este teste fixava o minuto 10 (saida
+   * + perna planejada de A); o relato do dono foi exatamente o custo disso:
+   * o motoboy tocava "Entreguei" em A e a moto ficava parada la ate o
+   * horario planejado. Agora a perna B abre no `deliveredAt` de A (minuto 9),
+   * e `offsetSec` passa a ser a distancia REAL da saida ate esse fato — assim
+   * `startedAt - offsetSec` continua sendo a saida da loja, que e o relogio
+   * da promessa. O plano so sobra como fallback para a linha antiga sem
+   * carimbo (ver `o-selo-de-eta-nao-vence-cedo` e
+   * `a-perna-seguinte-nasce-do-fato`).
+   */
   const entregue = {
     status: "DELIVERED",
     deliveredAt: new Date(T0 + 9 * MIN).toISOString(),
@@ -187,10 +214,16 @@ test("(a) a corrida tem UMA moto, e a parada 2 so parte quando a 1 termina", () 
   const t2 = depois.byDelivery.get("d-2").stop;
   assert.equal(t1.lead, false);
   assert.equal(t2.lead, true);
+  assert.equal(t2.startsAt, entregue.deliveredAt, "a perna B abre no fato de A");
   const m2 = movementStart(q2, t2);
   assert.notEqual(m2, null);
-  assert.equal(m2.startedAt, new Date(T0 + 10 * MIN).toISOString());
-  assert.equal(m2.offsetSec, 600);
+  assert.equal(m2.startedAt, new Date(T0 + 9 * MIN).toISOString());
+  assert.equal(m2.offsetSec, 540);
+  assert.equal(
+    Date.parse(m2.startedAt) - m2.offsetSec * 1000,
+    T0,
+    "a promessa continua contada da saida da loja",
+  );
   assert.equal(m2.durationSec, 300, "a perna, nunca o tempo acumulado");
 });
 
@@ -301,17 +334,37 @@ test("(d) o risco reto do servidor e reancorado na PARADA ANTERIOR", () => {
   assert.equal(movementStart(solo, semLoja), null);
 });
 
-test("a duracao da perna sai do etaMinutes CUMULATIVO quando falta medicao", () => {
+test("a duracao da perna e a MEDIDA da perna — nunca o etaMinutes CUMULATIVO", () => {
+  /*
+   * O defeito que este teste guardava: a parada 2 andava os QUINZE minutos
+   * cumulativos desde a loja em vez dos cinco da perna. Ate o 5.4 o mapa
+   * derivava a perna do `etaMinutes` (15 - 10) quando faltava medicao. Desde
+   * a referencia operacional do servidor (D4: previsao so de roteirizador), o
+   * relogio da perna ativa vem de `routeDurationSec` da propria perna e de
+   * mais nada: sem medicao, a moto nao anda com duracao inventada — e a
+   * PROMESSA continua lendo o `etaMinutes` (ver o teste do cronometro).
+   */
   const [p1, p2] = corrida(
     { routeDurationSec: null },
     { routeDurationSec: null },
   );
   const plano = planRuns([p1, p2], LOJA);
-  assert.equal(plano.byDelivery.get("d-1").stop.legDurationSec, 600);
-  // 15 min desde a loja menos os 10 da primeira: cinco minutos de perna, e
-  // nao os quinze que o cumulativo cru daria.
-  assert.equal(plano.byDelivery.get("d-2").stop.legDurationSec, 300);
-  assert.equal(plano.byDelivery.get("d-2").stop.offsetSec, 600);
+  const s1 = plano.byDelivery.get("d-1").stop;
+  assert.equal(s1.legDurationSec, null, "duracao inventada do etaMinutes");
+  assert.equal(movementStart(p1, s1), null);
+  assert.equal(plano.byDelivery.get("d-2").stop.legDurationSec, null);
+  assert.equal(plano.byDelivery.get("d-2").stop.offsetSec, null);
+
+  // Entregue a 1, a perna 2 anda os CINCO minutos medidos dela, nunca os
+  // quinze que o cumulativo cru daria.
+  const [q1, q2] = corrida(
+    { status: "DELIVERED", deliveredAt: new Date(T0 + 9 * MIN).toISOString() },
+    {},
+  );
+  const depois = planRuns([q1, q2], LOJA).byDelivery.get("d-2").stop;
+  assert.equal(depois.legDurationSec, 300);
+  assert.notEqual(depois.legDurationSec, 15 * 60);
+  assert.equal(movementStart(q2, depois).durationSec, 300);
 });
 
 test("o cronometro da linha le o tempo prometido DESDE A LOJA", () => {

@@ -116,7 +116,7 @@ describe('StockService', () => {
       },
     };
 
-    const result = await service.consumeOrderItems(tx as never, user as never, [
+    const result = await service.consumeOrderItems(tx as never, user, [
       'item-1',
     ]);
 
@@ -363,7 +363,7 @@ describe('StockService', () => {
       });
       const tx = txWithoutStock([{ id: 'produto-1' }, { id: 'produto-2' }]);
 
-      await service.consumeOrderItems(tx as never, user as never, ['item-1']);
+      await service.consumeOrderItems(tx as never, user, ['item-1']);
 
       expect(channelAvailability.propagate).toHaveBeenCalledTimes(1);
       const [db, scope, productIds, available, context] = channelAvailability
@@ -411,9 +411,7 @@ describe('StockService', () => {
         const h = serviceComPropagacao(1);
         const tx = txWithoutStock([{ id: 'produto-1' }]);
 
-        await h.service.consumeOrderItems(tx as never, user as never, [
-          'item-1',
-        ]);
+        await h.service.consumeOrderItems(tx as never, user, ['item-1']);
 
         // Dentro da transacao: NADA saiu. O comando ainda nao e visivel para a
         // conexao do drain e um rollback o faria desaparecer.
@@ -434,9 +432,7 @@ describe('StockService', () => {
         const h = serviceComPropagacao(0);
         const tx = txWithoutStock([{ id: 'produto-1' }]);
 
-        await h.service.consumeOrderItems(tx as never, user as never, [
-          'item-1',
-        ]);
+        await h.service.consumeOrderItems(tx as never, user, ['item-1']);
 
         expect(h.prisma.deferAfterCommit).not.toHaveBeenCalled();
         expect(h.channelAvailability.drainNow).not.toHaveBeenCalled();
@@ -450,9 +446,7 @@ describe('StockService', () => {
         delete (h.prisma as { deferAfterCommit?: unknown }).deferAfterCommit;
         const tx = txWithoutStock([{ id: 'produto-1' }]);
 
-        await h.service.consumeOrderItems(tx as never, user as never, [
-          'item-1',
-        ]);
+        await h.service.consumeOrderItems(tx as never, user, ['item-1']);
 
         expect(h.channelAvailability.drainNow).toHaveBeenCalledTimes(1);
       });
@@ -465,7 +459,7 @@ describe('StockService', () => {
       });
       const tx = txWithoutStock([{ id: 'produto-1' }]);
 
-      await service.consumeOrderItems(tx as never, user as never, ['item-1']);
+      await service.consumeOrderItems(tx as never, user, ['item-1']);
 
       expect(tx.product.updateMany).not.toHaveBeenCalled();
       expect(channelAvailability.propagate).not.toHaveBeenCalled();
@@ -478,7 +472,7 @@ describe('StockService', () => {
       });
       const tx = txWithoutStock([]);
 
-      await service.consumeOrderItems(tx as never, user as never, ['item-1']);
+      await service.consumeOrderItems(tx as never, user, ['item-1']);
 
       expect(tx.product.updateMany).not.toHaveBeenCalled();
       expect(channelAvailability.propagate).not.toHaveBeenCalled();
@@ -551,6 +545,110 @@ describe('StockService', () => {
         currentStock: new Prisma.Decimal(20),
         averageCostCents: 1_500,
       },
+    });
+  });
+  describe('pre-trava dos insumos de um lote de pedidos (27/09/2026, R1-4)', () => {
+    type LockSql = { strings: readonly string[]; values: readonly unknown[] };
+
+    function item(
+      snapshot: Array<{ ingredientId: string }> | null,
+      live: string[] = [],
+    ) {
+      return {
+        recipeSnapshot: snapshot
+          ? snapshot.map((line) => ({
+              ingredientId: line.ingredientId,
+              ingredientName: `Insumo ${line.ingredientId}`,
+              quantityPerUnit: '1',
+              unitCostCents: 100,
+            }))
+          : null,
+        product: {
+          recipe:
+            live.length > 0
+              ? {
+                  items: live.map((ingredientId) => ({
+                    ingredientId,
+                    quantity: new Prisma.Decimal(1),
+                    ingredient: {
+                      name: `Insumo ${ingredientId}`,
+                      averageCostCents: 100,
+                    },
+                  })),
+                }
+              : null,
+        },
+      };
+    }
+
+    it('trava TODOS os ingredientes dos pedidos, cada um UMA vez, na ordem global do estoque — nao na da rua nem na da receita', async () => {
+      const { service } = createService();
+      const findMany = jest.fn().mockResolvedValue([
+        // Parada 1 da corrida: Y antes de X na receita congelada.
+        item([{ ingredientId: 'ing-y' }, { ingredientId: 'ing-x' }]),
+        // Parada 2: item antigo, sem snapshot -> receita viva (Z, X).
+        item(null, ['ing-z', 'ing-x']),
+        // Parada 3: W, que vem ANTES de todos na ordem global.
+        item([{ ingredientId: 'ing-w' }]),
+      ]);
+      const locked: string[] = [];
+      const queryRaw = jest.fn((sql: LockSql) => {
+        locked.push(String(sql.values[0]));
+        return Promise.resolve([{ id: sql.values[0] }]);
+      });
+      const tx = { orderItem: { findMany }, $queryRaw: queryRaw };
+
+      const ordem = await service.lockPendingIngredientsWithin(
+        tx as never,
+        user,
+        ['order-2', 'order-1', 'order-2', 'order-3'],
+      );
+
+      expect(ordem).toEqual(['ing-w', 'ing-x', 'ing-y', 'ing-z']);
+      expect(locked).toEqual(['ing-w', 'ing-x', 'ing-y', 'ing-z']);
+      // A trava e a do estoque: FOR UPDATE na linha, escopada por
+      // tenant/filial (o mesmo `lockIngredientForUpdate` de sempre).
+      for (const [sql] of queryRaw.mock.calls) {
+        const text = sql.strings.join('?');
+        expect(text).toContain('"Ingredient"');
+        expect(text).toContain('FOR UPDATE');
+        expect(sql.values.slice(1)).toEqual([user.tenantId, user.branchId]);
+      }
+      // Uma leitura so para o lote inteiro, com os pedidos sem repeticao e
+      // so os itens que ainda podem baixar.
+      expect(findMany).toHaveBeenCalledTimes(1);
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            tenantId: user.tenantId,
+            branchId: user.branchId,
+            orderId: { in: ['order-2', 'order-1', 'order-3'] },
+            stockConsumedAt: null,
+            status: {
+              notIn: [OrderItemStatus.DRAFT, OrderItemStatus.CANCELLED],
+            },
+          },
+        }),
+      );
+    });
+
+    it('sem pedido, ou sem receita, nao trava nada e nao consome nada', async () => {
+      const { service } = createService();
+      const findMany = jest.fn().mockResolvedValue([item(null)]);
+      const queryRaw = jest.fn();
+      const tx = { orderItem: { findMany }, $queryRaw: queryRaw };
+
+      await expect(
+        service.lockPendingIngredientsWithin(tx as never, user as never, []),
+      ).resolves.toEqual([]);
+      expect(findMany).not.toHaveBeenCalled();
+
+      await expect(
+        service.lockPendingIngredientsWithin(tx as never, user as never, [
+          'order-1',
+        ]),
+      ).resolves.toEqual([]);
+      expect(queryRaw).not.toHaveBeenCalled();
     });
   });
 });

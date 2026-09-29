@@ -21,20 +21,52 @@
   }
 }
 
+/* A DOCA EM TRES ANDARES FIXOS (27/09/2026): titulo + historico, as tres
+   etapas numa fileira, e a linha de contexto so quando tem o que dizer. O
+   resto (avisos, sugestoes, a lista) rola; a equipe fica na base. */
 [data-ui-version="2"] .rd-dock-header {
   display: flex;
   flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.25rem 0.25rem 0.875rem;
+  padding: 0.125rem 0.25rem 0.75rem;
 }
 
-[data-ui-version="2"] .rd-dock-heading {
+/* A PILULA DAS OCORRENCIAS (Entregas V3 4.8): so existe com ocorrencia
+   ativa; encosta na pilula de "Entregues" e ganha contorno enquanto alguma
+   ocorrencia nao foi aberta por ninguem da loja. */
+[data-ui-version="2"] .rd-panel .rd-dock-header .rd-dock-incidents {
+  flex: none;
+  gap: 0.375rem;
+  margin-inline-start: auto;
+  padding-inline: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+[data-ui-version="2"] .rd-panel .rd-dock-header .rd-dock-incidents[data-unseen] {
+  border-color: currentColor;
+}
+
+/* Na doca estreita (20rem, tablet e celular deitado) a palavra sai e fica o
+   numero: com ela, o titulo "Entregas" era cortado em "Ent" (capturas do
+   4.8). O nome acessivel e o `aria-label`, inteiro. */
+@media (max-width: 1024px) {
+  [data-ui-version="2"] .rd-panel .rd-dock-header .rd-dock-incidents {
+    padding-inline: 0.625rem;
+  }
+  [data-ui-version="2"] .rd-dock-incidents-word {
+    display: none;
+  }
+}
+
+[data-ui-version="2"] .rd-dock-header h2 {
   min-inline-size: 0;
-}
-
-[data-ui-version="2"] .rd-dock-heading h2 {
   margin: 0;
   color: var(--ros-text);
   font-size: 1.375rem;
@@ -43,16 +75,51 @@
   line-height: 1.2;
 }
 
-[data-ui-version="2"] .rd-dock-kicker {
-  display: block;
-  margin: 0.25rem 0 0;
+/* "ENTREGUES" E O LIVRO DO DIA, NAO UMA ETAPA: uma pilula com contorno no
+   canto do titulo, e nao um quarto segmento (o quarto quebrava a grade de
+   tres e caia sozinho na linha de baixo — foto do dono, 27/09/2026).
+   Pressionada, ganha o tom do sucesso por baixo da tinta normal. */
+[data-ui-version="2"] .rd-panel .rd-dock-header .rd-tab {
+  flex: none;
+  gap: 0.375rem;
+  padding-inline: 0.75rem 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
   color: var(--ros-text-soft);
   font-size: 0.75rem;
-  line-height: 1.4;
 }
 
-[data-ui-version="2"] .rd-dock-overview {
+[data-ui-version="2"] .rd-panel .rd-dock-header .rd-tab svg {
   flex: none;
+  color: var(--ros-success-strong);
+}
+
+[data-ui-version="2"] .rd-panel .rd-dock-header .rd-tab b {
+  color: var(--ros-success-strong);
+}
+
+[data-ui-version="2"] .rd-panel .rd-dock-header .rd-tab:hover {
+  background: color-mix(in srgb, var(--ros-success) 8%, transparent);
+}
+
+[data-ui-version="2"] .rd-panel .rd-dock-header .rd-tab[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--ros-success) 55%, transparent);
+  background: color-mix(in srgb, var(--ros-success) 14%, var(--ros-surface));
+  color: var(--ros-text);
+  box-shadow: none;
+}
+
+/* A LINHA DE CONTEXTO: dinheiro parado a esquerda (so em Saidas, so com
+   valor), ordenar a direita (so onde reordena, so com dois itens). Sem
+   nenhum dos dois, a linha nem monta. */
+[data-ui-version="2"] .rd-dock-overview {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  margin: -0.25rem 0.25rem 0.25rem;
 }
 
 [data-ui-version="2"] .rd-active-filter {
@@ -128,17 +195,6 @@
   outline-offset: 2px;
 }
 
-[data-ui-version="2"] .rd-dock-count {
-  flex: none;
-  padding: 0.375rem 0.625rem;
-  border-radius: var(--ros-radius-pill);
-  background: var(--ros-surface-raised);
-  color: var(--ros-text-soft);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 [data-ui-version="2"] .rd-panel .rd-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -157,7 +213,23 @@
   gap: 0.3125rem;
   padding-inline: 0.25rem;
   border-radius: 0.75rem;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
+}
+
+/* O SELO DE ATRASO: um ponto no canto da etapa, de qualquer vista. A
+   contagem esta no nome acessivel e no `title` da aba — o ponto so avisa
+   que ha o que ver ali. O aro na cor do trilho o separa do segmento
+   pressionado. */
+[data-ui-version="2"] .rd-panel .rd-tab[data-late]::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0.375rem;
+  inset-inline-end: 0.5rem;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--ros-danger);
+  box-shadow: 0 0 0 2px var(--ros-canvas-soft);
 }
 
 [data-ui-version="2"] .rd-panel .rd-tab[aria-pressed="true"] {
@@ -174,7 +246,7 @@
   justify-content: flex-start;
   flex-wrap: wrap;
   gap: 0.25rem 0.5rem;
-  margin: 0 0.25rem 0.25rem;
+  margin: 0;
 }
 
 [data-ui-version="2"] .rd-panel .rd-dock-money > span {
@@ -187,24 +259,29 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0.5rem;
-  margin-block-end: 0.5rem;
+  gap: 0.25rem;
+  margin-inline-start: auto;
   color: var(--ros-text-soft);
   font-size: 0.6875rem;
 }
 
 [data-ui-version="2"] .rd-dock-sort select {
-  flex: 1;
   min-inline-size: 0;
+  max-inline-size: 11rem;
   min-block-size: 2.75rem;
-  padding: 0.5rem 0.625rem;
+  padding: 0.5rem;
   border: 0;
   border-radius: 0.625rem;
   background: transparent;
   color: var(--ros-text);
   font: inherit;
   font-weight: 600;
+  text-overflow: ellipsis;
   cursor: pointer;
+}
+
+[data-ui-version="2"] .rd-dock-sort select:hover {
+  background: var(--ros-canvas-soft);
 }
 
 [data-ui-version="2"] .rd-dock-scroll {
@@ -220,6 +297,20 @@
   padding: 1rem;
   border-radius: 1rem;
   background: var(--ros-canvas-soft);
+}
+
+/* O CARTAO DE CORRIDA TAMBEM E `.rd-row` (foco, selecao, navegacao por
+   teclado), mas NAO usa a grade de duas colunas da linha de entrega (dinheiro
+   a direita). Com a regra acima vencendo por especificidade, a linha da
+   corrida caia na segunda coluna, ao lado de um cabecalho espremido: nome
+   quebrado letra a letra, "N/N paradas" e o selo da fase por baixo dos nos —
+   visto nas capturas de 27/09/2026 (`evidencias/03`, `05`, `07`). Cabecalho,
+   linha e status empilham numa coluna so, com o respiro do proprio cartao. */
+[data-ui-version="2"] .rd-panel .rd-run-card {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 0.5rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
 }
 
 [data-ui-version="2"] .rd-panel .rd-row-main {
@@ -393,33 +484,65 @@
   transform: rotate(180deg);
 }
 
+/* A EQUIPE EM GRADE DE DUAS COLUNAS (27/09/2026). A lista de uma coluna
+   gastava uma linha inteira por pessoa e empilhava "Cadastrar" e "Resumo"
+   como se fossem mais dois entregadores. Agora: barra de acoes em cima,
+   gente embaixo, cada ficha um cartao baixo com anel, nome e noticia.
+   O respiro de 8px nos quatro lados da grade cabe o foco do teclado (4px)
+   dentro do recorte da secao, que rola. */
+[data-ui-version="2"] .rd-panel .rd-couriers-head {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  padding: 0.25rem 0.5rem 0;
+}
+
+[data-ui-version="2"]
+  .rd-panel
+  .rd-couriers-head
+  > .rd-btn:not(.rd-team-action) {
+  margin-inline-end: auto;
+}
+
+/* Cantos de cartao, nao de pilula: o mesmo raio das fichas logo abaixo, e o
+   toque perto do canto continua caindo no botao (o portao de navegador
+   testa os quatro cantos; numa pilula de 44px eles ficam fora da forma). */
+[data-ui-version="2"] .rd-panel .rd-couriers-head .rd-btn {
+  border-radius: 0.75rem;
+}
+
 [data-ui-version="2"] .rd-panel .rd-fiches {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
   gap: 0.375rem;
   margin: 0;
-  padding: 0.5rem 0;
+  padding: 0.5rem;
   overflow: visible;
 }
 
 [data-ui-version="2"] .rd-panel .rd-courier {
   flex-direction: row;
+  align-items: center;
   inline-size: auto;
   min-inline-size: 0;
+  max-inline-size: none;
   gap: 0.625rem;
-  padding: 0.625rem;
+  padding: 0.4375rem 0.625rem 0.4375rem 0.4375rem;
   text-align: start;
   border-radius: 0.875rem;
+  background: var(--ros-canvas-soft);
 }
 
-[data-ui-version="2"] .rd-team-content .rd-couriers-head:empty {
-  display: none;
+[data-ui-version="2"] .rd-panel .rd-courier:hover {
+  background: color-mix(in srgb, var(--rd-tone) 8%, var(--ros-canvas-soft));
 }
-[data-ui-version="2"] .rd-team-content .rd-couriers-head .rd-eyebrow {
-  display: none;
+
+[data-ui-version="2"] .rd-panel .rd-courier[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--rd-tone) 14%, var(--ros-canvas-soft));
 }
-[data-ui-version="2"] .rd-team-content .rd-couriers-head {
-  min-block-size: 0;
+
+[data-ui-version="2"] .rd-panel .rd-courier-body {
+  justify-items: start;
 }
 
 [data-ui-version="2"] .rd-panel .rd-courier-nm {
@@ -507,7 +630,7 @@
 
 [data-ui-version="2"]
   .rd-map-options
-  :is(.rd-map-tools, .rd-map-kind, .rd-sim, .rd-legend) {
+  :is(.rd-map-tools, .rd-map-kind, .rd-sim, .rd-legend, .rd-map-quality) {
   position: static;
   display: flex;
   flex-wrap: wrap;
@@ -551,12 +674,18 @@
   font-size: 0.8125rem;
 }
 
-[data-ui-version="2"] .rd-map-options :is(.rd-map-kind, .rd-sim) {
+/* `.rd-map-quality` (26/09/2026): o seletor Automatico/Completo/Leve do
+   modo de qualidade do mapa e o MESMO segmentado do estilo — mesma caixa,
+   mesmo piso de 44px por botao. */
+[data-ui-version="2"] .rd-map-options :is(.rd-map-kind, .rd-sim, .rd-map-quality) {
   padding: 0.25rem;
   background: var(--ros-canvas-soft);
 }
 
-[data-ui-version="2"] .rd-map-options :is(.rd-map-kind, .rd-sim) button {
+[data-ui-version="2"]
+  .rd-map-options
+  :is(.rd-map-kind, .rd-sim, .rd-map-quality)
+  button {
   flex: 1;
   min-block-size: 2.75rem;
   padding-inline: 0.375rem;
@@ -639,6 +768,21 @@
   }
 }
 
+/* A DOCA LATERAL NA JANELA BAIXA (V3-UX10, 28/09/2026): com ate 35rem de
+   altura (celular deitado, 390 px; notebook com zoom alto) o titulo, as
+   etapas, a linha de contexto e a equipe tomavam o vidro e a fila ficava com
+   16 px. A mesma regra da folha estreita: a fila tem piso de 12rem e o vidro
+   rola quando o conjunto nao cabe. */
+@media (min-width: 761px) and (max-height: 35rem) {
+  [data-ui-version="2"] .rd-panel {
+    overflow-y: auto;
+  }
+  [data-ui-version="2"] .rd-dock-scroll {
+    flex: 1 0 12rem;
+    overscroll-behavior: auto;
+  }
+}
+
 @media (max-width: 760px) {
   [data-ui-version="2"] .rd-mbx-access-warning {
     inset-inline: 1rem;
@@ -670,6 +814,22 @@
     inset-block-start: 8rem;
   }
 
+  /*
+   * A FOLHA NA JANELA DO ZOOM (Entregas V3, V3-UX10, 28/09/2026). Abaixo de
+   * 768 px so abrem a Central com zoom (piso de 600 px, `viewport-gate.js`)
+   * e o celular deitado estreito. Com 200% num monitor de 1440x900 a pagina
+   * tem 302 px de altura, e a folha era pensada para o celular em pe:
+   * fechada, so o titulo (a pilula Entregues escondida, o launcher da Sinapse
+   * por cima do canto); aberta, 74 % da pagina, e a fila ficava com 16 px.
+   * Fechada agora mostra o titulo e as tres etapas contadas (a etapa tocada
+   * abre a folha nela); aberta, ela nunca fica abaixo de 26rem nem da pagina
+   * inteira, a fila tem piso de 12rem e a propria folha rola quando o
+   * conjunto nao cabe.
+   */
+  [data-ui-version="2"] .rd-page {
+    --rd-sheet-h: 9rem;
+  }
+
   [data-ui-version="2"] .rd-page .rd-panel,
   [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel,
   [data-ui-version="2"] .rd-page[data-dock="open"] .rd-panel {
@@ -687,7 +847,44 @@
   }
 
   [data-ui-version="2"] .rd-page[data-dock="open"] .rd-panel {
-    block-size: 74%;
+    block-size: max(74%, min(100%, 26rem));
+    max-block-size: 100%;
+    overflow-y: auto;
+  }
+
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-dock-scroll {
+    flex: 1 0 12rem;
+    overscroll-behavior: auto;
+  }
+
+  /* O launcher da Sinapse (fixo no canto de baixo) cai sobre a folha: ela
+     fechada guarda o canto direito para ele; aberta, ele sai enquanto ela
+     esta aberta (`data-rd-dock`, posto pela Central). */
+  [data-ui-version="2"]
+    .rd-page[data-dock="closed"]
+    .rd-panel
+    > :is(.rd-dock-header, .rd-tabs) {
+    margin-inline-end: 3.75rem;
+  }
+  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-dock-header {
+    padding-block-end: 0.25rem;
+  }
+  [data-ui-version="2"] .rd-page[data-dock="closed"] .rd-panel .rd-tabs {
+    margin-block-end: 0;
+  }
+  [data-ui-version="2"]
+    .rd-page[data-dock="closed"]
+    .rd-panel
+    .rd-tab:not([aria-pressed="true"]) {
+    display: inline-flex;
+  }
+  html[data-rd-dock="open"] .sinapse-fab {
+    display: none;
+  }
+
+  /* O zoom do mapa fica debaixo da folha aberta: fora da tela e do Tab. */
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-map .leaflet-top.leaflet-left {
+    display: none;
   }
 
   [data-ui-version="2"] .rd-dock-handle {
@@ -696,7 +893,7 @@
   [data-ui-version="2"] .rd-dock-header {
     padding-block: 0 0.75rem;
   }
-  [data-ui-version="2"] .rd-dock-heading h2 {
+  [data-ui-version="2"] .rd-dock-header h2 {
     font-size: 1.25rem;
   }
   [data-ui-version="2"] .rd-page[data-dock="open"] .rd-tabs {
@@ -706,13 +903,7 @@
   [data-ui-version="2"]
     .rd-page[data-dock="closed"]
     .rd-panel
-    > :is(
-      .rd-tabs,
-      .rd-dock-money,
-      .rd-dock-sort,
-      .rd-dock-scroll,
-      .rd-couriers
-    ) {
+    > :is(.rd-dock-money, .rd-dock-sort, .rd-dock-scroll, .rd-couriers) {
     display: none;
   }
 
@@ -730,6 +921,24 @@
   }
   [data-ui-version="2"] .rd-options-panel {
     max-block-size: calc(100dvh - var(--ros-shell-topbar-h, 72px) - 10rem);
+  }
+}
+
+/* A JANELA BAIXA DO ZOOM (V3-UX10): com ate 35rem de altura a folha aberta
+   cobre o mapa inteiro, e os controles do Leaflet (zoom e atribuicao) ficam
+   debaixo dela — saem da tela e do Tab. Fechada, a faixa do mapa e curta: o
+   zoom deita ao lado do localizar e das opcoes, em vez de descer ate a
+   folha. */
+@media (max-width: 760px) and (max-height: 35rem) {
+  [data-ui-version="2"] .rd-page[data-dock="open"] .rd-map .leaflet-control-container {
+    display: none;
+  }
+  [data-ui-version="2"] .rd-map .leaflet-top.leaflet-left {
+    inset-block-start: 4.5rem;
+    inset-inline-end: 7.5rem;
+  }
+  [data-ui-version="2"] .rd-map .leaflet-control-zoom {
+    display: flex;
   }
 }
 

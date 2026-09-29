@@ -1,9 +1,11 @@
+import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { GeocodePrecisionSource } from '@prisma/client';
 import type { PrismaService } from '../database/prisma.service';
 import type { RealRoute, RoutingProvider } from '../delivery/routing-provider';
 import { haversineMeters, type PrecisionCandidate } from './address-precision';
 import {
+  DELIVERY_LOCATION_UNAVAILABLE,
   DeliveryQuoteService,
   quoteInputsFingerprint,
 } from './delivery-quote.service';
@@ -14,7 +16,7 @@ import {
 import type { ResolvedStore } from './public-store-resolver.service';
 import { PublicStoreController } from './public-store.controller';
 import { QuoteQuotaService } from './quote-quota.service';
-import { MemoryQuoteQuotaStore } from './quote-quota.store';
+import { MemoryQuoteQuotaStore } from '../common/quota-window.store';
 import { MetricsService } from '../observability/metrics.service';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 
@@ -512,7 +514,7 @@ describe('cotacao gasta geocoder pago', () => {
       releaseConfig,
     );
 
-    return { controller, geocoding, quotes };
+    return { controller, geocoding, quotes, metrics };
   }
 
   const store: ResolvedStore = {
@@ -575,6 +577,94 @@ describe('cotacao gasta geocoder pago', () => {
 
     expect(geocoding.resolve).toHaveBeenCalledTimes(1);
     expect(quotes.quote).toHaveBeenCalledTimes(1);
+  });
+
+  it('CEP que nenhuma base conhece, sem pino nem GPS: 404 "confira o CEP", nunca o 503 de "tente de novo"', async () => {
+    const { controller, geocoding, quotes } = buildController(true);
+    geocoding.resolve.mockResolvedValue({
+      address: null,
+      coordinate: null,
+      postalCodeStatus: 'not_found',
+    });
+
+    const error = await controller.quote(store, pedido).then(
+      () => null,
+      (caught: unknown) => caught as NotFoundException,
+    );
+    expect(error).toBeInstanceOf(NotFoundException);
+    expect(error?.getResponse()).toMatchObject({
+      code: 'DELIVERY_POSTAL_CODE_NOT_FOUND',
+    });
+    expect(quotes.quote).not.toHaveBeenCalled();
+  });
+
+  it('bases de CEP fora do ar continuam indo a cotacao (que responde 503 se nao houver ponto)', async () => {
+    const { controller, geocoding, quotes } = buildController(true);
+    geocoding.resolve.mockResolvedValue({
+      address: null,
+      coordinate: null,
+      postalCodeStatus: 'unavailable',
+    });
+
+    await controller.quote(store, pedido);
+
+    expect(quotes.quote).toHaveBeenCalledTimes(1);
+  });
+
+  it('endereco que nao vira ponto: o 503 continua saindo e a falha e contada pela causa', async () => {
+    const { controller, geocoding, quotes, metrics } = buildController(true);
+    const naoLocalizado = () =>
+      new ServiceUnavailableException({
+        statusCode: 503,
+        code: DELIVERY_LOCATION_UNAVAILABLE,
+      });
+    quotes.quote.mockRejectedValue(naoLocalizado());
+
+    // CEP fora do ar: causa `postal_code`.
+    geocoding.resolve.mockResolvedValue({
+      address: null,
+      coordinate: null,
+      postalCodeStatus: 'unavailable',
+    });
+    await expect(controller.quote(store, pedido)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    // CEP resolvido e o mapa sem ponto: causa `geocoder`.
+    geocoding.resolve.mockResolvedValue({
+      address: null,
+      coordinate: null,
+      postalCodeStatus: 'found',
+    });
+    await expect(controller.quote(store, pedido)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+
+    const output = metrics.renderPrometheus();
+    expect(output).toContain(
+      'restaurant_os_public_address_lookup_failures_total{cause="postal_code"} 1',
+    );
+    expect(output).toContain(
+      'restaurant_os_public_address_lookup_failures_total{cause="geocoder"} 1',
+    );
+  });
+
+  it('outro 503 da cotacao (cota esgotada) nao conta como endereco nao localizado', async () => {
+    const { controller, geocoding, quotes, metrics } = buildController(true);
+    geocoding.resolve.mockResolvedValue({
+      address: null,
+      coordinate: null,
+      postalCodeStatus: 'found',
+    });
+    quotes.quote.mockRejectedValue(
+      new ServiceUnavailableException({ statusCode: 503, code: 'OUTRA' }),
+    );
+
+    await expect(controller.quote(store, pedido)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(metrics.renderPrometheus()).toContain(
+      'restaurant_os_public_address_lookup_failures_total{cause="geocoder"} 0',
+    );
   });
 
   it('PUBLIC_COUPON off nao encaminha subtotal para promocao automatica', async () => {

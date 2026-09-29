@@ -95,6 +95,7 @@ import {
 } from "../lib/section-access";
 import { shouldWarmModules } from "../lib/should-warm-modules";
 import { warmOnFirstGesture } from "../lib/first-gesture-warm";
+import { DASHBOARD_NAVIGATION_EVENT } from "../lib/viewport-gate";
 import { SectionAccessDenied } from "../components/errors/SectionAccessDenied";
 import { RemoteDataBoundary } from "../components/remote-data/RemoteDataBoundary";
 import { getOperationalProfile } from "./operational-shared";
@@ -251,11 +252,16 @@ const BrainCenter = retryableLazyComponent(
     ),
   ),
 );
-const RoutesDeliveries = retryableLazyComponent(() =>
-  loadSectionModule<typeof RoutesDeliveriesModule>("delivery").then(
-    ({ RoutesDeliveries }) => ({
-      default: RoutesDeliveries,
-    }),
+const RoutesDeliveries = retryableLazyComponent(
+  // `delivery` e parte desde 27/09/2026, mas so os ramos que so esta rota le:
+  // `address`, `location`, `new` e `status` ficam no nucleo (Configuracoes e
+  // Pedidos montam componentes de `components/delivery/` que os leem).
+  withLocalePart("delivery", () =>
+    loadSectionModule<typeof RoutesDeliveriesModule>("delivery").then(
+      ({ RoutesDeliveries }) => ({
+        default: RoutesDeliveries,
+      }),
+    ),
   ),
 );
 /*
@@ -605,6 +611,10 @@ export function OperationalDashboard() {
       if (window.location.pathname !== nextPath) {
         const method = options.replace ? "replaceState" : "pushState";
         window.history[method]({ restaurantOsDashboard: true }, "", nextPath);
+        // A trava de largura depende da secao (V3-UX10): abaixo de 768 px a
+        // Central abre com zoom e Pedidos nao. O `pushState` nao avisa
+        // ninguem; este evento faz o App reavaliar a trava.
+        window.dispatchEvent(new Event(DASHBOARD_NAVIGATION_EVENT));
       }
       setIntegrationRoute(null);
       startSectionTransition(() => {
@@ -1947,9 +1957,21 @@ export function OperationalDashboard() {
       case "delivery":
         return (
           <RoutesDeliveries
+            /* D04/P31 (27/09/2026): A DOCA E DA FILIAL. Trocar de filial na
+               mesma sessao limpa o cache (`isolateSessionQueries`), mas a doca
+               montada guardava o instantaneo anterior como placeholder e o
+               estado local (recibos da sessao, selecao, inspetor) — a filial
+               A aparecia na B ate o proximo poll. A chave remonta a doca. */
+            key={`${user?.tenantId ?? ""}:${user?.branchId ?? ""}`}
             token={token}
             realtimeActive={connected}
             permissions={deliveryPermissions}
+            // A ocorrencia que o alerta abriu (Entregas V3 4.8).
+            focusedIncident={
+              operationTarget?.section === "delivery"
+                ? operationTarget.entityId
+                : null
+            }
           />
         );
 

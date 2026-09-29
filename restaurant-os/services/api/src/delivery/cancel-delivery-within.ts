@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { readActiveRun } from './delivery-run-state-reader';
 
 /**
  * CANCELAR A CORRIDA DE DENTRO DA TRANSACAO DE QUEM CANCELOU O PEDIDO.
@@ -85,6 +86,15 @@ export const ROUTE_LEG_RESET = {
   // O RELOGIO da volta sai; os METROS dela ficam (ver o docblock). Um e
   // promessa de corrida, o outro e trabalho feito.
   returnRouteDurationSec: null,
+  // A PROVENIENCIA da perna e da volta (Entregas V3 5.2) sai junto com elas:
+  // origem de um tracado que nao existe mais nao descreve nada. O historico
+  // do plano continua na revisao (`DeliveryRunPlanRevision`).
+  returnRouteSource: null,
+  legFromKind: null,
+  legFromDeliveryId: null,
+  legPlanRevision: null,
+  legTargetLatitude: null,
+  legTargetLongitude: null,
 } as const satisfies Prisma.DeliveryOrderUpdateInput;
 
 export type CancelDeliveryScope = {
@@ -237,6 +247,18 @@ export async function applyDeliveryCancellation(
  * Devolve o entregador para `AVAILABLE` se, tirando esta entrega, nao sobrou
  * nada com ele. Regra unica: o cancelamento e o `confirmReturn` chamam a MESMA
  * funcao, senao os dois divergem no dia em que alguem corrigir so um.
+ *
+ * CANCELADA NA RUA NAO E "NADA COM ELE" (Entregas V3, 5.1, V3-RUN07b). A
+ * contagem de paradas abertas nao ve a parada cancelada depois da saida — e
+ * cancelar TODAS com a moto na rua soltava a pessoa como disponivel com a
+ * mercadoria na garupa. Depois da contagem, a pergunta e a do estado fisico
+ * (`activeRunOf`): se a corrida dela ainda esta na rua ou VOLTANDO (parada
+ * cancelada com `dispatchedAt` e sem retorno conta como mercadoria a bordo),
+ * a pessoa fica ON_ROUTE ate alguem registrar a presenca — o Recolher, o
+ * retorno por parada, o relato "Voltei" (quando ha parada entregue na
+ * corrida) ou a presenca declarada no despacho.
+ * Parada legada cancelada (sem `DeliveryRun`) e corrida superada por uma
+ * saida posterior nao prendem ninguem: nao ha corrida fisica a esperar.
  */
 export async function releaseCourierIfIdle(
   tx: Prisma.TransactionClient,
@@ -258,6 +280,52 @@ export async function releaseCourierIfIdle(
     },
   });
   if (remaining > 0) return false;
+  /*
+   * A MERCADORIA NA GARUPA (Entregas V3 4.5, §2.3). A ocorrencia que diz que a
+   * comida esta com esta pessoa (`WITH_COURIER`: a volta autorizada, o
+   * cancelamento na rua) segura a liberacao ate o Recolher receber a comida
+   * (`RETURNED_TO_STORE`). Ela cobre o que a pergunta de baixo nao alcanca:
+   * a presenca registrada por OUTRA parada (o retorno unitario da entregue
+   * promove a volta da corrida) enquanto a comida da parada cancelada na rua
+   * ainda nao foi recebida — quem a recebe e o Recolher. Parada legada (sem
+   * corrida) nao ganha custodia: nao ha Recolher para recebe-la (regra do 5.1).
+   */
+  const custody = await tx.deliveryIncident.count({
+    where: {
+      tenantId,
+      branchId,
+      courierId,
+      goodsCustody: 'WITH_COURIER',
+    },
+  });
+  if (custody > 0) return false;
+  // Primeiro a pergunta barata: ha parada cancelada NA RUA numa corrida sem
+  // presenca? Quase sempre zero — e ai a regra de antes vale inteira. So com
+  // candidata a corrida inteira e lida, e quem decide e o estado fisico
+  // (presenca derivada das paradas, saida posterior que supera a corrida).
+  const aboard = await tx.deliveryOrder.count({
+    where: {
+      tenantId,
+      branchId,
+      courierId,
+      status: 'CANCELLED',
+      dispatchedAt: { not: null },
+      returnedAt: null,
+      run: {
+        is: {
+          tenantId,
+          branchId,
+          closedAt: null,
+          returnedAt: null,
+          courierReportedReturnAt: null,
+          collectedAt: null,
+        },
+      },
+    },
+  });
+  if (aboard > 0 && (await readActiveRun(tx, tenantId, branchId, courierId))) {
+    return false;
+  }
   // `updateMany` com tenant/filial no WHERE, e nao `update` por id: a decisao e
   // sobre a disponibilidade de uma pessoa, e consulta que decide sobre gente nao
   // e a excecao de escopo do arquivo.

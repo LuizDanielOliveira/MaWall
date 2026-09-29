@@ -31,7 +31,7 @@ export class CourierJourneyService {
   async tracking(run: CourierRunContext): Promise<CourierTrackingView> {
     const token = await this.prisma.courierRunToken.findFirst({
       where: {
-        id: run.runId,
+        id: run.linkId,
         tenantId: run.tenantId,
         branchId: run.branchId,
         courierId: run.courierId,
@@ -70,7 +70,7 @@ export class CourierJourneyService {
       await lockCourierJourney(tx, run);
       const result = await tx.courierRunToken.updateMany({
         where: {
-          id: run.runId,
+          id: run.linkId,
           tenantId: run.tenantId,
           branchId: run.branchId,
           courierId: run.courierId,
@@ -108,7 +108,7 @@ export class CourierJourneyService {
       await lockCourierJourney(tx, run);
       const token = await tx.courierRunToken.findFirst({
         where: {
-          id: run.runId,
+          id: run.linkId,
           tenantId: run.tenantId,
           branchId: run.branchId,
           courierId: run.courierId,

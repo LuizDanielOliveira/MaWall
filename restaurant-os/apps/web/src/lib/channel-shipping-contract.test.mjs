@@ -4,7 +4,6 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { QueryClient } from "@tanstack/react-query";
-import { readCatalogSource } from "./locale-catalog.mjs";
 import {
   extractCity,
   extractPostalCode,
@@ -71,8 +70,6 @@ const shippingController = read(
 const routes = read("../components/delivery/RoutesDeliveries.tsx");
 const css = read("../components/delivery/delivery-v2.css");
 const realtimeRouter = read("../realtime/realtime-query-router.ts");
-const ptBR = readCatalogSource("pt-BR");
-const enUS = readCatalogSource("en-US");
 
 test("api.ts declares the six shipping routes with the right verbs", () => {
   assert.match(
@@ -282,13 +279,33 @@ function adapterMethod(header) {
  * busca desancorada aqui passava por acidente: a fatia ia de um `unavailable`
  * de OUTRA tela ate o `unavailableOther` desta, engolindo meio catalogo e
  * aprovando qualquer chave que existisse em qualquer lugar.
+ *
+ * DUAS METADES desde 27/09/2026. O texto do painel mora na parte
+ * `ifoodDriver` (`parts/<locale>.ifoodDriver.ts`), que chega com o chunk do
+ * modal; so a pilula e o botao da linha (`pill`, `rowCta`) ficam na parte
+ * `delivery`, porque a fila os desenha antes de qualquer toque. Cada metade e
+ * lida no SEU arquivo: uma chave do painel que escorregasse para a parte da
+ * rota voltaria a pesar em toda abertura da Central, e uma da linha que
+ * escorregasse para a do modal apareceria crua na fila.
  */
-function ifoodDriverBlock(catalogue) {
-  const start = catalogue.indexOf("    ifoodDriver: {");
-  assert.ok(start > -1, "catalogo sem o bloco ifoodDriver");
-  const end = catalogue.indexOf("    status: {", start);
-  assert.ok(end > start, "catalogo sem o irmao seguinte de ifoodDriver");
-  return catalogue.slice(start, end);
+const parteDoCatalogo = (locale, parte) =>
+  read(`../i18n/locales/parts/${locale}.${parte}.ts`);
+
+function ifoodDriverBlock(locale) {
+  const parte = parteDoCatalogo(locale, "ifoodDriver");
+  const start = parte.indexOf("    ifoodDriver: {");
+  assert.ok(start > -1, `${locale}: parte ifoodDriver sem o bloco`);
+  return parte.slice(start);
+}
+
+/** O que a LINHA da fila le de `ifoodDriver`, na parte `delivery`. */
+function ifoodDriverRowBlock(locale) {
+  const parte = parteDoCatalogo(locale, "delivery");
+  const start = parte.indexOf("    ifoodDriver: {");
+  assert.ok(start > -1, `${locale}: parte delivery sem o bloco ifoodDriver`);
+  const end = parte.indexOf("\n    },\n", start);
+  assert.ok(end > start, `${locale}: bloco ifoodDriver da parte delivery sem fim`);
+  return parte.slice(start, end);
 }
 
 /** Motivos que a tela declara saber nomear, lidos do FONTE. */
@@ -374,11 +391,8 @@ test("the reason vocabulary is the BACKEND's, not one the screen invented", () =
 
 test("every named reason has text in BOTH catalogues", () => {
   for (const reason of declaredReasons()) {
-    for (const [name, catalogue] of [
-      ["pt-BR", ptBR],
-      ["en-US", enUS],
-    ]) {
-      const scope = ifoodDriverBlock(catalogue);
+    for (const name of ["pt-BR", "en-US"]) {
+      const scope = ifoodDriverBlock(name);
       const start = scope.indexOf("      unavailable: {");
       assert.ok(start > -1, `${name} sem o bloco unavailable de ifoodDriver`);
       const block = scope.slice(
@@ -634,11 +648,8 @@ test("every missing-data code has a form field or a named instruction", () => {
     assert.ok(apiGaps.includes(`"${gap}"`), `api.ts sem o gap ${gap}`);
   }
 
-  for (const [name, catalogue] of [
-    ["pt-BR", ptBR],
-    ["en-US", enUS],
-  ]) {
-    const scope = ifoodDriverBlock(catalogue);
+  for (const name of ["pt-BR", "en-US"]) {
+    const scope = ifoodDriverBlock(name);
     const block = scope.slice(
       scope.indexOf("      gap: {"),
       scope.indexOf("      unavailable: {"),
@@ -832,13 +843,10 @@ test("cancelling asks for confirmation and says it does NOT cancel the order", (
     modal,
     /state\.status === "REQUESTED" \|\|\s*state\.status === "ASSIGNED"/,
   );
-  for (const [name, catalogue] of [
-    ["pt-BR", ptBR],
-    ["en-US", enUS],
-  ]) {
+  for (const name of ["pt-BR", "en-US"]) {
     // Ate o irmao seguinte, e nao "mais N caracteres": um bloco que cresce
     // passaria a cair fora da janela e o teste aprovaria por engano.
-    const block = ifoodDriverBlock(catalogue);
+    const block = ifoodDriverBlock(name);
     assert.ok(
       block.includes("cancelConfirmBody:"),
       `${name} sem o aviso de que cancelar nao cancela o pedido`,
@@ -966,7 +974,6 @@ test("only the iFood red may be a literal colour, and only on a border", () => {
 test("every shipping string exists in BOTH catalogues", () => {
   const keys = [
     "kicker:",
-    "rowCta:",
     "closeAria:",
     "loading:",
     "loadError:",
@@ -1047,26 +1054,29 @@ test("every shipping string exists in BOTH catalogues", () => {
     "cancelError:",
     "unavailableOther:",
     "NO_COVERAGE:",
+  ];
+  // O que a fila desenha antes de o modal (e a parte dele) chegar.
+  const rowKeys = [
+    "rowCta:",
     "QUOTED:",
     "REQUESTED:",
     "ASSIGNED:",
     "FAILED:",
     "CANCELLED:",
   ];
-  for (const [name, catalogue] of [
-    ["pt-BR", ptBR],
-    ["en-US", enUS],
-  ]) {
-    const start = catalogue.indexOf("    ifoodDriver: {");
-    assert.ok(start > -1, `${name} sem o bloco ifoodDriver`);
-    const block = catalogue.slice(
-      start,
-      catalogue.indexOf("    status: {", start),
-    );
+  for (const name of ["pt-BR", "en-US"]) {
+    const block = ifoodDriverBlock(name);
     for (const key of keys) {
       assert.ok(
         block.includes(key),
-        `${name} sem a chave ${key} em ifoodDriver`,
+        `${name} sem a chave ${key} na parte ifoodDriver`,
+      );
+    }
+    const row = ifoodDriverRowBlock(name);
+    for (const key of rowKeys) {
+      assert.ok(
+        row.includes(key),
+        `${name} sem a chave ${key} de ifoodDriver na parte delivery`,
       );
     }
   }

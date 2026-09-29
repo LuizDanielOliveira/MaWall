@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "../../../../scripts/lib/read-contract-source.mjs";
 import test from "node:test";
 import ts from "typescript";
+import { serverRunsOf } from "./testing/server-runs.mjs";
 
 /**
  * O MAPA OBEDECE O RELATO DO MOTOBOY — e a rota nao morre com a posicao real.
@@ -44,8 +45,15 @@ const geoSim = await importarTs(
     "const formatCurrency = (cents) => String(cents);",
   ),
 );
-const { movementStart, planRuns, vehicleTagKey, MOVEMENT_HALT_TAG_KEY } =
-  geoSim;
+const { movementStart, vehicleTagKey, MOVEMENT_HALT_TAG_KEY } = geoSim;
+/*
+ * Desde o 5.4 (Entregas V3) os motores recebem as corridas do SERVIDOR
+ * (`runs[]`): as desta fixture saem da MESMA funcao do servidor
+ * (`testing/server-runs.mjs`). E o veiculo e da CORRIDA (`placed.run.id`),
+ * nao da entrega (V2-A03).
+ */
+const planRuns = (lista, loja) =>
+  geoSim.planRuns(lista, loja, serverRunsOf(lista));
 
 /** Recorta do arquivo real o trecho entre dois marcadores (fim incluso). */
 function trecho(fonte, inicio, fim) {
@@ -77,8 +85,12 @@ const mapProbes = await importarTs(
     "export function fracMapbox(now, simSpeed, entry) {\n" +
       `${ate(mapbox, "const elapsed = ((now - entry.dispatchedMs)", "if (!Number.isFinite(frac))")}\nreturn frac;` +
       "\n}",
+    // 26/09/2026: o laco do Leaflet ganhou a guarda de fracao ilegivel (a
+    // mesma do Mapbox) e o criterio de movimento passou a morar em `inMotion`.
+    // A sonda recorta ate a guarda, como a do Mapbox — a fracao e a mesma
+    // conta, e um `continue` fora do laco nem compilaria.
     "export function fracLeaflet(now, simSpeed, vehicle) {\n" +
-      `let moving = false;\n${trecho(leaflet, "const elapsed = ((now - vehicle.dispatchedMs)", "moving ||= fraction < 1;")}\nreturn fraction;` +
+      `${ate(leaflet, "const elapsed = ((now - vehicle.dispatchedMs)", "if (!Number.isFinite(fraction)) continue;")}\nreturn fraction;` +
       "\n}",
     "export function arrivalMapbox(simSpeed, entry) {\n" +
       `${ate(mapbox, "const arrivalMs =", "entry.marker.setParked(")}\nreturn arrivalMs;` +
@@ -86,17 +98,17 @@ const mapProbes = await importarTs(
     "export function arrivalLeaflet(simSpeed, vehicle) {\n" +
       `${ate(leaflet, "const arrivalMs =", "setVehicleParked(")}\nreturn arrivalMs;` +
       "\n}",
-    "export function assinaturaMapbox(deliveryId, movement, color, vehName, d, geometrySignature, stateLabel, placed, t) {\n" +
+    "export function assinaturaMapbox(deliveryId, movement, color, vehName, d, geometrySignature, stateLabel, placed, t, runId) {\n" +
       `${trecho(mapbox, "const vehicleSignature = [", '].join(":");')}\nreturn vehicleSignature;` +
       "\n}",
     "export function assinaturaLeaflet(d, placed, path, returning, movementStartedAt, durationSec, color, vehName, stateLabel, routeGeometrySignature) {\n" +
       `${trecho(leaflet, "const vehicleSignature = [", '].join(":");')}\nreturn vehicleSignature;` +
       "\n}",
     "export function portaoMapbox(movementStart, runPlan, liveCourierIds, d, deliveryId, desiredVehicleIds) {\n" +
-      `${trecho(mapbox, "const placed = runPlan.byDelivery.get(deliveryId) ?? null;", "desiredVehicleIds.add(deliveryId);")}\n}\nreturn desiredVehicleIds;` +
+      `${trecho(mapbox, "const placed = runPlan.byDelivery.get(deliveryId) ?? null;", "desiredVehicleIds.add(placed.run.id);")}\n}\nreturn desiredVehicleIds;` +
       "\n}",
     "export function portaoLeaflet(movementStart, runPlan, liveCourierIds, d, desiredVehicleIds) {\n" +
-      `${trecho(leaflet, "const placed = runPlan.byDelivery.get(d.id) ?? null;", "desiredVehicleIds.add(d.id);")}\n}\nreturn desiredVehicleIds;` +
+      `${trecho(leaflet, "const placed = runPlan.byDelivery.get(d.id) ?? null;", "desiredVehicleIds.add(placed.run.id);")}\n}\nreturn desiredVehicleIds;` +
       "\n}",
     "export function limpeza(vehicles, desiredVehicleIds, removeVehicleEntry, map, setVehicleEpoch) {\n" +
       `let routesChanged = false;\nlet vehiclesChanged = false;\n${ate(
@@ -368,6 +380,7 @@ test("a assinatura do veiculo muda quando SO o carimbo do relato muda", () => {
         stateLabel,
         placed,
         t,
+        placed.run.id,
       ),
       assinaturaLeaflet(
         d,
@@ -388,10 +401,22 @@ test("a assinatura do veiculo muda quando SO o carimbo do relato muda", () => {
   const [mbxChegou, lfChegou] = assinar(
     entrega({ arrivedAt: new Date(T0 + 4 * MIN).toISOString() }),
   );
+  /*
+   * "Entreguei" desde 19/09/2026 E a entrega: o relato grava `DELIVERED`,
+   * `deliveredAt` e `courierReportedDeliveredAt` no mesmo CAS
+   * (`courier-link.service.ts`), e o estado "DISPATCHED com relato" que este
+   * caso usava ate o 5.4 o servidor nao produz mais. Na corrida do servidor
+   * (5.4) o relato fecha a perna e a moto passa para a volta — a assinatura
+   * tem de mudar com ele, que e o que este caso guarda.
+   */
   const [mbxEntregou, lfEntregou] = assinar(
     entrega({
+      status: "DELIVERED",
       arrivedAt: new Date(T0 + 4 * MIN).toISOString(),
+      deliveredAt: new Date(T0 + 10 * MIN).toISOString(),
       courierReportedDeliveredAt: new Date(T0 + 10 * MIN).toISOString(),
+      returnGeometry: VOLTA,
+      returnRouteDurationSec: 600,
     }),
   );
   assert.notEqual(mbxBase, mbxChegou, 'Mapbox ignora o "Cheguei"');
@@ -427,6 +452,8 @@ test("a entrega com posicao real continua na malha: a rota nao sai do mapa", () 
   const liveCourierIds = new Set([comLive.courierId]);
 
   const runPlan = planRuns([comLive], LOJA);
+  // A chave da malha e a CORRIDA: uma moto por corrida (V2-A03).
+  const corridaId = runPlan.byDelivery.get(comLive.id).run.id;
   const portaoMapbox = mapProbes.portaoMapbox;
   const desejadosMapbox = portaoMapbox(
     movementStart,
@@ -437,7 +464,7 @@ test("a entrega com posicao real continua na malha: a rota nao sai do mapa", () 
     new Set(),
   );
   assert.ok(
-    desejadosMapbox.has(comLive.id),
+    desejadosMapbox.has(corridaId),
     "Mapbox: a entrega saiu da malha por causa da posicao ao vivo",
   );
 
@@ -450,7 +477,7 @@ test("a entrega com posicao real continua na malha: a rota nao sai do mapa", () 
     new Set(),
   );
   assert.ok(
-    desejadosLeaflet.has(comLive.id),
+    desejadosLeaflet.has(corridaId),
     "Leaflet: a entrega saiu da malha por causa da posicao ao vivo",
   );
 
@@ -461,8 +488,8 @@ test("a entrega com posicao real continua na malha: a rota nao sai do mapa", () 
    */
   const limpeza = mapProbes.limpeza;
   const destruidos = [];
-  const entradaViva = { live: true, baseSourceId: "rd-veh-d-1-base" };
-  const vehicles = { current: new Map([[comLive.id, entradaViva]]) };
+  const entradaViva = { live: true, baseSourceId: `rd-veh-${corridaId}-base` };
+  const vehicles = { current: new Map([[corridaId, entradaViva]]) };
   limpeza(
     vehicles,
     desejadosMapbox,
@@ -471,7 +498,7 @@ test("a entrega com posicao real continua na malha: a rota nao sai do mapa", () 
     () => {},
   );
   assert.deepEqual(destruidos, [], "a rota real foi destruida pela limpeza");
-  assert.equal(vehicles.current.get(comLive.id), entradaViva);
+  assert.equal(vehicles.current.get(corridaId), entradaViva);
 });
 
 test("ao vivo tira o MARCADOR simulado da camada e deixa as polilinhas de pe", () => {

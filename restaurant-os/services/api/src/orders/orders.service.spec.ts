@@ -9,6 +9,10 @@ import {
   TableStatus,
 } from '@prisma/client';
 import { OrdersService } from './orders.service';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 describe('OrdersService workflow guards', () => {
   const user = {
@@ -708,6 +712,8 @@ describe('OrdersService workflow guards', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         count: jest.fn().mockResolvedValue(0),
       },
+      deliveryIncident: emptyDeliveryIncidentDelegate(),
+      deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
       courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     const prisma = {

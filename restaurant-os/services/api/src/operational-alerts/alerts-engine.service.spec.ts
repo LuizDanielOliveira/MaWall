@@ -254,6 +254,18 @@ describe('AlertsEngineService queue semantics', () => {
           Promise.resolve(options.heldCount ?? 0),
         ),
       },
+      // V3: o detector da entrega que aconteceu e nao concluiu le o seletor
+      // (SQL cru) e os alertas abertos do tipo. Sem pendencia por padrao: os
+      // testes deste arquivo julgam OUTRAS regras; a regra nova tem spec
+      // proprio (`delivery-physical-pending-alert.spec.ts`).
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      operationalAlert: { findMany: jest.fn().mockResolvedValue([]) },
+      // Entregas V3 4.4: a varredura dos conflitos de pagamento da porta le
+      // entregas, cobrancas e ocorrencias. Nenhum conflito por padrao: a regra
+      // tem spec proprio (`door-payment-conflict.integration.spec.ts`).
+      deliveryOrder: { findMany: jest.fn().mockResolvedValue([]) },
+      paymentCharge: { findMany: jest.fn().mockResolvedValue([]) },
+      deliveryIncident: { findMany: jest.fn().mockResolvedValue([]) },
       backgroundJobWatermark,
       backgroundJobLease,
       $transaction: jest.fn((operation: (client: typeof tx) => unknown) =>

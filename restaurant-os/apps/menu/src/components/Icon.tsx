@@ -50,13 +50,6 @@ const DRAWINGS = {
     "M12 21.5s-7-6.4-7-11.3A7 7 0 0 1 19 10.2c0 4.9-7 11.3-7 11.3z",
     "M12 12.7a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8z",
   ],
-  /** Cupom — bloco de desconto. */
-  ticket: ["M4 7.5h16v9H4z", "M15 9.5v.01M15 12v.01M15 14.5v.01"],
-  /** Pessoa — bloco "quem vai receber". */
-  user: [
-    "M12 11.5a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6z",
-    "M5 20.5a7 7 0 0 1 14 0",
-  ],
   /** Cartão — bloco de pagamento. */
   card: ["M3.5 6.5h17v11h-17z", "M3.5 10.5h17"],
   /** Copiar — o link do pedido e o código Pix. */
@@ -71,8 +64,6 @@ const DRAWINGS = {
   navigation: ["M12 3l7 18-7-4.4L5 21z"],
   /** Atualizar o acompanhamento. */
   refresh: ["M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 3.5v3.6h-3.6"],
-  /** Cadeado — a linha de seguranca sob o CTA de pagar (Onda Paridade). */
-  lock: ["M6.5 10.5h11v9h-11z", "M9 10.5V8a3 3 0 0 1 6 0v2.5"],
   /** Panela no fogo — o degrau ATIVO da trilha (Tela 03, tl-dot do preparo). */
   prep: [
     "M7 20h10",

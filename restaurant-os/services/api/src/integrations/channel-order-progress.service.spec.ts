@@ -1,9 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ProviderCommandType } from '@prisma/client';
+import { Logger } from '@nestjs/common';
 import {
   CHANNEL_PROGRESS_LOOKBACK_MS,
   ChannelOrderProgressService,
+  SWEEP_BACKOFF_CAPACITY,
+  SWEEP_LIMIT,
+  SWEEP_RETRY_BASE_MS,
+  SWEEP_RETRY_MAX_MS,
 } from './channel-order-progress.service';
 import { deriveCommandIdempotencyKey } from './provider-command-journal';
 
@@ -41,6 +46,7 @@ function buildHarness(rows: AnyRecord[], existingCommand = false) {
 
 function linkRow(overrides: AnyRecord = {}): AnyRecord {
   return {
+    linkId: 'link-1',
     tenantId: 'tenant-1',
     branchId: 'branch-1',
     connectionId: 'conn-1',
@@ -63,7 +69,7 @@ describe('startPreparationForProducingOrders', () => {
     const h = buildHarness([linkRow()]);
     const result = await h.service.startPreparationForProducingOrders(NOW);
 
-    expect(result).toEqual({ scanned: 1, enqueued: 1 });
+    expect(result).toEqual({ scanned: 1, enqueued: 1, deferred: 0 });
     const create = h.upserts[0].create;
     expect(create.type).toBe(ProviderCommandType.START_PREPARATION);
     expect(create.tenantId).toBe('tenant-1');
@@ -83,7 +89,7 @@ describe('startPreparationForProducingOrders', () => {
   it('comando ja no diario nao e reenfileirado (varredura idempotente)', async () => {
     const h = buildHarness([linkRow()], true);
     const result = await h.service.startPreparationForProducingOrders(NOW);
-    expect(result).toEqual({ scanned: 1, enqueued: 0 });
+    expect(result).toEqual({ scanned: 1, enqueued: 0, deferred: 0 });
     expect(h.upserts).toHaveLength(0);
   });
 
@@ -153,7 +159,7 @@ describe('notifyReadyForPickupOrders', () => {
   it('enfileira READY_TO_PICKUP uma vez por pedido pronto de retirada/salao', async () => {
     const h = buildHarness([linkRow()]);
     const result = await h.service.notifyReadyForPickupOrders(NOW);
-    expect(result).toEqual({ scanned: 1, enqueued: 1 });
+    expect(result).toEqual({ scanned: 1, enqueued: 1, deferred: 0 });
     expect(h.upserts).toHaveLength(1);
     expect(h.upserts[0].create.type).toBe(ProviderCommandType.READY_TO_PICKUP);
     expect(h.upserts[0].create.requestedBy).toBe('producao-concluida');
@@ -183,7 +189,7 @@ describe('notifyReadyForPickupOrders', () => {
   it('comando ja no diario (botao do passe) nao e reenfileirado', async () => {
     const h = buildHarness([linkRow()], true);
     const result = await h.service.notifyReadyForPickupOrders(NOW);
-    expect(result).toEqual({ scanned: 1, enqueued: 0 });
+    expect(result).toEqual({ scanned: 1, enqueued: 0, deferred: 0 });
     expect(h.upserts).toHaveLength(0);
   });
 });
@@ -193,7 +199,7 @@ describe('dispatchDepartedOrders', () => {
     const h = buildHarness([linkRow()]);
     const result = await h.service.dispatchDepartedOrders(NOW);
 
-    expect(result).toEqual({ scanned: 1, enqueued: 1 });
+    expect(result).toEqual({ scanned: 1, enqueued: 1, deferred: 0 });
     const create = h.upserts[0].create;
     expect(create.type).toBe(ProviderCommandType.DISPATCH_ORDER);
     expect(create.payload).toEqual({ deliveredBy: 'MERCHANT' });
@@ -247,6 +253,293 @@ describe('dispatchDepartedOrders', () => {
     await h.service.dispatchDepartedOrders(NOW);
     const bind = h.prisma.$queryRaw.mock.calls[0][0].values[0] as Date;
     expect(bind.getTime()).toBe(NOW.getTime() - CHANNEL_PROGRESS_LOOKBACK_MS);
+  });
+});
+
+/**
+ * NENHUM VINCULO SEGURA A FILA DOS OUTROS (27/09/2026).
+ *
+ * A suite de integracao mediu a fila presa: 300 vinculos elegiveis de uma
+ * fixture na frente do pedido do piloto do iFood, 50 por rodada. E o codigo
+ * mostrava mais duas formas de prender a fila, piores em producao: vinculo
+ * RECUSADO (sem permissao de producao) nunca sai da eleicao, e um upsert que
+ * LANCA aborta a varredura inteira. Estes casos prendem o conserto: erro por
+ * item, recuo que dobra e volta sozinho, memoria limitada, eleicao justa por
+ * conexao. A justica da eleicao em si (o SQL) e provada contra o Postgres em
+ * `channel-order-progress.integration.spec.ts`.
+ */
+describe('fila das varreduras: erro por item, recuo e eleicao justa', () => {
+  const at = (ms: number) => new Date(NOW.getTime() + ms);
+
+  type QueueRow = {
+    linkId: string;
+    tenantId: string;
+    branchId: string;
+    connectionId: string;
+    merchantRef: string;
+    externalId: string;
+    orderId: string;
+  };
+  type JournalUpsert = {
+    create: { externalId: string };
+    update: Record<string, never>;
+  };
+  type SqlQuery = { values: unknown[] };
+  type Grants = { mayProcessOrder: () => Promise<boolean> };
+
+  const queueRow = (overrides: Partial<QueueRow> = {}): QueueRow => ({
+    linkId: 'link-1',
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+    connectionId: 'conn-1',
+    merchantRef: 'merchant-1',
+    externalId: 'pedido-externo-1',
+    orderId: 'pedido-1',
+    ...overrides,
+  });
+
+  /** Os ids que a eleicao excluiu por recuo: o unico bind que e array. */
+  function waitingIn(query: SqlQuery): string[] {
+    const arrays = query.values.filter((value): value is string[] =>
+      Array.isArray(value),
+    );
+    expect(arrays).toHaveLength(1);
+    return arrays[0];
+  }
+
+  /**
+   * Um banco de mentira que RESPEITA o que a varredura pede: exclui os ids do
+   * `ANY(...)` e corta no teto. Sem isso o duble devolveria o vinculo em recuo
+   * e o teste mediria outra coisa.
+   */
+  function buildQueueHarness(
+    rows: QueueRow[],
+    options: { limit?: number; grants?: Grants } = {},
+  ) {
+    const limit = options.limit ?? SWEEP_LIMIT;
+    const upserts: JournalUpsert[] = [];
+    const failing = new Set<string>();
+    const queryRaw = jest.fn((query: SqlQuery) => {
+      const waiting = new Set(waitingIn(query));
+      return Promise.resolve(
+        rows.filter((row) => !waiting.has(row.linkId)).slice(0, limit),
+      );
+    });
+    const upsert = jest.fn((args: JournalUpsert) => {
+      if (failing.has(args.create.externalId)) {
+        return Promise.reject(
+          Object.assign(new Error('revisao trocada: detalhe interno'), {
+            code: 'P2010',
+          }),
+        );
+      }
+      upserts.push(args);
+      return Promise.resolve(args.create);
+    });
+    const prisma = {
+      $queryRaw: queryRaw,
+      providerCommandJournal: {
+        findUnique: jest.fn(() => Promise.resolve(null)),
+        upsert,
+      },
+      integrationExternalRecord: {
+        findFirst: jest.fn(() => Promise.resolve(null)),
+      },
+    };
+    const service = new ChannelOrderProgressService(
+      prisma as never,
+      options.grants as never,
+    );
+    const waitingAt = (callIndex: number) =>
+      waitingIn(queryRaw.mock.calls[callIndex][0]);
+    const enqueued = () => upserts.map((args) => args.create.externalId);
+    return { service, upsert, failing, waitingAt, enqueued };
+  }
+
+  /** A ultima linha de log estruturado, lida como objeto. */
+  function loggedAt(index: number): Record<string, unknown> {
+    const line = warn.mock.calls.at(index)?.[0] as string;
+    return JSON.parse(line) as Record<string, unknown>;
+  }
+
+  let warn: jest.SpyInstance;
+  beforeEach(() => {
+    warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+  });
+  afterEach(() => warn.mockRestore());
+
+  it('um vinculo que lanca nao derruba a rodada: os outros seguem', async () => {
+    const h = buildQueueHarness([
+      queueRow({ linkId: 'link-ruim', externalId: 'ruim' }),
+      queueRow({ linkId: 'link-bom', externalId: 'bom' }),
+    ]);
+    h.failing.add('ruim');
+
+    const result = await h.service.startPreparationForProducingOrders(NOW);
+
+    expect(result).toEqual({ scanned: 2, enqueued: 1, deferred: 1 });
+    expect(h.enqueued()).toEqual(['bom']);
+    // Log estruturado com o que se investiga — e sem a mensagem do erro, que
+    // pode carregar dado de banco.
+    expect(warn).toHaveBeenCalledTimes(1);
+    const logged = loggedAt(0);
+    expect(logged).toMatchObject({
+      event: 'channel_progress_enqueue_failed',
+      type: ProviderCommandType.START_PREPARATION,
+      tenantId: 'tenant-1',
+      connectionId: 'conn-1',
+      linkId: 'link-ruim',
+      code: 'P2010',
+      failures: 1,
+      retryAt: at(SWEEP_RETRY_BASE_MS).toISOString(),
+    });
+    expect(JSON.stringify(logged)).not.toContain('detalhe interno');
+  });
+
+  it('o vinculo com erro sai da eleicao pelo recuo, que dobra a cada falha e volta sozinho', async () => {
+    const h = buildQueueHarness([queueRow({ linkId: 'link-ruim' })]);
+    h.failing.add('pedido-externo-1');
+    const base = SWEEP_RETRY_BASE_MS;
+
+    await h.service.startPreparationForProducingOrders(NOW); // falha 1: 1 min
+    await h.service.startPreparationForProducingOrders(at(base - 1));
+    expect(h.waitingAt(1)).toEqual(['link-ruim']);
+    await h.service.startPreparationForProducingOrders(at(base)); // falha 2: 2 min
+    expect(h.waitingAt(2)).toEqual([]);
+    await h.service.startPreparationForProducingOrders(at(base + 2 * base - 1));
+    expect(h.waitingAt(3)).toEqual(['link-ruim']);
+    await h.service.startPreparationForProducingOrders(at(3 * base)); // falha 3
+    expect(h.waitingAt(4)).toEqual([]);
+    expect(h.upsert).toHaveBeenCalledTimes(3);
+  });
+
+  it('o recuo tem teto: nunca mais que SWEEP_RETRY_MAX_MS entre tentativas', async () => {
+    const h = buildQueueHarness([queueRow({ linkId: 'link-ruim' })]);
+    h.failing.add('pedido-externo-1');
+    let now = NOW.getTime();
+    let lastDelay = 0;
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await h.service.startPreparationForProducingOrders(new Date(now));
+      lastDelay = Date.parse(String(loggedAt(-1).retryAt)) - now;
+      now += lastDelay;
+    }
+    expect(lastDelay).toBe(SWEEP_RETRY_MAX_MS);
+  });
+
+  it('recusado em producao (sem permissao) recua em vez de ficar no topo da fila', async () => {
+    const previous = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const grants = { mayProcessOrder: jest.fn(() => Promise.resolve(false)) };
+      const h = buildQueueHarness(
+        [queueRow({ linkId: 'link-sem-permissao' })],
+        {
+          grants,
+        },
+      );
+
+      const first = await h.service.dispatchDepartedOrders(NOW);
+      expect(first).toEqual({ scanned: 1, enqueued: 0, deferred: 1 });
+      expect(h.enqueued()).toEqual([]);
+
+      const second = await h.service.dispatchDepartedOrders(at(1_000));
+      expect(h.waitingAt(1)).toEqual(['link-sem-permissao']);
+      expect(second).toEqual({ scanned: 0, enqueued: 0, deferred: 0 });
+      expect(grants.mayProcessOrder).toHaveBeenCalledTimes(1);
+    } finally {
+      process.env.NODE_ENV = previous;
+    }
+  });
+
+  it('o recuo e por transicao: falhar o despacho nao tira o vinculo da eleicao do preparo', async () => {
+    const h = buildQueueHarness([queueRow({ linkId: 'link-1' })]);
+    h.failing.add('pedido-externo-1');
+    await h.service.dispatchDepartedOrders(NOW);
+    h.failing.clear();
+
+    const result = await h.service.startPreparationForProducingOrders(
+      at(1_000),
+    );
+    expect(h.waitingAt(1)).toEqual([]);
+    expect(result).toEqual({ scanned: 1, enqueued: 1, deferred: 0 });
+  });
+
+  it('enfileirado depois do recuo, o vinculo esquece a falha', async () => {
+    const h = buildQueueHarness([queueRow({ linkId: 'link-1' })]);
+    h.failing.add('pedido-externo-1');
+    await h.service.startPreparationForProducingOrders(NOW);
+    h.failing.clear();
+    const later = at(SWEEP_RETRY_BASE_MS);
+    expect(await h.service.startPreparationForProducingOrders(later)).toEqual({
+      scanned: 1,
+      enqueued: 1,
+      deferred: 0,
+    });
+    // Nada mais em recuo: a proxima rodada nao exclui ninguem.
+    await h.service.startPreparationForProducingOrders(later);
+    expect(h.waitingAt(2)).toEqual([]);
+  });
+
+  it('SWEEP_LIMIT vinculos que falham nao seguram o proximo: na rodada seguinte ele e eleito', async () => {
+    const veneno = Array.from({ length: SWEEP_LIMIT }, (_, index) =>
+      queueRow({ linkId: `veneno-${index}`, externalId: `veneno-${index}` }),
+    );
+    const novo = queueRow({ linkId: 'link-novo', externalId: 'novo' });
+    const h = buildQueueHarness([...veneno, novo]);
+    for (const row of veneno) h.failing.add(row.externalId);
+
+    // Rodada 1: as 50 vagas sao dos 50 que falham; nenhum derruba a rodada.
+    expect(await h.service.startPreparationForProducingOrders(NOW)).toEqual({
+      scanned: SWEEP_LIMIT,
+      enqueued: 0,
+      deferred: SWEEP_LIMIT,
+    });
+    // Rodada 2: os 50 estao em recuo, e o novo e eleito e enfileirado.
+    expect(
+      await h.service.startPreparationForProducingOrders(at(1_000)),
+    ).toEqual({ scanned: 1, enqueued: 1, deferred: 0 });
+    expect(h.enqueued()).toEqual(['novo']);
+  });
+
+  it('a memoria do recuo e limitada: acima do teto sai quem recuou ha mais tempo', async () => {
+    const rows = Array.from({ length: SWEEP_BACKOFF_CAPACITY + 1 }, (_, i) =>
+      queueRow({ linkId: `veneno-${i}`, externalId: `veneno-${i}` }),
+    );
+    const h = buildQueueHarness(rows, { limit: Number.POSITIVE_INFINITY });
+    for (const row of rows) h.failing.add(row.externalId);
+
+    await h.service.startPreparationForProducingOrders(NOW);
+    await h.service.startPreparationForProducingOrders(at(1_000));
+
+    const waiting = h.waitingAt(1);
+    expect(waiting).toHaveLength(SWEEP_BACKOFF_CAPACITY);
+    expect(waiting).not.toContain('veneno-0');
+    expect(waiting).toContain(`veneno-${SWEEP_BACKOFF_CAPACITY}`);
+  });
+
+  it('eleicao justa: o posto por conexao ordena antes da idade, nas tres varreduras', async () => {
+    const h = buildHarness([]);
+    await h.service.startPreparationForProducingOrders(NOW);
+    await h.service.notifyReadyForPickupOrders(NOW);
+    await h.service.dispatchDepartedOrders(NOW);
+    for (const [index, electedAt] of [
+      'link."createdAt" AS "electedAt"',
+      'link."createdAt" AS "electedAt"',
+      'entrega."dispatchedAt" AS "electedAt"',
+    ].entries()) {
+      const sql = sqlTextOf(h.prisma, index).replace(/\s+/g, ' ');
+      expect(sql).toContain(electedAt);
+      expect(sql).toContain(
+        'ROW_NUMBER() OVER ( PARTITION BY candidato."connectionId" ORDER BY candidato."electedAt" ASC, candidato."linkId" ASC )',
+      );
+      expect(sql).toContain(
+        'ORDER BY eleito."connectionRank" ASC, eleito."electedAt" ASC, eleito."linkId" ASC',
+      );
+      expect(sql).toContain(`LIMIT ${SWEEP_LIMIT}`);
+      expect(sql).toContain('AND NOT (link."id" = ANY(');
+    }
   });
 });
 

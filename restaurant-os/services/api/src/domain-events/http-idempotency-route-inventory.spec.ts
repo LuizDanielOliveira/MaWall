@@ -328,11 +328,136 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // escrevem so no nosso banco (arquivar, criar, resolver pendencia e
   // `AuditLog` numa transacao), sem rede. Um duplo clique nao pode arquivar e
   // recriar o vinculo duas vezes nem gravar duas trilhas da mesma decisao.
-  total: 294,
-  required: 244,
+  //
+  // +1 em `total` e `required` (26/09/2026): `POST /delivery/runs/:runId/collect`,
+  // o RECOLHIMENTO da corrida do entregador — o clique unico do caminho normal
+  // que baixa N paradas, devolve o fundo de troco e registra a presenca do
+  // motoboy. Herda o recibo `http` do `@RequireTransactionalMutations
+  // ('delivery')` da classe, EXATAMENTE como a baixa unitaria
+  // (`POST /delivery/:id/deliver`) ao lado dela: por dentro o servico abre o
+  // journal de DOMINIO `delivery.run.collect` (`IdempotencyService.run`, em
+  // `MONEY_COMMAND_SCOPES`), que e o que vincula os `ExternalPaymentRecord` ao
+  // comando e o que reconstroi o mesmo recibo quando a resposta se perdeu; o
+  // embrulho HTTP em volta so garante `Idempotency-Key` obrigatorio na
+  // fronteira e a transacao ambiente. Nao e skip: e dinheiro de rua entrando
+  // no caixa, e um duplo clique nao pode receber duas vezes.
+  //
+  // +1 em `total` e `required` (26/09/2026): `POST /delivery/sinapse/
+  // decisions/:decisionId/action`, a SINAPSE CHEGADA — o operador diz o que
+  // fez com a sugestao de saida (aceitou, sobrepos com motivo, ignorou).
+  // REQUIRED com `execution: 'http'` (`sinapse.arrival.decision-action`):
+  // escreve so no nosso banco (`AiDecisionLog.decisionData` + `decidedBy`),
+  // sem rede, e o recibo devolve a mesma resposta a uma retentativa. A acao e
+  // naturalmente idempotente — repetir ACCEPTED nao muda nada —, e por isso
+  // NAO e skip: o inventario pede que toda mutacao declare sua politica, e o
+  // recibo e o que impede um duplo clique de gravar duas trilhas da mesma
+  // decisao. Nao despacha, nao atribui e nao toca a entrega.
+  //
+  // +1 em `total` e `required` (27/09/2026, Entregas V3):
+  // `POST /delivery/:id/physical-effects/apply`, a RECUPERACAO dos efeitos de
+  // uma entrega que ja aconteceu (conclusao do pedido e baixa
+  // `ON_ITEM_DELIVERED` que a regra de estoque recusou, ou linha legada).
+  // REQUIRED com `execution: 'domain'` (`delivery.physical-effects.apply`),
+  // como os comandos criticos do portal: o controller abre o kernel
+  // (`runCriticalBranchCommand`), o servico trava conta -> entrega DENTRO da
+  // transacao ambiente e os avisos saem depois do commit. O recibo guarda so
+  // contagens e ids. Nao e skip: e escrita de estoque, e um duplo clique nao
+  // pode baixar duas vezes (o nucleo e idempotente, e o recibo e a prova).
+  //
+  // +1 em `total` e `required` (28/09/2026, Entregas V3 4.3):
+  // `POST /public/v1/run/:token/stops/:deliveryId/payment`, a CORRECAO da
+  // declaracao da porta pelo motoboy (D2). REQUIRED com `execution: 'domain'`
+  // (`courier-run.payment`), como as irmas do portal: o controller abre o
+  // kernel publico, o servico trava conta -> entrega DENTRO da transacao
+  // ambiente e grava a revisao nova; o recibo guarda so o desfecho. A chave e
+  // da intencao (o ultimo pedaco e o `intentId` do corpo). Nao e skip: uma
+  // retentativa nao pode gravar duas revisoes da mesma correcao.
+  //
+  // +6 em `total` e `required` (28/09/2026, Entregas V3 4.5): as ocorrencias.
+  // TRES do portal, REQUIRED com `execution: 'domain'` como as irmas: o relato
+  // da parada (`courier-run.incident`), o da corrida
+  // (`courier-run.run-incident`, escopo proprio — um escopo, uma rota) e o
+  // "Entendi" da instrucao (`courier-run.incident-ack`). A chave e da intencao
+  // do gesto e o recibo guarda so `{ outcome, incidentId }` — nunca a nota.
+  // TRES da Central (`seen`, `instruction`, `resolve`), que herdam o recibo
+  // HTTP transacional da classe (`@RequireTransactionalMutations('delivery')`)
+  // e respondem so id, estado e versao. Nenhuma e skip: um duplo clique nao
+  // pode instruir duas vezes nem abrir dois relatos da mesma intencao.
+  // E +1 em `total` e `required` (28/09/2026, Entregas V3 6.5):
+  // `POST /delivery/runs/:runId/receipt/corrections`, a CORRECAO DA CONTAGEM
+  // do recibo da corrida. Herda o recibo `http` do
+  // `@RequireTransactionalMutations('delivery')` da classe, EXATAMENTE como o
+  // Recolher ao lado: por dentro o servico abre o journal de DOMINIO
+  // `delivery.run.receipt.correct` (`IdempotencyService.run`, em
+  // `MONEY_COMMAND_SCOPES`), cujo id e o id da revisao `COUNT_CORRECTION` — e
+  // por ela que a resposta perdida volta. Nao e skip: um duplo clique nao pode
+  // gravar duas correcoes da mesma contagem.
+  //
+  // +2 em `total` e `required` (28/09/2026, Entregas V3 5.5):
+  // `POST /delivery/runs/:runId/replan/preview` e `.../replan/apply`, o
+  // REPLANEJAMENTO da corrida. REQUIRED com `execution: 'domain'`
+  // (`delivery.run.replan.preview` / `.apply`): o servico abre o kernel
+  // transacional (`runCriticalBranchCommand`). A previa grava so a linha
+  // PREVIEW e o recibo guarda so o id dela (a geometria e dado pessoal e fica
+  // na linha, com a retencao dela); a aplicacao trava, confere a base e
+  // grava a revisao nova numa transacao so, e um 409 desfaz tudo. Nao e
+  // skip: um duplo clique nao pode aplicar duas revisoes.
+  //
+  // +2 em `total` e `required` (28/09/2026, Entregas V3 5.7):
+  // `POST /public/v1/run/:token/plan/received` e `.../plan/ack`, o recebido
+  // e a ciencia da rota atualizada pela loja, no portal ANONIMO. REQUIRED com
+  // `execution: 'domain'` (`courier-run.plan-received` /
+  // `courier-run.plan-ack`), como as irmas do portal: o controller abre o
+  // kernel publico com o tenant da corrida e o recibo guarda so o desfecho.
+  // A chave e deterministica por corrida e revisao (reenvio e F5 repetem o
+  // recibo); o primeiro carimbo vence. Nao e skip: a ciencia e um fato com
+  // hora, e a retentativa nao pode mudar a hora gravada.
+  //
+  // Juntos (28/09/2026, integracao dos dois ramos): 298 + 7 (4.5 e 6.5) + 4
+  // (5.5 e 5.7) = 309 em `total`, 248 + 7 + 4 = 259 em `required`.
+  //
+  // +1 em `total` e `required` (28/09/2026, Entregas V3 8.3):
+  // `PUT /delivery/sinapse/config`, o modo e as regras de espera da Sinapse
+  // Chegada por filial. REQUIRED com `execution: 'http'`
+  // (`sinapse.arrival.config`): escreve so no nosso banco (a linha de
+  // configuracao e a trilha, na mesma transacao), sem rede, com `If-Match` da
+  // revisao. Nao e skip: um duplo clique nao pode gravar duas trilhas nem
+  // subir duas revisoes. Nao liga entrega, preco, promessa ou dinheiro.
+  //
+  // +4 em `total` e `required` (28/09/2026, Entregas V3 8.5): criar e mudar
+  // embalagem e regra de qualidade da Sinapse
+  // (`POST|PUT /delivery/sinapse/quality/packaging[/:id]` e
+  // `POST|PUT /delivery/sinapse/quality/rules[/:id]`). REQUIRED com
+  // `execution: 'http'`: escrevem so no nosso banco (a linha e a trilha, na
+  // mesma transacao), sem rede; o PUT com `If-Match` da revisao. Nao e skip:
+  // um duplo clique nao pode criar duas embalagens (o nome e unico, mas a
+  // segunda resposta seria 409 em vez da primeira) nem gravar duas trilhas.
+  //
+  // Com a Sinapse (28/09/2026, juncao do inc. 8): 309 + 5 (8.3 e 8.5) = 314
+  // em `total`, 259 + 5 = 264 em `required`.
+  //
+  // +1 em `total` e `required` (28/09/2026, Entregas V3 4.6):
+  // `POST /delivery/:id/destination`, a CORRECAO DO DESTINO da parada. Herda
+  // o recibo HTTP transacional da classe
+  // (`@RequireTransactionalMutations('delivery')`), como as rotas da Central
+  // das ocorrencias ao lado: trava a entrega e a ocorrencia, grava o destino
+  // novo, a entrada do fio e a resolucao numa transacao so, com `If-Match` da
+  // versao da entrega. O recibo guarda so ids e versoes — nunca o endereco.
+  // Nao e skip: um duplo clique nao pode gravar duas entradas no fio nem
+  // subir a versao duas vezes.
+  // E +1 (28/09/2026, Entregas V3 8.7):
+  // `POST /delivery/sinapse/decisions/:decisionId/dispatch`, "Despachar esta
+  // corrida" — a sugestao da Sinapse aplicada pelo nucleo canonico do
+  // despacho. REQUIRED com `execution: 'domain'`
+  // (`delivery.sinapse-plan-dispatch`): as pernas sao medidas FORA da
+  // transacao; o kernel trava, confere tudo ou nada, atribui e despacha. Nao
+  // e skip: um duplo clique nao pode criar duas corridas (e o indice unico
+  // por decisao e a ultima linha de defesa). Com a do 4.6: 316 e 266.
+  total: 316,
+  required: 266,
   explicitSkip: 50,
   legacy: 0,
-  sha256: '1cb1a9abdadddef75a2a16b7ffabe4ff3ba794aa97d110dd9d09ca2621a17ccd',
+  sha256: '0a16c6b9a9371c10f3facf8e5b8c5dbecc964b08273afc77033c163bad07293f',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -471,6 +596,24 @@ const CRITICAL_COMMAND_ROUTES = {
   // `unique(provider, eventId)`, e um replay com corpo diferente e recusado.
   'POST /commercial/subscription/plan-change':
     'commercial-subscription.change-plan',
+  // Entregas V3 (27/09/2026): reaplicar os efeitos fisicos de uma entrega ja
+  // entregue. O kernel e aberto pelo controller para o servico travar conta ->
+  // entrega dentro da transacao ambiente, como a baixa canonica.
+  'POST /delivery/:id/physical-effects/apply':
+    'delivery.physical-effects.apply',
+  // Entregas V3 5.5: o REPLANEJAMENTO da corrida. A previa mede as pernas no
+  // roteirizador FORA de qualquer transacao (ate 8 s, sem trava) e so entao
+  // grava a linha PREVIEW pelo kernel; embrulhar o handler seguraria a
+  // transacao esperando a rede. A aplicacao roda inteira no kernel do
+  // servico (travas por id, CAS da revisao), sem rede.
+  'POST /delivery/runs/:runId/replan/apply': 'delivery.run.replan.apply',
+  'POST /delivery/runs/:runId/replan/preview': 'delivery.run.replan.preview',
+  // Entregas V3 8.7: "Despachar esta corrida". As pernas da ordem APROVADA
+  // sao medidas fora da transacao; o kernel do servico trava entregas por id
+  // e o entregador, confere tudo ou nada e grava atribuicao, corrida e o
+  // registro da decisao. Uma repeticao da mesma chave nao mede de novo.
+  'POST /delivery/sinapse/decisions/:decisionId/dispatch':
+    'delivery.sinapse-plan-dispatch',
   'POST /orders': 'order.create',
   'POST /orders/:id/items': 'order.item.add',
   'POST /orders/direct': 'order.direct.create',
@@ -492,6 +635,10 @@ const CRITICAL_COMMAND_ROUTES = {
   // EXPECTED_UNSAFE_INVENTORY.
   'POST /public/v1/run/:token/return': 'courier-run.return',
   'POST /public/v1/run/:token/tracking': 'courier-run.tracking',
+  // O recebido e a ciencia da rota atualizada (Entregas V3 5.7): a mesma
+  // abertura do kernel publico das irmas acima.
+  'POST /public/v1/run/:token/plan/ack': 'courier-run.plan-ack',
+  'POST /public/v1/run/:token/plan/received': 'courier-run.plan-received',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived': 'courier-run.arrived',
   // O codigo da porta (19/09/2026) entra pela MESMA razao das irmas acima —
   // sem `user`, o controller abre o kernel com o tenant da corrida. O que ele
@@ -501,6 +648,13 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /public/v1/run/:token/stops/:deliveryId/code': 'courier-run.code',
   'POST /public/v1/run/:token/stops/:deliveryId/delivered':
     'courier-run.delivered',
+  'POST /public/v1/run/:token/stops/:deliveryId/payment': 'courier-run.payment',
+  // As ocorrencias do portal (Entregas V3 4.5), pela mesma razao das irmas.
+  'POST /public/v1/run/:token/stops/:deliveryId/incidents':
+    'courier-run.incident',
+  'POST /public/v1/run/:token/incidents': 'courier-run.run-incident',
+  'POST /public/v1/run/:token/incidents/:incidentId/ack':
+    'courier-run.incident-ack',
   'POST /public/v1/s/:storeSlug/orders': 'public-order.create',
   'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel': 'public-order.cancel',
   'POST /stock-movements/adjustment': 'stock.adjustment',

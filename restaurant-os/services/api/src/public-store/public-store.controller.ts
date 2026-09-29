@@ -14,6 +14,7 @@ import {
   Post,
   Query,
   Res,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -36,6 +37,7 @@ import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.deco
 import { CurrentStore } from './decorators/current-store.decorator';
 import { readPublicStoreStatus } from './branch-opening-hours.service';
 import {
+  DELIVERY_LOCATION_UNAVAILABLE,
   DeliveryQuoteService,
   quoteInputsFingerprint,
 } from './delivery-quote.service';
@@ -910,32 +912,74 @@ export class PublicStoreController {
       gps: dto.gps ?? null,
     });
 
-    return this.quotes.quote(store, {
-      address: located.address,
-      // O texto que só o morador conhece é sanitizado aqui e viaja DENTRO do
-      // token: reenviá-lo no corpo do pedido deixaria a comanda dizer uma coisa
-      // e a cotação outra.
-      number: sanitizeText(dto.number, 12),
-      complement,
-      reference,
-      coordinate: located.coordinate,
-      inputsFingerprint,
-      /*
-       * O CUPOM ENTRA PELA ROTA QUE JÁ EXISTE, e sai DENTRO do token assinado
-       * (§D1) — pelo mesmo motivo da taxa: o corpo do pedido não informa
-       * dinheiro. Uma rota `POST /coupon/validate` anônima seria um oráculo de
-       * enumeração de códigos com resposta binária.
-       *
-       * `subtotalCents` viaja junto porque desconto percentual e piso mínimo
-       * são perguntas sobre a SACOLA, não sobre o endereço. Ele é o eco que a
-       * loja usa para decidir se mostra o campo de cupom: enquanto estes dois
-       * campos não atravessavam, o storefront escondia o campo em vez de
-       * oferecer um que responderia "não foi possível aplicar" a códigos
-       * válidos. Com esta linha, o cupom acende sem deploy novo da loja.
-       */
-      couponCode: release.PUBLIC_COUPON ? dto.couponCode : undefined,
-      subtotalCents: release.PUBLIC_COUPON ? dto.subtotalCents : undefined,
-    });
+    /*
+     * O CEP QUE NAO EXISTE (28/09/2026). Nenhuma base conhece o CEP e nao ha
+     * pino nem GPS: antes isso saia como 503 "tente calcular novamente", e o
+     * cliente tentava contra um resultado que nunca ia mudar. E 404, que a
+     * tela ja traduz como "Nao encontramos esse CEP". Base FORA DO AR continua
+     * 503 (o cliente tenta de novo), porque ai o CEP pode estar certo.
+     */
+    if (!located.coordinate && located.postalCodeStatus === 'not_found') {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'DELIVERY_POSTAL_CODE_NOT_FOUND',
+        message: 'Nao encontramos esse CEP.',
+        userMessage: 'Não encontramos esse CEP. Confira os oito dígitos.',
+      });
+    }
+
+    /*
+     * O ENDERECO QUE NAO VIROU PONTO vira sinal (28/09/2026): a terceira falha
+     * em dez minutos na mesma loja acende alerta na central. Antes disto a
+     * loja passou uma noite sem localizar endereco nenhum e so soube por
+     * reclamacao de cliente.
+     */
+    const lookupFailed = (error: unknown) => {
+      if (!(error instanceof ServiceUnavailableException)) return;
+      const body = error.getResponse();
+      if (
+        typeof body !== 'object' ||
+        body === null ||
+        (body as { code?: unknown }).code !== DELIVERY_LOCATION_UNAVAILABLE
+      )
+        return;
+      this.signals.addressLookupFailed(
+        { tenantId: store.tenantId, branchId: store.branchId },
+        located.postalCodeStatus === 'unavailable' ? 'postal_code' : 'geocoder',
+      );
+    };
+
+    try {
+      return await this.quotes.quote(store, {
+        address: located.address,
+        // O texto que só o morador conhece é sanitizado aqui e viaja DENTRO do
+        // token: reenviá-lo no corpo do pedido deixaria a comanda dizer uma coisa
+        // e a cotação outra.
+        number: sanitizeText(dto.number, 12),
+        complement,
+        reference,
+        coordinate: located.coordinate,
+        inputsFingerprint,
+        /*
+         * O CUPOM ENTRA PELA ROTA QUE JÁ EXISTE, e sai DENTRO do token assinado
+         * (§D1) — pelo mesmo motivo da taxa: o corpo do pedido não informa
+         * dinheiro. Uma rota `POST /coupon/validate` anônima seria um oráculo de
+         * enumeração de códigos com resposta binária.
+         *
+         * `subtotalCents` viaja junto porque desconto percentual e piso mínimo
+         * são perguntas sobre a SACOLA, não sobre o endereço. Ele é o eco que a
+         * loja usa para decidir se mostra o campo de cupom: enquanto estes dois
+         * campos não atravessavam, o storefront escondia o campo em vez de
+         * oferecer um que responderia "não foi possível aplicar" a códigos
+         * válidos. Com esta linha, o cupom acende sem deploy novo da loja.
+         */
+        couponCode: release.PUBLIC_COUPON ? dto.couponCode : undefined,
+        subtotalCents: release.PUBLIC_COUPON ? dto.subtotalCents : undefined,
+      });
+    } catch (error) {
+      lookupFailed(error);
+      throw error;
+    }
   }
 
   /**

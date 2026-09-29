@@ -1,0 +1,241 @@
+{
+  "bench": "delivery-scenarios",
+  "version": 1,
+  "scenario": "aba-oculta",
+  "startedAt": "2026-09-28T23:34:05.484Z",
+  "finishedAt": "2026-09-28T23:39:16.232Z",
+  "settings": {
+    "runs": 3,
+    "seed": 1,
+    "hiddenMin": 5,
+    "soakMin": 30,
+    "idleMs": 10000,
+    "latencies": [
+      0,
+      800,
+      3000
+    ],
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "route": "/app/delivery",
+    "headless": true
+  },
+  "environment": {
+    "capturedAt": "2026-09-28T23:34:02.856Z",
+    "gitSha": "fd090967a9846b6f6d3f6a698c60e2be1ee132ee",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "linux 6.18.44-fc-v37 x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpuCount": 4,
+    "memoryTotalBytes": 16877547520,
+    "chromium": "Chrome/141.0.7390.37",
+    "chromiumExecutable": "/opt/pw-browsers/chromium-1194/chrome-linux/chrome",
+    "distMtime": "2026-09-28T22:06:17.491Z"
+  },
+  "result": {
+    "profile": "operacao",
+    "snapshot": {
+      "deliveries": 60,
+      "couriers": 15,
+      "runs": 17,
+      "legacyRuns": 3,
+      "byStatus": {
+        "DELIVERED": 37,
+        "DISPATCHED": 9,
+        "ASSIGNED": 5,
+        "PENDING": 9
+      },
+      "byPhase": {
+        "AT_STORE": 5,
+        "RETURNING": 6,
+        "ON_ROUTE": 6
+      },
+      "onRoad": 46,
+      "returned": 0,
+      "unsettledDelivered": 23,
+      "freshPositions": 8,
+      "vertices": 15797,
+      "bytes": 493386
+    },
+    "hiddenMin": 5,
+    "mechanism": "outra aba ativada (Target.activateTarget) e Page.bringToFront na volta",
+    "hiddenState": "hidden",
+    "visibleState": "visible",
+    "visibility": [
+      {
+        "state": "hidden",
+        "at": 4440.5,
+        "firstFrameMs": null
+      },
+      {
+        "state": "visible",
+        "at": 304976.4000000004,
+        "firstFrameMs": 52.79999999963911
+      }
+    ],
+    "samples": [
+      {
+        "elapsedMs": 30002,
+        "visibility": "hidden",
+        "requests": 2,
+        "loopsAlive": 1
+      },
+      {
+        "elapsedMs": 60014,
+        "visibility": "hidden",
+        "requests": 2,
+        "loopsAlive": 1
+      },
+      {
+        "elapsedMs": 90024,
+        "visibility": "hidden",
+        "requests": 2,
+        "loopsAlive": 1
+      },
+      {
+        "elapsedMs": 120035,
+        "visibility": "hidden",
+        "requests": 2,
+        "loopsAlive": 1
+      },
+      {
+        "elapsedMs": 150046,
+        "visibility": "hidden",
+        "requests": 2,
+        "loopsAlive": 1
+      },
+      {
+        "elapsedMs": 180052,
+        "visibility": "hidden",
+        "requests": 2,
+        "loopsAlive": 1
+      },
+      {
+        "elapsedMs": 210062,
+        "visibility": "hidden",
+        "requests": 2,
+        "loopsAlive": 1
+      },
+      {
+        "elapsedMs": 240072,
+        "visibility": "hidden",
+        "requests": 2,
+        "loopsAlive": 1
+      },
+      {
+        "elapsedMs": 270082,
+        "visibility": "hidden",
+        "requests": 2,
+        "loopsAlive": 1
+      },
+      {
+        "elapsedMs": 300005,
+        "visibility": "hidden",
+        "requests": 2,
+        "loopsAlive": 1
+      }
+    ],
+    "requests": {
+      "beforeHide": 2,
+      "whileHidden": 0,
+      "firstFiveSecondsBack": [
+        "/api/delivery/summary",
+        "/api/delivery/map-snapshot"
+      ]
+    },
+    "returnWindow": {
+      "durationMs": 5066.5,
+      "longtasks": {
+        "count": 0,
+        "maxMs": null,
+        "totalMs": 0
+      },
+      "longtaskError": null,
+      "raf": {
+        "frames": 291,
+        "p50": 16.70000000001164,
+        "p95": 16.79999999998836,
+        "max": 50.09999999997672
+      },
+      "mainThread": null
+    },
+    "firstFrameAfterVisibleMs": 52.79999999963911,
+    "returnedAt": 305022.60000000056,
+    "vehicles": {
+      "count": 13,
+      "stillConnected": 13,
+      "hiddenToReturnPx": {
+        "n": 13,
+        "min": 0,
+        "p50": 0,
+        "p95": 62.20891123763427,
+        "max": 63.0317380372777,
+        "mean": 9.59169985193459
+      },
+      "returnTo2sPx": {
+        "n": 13,
+        "min": 0,
+        "p50": 0,
+        "p95": 0.3999999999999986,
+        "max": 1,
+        "mean": 0.07692307692307693
+      }
+    },
+    "diagBefore": {
+      "mapCreated": 1,
+      "mapDestroyed": 0,
+      "loopsAlive": 1,
+      "listeners": 2,
+      "setDataCalls": 12,
+      "sourceGeometryRebuilds": 24,
+      "markersRich": 12,
+      "markersLight": 48,
+      "reconciles": 1,
+      "resizes": 2,
+      "uncoveredStops": 0,
+      "lastQuality": "full",
+      "events": [
+        "quality:full:initial",
+        "pins:reconcile:rich=12",
+        "pins:moveend:rich=12",
+        "pins:selection:rich=12"
+      ]
+    },
+    "diagAfter": {
+      "mapCreated": 1,
+      "mapDestroyed": 0,
+      "loopsAlive": 1,
+      "listeners": 2,
+      "setDataCalls": 12,
+      "sourceGeometryRebuilds": 24,
+      "markersRich": 12,
+      "markersLight": 48,
+      "reconciles": 1,
+      "resizes": 2,
+      "uncoveredStops": 0,
+      "lastQuality": "full",
+      "events": [
+        "quality:full:initial",
+        "pins:reconcile:rich=12",
+        "pins:moveend:rich=12",
+        "pins:selection:rich=12"
+      ]
+    },
+    "countersBefore": {
+      "heapBytes": 13020576,
+      "nodes": 2258,
+      "jsEventListeners": 719,
+      "documents": 1
+    },
+    "countersAfter": {
+      "heapBytes": 11917048,
+      "nodes": 2278,
+      "jsEventListeners": 719,
+      "documents": 1
+    },
+    "errors": []
+  }
+}

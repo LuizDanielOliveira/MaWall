@@ -30,6 +30,8 @@ function cenario(delivery: {
     $queryRaw: jest.fn().mockResolvedValue([{ id: DELIVERY_ID }]),
     deliveryOrder: {
       findFirst: jest.fn().mockResolvedValue(delivery),
+      // A fila do entregador, lida para as travas em ordem de id (8.7).
+      findMany: jest.fn().mockResolvedValue([]),
       updateMany,
     },
     courier: { findFirst: jest.fn(), updateMany: jest.fn() },

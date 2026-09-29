@@ -30,6 +30,7 @@ import {
   Table2,
 } from "lucide-react";
 import {
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -76,6 +77,22 @@ import { PrinterRoutesPanel } from "./PrinterRoutesPanel";
 import { StorefrontPanel } from "./StorefrontPanel";
 import { PersonalizationPanel } from "./PersonalizationPanel";
 import { settingGroups, type SettingField } from "./settings.config";
+import { withLocalePart } from "../../i18n";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
+
+/*
+ * A SINAPSE CHEGADA DA FILIAL (Entregas V3 8.3): painel buscado por
+ * `import()` so quando a aba abre, com o texto na parte `sinapseConfig`. A
+ * rota de Configuracoes esta a ~10 KiB do teto de script; a abertura dela so
+ * ganha o botao da aba e o nome dele.
+ */
+const SinapseArrivalPanel = retryableLazyComponent(
+  withLocalePart("sinapseConfig", () =>
+    import("./SinapseArrivalPanel").then((module) => ({
+      default: module.SinapseArrivalPanel,
+    })),
+  ),
+);
 
 type Props = {
   token: string | null;
@@ -190,6 +207,9 @@ export function SettingsCenter({
       if (panel === "payment-account") return canView;
       if (panel === "subscription") return canManage;
       if (panel === "users") return showAdmin;
+      // Modo e regras da Sinapse: `delivery.config.manage`, a mesma permissao
+      // que a rota PUT exige (a leitura sozinha nao justifica a aba).
+      if (panel === "sinapse-arrival") return canManageDelivery;
       /*
        * "general" e o unico grupo que hospeda algo ALEM de `BranchSettings`: o
        * cartao de localizacao de entregas. Sem esta linha, quem tem so a
@@ -202,6 +222,7 @@ export function SettingsCenter({
     },
     [
       canManage,
+      canManageDelivery,
       canManageStorefront,
       canReachDelivery,
       canView,
@@ -360,6 +381,12 @@ export function SettingsCenter({
               <Landmark size={16} />,
               t("settings.tabs.paymentAccount", "Recebimento"),
             )}
+          {canManageDelivery &&
+            navButton(
+              "sinapse-arrival",
+              <MapIcon size={16} />,
+              t("settings.tabs.sinapseArrival"),
+            )}
           {showAdmin &&
             navButton(
               "users",
@@ -409,6 +436,10 @@ export function SettingsCenter({
               token={token as string}
               canManage={canManage}
             />
+          ) : active === "sinapse-arrival" && canManageDelivery ? (
+            <Suspense fallback={null}>
+              <SinapseArrivalPanel token={token as string} />
+            </Suspense>
           ) : active === "alert-delivery" && canViewAlerts ? (
             <AlertDeliveryPanel />
           ) : active === "personal-security" ? (

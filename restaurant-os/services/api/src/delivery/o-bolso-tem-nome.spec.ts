@@ -2,6 +2,10 @@ import { BadRequestException } from '@nestjs/common';
 import { CourierPayModel, DeliveryStatus } from '@prisma/client';
 import { CourierLinkService } from './courier-link.service';
 import { DeliveryService } from './delivery.service';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 /**
  * O BOLSO TEM NOME: O "ENTREGUEI" DO MOTOBOY E A ENTREGA.
@@ -89,14 +93,31 @@ function cenarioToque(options: {
       // Ninguem mais na rua: o ramo do `returnDueAt` e alcancado.
       count: jest.fn().mockResolvedValue(0),
     },
+    // Nenhuma ocorrencia na parada (Entregas V3 4.5).
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courierRunToken: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    // V3: o toque trava a entrega (`FOR UPDATE`) numa transacao e so entao
+    // escreve; o duble roda o callback sobre o proprio Prisma dublado.
+    $queryRaw: jest.fn().mockResolvedValue([{ id: DELIVERY_ID }]),
+    $transaction: jest.fn((run: (tx: AnyRecord) => Promise<unknown>) =>
+      run(prisma),
+    ),
   };
   const service = new CourierLinkService(
     prisma as never,
     { get: jest.fn() } as never,
     { create: jest.fn().mockResolvedValue(undefined) } as never,
     { emitToBranch: jest.fn() } as never,
-    { announceCourierReport: jest.fn() } as never,
+    {
+      announceCourierReport: jest.fn(),
+      // O nucleo da conclusao fisica tem prova propria; aqui so a escrita.
+      physical: {
+        applyEffectsWithin: jest.fn().mockResolvedValue(null),
+        recordStockAudit: jest.fn().mockResolvedValue(undefined),
+        announce: jest.fn(),
+      },
+    } as never,
   );
   // `readRun` remonta a vista inteira do portal com cinco consultas; o que
   // este arquivo trava e a ESCRITA.
@@ -104,7 +125,7 @@ function cenarioToque(options: {
     .spyOn(service, 'readRun')
     .mockResolvedValue({ run: { stops: [] } } as never);
   const run = {
-    runId: 'run-1',
+    linkId: 'run-1',
     tenantId: TENANT,
     branchId: BRANCH,
     courierId: COURIER_ID,
@@ -309,6 +330,8 @@ function cenarioAcerto(options: {
         locale: 'pt-BR',
       }),
     },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: {
       findMany: jest.fn().mockResolvedValue([
         {
@@ -457,12 +480,26 @@ function cenarioTirarEntregador(delivery: {
   const tx: AnyRecord = {
     $queryRaw: jest.fn().mockResolvedValue([{ id: DELIVERY_ID }]),
     deliveryOrder: {
+      // V3 (R1): TODA retirada trava a linha e a rele antes de decidir; e a
+      // releitura, e nao a leitura de fora, que escolhe entre soltar e
+      // reverter o que o fato concluiu. Sem pedido aqui, o nucleo nao tem o
+      // que reverter.
+      findFirst: jest.fn().mockResolvedValue({
+        status: delivery.status,
+        settledAt: delivery.settledAt,
+        deliveredAt: PORTA,
+        orderId: null,
+        courierId: COURIER_ID,
+        order: null,
+      }),
       updateMany: jest.fn((args: EscritaPrisma) => {
         escritas.push(args);
         return Promise.resolve({ count: 1 });
       }),
       count: jest.fn().mockResolvedValue(0),
     },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
   };
   const prisma: AnyRecord = {
@@ -510,11 +547,17 @@ describe('o toque por engano continua tendo saida', () => {
     });
     await service.unassign(TENANT, BRANCH, DELIVERY_ID, 'gerente-1');
 
-    expect(escritas[0].where).toMatchObject({
-      OR: [
-        { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
-        { status: 'DELIVERED', settledAt: null },
-      ],
+    // O CAS E O ESTADO DECIDIDO SOB A TRAVA (27/09/2026): a entrega marcada e
+    // sem acerto, amarrada a hora da porta do fato que foi desfeito — e
+    // `settledAt: null` continua sendo o que impede a entrega baixada de
+    // voltar para a fila. `toEqual` sobre o WHERE inteiro.
+    expect(escritas[0].where).toEqual({
+      id: DELIVERY_ID,
+      tenantId: TENANT,
+      branchId: BRANCH,
+      status: 'DELIVERED',
+      settledAt: null,
+      deliveredAt: PORTA,
     });
     expect(escritas[0].data).toMatchObject({
       status: 'PENDING',

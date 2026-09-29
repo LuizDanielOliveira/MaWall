@@ -65,10 +65,6 @@ describe('o otimizador nao apaga a distancia cobrada', () => {
           { id: DELIVERY_ID, latitude: -23.52, longitude: -46.63 },
           { id: 'delivery-2', latitude: -23.51, longitude: -46.62 },
         ]),
-        update: jest.fn((args: EscritaPrisma) => {
-          updates.push(args);
-          return Promise.resolve(args);
-        }),
       },
       /*
        * DUBLE FIEL AO PROXY DE PRODUCAO.
@@ -86,9 +82,10 @@ describe('o otimizador nao apaga a distancia cobrada', () => {
         }
         return (operacao as (tx: AnyRecord) => Promise<unknown>)({
           deliveryOrder: {
-            update: jest.fn((args: EscritaPrisma) => {
+            // A escrita da fila e um CAS escopado (Entregas V3, 5.1).
+            updateMany: jest.fn((args: EscritaPrisma) => {
               updates.push(args);
-              return Promise.resolve(args);
+              return Promise.resolve({ count: 1 });
             }),
           },
         });
@@ -100,6 +97,13 @@ describe('o otimizador nao apaga a distancia cobrada', () => {
 
     expect(updates).toHaveLength(2);
     for (const update of updates) {
+      expect(update.where).toMatchObject({
+        tenantId: TENANT,
+        branchId: BRANCH,
+        courierId: COURIER_ID,
+        status: 'ASSIGNED',
+      });
+      expect(update.data.version).toEqual({ increment: 1 });
       expect(update.data.plannedLegMeters).toBeGreaterThan(0);
       expect(update.data.plannedEtaMinutes).toBeGreaterThan(0);
       expect(update.data.routeSeq).toBeGreaterThan(0);
@@ -176,7 +180,10 @@ describe('o despacho mede sem sobrescrever o que foi cobrado', () => {
   ) {
     const escritas: EscritaPrisma[] = [];
     const updateMany = jest.fn((args: EscritaPrisma) => {
-      escritas.push(args);
+      // A fila renumerada pelo otimizador antes da saida (CAS escopado,
+      // Entregas V3, 5.1) nao e escrita do DESPACHO: so as que carimbam
+      // DISPATCHED entram na conta deste arquivo.
+      if (args.data.status === DeliveryStatus.DISPATCHED) escritas.push(args);
       return Promise.resolve({ count: 1 });
     });
     const courierUpdate = jest.fn().mockResolvedValue(undefined);
@@ -233,7 +240,9 @@ describe('o despacho mede sem sobrescrever o que foi cobrado', () => {
           ),
         ),
       },
-      courier: { update: courierUpdate },
+      courier: { updateMany: courierUpdate },
+      // Nenhuma corrida aberta: o entregador esta livre para sair (5.1).
+      deliveryRun: { findMany: jest.fn().mockResolvedValue([]) },
       branch: { findFirst: jest.fn().mockResolvedValue(ORIGEM) },
       // O DESPACHO PASSOU A DECIDIR O CODIGO DA PORTA (19/09/2026), e para
       // isso le ticket e conta do pedido. A bancada cresce; as asserções
@@ -251,8 +260,23 @@ describe('o despacho mede sem sobrescrever o que foi cobrado', () => {
           throw new Error('IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK');
         }
         return (operacao as (tx: AnyRecord) => Promise<unknown>)({
+          // As travas do nucleo da saida (8.7): entregas por id, depois o
+          // entregador. Todas concedidas aqui.
+          $queryRaw: jest.fn().mockResolvedValue([{ id: 'travada' }]),
           deliveryOrder: { update: jest.fn(), updateMany },
-          courier: { update: courierUpdate },
+          courier: { updateMany: courierUpdate },
+          // O DESPACHO CRIA A CORRIDA (26/09/2026) na mesma transacao que
+          // carimba DISPATCHED, e refaz sob a trava do entregador a checagem
+          // da corrida ativa (5.1). A bancada cresce; o que este arquivo mede
+          // continua sendo a distancia e o aviso.
+          deliveryRun: {
+            create: jest.fn().mockResolvedValue(undefined),
+            findMany: jest.fn().mockResolvedValue([]),
+          },
+          // A revisao 1 do plano nasce junto com a corrida (Entregas V3 5.2).
+          deliveryRunPlanRevision: {
+            create: jest.fn().mockResolvedValue(undefined),
+          },
         });
       }),
     };

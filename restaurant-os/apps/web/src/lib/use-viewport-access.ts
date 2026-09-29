@@ -3,6 +3,8 @@ import type { AuthUser } from "./api";
 import type { DashboardSection } from "./dashboard-route";
 import {
   ADMIN_MIN_WIDTH_QUERY,
+  DASHBOARD_NAVIGATION_EVENT,
+  ZOOMED_MIN_WIDTH_QUERY,
   resolveViewportAccess,
   type ViewportAccess,
 } from "./viewport-gate";
@@ -32,17 +34,35 @@ export function useViewportAccess(input: {
   allowedSections: readonly DashboardSection[];
 }): { access: ViewportAccess; width: number } {
   const [viewport, setViewport] = useState(() => readViewport());
+  const [, setRouteChanges] = useState(0);
 
   useEffect(() => {
     const query = window.matchMedia(ADMIN_MIN_WIDTH_QUERY);
+    // O piso da Central com zoom (V3-UX10) tambem decide: cruzar 600 px com o
+    // zoom do navegador abre ou fecha a Central sem recarregar.
+    const zoomed = window.matchMedia(ZOOMED_MIN_WIDTH_QUERY);
     const sync = () => setViewport(readViewport());
+    // A ROTA TAMBEM DECIDE abaixo do limiar (V3-UX10): a Central abre a 720 px,
+    // Pedidos nao. A troca de secao de dentro do painel (DASHBOARD_NAVIGATION_EVENT)
+    // e o voltar do navegador (`popstate`) re-renderizam quem chama o hook,
+    // que le a rota de novo. De 768 para cima a rota nao muda a decisao, e
+    // nada re-renderiza.
+    const route = () => {
+      if (!query.matches) setRouteChanges((count) => count + 1);
+    };
     sync();
     query.addEventListener("change", sync);
+    zoomed.addEventListener("change", sync);
+    window.addEventListener(DASHBOARD_NAVIGATION_EVENT, route);
+    window.addEventListener("popstate", route);
     // Um tablet girando muda a orientacao sem necessariamente cruzar o limiar;
     // ainda assim a largura de diagnostico precisa acompanhar.
     window.addEventListener("orientationchange", sync);
     return () => {
       query.removeEventListener("change", sync);
+      zoomed.removeEventListener("change", sync);
+      window.removeEventListener(DASHBOARD_NAVIGATION_EVENT, route);
+      window.removeEventListener("popstate", route);
       window.removeEventListener("orientationchange", sync);
     };
   }, []);

@@ -638,6 +638,34 @@ export class IdempotencyService {
     }
   }
 
+  /**
+   * JA HA RECIBO PARA ESTA CHAVE? (Entregas V3 8.7) Leitura sem trava e sem
+   * efeito, para o comando de dominio que gasta roteirizador ANTES do kernel
+   * (`execution: 'domain'`) nao gastar de novo — nem recusar por um fato que
+   * mudou DEPOIS do proprio comando — quando a mesma chave volta. So responde
+   * se existe recibo COMPLETED no escopo particionado da filial; o replay, a
+   * conferencia da impressao digital e a espera continuam do kernel.
+   */
+  async hasCompletedReceipt(input: {
+    tenantId: string;
+    branchId: string | null;
+    scope: string;
+    key: unknown;
+  }): Promise<boolean> {
+    const key = requireIdempotencyKey(input.key);
+    const row = await this.prisma.idempotencyKey.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        scope: partitionKernelScope(input.scope, input.branchId),
+        key,
+        status: IdempotencyKeyStatus.COMPLETED,
+      },
+      select: { id: true },
+    });
+    return row !== null;
+  }
+
   private normalizeKernelOptions<TResult>(
     options: TransactionalIdempotencyRunOptions<TResult>,
   ): NormalizedTransactionalOptions<TResult> {

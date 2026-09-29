@@ -9,6 +9,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'node:crypto';
 import {
   BillStatus,
   OrderOrigin,
@@ -16,8 +17,6 @@ import {
   type CourierPayModel,
   KitchenTicketStatus,
   OrderChannel,
-  OrderItemStatus,
-  OrderStatus,
   PaymentMethod,
   Prisma,
   type DeliveryStatus,
@@ -30,15 +29,15 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import {
   lockBillForUpdate,
+  lockCourierForShare,
+  lockCourierForNoKeyUpdate,
+  lockDeliveriesInIdOrder,
   lockDeliveryForUpdate,
   lockOpenCashRegisterForPayment,
 } from '../database/transaction-locks';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { normalizeIdempotencyKey } from '../domain-events/idempotency-key';
-import {
-  haversineMeters,
-  optimizeRoute,
-} from '../core-ai/routing/route-optimizer';
+import { haversineMeters } from '../core-ai/routing/route-optimizer';
 import { lateDeliveries } from '../core-ai/routing/delivery-intel';
 import { DeliveryMapIntel } from './delivery-map-intel';
 import {
@@ -51,7 +50,7 @@ import {
 import { positionIsFresh, returnIsLate } from './courier-run';
 import { measureRouteDistance } from './delivery-distance.service';
 import { computeDeliveryPromise } from './delivery-promise';
-import { RoutingProvider } from './routing-provider';
+import { RoutingProvider, type RouteOption } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
 import { AddressSearchService } from './address-search.service';
 import { validAddressCoordinate } from './mapbox-address-precision';
@@ -70,6 +69,10 @@ import {
 } from './service-area';
 import { DirectOrderService } from '../orders/direct-order.service';
 import { BillsService } from '../bills/bills.service';
+import {
+  recordCustodyInWithin,
+  type CustodyInInput,
+} from '../cash-registers/cash-custody';
 import { StockService } from '../inventory/stock.service';
 import {
   DomainEventsService,
@@ -77,16 +80,52 @@ import {
 } from '../domain-events/domain-events.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { JwtPayload } from '../auth/auth.types';
-import { AuditLogService } from '../audit/audit.service';
+import {
+  AuditLogService,
+  type CreateAuditLogInput,
+} from '../audit/audit.service';
+import { MetricsService } from '../observability/metrics.service';
 import { pseudonymousOperationalRef } from '../observability/safe-log';
 import { RefundIntentService } from '../payments/refund-intent.service';
+import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
+import { systemDomainActor, userDomainActor } from '../auth/domain-actor';
+import type { StockActor } from '../inventory/stock.service';
+import {
+  DeliveryPhysicalCompletion,
+  type PhysicalEffectsOutcome,
+  type PhysicalEffectsSource,
+} from './physical-completion';
+import {
+  findPendingPhysicalEffects,
+  type PendingPhysicalEffect,
+} from './physical-completion-selector';
 import {
   MAX_TENTATIVAS,
   codigoPendente,
   decidirCodigoDaPorta,
   sortearCodigoDaPorta,
+  type DecisaoDoCodigo,
 } from './delivery-door-code';
 import { stopPayment } from './courier-stop-payment';
+import { doorPaymentView, type DoorPaymentView } from './door-payment';
+import {
+  declarationOfAttempt,
+  DOOR_POLICY_BRANCH_SELECT,
+  doorPaymentRelease,
+  LATEST_DOOR_DECLARATION,
+  needsTicketCharges,
+  policyForStop,
+  readDoorPaymentFacts,
+  type DoorDeclarationRecord,
+} from './door-payment-read';
+import {
+  cancelStopIncidentsWithin,
+  incidentNotice,
+  type IncidentNotice,
+} from './delivery-incident-write';
+import { notifyIncidentsAfterCommit } from './delivery-incident.service';
+import { readActiveIncidentOverview } from './delivery-incident-overview';
+import { ACTIVE_INCIDENT_STATUSES } from './delivery-incident';
 import {
   applyDeliveryCancellation,
   cancelDeliveryWithin,
@@ -96,6 +135,56 @@ import {
   type CancelDeliveryReason,
   type CancelDeliveryScope,
 } from './cancel-delivery-within';
+import {
+  buildDeliveryRunDto,
+  legacyRunHead,
+  RUN_HEAD_SELECT,
+  RUN_STOP_SELECT,
+  toRunStopInput,
+  type DeliveryRunDto,
+  type RunTicketRow,
+} from './delivery-run-collect';
+import {
+  markRunReturnedWithin,
+  refreshRunClosureWithin,
+  registerStopReturnWithin,
+} from './delivery-run-return';
+import { physicalPhaseOf, type ActiveRun } from './delivery-run-state';
+import {
+  persistQueueOrder,
+  planQueueOrder,
+  type QueueWrite,
+} from './courier-queue-order';
+import { buildDispatchPlanDocument } from './delivery-run-plan';
+import { computeRunProgress } from './run-progress';
+import {
+  planFacts,
+  RUN_PROGRESS_HEAD_SELECT,
+  RUN_PROGRESS_STOP_SELECT,
+  runPlanDto,
+  toProgressStop,
+} from './run-progress-reader';
+import { RunReturnLeg } from './run-return-leg';
+import {
+  readActiveRun,
+  RUN_STATE_STOP_SELECT,
+} from './delivery-run-state-reader';
+import type { RunReceiptRevised } from './delivery-run-receipt-revisions';
+import {
+  SINAPSE_ARRIVAL_MODE_ENV,
+  arrivalModeFromEnv,
+  loadArrivalMode,
+} from '../core-ai/arrival/arrival-mode';
+import {
+  departureEligibility,
+  dispatchNotBeforeOf,
+  isPartnerLogistics,
+  kitchenReadinessOf,
+  type DepartureBlockReason,
+  scheduledForOf,
+  type ChannelScheduleFact,
+  type KitchenState,
+} from './delivery-kitchen-schedule';
 import type {
   CancelDeliveryDto,
   CourierSummaryQueryDto,
@@ -196,6 +285,88 @@ export interface DeliverySettlementResult {
   awaitingCourierReturn: boolean;
 }
 
+/**
+ * O RECIBO DA RECUPERACAO DOS EFEITOS FISICOS (V3) — o que o operador ve depois
+ * de `POST /delivery/:id/physical-effects/apply`. So ids, contagens e o que
+ * faltou de insumo; nunca dado de cliente.
+ */
+export interface PhysicalEffectsReceipt {
+  ok: true;
+  deliveryId: string;
+  authority: string;
+  skipped: string | null;
+  concludedTicketCount: number;
+  concludedItemCount: number;
+  orderStatus: string | null;
+  consumedItemCount: number;
+  pending: PhysicalEffectsOutcome['pending'];
+}
+
+/** Uma forma de pagamento da baixa, ja conferida contra o saldo. */
+export interface SettlementPart {
+  method: PaymentMethod;
+  amountCents: number;
+  tenderedCents: number;
+  changeCents: number;
+}
+
+/**
+ * O QUE A BAIXA COM DINHEIRO PRODUZIU dentro da transacao — a linha da
+ * entrega ja gravada, as parcelas, o caixa e o estoque consumido. E o que a
+ * auditoria e os efeitos pos-commit leem, nos dois caminhos (baixa unitaria
+ * e recolhimento por corrida), para nenhum dos dois inventar o proprio resumo.
+ */
+export interface SettlementOutcome {
+  settled: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    code: string;
+    courierId: string | null;
+    runId: string | null;
+    paymentStatus: string;
+    amountReceivedCents: number | null;
+    changeCents: number;
+    returnedAt: Date | null;
+  };
+  prepaid: boolean;
+  remainingCents: number;
+  tenderedCents: number;
+  changeCents: number;
+  cashRegisterId: string | null;
+  /** A primeira parcela (a que carrega a chave), como sempre foi. */
+  paymentId: string | null;
+  /**
+   * TODAS as parcelas gravadas por esta baixa, na ordem (Entregas V3 6.1,
+   * D-D). Um pagamento dividido tem dois `ExternalPaymentRecord`; o recibo da
+   * corrida precisa das duas referencias, e `paymentId` so guarda a primeira.
+   */
+  paymentIds: string[];
+  parts: SettlementPart[];
+  stockChanges: Awaited<ReturnType<StockService['consumeOrderItemsAtTiming']>>;
+  /**
+   * O QUE O NUCLEO DA CONCLUSAO FISICA FEZ nesta baixa (V3). Quando o motoboy
+   * ja tinha tocado "Entreguei", e um no-op (tudo vazio); quando o operador
+   * baixa uma parada ainda em rota, a propria baixa e o aceite do fato e o
+   * nucleo conclui e baixa aqui. Os avisos saem depois do commit, por
+   * `afterSettlementCommitted`.
+   */
+  physical: PhysicalEffectsOutcome;
+  /**
+   * A corrida que esta baixa unitaria tocou (fechamento recalculado), com a
+   * versao resultante, para o aviso `delivery.run.updated` sair depois do
+   * commit. `null` sem corrida, ou quando o recolhimento pediu para nao
+   * recalcular (ele fecha a corrida ele mesmo e avisa por conta propria).
+   * `receipt` e a revisao que o fechamento acrescentou ao recibo (6.4), para
+   * o aviso do caixa; nula quando a corrida nao fechou nesta baixa.
+   */
+  runUpdate: {
+    runId: string;
+    version: number;
+    receipt?: RunReceiptRevised | null;
+  } | null;
+}
+
 export interface DeliveryDto {
   id: string;
   version: number;
@@ -246,6 +417,17 @@ export interface DeliveryDto {
    * volta para a casa do cliente anterior.
    */
   returnGeometry: [number, number][] | null;
+  /**
+   * DE ONDE SAI A PERNA GRAVADA e a ORIGEM DA VOLTA (Entregas V3 5.4, aditivo):
+   * o mapa desenha uma perna so quando ela sai da parada que vem antes dela
+   * na corrida de agora — a perna B->C nunca e desenhada depois de B sair.
+   * Nulos na linha anterior ao 5.2 (a cadeia e inferida pela ordem).
+   */
+  legFromKind: string | null;
+  legFromDeliveryId: string | null;
+  returnRouteSource: string | null;
+  /** A tentativa desta saida (Entregas V3): a assinatura do movimento a le. */
+  attemptNo: number;
   routeDurationSec: number | null;
   routeSource: string | null;
   routeChoiceIndex: number | null;
@@ -331,6 +513,57 @@ export interface DeliveryDto {
   requiresCode: boolean;
   codeReason: string | null;
   codeAttemptsLeft: number | null;
+  /**
+   * A CORRIDA a que esta parada pertence (26/09/2026). `null` na linha
+   * anterior a esta frente — o painel agrupa essas pelo par
+   * `courierId + dispatchedAt` e as encontra em `runs[]` sob a chave
+   * `legacy:<courierId>@<dispatchedAt>`. Nunca se inventa um id.
+   */
+  runId: string | null;
+  /**
+   * O QUE O MOTOBOY DECLAROU NA PORTA pelo portal (forma efetiva e nota).
+   * Declaracao, nao recebimento: quem grava dinheiro e o recolhimento. Nulo
+   * quer dizer "nao declarou", e a tela nao preenche nada no lugar.
+   */
+  courierDeclaredPaymentMethod: PaymentMethod | null;
+  courierDeclaredTenderedCents: number | null;
+  courierDeclaredAt: string | null;
+  /**
+   * A COZINHA DO PEDIDO (27/09/2026, U04 — contrato fechado com o painel).
+   *
+   * `READY`: o pedido tem ao menos uma comanda nao cancelada e TODAS estao
+   * PRONTAS/ENTREGUES ao expedidor. `IN_KITCHEN`: alguma ainda esta aberta ou
+   * em preparo. `null`: sem pedido ou sem comanda — a tela nao le "pronto"
+   * onde ninguem provou nada. Ver `kitchenReadinessOf`.
+   */
+  kitchenState: KitchenState | null;
+  /**
+   * Quando o pedido INTEIRO ficou pronto: o maior `readyAt` das comandas, so
+   * com `kitchenState === 'READY'` e so se toda comanda tiver a hora. Nulo em
+   * qualquer outro caso.
+   */
+  kitchenReadyAt: string | null;
+  /**
+   * A HORA AGENDADA DO PEDIDO, da fonte real: `PublicOrderTicket.scheduledFor`
+   * (link publico) ou `ChannelOrderLink.scheduledTo` com `orderTiming =
+   * SCHEDULED` (parceiro). `null` = "para agora". Ver `scheduledForOf`.
+   */
+  scheduledFor: string | null;
+  /**
+   * A PORTA COMO O PORTAL A LE (Entregas V3 4.2): a mesma `doorPaymentView`
+   * de `readRun` — estado (`PAID` so com prova, PAY05), quanto falta, as formas
+   * que a porta aceita e a declaracao da tentativa atual. Um calculador so
+   * para as duas telas (FIN06).
+   */
+  doorPayment: DoorPaymentView;
+  /**
+   * A TENTATIVA ENCERRADA PELA LOJA (Entregas V3 4.5, lida pela Central no
+   * 4.8): a parada segue DISPATCHED com a comida na moto, mas ninguem vai mais
+   * ao cliente — o painel deixa de desenhar a perna, a previsao e a contagem
+   * ate ele, e o Recolher recebe a mercadoria (`GOODS_RETURN`). Nulo = a
+   * tentativa segue.
+   */
+  attemptEndedAt: string | null;
 }
 
 interface DeliveryRow {
@@ -359,6 +592,9 @@ interface DeliveryRow {
   deliveredAt: Date | null;
   routeGeometry: Prisma.JsonValue;
   returnGeometry: Prisma.JsonValue;
+  legFromKind?: string | null;
+  legFromDeliveryId?: string | null;
+  returnRouteSource?: string | null;
   routeDurationSec: number | null;
   routeSource: string | null;
   routeChoiceIndex: number | null;
@@ -372,6 +608,7 @@ interface DeliveryRow {
   settledAt: Date | null;
   returnedAt: Date | null;
   /** Opcionais: linhas de projecoes antigas nao os carregam. */
+  attemptEndedAt?: Date | null;
   courierReportedDeliveredAt?: Date | null;
   courierReportedReturnAt?: Date | null;
   returnDueAt?: Date | null;
@@ -397,9 +634,259 @@ interface DeliveryRow {
   changeCents: number;
   /** Relacao 1-1 do Sob Demanda; ausente quando nunca se pediu entregador. */
   channelDriverRequest?: { status: string } | null;
-  /** A conta desta entrega, pelo pedido. Ausente quando nao ha conta vinculada. */
-  order?: { bill: { totalCents: number; paidCents: number } | null } | null;
+  /**
+   * A conta desta entrega, pelo pedido. Ausente quando nao ha conta vinculada.
+   * `origin` e `channelLink` entraram em 26/09/2026 pelo resumo da corrida: sao
+   * as duas colunas que dizem se um pedido de parceiro sem conta esta pago no
+   * aplicativo (o mesmo predicado de `settlePartnerPaidDelivery`).
+   */
+  order?: {
+    origin?: OrderOrigin;
+    bill: { totalCents: number; paidCents: number } | null;
+    channelLink?: {
+      prepaid: boolean | null;
+      /** Agendamento do canal (27/09/2026, U04); ausente nas projecoes antigas. */
+      orderTiming?: string | null;
+      scheduledTo?: Date | null;
+    } | null;
+    /** Comandas vivas do pedido (27/09/2026, U04); ausente nas projecoes antigas. */
+    kitchenTickets?: Array<{
+      status: KitchenTicketStatus;
+      readyAt: Date | null;
+    }>;
+  } | null;
+  /** A corrida e a declaracao do motoboy (26/09/2026); ausentes nas projecoes antigas. */
+  orderId?: string | null;
+  runId?: string | null;
+  courierDeclaredPaymentMethod?: PaymentMethod | null;
+  courierDeclaredTenderedCents?: number | null;
+  courierDeclaredAt?: Date | null;
+  /** A tentativa e a declaracao da porta (Entregas V3 4.2). */
+  attemptNo?: number;
+  doorDeclarations?: DoorDeclarationRecord[];
 }
+
+/**
+ * O ticket do pedido publico como o painel o le: o que o resumo da corrida ja
+ * lia (`RunTicketRow`) mais a hora agendada (27/09/2026, U04).
+ */
+type RunTicketFacts = RunTicketRow & { scheduledFor: Date | null };
+
+/** A corrida persistida com TODAS as paradas, como `readRunSources` a le. */
+type PersistedRunSource = Prisma.DeliveryRunGetPayload<{
+  select: typeof RUN_HEAD_SELECT &
+    typeof RUN_PROGRESS_HEAD_SELECT & {
+      stops: {
+        select: typeof RUN_STOP_SELECT & typeof RUN_PROGRESS_STOP_SELECT;
+      };
+    };
+}>;
+
+/** A revisao do plano em vigor de cada corrida persistida (Entregas V3 5.3). */
+type AppliedPlanRow = Prisma.DeliveryRunPlanRevisionGetPayload<{
+  select: typeof APPLIED_PLAN_SELECT;
+}>;
+
+const APPLIED_PLAN_SELECT = {
+  runId: true,
+  revision: true,
+  reason: true,
+  appliedAt: true,
+  portalReceivedAt: true,
+  portalAcknowledgedAt: true,
+  limitations: true,
+  startPoint: true,
+  sequence: true,
+} satisfies Prisma.DeliveryRunPlanRevisionSelect;
+
+/** As duas fontes de corrida do painel, antes da montagem. */
+type RunSources = {
+  persisted: PersistedRunSource[];
+  legacyGroups: Map<string, DeliveryRow[]>;
+  /** A revisao em vigor, por corrida (a que `planRevision` aponta). */
+  appliedPlans: Map<string, AppliedPlanRow>;
+};
+
+/**
+ * A MONTAGEM das corridas do painel, pura: as persistidas com todas as
+ * paradas e os grupos legados, cada parada com o ticket do pedido (do mapa
+ * unico que `readOverview` leu). A mesma montagem de
+ * `GET /delivery/runs/:runId` — ver `buildDeliveryRunDto`.
+ */
+function buildRunSnapshots(
+  sources: RunSources,
+  ticketByOrder: ReadonlyMap<string, RunTicketRow>,
+): DeliveryRunDto[] {
+  const dtos: DeliveryRunDto[] = sources.persisted.map((run) => {
+    const dto = buildDeliveryRunDto(
+      { ...run, id: run.id },
+      run.stops.map((stop) =>
+        toRunStopInput(
+          stop,
+          stop.orderId ? ticketByOrder.get(stop.orderId) : null,
+        ),
+      ),
+    );
+    /*
+     * O PLANO E A REFERENCIA (Entregas V3 5.3), da MESMA leitura das paradas:
+     * uma so implementacao (`run-progress.ts`) decide a perna ativa, o que
+     * saiu da corrida e a volta. O grupo legado nao tem plano gravado e fica
+     * sem `progress` — o mapa trata a ausencia como "sem moto".
+     */
+    const applied = sources.appliedPlans.get(run.id) ?? null;
+    const facts = planFacts(applied);
+    const progress = computeRunProgress({
+      run,
+      stops: run.stops.map(toProgressStop),
+      startPoint: facts.startPoint,
+      planStopIds: facts.planStopIds,
+    });
+    return {
+      ...dto,
+      plan: runPlanDto(run, applied, progress),
+      progress,
+    };
+  });
+  for (const group of sources.legacyGroups.values()) {
+    const first = group[0];
+    dtos.push(
+      buildDeliveryRunDto(
+        legacyRunHead(first.courierId as string, first.dispatchedAt as Date),
+        group.map((row) =>
+          toRunStopInput(
+            row,
+            row.orderId ? ticketByOrder.get(row.orderId) : null,
+          ),
+        ),
+      ),
+    );
+  }
+  return dtos.sort(
+    (left, right) =>
+      left.dispatchedAt.localeCompare(right.dispatchedAt) ||
+      left.id.localeCompare(right.id),
+  );
+}
+
+/**
+ * C08 (27/09/2026): a frota da casa nao entra em entrega cuja logistica e do
+ * parceiro. 409 com codigo nomeado — o painel explica, nao "tente de novo".
+ */
+function partnerLogisticsConflict(deliveryId: string) {
+  return new ConflictException({
+    code: 'DELIVERY_PARTNER_LOGISTICS',
+    message:
+      'A entrega deste pedido e do parceiro (iFood): quem leva e o entregador dele. A frota da casa nao pode ser atribuida nem despachada nesta entrega.',
+    deliveryId,
+  });
+}
+
+/**
+ * C02 (27/09/2026): o pedido agendado so sai a partir do inicio da janela de
+ * preparo (ver `dispatchNotBeforeOf`). As horas vao no corpo em ISO; a frase
+ * nao formata hora nenhuma, porque o servidor nao sabe o fuso de quem le.
+ */
+function scheduledNotDueConflict(
+  deliveryId: string,
+  scheduledFor: Date | null,
+  notBefore: Date,
+) {
+  return new ConflictException({
+    code: 'DELIVERY_SCHEDULED_NOT_DUE',
+    message:
+      'Pedido agendado: ainda nao e hora de sair. A saida so e liberada a partir do inicio da janela de preparo combinada para este pedido.',
+    deliveryId,
+    scheduledFor: scheduledFor?.toISOString() ?? null,
+    notBefore: notBefore.toISOString(),
+  });
+}
+
+/** Os campos editaveis do cadastro do entregador, na ordem da trilha. */
+const COURIER_EDITABLE_FIELDS = [
+  'name',
+  'phone',
+  'vehicle',
+  'plate',
+  'document',
+  'notes',
+  'photoUrl',
+  'isActive',
+  'status',
+  'payModel',
+  'payFixedCents',
+  'payPerKmCents',
+  'payPercentBps',
+  'payZoneCents',
+  'capacityUnits',
+  'maxStops',
+] as const;
+
+/** Os campos que mudaram entre dois retratos do entregador (so os nomes). */
+export function changedCourierFields(
+  before: Partial<Record<(typeof COURIER_EDITABLE_FIELDS)[number], unknown>>,
+  after: Partial<Record<(typeof COURIER_EDITABLE_FIELDS)[number], unknown>>,
+): string[] {
+  return COURIER_EDITABLE_FIELDS.filter(
+    (field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]),
+  );
+}
+
+/**
+ * V2-C07 (Entregas V3, 5.1): uma saida fisica por vez. A corrida anterior do
+ * entregador ainda tem parada na rua — ele nao pode estar saindo da loja. O
+ * corpo traz a corrida e as paradas abertas dela para o painel apontar.
+ */
+function courierRunActiveConflict(run: ActiveRun) {
+  return new ConflictException({
+    code: 'DELIVERY_COURIER_RUN_ACTIVE',
+    message:
+      'O entregador ainda está na rua com outra corrida. Conclua ou cancele as paradas dela antes de sair de novo.',
+    runId: run.runId,
+    openStops: run.openStopIds,
+  });
+}
+
+/**
+ * A corrida anterior esta VOLTANDO e ninguem registrou a presenca: sair de
+ * novo exige que o operador declare que a pessoa esta na loja
+ * (`courierPresent`). Sem a declaracao, a frase diz o caminho que a tela de
+ * hoje ja tem — registrar a volta no Recolher.
+ */
+function courierPresenceRequired(run: ActiveRun) {
+  return new ConflictException({
+    code: 'DELIVERY_COURIER_PRESENCE_REQUIRED',
+    message:
+      'O entregador ainda não voltou da corrida anterior. Registre a volta no Recolher e despache de novo.',
+    runId: run.runId,
+    phase: run.phase,
+  });
+}
+
+/**
+ * A composicao que sairia agora nao e a que o operador viu (Entregas V3 5.2,
+ * V2-U05). Nada foi escrito; a resposta leva a composicao atual e as paradas
+ * que ficariam, para a tela mostrar antes de o operador confirmar de novo.
+ */
+function dispatchCompositionChanged(
+  current: readonly string[],
+  skipped: ReadonlyArray<{ id: string; reason: string }>,
+) {
+  return new ConflictException({
+    code: 'DELIVERY_DISPATCH_COMPOSITION_CHANGED',
+    message:
+      'As entregas desta saída mudaram desde que você conferiu. Confira de novo e despache.',
+    current,
+    skipped: skipped.map((item) => ({ id: item.id, reason: item.reason })),
+  });
+}
+
+/** O que o despacho le do vinculo do canal: logistica e agendamento. */
+const DISPATCH_CHANNEL_LINK_SELECT = {
+  deliveredBy: true,
+  orderTiming: true,
+  scheduledTo: true,
+  preparationStartAt: true,
+} satisfies Prisma.ChannelOrderLinkSelect;
 
 // Closed history never needs a stored street polyline. Explicit projection also
 // keeps proof/payment internals out of the hot map query.
@@ -429,6 +916,9 @@ const MAP_DELIVERY_SELECT = {
   deliveredAt: true,
   routeDurationSec: true,
   routeSource: true,
+  legFromKind: true,
+  legFromDeliveryId: true,
+  returnRouteSource: true,
   routeChoiceIndex: true,
   routeLabel: true,
   routeCongestion: true,
@@ -458,6 +948,23 @@ const MAP_DELIVERY_SELECT = {
   paymentMethod: true,
   amountReceivedCents: true,
   changeCents: true,
+  /*
+   * A CORRIDA E A DECLARACAO DO MOTOBOY (26/09/2026). `orderId` entra so para
+   * casar o ticket do pedido publico com a parada no resumo da corrida; ele
+   * nao sai no DTO da entrega.
+   */
+  orderId: true,
+  runId: true,
+  courierDeclaredPaymentMethod: true,
+  courierDeclaredTenderedCents: true,
+  courierDeclaredAt: true,
+  // A PORTA (Entregas V3 4.2): a tentativa e a declaracao mais recente, uma
+  // relacao do select carregada em lote — nenhuma consulta por entrega.
+  attemptNo: true,
+  doorDeclarations: LATEST_DOOR_DECLARATION,
+  // A TENTATIVA ENCERRADA PELA LOJA (Entregas V3 4.5/4.8): a Central para de
+  // mostrar perna, previsao e contagem ate o cliente da parada voltando.
+  attemptEndedAt: true,
   channelDriverRequest: { select: { status: true } },
   /*
    * O DINHEIRO QUE A CONTA AINDA ESPERA.
@@ -475,9 +982,44 @@ const MAP_DELIVERY_SELECT = {
    * "total X, ja pago Y, cobrar Z" com os tres numeros fechando entre si.
    */
   order: {
-    select: { bill: { select: { totalCents: true, paidCents: true } } },
+    select: {
+      bill: { select: { totalCents: true, paidCents: true } },
+      // Pedido de parceiro pago no aplicativo SEM conta aqui: as duas colunas
+      // que o resumo da corrida le para nao cobrar na porta o que o
+      // marketplace ja recebeu. Mesmo predicado de `settlePartnerPaidDelivery`.
+      origin: true,
+      /*
+       * `orderTiming`/`scheduledTo` (27/09/2026, U04): a hora agendada do
+       * pedido de CANAL vive no vinculo, e o painel a le daqui — o mesmo
+       * select, nenhuma consulta a mais por entrega.
+       */
+      channelLink: {
+        select: { prepaid: true, orderTiming: true, scheduledTo: true },
+      },
+      /*
+       * A PRONTIDAO DA COZINHA (27/09/2026, U04): so status e hora de pronto
+       * das comandas vivas. Uma relacao do select, carregada em lote pelo
+       * Prisma para todas as entregas de uma vez (sem N+1 — provado em
+       * `delivery-snapshot-load.integration.spec.ts`).
+       */
+      kitchenTickets: {
+        where: { status: { not: KitchenTicketStatus.CANCELLED } },
+        select: { status: true, readyAt: true },
+      },
+    },
   },
 } satisfies Prisma.DeliveryOrderSelect;
+
+/*
+ * A MESMA PROJECAO DA CONTA para o `overview` legado. Ele carregava a linha
+ * inteira sem o pedido; a corrida (`runs[]`) precisa da conta e da origem
+ * para o resumo, e o mapeador explicito nao deixa nada disto vazar no DTO.
+ */
+const OVERVIEW_ORDER_INCLUDE = {
+  channelDriverRequest: { select: { status: true } },
+  order: MAP_DELIVERY_SELECT.order,
+  doorDeclarations: LATEST_DOOR_DECLARATION,
+} satisfies Prisma.DeliveryOrderInclude;
 
 interface MapHistorySummary {
   latitude: number;
@@ -493,6 +1035,67 @@ interface MapHistorySummary {
  * (`COURIER_POSITION_FRESH_MS`), porque um ponto de 20 minutos atras
  * desenhado como atual e mentira no mapa.
  */
+/** Uma parada como a saida a leva (a mesma forma do despacho e da aplicacao). */
+export type DispatchStop = {
+  id: string;
+  code: string;
+  customerName: string;
+  orderId: string | null;
+  latitude: number;
+  longitude: number;
+  distanceMeters: number | null;
+  totalCents: number;
+  paymentStatus: string;
+  paymentMethod: PaymentMethod | null;
+  routeSeq: number | null;
+  attemptNo: number;
+};
+
+/** As pernas medidas de uma saida (`measureRunLegs`). */
+export type MeasuredRunLegs = {
+  /** `legs[i]`: as alternativas da perna i (0 sai da loja). */
+  legs: RouteOption[][];
+  /** A volta, da ultima parada a loja; `null` sem resposta. */
+  returnLeg: RouteOption | null;
+  /** Loja -> casa de quem ainda nao tem distancia cobrada (nunca a perna). */
+  outboundFromStore: Array<RouteOption[] | null>;
+};
+
+export type DispatchStopWrite = ReturnType<typeof buildDispatchWrites>[number];
+
+/** De onde veio a composicao da corrida (8.7). */
+export type DispatchPlanLink =
+  | { source: 'MANUAL' }
+  | {
+      source: 'SINAPSE';
+      decisionId: string;
+      planId: string;
+      stopIds: readonly string[];
+      digest: string;
+    };
+
+export type DispatchRunInput = {
+  tenantId: string;
+  branchId: string;
+  /** Entrega sem entregador na coluna sai sem corrida (o caso legado). */
+  courierId: string | null;
+  runId: string | null;
+  actorId: string | null;
+  now: Date;
+  changeFundCents: number | null;
+  writes: readonly DispatchStopWrite[];
+  returnLeg: RouteOption | null;
+  /** A fila replanejada (so o manual); linhas travadas junto, por id. */
+  queueWrites?: readonly QueueWrite[];
+  /** A corrida VOLTANDO que ganha a presenca declarada (so o manual). */
+  previousRun?: ActiveRun | null;
+  /** A versao conferida de cada parada (a aplicacao do plano). */
+  expectedVersions?: ReadonlyMap<string, number>;
+  plan?: DispatchPlanLink;
+  /** Conferencia sob as travas, antes da primeira escrita. */
+  revalidate?: (tx: Prisma.TransactionClient) => Promise<void>;
+};
+
 export interface CourierLinkState {
   linkActive: boolean;
   lastSeenAt: string | null;
@@ -579,10 +1182,91 @@ export class DeliveryService {
      * constroem este servico por posicao.
      */
     private readonly domainEvents: DomainEventsService = NOOP_DOMAIN_EVENTS,
-  ) {}
+    /*
+     * A PENDENCIA DA CONCLUSAO FISICA vira alerta (V3). `@Optional()` e no FIM
+     * pelo motivo de sempre (os specs constroem este servico por posicao); a
+     * presenca em producao e travada por `grafo-de-injecao.spec.ts`.
+     */
+    @Optional()
+    private readonly alerts?: OperationalAlertsService,
+    /*
+     * O GAUGE DO LEGADO (Entregas V3, 5.0): quantos grupos sem `DeliveryRun`
+     * o painel ainda monta pelo adaptador. `@Optional()` e no FIM pelo motivo
+     * de sempre; a presenca em producao e travada por `grafo-de-injecao.spec.ts`.
+     */
+    @Optional()
+    private readonly metrics?: MetricsService,
+  ) {
+    this.physical = new DeliveryPhysicalCompletion(
+      prisma,
+      domainEvents,
+      realtime,
+      stock,
+      alerts,
+    );
+    this.returnLeg = new RunReturnLeg(prisma, routing, metrics);
+  }
+
+  /**
+   * A VOLTA DERIVADA DA PARADA ONDE A CORRIDA TERMINOU (Entregas V3 5.3) —
+   * ver `run-return-leg.ts`. Propriedade, e nao servico Nest, pelo motivo de
+   * `physical`: usa as dependencias que este servico ja tem.
+   */
+  readonly returnLeg: RunReturnLeg;
+
+  /**
+   * Pede a derivacao da volta para DEPOIS do commit de quem chama (entrega,
+   * cancelamento, desatribuicao). Dentro da transacao ambiente, espera o
+   * COMMIT; fora dela, quem chama ja commitou. Nunca bloqueia nem derruba o
+   * gesto que a pediu: falha vira volta "pendente", registrada e contada.
+   */
+  scheduleRunReturnLeg(tenantId: string, branchId: string, runId: string) {
+    this.prisma.deferAfterCommit(() =>
+      this.returnLeg
+        .ensureWithRetry({ tenantId, branchId, runId })
+        .then(async (outcome) => {
+          if (outcome !== 'DERIVED') return;
+          // A volta e a previsao mudaram: o painel rele a corrida. A versao
+          // (a do recolhimento) nao sobe — nada de dinheiro mudou.
+          const run = await this.prisma.deliveryRun.findFirst({
+            where: { id: runId, tenantId, branchId },
+            select: { version: true },
+          });
+          if (run) {
+            this.announceRunUpdated(tenantId, branchId, runId, run.version);
+          }
+        })
+        .catch(() => undefined),
+    );
+  }
+
+  /**
+   * A CONCLUSAO FISICA CANONICA (V3, incremento 2) — ver `physical-completion.ts`.
+   * Exposta como propriedade, e nao como servico Nest proprio, pelo mesmo
+   * motivo de `CourierLinkService` construir `CourierJourneyService`: ela usa
+   * exatamente as dependencias que este servico ja tem, e o portal do
+   * entregador, a baixa, o recolhimento e o reparo a alcancam por aqui.
+   */
+  readonly physical: DeliveryPhysicalCompletion;
 
   async overview(tenantId: string, branchId: string, now: Date = new Date()) {
     return this.readOverview(tenantId, branchId, now);
+  }
+
+  /**
+   * O modo da Sinapse que o instantaneo leva (8.2/8.3). A doca so pergunta
+   * "e ASSIST?", e ASSIST exige as tres camadas; com o teto do ambiente abaixo
+   * dele o instantaneo diz o teto (OFF ou OBSERVE) sem ler o banco a cada
+   * poll. O modo efetivo exato, com a camada que o limita, e
+   * `GET /delivery/sinapse/config`.
+   */
+  private async sinapseModeForSnapshot(tenantId: string, branchId: string) {
+    const env = arrivalModeFromEnv(
+      this.config.get<string>(SINAPSE_ARRIVAL_MODE_ENV),
+    );
+    if (env !== 'ASSIST') return { mode: env };
+    const loaded = await loadArrivalMode(this.prisma, tenantId, branchId, env);
+    return { mode: loaded.mode };
   }
 
   /** The map reads current work; completed pins are an explicit opt-in. */
@@ -610,6 +1294,9 @@ export class DeliveryService {
         addressLabel: true,
         deliveryConfig: true,
         timezone: true,
+        // As chaves das formas de porta (Entregas V3 4.2): relacao da mesma
+        // leitura, nenhuma consulta a mais.
+        ...DOOR_POLICY_BRANCH_SELECT,
       },
     });
     if (!branch) throw new NotFoundException('Filial não encontrada');
@@ -618,7 +1305,7 @@ export class DeliveryService {
       now,
     });
 
-    const [couriers, deliveryResult] = await Promise.all([
+    const [couriers, deliveryResult, sinapse, incidents] = await Promise.all([
       this.prisma.courier.findMany({
         where: { tenantId, branchId, isActive: true },
         orderBy: { name: 'asc' },
@@ -630,40 +1317,71 @@ export class DeliveryService {
             localDay.startAt,
             snapshot.includeReturned,
           )
-        : this.prisma.deliveryOrder
-            .findMany({
-              where: {
-                tenantId,
-                branchId,
-                OR: [
-                  { status: { in: ACTIVE_STATUSES } },
-                  {
-                    status: 'DELIVERED',
-                    deliveredAt: { gte: localDay.startAt },
+        : /*
+           * O RETRATO UNICO TAMBEM NO OVERVIEW (Entregas V3, 5.1): as entregas
+           * e as corridas do mesmo instante, pelo mesmo motivo do instantaneo
+           * do mapa (ver `readMapDeliveries`).
+           */
+          this.prisma.$transaction(
+            async (tx) => {
+              const deliveries: DeliveryRow[] = await tx.deliveryOrder.findMany(
+                {
+                  where: {
+                    tenantId,
+                    branchId,
+                    OR: [
+                      { status: { in: ACTIVE_STATUSES } },
+                      {
+                        status: 'DELIVERED',
+                        deliveredAt: { gte: localDay.startAt },
+                      },
+                      // O QUE NAO FOI ACERTADO NAO SAI DA TELA NA VIRADA DO DIA.
+                      //
+                      // Com o toque do motoboy, a entrega tocada as 23h55 e nao
+                      // baixada vira DELIVERED com `deliveredAt` de ONTEM: a
+                      // meia-noite ela cairia fora do recorte do dia civil e
+                      // sumiria daqui, enquanto o contador `awaitingSettlement`
+                      // — que nao tem recorte de data — continuaria dizendo "1
+                      // acerto pendente". O operador leria o aviso e nao teria a
+                      // linha para clicar; o dinheiro ficaria na rua sem porta de
+                      // entrada. Dinheiro pendente fica na tela ate entrar.
+                      { status: 'DELIVERED', settledAt: null },
+                    ],
                   },
-                  // O QUE NAO FOI ACERTADO NAO SAI DA TELA NA VIRADA DO DIA.
-                  //
-                  // Com o toque do motoboy, a entrega tocada as 23h55 e nao
-                  // baixada vira DELIVERED com `deliveredAt` de ONTEM: a
-                  // meia-noite ela cairia fora do recorte do dia civil e
-                  // sumiria daqui, enquanto o contador `awaitingSettlement`
-                  // — que nao tem recorte de data — continuaria dizendo "1
-                  // acerto pendente". O operador leria o aviso e nao teria a
-                  // linha para clicar; o dinheiro ficaria na rua sem porta de
-                  // entrada. Dinheiro pendente fica na tela ate entrar.
-                  { status: 'DELIVERED', settledAt: null },
-                ],
-              },
-              // Legacy overview retains its complete response contract.
-              include: { channelDriverRequest: { select: { status: true } } },
-              orderBy: { placedAt: 'asc' },
-            })
-            .then((deliveries) => ({
-              deliveries,
-              history: [] as MapHistorySummary[],
-            })),
+                  // Legacy overview retains its complete response contract.
+                  include: OVERVIEW_ORDER_INCLUDE,
+                  orderBy: { placedAt: 'asc' },
+                },
+              );
+              return {
+                deliveries,
+                history: [] as MapHistorySummary[],
+                countedInHistory: new Set<string>(),
+                runSources: await this.readRunSources(
+                  tx,
+                  tenantId,
+                  branchId,
+                  deliveries,
+                ),
+              };
+            },
+            {
+              isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+            },
+          ),
+      this.sinapseModeForSnapshot(tenantId, branchId),
+      /*
+       * AS OCORRENCIAS ATIVAS (Entregas V3 4.8): a pilula da doca, os chips do
+       * cartao e a ordem da doca. Leitura propria, ao lado do retrato das
+       * entregas e nao dentro dele: o resumo do Recolher de cada corrida ja
+       * le as abertas da parada no MESMO retrato (`openIncidents`), e esta
+       * lista so diz o que mostrar — o aviso `delivery.incident.updated` relê
+       * as duas juntas.
+       */
+      readActiveIncidentOverview(this.prisma, { tenantId, branchId }),
     ]);
-    const { deliveries, history } = deliveryResult;
+    const { deliveries, history, countedInHistory, runSources } =
+      deliveryResult;
 
     const origin =
       branch.latitude != null && branch.longitude != null
@@ -678,9 +1396,55 @@ export class DeliveryService {
       couriers.map((c) => c.id),
       now,
     );
+    /*
+     * UMA CONSULTA DE TICKETS PARA A TELA INTEIRA (27/09/2026, P34/U04): os
+     * pedidos das entregas do mapa MAIS os das paradas das corridas (a parada
+     * que ja voltou pelo caminho legado esta na corrida e nao no mapa). O
+     * mesmo retrato serve a intencao de pagamento do resumo da corrida e a
+     * hora agendada de cada entrega — antes eram so as corridas, e a hora
+     * agendada pediria uma segunda ida ao banco.
+     */
+    const ticketOrderIds = new Set<string>();
+    for (const d of deliveries) if (d.orderId) ticketOrderIds.add(d.orderId);
+    for (const run of runSources.persisted) {
+      for (const stop of run.stops) {
+        if (stop.orderId) ticketOrderIds.add(stop.orderId);
+      }
+    }
+    const ticketByOrder = await this.runTicketsByOrder(tenantId, branchId, [
+      ...ticketOrderIds,
+    ]);
+    /*
+     * A PORTA (Entregas V3 4.2): so para o ticket sem conta com intencao
+     * online (PAY05), as cobrancas. As chaves da filial, a origem, o vinculo e
+     * a declaracao ja vieram nas leituras da filial e das entregas.
+     */
+    const door = await readDoorPaymentFacts(
+      this.prisma,
+      { tenantId, branchId },
+      {
+        orderIds: [],
+        deliveryIds: [],
+        chargeOrderIds: deliveries
+          .filter(
+            (d) =>
+              d.orderId &&
+              needsTicketCharges(ticketByOrder.get(d.orderId), !!d.order?.bill),
+          )
+          .map((d) => d.orderId as string),
+      },
+    );
+    const doorRelease = doorPaymentRelease((key) => this.config.get(key));
 
     const deliveryDtos: DeliveryDto[] = deliveries.map(
       (d: DeliveryRow): DeliveryDto => {
+        const kitchen = kitchenReadinessOf(d.order?.kitchenTickets);
+        const scheduledFor = scheduledForOf({
+          ticketScheduledFor: d.orderId
+            ? (ticketByOrder.get(d.orderId)?.scheduledFor ?? null)
+            : null,
+          channelLink: d.order?.channelLink ?? null,
+        });
         const distanceFromStore = origin
           ? Math.round(
               haversineMeters(origin, { lat: d.latitude, lng: d.longitude }),
@@ -763,14 +1527,21 @@ export class DeliveryService {
           minutesOut,
           routeGeometry,
           returnGeometry,
+          // A perna ate o cliente so existe enquanto a tentativa segue: com a
+          // tentativa encerrada (`attemptEndedAt`) ninguem vai mais la, e a
+          // Central nao mostra duracao nem origem dela (Entregas V3 4.8).
           routeDurationSec:
-            d.status === 'DISPATCHED'
+            d.status === 'DISPATCHED' && !d.attemptEndedAt
               ? (d.routeDurationSec ?? (etaMinutes ? etaMinutes * 60 : null))
               : null,
           routeSource:
-            d.status === 'DISPATCHED'
+            d.status === 'DISPATCHED' && !d.attemptEndedAt
               ? (d.routeSource ?? (routeGeometry ? 'straight' : null))
               : null,
+          legFromKind: d.legFromKind ?? null,
+          legFromDeliveryId: d.legFromDeliveryId ?? null,
+          returnRouteSource: d.returnRouteSource ?? null,
+          attemptNo: d.attemptNo ?? 0,
           routeChoiceIndex: d.routeChoiceIndex,
           routeLabel: d.routeLabel,
           routeCongestion: d.routeCongestion,
@@ -834,19 +1605,57 @@ export class DeliveryService {
           codeAttemptsLeft: codigoPendente(d)
             ? Math.max(0, MAX_TENTATIVAS - (d.deliveryCodeAttempts ?? 0))
             : null,
+          runId: d.runId ?? null,
+          courierDeclaredPaymentMethod: d.courierDeclaredPaymentMethod ?? null,
+          courierDeclaredTenderedCents: d.courierDeclaredTenderedCents ?? null,
+          courierDeclaredAt: d.courierDeclaredAt?.toISOString() ?? null,
+          kitchenState: kitchen.kitchenState,
+          kitchenReadyAt: kitchen.kitchenReadyAt,
+          scheduledFor: scheduledFor?.toISOString() ?? null,
+          attemptEndedAt: d.attemptEndedAt?.toISOString() ?? null,
+          doorPayment: doorPaymentView({
+            row: d,
+            ticket: d.orderId ? ticketByOrder.get(d.orderId) : undefined,
+            bill: d.order?.bill ?? undefined,
+            ticketCharges: d.orderId ? door.charges.get(d.orderId) : undefined,
+            declaration: declarationOfAttempt(
+              d.doorDeclarations,
+              d.attemptNo ?? 0,
+            ),
+            policy: policyForStop({
+              order: d.order?.origin
+                ? {
+                    origin: d.order.origin,
+                    channelPrepaid: d.order.channelLink?.prepaid ?? null,
+                  }
+                : null,
+              hasBill: !!d.order?.bill,
+              settings: branch.settings ?? null,
+              release: doorRelease,
+            }),
+          }),
         };
       },
     );
 
+    // AS CORRIDAS NA RUA, uma por saida: persistidas (com `DeliveryRun`) e
+    // legadas (agrupadas pelo par entregador + saida). A montagem e a MESMA de
+    // `GET /delivery/runs/:runId` — ver `buildDeliveryRunDto`.
+    const runs = buildRunSnapshots(runSources, ticketByOrder);
+
     // History contributes to today's totals/coverage without shipping customer
     // records or route geometry to the default map snapshot. Outstanding returns
     // from previous days stay actionable, but do not inflate today's metrics.
+    // A parada retornada com dinheiro pendente entregue HOJE esta nas duas
+    // projecoes do mapa (ela e historico E acao); `countedInHistory` a tira
+    // daqui para os totais do dia contarem cada entrega uma vez.
     const metrics = [
       ...deliveryDtos.filter(
         (d) =>
-          d.status !== 'DELIVERED' ||
-          (d.deliveredAt != null &&
-            Date.parse(d.deliveredAt) >= localDay.startAt.getTime()),
+          !countedInHistory.has(d.id) &&
+          (d.status !== 'DELIVERED' ||
+            (d.deliveredAt != null &&
+              Date.parse(d.deliveredAt) >= localDay.startAt.getTime())),
       ),
       ...history.map((d) => ({
         lat: d.latitude,
@@ -909,6 +1718,8 @@ export class DeliveryService {
       feesTodayCents: metrics
         .filter((d) => Date.parse(d.placedAt) >= localDay.startAt.getTime())
         .reduce((s, d) => s + (d.deliveryFeeCents ?? 0), 0),
+      // Ocorrencias ATIVAS da filial (Entregas V3 4.8): a pilula da doca.
+      openIncidents: incidents.openCount,
     };
 
     const baseIntel = origin
@@ -993,9 +1804,245 @@ export class DeliveryService {
         ...(linkStates.get(c.id) ?? NO_COURIER_LINK),
       })),
       deliveries: deliveryDtos,
+      /*
+       * AS CORRIDAS (26/09/2026): uma por saida ABERTA — ha parada DISPATCHED,
+       * DELIVERED sem retorno registrado, ou DELIVERED sem acerto (a corrida
+       * recolhida com o caixa fechado fica aqui ate acertar). Payload LEVE, de
+       * proposito: nada de geometria nem de cliente aqui; a corrida aponta
+       * para as paradas por `stopIds` e a tela ja tem as paradas em
+       * `deliveries`.
+       */
+      runs,
+      /*
+       * AS OCORRENCIAS ATIVAS (Entregas V3 4.8), as mais novas primeiro: ids,
+       * tipo, estado, carimbos e versao — nunca texto livre (D10). O total
+       * esta em `stats.openIncidents`.
+       */
+      incidents: incidents.items,
       stats,
       intel,
+      /*
+       * O MODO DA SINAPSE CHEGADA (8.2): a doca so monta o cartao de saida
+       * quando o modo e ASSIST — em OBSERVE o chunk do cartao e a consulta
+       * dele nem saem. A regra e a mesma que decide a sugestao (as tres
+       * camadas de `loadArrivalMode`, 8.3); o instantaneo nao le decisao
+       * nenhuma.
+       */
+      sinapse: { mode: sinapse.mode },
     };
+  }
+
+  /**
+   * AS CORRIDAS NA RUA a partir das linhas do mapa — a LEITURA.
+   *
+   * Duas fontes, uma montagem. As paradas com `runId` apontam para uma
+   * `DeliveryRun` de verdade: a linha e lida com TODAS as suas paradas (a que
+   * ja voltou pelo caminho legado nao esta no mapa, mas continua na corrida e
+   * no resumo). As paradas SEM `runId` sao as anteriores a esta frente: o
+   * painel as agrupa pelo par `courierId + dispatchedAt` identico — o unico
+   * criterio em que a associacao e demonstravel — e nao inventa uma linha para
+   * elas; a chave `legacy:<courierId>@<iso>` e o id ate que um recolhimento as
+   * materialize.
+   *
+   * Uma consulta so (cabecas + paradas pela relacao, em lote). Os tickets NAO
+   * sao lidos aqui desde 27/09/2026: quem chama faz UMA consulta de
+   * `PublicOrderTicket` para as entregas do mapa e as paradas das corridas
+   * juntas (`readOverview`), e a montagem pura (`buildRunSnapshots`) recebe o
+   * mapa pronto.
+   *
+   * O MESMO RETRATO DAS ENTREGAS (Entregas V3, 5.1). `client` e o `tx`
+   * RepeatableRead de quem leu as linhas: as corridas saiam de uma leitura
+   * DEPOIS daquela transacao, e um "Entreguei" que commitasse no intervalo
+   * produzia uma corrida RETURNING ao lado de uma parada DISPATCHED. Agora as
+   * duas projecoes sao do mesmo instante, e a corrida persistida continua
+   * lida com TODAS as paradas, qualquer que seja o recorte do mapa.
+   *
+   * A CORRIDA CANCELADA NA RUA FICA (V3-RUN07b). Com toda parada cancelada
+   * depois da saida, nenhuma linha do mapa aponta para a corrida — e ela
+   * sumia do painel com a mercadoria na moto, sem fechar e sem poder ser
+   * recolhida. Uma consulta a mais traz as corridas sem presenca com parada
+   * cancelada na rua; entram as que estao fisicamente VOLTANDO
+   * (`physicalPhaseOf`: uma saida posterior do mesmo entregador prova que ele
+   * ja passou pela loja). Ficam ate a presenca ser registrada.
+   *
+   * O GAUGE DO LEGADO (5.0): `delivery_legacy_run_groups` recebe, a cada
+   * instantaneo, quantos grupos sem `DeliveryRun` o adaptador montou.
+   */
+  private async readRunSources(
+    client: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    rows: readonly DeliveryRow[],
+  ): Promise<RunSources> {
+    /*
+     * A CORRIDA ABERTA: na rua, ou com DINHEIRO PENDENTE (26/09/2026). Ate
+     * aqui so "na rua" contava (DISPATCHED, ou DELIVERED sem retorno), e a
+     * corrida recolhida com o caixa fechado — toda parada retornada, acerto
+     * pendente, `closedAt` nulo — sumia de `runs[]` no refresh seguinte: o
+     * contador dizia "acerto pendente" e nao havia cartao para clicar
+     * "Acertar agora". Quem responde por dinheiro e `settledAt`: a parada
+     * entregue sem ele mantem a corrida na tela ate o acerto, com ou sem
+     * retorno. (A linha da corrida diria o mesmo por `closedAt`, mas a
+     * pergunta e feita ao carimbo do dinheiro, que e o fato pendente.)
+     */
+    const aberta = (row: DeliveryRow) =>
+      row.status === 'DISPATCHED' ||
+      (row.status === 'DELIVERED' && (!row.returnedAt || !row.settledAt));
+    const persistedIds = new Set(
+      rows
+        .filter((row) => aberta(row) && row.runId)
+        .map((row) => row.runId as string),
+    );
+    const legacyGroups = new Map<string, DeliveryRow[]>();
+    for (const row of rows) {
+      if (row.runId || !row.courierId || !row.dispatchedAt || !aberta(row)) {
+        continue;
+      }
+      const key = `${row.courierId}@${row.dispatchedAt.toISOString()}`;
+      const group = legacyGroups.get(key) ?? [];
+      group.push(row);
+      legacyGroups.set(key, group);
+    }
+    this.metrics?.setDeliveryLegacyRunGroups(legacyGroups.size);
+
+    const onTheRoad = (
+      await client.deliveryRun.findMany({
+        where: {
+          tenantId,
+          branchId,
+          closedAt: null,
+          returnedAt: null,
+          courierReportedReturnAt: null,
+          collectedAt: null,
+          stops: {
+            some: {
+              tenantId,
+              branchId,
+              status: 'CANCELLED',
+              dispatchedAt: { not: null },
+              returnedAt: null,
+            },
+          },
+        },
+        select: {
+          id: true,
+          courierId: true,
+          dispatchedAt: true,
+          closedAt: true,
+          returnedAt: true,
+          courierReportedReturnAt: true,
+          collectedAt: true,
+          stops: {
+            where: { tenantId, branchId },
+            select: RUN_STATE_STOP_SELECT,
+          },
+        },
+      })
+    ).filter((run) => !persistedIds.has(run.id));
+    if (onTheRoad.length > 0) {
+      const latest = await client.deliveryRun.groupBy({
+        by: ['courierId'],
+        where: {
+          tenantId,
+          branchId,
+          courierId: {
+            in: [...new Set(onTheRoad.map((run) => run.courierId))],
+          },
+        },
+        _max: { dispatchedAt: true },
+      });
+      const latestByCourier = new Map(
+        latest.map((row) => [row.courierId, row._max.dispatchedAt]),
+      );
+      for (const run of onTheRoad) {
+        const last = latestByCourier.get(run.courierId);
+        const superseded =
+          last != null && last.getTime() > run.dispatchedAt.getTime();
+        if (physicalPhaseOf(run, superseded) !== null) {
+          persistedIds.add(run.id);
+        }
+      }
+    }
+
+    const persisted =
+      persistedIds.size === 0
+        ? []
+        : await client.deliveryRun.findMany({
+            where: { tenantId, branchId, id: { in: [...persistedIds] } },
+            select: {
+              ...RUN_HEAD_SELECT,
+              ...RUN_PROGRESS_HEAD_SELECT,
+              stops: {
+                where: { tenantId, branchId },
+                select: { ...RUN_STOP_SELECT, ...RUN_PROGRESS_STOP_SELECT },
+                orderBy: [{ routeSeq: 'asc' }, { id: 'asc' }],
+              },
+            },
+            orderBy: [{ dispatchedAt: 'asc' }, { id: 'asc' }],
+          });
+    /*
+     * A REVISAO EM VIGOR de cada corrida (Entregas V3 5.3), no MESMO retrato:
+     * de onde o plano partiu, quais paradas tinha, e se o celular recebeu e
+     * deu ciencia. Uma consulta para todas as corridas.
+     */
+    const appliedPlans = new Map<string, AppliedPlanRow>();
+    if (persisted.length > 0) {
+      const revisions = await client.deliveryRunPlanRevision.findMany({
+        where: {
+          tenantId,
+          branchId,
+          runId: { in: persisted.map((run) => run.id) },
+          state: 'APPLIED',
+        },
+        select: APPLIED_PLAN_SELECT,
+      });
+      const current = new Map(
+        persisted.map((run) => [run.id, run.planRevision] as const),
+      );
+      for (const revision of revisions) {
+        if (current.get(revision.runId) === revision.revision) {
+          appliedPlans.set(revision.runId, revision);
+        }
+      }
+    }
+    return { persisted, legacyGroups, appliedPlans };
+  }
+
+  /**
+   * Os tickets dos pedidos publicos, so o que o resumo da corrida e o painel
+   * leem: a intencao e a nota combinada (o que separa "dinheiro com troco para
+   * 100" de "cartao sem dizer se foi credito ou debito") e, desde 27/09/2026,
+   * a hora AGENDADA (`scheduledFor`, U04). Uma consulta, escopada por
+   * tenant/filial e pelos pedidos informados.
+   */
+  async runTicketsByOrder(
+    tenantId: string,
+    branchId: string,
+    orderIds: readonly string[],
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<Map<string, RunTicketFacts>> {
+    if (orderIds.length === 0) return new Map();
+    const tickets = await client.publicOrderTicket.findMany({
+      where: { tenantId, branchId, orderId: { in: [...orderIds] } },
+      select: {
+        orderId: true,
+        paymentIntent: true,
+        cashTenderedCents: true,
+        scheduledFor: true,
+      },
+    });
+    const byOrder = new Map<string, RunTicketFacts>();
+    for (const ticket of tickets) {
+      // Ticket ainda sem pedido (pendente de aceite) nao pertence a parada
+      // nenhuma: a parada nasce do aceite, que e quando `orderId` e gravado.
+      if (!ticket.orderId) continue;
+      byOrder.set(ticket.orderId, {
+        paymentIntent: ticket.paymentIntent,
+        cashTenderedCents: ticket.cashTenderedCents,
+        scheduledFor: ticket.scheduledFor,
+      });
+    }
+    return byOrder;
   }
 
   private async readMapDeliveries(
@@ -1003,7 +2050,14 @@ export class DeliveryService {
     branchId: string,
     dayStart: Date,
     includeReturned: boolean,
-  ): Promise<{ deliveries: DeliveryRow[]; history: MapHistorySummary[] }> {
+  ): Promise<{
+    deliveries: DeliveryRow[];
+    history: MapHistorySummary[];
+    /** Ids de `deliveries` que `history` TAMBEM conta (ver `readOverview`). */
+    countedInHistory: Set<string>;
+    /** As corridas, lidas no MESMO RepeatableRead das entregas. */
+    runSources: RunSources;
+  }> {
     const historyWhere: Prisma.DeliveryOrderWhereInput = {
       tenantId,
       branchId,
@@ -1011,57 +2065,142 @@ export class DeliveryService {
       returnedAt: { not: null },
       deliveredAt: { gte: dayStart },
     };
+    /*
+     * A PARADA QUE VOLTOU COM O DINHEIRO PENDENTE (26/09/2026): entregue,
+     * retorno registrado, sem `settledAt`. E a corrida recolhida com o caixa
+     * fechado — e a parada baixada no caminho unitario depois do retorno. A
+     * projecao "atual" a excluia (retornou) e o historico a engolia (retornou
+     * hoje): ela saia da tela com o acerto por fazer, e o `overview` legado
+     * (que a traz por `settledAt: null`) e o mapa discordavam sobre o que
+     * esta pendente. Dinheiro pendente fica na tela ate entrar, sem recorte
+     * de dia — o mesmo principio da consulta legada.
+     */
     // Both sides of confirmReturn must use the same MVCC snapshot, otherwise
     // a delivery can appear twice (or vanish) between the two projections.
-    const [current, history] = await this.prisma.$transaction(
-      (tx) =>
-        Promise.all([
-          tx.deliveryOrder.findMany({
+    const [current, history, awaitingSettlement, runSources] =
+      await this.prisma.$transaction(
+        async (tx) => {
+          const [atual, historico] = await Promise.all([
+            tx.deliveryOrder.findMany({
+              where: {
+                tenantId,
+                branchId,
+                OR: [
+                  { status: { in: ACTIVE_STATUSES } },
+                  // Own couriers can still owe yesterday's return. Completed partner
+                  // deliveries have no own courier and keep only today's visibility.
+                  {
+                    status: 'DELIVERED',
+                    returnedAt: null,
+                    OR: [
+                      { courierId: { not: null } },
+                      { deliveredAt: { gte: dayStart } },
+                    ],
+                  },
+                ],
+              },
+              select: {
+                ...MAP_DELIVERY_SELECT,
+                routeGeometry: true,
+                returnGeometry: true,
+              },
+              orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
+            }),
+            includeReturned
+              ? tx.deliveryOrder.findMany({
+                  where: { ...historyWhere, tenantId, branchId },
+                  select: MAP_DELIVERY_SELECT,
+                  orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
+                })
+              : tx.deliveryOrder.findMany({
+                  where: { ...historyWhere, tenantId, branchId },
+                  select: {
+                    latitude: true,
+                    longitude: true,
+                    totalCents: true,
+                    deliveryFeeCents: true,
+                    placedAt: true,
+                  },
+                }),
+          ]);
+          // No MESMO retrato: retornada (disjunta de "atual" por `returnedAt`)
+          // e sem acerto. A contagem primeiro porque o caso comum do dia e
+          // zero, e a projecao larga (conta, pedido, codigo da porta) so vale
+          // a pena quando ha o que mostrar.
+          const pendentes = await tx.deliveryOrder.count({
             where: {
               tenantId,
               branchId,
-              OR: [
-                { status: { in: ACTIVE_STATUSES } },
-                // Own couriers can still owe yesterday's return. Completed partner
-                // deliveries have no own courier and keep only today's visibility.
-                {
-                  status: 'DELIVERED',
-                  returnedAt: null,
-                  OR: [
-                    { courierId: { not: null } },
-                    { deliveredAt: { gte: dayStart } },
-                  ],
-                },
-              ],
+              status: 'DELIVERED',
+              returnedAt: { not: null },
+              settledAt: null,
             },
-            select: {
-              ...MAP_DELIVERY_SELECT,
-              routeGeometry: true,
-              returnGeometry: true,
-            },
-            orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
-          }),
-          includeReturned
-            ? tx.deliveryOrder.findMany({
-                where: { ...historyWhere, tenantId, branchId },
-                select: MAP_DELIVERY_SELECT,
-                orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
-              })
-            : tx.deliveryOrder.findMany({
-                where: { ...historyWhere, tenantId, branchId },
-                select: {
-                  latitude: true,
-                  longitude: true,
-                  totalCents: true,
-                  deliveryFeeCents: true,
-                  placedAt: true,
-                },
-              }),
-        ]),
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
+          });
+          const aguardando =
+            pendentes === 0
+              ? []
+              : await tx.deliveryOrder.findMany({
+                  where: {
+                    tenantId,
+                    branchId,
+                    status: 'DELIVERED',
+                    returnedAt: { not: null },
+                    settledAt: null,
+                  },
+                  select: MAP_DELIVERY_SELECT,
+                  orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
+                });
+          // AS CORRIDAS NO MESMO RETRATO (Entregas V3, 5.1). As linhas que
+          // abrem corrida sao as atuais e as pendentes de acerto — o
+          // historico retornado e acertado nao abre nenhuma, entao o recorte
+          // `includeReturned` nao muda a lista de corridas nem a composicao
+          // delas (V3-RUN09).
+          const fontes = await this.readRunSources(tx, tenantId, branchId, [
+            ...atual,
+            ...aguardando.map((d) => ({
+              ...d,
+              routeGeometry: null,
+              returnGeometry: null,
+            })),
+          ]);
+          return [atual, historico, aguardando, fontes] as const;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      );
+    // Ja voltou: nao ha tracado a desenhar, e o mapa nao recebe geometria de
+    // quem esta na loja (o mesmo que o historico retornado faz).
+    const awaiting: DeliveryRow[] = awaitingSettlement.map((d) => ({
+      ...d,
+      routeGeometry: null,
+      returnGeometry: null,
+    }));
+    const awaitingIds = new Set(awaiting.map((d) => d.id));
+    const porChegada = (a: DeliveryRow, b: DeliveryRow) =>
+      a.placedAt.getTime() - b.placedAt.getTime() || a.id.localeCompare(b.id);
     if (!includeReturned) {
-      return { deliveries: current, history };
+      // O historico (retornadas de hoje, so numeros) TAMBEM tem as pendentes
+      // entregues hoje; `readOverview` as conta uma vez so.
+      const countedInHistory = new Set(
+        awaiting
+          .filter(
+            (d) =>
+              d.deliveredAt != null &&
+              d.deliveredAt.getTime() >= dayStart.getTime(),
+          )
+          .map((d) => d.id),
+      );
+      return {
+        // Sem pendentes, a projecao atual volta como o banco a ordenou; com
+        // pendentes, as duas se intercalam pela chegada, como o instantaneo
+        // com historico ja faz.
+        deliveries:
+          awaiting.length === 0
+            ? current
+            : [...current, ...awaiting].sort(porChegada),
+        history,
+        countedInHistory,
+        runSources,
+      };
     }
     const returned = history as Array<
       Omit<DeliveryRow, 'routeGeometry' | 'returnGeometry'>
@@ -1069,17 +2208,18 @@ export class DeliveryService {
     return {
       deliveries: [
         ...current,
-        ...returned.map((d) => ({
-          ...d,
-          routeGeometry: null,
-          returnGeometry: null,
-        })),
-      ].sort(
-        (a, b) =>
-          a.placedAt.getTime() - b.placedAt.getTime() ||
-          a.id.localeCompare(b.id),
-      ),
+        ...awaiting,
+        ...returned
+          .filter((d) => !awaitingIds.has(d.id))
+          .map((d) => ({
+            ...d,
+            routeGeometry: null,
+            returnGeometry: null,
+          })),
+      ].sort(porChegada),
       history: [],
+      countedInHistory: new Set<string>(),
+      runSources,
     };
   }
 
@@ -1160,6 +2300,7 @@ export class DeliveryService {
       dispatched,
       returnsDue,
       awaitingSettlement,
+      openIncidents,
     ] = await this.prisma.$transaction(
       (tx) =>
         Promise.all([
@@ -1190,8 +2331,15 @@ export class DeliveryService {
               ],
             },
           }),
+          // A parada VOLTANDO (tentativa encerrada, 4.5) nao e atraso de
+          // entrega: a mesma regra do mapa (`deliveryMapLate`, 4.8).
           tx.deliveryOrder.findMany({
-            where: { tenantId, branchId, status: 'DISPATCHED' },
+            where: {
+              tenantId,
+              branchId,
+              status: 'DISPATCHED',
+              attemptEndedAt: null,
+            },
             select: {
               id: true,
               dispatchedAt: true,
@@ -1229,6 +2377,15 @@ export class DeliveryService {
               branchId,
               status: { in: ['DISPATCHED', 'DELIVERED'] },
               settledAt: null,
+            },
+          }),
+          // As ocorrencias ATIVAS (Entregas V3 4.8): o mesmo numero da pilula
+          // da doca (`readActiveIncidentOverview`).
+          tx.deliveryIncident.count({
+            where: {
+              tenantId,
+              branchId,
+              status: { in: [...ACTIVE_INCIDENT_STATUSES] },
             },
           }),
         ]),
@@ -1289,6 +2446,7 @@ export class DeliveryService {
           0,
         avgTicketCents: totalCount ? Math.round(totalValue / totalCount) : 0,
         feesTodayCents: fees._sum.deliveryFeeCents ?? 0,
+        openIncidents,
       },
       lateCount,
     };
@@ -1397,6 +2555,9 @@ export class DeliveryService {
           ? { payPercentBps: input.payPercentBps }
           : {}),
         ...(input.payZoneCents ? { payZoneCents: input.payZoneCents } : {}),
+        // Sinapse (8.4): sem valor, herda o padrao da filial.
+        capacityUnits: input.capacityUnits ?? null,
+        maxStops: input.maxStops ?? null,
       },
     });
     await this.audit.create({
@@ -1476,6 +2637,12 @@ export class DeliveryService {
         ...(input.payZoneCents !== undefined
           ? { payZoneCents: input.payZoneCents }
           : {}),
+        // Sinapse (8.4): `null` limpa (volta a herdar o padrao da filial);
+        // omitido mantem.
+        ...(input.capacityUnits !== undefined
+          ? { capacityUnits: input.capacityUnits }
+          : {}),
+        ...(input.maxStops !== undefined ? { maxStops: input.maxStops } : {}),
       },
     });
     await this.audit.create({
@@ -1489,6 +2656,9 @@ export class DeliveryService {
       // antiga gravada para sempre, e o sintoma seria zero.
       before: this.courierAuditSnapshot(before),
       after: this.courierAuditSnapshot(courier),
+      // O que ESTA edicao mudou, pelo nome: mexer so na capacidade nao pode
+      // parecer mexida na remuneracao (8.4).
+      metadata: { changed: changedCourierFields(before, courier) },
     });
     return courier;
   }
@@ -2229,109 +3399,31 @@ export class DeliveryService {
     expectedVersion: number | null = null,
   ) {
     const outcome = await this.prisma.$transaction(async (tx) => {
-      const locked = await lockDeliveryForUpdate(
-        tx,
+      /*
+       * AS TRAVAS EM ORDEM DE ID (Entregas V3 8.7). Sob o recibo HTTP (a
+       * transacao ambiente do kernel), a otimizacao abaixo roda na MESMA
+       * transacao e reescreve a fila deste entregador. Travar a entrega e,
+       * depois, as linhas da fila na ordem da fila cruzaria com a saida que
+       * trava as mesmas linhas por id. Entao a fila e a entrega sao travadas
+       * juntas, por id, ANTES do entregador — e a otimizacao so escreve linha
+       * ja travada.
+       */
+      const fila = await tx.deliveryOrder.findMany({
+        where: { tenantId, branchId, courierId, status: 'ASSIGNED' },
+        select: { id: true },
+      });
+      await lockDeliveriesInIdOrder(tx, tenantId, branchId, [
+        deliveryId,
+        ...fila.map((parada) => parada.id),
+      ]);
+      return this.assignWithin(tx, {
         tenantId,
         branchId,
         deliveryId,
-      );
-      if (!locked) throw new NotFoundException('Entrega não encontrada');
-
-      const delivery = await tx.deliveryOrder.findFirst({
-        where: { id: deliveryId, tenantId, branchId },
-        select: { status: true, courierId: true, version: true },
+        courierId,
+        actorId: actorId ?? null,
+        expectedVersion,
       });
-      if (!delivery) throw new NotFoundException('Entrega não encontrada');
-      if (expectedVersion !== null && delivery.version !== expectedVersion) {
-        throw new PreconditionFailedException({
-          code: 'DELIVERY_VERSION_MISMATCH',
-          message: 'A entrega mudou. Recarregue antes de atribuir.',
-          currentVersion: delivery.version,
-        });
-      }
-      if (delivery.status === 'ASSIGNED') {
-        if (delivery.courierId === courierId) {
-          return { version: delivery.version, replayed: true } as const;
-        }
-        throw new ConflictException({
-          code: 'DELIVERY_REASSIGN_REQUIRED',
-          message:
-            'A entrega já tem outro entregador. Use a troca explícita, com motivo e a versão atual.',
-          currentVersion: delivery.version,
-          currentCourierId: delivery.courierId,
-        });
-      }
-      if (delivery.status !== 'PENDING') {
-        throw new BadRequestException(
-          'Só dá para atribuir uma entrega pendente',
-        );
-      }
-
-      const [courier, partnerDriver] = await Promise.all([
-        tx.courier.findFirst({
-          where: { id: courierId, tenantId, branchId },
-        }),
-        tx.channelDriverRequest.findFirst({
-          where: {
-            tenantId,
-            branchId,
-            deliveryOrderId: deliveryId,
-            status: { in: ['REQUESTED', 'ASSIGNED'] },
-          },
-          select: { status: true },
-        }),
-      ]);
-      if (!courier) throw new NotFoundException('Entregador não encontrado');
-      if (!courier.isActive || courier.status === CourierStatus.OFFLINE) {
-        throw new BadRequestException(
-          'Entregador precisa estar ativo e disponível',
-        );
-      }
-      if (partnerDriver) {
-        throw new ConflictException({
-          code: 'DELIVERY_PARTNER_DRIVER_LIVE',
-          message:
-            'Esta entrega já tem entregador do iFood em andamento. Cancele o entregador do parceiro antes de atribuir alguém da casa.',
-        });
-      }
-
-      const assigned = await tx.deliveryOrder.updateMany({
-        where: {
-          id: deliveryId,
-          tenantId,
-          branchId,
-          status: 'PENDING',
-          courierId: null,
-          version: delivery.version,
-        },
-        data: {
-          status: 'ASSIGNED',
-          courierId,
-          assignedAt: new Date(),
-          version: { increment: 1 },
-        },
-      });
-      if (assigned.count !== 1) {
-        throw new ConflictException({
-          code: 'DELIVERY_ASSIGN_RACE',
-          message:
-            'Outro entregador venceu esta atribuição. Recarregue a Central de Rotas.',
-        });
-      }
-      await this.audit.createWithin(tx, {
-        tenantId,
-        branchId,
-        userId: actorId,
-        action: 'delivery.assigned',
-        entity: 'DeliveryOrder',
-        entityId: deliveryId,
-        metadata: {
-          courierId,
-          previousVersion: delivery.version,
-          version: delivery.version + 1,
-        },
-      });
-      return { version: delivery.version + 1, replayed: false } as const;
     });
     // O aviso sai DEPOIS da otimizacao, que tambem escreve (`routeSeq`,
     // `etaMinutes`): avisar antes faria a outra tela buscar uma rota com a
@@ -2342,7 +3434,172 @@ export class DeliveryService {
       courierId,
     );
     this.announce(tenantId, branchId, deliveryId, 'assign');
-    return { ...optimized, ...outcome };
+    // O otimizador reescreve a fila com `version + 1` (Entregas V3, 5.1): a
+    // versao devolvida e a que a linha tem DEPOIS dele.
+    return {
+      ...optimized,
+      ...outcome,
+      version:
+        outcome.version +
+        (optimized.rewrittenStopIds.includes(deliveryId) ? 1 : 0),
+    };
+  }
+
+  /**
+   * O NUCLEO DA ATRIBUICAO (Entregas V3 8.7): guardas, CAS da versao e a
+   * trilha, na transacao de quem chama. Dois chamadores, a MESMA regra:
+   *
+   *   - `assign` (o operador, parada a parada);
+   *   - a aplicacao do plano da Sinapse, para as paradas PENDING da corrida
+   *     aprovada (`source: 'SINAPSE'`), dentro da transacao da saida.
+   *
+   * AS TRAVAS: a entrega `FOR UPDATE` (reentrante: quem chama pode ja te-la
+   * travado na ordem de id) e, depois dela, o entregador `FOR SHARE`. A saida
+   * que monta a corrida deste entregador segura a linha dele
+   * `FOR NO KEY UPDATE` enquanto confere a composicao: com a trava compartilhada aqui, uma
+   * atribuicao ou termina antes da conferencia (e a saida a ve) ou espera o
+   * commit da saida (e a parada fica na fila, fora da corrida). Nunca meia
+   * composicao. Nenhuma entrega e travada depois do entregador aqui dentro.
+   */
+  async assignWithin(
+    tx: Prisma.TransactionClient,
+    input: {
+      tenantId: string;
+      branchId: string;
+      deliveryId: string;
+      courierId: string;
+      actorId?: string | null;
+      expectedVersion: number | null;
+      /** Quem decidiu: o operador (padrao) ou o plano aplicado da Sinapse. */
+      source?: 'MANUAL' | 'SINAPSE';
+      /** A decisao da Sinapse aplicada, para a trilha. */
+      decisionId?: string;
+    },
+  ): Promise<{ version: number; replayed: boolean }> {
+    const { tenantId, branchId, deliveryId, courierId, expectedVersion } =
+      input;
+    const locked = await lockDeliveryForUpdate(
+      tx,
+      tenantId,
+      branchId,
+      deliveryId,
+    );
+    if (!locked) throw new NotFoundException('Entrega não encontrada');
+    await lockCourierForShare(tx, tenantId, branchId, courierId);
+
+    const delivery = await tx.deliveryOrder.findFirst({
+      where: { id: deliveryId, tenantId, branchId },
+      select: {
+        status: true,
+        courierId: true,
+        version: true,
+        // De quem e a logistica (C08): lida sob a trava da entrega.
+        order: { select: { channelLink: { select: { deliveredBy: true } } } },
+      },
+    });
+    if (!delivery) throw new NotFoundException('Entrega não encontrada');
+    if (expectedVersion !== null && delivery.version !== expectedVersion) {
+      throw new PreconditionFailedException({
+        code: 'DELIVERY_VERSION_MISMATCH',
+        message: 'A entrega mudou. Recarregue antes de atribuir.',
+        currentVersion: delivery.version,
+      });
+    }
+    if (delivery.status === 'ASSIGNED') {
+      if (delivery.courierId === courierId) {
+        return { version: delivery.version, replayed: true };
+      }
+      throw new ConflictException({
+        code: 'DELIVERY_REASSIGN_REQUIRED',
+        message:
+          'A entrega já tem outro entregador. Use a troca explícita, com motivo e a versão atual.',
+        currentVersion: delivery.version,
+        currentCourierId: delivery.courierId,
+      });
+    }
+    if (delivery.status !== 'PENDING') {
+      throw new BadRequestException('Só dá para atribuir uma entrega pendente');
+    }
+    /*
+     * A ENTREGA E DO PARCEIRO (27/09/2026, C08). O aceite nao cria rota
+     * para pedido com `deliveredBy = IFOOD`, mas o vinculo e reescrito pelo
+     * polling: a logistica pode passar para o parceiro DEPOIS de a entrega
+     * nascer aqui. Atribuir alguem da casa entao manda duas motos ao mesmo
+     * endereco — a do parceiro, que a loja paga, e a propria.
+     */
+    if (isPartnerLogistics(delivery.order?.channelLink)) {
+      throw partnerLogisticsConflict(deliveryId);
+    }
+
+    const [courier, partnerDriver] = await Promise.all([
+      tx.courier.findFirst({
+        where: { id: courierId, tenantId, branchId },
+      }),
+      tx.channelDriverRequest.findFirst({
+        where: {
+          tenantId,
+          branchId,
+          deliveryOrderId: deliveryId,
+          status: { in: ['REQUESTED', 'ASSIGNED'] },
+        },
+        select: { status: true },
+      }),
+    ]);
+    if (!courier) throw new NotFoundException('Entregador não encontrado');
+    if (!courier.isActive || courier.status === CourierStatus.OFFLINE) {
+      throw new BadRequestException(
+        'Entregador precisa estar ativo e disponível',
+      );
+    }
+    if (partnerDriver) {
+      throw new ConflictException({
+        code: 'DELIVERY_PARTNER_DRIVER_LIVE',
+        message:
+          'Esta entrega já tem entregador do iFood em andamento. Cancele o entregador do parceiro antes de atribuir alguém da casa.',
+      });
+    }
+
+    const assigned = await tx.deliveryOrder.updateMany({
+      where: {
+        id: deliveryId,
+        tenantId,
+        branchId,
+        status: 'PENDING',
+        courierId: null,
+        version: delivery.version,
+      },
+      data: {
+        status: 'ASSIGNED',
+        courierId,
+        assignedAt: new Date(),
+        version: { increment: 1 },
+      },
+    });
+    if (assigned.count !== 1) {
+      throw new ConflictException({
+        code: 'DELIVERY_ASSIGN_RACE',
+        message:
+          'Outro entregador venceu esta atribuição. Recarregue a Central de Rotas.',
+      });
+    }
+    await this.audit.createWithin(tx, {
+      tenantId,
+      branchId,
+      userId: input.actorId ?? undefined,
+      action: 'delivery.assigned',
+      entity: 'DeliveryOrder',
+      entityId: deliveryId,
+      metadata: {
+        courierId,
+        previousVersion: delivery.version,
+        version: delivery.version + 1,
+        // Quem decidiu a atribuicao (8.7): o operador ou o plano aplicado.
+        ...(input.source === 'SINAPSE'
+          ? { source: 'SINAPSE', decisionId: input.decisionId ?? null }
+          : {}),
+      },
+    });
+    return { version: delivery.version + 1, replayed: false };
   }
 
   async reassign(
@@ -2356,6 +3613,37 @@ export class DeliveryService {
   ) {
     const reason = rawReason.trim();
     const outcome = await this.prisma.$transaction(async (tx) => {
+      /*
+       * AS TRAVAS EM ORDEM DE ID (Entregas V3 8.7), pelo mesmo motivo da
+       * atribuicao: sob o recibo HTTP, as duas otimizacoes abaixo reescrevem
+       * as filas do entregador antigo e do novo na MESMA transacao. A entrega
+       * e as duas filas sao travadas juntas, por id, antes de qualquer linha
+       * de entregador.
+       */
+      const filaNova = await tx.deliveryOrder.findMany({
+        where: { tenantId, branchId, status: 'ASSIGNED', courierId },
+        select: { id: true },
+      });
+      const atual = await tx.deliveryOrder.findFirst({
+        where: { id: deliveryId, tenantId, branchId },
+        select: { courierId: true },
+      });
+      const filaAntiga = atual?.courierId
+        ? await tx.deliveryOrder.findMany({
+            where: {
+              tenantId,
+              branchId,
+              status: 'ASSIGNED',
+              courierId: atual.courierId,
+            },
+            select: { id: true },
+          })
+        : [];
+      await lockDeliveriesInIdOrder(tx, tenantId, branchId, [
+        deliveryId,
+        ...filaNova.map((parada) => parada.id),
+        ...filaAntiga.map((parada) => parada.id),
+      ]);
       const locked = await lockDeliveryForUpdate(
         tx,
         tenantId,
@@ -2365,7 +3653,12 @@ export class DeliveryService {
       if (!locked) throw new NotFoundException('Entrega não encontrada');
       const delivery = await tx.deliveryOrder.findFirst({
         where: { id: deliveryId, tenantId, branchId },
-        select: { status: true, courierId: true, version: true },
+        select: {
+          status: true,
+          courierId: true,
+          version: true,
+          order: { select: { channelLink: { select: { deliveredBy: true } } } },
+        },
       });
       if (!delivery) throw new NotFoundException('Entrega não encontrada');
       if (delivery.version !== expectedVersion) {
@@ -2388,6 +3681,11 @@ export class DeliveryService {
           version: delivery.version,
           replayed: true,
         } as const;
+      }
+      // A logistica passou para o parceiro depois da atribuicao (C08): trocar
+      // por outra pessoa da casa manteria a duplicidade. A saida e liberar.
+      if (isPartnerLogistics(delivery.order?.channelLink)) {
+        throw partnerLogisticsConflict(deliveryId);
       }
 
       const [courier, partnerDriver] = await Promise.all([
@@ -2473,7 +3771,13 @@ export class DeliveryService {
       this.optimizeCourierRoute(tenantId, branchId, courierId),
     ]);
     this.announce(tenantId, branchId, deliveryId, 'reassign');
-    return { ...optimized, ...outcome };
+    return {
+      ...optimized,
+      ...outcome,
+      version:
+        outcome.version +
+        (optimized.rewrittenStopIds.includes(deliveryId) ? 1 : 0),
+    };
   }
 
   /**
@@ -2517,6 +3821,29 @@ export class DeliveryService {
     deliveryId: string,
     routeIndex = 0,
     actorId?: string,
+    /**
+     * O FUNDO DE TROCO que saiu com o motoboy, em centavos (26/09/2026).
+     * Custodia, nao receita: volta na especie recolhida e nunca entra na
+     * venda. `null`/ausente quer dizer "a loja nao registrou fundo" — nao
+     * zero: o resumo do recolhimento soma zero, mas a coluna diz que ninguem
+     * informou.
+     */
+    changeFundCents: number | null = null,
+    /**
+     * A PRESENCA DECLARADA (Entregas V3, 5.1, V2-C07): o operador afirma que o
+     * entregador esta na loja. So e pedida quando a corrida anterior dele
+     * ainda esta VOLTANDO; ai ela registra a presenca naquela corrida
+     * (`returnSource = DISPATCH_ATTESTED`) e mais nada — nenhum dinheiro.
+     */
+    options: {
+      courierPresent?: boolean;
+      /**
+       * A composicao que o operador viu no planejador (Entregas V3 5.2,
+       * V2-U05). Diferente da que sairia agora: 409
+       * `DELIVERY_DISPATCH_COMPOSITION_CHANGED`, sem escrita nenhuma.
+       */
+      expectedStopIds?: readonly string[];
+    } = {},
   ) {
     const delivery = await this.find(tenantId, branchId, deliveryId);
     if (delivery.status !== 'ASSIGNED') {
@@ -2529,15 +3856,65 @@ export class DeliveryService {
     // continua sendo dela, inteiro, como sempre foi. As outras paradas passam
     // pela mesma pergunta mais abaixo, mas com outra consequencia — elas ficam,
     // a corrida sai.
+    const agoraDoDespacho = new Date();
     if (delivery.orderId) {
       const order = await this.prisma.order.findFirst({
         where: { id: delivery.orderId, tenantId, branchId },
-        select: { status: true },
+        select: {
+          status: true,
+          origin: true,
+          channelLink: { select: DISPATCH_CHANNEL_LINK_SELECT },
+        },
       });
-      if (order && order.status !== 'READY' && order.status !== 'DELIVERED') {
-        throw new BadRequestException(
-          'O pedido precisa estar pronto antes de sair para entrega',
+      /*
+       * ANTES DO FORNO, DUAS PERGUNTAS QUE O FORNO NAO RESPONDE (27/09/2026).
+       *
+       * C08 — de quem e a logistica. Pedido cuja entrega e do parceiro nao
+       * sai com a frota da casa, pronto ou nao: seriam duas motos no mesmo
+       * endereco. A atribuicao ja recusa; o despacho recusa tambem, porque o
+       * vinculo pode ter mudado depois da atribuicao.
+       *
+       * C02 — o agendado so sai na janela. "Pronto" nao basta: a cozinha que
+       * adiantou o pedido de amanha as 20h nao autoriza a moto a sair hoje. A
+       * barreira e a MESMA politica que ja segura a comanda e o aceite (ver
+       * `dispatchNotBeforeOf`), e o 409 traz a hora agendada e a partir de
+       * quando a saida e liberada.
+       */
+      if (order) {
+        // As tres perguntas vem do predicado UNICO (`departureEligibility`,
+        // 8.2): o mesmo que as outras paradas desta corrida e a Sinapse leem.
+        const [agenda] = isPartnerLogistics(order.channelLink)
+          ? [{ scheduledFor: null, notBefore: null }]
+          : await this.scheduleFactsByOrder(
+              tenantId,
+              branchId,
+              [{ orderId: delivery.orderId, ...order }],
+              agoraDoDespacho,
+            );
+        const bloqueio = departureEligibility(
+          {
+            orderId: delivery.orderId,
+            orderStatus: order.status,
+            channelLink: order.channelLink,
+            notBefore: agenda.notBefore,
+          },
+          agoraDoDespacho,
         );
+        if (bloqueio === 'PARTNER_LOGISTICS') {
+          throw partnerLogisticsConflict(deliveryId);
+        }
+        if (bloqueio === 'SCHEDULED_NOT_DUE' && agenda.notBefore) {
+          throw scheduledNotDueConflict(
+            deliveryId,
+            agenda.scheduledFor,
+            agenda.notBefore,
+          );
+        }
+        if (bloqueio === 'ORDER_NOT_READY') {
+          throw new BadRequestException(
+            'O pedido precisa estar pronto antes de sair para entrega',
+          );
+        }
       }
     }
 
@@ -2567,132 +3944,63 @@ export class DeliveryService {
     const origin = { lat: branch.latitude, lng: branch.longitude };
 
     /*
-     * A ORDEM FRESCA VEM PRIMEIRO. `optimizeCourierRoute` e quem sabe encaixar
-     * uma entrega atribuida ha dez segundos na fila deste entregador; despachar
-     * sobre uma `routeSeq` velha encadearia as pernas na ordem de ontem.
+     * UMA SAIDA FISICA POR VEZ (Entregas V3, 5.1, V2-C07). O despacho nunca
+     * perguntou se a pessoa ja estava na rua: pegava a fila ASSIGNED e criava
+     * uma segunda corrida ao lado da primeira. A pergunta agora e a do estado
+     * fisico (`activeRunOf`), ANTES de qualquer escrita e de qualquer chamada
+     * ao roteirizador:
+     *   - corrida anterior ON_ROUTE: 409 `DELIVERY_COURIER_RUN_ACTIVE`;
+     *   - VOLTANDO sem `courierPresent`: 409 `DELIVERY_COURIER_PRESENCE_REQUIRED`;
+     *   - VOLTANDO com `courierPresent`: a presenca e registrada naquela
+     *     corrida, na transacao da saida, e mais nada.
+     * A mesma pergunta e refeita dentro da transacao, sob a trava da linha do
+     * entregador — ver abaixo.
      */
-    if (delivery.courierId) {
-      await this.optimizeCourierRoute(tenantId, branchId, delivery.courierId);
+    const anterior = delivery.courierId
+      ? await readActiveRun(this.prisma, tenantId, branchId, delivery.courierId)
+      : null;
+    if (anterior?.phase === 'ON_ROUTE') {
+      throw courierRunActiveConflict(anterior);
+    }
+    if (anterior && options.courierPresent !== true) {
+      throw courierPresenceRequired(anterior);
     }
 
     /*
-     * A CORRIDA E O CONJUNTO ASSIGNED DESTE ENTREGADOR, na ordem da fila.
-     *
-     * ASSIGNED quer dizer "a comida esta na loja e e dele": e exatamente o que
-     * cabe na bolsa desta ida. Quem ja esta DISPATCHED e a ida ANTERIOR — foi
-     * despachado com a propria cadeia e nao se mexe mais nele (a regra de
-     * `a-rota-de-quem-ja-saiu-nao-muda.spec.ts`).
-     *
-     * `routeSeq` manda e o id desempata: a MESMA regra de `buildCourierRunView`
-     * (`courier-run.ts`). Duas verdades sobre "qual e a proxima parada" seriam
-     * o mesmo defeito por outro caminho.
+     * QUEM EMBARCA (a fila planejada, as paradas prontas e as que ficam, com
+     * o motivo): `planDispatchComposition`, a MESMA conta que o planejador
+     * mostra antes do clique (`routeOptions`, V2-U05).
      */
-    const corrida = delivery.courierId
-      ? await this.prisma.deliveryOrder.findMany({
-          where: {
-            tenantId,
-            branchId,
-            courierId: delivery.courierId,
-            status: 'ASSIGNED',
-          },
-          orderBy: [{ routeSeq: 'asc' }, { id: 'asc' }],
-          select: {
-            id: true,
-            code: true,
-            customerName: true,
-            orderId: true,
-            latitude: true,
-            longitude: true,
-            distanceMeters: true,
-            totalCents: true,
-            paymentStatus: true,
-            paymentMethod: true,
-            routeSeq: true,
-          },
-        })
-      : [];
-    /*
-     * ENTREGA SEM ENTREGADOR NA COLUNA nao deveria existir em ASSIGNED, mas se
-     * existir ela ainda pode sair: vira uma corrida de uma parada so, com a
-     * mesma cadeia trivial de antes. Inventar um entregador aqui seria pior.
-     */
-    const paradas =
-      corrida.length > 0
-        ? corrida
-        : [
-            {
-              id: delivery.id,
-              code: delivery.code,
-              customerName: delivery.customerName,
-              orderId: delivery.orderId,
-              latitude: delivery.latitude,
-              longitude: delivery.longitude,
-              distanceMeters: delivery.distanceMeters,
-              totalCents: delivery.totalCents,
-              paymentStatus: delivery.paymentStatus,
-              paymentMethod: delivery.paymentMethod,
-              routeSeq: delivery.routeSeq,
-            },
-          ];
-    if (!paradas.some((parada) => parada.id === deliveryId)) {
-      // A entrega do clique saiu da fila entre a leitura e agora (outro tablet
-      // tirou o entregador, cancelou ou despachou). Recarregar e a saida.
-      throw new ConflictException(
-        'Esta entrega mudou de estado durante o despacho. Recarregue a Central de Rotas.',
+    const { planoDaFila, embarcam, skipped } =
+      await this.planDispatchComposition(
+        tenantId,
+        branchId,
+        delivery,
+        deliveryId,
+        origin,
+        agoraDoDespacho,
       );
+
+    /*
+     * A COMPOSICAO QUE O OPERADOR VIU (Entregas V3 5.2, V2-U05). O planejador
+     * mostra quais sacolas vao sair; se entre a tela e o clique uma parada
+     * ficou pronta, deixou de ficar, entrou ou saiu da fila, a corrida que
+     * sairia nao e a que ele aprovou. Com `expectedStopIds`, a diferenca
+     * recusa ANTES de qualquer escrita e de qualquer chamada ao roteirizador,
+     * com a composicao atual para a tela mostrar. Sem ele, o comportamento de
+     * sempre (o painel antigo nao manda).
+     */
+    if (options.expectedStopIds) {
+      const esperadas = new Set(options.expectedStopIds);
+      const atuais = embarcam.map((parada) => parada.id);
+      const igual =
+        esperadas.size === atuais.length &&
+        atuais.every((id) => esperadas.has(id));
+      if (!igual) {
+        throw dispatchCompositionChanged(atuais, skipped);
+      }
     }
 
-    /*
-     * O FORNO DECIDE QUEM EMBARCA, E NAO QUEM CANCELA A IDA.
-     *
-     * A pergunta e a mesma do guard la em cima; a consequencia e outra. A
-     * entrega do clique ja respondeu — nao se pergunta duas vezes. Parada sem
-     * pedido vinculado (balcao, telefone) nao tem forno para esperar. Pedido
-     * que nao aparece na consulta segue a MESMA leniencia do guard (`order &&`):
-     * quem nao existe nao segura ninguem.
-     */
-    const pedidosDaCorrida = paradas
-      .map((parada) => parada.orderId)
-      .filter(
-        (orderId): orderId is string =>
-          typeof orderId === 'string' && orderId !== delivery.orderId,
-      );
-    const statusDoPedido = new Map<string, string>(
-      pedidosDaCorrida.length > 0
-        ? (
-            await this.prisma.order.findMany({
-              where: { id: { in: pedidosDaCorrida }, tenantId, branchId },
-              select: { id: true, status: true },
-            })
-          ).map((pedido) => [pedido.id, pedido.status as string])
-        : [],
-    );
-    const prontaParaSair = (parada: (typeof paradas)[number]) => {
-      if (parada.id === deliveryId) return true;
-      if (!parada.orderId) return true;
-      const status = statusDoPedido.get(parada.orderId);
-      if (status === undefined) return true;
-      return status === 'READY' || status === 'DELIVERED';
-    };
-    const embarcam = paradas.filter(prontaParaSair);
-    const skipped = paradas
-      .filter((parada) => !prontaParaSair(parada))
-      .map((parada) => ({
-        id: parada.id,
-        // NOMEADO de proposito: "uma entrega ficou" nao e informacao. O
-        // operador precisa saber QUAL sacola continua na bancada.
-        code: parada.code,
-        customerName: parada.customerName,
-        orderStatus: parada.orderId
-          ? (statusDoPedido.get(parada.orderId) ?? null)
-          : null,
-        reason: 'ORDER_NOT_READY' as const,
-      }));
-
-    const pontos = embarcam.map((parada) => ({
-      lat: parada.latitude,
-      lng: parada.longitude,
-    }));
     /*
      * TODAS AS MEDICOES NUMA RODADA SO.
      *
@@ -2707,24 +4015,8 @@ export class DeliveryService {
      *    chamada nenhuma, e a parada 1 reaproveita a propria perna (que E
      *    loja->casa).
      */
-    const [pernas, retornoRotas, idasDaLoja] = await Promise.all([
-      Promise.all(
-        pontos.map((ponto, indice) =>
-          this.routing.routes(
-            indice === 0 ? origin : pontos[indice - 1],
-            ponto,
-          ),
-        ),
-      ),
-      this.routing.routes(pontos[pontos.length - 1], origin),
-      Promise.all(
-        embarcam.map((parada, indice) =>
-          parada.distanceMeters == null && indice > 0
-            ? this.routing.routes(origin, pontos[indice])
-            : Promise.resolve(null),
-        ),
-      ),
-    ]);
+    const medidas = await this.measureRunLegs(origin, embarcam);
+    const { legs: pernas } = medidas;
 
     /*
      * `routeIndex` E A ESCOLHA DE ROTA ALTERNATIVA DO PLANEJADOR, e ela so
@@ -2755,35 +4047,242 @@ export class DeliveryService {
         'Nenhuma rota disponível para esta entrega',
       );
     }
-    const volta = retornoRotas[0] ?? null;
     const agora = new Date();
 
+    // O codigo da porta, decidido por parada (`doorCodeDecisions`).
+    const codigos = await this.doorCodeDecisions(tenantId, branchId, embarcam);
+
+    // As escritas de cada parada: a perna encadeada, o relogio cumulativo, a
+    // volta so na ultima e a proveniencia (`buildDispatchWrites`).
+    const escritas = buildDispatchWrites({
+      stops: embarcam,
+      firstLeg: primeira,
+      measured: medidas,
+      codes: codigos,
+      now: agora,
+    });
+
     /*
-     * O CODIGO DA PORTA NASCE AQUI, E CONGELADO AQUI (19/09/2026).
+     * FORMA DE CALLBACK, E NAO ARRAY. `$transaction([...])` e INCOMPATIVEL com
+     * a transacao ambiente que a idempotencia abre em volta de toda mutacao
+     * HTTP — o proxy do `PrismaService` lanca
+     * `IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK` quando o argumento nao
+     * e funcao. Ver o comentario longo em `optimizeCourierRoute`: foi esse
+     * mesmo erro que virou "clico em atribuir e nao acontece nada".
      *
-     * POR QUE NO DESPACHO. O "quanto receber na porta" e recalculado a cada
-     * leitura do Portal do Motoboy, sobre a conta daquele instante — se o
-     * cliente pagar R$ 60 de uma conta de R$ 130 enquanto a moto esta na rua,
-     * o numero cai de R$ 130 para R$ 70 entre dois refreshes. Uma exigencia
-     * que aparece e some sozinha e pior que exigencia nenhuma: o motoboy
-     * aprende a ignora-la. O despacho e o momento mais cedo em que a entrega
-     * esta na rua, ja tem escrita propria e ja e protegido por CAS.
+     * A CORRIDA SAI INTEIRA OU NAO SAI. Se uma parada perder o CAS no meio, a
+     * transacao cai com ela: meia cadeia gravada deixaria a perna 3 saindo de
+     * uma casa que nao esta mais na ida.
      *
-     * O PRECO DISSO, escrito porque e real: a foto pode envelhecer. Pedido que
-     * for pago online depois do despacho continua pedindo codigo na porta. A
-     * saida existe e e auditada — a liberacao da loja, com motivo escrito —,
-     * e ela e melhor que uma regra que oscila.
-     *
-     * AGORA E UMA DECISAO POR PARADA, e tem de ser: cada casa tem a propria
-     * conta e o proprio ticket. Uma decisao so para a corrida exigiria codigo
-     * na casa de R$ 30 porque a outra parada era de R$ 300.
-     *
-     * `temLastro` e a pergunta que `stopPayment` nao faz: ha conta ou ticket
-     * sustentando o numero? Sem nenhum dos dois o valor e uma afirmacao sem
-     * prova, e a decisao do dono foi proteger onde o sistema esta cego.
+     * O DESPACHO TAMBEM E UMA REIVINDICACAO, porque ele ARMA o predicado da
+     * baixa. Entre o guard de status la em cima e esta escrita houve chamadas
+     * HTTP de roteirizacao (segundos): nesse intervalo a entrega pode ter sido
+     * baixada. Um update incondicional aqui devolveria a entrega para
+     * `DISPATCHED` depois de `DELIVERED` — regressao de estado terminal que
+     * rearma o claim de `completeDelivery` e reabre a porta do recebimento
+     * duplicado que aquele claim existe para fechar.
      */
-    const codigos = await Promise.all(
-      embarcam.map(async (parada) => {
+    /*
+     * A CORRIDA GANHA IDENTIDADE AQUI (26/09/2026). Uma `DeliveryRun` por
+     * saida, na MESMA transacao que carimba DISPATCHED: a corrida existe se e
+     * somente se as paradas sairam. E ela que o recolhimento trava, versiona e
+     * fecha; antes dela o painel so tinha o par `courierId + dispatchedAt`.
+     *
+     * ENTREGA SEM ENTREGADOR NA COLUNA continua sem corrida (`runId` nulo):
+     * a corrida e de UMA pessoa, e inventar uma pessoa para poder criar a
+     * linha seria pior do que a linha nao existir. O caso nao deveria
+     * acontecer em ASSIGNED, e quando acontecer fica identificavel.
+     */
+    const runId = delivery.courierId ? randomUUID() : null;
+    /*
+     * A SAIDA PELO NUCLEO CANONICO (Entregas V3 8.7): `dispatchRunWithin`
+     * trava as entregas por id, a corrida anterior (presenca declarada) e o
+     * entregador, nessa ordem, e so entao grava corrida, plano, fila e
+     * paradas. A aplicacao do plano da Sinapse passa pelo MESMO nucleo.
+     */
+    const presenca = await this.prisma.$transaction(async (tx) => {
+      const saida = await this.dispatchRunWithin(tx, {
+        tenantId,
+        branchId,
+        courierId: delivery.courierId,
+        runId,
+        actorId: actorId ?? null,
+        now: agora,
+        changeFundCents: changeFundCents ?? null,
+        writes: escritas,
+        returnLeg: medidas.returnLeg,
+        queueWrites: planoDaFila?.writes ?? [],
+        previousRun: anterior,
+        plan: { source: 'MANUAL' },
+      });
+      return saida.attested;
+    });
+
+    if (presenca && delivery.courierId) {
+      await this.audit.create({
+        tenantId,
+        branchId,
+        userId: actorId,
+        action: 'delivery.run.presence_attested',
+        entity: 'DeliveryRun',
+        entityId: presenca.runId,
+        metadata: {
+          courierId: delivery.courierId,
+          source: 'DISPATCH_ATTESTED',
+          departureRunId: runId,
+          version: presenca.version,
+        },
+      });
+      this.announceRunUpdated(
+        tenantId,
+        branchId,
+        presenca.runId,
+        presenca.version,
+      );
+    }
+
+    for (const escrita of escritas) {
+      await this.audit.create({
+        tenantId,
+        branchId,
+        userId: actorId,
+        action: 'delivery.dispatched',
+        entity: 'DeliveryOrder',
+        entityId: escrita.id,
+        metadata: {
+          courierId: delivery.courierId,
+          // A CORRIDA PERSISTIDA: e por este id que o recolhimento sera
+          // auditado, e a trilha do despacho precisa apontar para ele.
+          runId,
+          changeFundCents: changeFundCents ?? null,
+          // A presenca declarada na corrida anterior (V2-C07), quando houve.
+          previousRunPresence: presenca
+            ? { runId: presenca.runId, source: 'DISPATCH_ATTESTED' }
+            : null,
+          // A CORRIDA INTEIRA no log de cada parada: sem isto, tres linhas de
+          // auditoria no mesmo segundo nao contam que foram UMA ida so.
+          runDeliveryIds: escritas.map((item) => item.id),
+          runTriggeredBy: deliveryId,
+          runStopIndex: escritas.indexOf(escrita) + 1,
+          runStopCount: escritas.length,
+          skippedDeliveryIds: skipped.map((item) => item.id),
+          // O QUE FOI PEDIDO e O QUE VALEU, separados. `routeIndex` e a
+          // alternativa que a perna 1 REALMENTE usou; `routeIndexRequested` e
+          // o que o operador clicou. Os dois divergem quando a entrega do
+          // clique nao era a parada 1 — e e essa divergencia que o log tem de
+          // contar, senao a escolha some sem deixar rastro.
+          routeIndex: escolhaVale && escrita.id === deliveryId ? routeIndex : 0,
+          routeIndexRequested: routeIndex,
+          routeIndexApplied: escolhaVale,
+          routeSource: escrita.legSource,
+          // O que o provedor MEDIU agora, e nao o que ficou na coluna: quando a
+          // entrega ja tinha distancia cobrada, a coluna nao foi tocada, e um
+          // log que so contasse a escrita esconderia a medicao do despacho.
+          legMeters: escrita.legMeters,
+          outboundMeters: escrita.outboundMeters,
+          chargedDistanceKept: escrita.chargedDistanceKept,
+          etaMinutesCumulative: escrita.etaMinutes,
+        },
+      });
+      this.announce(tenantId, branchId, escrita.id, 'dispatch');
+    }
+
+    return {
+      ok: true as const,
+      deliveryId,
+      courierId: delivery.courierId,
+      // A corrida que acabou de nascer, para o painel ja poder abrir a ficha
+      // dela (e recolhe-la depois) sem esperar o proximo snapshot.
+      runId,
+      stops: escritas.map((escrita) => ({
+        id: escrita.id,
+        code: escrita.code,
+        customerName: escrita.customerName,
+        routeSeq: escrita.routeSeq,
+        etaMinutes: escrita.etaMinutes,
+        legMeters: escrita.legMeters,
+      })),
+      skipped,
+      /*
+       * A corrida anterior que ganhou a presenca declarada nesta saida
+       * (V2-C07), ou nulo. Aditivo: o painel de hoje nao le.
+       */
+      previousRunPresence: presenca
+        ? { runId: presenca.runId, source: 'DISPATCH_ATTESTED' as const }
+        : null,
+    };
+  }
+
+  /**
+   * AS PERNAS DE UMA SAIDA NA ORDEM DADA (Entregas V3 8.7), medidas FORA de
+   * qualquer transacao e de qualquer trava. O despacho manual mede a fila que
+   * o otimizador ordenou; a aplicacao do plano da Sinapse mede EXATAMENTE a
+   * ordem aprovada — nunca reordena (V3-AI08).
+   */
+  async measureRunLegs(
+    origin: { lat: number; lng: number },
+    stops: ReadonlyArray<{
+      latitude: number;
+      longitude: number;
+      distanceMeters: number | null;
+    }>,
+  ): Promise<MeasuredRunLegs> {
+    const pontos = stops.map((parada) => ({
+      lat: parada.latitude,
+      lng: parada.longitude,
+    }));
+    const [legs, retornoRotas, outboundFromStore] = await Promise.all([
+      Promise.all(
+        pontos.map((ponto, indice) =>
+          this.routing.routes(
+            indice === 0 ? origin : pontos[indice - 1],
+            ponto,
+          ),
+        ),
+      ),
+      this.routing.routes(pontos[pontos.length - 1], origin),
+      Promise.all(
+        stops.map((parada, indice) =>
+          parada.distanceMeters == null && indice > 0
+            ? this.routing.routes(origin, pontos[indice])
+            : Promise.resolve(null),
+        ),
+      ),
+    ]);
+    return { legs, returnLeg: retornoRotas[0] ?? null, outboundFromStore };
+  }
+
+  /*
+   * O CODIGO DA PORTA NASCE AQUI, E CONGELADO AQUI (19/09/2026).
+   *
+   * POR QUE NO DESPACHO. O "quanto receber na porta" e recalculado a cada
+   * leitura do Portal do Motoboy, sobre a conta daquele instante — se o
+   * cliente pagar R$ 60 de uma conta de R$ 130 enquanto a moto esta na rua,
+   * o numero cai de R$ 130 para R$ 70 entre dois refreshes. Uma exigencia
+   * que aparece e some sozinha e pior que exigencia nenhuma: o motoboy
+   * aprende a ignora-la. O despacho e o momento mais cedo em que a entrega
+   * esta na rua, ja tem escrita propria e ja e protegido por CAS.
+   *
+   * O PRECO DISSO, escrito porque e real: a foto pode envelhecer. Pedido que
+   * for pago online depois do despacho continua pedindo codigo na porta. A
+   * saida existe e e auditada — a liberacao da loja, com motivo escrito —,
+   * e ela e melhor que uma regra que oscila.
+   *
+   * AGORA E UMA DECISAO POR PARADA, e tem de ser: cada casa tem a propria
+   * conta e o proprio ticket. Uma decisao so para a corrida exigiria codigo
+   * na casa de R$ 30 porque a outra parada era de R$ 300.
+   *
+   * `temLastro` e a pergunta que `stopPayment` nao faz: ha conta ou ticket
+   * sustentando o numero? Sem nenhum dos dois o valor e uma afirmacao sem
+   * prova, e a decisao do dono foi proteger onde o sistema esta cego.
+   */
+  doorCodeDecisions(
+    tenantId: string,
+    branchId: string,
+    stops: ReadonlyArray<DispatchStop>,
+  ): Promise<DecisaoDoCodigo[]> {
+    return Promise.all(
+      stops.map(async (parada) => {
         const [ticketDoCodigo, contaDoCodigo] = parada.orderId
           ? await Promise.all([
               this.prisma.publicOrderTicket.findFirst({
@@ -2823,230 +4322,533 @@ export class DeliveryService {
         });
       }),
     );
+  }
 
-    /*
-     * O RELOGIO E CUMULATIVO DESDE A LOJA, e o docblock de `etaMinutes` no
-     * schema foi reescrito para dizer isso. Todo leitor do campo mede
-     * `dispatchedAt + etaMinutes`, e `dispatchedAt` e o instante em que a moto
-     * saiu — o MESMO para as paradas desta ida. Gravar a perna isolada faria a
-     * segunda casa prometer como se a moto teleportasse da loja ate la.
-     * A duracao da perna sozinha continua em `routeDurationSec`, que e o que
-     * anima o tracado.
-     */
-    let acumuladoSec = 0;
-    const escritas = embarcam.map((parada, indice) => {
-      const perna = indice === 0 ? primeira : pernas[indice][0];
-      acumuladoSec += perna.durationSec;
-      const etaCumulativo = Math.max(1, Math.round(acumuladoSec / 60));
-      const ultima = indice === embarcam.length - 1;
-      const idaDaLoja =
-        indice === 0
-          ? primeira.distanceMeters
-          : (idasDaLoja[indice]?.[0]?.distanceMeters ?? null);
-      /*
-       * `distanceMeters` SO QUANDO ESTA NULA, e sempre com a medicao propria
-       * loja->casa. Ela e a distancia COBRADA, congelada na criacao — para o
-       * pedido do link publico e a prova do que o cliente pagou. Nula significa
-       * pedido que nasceu sem cotacao previa (balcao de filial sem coordenada
-       * na epoca, canal do parceiro): ai o despacho e a primeira e unica
-       * medicao que existe, e ele preenche.
-       */
-      const cobradaAgora =
-        parada.distanceMeters == null && idaDaLoja != null
-          ? { distanceMeters: idaDaLoja }
-          : {};
-      /*
-       * A VOLTA E MEDIDA SO NA ULTIMA PARADA — E A PARADA DO MEIO DIZ ISSO
-       * COM UM ZERO, NAO COM UM NULO (19/09/2026).
-       *
-       * A parada do meio nao tem retorno: dela o motoboy vai para a proxima
-       * casa. Escrever uma volta ali afirmaria uma viagem que ninguem faz.
-       *
-       * O QUE O NULO CUSTAVA, e por isso ele saiu. `confirmReturn` resolve a
-       * volta por `input.actualReturnMeters ?? returnDistanceMeters ??
-       * distanceMeters ?? 0`. Numa coluna NULA o `??` ATRAVESSA e pousa em
-       * `distanceMeters` — a ida cobrada —, e o operador que confere a volta
-       * de uma parada do meio grava um retorno FANTASMA do tamanho da ida e um
-       * `totalTravelMeters` de ida em dobro. Corrida loja -> A (5.000 m) ->
-       * B (1.000 m) -> loja (6.000 m): 12.000 m rodados viram 10.000 m so em A
-       * mais a conta de B. O motoboy recebe por uma volta que nao existiu, e e
-       * dinheiro de verdade saindo do caixa do Luiz.
-       *
-       * ZERO NAO ATRAVESSA: `0 ?? x` e `0`. E o zero tambem e a verdade — a
-       * volta desta parada mede zero metro. O nulo continua querendo dizer
-       * "nao sei", e fica so onde ninguem mediu: as linhas nascidas antes
-       * desta frente, onde a queda para `distanceMeters` e o acerto certo
-       * (entrega sozinha, o motoboy foi e voltou).
-       *
-       * `totalTravelMeters` fica NULO na parada do meio de proposito, e
-       * EXPLICITO: `travelledMeters` entao soma ida + 0 e acerta sozinho se a
-       * ida cobrada for corrigida depois. Explicito porque a linha pode chegar
-       * aqui carregando o total de uma corrida ANTERIOR (foi despachada, saiu
-       * da corrida, voltou para a fila): sem esta escrita o total velho
-       * sobreviveria e o entregador novo receberia a quilometragem do antigo.
-       *
-       * O PRECO, escrito porque e real: se a ULTIMA parada sair da corrida
-       * depois do despacho (cancelada, ou o entregador retirado), a que virou
-       * ultima continua com zero e a volta dela nao entra na conta —
-       * subestima. E o lado seguro de errar, e a saida existe e e do operador:
-       * `actualReturnMeters` no fecho do retorno.
-       *
-       * Quando o roteirizador nao devolve a volta, `returnGeometry` fica NULA
-       * (nao ha tracado para inventar) e a distancia cai para a ida da loja —
-       * a MESMA queda que `confirmReturn` ja faz.
-       */
-      const retorno = ultima
-        ? {
-            returnGeometry: volta ? volta.geometry : Prisma.DbNull,
-            returnDistanceMeters: volta?.distanceMeters ?? idaDaLoja,
-            returnRouteDurationSec: volta?.durationSec ?? perna.durationSec,
-            totalTravelMeters:
-              (parada.distanceMeters ?? idaDaLoja) == null
-                ? null
-                : (parada.distanceMeters ?? idaDaLoja ?? 0) +
-                  (volta?.distanceMeters ?? idaDaLoja ?? 0),
-          }
-        : {
-            returnGeometry: Prisma.DbNull,
-            returnDistanceMeters: 0,
-            returnRouteDurationSec: null,
-            totalTravelMeters: null,
-          };
-      const codigo = codigos[indice];
-      return {
-        id: parada.id,
-        code: parada.code,
-        customerName: parada.customerName,
-        routeSeq: parada.routeSeq,
-        etaMinutes: etaCumulativo,
-        legMeters: perna.distanceMeters,
-        legSource: perna.source,
-        outboundMeters: idaDaLoja,
-        chargedDistanceKept: parada.distanceMeters,
+  /**
+   * O NUCLEO CANONICO DA SAIDA (Entregas V3 8.7). O despacho manual e a
+   * aplicacao do plano da Sinapse gravam a corrida por aqui, na transacao de
+   * quem chama.
+   *
+   * A PRIMEIRA ESCRITA E A LINHA NOVA DA CORRIDA, como sempre foi: um
+   * INSERT com id novo nao trava linha existente nenhuma — so a KEY SHARE que
+   * o Postgres toma nas chaves estrangeiras, compativel com todas as travas
+   * abaixo. Ela vem ANTES das travas de proposito: ate esta saida chegar a
+   * elas, atribuir outra parada ao mesmo entregador nao espera por ela
+   * (V2-C07 sob concorrencia); quem sai depois ve a corrida desta na
+   * checagem final.
+   *
+   * AS TRAVAS, NESTA ORDEM, E SEMPRE ANTES DE QUALQUER OUTRA ESCRITA:
+   *   1. todas as entregas que a saida escreve (as que embarcam e a fila
+   *      replanejada), por id (`lockDeliveriesInIdOrder`);
+   *   2. a corrida anterior, quando a presenca e declarada (so o manual);
+   *   3. o entregador, `FOR NO KEY UPDATE` (`lockCourierForNoKeyUpdate`).
+   * E a ordem do Recolher (conta -> entregas por id -> corrida ->
+   * entregador). Antes o despacho escrevia as paradas na ordem da rota e o
+   * Recolher as travava por id: duas saidas com paradas em comum podiam se
+   * travar em cruz. Depois do entregador, nenhuma entrega nova e travada.
+   *
+   * `revalidate` roda sob as tres travas, antes das escritas das paradas: e
+   * onde a aplicacao do plano confere versao, prontidao, presenca (sem contar
+   * a corrida que esta saida acabou de inserir), composicao e carga (tudo ou
+   * nada). O despacho manual nao passa nada: o CAS por parada continua sendo
+   * a guarda dele, como sempre.
+   */
+  async dispatchRunWithin(
+    tx: Prisma.TransactionClient,
+    input: DispatchRunInput,
+  ): Promise<{ attested: { runId: string; version: number } | null }> {
+    const { tenantId, branchId, courierId, runId, now: agora } = input;
+    const escritas = input.writes;
+    const actorId = input.actorId;
+
+    // A CORRIDA NOVA PRIMEIRO, antes das travas (ver acima): linha nova, sem
+    // trava em linha existente.
+    if (runId && courierId) {
+      const plano = input.plan ?? { source: 'MANUAL' as const };
+      await tx.deliveryRun.create({
         data: {
-          status: 'DISPATCHED' as const,
+          id: runId,
+          tenantId,
+          branchId,
+          courierId,
           dispatchedAt: agora,
-          // A ENTREGA SAI LIMPA. Hoje isto e no-op — `unassign` ja zera os
-          // carimbos e nenhum outro caminho leva DISPATCHED de volta a ASSIGNED
-          // —, e e de proposito que esteja nos DOIS lugares: quem sair para a
-          // rua com relato de outra pessoa nasce mentindo no painel e no
-          // portal, e o proximo caminho que devolver uma entrega para a fila
-          // nao vai lembrar desta lista.
-          ...COURIER_REPORT_RESET,
-          // O codigo sai do sorteio ja decidido. Quando a regra nao exige, os
-          // dois campos ficam NULOS de proposito: nulo quer dizer "nao exige".
-          deliveryCode: codigo.exige ? sortearCodigoDaPorta() : null,
-          deliveryCodeReason: codigo.motivo,
-          version: { increment: 1 },
-          // A PERNA, e nao a ida da loja: e ela que desenha a linha continua.
-          routeGeometry: perna.geometry,
-          routeDurationSec: perna.durationSec,
-          plannedLegMeters: perna.distanceMeters,
-          plannedEtaMinutes: etaCumulativo,
-          etaMinutes: etaCumulativo,
-          ...cobradaAgora,
-          routeSource: perna.source,
-          routeChoiceIndex: perna.index,
-          routeLabel: perna.label,
-          routeCongestion: perna.congestion,
-          routeComputedAt: agora,
-          ...retorno,
-        } satisfies Prisma.DeliveryOrderUpdateInput,
-      };
-    });
-
-    /*
-     * FORMA DE CALLBACK, E NAO ARRAY. `$transaction([...])` e INCOMPATIVEL com
-     * a transacao ambiente que a idempotencia abre em volta de toda mutacao
-     * HTTP — o proxy do `PrismaService` lanca
-     * `IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK` quando o argumento nao
-     * e funcao. Ver o comentario longo em `optimizeCourierRoute`: foi esse
-     * mesmo erro que virou "clico em atribuir e nao acontece nada".
-     *
-     * A CORRIDA SAI INTEIRA OU NAO SAI. Se uma parada perder o CAS no meio, a
-     * transacao cai com ela: meia cadeia gravada deixaria a perna 3 saindo de
-     * uma casa que nao esta mais na ida.
-     *
-     * O DESPACHO TAMBEM E UMA REIVINDICACAO, porque ele ARMA o predicado da
-     * baixa. Entre o guard de status la em cima e esta escrita houve chamadas
-     * HTTP de roteirizacao (segundos): nesse intervalo a entrega pode ter sido
-     * baixada. Um update incondicional aqui devolveria a entrega para
-     * `DISPATCHED` depois de `DELIVERED` — regressao de estado terminal que
-     * rearma o claim de `completeDelivery` e reabre a porta do recebimento
-     * duplicado que aquele claim existe para fechar.
-     */
-    await this.prisma.$transaction(async (tx) => {
-      for (const escrita of escritas) {
-        const gravada = await tx.deliveryOrder.updateMany({
-          where: { id: escrita.id, tenantId, branchId, status: 'ASSIGNED' },
-          data: escrita.data,
-        });
-        if (gravada.count !== 1) {
-          throw new ConflictException(
-            'Esta entrega mudou de estado durante o despacho. Recarregue a Central de Rotas.',
-          );
-        }
-      }
-      if (delivery.courierId) {
-        await tx.courier.update({
-          where: { id: delivery.courierId },
-          data: { status: 'ON_ROUTE' },
-        });
-      }
-    });
-
-    for (const escrita of escritas) {
-      await this.audit.create({
-        tenantId,
-        branchId,
-        userId: actorId,
-        action: 'delivery.dispatched',
-        entity: 'DeliveryOrder',
-        entityId: escrita.id,
-        metadata: {
-          courierId: delivery.courierId,
-          // A CORRIDA INTEIRA no log de cada parada: sem isto, tres linhas de
-          // auditoria no mesmo segundo nao contam que foram UMA ida so.
-          runDeliveryIds: escritas.map((item) => item.id),
-          runTriggeredBy: deliveryId,
-          runStopIndex: escritas.indexOf(escrita) + 1,
-          runStopCount: escritas.length,
-          skippedDeliveryIds: skipped.map((item) => item.id),
-          // O QUE FOI PEDIDO e O QUE VALEU, separados. `routeIndex` e a
-          // alternativa que a perna 1 REALMENTE usou; `routeIndexRequested` e
-          // o que o operador clicou. Os dois divergem quando a entrega do
-          // clique nao era a parada 1 — e e essa divergencia que o log tem de
-          // contar, senao a escolha some sem deixar rastro.
-          routeIndex: escolhaVale && escrita.id === deliveryId ? routeIndex : 0,
-          routeIndexRequested: routeIndex,
-          routeIndexApplied: escolhaVale,
-          routeSource: escrita.legSource,
-          // O que o provedor MEDIU agora, e nao o que ficou na coluna: quando a
-          // entrega ja tinha distancia cobrada, a coluna nao foi tocada, e um
-          // log que so contasse a escrita esconderia a medicao do despacho.
-          legMeters: escrita.legMeters,
-          outboundMeters: escrita.outboundMeters,
-          chargedDistanceKept: escrita.chargedDistanceKept,
-          etaMinutesCumulative: escrita.etaMinutes,
+          dispatchedBy: actorId,
+          changeFundCents: input.changeFundCents,
+          planRevision: 1,
+          /*
+           * DE ONDE VEIO A COMPOSICAO (8.7, V3-AI08): o operador montou
+           * (`MANUAL`) ou a decisao da Sinapse aprovada virou esta saida
+           * (`SINAPSE`, com a decisao, o plano, a ordem aprovada e o digest).
+           * Uma decisao, no maximo uma corrida (indice unico parcial).
+           */
+          planSource: plano.source,
+          ...(plano.source === 'SINAPSE'
+            ? {
+                planDecisionId: plano.decisionId,
+                planId: plano.planId,
+                planStopIds: [...plano.stopIds],
+                planDigest: plano.digest,
+              }
+            : {}),
         },
       });
-      this.announce(tenantId, branchId, escrita.id, 'dispatch');
     }
 
-    return {
-      ok: true as const,
-      deliveryId,
-      courierId: delivery.courierId,
-      stops: escritas.map((escrita) => ({
-        id: escrita.id,
-        code: escrita.code,
-        customerName: escrita.customerName,
-        routeSeq: escrita.routeSeq,
-        etaMinutes: escrita.etaMinutes,
-        legMeters: escrita.legMeters,
-      })),
-      skipped,
+    await lockDeliveriesInIdOrder(tx, tenantId, branchId, [
+      ...escritas.map((escrita) => escrita.id),
+      ...(courierId ? (input.queueWrites ?? []).map((write) => write.id) : []),
+    ]);
+
+    /*
+     * A PRESENCA DECLARADA na corrida que estava voltando: `returnedAt`,
+     * quem viu e por onde (`DISPATCH_ATTESTED`). First-write-wins — se o
+     * Recolher registrou antes, a hora dele fica. A versao sobe para o
+     * If-Match do cartao envelhecer. NADA de dinheiro: nenhuma parada, conta
+     * ou caixa e tocado, e a corrida continua aberta para o Recolher.
+     *
+     * ANTES da linha do entregador, de proposito: e a ordem do Recolher
+     * (corrida -> entregador, ao liberar a pessoa). As duas escritas em
+     * ordens opostas poderiam se travar em cruz.
+     */
+    let attested: { runId: string; version: number } | null = null;
+    if (courierId && runId && input.previousRun) {
+      const marcou = await markRunReturnedWithin(tx, {
+        tenantId,
+        branchId,
+        runId: input.previousRun.runId,
+        returnedAt: agora,
+        returnedBy: actorId,
+        source: 'DISPATCH_ATTESTED',
+      });
+      if (marcou) {
+        await tx.deliveryRun.updateMany({
+          where: { id: input.previousRun.runId, tenantId, branchId },
+          data: { version: { increment: 1 } },
+        });
+        const linha = await tx.deliveryRun.findFirst({
+          where: { id: input.previousRun.runId, tenantId, branchId },
+          select: { version: true },
+        });
+        attested = {
+          runId: input.previousRun.runId,
+          version: linha?.version ?? 0,
+        };
+      }
+    }
+
+    if (courierId) {
+      await lockCourierForNoKeyUpdate(tx, tenantId, branchId, courierId);
+    }
+    if (input.revalidate) await input.revalidate(tx);
+
+    if (runId && courierId) {
+      /*
+       * A REVISAO 1 DO PLANO (Entregas V3 5.2), na mesma transacao que cria
+       * a corrida: o que foi publicado ao entregador na saida — sequencia,
+       * pernas medidas agora e a volta. E contra ela que o replanejamento
+       * (5.5) compara e numera.
+       */
+      const documento = buildDispatchPlanDocument({
+        departedAt: agora,
+        stops: escritas.map((escrita) => ({
+          id: escrita.id,
+          code: escrita.code,
+          attemptNo: escrita.attemptNo + 1,
+          leg: escrita.leg,
+        })),
+        returnLeg: input.returnLeg,
+      });
+      await tx.deliveryRunPlanRevision.create({
+        data: {
+          tenantId,
+          branchId,
+          runId,
+          courierId,
+          revision: documento.revision,
+          baseRevision: documento.baseRevision,
+          state: documento.state,
+          reason: documento.reason,
+          startPoint: documento.startPoint as unknown as Prisma.InputJsonValue,
+          sequence: documento.sequence as unknown as Prisma.InputJsonValue,
+          legs: documento.legs as unknown as Prisma.InputJsonValue,
+          createdBy: actorId,
+          createdAt: agora,
+          appliedBy: actorId,
+          appliedAt: agora,
+        },
+      });
+    }
+    /*
+     * A FILA PLANEJADA ANTES DA ROTEIRIZACAO e gravada so agora, sob a mesma
+     * transacao da saida (CAS da fila: so linha que continua ASSIGNED para
+     * este entregador). As paradas que embarcam ganham `DISPATCHED` logo
+     * abaixo, com a mesma `routeSeq`; a que fica na bancada guarda a posicao
+     * planejada.
+     */
+    if (courierId && input.queueWrites && input.queueWrites.length > 0) {
+      await persistQueueOrder(
+        tx,
+        { tenantId, branchId, courierId },
+        input.queueWrites,
+      );
+    }
+    for (const escrita of escritas) {
+      const esperada = input.expectedVersions?.get(escrita.id);
+      const gravada = await tx.deliveryOrder.updateMany({
+        where: {
+          id: escrita.id,
+          tenantId,
+          branchId,
+          status: 'ASSIGNED',
+          // A aplicacao do plano confere tambem a versao (8.7).
+          ...(esperada === undefined ? {} : { version: esperada }),
+        },
+        // `runId` fica FORA de `escrita.data` de proposito: aquele objeto e
+        // conferido como `DeliveryOrderUpdateInput` (a forma relacional), e a
+        // chave estrangeira crua so cabe na forma "unchecked" do
+        // `updateMany` — que e exatamente a que este `data` assume aqui.
+        data: { ...escrita.data, runId },
+      });
+      if (gravada.count !== 1) {
+        throw new ConflictException(
+          'Esta entrega mudou de estado durante o despacho. Recarregue a Central de Rotas.',
+        );
+      }
+    }
+    if (!courierId || !runId) return { attested: null };
+    // `updateMany` com tenant/filial no WHERE: a escrita e sobre uma pessoa,
+    // cuja linha esta travada desde antes da primeira escrita.
+    await tx.courier.updateMany({
+      where: { id: courierId, tenantId, branchId },
+      data: { status: 'ON_ROUTE' },
+    });
+    /*
+     * A CHECAGEM REFEITA SOB A TRAVA. Entre a pergunta la em cima e esta
+     * transacao houve roteirizacao (segundos): outra saida do MESMO
+     * entregador pode ter commitado nesse intervalo com uma fila que nao
+     * cruza a desta (a parada atribuida depois da leitura dela). O CAS de
+     * ASSIGNED nao ve isso. Com a linha do entregador travada, a outra ja
+     * commitou ou ainda vai esperar por esta — e a corrida dela, se estiver
+     * na rua, aparece aqui. A corrida que esta saida acabou de criar e a
+     * mais recente, entao qualquer corrida VOLTANDO de antes esta superada
+     * por ela; so uma corrida ainda ON_ROUTE sobra, e ela derruba esta
+     * saida inteira.
+     */
+    const concorrente = await readActiveRun(tx, tenantId, branchId, courierId, {
+      excludeRunId: runId,
+    });
+    if (concorrente) throw courierRunActiveConflict(concorrente);
+    return { attested };
+  }
+
+  /**
+   * A AGENDA DOS PEDIDOS QUE O DESPACHO VAI EMBARCAR (27/09/2026, C02): a hora
+   * agendada e a partir de quando cada um pode sair, pelas fontes reais e
+   * pela politica que ja existe (`dispatchNotBeforeOf`).
+   *
+   * Em lote e so quando precisa: o ticket publico e lido numa consulta para
+   * todos os pedidos do link, filtrada aos agendados (indice
+   * `[tenantId, branchId, scheduledFor]`); o preparo da filial so e lido se
+   * algum deles for agendado. Pedido imediato nao custa consulta nenhuma.
+   */
+  private async scheduleFactsByOrder(
+    tenantId: string,
+    branchId: string,
+    orders: ReadonlyArray<{
+      orderId: string;
+      origin?: OrderOrigin | null;
+      channelLink?: ChannelScheduleFact | null;
+    }>,
+    now: Date,
+  ): Promise<
+    Array<{
+      orderId: string;
+      scheduledFor: Date | null;
+      notBefore: Date | null;
+    }>
+  > {
+    const publicOrderIds = orders
+      .filter((order) => order.origin === OrderOrigin.PUBLIC_LINK)
+      .map((order) => order.orderId);
+    const ticketScheduledFor = new Map<string, Date>();
+    if (publicOrderIds.length > 0) {
+      const tickets = await this.prisma.publicOrderTicket.findMany({
+        where: {
+          tenantId,
+          branchId,
+          orderId: { in: publicOrderIds },
+          scheduledFor: { not: null },
+        },
+        select: { orderId: true, scheduledFor: true },
+      });
+      for (const ticket of tickets) {
+        if (ticket.orderId && ticket.scheduledFor) {
+          ticketScheduledFor.set(ticket.orderId, ticket.scheduledFor);
+        }
+      }
+    }
+    // O MESMO preparo maximo que a caixa de entrada usa para promover o
+    // ticket agendado (`publicStorePrepMinutesMax`, padrao 40).
+    const prepMinutesMax =
+      ticketScheduledFor.size > 0
+        ? ((
+            await this.prisma.branchSettings.findFirst({
+              where: { tenantId, branchId },
+              select: { publicStorePrepMinutesMax: true },
+            })
+          )?.publicStorePrepMinutesMax ?? DEFAULT_PREP_MINUTES_MAX)
+        : DEFAULT_PREP_MINUTES_MAX;
+    return orders.map((order) => {
+      const facts = {
+        ticketScheduledFor: ticketScheduledFor.get(order.orderId) ?? null,
+        channelLink: order.channelLink ?? null,
+      };
+      return {
+        orderId: order.orderId,
+        scheduledFor: scheduledForOf(facts),
+        notBefore: dispatchNotBeforeOf({ ...facts, prepMinutesMax, now }),
+      };
+    });
+  }
+
+  /**
+   * A COMPOSICAO DA SAIDA, sem escrever nada (Entregas V3 5.6, V2-U05): a fila
+   * planejada deste entregador, as paradas que embarcam e as que ficam, com o
+   * motivo. O despacho decide por ela, e o planejador a mostra antes do
+   * clique (`routeOptions`), para o `expectedStopIds` que volta no despacho
+   * ser exatamente o que o operador viu.
+   */
+  private async planDispatchComposition(
+    tenantId: string,
+    branchId: string,
+    delivery: Awaited<ReturnType<DeliveryService['find']>>,
+    deliveryId: string,
+    origin: { lat: number; lng: number },
+    agoraDoDespacho: Date,
+  ) {
+    /*
+     * A ORDEM FRESCA VEM PRIMEIRO. O otimizador e quem sabe encaixar uma
+     * entrega atribuida ha dez segundos na fila deste entregador; despachar
+     * sobre uma `routeSeq` velha encadearia as pernas na ordem de ontem.
+     *
+     * PLANEJADA, E NAO GRAVADA (Entregas V3 5.2). Ate aqui o despacho chamava
+     * `optimizeCourierRoute`, que ESCREVIA a fila dentro da transacao ambiente
+     * da idempotencia e deixava as linhas ASSIGNED travadas enquanto o
+     * roteirizador respondia (segundos). Agora a fila e so planejada aqui
+     * (`planQueueOrder`, puro), a roteirizacao corre sem trava nenhuma, e a
+     * escrita da fila entra na transacao da saida, junto com o resto.
+     */
+    const planoDaFila = delivery.courierId
+      ? planQueueOrder(
+          origin,
+          await this.prisma.deliveryOrder.findMany({
+            where: {
+              tenantId,
+              branchId,
+              courierId: delivery.courierId,
+              status: { in: ['ASSIGNED', 'DISPATCHED'] },
+            },
+            select: {
+              id: true,
+              latitude: true,
+              longitude: true,
+              status: true,
+              routeSeq: true,
+            },
+          }),
+        )
+      : null;
+    const seqPlanejada = new Map(
+      (planoDaFila?.writes ?? []).map((w) => [w.id, w.routeSeq] as const),
+    );
+
+    /*
+     * A CORRIDA E O CONJUNTO ASSIGNED DESTE ENTREGADOR, na ordem da fila.
+     *
+     * ASSIGNED quer dizer "a comida esta na loja e e dele": e exatamente o que
+     * cabe na bolsa desta ida. Quem ja esta DISPATCHED e a ida ANTERIOR — foi
+     * despachado com a propria cadeia e nao se mexe mais nele (a regra de
+     * `a-rota-de-quem-ja-saiu-nao-muda.spec.ts`).
+     *
+     * `routeSeq` manda e o id desempata: a MESMA regra de `buildCourierRunView`
+     * (`courier-run.ts`). Duas verdades sobre "qual e a proxima parada" seriam
+     * o mesmo defeito por outro caminho.
+     */
+    const lidas = delivery.courierId
+      ? await this.prisma.deliveryOrder.findMany({
+          where: {
+            tenantId,
+            branchId,
+            courierId: delivery.courierId,
+            status: 'ASSIGNED',
+          },
+          orderBy: [{ routeSeq: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            code: true,
+            customerName: true,
+            orderId: true,
+            latitude: true,
+            longitude: true,
+            distanceMeters: true,
+            totalCents: true,
+            paymentStatus: true,
+            paymentMethod: true,
+            routeSeq: true,
+            attemptNo: true,
+          },
+        })
+      : [];
+    /*
+     * NA ORDEM DO PLANO DA FILA, e nao na do banco: a fila planejada ainda nao
+     * foi gravada. A parada que o plano nao conhece (atribuida entre as duas
+     * leituras) vai para o fim, na ordem de antes — e o CAS da fila, na
+     * transacao, nao a toca.
+     */
+    const corrida = lidas
+      .map((parada) => ({
+        ...parada,
+        routeSeq: seqPlanejada.get(parada.id) ?? parada.routeSeq,
+      }))
+      .sort(
+        (a, b) =>
+          (seqPlanejada.has(a.id) ? 0 : 1) - (seqPlanejada.has(b.id) ? 0 : 1) ||
+          (a.routeSeq ?? Number.MAX_SAFE_INTEGER) -
+            (b.routeSeq ?? Number.MAX_SAFE_INTEGER) ||
+          a.id.localeCompare(b.id),
+      );
+    /*
+     * ENTREGA SEM ENTREGADOR NA COLUNA nao deveria existir em ASSIGNED, mas se
+     * existir ela ainda pode sair: vira uma corrida de uma parada so, com a
+     * mesma cadeia trivial de antes. Inventar um entregador aqui seria pior.
+     */
+    const paradas =
+      corrida.length > 0
+        ? corrida
+        : [
+            {
+              id: delivery.id,
+              code: delivery.code,
+              customerName: delivery.customerName,
+              orderId: delivery.orderId,
+              latitude: delivery.latitude,
+              longitude: delivery.longitude,
+              distanceMeters: delivery.distanceMeters,
+              totalCents: delivery.totalCents,
+              paymentStatus: delivery.paymentStatus,
+              paymentMethod: delivery.paymentMethod,
+              routeSeq: delivery.routeSeq,
+              attemptNo: delivery.attemptNo,
+            },
+          ];
+    if (!paradas.some((parada) => parada.id === deliveryId)) {
+      // A entrega do clique saiu da fila entre a leitura e agora (outro tablet
+      // tirou o entregador, cancelou ou despachou). Recarregar e a saida.
+      throw new ConflictException(
+        'Esta entrega mudou de estado durante o despacho. Recarregue a Central de Rotas.',
+      );
+    }
+
+    /*
+     * O FORNO DECIDE QUEM EMBARCA, E NAO QUEM CANCELA A IDA.
+     *
+     * A pergunta e a mesma do guard la em cima; a consequencia e outra. A
+     * entrega do clique ja respondeu — nao se pergunta duas vezes. Parada sem
+     * pedido vinculado (balcao, telefone) nao tem forno para esperar. Pedido
+     * que nao aparece na consulta segue a MESMA leniencia do guard (`order &&`):
+     * quem nao existe nao segura ninguem.
+     */
+    const pedidosDaCorrida = paradas
+      .map((parada) => parada.orderId)
+      .filter(
+        (orderId): orderId is string =>
+          typeof orderId === 'string' && orderId !== delivery.orderId,
+      );
+    const pedidos =
+      pedidosDaCorrida.length > 0
+        ? await this.prisma.order.findMany({
+            where: { id: { in: pedidosDaCorrida }, tenantId, branchId },
+            select: {
+              id: true,
+              status: true,
+              origin: true,
+              channelLink: { select: DISPATCH_CHANNEL_LINK_SELECT },
+            },
+          })
+        : [];
+    const statusDoPedido = new Map<string, string>(
+      pedidos.map((pedido) => [pedido.id, pedido.status as string]),
+    );
+    /*
+     * A MESMA PERGUNTA DO CLIQUE, com a consequencia das outras paradas
+     * (27/09/2026, C02/C08): a parada cuja logistica e do parceiro, ou cujo
+     * pedido agendado ainda nao chegou a janela, FICA — nomeada em `skipped`
+     * com o motivo — e a corrida sai com o resto. Recusar a ida inteira por
+     * causa de um agendado de amanha seria segurar na bancada o que esta
+     * pronto para agora.
+     */
+    const vinculoDoPedido = new Map(
+      pedidos.map((pedido) => [pedido.id, pedido.channelLink] as const),
+    );
+    const agendaDoPedido = new Map(
+      (
+        await this.scheduleFactsByOrder(
+          tenantId,
+          branchId,
+          pedidos.map((pedido) => ({ orderId: pedido.id, ...pedido })),
+          agoraDoDespacho,
+        )
+      ).map((agenda) => [agenda.orderId, agenda]),
+    );
+    // O predicado UNICO do despacho e da Sinapse (8.2), com a consequencia
+    // das outras paradas: o motivo nomeia quem fica. Na juncao com o 5.6 ele
+    // mora aqui, na composicao que o despacho E o planejador leem.
+    const motivoParaFicar = (
+      parada: (typeof paradas)[number],
+    ): DepartureBlockReason | null => {
+      if (parada.id === deliveryId) return null;
+      if (!parada.orderId) return null;
+      return departureEligibility(
+        {
+          orderId: parada.orderId,
+          orderStatus: statusDoPedido.get(parada.orderId),
+          channelLink: vinculoDoPedido.get(parada.orderId) ?? null,
+          notBefore: agendaDoPedido.get(parada.orderId)?.notBefore ?? null,
+        },
+        agoraDoDespacho,
+      );
     };
+    const prontaParaSair = (parada: (typeof paradas)[number]) =>
+      motivoParaFicar(parada) === null;
+    const embarcam = paradas.filter(prontaParaSair);
+    const skipped = paradas.flatMap((parada) => {
+      const reason = motivoParaFicar(parada);
+      if (reason === null) return [];
+      const agenda = parada.orderId
+        ? agendaDoPedido.get(parada.orderId)
+        : undefined;
+      return [
+        {
+          id: parada.id,
+          // NOMEADO de proposito: "uma entrega ficou" nao e informacao. O
+          // operador precisa saber QUAL sacola continua na bancada.
+          code: parada.code,
+          customerName: parada.customerName,
+          orderStatus: parada.orderId
+            ? (statusDoPedido.get(parada.orderId) ?? null)
+            : null,
+          reason,
+          // So no agendado: a hora combinada e a partir de quando sai.
+          ...(reason === 'SCHEDULED_NOT_DUE' && agenda?.notBefore
+            ? {
+                scheduledFor: agenda.scheduledFor?.toISOString() ?? null,
+                notBefore: agenda.notBefore.toISOString(),
+              }
+            : {}),
+        },
+      ];
+    });
+    return { planoDaFila, embarcam, skipped };
   }
 
   async routeOptions(tenantId: string, branchId: string, deliveryId: string) {
@@ -3065,14 +4867,49 @@ export class DeliveryService {
     if (branch?.latitude == null || branch.longitude == null) {
       throw new BadRequestException('Filial sem coordenadas de origem');
     }
-    const routes = await this.routing.routes(
-      { lat: branch.latitude, lng: branch.longitude },
-      { lat: delivery.latitude, lng: delivery.longitude },
-    );
+    const origin = { lat: branch.latitude, lng: branch.longitude };
+    /*
+     * A COMPOSICAO DA SAIDA (Entregas V3 5.6, V2-U05): as sacolas que saem
+     * junto e as que ficam, pela MESMA conta do despacho. O planejador mostra
+     * a lista e devolve os ids em `expectedStopIds`; se ela mudar ate o
+     * clique, o despacho recusa sem escrever nada. Sem entregador (PENDING)
+     * nao ha corrida para compor.
+     */
+    const [routes, composition] = await Promise.all([
+      this.routing.routes(origin, {
+        lat: delivery.latitude,
+        lng: delivery.longitude,
+      }),
+      delivery.status === 'ASSIGNED' && delivery.courierId
+        ? this.planDispatchComposition(
+            tenantId,
+            branchId,
+            delivery,
+            deliveryId,
+            origin,
+            new Date(),
+          )
+        : null,
+    ]);
     const fastest = routes[0]?.durationSec ?? 0;
     return {
       deliveryId,
       computedAt: new Date().toISOString(),
+      composition: composition
+        ? {
+            stops: composition.embarcam.map((stop) => ({
+              id: stop.id,
+              code: stop.code,
+              customerName: stop.customerName,
+            })),
+            skipped: composition.skipped.map((stop) => ({
+              id: stop.id,
+              code: stop.code,
+              customerName: stop.customerName,
+              reason: stop.reason,
+            })),
+          }
+        : null,
       options: routes.map((route) => ({
         ...route,
         geometry: thinGeometry(route.geometry, 600),
@@ -3159,6 +4996,7 @@ export class DeliveryService {
     const preflight = await this.prisma.deliveryOrder.findFirst({
       where: { id: deliveryId, tenantId, branchId },
       select: {
+        orderId: true,
         order: {
           select: {
             origin: true,
@@ -3218,332 +5056,647 @@ export class DeliveryService {
       );
       if (!lockedDelivery)
         throw new NotFoundException('Entrega não encontrada');
-
-      const delivery = await tx.deliveryOrder.findFirstOrThrow({
-        where: { id: deliveryId, tenantId, branchId },
-        include: { order: { select: { bill: { select: { id: true } } } } },
-      });
-      const billRef = delivery.order?.bill;
-      if (!billRef) {
-        throw new BadRequestException(
-          'A entrega não possui uma conta vinculada',
-        );
-      }
-      if (billRef.id !== preflightBillId) {
-        throw new ConflictException({
-          code: 'DELIVERY_BILL_CHANGED',
-          message: 'A conta da entrega mudou. Recarregue antes de baixar.',
-        });
-      }
-
       /*
-       * O CODIGO DA PORTA VALE TAMBEM AQUI — e esta e a porta que ele nao
-       * cobrava.
-       *
-       * Havia DUAS portas para terminar a mesma entrega, com atrito
-       * diferente. O "Entreguei" do motoboy consulta as colunas do codigo e
-       * recusa com `DELIVERY_CODE_REQUIRED`; esta baixa nao olhava NENHUMA
-       * delas e fechava com `DELIVERED` + `settledAt` com o codigo pendente,
-       * sem motivo escrito e sem autor. O operador que clica "Baixar" —
-       * cinquenta vezes por noite, sem mais nada em mente — passava por cima
-       * da prova, e em dezembro nao havia uma linha dizendo por que aquela
-       * entrega passou sem ela. Entre duas portas, a operacao escolhe sempre
-       * a mais facil; se a mais facil e a que nao deixa rastro, a prova morre
-       * sozinha, sem ninguem decidir mata-la.
-       *
-       * ENTAO A PORTA E UMA SO, e ela deixa rastro. A recusa NOMEIA a saida:
-       * quem precisa mesmo terminar (cliente sem bateria, tentativas
-       * estouradas) usa "Liberar sem o código", que grava autor, hora e
-       * motivo. Nao ha menos caminhos do que antes — ha o mesmo caminho, com
-       * a assinatura de quem assumiu.
-       *
-       * A LEITURA E A TRAVADA, nao a do preflight: entre uma e outra o
-       * motoboy pode ter acertado o codigo, e recusar uma entrega ja provada
-       * seria mandar o operador recarregar a toa.
-       *
-       * O VALOR DO CODIGO NAO ENTRA NA MENSAGEM. Quem baixa no balcao nao
-       * precisa saber o numero para decidir — precisa saber que ele nao foi
-       * conferido.
-       *
-       * A OUTRA SAIDA DESTE METODO, `settlePartnerPaidDelivery`, nao precisa
-       * da mesma guarda: pedido de parceiro nao abre `PublicOrderTicket`,
-       * entao ele nunca recebe codigo no despacho (ver `clientePodeLer` la).
+       * OS INSUMOS DO PEDIDO INTEIRO, UMA VEZ, EM ORDEM GLOBAL (V3). A baixa
+       * pode consumir em DOIS momentos na mesma transacao: `ON_ITEM_DELIVERED`
+       * (a conclusao fisica, quando o motoboy ainda nao tocou) e
+       * `ON_BILL_CLOSED` (dentro de `closeBillWithin`). Cada um ordena as
+       * travas so dentro de si; a pre-trava do superconjunto (todo item ainda
+       * nao baixado) faz as duas escreverem so em linha ja segura, na ordem
+       * conta -> entrega -> insumos da hierarquia.
        */
-      if (codigoPendente(delivery)) {
-        throw new ConflictException({
-          code: 'DELIVERY_CODE_REQUIRED',
-          message:
-            'Esta entrega ainda espera o código da porta: o entregador não confirmou com o cliente. Se ela precisa seguir assim mesmo, use "Liberar sem o código" e escreva o motivo.',
-        });
+      if (preflight.orderId) {
+        await this.lockSettlementStockWithin(tx, actor, [preflight.orderId]);
       }
-
-      // O CAS continua sendo a prova de um vencedor, mesmo com as linhas
-      // travadas: qualquer caminho novo que ignore o lock ainda perde no WHERE.
-      //
-      // ELE PERGUNTA DUAS COISAS, E AGORA PERGUNTA CADA UMA PELO CAMPO DELA.
-      // "Ja saiu da loja?" e estado, e o status responde. "Ninguem recebeu
-      // ainda?" e DINHEIRO, e quem responde e `settledAt` — ate aqui o status
-      // respondia as duas, porque `DELIVERED` e `settledAt` nasciam no mesmo
-      // instante, logo abaixo. Esta e A PORTA POR ONDE O DINHEIRO ENTRA: se
-      // ela continuasse perguntando so o status, bastaria a marca de entrega
-      // existir sem acerto para o claim afetar zero linhas e o operador levar
-      // 409 "ja foi baixada" sobre dinheiro que nunca entrou.
-      //
-      // Enquanto nenhum caminho gravar `deliveredAt` sem `settledAt`, o
-      // conjunto e o mesmo de `status: 'DISPATCHED'`: DISPATCHED sempre tem
-      // `settledAt` nulo e DELIVERED sempre o tem gravado.
-      const claimed = await tx.deliveryOrder.updateMany({
-        where: {
-          id: deliveryId,
-          tenantId,
-          branchId,
-          status: { in: ['DISPATCHED', 'DELIVERED'] },
-          settledAt: null,
-        },
-        data: {
-          status: 'DELIVERED',
-          // PRESERVA a chegada real quando ela existe.
-          //
-          // Ate o link do entregador existir, ninguem estava na porta para
-          // reportar e `arrivedAt` era um marcador gravado junto com a entrega.
-          // Agora ele pode ser a hora de verdade, e sobrescreve-la custaria
-          // duas coisas: o TEMPO DE PORTA (chegou -> entregou), que e a unica
-          // medida que separa "a rua esta lenta" de "o predio nao atende"; e a
-          // ORDEM no parceiro — `dueTransitions` dispara
-          // REPORT_ARRIVED_AT_DESTINATION por este campo, e reescreve-lo aqui
-          // faria o iFood receber "cheguei" DEPOIS de "entreguei".
-          //
-          // E, quando nem a chegada foi relatada mas a ENTREGA foi, a porta
-          // ainda tem hora: quem disse "entreguei" estava la. `deliveredAt` e
-          // um limite superior honesto para `arrivedAt`, e infinitamente
-          // melhor que `now` — que e a hora em que o operador abriu a gaveta,
-          // as vezes uma hora depois, e faria o tempo de porta nascer negativo.
-          arrivedAt: delivery.arrivedAt ?? delivery.deliveredAt ?? now,
-          // PRESERVA O RELOGIO DA PORTA, pelo mesmo motivo da chegada.
-          //
-          // Quando o motoboy tocou "Entreguei", a entrega tem hora — a dele, na
-          // porta do cliente. Esta baixa e o momento do DINHEIRO, que pode
-          // acontecer muito depois, quando ele volta e o operador conta o que
-          // veio. Sobrescrever aqui apagaria a unica hora real de entrega que o
-          // sistema tem e devolveria a mentira antiga, em que toda entrega
-          // parece ter acontecido no instante em que o caixa foi conferido:
-          // o tempo medio de entrega inflaria pela espera da volta, e a
-          // pontualidade reprovaria motoboy que chegou no prazo.
-          deliveredAt: delivery.deliveredAt ?? now,
-          settledAt: now,
-          version: { increment: 1 },
-        },
+      /*
+       * O NUCLEO DA BAIXA E UM SO (26/09/2026). Tudo o que acontece daqui ate
+       * a conta fechada — codigo da porta, claim CAS, estoque, conclusao do
+       * pedido, parcelas, caixa — mora em `settleDeliveryWithin`, que o
+       * recolhimento por corrida chama parada a parada dentro da transacao
+       * DELE. Uma segunda copia da regra de dinheiro divergiria na primeira
+       * correcao feita so numa; aqui a baixa unitaria e a corrida sao o mesmo
+       * caminho com travas de tamanhos diferentes.
+       */
+      return this.settleDeliveryWithin(tx, {
+        tenantId,
+        branchId,
+        deliveryId,
+        actor,
+        now,
+        input,
+        idempotencyKeyId,
+        billId: preflightBillId,
+        source: 'OPERATOR_SETTLE',
+        ingredientsPreLocked: true,
       });
-      if (claimed.count !== 1) {
-        await this.rejectLostSettlementClaim(
-          tx,
-          tenantId,
-          branchId,
-          deliveryId,
-        );
-      }
-
-      // O MOMENTO DE ENTREGA DO PEDIDO DA LOJA COM CORRIDA (11/09/2026).
-      //
-      // Homologacao do iFood: o passe parou de concluir pedido de entrega da
-      // loja publica com corrida — ele vai ate PRONTO, e quem conclui e esta
-      // baixa. Ate aqui o "Entregue ao salao" era o gatilho de
-      // ON_ITEM_DELIVERED desses itens, e esse e o momento PADRAO da filial.
-      // Na MESMA transacao: se a baixa de estoque recusar, a entrega reverte
-      // inteira. So loja publica: o pedido interno continua concluido pelo
-      // passe, e o do iFood tem a matriz de autoridade e o CON.
-      const ehPedidoDaLoja =
-        preflight.order?.origin === OrderOrigin.PUBLIC_LINK;
-      const stockChanges = ehPedidoDaLoja
-        ? await this.consumeDeliveredItemsWithin(
-            tx,
-            actor,
-            tenantId,
-            branchId,
-            delivery.orderId,
-          )
-        : [];
-      // E A MESMA BAIXA CONCLUI O PEDIDO. Sem isto, tirar o pedido do passe o
-      // deixava READY para sempre: "So atrasados" e `lateCount` eternos, a
-      // comanda contando como producao aberta no `liveSnapshot` dos relatorios
-      // e nunca aparecendo no historico do passe. Ver
-      // `concludeRouteOrderWithin`.
-      if (ehPedidoDaLoja) {
-        await this.concludeRouteOrderWithin(
-          tx,
-          actor,
-          tenantId,
-          branchId,
-          delivery.orderId,
-          now,
-        );
-      }
-
-      // O DINHEIRO É RELIDO AQUI DENTRO, sob a trava da conta adquirida antes
-      // da entrega. Cancelamento e pagamento seguem a mesma ordem.
-      const bill = await tx.bill.findFirstOrThrow({
-        where: { id: billRef.id, tenantId, branchId },
-        select: { id: true, status: true, totalCents: true, paidCents: true },
-      });
-
-      const remainingCents = Math.max(0, bill.totalCents - bill.paidCents);
-      const prepaid = remainingCents === 0;
-      const parts = prepaid ? [] : settlementParts(input, remainingCents);
-
-      const tenderedCents = parts.reduce(
-        (sum, part) => sum + part.tenderedCents,
-        0,
-      );
-      const changeCents = parts.reduce(
-        (sum, part) => sum + part.changeCents,
-        0,
-      );
-
-      let cashRegisterId: string | null = null;
-      let paymentId: string | null = null;
-      if (!prepaid) {
-        // O caixa é travado FOR SHARE dentro da mesma transação: fechar o caixa
-        // pede trava de update, então nenhum fechamento passa na frente de um
-        // recebimento que está prestes a se vincular a ele.
-        const openCashRegister = await lockOpenCashRegisterForPayment(
-          tx,
-          tenantId,
-          branchId,
-        );
-        if (!openCashRegister) {
-          throw new BadRequestException(
-            'Abra o caixa antes de receber e baixar uma entrega',
-          );
-        }
-        cashRegisterId = openCashRegister.id;
-        /*
-         * UM REGISTRO POR PARCELA, na MESMA transacao ja travada.
-         *
-         * "Metade PIX, metade dinheiro" nao tinha representacao: o DTO tinha um
-         * metodo escalar e a baixa exigia que ele cobrisse o saldo inteiro. A
-         * saida de campo era fechar a conta por outro caminho e deixar a
-         * entrega inconsistente — a venda aparecia no caixa e a corrida ficava
-         * em `awaitingSettlement` para sempre.
-         *
-         * SO A PRIMEIRA PARCELA CARREGA A CHAVE DE IDEMPOTENCIA. Nao e
-         * descuido: `ExternalPaymentRecord` tem unique
-         * `[tenantId, branchId, idempotencyKeyId]`, entao duas parcelas com a
-         * mesma chave sao fisicamente impossiveis sem afrouxar um unique que
-         * protege TODOS os outros caminhos de pagamento do sistema. O que amarra
-         * as parcelas umas as outras e a transacao: ou entram todas, ou nao
-         * entra nenhuma. A recuperacao do retry acha a primeira e a confere
-         * contra `settlementPaymentId` da entrega.
-         */
-        for (const [index, part] of parts.entries()) {
-          const payment = await tx.externalPaymentRecord.create({
-            data: {
-              tenantId,
-              branchId,
-              billId: bill.id,
-              idempotencyKeyId: index === 0 ? idempotencyKeyId : null,
-              cashRegisterId: openCashRegister.id,
-              method: part.method,
-              amountCents: part.amountCents,
-              tenderedCents: part.tenderedCents,
-              changeCents: part.changeCents,
-              note:
-                input.proofNote?.trim() ||
-                `Recebido na entrega ${delivery.code}`,
-              createdBy: actorId,
-            },
-            select: { id: true },
-          });
-          paymentId = paymentId ?? payment.id;
-        }
-      }
-
-      // 3. FECHAMENTO PELO CAMINHO CANÔNICO. Um `tx.bill.update` aqui fecharia
-      // a conta sem o gatilho de estoque da filial (`ON_BILL_CLOSED`) e sem o
-      // evento `bill.closed` — o pedido saía, o dinheiro entrava e o insumo
-      // continuava no sistema até o inventário do fim do mês. Na MESMA
-      // transação: se a baixa de estoque recusar, a baixa da entrega reverte
-      // inteira, dinheiro incluído.
-      if (bill.status !== BillStatus.CLOSED) {
-        await this.bills.closeBillWithin(tx, actor, {
-          billId: bill.id,
-          orderId: delivery.orderId,
-          tableSessionId: null,
-          source: DELIVERY_CLOSE_SOURCE,
-          closedAt: now,
-          ...(prepaid ? {} : { paidCents: bill.totalCents }),
-        });
-      } else if (!prepaid) {
-        // Conta já fechada por outro caminho com saldo em aberto. O dinheiro
-        // que acabou de entrar precisa aparecer, mas o gatilho e o evento de
-        // fechamento já rodaram: repeti-los duplicaria o evento sem fechar
-        // nada de novo.
-        await tx.bill.update({
-          where: { id: bill.id },
-          data: { paidCents: bill.totalCents },
-        });
-      }
-
-      const settled = await tx.deliveryOrder.update({
-        where: { id: deliveryId },
-        data: {
-          paymentStatus: prepaid ? 'PREPAID' : 'PAID_AT_DOOR',
-          // Uma parcela, um metodo. Em pagamento dividido a coluna fica nula de
-          // proposito: escolher um dos dois nomearia como forma de pagamento da
-          // entrega algo que cobriu metade dela. As parcelas inteiras estao nos
-          // `ExternalPaymentRecord`, que e onde o caixa le.
-          paymentMethod: parts.length === 1 ? parts[0].method : null,
-          amountReceivedCents: prepaid ? 0 : remainingCents,
-          changeCents,
-          settlementPaymentId: paymentId,
-          deliveryProofNote: input.proofNote?.trim() || null,
-        },
-      });
-
-      return {
-        settled,
-        prepaid,
-        remainingCents,
-        tenderedCents,
-        changeCents,
-        cashRegisterId,
-        parts,
-        stockChanges,
-      };
     });
 
-    await this.audit.create({
+    await this.audit.create(
+      this.settlementAuditEntry(tenantId, branchId, actorId, settlement),
+    );
+    await this.afterSettlementCommitted(tenantId, branchId, actor, settlement);
+    return this.settlementResponse(settlement.settled);
+  }
+
+  /**
+   * O NUCLEO DA BAIXA COM DINHEIRO, sobre o `tx` do chamador.
+   *
+   * PRE-CONDICAO: a conta (`params.billId`) e a entrega ja estao TRAVADAS
+   * `FOR UPDATE` por quem chama, nesta ordem (conta -> entrega). A baixa
+   * unitaria trava as duas logo antes; o recolhimento trava TODAS as contas e
+   * TODAS as paradas da corrida, em ordem determinista, e so entao entra aqui
+   * para cada parada.
+   *
+   * O CAIXA e a unica trava decidida por parametro: `undefined` quer dizer
+   * "trave aqui, se houver dinheiro" (a baixa unitaria); `{ id }` quer dizer
+   * "ja travei FOR SHARE, use este" (o recolhimento, que trava o caixa uma
+   * vez para a corrida inteira); `null` quer dizer "nao ha caixa aberto" — e
+   * se mesmo assim a parada tiver saldo, a baixa recusa como sempre recusou.
+   *
+   * `refreshRun` (padrao verdadeiro): a baixa unitaria de uma parada COM
+   * corrida recalcula o fechamento da corrida (`refreshRunClosureWithin`),
+   * para o caminho legado e o novo convergirem na mesma linha. O
+   * recolhimento passa `false` porque fecha a corrida ele mesmo, no fim.
+   */
+  async settleDeliveryWithin(
+    tx: Prisma.TransactionClient,
+    params: {
+      tenantId: string;
+      branchId: string;
+      deliveryId: string;
+      actor: JwtPayload;
+      now: Date;
+      input: CompleteDeliveryDto;
+      idempotencyKeyId: string | null;
+      billId: string;
+      /** Quem aceita o fato quando a parada ainda estava em rota (V3). */
+      source?: Extract<
+        PhysicalEffectsSource,
+        'OPERATOR_SETTLE' | 'RUN_COLLECT'
+      >;
+      /** O chamador ja pre-travou os insumos do pedido (V3). */
+      ingredientsPreLocked?: boolean;
+      cashRegister?: { id: string } | null;
+      /** A nota do `ExternalPaymentRecord`; sem ela vale a prova/`Recebido na entrega`. */
+      paymentNote?: string | null;
+      refreshRun?: boolean;
+    },
+  ): Promise<SettlementOutcome> {
+    const { tenantId, branchId, deliveryId, actor, now, input } = params;
+    const actorId = actor.sub;
+    const delivery = await tx.deliveryOrder.findFirstOrThrow({
+      where: { id: deliveryId, tenantId, branchId },
+      include: { order: { select: { bill: { select: { id: true } } } } },
+    });
+    const billRef = delivery.order?.bill;
+    if (!billRef) {
+      throw new BadRequestException('A entrega não possui uma conta vinculada');
+    }
+    if (billRef.id !== params.billId) {
+      throw new ConflictException({
+        code: 'DELIVERY_BILL_CHANGED',
+        message: 'A conta da entrega mudou. Recarregue antes de baixar.',
+      });
+    }
+
+    /*
+     * O CODIGO DA PORTA VALE TAMBEM AQUI — e esta e a porta que ele nao
+     * cobrava.
+     *
+     * Havia DUAS portas para terminar a mesma entrega, com atrito
+     * diferente. O "Entreguei" do motoboy consulta as colunas do codigo e
+     * recusa com `DELIVERY_CODE_REQUIRED`; esta baixa nao olhava NENHUMA
+     * delas e fechava com `DELIVERED` + `settledAt` com o codigo pendente,
+     * sem motivo escrito e sem autor. O operador que clica "Baixar" —
+     * cinquenta vezes por noite, sem mais nada em mente — passava por cima
+     * da prova, e em dezembro nao havia uma linha dizendo por que aquela
+     * entrega passou sem ela. Entre duas portas, a operacao escolhe sempre
+     * a mais facil; se a mais facil e a que nao deixa rastro, a prova morre
+     * sozinha, sem ninguem decidir mata-la.
+     *
+     * ENTAO A PORTA E UMA SO, e ela deixa rastro. A recusa NOMEIA a saida:
+     * quem precisa mesmo terminar (cliente sem bateria, tentativas
+     * estouradas) usa "Liberar sem o código", que grava autor, hora e
+     * motivo. Nao ha menos caminhos do que antes — ha o mesmo caminho, com
+     * a assinatura de quem assumiu.
+     *
+     * A LEITURA E A TRAVADA, nao a do preflight: entre uma e outra o
+     * motoboy pode ter acertado o codigo, e recusar uma entrega ja provada
+     * seria mandar o operador recarregar a toa.
+     *
+     * O VALOR DO CODIGO NAO ENTRA NA MENSAGEM. Quem baixa no balcao nao
+     * precisa saber o numero para decidir — precisa saber que ele nao foi
+     * conferido.
+     *
+     * A OUTRA SAIDA DESTE METODO, `settlePartnerPaidWithin`, nao precisa
+     * da mesma guarda: pedido de parceiro nao abre `PublicOrderTicket`,
+     * entao ele nunca recebe codigo no despacho (ver `clientePodeLer` la).
+     */
+    if (codigoPendente(delivery)) {
+      throw new ConflictException({
+        code: 'DELIVERY_CODE_REQUIRED',
+        message:
+          'Esta entrega ainda espera o código da porta: o entregador não confirmou com o cliente. Se ela precisa seguir assim mesmo, use "Liberar sem o código" e escreva o motivo.',
+      });
+    }
+    /*
+     * A TENTATIVA ENCERRADA NAO SE BAIXA (Entregas V3 4.5, §2.3). A loja
+     * autorizou a volta da mercadoria: a comida esta na moto, a caminho da
+     * loja, e "baixar" aqui registraria dinheiro e estoque de uma entrega que
+     * nao aconteceu. Se o cliente apareceu e recebeu (D9), quem diz e o
+     * "Entreguei" do motoboy, que limpa a marca; senao o Recolher recebe a
+     * comida de volta.
+     */
+    if (delivery.attemptEndedAt) {
+      throw new ConflictException({
+        code: 'DELIVERY_ATTEMPT_ENDED',
+        message:
+          'A loja encerrou esta tentativa e a mercadoria está voltando. Receba-a no recolhimento; se o cliente recebeu, o entregador conclui pelo portal.',
+      });
+    }
+
+    // O CAS continua sendo a prova de um vencedor, mesmo com as linhas
+    // travadas: qualquer caminho novo que ignore o lock ainda perde no WHERE.
+    //
+    // ELE PERGUNTA DUAS COISAS, E PERGUNTA CADA UMA PELO CAMPO DELA.
+    // "Ja saiu da loja?" e estado, e o status responde. "Ninguem recebeu
+    // ainda?" e DINHEIRO, e quem responde e `settledAt`. Esta e A PORTA POR
+    // ONDE O DINHEIRO ENTRA: se ela perguntasse so o status, bastaria a marca
+    // de entrega existir sem acerto (o toque do motoboy, desde 19/09/2026)
+    // para o claim afetar zero linhas e o operador levar 409 "ja foi baixada"
+    // sobre dinheiro que nunca entrou.
+    const claimed = await tx.deliveryOrder.updateMany({
+      where: {
+        id: deliveryId,
+        tenantId,
+        branchId,
+        status: { in: ['DISPATCHED', 'DELIVERED'] },
+        settledAt: null,
+        // A tentativa encerrada perde aqui tambem, mesmo que o guard acima
+        // tenha lido antes de outra escrita (4.5).
+        attemptEndedAt: null,
+      },
+      data: {
+        status: 'DELIVERED',
+        // PRESERVA a chegada real quando ela existe.
+        //
+        // Ate o link do entregador existir, ninguem estava na porta para
+        // reportar e `arrivedAt` era um marcador gravado junto com a entrega.
+        // Agora ele pode ser a hora de verdade, e sobrescreve-la custaria
+        // duas coisas: o TEMPO DE PORTA (chegou -> entregou), que e a unica
+        // medida que separa "a rua esta lenta" de "o predio nao atende"; e a
+        // ORDEM no parceiro — `dueTransitions` dispara
+        // REPORT_ARRIVED_AT_DESTINATION por este campo, e reescreve-lo aqui
+        // faria o iFood receber "cheguei" DEPOIS de "entreguei".
+        //
+        // E, quando nem a chegada foi relatada mas a ENTREGA foi, a porta
+        // ainda tem hora: quem disse "entreguei" estava la. `deliveredAt` e
+        // um limite superior honesto para `arrivedAt`, e infinitamente
+        // melhor que `now` — que e a hora em que o operador abriu a gaveta,
+        // as vezes uma hora depois, e faria o tempo de porta nascer negativo.
+        arrivedAt: delivery.arrivedAt ?? delivery.deliveredAt ?? now,
+        // PRESERVA O RELOGIO DA PORTA, pelo mesmo motivo da chegada.
+        //
+        // Quando o motoboy tocou "Entreguei", a entrega tem hora — a dele, na
+        // porta do cliente. Esta baixa e o momento do DINHEIRO, que pode
+        // acontecer muito depois, quando ele volta e o operador conta o que
+        // veio. Sobrescrever aqui apagaria a unica hora real de entrega que o
+        // sistema tem e devolveria a mentira antiga, em que toda entrega
+        // parece ter acontecido no instante em que o caixa foi conferido:
+        // o tempo medio de entrega inflaria pela espera da volta, e a
+        // pontualidade reprovaria motoboy que chegou no prazo.
+        deliveredAt: delivery.deliveredAt ?? now,
+        settledAt: now,
+        version: { increment: 1 },
+      },
+    });
+    if (claimed.count !== 1) {
+      await this.rejectLostSettlementClaim(tx, tenantId, branchId, deliveryId);
+    }
+
+    /*
+     * A CONCLUSAO FISICA E DO NUCLEO, E NAO DESTA BAIXA (V3, 27/09/2026).
+     *
+     * Ate a V3 era aqui — e SO aqui — que o pedido da loja com corrida virava
+     * ENTREGUE e o estoque `ON_ITEM_DELIVERED` saia: com o caixa fechado ou o
+     * pagamento nao recebido, o pedido ficava PRONTO para sempre enquanto o
+     * cliente ja via "Entregue". Agora o fato fisico conclui na propria
+     * transacao do "Entreguei" (`CourierLinkService.reportDelivered`), e esta
+     * baixa chama o MESMO nucleo como consumidor idempotente:
+     *
+     *   - o motoboy ja tocou: tudo ja esta concluido e baixado; no-op;
+     *   - a parada ainda estava em rota: esta baixa E o aceite do fato (o
+     *     claim acima acabou de gravar DELIVERED com a hora), e o nucleo
+     *     conclui e baixa agora, com a mesma regra.
+     *
+     * Quem decide se ha efeito e a matriz de autoridade do passe, nao a
+     * origem lida aqui: iFood e pedido interno recebem so o fato. Uma recusa
+     * DETERMINISTICA do estoque nao reverte mais a baixa — o dinheiro entra, a
+     * pendencia fica gravada e alertada (politica de falha da V3). O
+     * `ON_BILL_CLOSED` continua no fechamento canonico logo abaixo, e so ele
+     * pode recusar a baixa inteira: e o momento financeiro.
+     */
+    const physical = await this.physical.applyEffectsWithin(tx, {
+      tenantId,
+      branchId,
+      deliveryId,
+      actor: userDomainActor(actor),
+      source: params.source ?? 'OPERATOR_SETTLE',
+      ingredientsPreLocked: params.ingredientsPreLocked,
+    });
+    const stockChanges = physical.stockChanges;
+
+    // O DINHEIRO É RELIDO AQUI DENTRO, sob a trava da conta adquirida antes
+    // da entrega. Cancelamento e pagamento seguem a mesma ordem.
+    const bill = await tx.bill.findFirstOrThrow({
+      where: { id: billRef.id, tenantId, branchId },
+      select: { id: true, status: true, totalCents: true, paidCents: true },
+    });
+
+    const remainingCents = Math.max(0, bill.totalCents - bill.paidCents);
+    const prepaid = remainingCents === 0;
+    const parts = prepaid ? [] : settlementParts(input, remainingCents);
+
+    const tenderedCents = parts.reduce(
+      (sum, part) => sum + part.tenderedCents,
+      0,
+    );
+    const changeCents = parts.reduce((sum, part) => sum + part.changeCents, 0);
+
+    let cashRegisterId: string | null = null;
+    const paymentIds: string[] = [];
+    if (!prepaid) {
+      // O caixa é travado FOR SHARE dentro da mesma transação: fechar o caixa
+      // pede trava de update, então nenhum fechamento passa na frente de um
+      // recebimento que está prestes a se vincular a ele. Quando o chamador
+      // ja travou (o recolhimento, uma vez para a corrida), reusa-se a trava.
+      const openCashRegister =
+        params.cashRegister === undefined
+          ? await lockOpenCashRegisterForPayment(tx, tenantId, branchId)
+          : params.cashRegister;
+      if (!openCashRegister) {
+        throw new BadRequestException(
+          'Abra o caixa antes de receber e baixar uma entrega',
+        );
+      }
+      cashRegisterId = openCashRegister.id;
+      /*
+       * UM REGISTRO POR PARCELA, na MESMA transacao ja travada.
+       *
+       * "Metade PIX, metade dinheiro" nao tinha representacao: o DTO tinha um
+       * metodo escalar e a baixa exigia que ele cobrisse o saldo inteiro. A
+       * saida de campo era fechar a conta por outro caminho e deixar a
+       * entrega inconsistente — a venda aparecia no caixa e a corrida ficava
+       * em `awaitingSettlement` para sempre.
+       *
+       * SO A PRIMEIRA PARCELA CARREGA A CHAVE DE IDEMPOTENCIA. Nao e
+       * descuido: `ExternalPaymentRecord` tem unique
+       * `[tenantId, branchId, idempotencyKeyId]`, entao duas parcelas com a
+       * mesma chave sao fisicamente impossiveis sem afrouxar um unique que
+       * protege TODOS os outros caminhos de pagamento do sistema. O que amarra
+       * as parcelas umas as outras e a transacao: ou entram todas, ou nao
+       * entra nenhuma. A recuperacao do retry acha a primeira e a confere
+       * contra `settlementPaymentId` da entrega. No recolhimento por corrida
+       * vale o mesmo unique: a chave do comando so entra na primeira parcela
+       * da PRIMEIRA parada, e as demais ficam amarradas pela transacao e pelo
+       * recibo da corrida na nota.
+       */
+      for (const [index, part] of parts.entries()) {
+        const payment = await tx.externalPaymentRecord.create({
+          data: {
+            tenantId,
+            branchId,
+            billId: bill.id,
+            idempotencyKeyId: index === 0 ? params.idempotencyKeyId : null,
+            cashRegisterId: openCashRegister.id,
+            method: part.method,
+            amountCents: part.amountCents,
+            tenderedCents: part.tenderedCents,
+            changeCents: part.changeCents,
+            note:
+              params.paymentNote ??
+              (input.proofNote?.trim() ||
+                `Recebido na entrega ${delivery.code}`),
+            createdBy: actorId,
+          },
+          select: { id: true },
+        });
+        paymentIds.push(payment.id);
+      }
+    }
+    const paymentId = paymentIds[0] ?? null;
+
+    // 3. FECHAMENTO PELO CAMINHO CANÔNICO. Um `tx.bill.update` aqui fecharia
+    // a conta sem o gatilho de estoque da filial (`ON_BILL_CLOSED`) e sem o
+    // evento `bill.closed` — o pedido saía, o dinheiro entrava e o insumo
+    // continuava no sistema até o inventário do fim do mês. Na MESMA
+    // transação: se a baixa de estoque recusar, a baixa da entrega reverte
+    // inteira, dinheiro incluído.
+    if (bill.status !== BillStatus.CLOSED) {
+      await this.bills.closeBillWithin(tx, actor, {
+        billId: bill.id,
+        orderId: delivery.orderId,
+        tableSessionId: null,
+        source: DELIVERY_CLOSE_SOURCE,
+        closedAt: now,
+        ...(prepaid ? {} : { paidCents: bill.totalCents }),
+      });
+    } else if (!prepaid) {
+      // Conta já fechada por outro caminho com saldo em aberto. O dinheiro
+      // que acabou de entrar precisa aparecer, mas o gatilho e o evento de
+      // fechamento já rodaram: repeti-los duplicaria o evento sem fechar
+      // nada de novo.
+      await tx.bill.update({
+        where: { id: bill.id, tenantId, branchId },
+        data: { paidCents: bill.totalCents },
+      });
+    }
+
+    /*
+     * A PARTE QUE JA ENTROU NA PORTA (Entregas V3 4.5, PAY03). A parada
+     * recebida em parte num recolhimento anterior (`PARTIAL_AT_DOOR`) e
+     * quitada agora — pelo resto na porta ou porque o resto chegou pela conta
+     * — continua sendo dinheiro DA PORTA: `PAID_AT_DOOR`, com o recebido
+     * somando a parte de antes. Rotular como pre-pago apagaria o que o motoboy
+     * recebeu.
+     */
+    const doorPartBefore =
+      delivery.paymentStatus === 'PARTIAL_AT_DOOR'
+        ? (delivery.amountReceivedCents ?? 0)
+        : 0;
+    const settled = await tx.deliveryOrder.update({
+      where: { id: deliveryId, tenantId, branchId },
+      data: {
+        paymentStatus:
+          prepaid && doorPartBefore === 0 ? 'PREPAID' : 'PAID_AT_DOOR',
+        // Uma parcela, um metodo. Em pagamento dividido a coluna fica nula de
+        // proposito: escolher um dos dois nomearia como forma de pagamento da
+        // entrega algo que cobriu metade dela. As parcelas inteiras estao nos
+        // `ExternalPaymentRecord`, que e onde o caixa le.
+        paymentMethod: parts.length === 1 ? parts[0].method : null,
+        amountReceivedCents: (prepaid ? 0 : remainingCents) + doorPartBefore,
+        changeCents,
+        settlementPaymentId: paymentId,
+        deliveryProofNote: input.proofNote?.trim() || null,
+      },
+    });
+
+    // A PARADA TEM CORRIDA: a baixa unitaria recalcula o fechamento dela, para
+    // a corrida fechar tambem quando o operador acerta parada a parada — o
+    // caminho legado e o novo convergem na mesma linha.
+    let runUpdate: SettlementOutcome['runUpdate'] = null;
+    if (settled.runId && (params.refreshRun ?? true)) {
+      const refreshed = await refreshRunClosureWithin(tx, {
+        tenantId,
+        branchId,
+        runId: settled.runId,
+        now,
+        actorId,
+        // Se esta baixa fechar a corrida, o recibo leva as referencias exatas
+        // dela (todas as parcelas, o caixa), e nao uma releitura por conta.
+        settledStop: {
+          deliveryId,
+          paymentIds: [...paymentIds],
+          cashRegisterId,
+          parts: parts.map((part) => ({ ...part })),
+          commandId: params.idempotencyKeyId,
+        },
+      });
+      if (refreshed.version !== null) {
+        runUpdate = {
+          runId: settled.runId,
+          version: refreshed.version,
+          receipt: refreshed.receipt,
+        };
+      }
+    }
+
+    return {
+      settled,
+      prepaid,
+      remainingCents,
+      tenderedCents,
+      changeCents,
+      cashRegisterId,
+      paymentId,
+      paymentIds,
+      parts,
+      stockChanges,
+      physical,
+      runUpdate,
+    };
+  }
+
+  /**
+   * A LINHA DE AUDITORIA DA BAIXA, uma para os dois caminhos. As parcelas
+   * INTEIRAS no diario: numa baixa dividida, um metodo escalar aqui esconderia
+   * metade do dinheiro de quem for auditar. `extra` e o que o recolhimento
+   * acrescenta (a corrida, o recibo); nunca PII.
+   */
+  settlementAuditEntry(
+    tenantId: string,
+    branchId: string,
+    actorId: string,
+    outcome: SettlementOutcome,
+    extra: Record<string, string | number | boolean | null> = {},
+  ): CreateAuditLogInput {
+    return {
       tenantId,
       branchId,
       userId: actorId,
       action: 'delivery.settled',
       entity: 'DeliveryOrder',
-      entityId: deliveryId,
+      entityId: outcome.settled.id,
       metadata: {
-        courierId: settlement.settled.courierId,
-        paymentStatus: settlement.prepaid ? 'PREPAID' : 'PAID_AT_DOOR',
-        // As parcelas INTEIRAS no diario: numa baixa dividida, um metodo
-        // escalar aqui esconderia metade do dinheiro de quem for auditar.
-        payments: settlement.parts.map((part) => ({
+        courierId: outcome.settled.courierId,
+        runId: outcome.settled.runId ?? null,
+        paymentStatus: outcome.prepaid ? 'PREPAID' : 'PAID_AT_DOOR',
+        payments: outcome.parts.map((part) => ({
           method: part.method,
           amountCents: part.amountCents,
           tenderedCents: part.tenderedCents,
           changeCents: part.changeCents,
         })),
-        receivedCents: settlement.prepaid ? 0 : settlement.remainingCents,
-        tenderedCents: settlement.tenderedCents,
-        changeCents: settlement.changeCents,
-        cashRegisterId: settlement.cashRegisterId,
+        receivedCents: outcome.prepaid ? 0 : outcome.remainingCents,
+        tenderedCents: outcome.tenderedCents,
+        changeCents: outcome.changeCents,
+        cashRegisterId: outcome.cashRegisterId,
+        ...extra,
       },
-    });
-    // Trilha e aviso de estoque DEPOIS do commit, como faz o passe da cozinha.
-    if (this.stock && settlement.stockChanges.length > 0) {
-      await this.stock.auditConsumption(actor, settlement.stockChanges, {
-        deliveryId,
+    };
+  }
+
+  /**
+   * A PRE-TRAVA DO ESTOQUE DE VARIAS BAIXAS NA MESMA TRANSACAO (27/09/2026,
+   * R1-4). O recolhimento chama `settleDeliveryWithin` parada a parada, e cada
+   * baixa trava os ingredientes do SEU pedido em ordem — em ordem por parada,
+   * nao no total. Duas corridas com ingredientes cruzados, recolhidas ao mesmo
+   * tempo, fechavam um ciclo (40P01). Com esta chamada UMA vez, antes do laco,
+   * todo ingrediente que as baixas podem tocar ja esta travado na ordem global
+   * do estoque, e cada baixa so escreve em linha que a transacao ja segura.
+   *
+   * PRE-CONDICAO: as contas e as paradas ja travadas (conta -> entrega), como
+   * na baixa; o estoque vem depois delas, como sempre veio. Nao baixa nada.
+   * Sem `StockService` injetado (specs por posicao) nao ha baixa de estoque
+   * neste servico, e nao ha o que pre-travar.
+   */
+  async lockSettlementStockWithin(
+    tx: Prisma.TransactionClient,
+    actor: StockActor,
+    orderIds: readonly string[],
+  ): Promise<string[]> {
+    if (!this.stock || orderIds.length === 0) return [];
+    return this.stock.lockPendingIngredientsWithin(tx, actor, orderIds);
+  }
+
+  /**
+   * O QUE SO PODE ACONTECER DEPOIS DO COMMIT da baixa: a trilha de estoque
+   * (como faz o passe da cozinha) e o aviso a Central. Publico porque o
+   * recolhimento por corrida commita UMA transacao e so entao roda isto para
+   * cada parada que baixou.
+   */
+  async afterSettlementCommitted(
+    tenantId: string,
+    branchId: string,
+    actor: JwtPayload,
+    outcome: SettlementOutcome,
+  ) {
+    if (this.stock && outcome.stockChanges.length > 0) {
+      await this.stock.auditConsumption(actor, outcome.stockChanges, {
+        deliveryId: outcome.settled.id,
         scope: 'delivery',
       });
     }
-    this.announce(tenantId, branchId, deliveryId, 'settle');
-    return this.settlementResponse(settlement.settled);
+    this.announce(tenantId, branchId, outcome.settled.id, 'settle');
+    // O que a conclusao fisica fez nesta baixa (quando fez): comanda e pedido
+    // para a cozinha e o salao, e o alerta de pendencia.
+    this.physical.announce(outcome.physical);
+    // A corrida mudou junto (fechamento recalculado pelo caminho unitario): a
+    // ficha dela no painel precisa saber, com a versao nova — e o caixa, com a
+    // revisao que o fechamento acrescentou ao recibo.
+    if (outcome.runUpdate) {
+      this.announceRunUpdated(
+        tenantId,
+        branchId,
+        outcome.runUpdate.runId,
+        outcome.runUpdate.version,
+      );
+      if (outcome.runUpdate.receipt) {
+        this.announceRunReceiptRevised(
+          tenantId,
+          branchId,
+          outcome.runUpdate.receipt,
+        );
+      }
+    }
+  }
+
+  /**
+   * QUAIS PARADAS DESTE CONJUNTO JA ACONTECERAM E NAO CONCLUIRAM (V3) — o
+   * predicado unico de `physical-completion-selector.ts`, sobre o `tx` do
+   * chamador. O recolhimento pergunta pelas paradas da corrida dele.
+   */
+  pendingPhysicalEffectsWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    deliveryIds: readonly string[],
+  ): Promise<PendingPhysicalEffect[]> {
+    return findPendingPhysicalEffects(
+      tx,
+      { tenantId, branchId },
+      { deliveryIds, limit: Math.max(1, deliveryIds.length) },
+    );
+  }
+
+  /**
+   * RECUPERAR OS EFEITOS DE UM FATO JA ACEITO (V3) —
+   * `POST /delivery/:id/physical-effects/apply`.
+   *
+   * A saida de uma pendencia: o insumo que faltou entrou no estoque, ou a
+   * entrega e legada. Trava conta -> entrega, rele e chama o MESMO nucleo do
+   * "Entreguei", com o operador como autor. Idempotente: sem nada pendente, e
+   * um no-op. Nao cria fato: entrega que nao esta entregue recebe 409.
+   */
+  async applyPhysicalEffects(
+    user: JwtPayload,
+    deliveryId: string,
+  ): Promise<PhysicalEffectsReceipt> {
+    const actor = userDomainActor(user);
+    const { tenantId, branchId } = actor;
+    const preflight = await this.prisma.deliveryOrder.findFirst({
+      where: { id: deliveryId, tenantId, branchId },
+      select: { order: { select: { bill: { select: { id: true } } } } },
+    });
+    if (!preflight) throw new NotFoundException('Entrega não encontrada');
+    const billId = preflight.order?.bill?.id ?? null;
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      if (billId && !(await lockBillForUpdate(tx, tenantId, branchId, billId)))
+        throw new NotFoundException('Conta não encontrada');
+      if (!(await lockDeliveryForUpdate(tx, tenantId, branchId, deliveryId)))
+        throw new NotFoundException('Entrega não encontrada');
+      const current = await tx.deliveryOrder.findFirst({
+        where: { id: deliveryId, tenantId, branchId },
+        select: {
+          status: true,
+          deliveredAt: true,
+          order: { select: { bill: { select: { id: true } } } },
+        },
+      });
+      if (!current) throw new NotFoundException('Entrega não encontrada');
+      if ((current.order?.bill?.id ?? null) !== billId) {
+        throw new ConflictException({
+          code: 'DELIVERY_BILL_CHANGED',
+          message: 'A conta da entrega mudou. Recarregue antes de reaplicar.',
+        });
+      }
+      if (current.status !== 'DELIVERED' || !current.deliveredAt) {
+        throw new ConflictException({
+          code: 'DELIVERY_PHYSICAL_FACT_MISSING',
+          message:
+            'Esta entrega ainda não foi entregue: não há fato físico para aplicar.',
+        });
+      }
+      return this.physical.applyEffectsWithin(tx, {
+        tenantId,
+        branchId,
+        deliveryId,
+        actor,
+        source: 'OPERATOR_RECOVERY',
+      });
+    });
+
+    await this.physical.recordStockAudit(outcome);
+    if (DeliveryPhysicalCompletion.changed(outcome) || outcome.pending) {
+      await this.audit.create({
+        tenantId,
+        branchId,
+        userId: user.sub,
+        action: 'delivery.physical_effects.recovered',
+        entity: 'DeliveryOrder',
+        entityId: deliveryId,
+        metadata: {
+          orderId: outcome.orderId,
+          authority: outcome.authority,
+          concludedItemIds: outcome.concludedItemIds,
+          consumedItemIds: outcome.consumedItemIds,
+          pendingReason: outcome.pending?.reason ?? null,
+        },
+      });
+    }
+    this.physical.announce(outcome);
+    return {
+      ok: true,
+      deliveryId,
+      authority: outcome.authority,
+      skipped: outcome.skipped,
+      concludedTicketCount: outcome.concludedTickets.length,
+      concludedItemCount: outcome.concludedItemIds.length,
+      orderStatus: outcome.orderStatus,
+      consumedItemCount: outcome.consumedItemIds.length,
+      pending: outcome.pending,
+    };
   }
 
   /**
@@ -3562,6 +5715,7 @@ export class DeliveryService {
     actor: JwtPayload,
   ): Promise<DeliverySettlementResult> {
     const now = new Date();
+    let runUpdate: SettlementOutcome['runUpdate'] = null;
     const settled = await this.prisma.$transaction(async (tx) => {
       const lockedDelivery = await lockDeliveryForUpdate(
         tx,
@@ -3571,64 +5725,154 @@ export class DeliveryService {
       );
       if (!lockedDelivery)
         throw new NotFoundException('Entrega não encontrada');
-      const delivery = await tx.deliveryOrder.findFirstOrThrow({
-        where: { id: deliveryId, tenantId, branchId },
-        select: { arrivedAt: true, deliveredAt: true },
-      });
-      // Mesma porta de dinheiro da baixa normal, mesma separacao: o status
-      // diz que ja saiu da loja, `settledAt` diz que ninguem baixou ainda.
-      //
-      // E os mesmos dois relogios preservados, pelos mesmos motivos escritos
-      // na baixa normal: a chegada real do motoboy e a hora em que ele disse
-      // "entreguei". Esta copia existe porque o pedido pago no aplicativo nao
-      // abre conta aqui e nao passa pela baixa normal — mas a verdade sobre
-      // QUANDO a comida chegou na porta e a mesma nos dois caminhos.
-      const claimed = await tx.deliveryOrder.updateMany({
-        where: {
-          id: deliveryId,
-          tenantId,
-          branchId,
-          status: { in: ['DISPATCHED', 'DELIVERED'] },
-          settledAt: null,
-        },
-        data: {
-          status: 'DELIVERED',
-          arrivedAt: delivery.arrivedAt ?? delivery.deliveredAt ?? now,
-          deliveredAt: delivery.deliveredAt ?? now,
-          settledAt: now,
-          version: { increment: 1 },
-        },
-      });
-      if (claimed.count !== 1) {
-        await this.rejectLostSettlementClaim(
-          tx,
-          tenantId,
-          branchId,
-          deliveryId,
-        );
-      }
-      return tx.deliveryOrder.update({
-        where: { id: deliveryId },
-        data: {
-          paymentStatus: 'PREPAID',
-          paymentMethod: null,
-          amountReceivedCents: 0,
-          changeCents: 0,
-          settlementPaymentId: null,
-          deliveryProofNote: input.proofNote?.trim() || null,
+      return this.settlePartnerPaidWithin(tx, {
+        tenantId,
+        branchId,
+        deliveryId,
+        actor,
+        now,
+        input,
+        onRunUpdate: (update) => {
+          runUpdate = update;
         },
       });
     });
 
-    await this.audit.create({
+    await this.audit.create(
+      this.partnerSettlementAuditEntry(tenantId, branchId, actor.sub, settled),
+    );
+    this.announce(tenantId, branchId, deliveryId, 'settle');
+    // A baixa do pago no aplicativo tambem pode fechar a corrida (6.4): a
+    // ficha no painel e o caixa ficam sabendo, depois do commit.
+    const committedRunUpdate = runUpdate as SettlementOutcome['runUpdate'];
+    if (committedRunUpdate) {
+      this.announceRunUpdated(
+        tenantId,
+        branchId,
+        committedRunUpdate.runId,
+        committedRunUpdate.version,
+      );
+      if (committedRunUpdate.receipt) {
+        this.announceRunReceiptRevised(
+          tenantId,
+          branchId,
+          committedRunUpdate.receipt,
+        );
+      }
+    }
+    return this.settlementResponse(settled);
+  }
+
+  /**
+   * O NUCLEO da baixa do pedido pago no aplicativo, sobre o `tx` do chamador
+   * (a entrega ja travada). Mesma porta de dinheiro da baixa normal, mesma
+   * separacao: o status diz que ja saiu da loja, `settledAt` diz que ninguem
+   * baixou ainda. E os mesmos dois relogios preservados, pelos mesmos motivos
+   * escritos em `settleDeliveryWithin`: a chegada real do motoboy e a hora em
+   * que ele disse "entreguei". Esta copia existe porque o pedido pago no
+   * aplicativo nao abre conta aqui e nao passa pela baixa normal — mas a
+   * verdade sobre QUANDO a comida chegou na porta e a mesma nos dois caminhos.
+   */
+  async settlePartnerPaidWithin(
+    tx: Prisma.TransactionClient,
+    params: {
+      tenantId: string;
+      branchId: string;
+      deliveryId: string;
+      actor: JwtPayload;
+      now: Date;
+      input: CompleteDeliveryDto;
+      refreshRun?: boolean;
+      /**
+       * A corrida que esta baixa recalculou (versao e revisao do recibo),
+       * para quem chama avisar depois do commit. Chamado DENTRO da transacao:
+       * se ela desfizer, o aviso nunca sai.
+       */
+      onRunUpdate?: (
+        update: NonNullable<SettlementOutcome['runUpdate']>,
+      ) => void;
+    },
+  ) {
+    const { tenantId, branchId, deliveryId, now, input } = params;
+    const delivery = await tx.deliveryOrder.findFirstOrThrow({
+      where: { id: deliveryId, tenantId, branchId },
+      select: { arrivedAt: true, deliveredAt: true },
+    });
+    const claimed = await tx.deliveryOrder.updateMany({
+      where: {
+        id: deliveryId,
+        tenantId,
+        branchId,
+        status: { in: ['DISPATCHED', 'DELIVERED'] },
+        settledAt: null,
+      },
+      data: {
+        status: 'DELIVERED',
+        arrivedAt: delivery.arrivedAt ?? delivery.deliveredAt ?? now,
+        deliveredAt: delivery.deliveredAt ?? now,
+        settledAt: now,
+        version: { increment: 1 },
+      },
+    });
+    if (claimed.count !== 1) {
+      await this.rejectLostSettlementClaim(tx, tenantId, branchId, deliveryId);
+    }
+    const settled = await tx.deliveryOrder.update({
+      where: { id: deliveryId, tenantId, branchId },
+      data: {
+        paymentStatus: 'PREPAID',
+        paymentMethod: null,
+        amountReceivedCents: 0,
+        changeCents: 0,
+        settlementPaymentId: null,
+        deliveryProofNote: input.proofNote?.trim() || null,
+      },
+    });
+    if (settled.runId && (params.refreshRun ?? true)) {
+      const refreshed = await refreshRunClosureWithin(tx, {
+        tenantId,
+        branchId,
+        runId: settled.runId,
+        now,
+        actorId: params.actor.sub,
+        // Pago no aplicativo: nenhuma parcela, nenhum caixa.
+        settledStop: {
+          deliveryId,
+          paymentIds: [],
+          cashRegisterId: null,
+          parts: [],
+          commandId: null,
+        },
+      });
+      if (refreshed.version !== null) {
+        params.onRunUpdate?.({
+          runId: settled.runId,
+          version: refreshed.version,
+          receipt: refreshed.receipt,
+        });
+      }
+    }
+    return settled;
+  }
+
+  /** A trilha da baixa do parceiro: zero dinheiro, `settledBy: PARTNER`. */
+  partnerSettlementAuditEntry(
+    tenantId: string,
+    branchId: string,
+    actorId: string,
+    settled: { id: string; courierId: string | null; runId?: string | null },
+    extra: Record<string, string | number | boolean | null> = {},
+  ): CreateAuditLogInput {
+    return {
       tenantId,
       branchId,
-      userId: actor.sub,
+      userId: actorId,
       action: 'delivery.settled',
       entity: 'DeliveryOrder',
-      entityId: deliveryId,
+      entityId: settled.id,
       metadata: {
         courierId: settled.courierId,
+        runId: settled.runId ?? null,
         paymentStatus: 'PREPAID',
         settledBy: 'PARTNER',
         payments: [],
@@ -3636,10 +5880,9 @@ export class DeliveryService {
         tenderedCents: 0,
         changeCents: 0,
         cashRegisterId: null,
+        ...extra,
       },
-    });
-    this.announce(tenantId, branchId, deliveryId, 'settle');
-    return this.settlementResponse(settled);
+    };
   }
 
   /**
@@ -3745,9 +5988,21 @@ export class DeliveryService {
         where: { id: deliveryId, tenantId, branchId },
       });
       if (!delivery) throw new NotFoundException('Entrega não encontrada');
-      if (delivery.status !== 'DELIVERED' || !delivery.settledAt) {
+      /*
+       * PRESENCA NAO E DINHEIRO (26/09/2026). Ate aqui o retorno exigia
+       * `settledAt`: "recebida e baixada antes do retorno". A exigencia
+       * misturava dois fatos independentes — o motoboy pode estar parado no
+       * balcao, de volta, com o caixa fechado e o acerto pendente. Recusar a
+       * presenca dele por causa do caixa deixava a corrida "na rua" no mapa
+       * com a moto estacionada na porta, e o entregador preso em ON_ROUTE sem
+       * poder receber o proximo pedido. Quem responde por dinheiro e
+       * `settledAt`, sozinho (`awaitingSettlement` continua contando esta
+       * parada); quem responde por presenca e `returnedAt`. O que continua
+       * exigido e a ENTREGA: ninguem volta de uma parada que nao aconteceu.
+       */
+      if (delivery.status !== 'DELIVERED') {
         throw new BadRequestException(
-          'A entrega precisa estar recebida e baixada antes do retorno',
+          'A entrega precisa estar entregue antes do retorno',
         );
       }
       if (delivery.returnedAt) {
@@ -3758,52 +6013,19 @@ export class DeliveryService {
         });
       }
 
-      /*
-       * A VOLTA, NA ORDEM DE QUEM SABE MAIS.
-       *
-       * 1. `actualReturnMeters` — o operador mediu e digitou. Ninguem discute
-       *    com quem estava la; e tambem a saida para a corrida que encolheu
-       *    depois do despacho (a ultima parada foi cancelada e outra virou a
-       *    ultima carregando o zero).
-       * 2. `returnDistanceMeters` — o que o despacho gravou. Desde 19/09/2026
-       *    ele grava em TODA parada: a medicao do roteirizador na ultima, e
-       *    ZERO nas do meio. O zero nao atravessa o `??`, e e ele que impede o
-       *    retorno fantasma — ver o bloco `retorno` em `dispatch`.
-       * 3. `distanceMeters` — a ida cobrada, espelhada como volta. So alcanca
-       *    LINHA VELHA, de antes daquela data, e ali ela acerta: entrega
-       *    sozinha, o motoboy foi e voltou pelo mesmo caminho.
-       * 4. Zero — nao ha nada em que se apoiar, e inventar seria pior.
-       *
-       * `totalTravelMeters` usa a MESMA base do despacho: a ida COBRADA. O
-       * despacho preenche `distanceMeters` quando ela nasceu nula, entao os
-       * dois sites somam sobre o mesmo numero; o `?? 0` aqui e para a linha que
-       * nunca passou por um despacho com medicao — subestima, que e o lado
-       * seguro de errar com o dinheiro de outra pessoa.
-       */
-      const returnMeters =
-        input.actualReturnMeters ??
-        delivery.returnDistanceMeters ??
-        delivery.distanceMeters ??
-        0;
-      const totalTravelMeters = (delivery.distanceMeters ?? 0) + returnMeters;
-      const returned = await tx.deliveryOrder.updateMany({
-        where: {
-          id: deliveryId,
+      // A regra da distancia da volta (qual numero vale, em que ordem) e a
+      // escrita CAS moram em `delivery-run-return.ts`, partilhadas com o
+      // recolhimento por corrida: sao dinheiro do entregador, e nao podem ter
+      // duas copias.
+      const { updated, returnMeters, totalTravelMeters } =
+        await registerStopReturnWithin(tx, {
           tenantId,
           branchId,
-          status: 'DELIVERED',
-          settledAt: { not: null },
-          returnedAt: null,
-          version: delivery.version,
-        },
-        data: {
+          delivery,
           returnedAt,
-          returnDistanceMeters: returnMeters,
-          totalTravelMeters,
-          version: { increment: 1 },
-        },
-      });
-      if (returned.count !== 1) {
+          actualReturnMeters: input.actualReturnMeters,
+        });
+      if (!updated) {
         throw new ConflictException({
           code: 'DELIVERY_RETURN_RACE',
           message: 'Outro operador já confirmou o retorno desta entrega.',
@@ -3818,6 +6040,23 @@ export class DeliveryService {
           deliveryId,
         );
       }
+      // A PARADA TEM CORRIDA: promove o retorno para a corrida quando toda
+      // parada entregue voltou (`returnSource = LEGACY_STOP`) e recalcula o
+      // fechamento — o caminho unitario e o recolhimento convergem na mesma
+      // linha.
+      let runVersion: number | null = null;
+      let runReceipt: RunReceiptRevised | null = null;
+      if (delivery.runId) {
+        const refreshed = await refreshRunClosureWithin(tx, {
+          tenantId,
+          branchId,
+          runId: delivery.runId,
+          now: returnedAt,
+          actorId: actorId ?? null,
+        });
+        runVersion = refreshed.version;
+        runReceipt = refreshed.receipt;
+      }
       await this.audit.createWithin(tx, {
         tenantId,
         branchId,
@@ -3827,6 +6066,7 @@ export class DeliveryService {
         entityId: deliveryId,
         metadata: {
           courierId: delivery.courierId,
+          runId: delivery.runId ?? null,
           returnMeters,
           totalTravelMeters,
           note: input.note?.trim() || null,
@@ -3834,12 +6074,41 @@ export class DeliveryService {
           version: delivery.version + 1,
         },
       });
-      return { returnMeters, totalTravelMeters };
+      return {
+        returnMeters,
+        totalTravelMeters,
+        runUpdate:
+          delivery.runId && runVersion !== null
+            ? {
+                runId: delivery.runId,
+                version: runVersion,
+                receipt: runReceipt,
+              }
+            : null,
+      };
     });
     // O retorno e a transicao que LIBERA o entregador. Sem o aviso, a outra
     // tela continuava mostrando a moto na rua e o proximo pedido ia para
     // alguem que ja estava carregado.
     this.announce(tenantId, branchId, deliveryId, 'return');
+    // E a CORRIDA mudou junto (retorno promovido, fechamento recalculado): a
+    // ficha dela no painel recebe `delivery.run.updated` com a versao nova —
+    // e o caixa, a revisao do recibo, quando o retorno fechou a corrida.
+    if (outcome.runUpdate) {
+      this.announceRunUpdated(
+        tenantId,
+        branchId,
+        outcome.runUpdate.runId,
+        outcome.runUpdate.version,
+      );
+      if (outcome.runUpdate.receipt) {
+        this.announceRunReceiptRevised(
+          tenantId,
+          branchId,
+          outcome.runUpdate.receipt,
+        );
+      }
+    }
     return {
       ok: true,
       returnedAt: returnedAt.toISOString(),
@@ -3945,6 +6214,8 @@ export class DeliveryService {
           courierId: delivery.courierId,
           bill,
           refundIntentId: null as string | null,
+          incidentNotices: [] as IncidentNotice[],
+          runOnTheRoad: null as string | null,
         };
       }
       // QUEM DECIDE AQUI E O CARIMBO DO DINHEIRO, SOZINHO. A mensagem fala de
@@ -3978,6 +6249,30 @@ export class DeliveryService {
             'Esta entrega tem entregador do iFood em andamento. Cancele o entregador do parceiro antes de cancelar a entrega.',
         });
       }
+
+      /*
+       * AS OCORRENCIAS DA ENTREGA (Entregas V3 4.5, §2.3), sob a trava da
+       * entrega e ANTES do estorno e da liberacao do entregador (conta ->
+       * entrega -> ocorrencia -> estorno -> entregador). A que o operador
+       * estava tratando fecha com `CANCELLED`; as outras que aceitam tambem.
+       * Com a comida na rua, alguem carrega a custodia `WITH_COURIER` — e e
+       * ela que impede `releaseCourierIfIdle` de soltar a pessoa com a
+       * mercadoria na garupa, ate o Recolher receber a comida.
+       */
+      const incidentRows = await cancelStopIncidentsWithin(tx, {
+        tenantId,
+        branchId,
+        deliveryId,
+        runId: delivery.runId,
+        attemptNo: delivery.attemptNo,
+        courierId: delivery.courierId,
+        // A custodia so existe onde ha Recolher para recebe-la: a parada
+        // legada (sem corrida) segue a regra do 5.1 — nao prende ninguem.
+        goodsOut: delivery.status === 'DISPATCHED' && delivery.runId !== null,
+        incidentId: input.incidentId ?? null,
+        actor: actorId ?? 'system:delivery-cancel',
+        now: requestedAt,
+      });
 
       let refundIntentId: string | null = null;
       if (bill && this.refunds) {
@@ -4029,6 +6324,7 @@ export class DeliveryService {
           courierReleased: applied.courierReleased,
           billId: bill?.id ?? null,
           refundIntentId,
+          incidentIds: incidentRows.map((row) => row.id),
         },
       });
       return {
@@ -4038,8 +6334,18 @@ export class DeliveryService {
         courierId: delivery.courierId,
         bill,
         refundIntentId,
+        incidentNotices: incidentRows.map(incidentNotice),
+        // A corrida que perdeu uma parada NA RUA (Entregas V3 5.3): a volta
+        // dela pode ter mudado de origem.
+        runOnTheRoad: delivery.status === 'DISPATCHED' ? delivery.runId : null,
       };
     });
+    // As ocorrencias fechadas ou abertas pelo cancelamento chegam a Central.
+    await notifyIncidentsAfterCommit(
+      { prisma: this.prisma, realtime: this.realtime, logger: this.logger },
+      { tenantId, branchId },
+      outcome.incidentNotices,
+    );
     if (!outcome.replayed) {
       /*
        * A CADEIA E REFEITA PARA QUEM FICOU, pelo mesmo motivo de `unassign`: a
@@ -4058,6 +6364,14 @@ export class DeliveryService {
         await this.optimizeCourierRoute(tenantId, branchId, outcome.courierId);
       }
       this.announce(tenantId, branchId, deliveryId, 'cancel');
+      /*
+       * A VOLTA DA CORRIDA PODE TER MUDADO DE ORIGEM (Entregas V3 5.3): era a
+       * ultima que saiu, e a volta planejada saia dela. A derivacao a partir
+       * da parada onde a execucao terminou roda depois do commit.
+       */
+      if (outcome.runOnTheRoad) {
+        this.scheduleRunReturnLeg(tenantId, branchId, outcome.runOnTheRoad);
+      }
     }
     return {
       ok: true as const,
@@ -4276,21 +6590,132 @@ export class DeliveryService {
       );
     }
 
+    /*
+     * O TOQUE DESFEITO LEVA JUNTO O QUE ELE CONCLUIU (V3, R1).
+     *
+     * Desde a V3 o "Entreguei" conclui pedido, itens e comanda e baixa o
+     * estoque no mesmo commit. Devolver so a entrega para a fila deixaria o
+     * pedido ENTREGUE com a parada de novo esperando entregador — e o passe,
+     * que recusa pedido com corrida viva, sem nada a concluir. Entao, quando a
+     * entrega esta relatada sem acerto, a retirada reverte, na MESMA transacao,
+     * so o que aquele fato concluiu; o estoque baixado fica
+     * (`DeliveryPhysicalCompletion.retractWithin`).
+     *
+     * A DECISAO E TOMADA SOB A TRAVA, NUNCA NA LEITURA DE CIMA (27/09/2026).
+     * A leitura de cima so serve para o 400 rapido. Ela nao decide se ha fato
+     * a desfazer: com o "Entreguei" do motoboy ainda sem commit (ou segurando a
+     * trava que esta retirada vai esperar), ela ve DISPATCHED — e a versao
+     * anterior, que so travava e so retratava quando ESTA leitura ja via
+     * DELIVERED, seguia sem trava ate um CAS que aceitava DELIVERED sem acerto
+     * de qualquer jeito. O toque commitava, o CAS casava a linha recem
+     * entregue, a parada voltava para a fila com `deliveredAt` apagado e o
+     * pedido, os itens, a comanda e o estoque ficavam ENTREGUES e baixados,
+     * sem `delivery.physical_fact.retracted` — um estado que nada mais
+     * conserta. Agora TODA retirada trava conta -> entrega (a hierarquia do
+     * toque, da baixa e do pagamento; o toque tambem trava a conta primeiro,
+     * entao os dois se enfileiram na conta), rele sob a trava — a conta
+     * inclusive, como o toque e a recuperacao fazem, com o mesmo
+     * `DELIVERY_BILL_CHANGED` — e so entao escolhe entre a retirada simples e
+     * a retratacao. O CAS repete EXATAMENTE o estado escolhido.
+     */
+    const retractActor = actorId
+      ? userDomainActor({ sub: actorId, tenantId, branchId })
+      : systemDomainActor(tenantId, branchId, 'delivery-unassign');
+
     const outcome = await this.prisma.$transaction(async (tx) => {
+      const billRef = delivery.orderId
+        ? await tx.bill.findFirst({
+            where: { tenantId, branchId, orderId: delivery.orderId },
+            select: { id: true },
+          })
+        : null;
+      const billId = billRef?.id ?? null;
+      if (
+        billId &&
+        !(await lockBillForUpdate(tx, tenantId, branchId, billId))
+      ) {
+        throw new NotFoundException('Conta não encontrada');
+      }
+      if (!(await lockDeliveryForUpdate(tx, tenantId, branchId, deliveryId)))
+        throw new NotFoundException('Entrega não encontrada');
+      const current = await tx.deliveryOrder.findFirst({
+        where: { id: deliveryId, tenantId, branchId },
+        select: {
+          status: true,
+          settledAt: true,
+          deliveredAt: true,
+          orderId: true,
+          courierId: true,
+          attemptEndedAt: true,
+          order: { select: { bill: { select: { id: true } } } },
+        },
+      });
+      if (!current) throw new NotFoundException('Entrega não encontrada');
+      /*
+       * A TENTATIVA QUE A LOJA ENCERROU (Entregas V3 4.5, §2.3): a comida esta
+       * VOLTANDO com o motoboy. Tirar o entregador aqui devolveria a parada a
+       * fila com a mercadoria ainda na moto — e com o carimbo da tentativa
+       * encerrada numa parada que ninguem esta levando. A volta e recebida no
+       * Recolher (`GOODS_RETURN`), que devolve a parada a fila sozinho.
+       */
+      if (
+        current.status === 'DISPATCHED' &&
+        (current.attemptEndedAt ?? null) !== null
+      ) {
+        throw new ConflictException({
+          code: 'DELIVERY_ATTEMPT_ENDED',
+          message:
+            'A loja encerrou esta tentativa e a mercadoria está voltando com o entregador. Receba a volta no Recolher: a parada volta sozinha para a fila.',
+        });
+      }
+      // A trava foi tirada na conta que o pedido tinha na leitura. Se ela
+      // trocou no meio, a trava protege a conta ERRADA: 409, e o operador tenta
+      // de novo com a leitura nova.
+      if ((current.order?.bill?.id ?? null) !== billId) {
+        throw new ConflictException({
+          code: 'DELIVERY_BILL_CHANGED',
+          message:
+            'A conta da entrega mudou enquanto o entregador era retirado. Recarregue a Central de Rotas.',
+        });
+      }
+      const decision = unassignDecision(current);
+      if (!decision) {
+        // Baixada, cancelada ou ja de volta a fila entre a leitura e a trava.
+        throw new ConflictException(
+          'Esta entrega mudou de estado enquanto o entregador era retirado. Recarregue a Central de Rotas.',
+        );
+      }
+      const retraction =
+        decision.kind === 'RETRACT'
+          ? await this.physical.retractWithin(tx, {
+              tenantId,
+              branchId,
+              deliveryId,
+              orderId: current.orderId,
+              physicalDeliveredAt: decision.physicalDeliveredAt,
+              actor: retractActor,
+              reason: 'UNASSIGN',
+            })
+          : null;
       const released = await tx.deliveryOrder.updateMany({
         where: {
           id: deliveryId,
           tenantId,
           branchId,
-          // O CAS repete a regra do guard em vez de confiar nele: entre a
-          // leitura e esta escrita a baixa pode ter acontecido, e e aqui que
-          // ela tem de perder. `settledAt: null` no ramo DELIVERED e o que
-          // impede a entrega baixada de voltar para PENDING e reabrir a porta
-          // do recebimento em dobro.
-          OR: [
-            { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
-            { status: 'DELIVERED', settledAt: null },
-          ],
+          // O CAS E O ESTADO DECIDIDO, e nao uma lista de estados aceitaveis.
+          // A linha esta travada desde a releitura, entao ele casa sempre; se
+          // um dia nao casar, a retirada perde (409) em vez de devolver para a
+          // fila um estado que ninguem decidiu. No ramo da retratacao,
+          // `settledAt: null` continua sendo o que impede uma entrega baixada
+          // de voltar para PENDING e reabrir o recebimento em dobro, e a hora
+          // fisica amarra o CAS ao MESMO fato que acabou de ser desfeito.
+          ...(decision.kind === 'RETRACT'
+            ? {
+                status: 'DELIVERED' as const,
+                settledAt: null,
+                deliveredAt: decision.physicalDeliveredAt,
+              }
+            : { status: decision.status }),
         },
         data: {
           status: 'PENDING',
@@ -4298,6 +6723,13 @@ export class DeliveryService {
           assignedAt: null,
           dispatchedAt: null,
           routeSeq: null,
+          // A CORRIDA SAI COM O ENTREGADOR (26/09/2026). A parada retirada
+          // deixa a `DeliveryRun` daquela saida: mante-la apontando para a
+          // corrida faria o recolhimento cobrar do motoboy uma parada que
+          // voltou para a fila e saira com outra pessoa. Chave estrangeira
+          // crua, e nao `run: { disconnect }`, porque este `data` e a forma
+          // "unchecked" do `updateMany` (as outras chaves ja sao escalares).
+          runId: null,
           // O que o entregador anterior relatou sai com ele.
           ...COURIER_REPORT_RESET,
           // E A PERNA SAI COM A PARADA. Desde que as pernas sao encadeadas, o
@@ -4314,16 +6746,23 @@ export class DeliveryService {
           'Esta entrega mudou de estado enquanto o entregador era retirado. Recarregue a Central de Rotas.',
         );
       }
-      const courierReleased = delivery.courierId
+      // O entregador liberado e o que estava na entrega SOB A TRAVA, e nao o
+      // da leitura de cima: foi dele que a parada saiu.
+      const courierReleased = current.courierId
         ? await releaseCourierIfIdle(
             tx,
             tenantId,
             branchId,
-            delivery.courierId,
+            current.courierId,
             deliveryId,
           )
         : false;
-      return { courierReleased };
+      return {
+        courierReleased,
+        retraction,
+        previousStatus: current.status,
+        courierId: current.courierId,
+      };
     });
 
     /*
@@ -4358,19 +6797,31 @@ export class DeliveryService {
       entity: 'DeliveryOrder',
       entityId: deliveryId,
       metadata: {
-        previousStatus: delivery.status,
-        courierId: delivery.courierId,
+        previousStatus: outcome.previousStatus,
+        courierId: outcome.courierId,
         courierReleased: outcome.courierReleased,
+        // O que a retirada reverteu do fato fisico (V3, R1). So ids.
+        retractedTicketIds:
+          outcome.retraction?.revertedTickets.map((ticket) => ticket.id) ?? [],
+        retractedItemIds: outcome.retraction?.revertedItemIds ?? [],
+        keptConsumedItemIds: outcome.retraction?.keptConsumedItemIds ?? [],
       },
     });
     this.announce(tenantId, branchId, deliveryId, 'unassign');
-    if (delivery.courierId) {
+    this.physical.announceRetraction(outcome.retraction);
+    // A parada saiu da corrida na rua: a volta pode ter mudado de origem
+    // (Entregas V3 5.3). Derivada depois do commit, nunca prende o retirar.
+    if (delivery.runId && delivery.status !== 'ASSIGNED') {
+      this.scheduleRunReturnLeg(tenantId, branchId, delivery.runId);
+    }
+    const releasedCourierId = outcome.courierId;
+    if (releasedCourierId) {
       try {
-        await this.optimizeCourierRoute(tenantId, branchId, delivery.courierId);
+        await this.optimizeCourierRoute(tenantId, branchId, releasedCourierId);
       } catch (error) {
         const detalhe = error instanceof Error ? error.message : String(error);
         this.logger.warn(
-          `Fila do entregador ${delivery.courierId} nao reotimizada apos o retirar de ${deliveryId} (${detalhe})`,
+          `Fila do entregador ${releasedCourierId} nao reotimizada apos o retirar de ${deliveryId} (${detalhe})`,
         );
       }
     }
@@ -4472,6 +6923,7 @@ export class DeliveryService {
         legs: [],
         totalMeters: 0,
         totalMinutes: 0,
+        rewrittenStopIds: [] as string[],
       };
 
     /*
@@ -4495,122 +6947,51 @@ export class DeliveryService {
      * (`courier-run.ts`): `routeSeq` manda, sem sequencia vai para o fim, e o
      * id desempata — duas verdades diferentes sobre "qual e a proxima parada"
      * seriam o mesmo defeito por outro caminho.
-     */
-    const jaNaRua = stops
-      .filter((s) => s.status === 'DISPATCHED')
-      .sort(
-        (a, b) =>
-          (a.routeSeq ?? Number.MAX_SAFE_INTEGER) -
-            (b.routeSeq ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id),
-      );
-    const naFila = stops.filter((s) => s.status !== 'DISPATCHED');
-
-    /*
-     * A FILA SAI DA LOJA, e nao da ultima parada dele.
      *
-     * `ASSIGNED` quer dizer "atribuida e AINDA NA LOJA": a comida esta no
-     * balcao, o motoboy nao a pegou. Ele vai busca-la quando voltar, entao a
-     * origem dessas paradas e a filial — medir a partir de onde ele esta agora
-     * daria um numero que nunca vai acontecer.
-     */
-    if (naFila.length === 0) {
-      return {
-        courierId,
-        order: jaNaRua.map((s) => s.id),
-        legs: [],
-        totalMeters: 0,
-        totalMinutes: 0,
-      };
-    }
-
-    const route = optimizeRoute(
-      origin,
-      naFila.map((s) => ({ id: s.id, lat: s.latitude, lng: s.longitude })),
-    );
-
-    /*
-     * PLANEJAMENTO GRAVA EM COLUNA DE PLANEJAMENTO.
+     * Essa regra, a fila saindo da LOJA e a numeracao depois do maior
+     * `routeSeq` de quem ja saiu moram em `planQueueOrder`, puro, desde o 5.2 —
+     * o despacho planeja com ela SEM gravar e so grava a fila na transacao da
+     * saida, depois de roteirizar.
      *
-     * Isto aqui gravava `distanceMeters` e `etaMinutes` — as colunas do que foi
-     * COBRADO e do que foi MEDIDO no despacho — com haversine puro, sem
-     * condicao nenhuma sobre o valor anterior. O pedido do link publico chega
-     * com a distancia da rota real congelada na criacao (foi ela que sustentou
-     * a taxa que o cliente pagou), e o primeiro clique de "atribuir" a
-     * substituia por uma linha reta. A prova do preco morria em silencio, e o
-     * resumo do entregador passava a somar a linha reta como quilometragem
-     * rodada.
+     * PLANEJAMENTO GRAVA EM COLUNA DE PLANEJAMENTO: nunca `distanceMeters`
+     * (a distancia COBRADA, congelada na criacao) nem `etaMinutes` (a medicao
+     * do despacho). Ver `delivery-charged-distance.spec.ts`.
      *
-     * Por que o otimizador nao preenche `distanceMeters` nem quando ela esta
-     * nula: quem mede de verdade e o despacho (rota de rua, com o provedor).
-     * Deixar a haversine entrar primeiro congelaria o numero PIOR para sempre,
-     * porque depois de preenchida a coluna nao aceita mais escrita.
-     */
-    /*
      * FORMA DE CALLBACK, E NAO DE ARRAY — e isto e o conserto de "nao consigo
-     * atribuir nenhuma entrega".
+     * atribuir nenhuma entrega". `$transaction([...])` (lote) e INCOMPATIVEL
+     * com a transacao ambiente que a camada de idempotencia abre em volta de
+     * toda mutacao HTTP: o proxy do `PrismaService` lanca
+     * `IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK`, o `assign` estourava
+     * com 500 e a entrega VOLTAVA a pendente. A forma de callback funciona nos
+     * DOIS mundos: com ambiente reusa o `tx`, sem ambiente abre um proprio.
      *
-     * `$transaction([...])` (lote) e INCOMPATIVEL com a transacao ambiente que
-     * a camada de idempotencia abre em volta de toda mutacao HTTP. O proxy do
-     * `PrismaService` intercepta `$transaction` quando ha ambiente e, se o
-     * argumento nao for funcao, lanca `Error`
-     * ('IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK').
-     *
-     * Como `optimizeCourierRoute` roda dentro do `assign`, todo POST
-     * `/delivery/:id/assign` estourava: 500 no cliente, e a entrega VOLTAVA a
-     * pendente, porque o erro derruba a transacao ambiente inteira — inclusive
-     * o `updateMany` que ja tinha marcado ASSIGNED. O sintoma era "clico em
-     * atribuir e nao acontece nada", cinco vezes seguidas.
-     *
-     * Os testes unitarios nao pegavam porque chamam o servico direto, sem o
-     * interceptor de idempotencia — logo, sem transacao ambiente. A forma de
-     * callback funciona nos DOIS mundos: com ambiente ela reusa o `tx` que ja
-     * existe, sem ambiente ela abre um proprio.
+     * A ESCRITA E UM CAS, COM ESCOPO LITERAL E VERSAO (Entregas V3, 5.1): ver
+     * `persistQueueOrder`.
      */
-    /*
-     * A NUMERACAO DA FILA COMECA DEPOIS DE QUEM JA SAIU. Nenhuma linha
-     * DISPATCHED entra neste laco: o `update` so alcanca `route.legs`, que
-     * vem de `naFila`.
-     *
-     * "DEPOIS" E O MAIOR NUMERO DELES, E NAO QUANTOS SAO (19/09/2026).
-     * `routeSeq` de quem ja saiu nao e uma faixa continua: o despacho parcial
-     * deixa vao de proposito — sai a parada 1 e a 3, a 2 fica na bancada porque
-     * o pedido dela nao ficou pronto (`skipped`) — e quem cancela ou e retirado
-     * abre outro. Contar as linhas daria base 2 com a parada 3 na rua, e a
-     * primeira da fila nasceria com `routeSeq` 3, EMPATADA com ela. O empate
-     * nao e cosmetico: a ordenacao da corrida e `routeSeq` e o id desempata,
-     * entao a fila poderia se intrometer no meio de quem ja esta na rua, e a
-     * proxima cadeia de pernas sairia da casa errada.
-     *
-     * O `Math.max` com a contagem segura o caso das sequencias nulas: linha
-     * DISPATCHED sem `routeSeq` (legado) vale por uma posicao, e nao por zero.
-     */
-    const ultimoNaRua = jaNaRua.reduce(
-      (maior, parada) => Math.max(maior, parada.routeSeq ?? 0),
-      0,
-    );
-    const jaNaRuaCount = Math.max(jaNaRua.length, ultimoNaRua);
-    await this.prisma.$transaction(async (tx) => {
-      for (const [index, leg] of route.legs.entries()) {
-        await tx.deliveryOrder.update({
-          where: { id: leg.id },
-          data: {
-            routeSeq: jaNaRuaCount + index + 1,
-            plannedLegMeters: leg.legMeters,
-            plannedEtaMinutes: leg.etaMinutes,
-          },
-        });
-      }
-    });
+    const plano = planQueueOrder(origin, stops);
+    const rewrittenStopIds =
+      plano.writes.length === 0
+        ? []
+        : await this.prisma.$transaction((tx) =>
+            persistQueueOrder(
+              tx,
+              { tenantId, branchId, courierId },
+              plano.writes,
+            ),
+          );
 
     return {
       courierId,
       // A corrida INTEIRA na ordem que o motoboy vai cumprir: quem ja esta na
       // rua primeiro, e a fila otimizada atras. Devolver so a fila faria a
       // tela achar que a corrida encolheu.
-      order: [...jaNaRua.map((s) => s.id), ...route.order],
-      legs: route.legs,
-      totalMeters: route.totalMeters,
-      totalMinutes: route.totalMinutes,
+      order: plano.order,
+      legs: plano.route.legs,
+      totalMeters: plano.route.totalMeters,
+      totalMinutes: plano.route.totalMinutes,
+      // As linhas que esta escrita reescreveu (e cuja `version` subiu): quem
+      // devolve a versao de uma delas ao painel soma a escrita daqui.
+      rewrittenStopIds,
     };
   }
 
@@ -5404,150 +7785,6 @@ export class DeliveryService {
   }
 
   /**
-   * Baixa ON_ITEM_DELIVERED dos itens do pedido que ainda nao baixaram — o
-   * momento que o passe disparava antes de parar em PRONTO para pedido de canal
-   * (11/09/2026). Cada item so baixa se o momento congelado nele for este
-   * (`consumeOrderItemsAtTiming`), e a baixa e idempotente por
-   * `stockConsumedAt`: item ja baixado por outro caminho nao dobra.
-   */
-  private async consumeDeliveredItemsWithin(
-    tx: Prisma.TransactionClient,
-    actor: JwtPayload,
-    tenantId: string,
-    branchId: string,
-    orderId: string | null,
-  ) {
-    if (!orderId || !this.stock) return [];
-    const items = await tx.orderItem.findMany({
-      where: {
-        orderId,
-        tenantId,
-        branchId,
-        stockConsumedAt: null,
-        status: { notIn: [OrderItemStatus.DRAFT, OrderItemStatus.CANCELLED] },
-      },
-      select: { id: true },
-    });
-    if (items.length === 0) return [];
-    return this.stock.consumeOrderItemsAtTiming(
-      tx,
-      actor,
-      items.map((item) => item.id),
-      'ON_ITEM_DELIVERED',
-    );
-  }
-
-  /**
-   * A BAIXA NA PORTA CONCLUI O PEDIDO DA LOJA COM CORRIDA.
-   *
-   * Desde 11/09/2026 o passe recusa entregar pedido de entrega da loja publica
-   * com corrida viva (`pass-release-policy.ts`): a cozinha vai ate PRONTO e
-   * quem conclui e esta baixa. Ninguem mais levava esse pedido a DELIVERED — a
-   * baixa so trocava o status da CORRIDA —, entao pedido, comanda e itens
-   * ficavam READY para sempre: o pedido entrava para sempre em "So atrasados" e
-   * no `lateCount`, contava como ativo nas metricas, a comanda contava como
-   * producao em aberto no `liveSnapshot` dos relatorios e nunca aparecia no
-   * historico do passe, que so lista DELIVERED.
-   *
-   * Faz, para o pedido inteiro, o que `KitchenService.deliverTicket` fazia por
-   * comanda: comandas e itens PRONTOS viram DELIVERED com `deliveredAt`, o
-   * `order.item.delivered` entra no journal e o pedido e recontado pela MESMA
-   * regra da cozinha — DELIVERED so quando todo item ativo foi entregue —, com
-   * `order.status.changed` para a projecao nao congelar em READY.
-   *
-   * So o que estava PRONTO: o despacho ja exige o pedido pronto, entao nao ha
-   * producao viva para tras; e se houver, o pedido NAO vira DELIVERED por cima
-   * dela. Idempotente por construcao — toda escrita e condicionada ao status de
-   * origem, e o pedido que o passe antigo ja entregou nao muda.
-   */
-  private async concludeRouteOrderWithin(
-    tx: Prisma.TransactionClient,
-    actor: JwtPayload,
-    tenantId: string,
-    branchId: string,
-    orderId: string | null,
-    now: Date,
-  ) {
-    if (!orderId) return;
-    await tx.kitchenTicket.updateMany({
-      where: { orderId, tenantId, branchId, status: KitchenTicketStatus.READY },
-      data: { status: KitchenTicketStatus.DELIVERED, deliveredAt: now },
-    });
-    const readyItems = await tx.orderItem.findMany({
-      where: { orderId, tenantId, branchId, status: OrderItemStatus.READY },
-      select: { id: true },
-    });
-    const deliveredItemIds = readyItems.map((item) => item.id);
-    if (deliveredItemIds.length > 0) {
-      await tx.orderItem.updateMany({
-        where: {
-          id: { in: deliveredItemIds },
-          tenantId,
-          branchId,
-          status: OrderItemStatus.READY,
-        },
-        data: { status: OrderItemStatus.DELIVERED, deliveredAt: now },
-      });
-      await this.domainEvents.appendWithin(tx, {
-        tenantId,
-        branchId,
-        aggregateType: 'Order',
-        aggregateId: orderId,
-        eventType: 'order.item.delivered',
-        payload: {
-          orderId,
-          orderItemIds: deliveredItemIds,
-          status: OrderItemStatus.DELIVERED,
-        },
-        metadata: { source: 'DeliveryService.settleDelivery' },
-        createdBy: actor.sub,
-      });
-    }
-
-    const order = await tx.order.findFirst({
-      where: { id: orderId, tenantId, branchId },
-      select: { status: true, items: { select: { status: true } } },
-    });
-    if (
-      !order ||
-      order.status === OrderStatus.DELIVERED ||
-      order.status === OrderStatus.CANCELLED
-    ) {
-      return;
-    }
-    const activeItems = order.items.filter(
-      (item) => item.status !== OrderItemStatus.CANCELLED,
-    );
-    if (
-      activeItems.length === 0 ||
-      !activeItems.every((item) => item.status === OrderItemStatus.DELIVERED)
-    ) {
-      return;
-    }
-    // CAS no status lido: quem mudou o pedido embaixo desta transacao ganha, e
-    // a conclusao nao passa por cima.
-    const concluded = await tx.order.updateMany({
-      where: { id: orderId, tenantId, branchId, status: order.status },
-      data: { status: OrderStatus.DELIVERED },
-    });
-    if (concluded.count !== 1) return;
-    await this.domainEvents.appendWithin(tx, {
-      tenantId,
-      branchId,
-      aggregateType: 'Order',
-      aggregateId: orderId,
-      eventType: 'order.status.changed',
-      payload: {
-        orderId,
-        fromStatus: order.status,
-        status: OrderStatus.DELIVERED,
-      },
-      metadata: { source: 'DeliveryService.settleDelivery' },
-      createdBy: actor.sub,
-    });
-  }
-
-  /**
    * O AVISO QUE FAZ O SEGUNDO TABLET CONVERGIR — sempre DEPOIS do commit.
    *
    * A Central roda em varios aparelhos ao mesmo tempo (balcao, cozinha, o
@@ -5630,7 +7867,12 @@ export class DeliveryService {
        * descobre que `requiresCode` virou falso; o codigo nunca viajou por
        * aqui e nao passa a viajar agora.
        */
-      | 'code_waived',
+      | 'code_waived'
+      /**
+       * A LOJA REPLANEJOU A CORRIDA (Entregas V3 5.5): a perna, a posicao na
+       * rua ou a volta desta parada mudaram. So ids, como sempre.
+       */
+      | 'replan',
   ) {
     try {
       this.realtime.emitToBranch(tenantId, branchId, 'delivery.updated', {
@@ -5655,6 +7897,367 @@ export class DeliveryService {
     deliveryId: string,
   ) {
     this.announce(tenantId, branchId, deliveryId, 'courier_report');
+  }
+
+  /**
+   * As transicoes por parada que o RECOLHIMENTO produz (26/09/2026): a baixa
+   * ('settle') e o retorno ('return') de cada parada, pela MESMA `announce`
+   * das transicoes unitarias. O `DeliveryRunService` commita uma transacao so
+   * e depois chama isto por parada — um segundo emissor com outro nome
+   * obrigaria o painel a aprender um evento novo para a mesma invalidacao.
+   */
+  announceStopTransition(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+    // 'unassign': a mercadoria voltou e a parada foi para a fila (4.5).
+    transition: 'settle' | 'return' | 'unassign',
+  ) {
+    this.announce(tenantId, branchId, deliveryId, transition);
+  }
+
+  /**
+   * O RECEBIMENTO EM PARTE NA PORTA (Entregas V3 4.5, PAY03), dentro do
+   * recolhimento. PRE-CONDICOES: conta -> entrega travadas e o caixa aberto
+   * travado FOR SHARE pelo chamador.
+   *
+   * As partes ditas entram no razao pela conta (`recordDoorPaymentsWithin`,
+   * que recalcula para `PARTIALLY_PAID`); a parada fica `PARTIAL_AT_DOOR`,
+   * com o recebido e o troco da porta, e SEM `settledAt` — ela continua
+   * devendo o resto. Nada de fechar a conta, nada de estoque (o fato fisico ja
+   * aconteceu no "Entreguei"), nada de desconto. Idempotente: a parada ja
+   * `PARTIAL_AT_DOOR` nao registra de novo.
+   */
+  async settlePartialDoorPaymentWithin(
+    tx: Prisma.TransactionClient,
+    params: {
+      tenantId: string;
+      branchId: string;
+      deliveryId: string;
+      billId: string;
+      actor: JwtPayload;
+      parts: ReadonlyArray<{
+        method: PaymentMethod;
+        amountCents: number;
+        tenderedCents: number;
+        changeCents: number;
+      }>;
+      cashRegisterId: string;
+      idempotencyKeyId: string | null;
+      paymentNote: string;
+    },
+  ): Promise<{
+    paymentIds: string[];
+    row: {
+      id: string;
+      paymentStatus: string;
+      amountReceivedCents: number | null;
+      changeCents: number;
+    };
+  }> {
+    const { tenantId, branchId, deliveryId } = params;
+    const delivery = await tx.deliveryOrder.findFirstOrThrow({
+      where: { id: deliveryId, tenantId, branchId },
+      select: {
+        id: true,
+        status: true,
+        settledAt: true,
+        paymentStatus: true,
+        amountReceivedCents: true,
+        changeCents: true,
+        order: { select: { bill: { select: { id: true } } } },
+      },
+    });
+    if ((delivery.order?.bill?.id ?? null) !== params.billId) {
+      throw new ConflictException({
+        code: 'DELIVERY_BILL_CHANGED',
+        message: 'A conta da entrega mudou. Recarregue antes de recolher.',
+      });
+    }
+    if (delivery.status !== 'DELIVERED' || delivery.settledAt) {
+      throw new ConflictException({
+        code: 'DELIVERY_PARTIAL_NOT_ALLOWED',
+        message:
+          'Só uma entrega concluída e ainda sem acerto recebe pagamento em parte.',
+      });
+    }
+    const current = {
+      id: delivery.id,
+      paymentStatus: delivery.paymentStatus,
+      amountReceivedCents: delivery.amountReceivedCents,
+      changeCents: delivery.changeCents,
+    };
+    if (delivery.paymentStatus === 'PARTIAL_AT_DOOR') {
+      return { paymentIds: [], row: current };
+    }
+    const recorded = await this.bills.recordDoorPaymentsWithin(
+      tx,
+      params.actor,
+      {
+        billId: params.billId,
+        parts: params.parts,
+        cashRegisterId: params.cashRegisterId,
+        note: params.paymentNote,
+        idempotencyKeyId: params.idempotencyKeyId,
+      },
+    );
+    const row = await tx.deliveryOrder.update({
+      where: { id: deliveryId, tenantId, branchId },
+      data: {
+        paymentStatus: 'PARTIAL_AT_DOOR',
+        paymentMethod:
+          params.parts.length === 1 ? params.parts[0].method : null,
+        amountReceivedCents: params.parts.reduce(
+          (sum, part) => sum + part.amountCents,
+          0,
+        ),
+        changeCents: params.parts.reduce(
+          (sum, part) => sum + part.changeCents,
+          0,
+        ),
+        version: { increment: 1 },
+      },
+      select: {
+        id: true,
+        paymentStatus: true,
+        amountReceivedCents: true,
+        changeCents: true,
+      },
+    });
+    return { paymentIds: recorded.paymentIds, row };
+  }
+
+  /**
+   * A MERCADORIA VOLTOU (Entregas V3 4.5, §2.3): a parada cuja tentativa a
+   * loja encerrou sai da corrida e volta para a fila, para uma NOVA tentativa.
+   *
+   * E a transicao do `unassign` sem a liberacao do entregador (quem decide a
+   * liberacao e o Recolher, depois de receber a comida): PENDING, sem
+   * entregador e sem corrida, com os relatos e a perna limpos e a marca da
+   * tentativa encerrada apagada. O proximo despacho soma a tentativa
+   * (`attemptNo`). Nunca DELIVERED, nunca estoque, nunca dinheiro: nada disso
+   * aconteceu. PRE-CONDICAO: a entrega travada pelo chamador.
+   */
+  async detachStopForRetryWithin(
+    tx: Prisma.TransactionClient,
+    params: { tenantId: string; branchId: string; deliveryId: string },
+  ): Promise<boolean> {
+    const detached = await tx.deliveryOrder.updateMany({
+      where: {
+        id: params.deliveryId,
+        tenantId: params.tenantId,
+        branchId: params.branchId,
+        status: 'DISPATCHED',
+        courierReportedDeliveredAt: null,
+        settledAt: null,
+      },
+      data: {
+        status: 'PENDING',
+        courierId: null,
+        assignedAt: null,
+        dispatchedAt: null,
+        routeSeq: null,
+        runId: null,
+        ...COURIER_REPORT_RESET,
+        ...ROUTE_LEG_RESET,
+        attemptEndedAt: null,
+        attemptEndedBy: null,
+        attemptEndIncidentId: null,
+        version: { increment: 1 },
+      },
+    });
+    return detached.count === 1;
+  }
+
+  /**
+   * A CUSTODIA NA GAVETA (Entregas V3 4.4, D3): o `CashMovement` IN que nao e
+   * receita, pelo unico escritor (`cash-custody.ts`) e com o mesmo evento de
+   * dominio do movimento manual. PRE-CONDICAO: o caixa aberto travado FOR
+   * SHARE pelo chamador (o recolhimento) — nunca sobe para UPDATE aqui.
+   */
+  recordDoorCustodyWithin(tx: Prisma.TransactionClient, input: CustodyInInput) {
+    return recordCustodyInWithin(tx, this.domainEvents, input);
+  }
+
+  /**
+   * O caixa fica sabendo da custodia depois do commit: o mesmo evento do
+   * movimento manual (`cash_register.movement_created`), so com ids.
+   */
+  announceCustodyRecorded(
+    tenantId: string,
+    branchId: string,
+    cashRegisterId: string,
+    movementIds: readonly string[],
+  ) {
+    for (const movementId of movementIds) {
+      try {
+        this.realtime.emitToBranch(
+          tenantId,
+          branchId,
+          'cash_register.movement_created',
+          { cashRegisterId, movementId },
+        );
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        this.logger.warn(`Aviso da custodia nao emitido (${detail})`);
+      }
+    }
+  }
+
+  /**
+   * A parada que o REPLANEJAMENTO tocou (Entregas V3 5.5), pela mesma
+   * `announce`: o painel re-le a entrega e a corrida.
+   */
+  announceStopReplanned(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+  ) {
+    this.announce(tenantId, branchId, deliveryId, 'replan');
+  }
+
+  /**
+   * A CORRIDA MUDOU — `delivery.run.updated` { runId, version } (26/09/2026).
+   *
+   * Alem do `delivery.updated` por parada, e nao no lugar dele: a ficha da
+   * corrida no painel tem versao propria (If-Match do recolhimento) e precisa
+   * saber que ela andou sem reler todas as paradas. O prefixo `delivery.` cai
+   * na MESMA sala de `delivery.view` (`RealtimeService.branchEventPermissions`)
+   * e o roteador do painel ja invalida por prefixo. Payload so com
+   * identificadores, como sempre.
+   */
+  /**
+   * A SAIDA APLICADA PELA SINAPSE (Entregas V3 8.7): o mesmo aviso de
+   * `delivery.updated` por parada que o despacho manual emite, e a corrida
+   * nova. Quem chama agenda para DEPOIS do commit (`deferAfterCommit`).
+   */
+  announceDispatched(
+    tenantId: string,
+    branchId: string,
+    deliveryIds: readonly string[],
+  ) {
+    for (const deliveryId of deliveryIds) {
+      this.announce(tenantId, branchId, deliveryId, 'dispatch');
+    }
+  }
+
+  /**
+   * O PREDICADO UNICO DA SAIDA PARA UM LOTE DE PARADAS (Entregas V3 8.7):
+   * pedido, vinculo do canal e agenda lidos com tenant e filial literais, e
+   * `departureEligibility` (8.2) aplicado a cada uma. A aplicacao do plano le
+   * isto SOB a trava das paradas; a consequencia (recusar a corrida inteira)
+   * e dela, e nao do predicado.
+   */
+  async departureBlocksFor(
+    tenantId: string,
+    branchId: string,
+    stops: ReadonlyArray<{ id: string; orderId: string | null }>,
+    now: Date,
+  ): Promise<Map<string, DepartureBlockReason | null>> {
+    const orderIds = [
+      ...new Set(
+        stops
+          .map((stop) => stop.orderId)
+          .filter((id): id is string => typeof id === 'string'),
+      ),
+    ];
+    const pedidos =
+      orderIds.length > 0
+        ? await this.prisma.order.findMany({
+            where: { id: { in: orderIds }, tenantId, branchId },
+            select: {
+              id: true,
+              status: true,
+              origin: true,
+              channelLink: { select: DISPATCH_CHANNEL_LINK_SELECT },
+            },
+          })
+        : [];
+    const agenda = new Map(
+      (
+        await this.scheduleFactsByOrder(
+          tenantId,
+          branchId,
+          pedidos.map((pedido) => ({ orderId: pedido.id, ...pedido })),
+          now,
+        )
+      ).map((fact) => [fact.orderId, fact] as const),
+    );
+    const byOrder = new Map(pedidos.map((pedido) => [pedido.id, pedido]));
+    const blocks = new Map<string, DepartureBlockReason | null>();
+    for (const stop of stops) {
+      if (!stop.orderId) {
+        blocks.set(stop.id, null);
+        continue;
+      }
+      const pedido = byOrder.get(stop.orderId);
+      blocks.set(
+        stop.id,
+        departureEligibility(
+          {
+            orderId: stop.orderId,
+            orderStatus: pedido?.status,
+            channelLink: pedido?.channelLink ?? null,
+            notBefore: agenda.get(stop.orderId)?.notBefore ?? null,
+          },
+          now,
+        ),
+      );
+    }
+    return blocks;
+  }
+
+  announceRunUpdated(
+    tenantId: string,
+    branchId: string,
+    runId: string,
+    version: number,
+  ) {
+    try {
+      this.realtime.emitToBranch(tenantId, branchId, 'delivery.run.updated', {
+        runId,
+        version,
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Aviso de corrida nao emitido (${detail})`);
+    }
+  }
+
+  /**
+   * O RECIBO DA CORRIDA GANHOU REVISAO — `cash_register.delivery_run.updated`
+   * { runId, receiptId, seq } (Entregas V3 6.4).
+   *
+   * Sai DEPOIS do commit do fato (recolhimento, acerto do pendente ou
+   * fechamento pelo caminho unitario), ao lado do `delivery.run.updated`, e
+   * nao no lugar dele: o caixa nao esta na sala de `delivery.view`, e a doca
+   * nao esta na de `cash_register.view`. O prefixo `cash_register.` leva o
+   * aviso SO para a sala de `cash_register.view`
+   * (`RealtimeService.branchEventPermissions`), e o painel do caixa o
+   * refaz pelo prefixo `"cash-registers"` que o roteador ja invalida. Se ainda
+   * houver transacao ambiente, o proprio `RealtimeService` adia para o commit.
+   * So ids e o numero da revisao: nada de dinheiro nem de nome no socket.
+   */
+  announceRunReceiptRevised(
+    tenantId: string,
+    branchId: string,
+    receipt: RunReceiptRevised,
+  ) {
+    try {
+      this.realtime.emitToBranch(
+        tenantId,
+        branchId,
+        'cash_register.delivery_run.updated',
+        {
+          runId: receipt.runId,
+          receiptId: receipt.receiptId,
+          seq: receipt.seq,
+        },
+      );
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Aviso do recibo da corrida nao emitido (${detail})`);
+    }
   }
 
   private async find(tenantId: string, branchId: string, id: string) {
@@ -5775,7 +8378,12 @@ function thinGeometry(
   return result;
 }
 
-function courierRangeBoundary(
+/**
+ * O limite de um periodo pedido pela tela: data local (`YYYY-MM-DD`, no fuso
+ * da FILIAL) ou instante com offset explicito. Exportado para o historico de
+ * corridas (Entregas V3 6.2) ler "de/ate" com a MESMA regra do relatorio.
+ */
+export function courierRangeBoundary(
   value: string,
   boundary: 'start' | 'end',
   timeZone: string,
@@ -5793,14 +8401,6 @@ function courierRangeBoundary(
       'Período inválido; use uma data local ou um instante com offset explícito.',
     );
   }
-}
-
-/** Uma forma de pagamento da baixa, ja conferida contra o saldo. */
-interface SettlementPart {
-  method: PaymentMethod;
-  amountCents: number;
-  tenderedCents: number;
-  changeCents: number;
 }
 
 /**
@@ -6008,4 +8608,215 @@ function emptyIntel() {
     }>,
     late: [] as Array<{ id: string; overdueMin: number; code: string }>,
   };
+}
+
+/**
+ * O QUE A RETIRADA DO ENTREGADOR FAZ COM A ENTREGA COMO ELA ESTA SOB A TRAVA
+ * (V3, R1). `RELEASE` devolve para a fila a entrega que ainda esta na mao do
+ * entregador; `RETRACT` desfaz antes o que o "Entreguei" concluiu (so a
+ * entrega sem acerto); `null` e a entrega que nao volta mais para a fila
+ * (baixada, cancelada, ou ja de volta nela). Pura de proposito: quem decide e
+ * a releitura feita com conta e entrega travadas, nunca a leitura de fora.
+ */
+type UnassignDecision =
+  | { kind: 'RELEASE'; status: 'ASSIGNED' | 'DISPATCHED' }
+  | { kind: 'RETRACT'; physicalDeliveredAt: Date | null };
+
+function unassignDecision(current: {
+  status: DeliveryStatus;
+  settledAt: Date | null;
+  deliveredAt: Date | null;
+}): UnassignDecision | null {
+  if (current.status === 'ASSIGNED' || current.status === 'DISPATCHED') {
+    return { kind: 'RELEASE', status: current.status };
+  }
+  if (current.status === 'DELIVERED' && current.settledAt === null) {
+    return { kind: 'RETRACT', physicalDeliveredAt: current.deliveredAt };
+  }
+  return null;
+}
+
+/**
+ * AS ESCRITAS DE CADA PARADA DE UMA SAIDA (Entregas V3 8.7), puras: a perna
+ * encadeada (a primeira sai da loja; as outras, da parada anterior DESTA
+ * corrida), o relogio cumulativo desde a loja, a volta so na ultima, o codigo
+ * da porta ja decidido e a proveniencia. O despacho manual e a aplicacao do
+ * plano da Sinapse montam a corrida com a MESMA conta — a unica diferenca e
+ * quem decidiu a ordem de `stops`.
+ */
+export function buildDispatchWrites(input: {
+  stops: ReadonlyArray<DispatchStop>;
+  /** A perna 1 escolhida (o manual pode trocar a alternativa da parada 1). */
+  firstLeg: RouteOption;
+  measured: MeasuredRunLegs;
+  codes: readonly DecisaoDoCodigo[];
+  now: Date;
+}) {
+  const { stops, firstLeg, measured, codes, now } = input;
+  const returnLeg = measured.returnLeg;
+  /*
+   * O RELOGIO E CUMULATIVO DESDE A LOJA, e o docblock de `etaMinutes` no
+   * schema foi reescrito para dizer isso. Todo leitor do campo mede
+   * `dispatchedAt + etaMinutes`, e `dispatchedAt` e o instante em que a moto
+   * saiu — o MESMO para as paradas desta ida. Gravar a perna isolada faria a
+   * segunda casa prometer como se a moto teleportasse da loja ate la.
+   * A duracao da perna sozinha continua em `routeDurationSec`, que e o que
+   * anima o tracado.
+   */
+  let acumuladoSec = 0;
+  return stops.map((parada, indice) => {
+    const perna = indice === 0 ? firstLeg : measured.legs[indice][0];
+    acumuladoSec += perna.durationSec;
+    const etaCumulativo = Math.max(1, Math.round(acumuladoSec / 60));
+    const ultima = indice === stops.length - 1;
+    const idaDaLoja =
+      indice === 0
+        ? firstLeg.distanceMeters
+        : (measured.outboundFromStore[indice]?.[0]?.distanceMeters ?? null);
+    /*
+     * `distanceMeters` SO QUANDO ESTA NULA, e sempre com a medicao propria
+     * loja->casa. Ela e a distancia COBRADA, congelada na criacao — para o
+     * pedido do link publico e a prova do que o cliente pagou. Nula significa
+     * pedido que nasceu sem cotacao previa (balcao de filial sem coordenada
+     * na epoca, canal do parceiro): ai o despacho e a primeira e unica
+     * medicao que existe, e ele preenche.
+     */
+    const cobradaAgora =
+      parada.distanceMeters == null && idaDaLoja != null
+        ? { distanceMeters: idaDaLoja }
+        : {};
+    /*
+     * A VOLTA E MEDIDA SO NA ULTIMA PARADA — E A PARADA DO MEIO DIZ ISSO
+     * COM UM ZERO, NAO COM UM NULO (19/09/2026).
+     *
+     * A parada do meio nao tem retorno: dela o motoboy vai para a proxima
+     * casa. Escrever uma volta ali afirmaria uma viagem que ninguem faz.
+     *
+     * O QUE O NULO CUSTAVA, e por isso ele saiu. `confirmReturn` resolve a
+     * volta por `input.actualReturnMeters ?? returnDistanceMeters ??
+     * distanceMeters ?? 0`. Numa coluna NULA o `??` ATRAVESSA e pousa em
+     * `distanceMeters` — a ida cobrada —, e o operador que confere a volta
+     * de uma parada do meio grava um retorno FANTASMA do tamanho da ida e um
+     * `totalTravelMeters` de ida em dobro. Corrida loja -> A (5.000 m) ->
+     * B (1.000 m) -> loja (6.000 m): 12.000 m rodados viram 10.000 m so em A
+     * mais a conta de B. O motoboy recebe por uma volta que nao existiu, e e
+     * dinheiro de verdade saindo do caixa do Luiz.
+     *
+     * ZERO NAO ATRAVESSA: `0 ?? x` e `0`. E o zero tambem e a verdade — a
+     * volta desta parada mede zero metro. O nulo continua querendo dizer
+     * "nao sei", e fica so onde ninguem mediu: as linhas nascidas antes
+     * desta frente, onde a queda para `distanceMeters` e o acerto certo
+     * (entrega sozinha, o motoboy foi e voltou).
+     *
+     * `totalTravelMeters` fica NULO na parada do meio de proposito, e
+     * EXPLICITO: `travelledMeters` entao soma ida + 0 e acerta sozinho se a
+     * ida cobrada for corrigida depois. Explicito porque a linha pode chegar
+     * aqui carregando o total de uma corrida ANTERIOR (foi despachada, saiu
+     * da corrida, voltou para a fila): sem esta escrita o total velho
+     * sobreviveria e o entregador novo receberia a quilometragem do antigo.
+     *
+     * O PRECO, escrito porque e real: se a ULTIMA parada sair da corrida
+     * depois do despacho (cancelada, ou o entregador retirado), a que virou
+     * ultima continua com zero e a volta dela nao entra na conta —
+     * subestima. E o lado seguro de errar, e a saida existe e e do operador:
+     * `actualReturnMeters` no fecho do retorno.
+     *
+     * Quando o roteirizador nao devolve a volta, `returnGeometry` fica NULA
+     * (nao ha tracado para inventar) e a distancia cai para a ida da loja —
+     * a MESMA queda que `confirmReturn` ja faz.
+     */
+    const retorno = ultima
+      ? {
+          returnGeometry: returnLeg ? returnLeg.geometry : Prisma.DbNull,
+          returnDistanceMeters: returnLeg?.distanceMeters ?? idaDaLoja,
+          returnRouteDurationSec: returnLeg?.durationSec ?? perna.durationSec,
+          totalTravelMeters:
+            (parada.distanceMeters ?? idaDaLoja) == null
+              ? null
+              : (parada.distanceMeters ?? idaDaLoja ?? 0) +
+                (returnLeg?.distanceMeters ?? idaDaLoja ?? 0),
+        }
+      : {
+          returnGeometry: Prisma.DbNull,
+          returnDistanceMeters: 0,
+          returnRouteDurationSec: null,
+          totalTravelMeters: null,
+        };
+    const codigo = codes[indice];
+    /*
+     * A PROVENIENCIA DA PERNA (Entregas V3 5.2): de onde ela sai (a loja ou
+     * a parada anterior DESTA corrida), qual revisao do plano a gravou e a
+     * coordenada da casa quando foi medida. E isso que deixa a leitura
+     * recusar desenhar uma perna que comeca numa parada que saiu da corrida.
+     */
+    const anteriorNaCorrida = indice > 0 ? stops[indice - 1] : null;
+    const proveniencia = {
+      legFromKind: anteriorNaCorrida ? 'STOP' : 'STORE',
+      legFromDeliveryId: anteriorNaCorrida?.id ?? null,
+      legPlanRevision: 1,
+      legTargetLatitude: parada.latitude,
+      legTargetLongitude: parada.longitude,
+      // A origem da volta: rua (mapbox/osrm) ou linha reta. Nula onde
+      // nenhuma volta foi medida (parada do meio, ou sem resposta).
+      returnRouteSource: ultima && returnLeg ? returnLeg.source : null,
+    };
+    return {
+      id: parada.id,
+      code: parada.code,
+      customerName: parada.customerName,
+      routeSeq: parada.routeSeq,
+      attemptNo: parada.attemptNo,
+      latitude: parada.latitude,
+      longitude: parada.longitude,
+      leg: {
+        geometry: perna.geometry,
+        source: perna.source,
+        durationSec: perna.durationSec,
+        distanceMeters: perna.distanceMeters,
+      },
+      etaMinutes: etaCumulativo,
+      legMeters: perna.distanceMeters,
+      legSource: perna.source,
+      outboundMeters: idaDaLoja,
+      chargedDistanceKept: parada.distanceMeters,
+      data: {
+        status: 'DISPATCHED' as const,
+        dispatchedAt: now,
+        // A ENTREGA SAI LIMPA. Hoje isto e no-op — `unassign` ja zera os
+        // carimbos e nenhum outro caminho leva DISPATCHED de volta a ASSIGNED
+        // —, e e de proposito que esteja nos DOIS lugares: quem sair para a
+        // rua com relato de outra pessoa nasce mentindo no painel e no
+        // portal, e o proximo caminho que devolver uma entrega para a fila
+        // nao vai lembrar desta lista.
+        ...COURIER_REPORT_RESET,
+        // O codigo sai do sorteio ja decidido. Quando a regra nao exige, os
+        // dois campos ficam NULOS de proposito: nulo quer dizer "nao exige".
+        deliveryCode: codigo.exige ? sortearCodigoDaPorta() : null,
+        deliveryCodeReason: codigo.motivo,
+        version: { increment: 1 },
+        // A TENTATIVA SOBE NA MESMA ESCRITA QUE GRAVA A CORRIDA (Entregas
+        // V3): cada saida da loja e uma tentativa nova da mesma entrega, e
+        // e esse numero que separa o relato da saida anterior do desta.
+        // Incremento, e nao "1": a linha que voltou para a fila e sai de
+        // novo ja carrega as saidas anteriores. Zero continua sendo legado.
+        attemptNo: { increment: 1 },
+        // A PERNA, e nao a ida da loja: e ela que desenha a linha continua.
+        routeGeometry: perna.geometry,
+        routeDurationSec: perna.durationSec,
+        plannedLegMeters: perna.distanceMeters,
+        plannedEtaMinutes: etaCumulativo,
+        etaMinutes: etaCumulativo,
+        ...cobradaAgora,
+        routeSource: perna.source,
+        routeChoiceIndex: perna.index,
+        routeLabel: perna.label,
+        routeCongestion: perna.congestion,
+        routeComputedAt: now,
+        ...retorno,
+        ...proveniencia,
+        // A posicao na corrida vem do plano da fila (ainda nao gravado).
+        routeSeq: parada.routeSeq,
+      } satisfies Prisma.DeliveryOrderUpdateInput,
+    };
+  });
 }

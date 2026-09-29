@@ -47,10 +47,28 @@ import {
   type ReleaseOrderItemsOutcome,
   type ReleaseOrderItemsScope,
 } from './release-order-items';
+import {
+  aggregateByIngredient,
+  stockShortages,
+  type StockShortage,
+} from './stock-consumption-plan';
 
 type TransactionClient = Prisma.TransactionClient;
 
-type StockChange = {
+/**
+ * QUEM BAIXA O ESTOQUE, NO MINIMO QUE AS ROTINAS DE BAIXA LEEM (V3, 27/09/2026).
+ *
+ * As rotinas de baixa de venda so leem `sub` (autoria em `StockMovement.
+ * createdBy`, `AuditLog.userId`, `resolvedBy` do alerta — todos `String?` sem
+ * chave estrangeira), `tenantId` e `branchId`. Estreitar o tipo AQUI, e so
+ * aqui, e o que deixa o "Entreguei" do motoboy (um `DomainActor`, nunca um JWT
+ * fabricado) baixar o `ON_ITEM_DELIVERED` pela mesma regra do passe, enquanto
+ * todo chamador que ja passava um `JwtPayload` continua compilando igual. O que
+ * exige o token inteiro (fechar conta, saida manual) continua exigindo.
+ */
+export type StockActor = Pick<JwtPayload, 'sub' | 'tenantId' | 'branchId'>;
+
+export type StockChange = {
   ingredientId: string;
   ingredientName: string;
   unit: string;
@@ -62,7 +80,7 @@ type StockChange = {
 };
 
 /** Uma baixa de venda ja resolvida na leitura, esperando a ordem de escrita. */
-type PendingConsumption = {
+export type PendingConsumption = {
   orderItemId: string;
   productName: string;
   ingredientId: string;
@@ -382,7 +400,7 @@ export class StockService {
 
   async consumeOrderItems(
     tx: TransactionClient,
-    user: JwtPayload,
+    user: StockActor,
     orderItemIds: string[],
   ) {
     const branchId = this.getBranchId(user);
@@ -414,88 +432,10 @@ export class StockService {
 
     // FASE 1 — LEITURA. Resolve tudo que sera baixado ANTES de escrever
     // qualquer coisa, para que a fase 2 possa impor uma ordem global de trava.
-    const pending: PendingConsumption[] = [];
-    const consumedOrderItemIds: string[] = [];
-    // Id repetido no lote significaria dois movimentos com a mesma chave unica
-    // (ingrediente + tipo + referencia). Antes o `stockConsumedAt` gravado na
-    // primeira passagem absorvia isso; com as fases separadas, a deduplicacao
-    // precisa ser explicita.
-    const seenOrderItemIds = new Set<string>();
-
-    for (const orderItemId of orderItemIds) {
-      if (seenOrderItemIds.has(orderItemId)) continue;
-      seenOrderItemIds.add(orderItemId);
-      const item = await tx.orderItem.findFirst({
-        where: {
-          id: orderItemId,
-          tenantId: user.tenantId,
-          branchId,
-          // Pode baixar em qualquer etapa não-cancelada (o momento é decidido
-          // por stockConsumptionTiming no chamador). Idempotente via
-          // stockConsumedAt + checagem de movimento duplicado.
-          status: { notIn: [OrderItemStatus.DRAFT, OrderItemStatus.CANCELLED] },
-        },
-        include: {
-          product: {
-            include: {
-              recipe: {
-                include: {
-                  items: {
-                    include: { ingredient: true },
-                  },
-                },
-              },
-            },
-          },
-        },
-      });
-
-      if (!item || item.stockConsumedAt) continue;
-
-      // A RECEITA QUE BAIXA É A CONGELADA NO ENVIO, não a de agora.
-      //
-      // Ler `item.product.recipe` aqui deixava a cozinha reescrever o passado:
-      // trocar a ficha técnica às 20h fazia o prato enviado às 19h baixar os
-      // ingredientes da receita nova (e, se um ingrediente saísse da receita,
-      // nunca baixar). O snapshot é gravado por `freezeConsumptionSnapshot` no
-      // envio. Item anterior à migração (snapshot nulo) cai para a receita
-      // viva — mesmo comportamento de antes, que é o melhor possível para um
-      // pedido cuja receita de origem ninguém registrou.
-      const lines =
-        thawRecipeLines(item.recipeSnapshot) ??
-        liveRecipeLines(item.product.recipe);
-
-      for (const line of lines ?? []) {
-        const duplicate = await tx.stockMovement.findFirst({
-          where: {
-            ingredientId: line.ingredientId,
-            type: StockMovementType.SALE_CONSUMPTION,
-            referenceType: 'ORDER_ITEM',
-            referenceId: item.id,
-          },
-          select: { id: true },
-        });
-        if (duplicate) continue;
-
-        pending.push({
-          orderItemId: item.id,
-          productName: item.product.name,
-          ingredientId: line.ingredientId,
-          ingredientName: line.ingredientName,
-          // O CUSTO TAMBÉM É O CONGELADO. Sem isto, `StockMovement` (que vira
-          // o CMV do relatório) continuaria com a média móvel de HOJE,
-          // enquanto a margem por produto lê o snapshot: o MESMO item teria
-          // dois custos unitários. Igualar a base unitária é o que se garante
-          // aqui — os AGREGADOS (Σ margem × CMV) continuam diferindo por
-          // escopo e cobertura, como o cabeçalho de `src/costing/cogs.ts`
-          // detalha.
-          averageCostCents: line.unitCostCents,
-          consumed: line.quantityPerUnit.mul(item.quantity),
-        });
-      }
-
-      consumedOrderItemIds.push(item.id);
-    }
+    // Extraida em `resolvePendingConsumptionWithin` (V3): o PLANO da conclusao
+    // fisica le exatamente o mesmo conjunto antes de decidir se a baixa cabe.
+    const { pending, consumedOrderItemIds } =
+      await this.resolvePendingConsumptionWithin(tx, user, orderItemIds);
 
     // A ordem da receita e a ordem do lote sao arbitrarias — a de trava nao
     // pode ser. Sem isto, dois consumos que dividem os mesmos ingredientes em
@@ -657,6 +597,287 @@ export class StockService {
   }
 
   /**
+   * FASE 1 da baixa de venda, isolada (V3, 27/09/2026): o que cada item AINDA
+   * baixaria, pela receita congelada no envio, sem os movimentos que o razao
+   * ja tem. Nao escreve nada. `consumeOrderItems` escreve em seguida; o plano
+   * da conclusao fisica (`planOrderItemsAtTimingWithin`) le o MESMO conjunto
+   * para decidir, antes de qualquer escrita, se a baixa cabe.
+   */
+  async resolvePendingConsumptionWithin(
+    tx: TransactionClient,
+    user: StockActor,
+    orderItemIds: readonly string[],
+  ): Promise<{
+    pending: PendingConsumption[];
+    consumedOrderItemIds: string[];
+  }> {
+    const branchId = this.getBranchId(user);
+    const pending: PendingConsumption[] = [];
+    const consumedOrderItemIds: string[] = [];
+    // Id repetido no lote significaria dois movimentos com a mesma chave unica
+    // (ingrediente + tipo + referencia). Antes o `stockConsumedAt` gravado na
+    // primeira passagem absorvia isso; com as fases separadas, a deduplicacao
+    // precisa ser explicita.
+    const seenOrderItemIds = new Set<string>();
+
+    for (const orderItemId of orderItemIds) {
+      if (seenOrderItemIds.has(orderItemId)) continue;
+      seenOrderItemIds.add(orderItemId);
+      const item = await tx.orderItem.findFirst({
+        where: {
+          id: orderItemId,
+          tenantId: user.tenantId,
+          branchId,
+          // Pode baixar em qualquer etapa não-cancelada (o momento é decidido
+          // por stockConsumptionTiming no chamador). Idempotente via
+          // stockConsumedAt + checagem de movimento duplicado.
+          status: { notIn: [OrderItemStatus.DRAFT, OrderItemStatus.CANCELLED] },
+        },
+        include: {
+          product: {
+            include: {
+              recipe: {
+                include: {
+                  items: {
+                    include: { ingredient: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!item || item.stockConsumedAt) continue;
+
+      // A RECEITA QUE BAIXA É A CONGELADA NO ENVIO, não a de agora.
+      //
+      // Ler `item.product.recipe` aqui deixava a cozinha reescrever o passado:
+      // trocar a ficha técnica às 20h fazia o prato enviado às 19h baixar os
+      // ingredientes da receita nova (e, se um ingrediente saísse da receita,
+      // nunca baixar). O snapshot é gravado por `freezeConsumptionSnapshot` no
+      // envio. Item anterior à migração (snapshot nulo) cai para a receita
+      // viva — mesmo comportamento de antes, que é o melhor possível para um
+      // pedido cuja receita de origem ninguém registrou.
+      const lines =
+        thawRecipeLines(item.recipeSnapshot) ??
+        liveRecipeLines(item.product.recipe);
+
+      for (const line of lines ?? []) {
+        const duplicate = await tx.stockMovement.findFirst({
+          where: {
+            // Escopo LITERAL (V3): a chave unica do razao ja impediria a
+            // duplicata, mas a leitura sem tenant era divida do gate de escopo.
+            tenantId: user.tenantId,
+            branchId,
+            ingredientId: line.ingredientId,
+            type: StockMovementType.SALE_CONSUMPTION,
+            referenceType: 'ORDER_ITEM',
+            referenceId: item.id,
+          },
+          select: { id: true },
+        });
+        if (duplicate) continue;
+
+        pending.push({
+          orderItemId: item.id,
+          productName: item.product.name,
+          ingredientId: line.ingredientId,
+          ingredientName: line.ingredientName,
+          // O CUSTO TAMBÉM É O CONGELADO. Sem isto, `StockMovement` (que vira
+          // o CMV do relatório) continuaria com a média móvel de HOJE,
+          // enquanto a margem por produto lê o snapshot: o MESMO item teria
+          // dois custos unitários. Igualar a base unitária é o que se garante
+          // aqui — os AGREGADOS (Σ margem × CMV) continuam diferindo por
+          // escopo e cobertura, como o cabeçalho de `src/costing/cogs.ts`
+          // detalha.
+          averageCostCents: line.unitCostCents,
+          consumed: line.quantityPerUnit.mul(item.quantity),
+        });
+      }
+
+      consumedOrderItemIds.push(item.id);
+    }
+
+    return { pending, consumedOrderItemIds };
+  }
+
+  /**
+   * O PLANO DA BAIXA DE UM MOMENTO, SEM ESCREVER (V3, 27/09/2026).
+   *
+   * A conclusao fisica de uma entrega (o "Entreguei") aceita o FATO antes de
+   * baixar o estoque, e o fato nao pode ser desfeito por uma recusa da regra
+   * de estoque. Este metodo responde, sobre as linhas de insumo ja travadas
+   * `FOR UPDATE` pela pre-trava (`lockPendingIngredientsWithin`), se a baixa
+   * `event` dos itens cabe: quais itens estao DEVIDOS nesse momento (o timing
+   * congelado no item, como em `consumeOrderItemsAtTiming`), se o piso da
+   * filial vale e o que falta por insumo, SOMADO por insumo.
+   *
+   * As linhas sao (re)travadas aqui na ordem global antes da leitura do saldo.
+   * Quando a pre-trava ja as segura, isso nao espera nada; quando um chamador
+   * esqueceu a pre-trava, a leitura continua sendo a do saldo corrente, e nao
+   * um retrato envelhecido que a escrita desmentiria.
+   *
+   * Nao escreve, nem congela snapshot: o momento `ON_ORDER_SENT` (o unico que
+   * congela) nao passa por aqui.
+   */
+  async planOrderItemsAtTimingWithin(
+    tx: TransactionClient,
+    user: StockActor,
+    orderItemIds: readonly string[],
+    event: 'ON_ITEM_READY' | 'ON_ITEM_DELIVERED' | 'ON_BILL_CLOSED',
+  ): Promise<{
+    dueItemIds: string[];
+    enforceFloor: boolean;
+    shortages: StockShortage[];
+  }> {
+    const branchId = this.getBranchId(user);
+    const settings = await this.settingsService.ensureBranchSettings(
+      user.tenantId,
+      branchId,
+    );
+    // A MESMA regra do piso de `consumeOrderItems`: qualquer uma das duas
+    // configuracoes que proibem saldo negativo liga o piso da venda.
+    const enforceFloor =
+      settings.blockSaleWithoutStock === true ||
+      settings.allowNegativeStock === false;
+    const uniqueIds = [...new Set(orderItemIds)];
+    if (uniqueIds.length === 0) {
+      return { dueItemIds: [], enforceFloor, shortages: [] };
+    }
+    const frozen = await tx.orderItem.findMany({
+      where: {
+        id: { in: uniqueIds },
+        tenantId: user.tenantId,
+        branchId,
+      },
+      select: { id: true, stockTimingSnapshot: true },
+    });
+    const dueItemIds = frozen
+      .filter(
+        (item) =>
+          (item.stockTimingSnapshot ?? settings.stockConsumptionTiming) ===
+          event,
+      )
+      .map((item) => item.id);
+    if (dueItemIds.length === 0) {
+      return { dueItemIds, enforceFloor, shortages: [] };
+    }
+
+    const { pending } = await this.resolvePendingConsumptionWithin(
+      tx,
+      user,
+      dueItemIds,
+    );
+    const requirements = aggregateByIngredient(pending);
+    for (const requirement of requirements) {
+      await lockIngredientForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        requirement.ingredientId,
+      );
+    }
+    const rows =
+      requirements.length === 0
+        ? []
+        : await tx.ingredient.findMany({
+            where: {
+              tenantId: user.tenantId,
+              branchId,
+              id: { in: requirements.map((item) => item.ingredientId) },
+            },
+            select: { id: true, currentStock: true },
+          });
+    const shortages = stockShortages(
+      requirements,
+      new Map(rows.map((row) => [row.id, row.currentStock])),
+      enforceFloor,
+    );
+    return { dueItemIds, enforceFloor, shortages };
+  }
+
+  /**
+   * PRE-TRAVA, EM ORDEM GLOBAL, DOS INSUMOS QUE UM LOTE DE PEDIDOS AINDA PODE
+   * BAIXAR (27/09/2026, R1-4).
+   *
+   * `consumeOrderItems` ordena as travas de ingrediente DENTRO de uma chamada.
+   * Quem baixa varios pedidos na MESMA transacao chamando-o varias vezes (o
+   * recolhimento da corrida: uma baixa por parada) trava em ordem por chamada,
+   * nao no total: a corrida 1 trava Y (parada A) e depois quer X (parada B); a
+   * corrida 2, ao mesmo tempo, trava X e depois quer Y — ciclo, e o Postgres
+   * mata uma das duas (40P01). Sem dupla contagem (a transacao morta nao
+   * grava nada), mas o clique unico do operador vira erro.
+   *
+   * O remedio e o mesmo que ja vale dentro da chamada, levado ao lote: travar
+   * TODOS os ingredientes que as baixas seguintes podem tocar, uma vez, antes
+   * delas, na ordem de `compareIngredientLockOrder`, com a trava de linha que o
+   * estoque ja usa (`lockIngredientForUpdate`). Depois disso cada baixa so
+   * escreve em linha que esta transacao ja segura — nenhuma trava nova de
+   * ingrediente e pedida fora de ordem.
+   *
+   * NAO BAIXA NADA e nao muda a semantica da baixa: quem consome continua
+   * sendo `consumeOrderItemsAtTiming`, com o momento congelado no item e a
+   * idempotencia por `stockConsumedAt`/movimento. O conjunto travado e um
+   * SUPERCONJUNTO do que sera baixado — todo item do pedido ainda nao baixado
+   * e nao cancelado, pela MESMA receita que a baixa usa (a congelada no envio,
+   * ou a viva no item antigo) —, porque travar a mais so serializa; travar a
+   * menos deixaria uma trava fora de ordem.
+   *
+   * Devolve os ingredientes travados, na ordem em que foram travados.
+   */
+  async lockPendingIngredientsWithin(
+    tx: TransactionClient,
+    user: StockActor,
+    orderIds: readonly string[],
+  ): Promise<string[]> {
+    const uniqueOrderIds = [...new Set(orderIds)];
+    if (uniqueOrderIds.length === 0) return [];
+    const branchId = this.getBranchId(user);
+    const items = await tx.orderItem.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        orderId: { in: uniqueOrderIds },
+        stockConsumedAt: null,
+        status: { notIn: [OrderItemStatus.DRAFT, OrderItemStatus.CANCELLED] },
+      },
+      select: {
+        recipeSnapshot: true,
+        product: {
+          select: {
+            recipe: {
+              select: {
+                items: {
+                  select: {
+                    ingredientId: true,
+                    quantity: true,
+                    ingredient: {
+                      select: { name: true, averageCostCents: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    const ingredientIds = new Set<string>();
+    for (const item of items) {
+      const lines =
+        thawRecipeLines(item.recipeSnapshot) ??
+        liveRecipeLines(item.product.recipe);
+      for (const line of lines ?? []) ingredientIds.add(line.ingredientId);
+    }
+    const ordered = [...ingredientIds].sort(compareIngredientLockOrder);
+    for (const ingredientId of ordered) {
+      await lockIngredientForUpdate(tx, user.tenantId, branchId, ingredientId);
+    }
+    return ordered;
+  }
+
+  /**
    * DEVOLVE ao estoque a baixa dos itens de um pedido cancelado ANTES do
    * preparo (CAN do parceiro sobre pedido que ninguem comecou a fazer).
    *
@@ -710,7 +931,7 @@ export class StockService {
    */
   async freezeConsumptionSnapshot(
     tx: TransactionClient,
-    user: JwtPayload,
+    user: StockActor,
     orderItemIds: string[],
   ): Promise<void> {
     if (orderItemIds.length === 0) return;
@@ -818,7 +1039,7 @@ export class StockService {
    */
   async consumeOrderItemsAtTiming(
     tx: TransactionClient,
-    user: JwtPayload,
+    user: StockActor,
     orderItemIds: string[],
     event:
       | 'ON_ORDER_SENT'
@@ -916,7 +1137,7 @@ export class StockService {
   }
 
   async auditConsumption(
-    user: JwtPayload,
+    user: StockActor,
     changes: StockChange[],
     context:
       | { ticketId: string; scope: string }
@@ -993,7 +1214,7 @@ export class StockService {
 
   private async syncLowStockAlert(
     tx: TransactionClient,
-    user: JwtPayload,
+    user: StockActor,
     ingredient: {
       id: string;
       name: string;
@@ -1182,7 +1403,7 @@ export class StockService {
     return normalized || null;
   }
 
-  private getBranchId(user: JwtPayload) {
+  private getBranchId(user: StockActor) {
     if (!user.branchId) {
       throw new BadRequestException('Usuário sem filial ativa');
     }
