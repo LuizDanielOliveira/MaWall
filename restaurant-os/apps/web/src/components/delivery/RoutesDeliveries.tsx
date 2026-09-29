@@ -150,6 +150,14 @@ import {
   shareRouteGeometry,
 } from "./snapshot-monotonic";
 import { mapSnapshotReader } from "./snapshot-geometry";
+import {
+  createDockDraftStore,
+  dockDraftKey,
+  collectDraftKey,
+  collectGestureKey,
+  useDockDraft,
+  type DockDraftStore,
+} from "./dock-drafts";
 import { queueReasons } from "./queue-readiness";
 import { createLiveClock, type LiveClock } from "../../lib/live-clock.js";
 import type {
@@ -1819,7 +1827,28 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   useEffect(() => {
     if (!revealRequest || !selectedId || revealPending.current !== selectedId)
       return;
-    const frame = window.requestAnimationFrame(() => {
+    if (!allDeliveries.some((delivery) => delivery.id === selectedId)) {
+      revealPending.current = null;
+      return;
+    }
+    let observer: MutationObserver | null = null;
+    let cancelled = false;
+    const cancelEvents = ["pointerdown", "keydown", "click", "input", "change"];
+    const dispose = () => {
+      cancelled = true;
+      observer?.disconnect();
+      for (const type of cancelEvents)
+        document.removeEventListener(type, cancel, true);
+    };
+    const cancel = () => {
+      if (revealPending.current === selectedId) revealPending.current = null;
+      dispose();
+    };
+    const reveal = () => {
+      if (cancelled || revealPending.current !== selectedId) {
+        dispose();
+        return false;
+      }
       const panel = panelRef.current;
       /*
        * A parada pode ser uma LINHA (fila, historico) ou um NO da linha de
@@ -1837,7 +1866,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
           ?.closest<HTMLElement>(".rd-run-card") ??
         null;
       const scroll = panel?.querySelector<HTMLElement>(".rd-dock-scroll");
-      if (!row || row.hidden || !scroll) return;
+      if (!row || row.hidden || !scroll) return false;
       revealPending.current = null;
       const rowRect = row.getBoundingClientRect();
       const scrollRect = scroll.getBoundingClientRect();
@@ -1848,9 +1877,24 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         });
       }
       row.focus({ preventScroll: true });
+      dispose();
+      return true;
+    };
+    const frame = window.requestAnimationFrame(() => {
+      if (reveal()) return;
+      // A pagina correta pode esperar o primeiro chunk dos cartoes. O foco
+      // chega quando ele montar, sem um timer repetido nem perder o pedido.
+      if (cancelled || !panelRef.current) return;
+      observer = new MutationObserver(reveal);
+      observer.observe(panelRef.current, { childList: true, subtree: true });
     });
-    return () => window.cancelAnimationFrame(frame);
-  }, [revealRequest, selectedId, reduceMotion]);
+    for (const type of cancelEvents)
+      document.addEventListener(type, cancel, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      dispose();
+    };
+  }, [revealRequest, selectedId, reduceMotion, allDeliveries]);
 
   const clearMapSelection = useCallback(() => {
     revealPending.current = null;
@@ -2047,7 +2091,12 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
       ),
     [openInspector],
   );
-  const closeInspector = useCallback(() => setInspector(null), []);
+  const closeInspector = useCallback(() => {
+    setInspector(null);
+    if (inspectorTriggerRef.current?.isConnected) return;
+    const stop = dockRuns.find((run) => run.id === inspector?.runId)?.stops[0];
+    if (stop) focusDelivery(stop.id);
+  }, [dockRuns, inspector?.runId, focusDelivery]);
   // O "Revisar a corrida" do cartao abre a previa no inspetor (5.6).
   const openReplan = useCallback(
     (runId: string) => openInspector(() => ({ mode: "replan", runId })),
@@ -3007,6 +3056,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             )}
           {data && (
             <DeliveryLists
+              draftScope={token}
               deliveries={allDeliveries}
               counts={stats}
               dockRuns={dockRuns}
@@ -3022,6 +3072,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
               statusFilter={statusFilter}
               sort={sort}
               selectedId={selectedId}
+              revealRequest={revealRequest}
               busy={busy}
               clock={clock}
               simSpeed={simSpeed}
@@ -4359,7 +4410,10 @@ function useAnchoredOrder<T>(
  * dentro dele — um campo de valor precisa das setas para si. Nenhuma tecla
  * aqui recolhe, cancela ou despacha: mover o foco e tudo o que ela faz.
  */
-function moveFocusInList(event: ReactKeyboardEvent<HTMLElement>) {
+function moveFocusInList(
+  event: ReactKeyboardEvent<HTMLElement>,
+  turnPage?: (direction: "previous" | "next" | "first" | "last") => boolean,
+) {
   const target = event.target;
   if (!(target instanceof HTMLElement) || !target.classList.contains("rd-row"))
     return;
@@ -4370,6 +4424,20 @@ function moveFocusInList(event: ReactKeyboardEvent<HTMLElement>) {
   ];
   const index = cards.indexOf(target);
   if (index < 0) return;
+  const boundary =
+    event.key === "Home"
+      ? "first"
+      : event.key === "End"
+        ? "last"
+        : event.key === "ArrowDown" && index === cards.length - 1
+          ? "next"
+          : event.key === "ArrowUp" && index === 0
+            ? "previous"
+            : null;
+  if (boundary && turnPage?.(boundary)) {
+    event.preventDefault();
+    return;
+  }
   let next: number | null = null;
   if (event.key === "ArrowDown") next = Math.min(cards.length - 1, index + 1);
   else if (event.key === "ArrowUp") next = Math.max(0, index - 1);
@@ -4384,6 +4452,7 @@ function moveFocusInList(event: ReactKeyboardEvent<HTMLElement>) {
 }
 
 interface DeliveryListsProps {
+  draftScope: string | null;
   deliveries: DeliveryDto[];
   /** `stats` do overview: as contagens do historico vem daqui, nunca da pagina. */
   counts: DeliveryOverview["stats"] | undefined;
@@ -4401,6 +4470,8 @@ interface DeliveryListsProps {
   statusFilter: DeliveryStatusFilter;
   sort: DeliverySort;
   selectedId: string | null;
+  /** Pedido explicito do mapa: revelar tambem itens fora da pagina montada. */
+  revealRequest: number;
   busy: boolean;
   clock: LiveClock;
   simSpeed: number;
@@ -4446,6 +4517,7 @@ interface DeliveryListsProps {
 }
 
 const DeliveryLists = memo(function DeliveryLists({
+  draftScope,
   deliveries,
   counts,
   dockRuns,
@@ -4461,6 +4533,7 @@ const DeliveryLists = memo(function DeliveryLists({
   statusFilter,
   sort,
   selectedId,
+  revealRequest,
   busy,
   clock,
   simSpeed,
@@ -4496,6 +4569,20 @@ const DeliveryLists = memo(function DeliveryLists({
   onReturn,
 }: DeliveryListsProps) {
   const { t } = useTranslation();
+  const drafts = useMemo(() => createDockDraftStore(), [draftScope]);
+  useLayoutEffect(() => {
+    drafts.retain([
+      ...deliveries.flatMap((delivery) => [
+        dockDraftKey("delivery", delivery.id, delivery.version),
+        dockDraftKey("delivery-gesture", delivery.id, null),
+      ]),
+      ...dockRuns.flatMap((run) => [
+        collectDraftKey(run),
+        collectGestureKey(run.id),
+      ]),
+    ]);
+  }, [drafts, deliveries, dockRuns]);
+  useLayoutEffect(() => () => drafts.clear(), [drafts]);
   const nowMs = useDeliveryClock(clock, sort === "urgency");
   // O HISTORICO DE CORRIDAS (Entregas V3 6.3): um botao ao lado do fio de
   // Recolher e de Entregues — fora do titulo, que continua so texto. Nada e
@@ -4639,6 +4726,153 @@ const DeliveryLists = memo(function DeliveryLists({
     anchorResetKey,
     collectVisible,
   );
+  // Busca, ordem e totais continuam sobre TODO o instantaneo. So o DOM e
+  // paginado: montar centenas de formularios fazia ate o keydown anterior
+  // ao React atravessar a arvore inteira nos navegadores instrumentados.
+  const pageItems: readonly (DeliveryDto | DockRun)[] = home
+    ? queueAnchored.items
+    : statusFilter === "DISPATCHED"
+      ? onRoadAnchored.items.filter((run) => onRoadVisible.has(run.id))
+      : statusFilter === "COLLECT"
+        ? collectAnchored.items.filter((run) => collectVisible.has(run.id))
+        : done;
+  const pageSize = 25;
+  const pageKey = `${statusFilter}\u0000${anchorResetKey}`;
+  const [paging, setPaging] = useState({ key: pageKey, index: 0, reveal: 0 });
+  const pageCount = Math.max(1, Math.ceil(pageItems.length / pageSize));
+  const pageAnchor = useRef<{
+    key: string;
+    index: number;
+    first: string | undefined;
+  } | null>(null);
+  let pageIndex =
+    paging.key === pageKey ? Math.min(paging.index, pageCount - 1) : 0;
+  if (revealRequest !== paging.reveal && selectedId) {
+    pageAnchor.current = null;
+    const index = pageItems.findIndex((item) =>
+      "stops" in item
+        ? item.stops.some((stop) => stop.id === selectedId)
+        : item.id === selectedId,
+    );
+    if (index >= 0) pageIndex = Math.floor(index / pageSize);
+  }
+  if (
+    paging.key !== pageKey ||
+    paging.index !== pageIndex ||
+    paging.reveal !== revealRequest
+  ) {
+    setPaging({ key: pageKey, index: pageIndex, reveal: revealRequest });
+  }
+  const anchoredStart =
+    anchorFrozen &&
+    pageAnchor.current?.key === pageKey &&
+    pageAnchor.current.index === pageIndex
+      ? pageItems.findIndex((item) => item.id === pageAnchor.current?.first)
+      : -1;
+  // Remocao em uma pagina anterior nao desloca a janela sob o ponteiro.
+  const pageStart = anchoredStart >= 0 ? anchoredStart : pageIndex * pageSize;
+  const pageIds = new Set(
+    pageItems.slice(pageStart, pageStart + pageSize).map((item) => item.id),
+  );
+  // Filtrar nao desmonta os formularios da pagina a cada tecla. A base e
+  // fixa durante a busca, limitada a uma pagina; resultados fora dela
+  // acrescentam no maximo outra pagina. Consultas sucessivas nao acumulam.
+  const runPagePool = useRef<{
+    scope: string;
+    keys: Map<string, string>;
+  } | null>(null);
+  const poolScope = `${statusFilter}\u0000${courierFilter}\u0000${sort}\u0000${revealRequest}`;
+  if (!query.trim() || runPagePool.current?.scope !== poolScope) {
+    runPagePool.current = {
+      scope: poolScope,
+      keys: new Map(
+        pageItems
+          .slice(pageStart, pageStart + pageSize)
+          .filter((item): item is DockRun => "stops" in item)
+          .map((run) => [run.id, collectDraftKey(run)]),
+      ),
+    };
+  }
+  const mountedRunIds = new Set(pageIds);
+  const currentRunKeys = new Map(
+    (statusFilter === "DISPATCHED" ? onRoadAll : collectAll).map((run) => [
+      run.id,
+      collectDraftKey(run),
+    ]),
+  );
+  for (const [id, key] of runPagePool.current.keys) {
+    if (currentRunKeys.get(id) === key) mountedRunIds.add(id);
+    else runPagePool.current.keys.delete(id);
+  }
+  useLayoutEffect(() => {
+    pageAnchor.current = {
+      key: pageKey,
+      index: pageIndex,
+      first: pageItems[pageStart]?.id,
+    };
+  });
+  const listRef = useRef<HTMLElement | null>(null);
+  const pageFocus = useRef<"first" | "last" | null>(null);
+  useLayoutEffect(() => {
+    const edge = pageFocus.current;
+    if (!edge) return;
+    pageFocus.current = null;
+    const rows = listRef.current?.querySelectorAll<HTMLElement>(
+      ":scope > .rd-row:not([hidden])",
+    );
+    const row = edge === "last" ? rows?.[rows.length - 1] : rows?.[0];
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView?.({ block: "nearest" });
+  }, [pageIndex, pageKey, pageStart]);
+  const turnPage = (direction: "previous" | "next" | "first" | "last") => {
+    const next =
+      direction === "first"
+        ? 0
+        : direction === "last"
+          ? pageCount - 1
+          : direction === "next"
+            ? Math.floor((pageStart + pageSize) / pageSize)
+            : Math.floor((pageStart - 1) / pageSize);
+    if (next < 0 || next >= pageCount || next * pageSize === pageStart)
+      return false;
+    // O gesto libera a ancora e reconcilia a janela, inclusive quando uma
+    // remocao anterior mudou o intervalo sem mudar o indice da pagina.
+    pageAnchor.current = null;
+    runPagePool.current = null;
+    pageFocus.current =
+      direction === "previous" || direction === "last" ? "last" : "first";
+    setPaging({ key: pageKey, index: next, reveal: revealRequest });
+    return true;
+  };
+  const listKeys = (event: ReactKeyboardEvent<HTMLElement>) =>
+    moveFocusInList(event, turnPage);
+  const pager = (pageStart > 0 || pageItems.length > pageSize) && (
+    <nav className="rd-dock-pages" aria-label={t("delivery.dock.pages")}>
+      <button
+        type="button"
+        className="rd-btn"
+        disabled={pageStart === 0}
+        onClick={() => turnPage("previous")}
+      >
+        {t("delivery.dock.previousPage")}
+      </button>
+      <span role="status" aria-live="polite" aria-atomic="true">
+        {t("delivery.dock.pageRange", {
+          start: pageStart + 1,
+          end: Math.min(pageStart + pageSize, pageItems.length),
+          total: pageItems.length,
+        })}
+      </span>
+      <button
+        type="button"
+        className="rd-btn"
+        disabled={pageStart + pageSize >= pageItems.length}
+        onClick={() => turnPage("next")}
+      >
+        {t("delivery.dock.nextPage")}
+      </button>
+    </nav>
+  );
   /*
    * O FIO DO HISTORICO: eyebrow + linha de 1px + contagem DO SERVIDOR
    * (`stats.deliveredToday`) — nunca a contagem da pagina. Com busca ou
@@ -4688,6 +4922,7 @@ const DeliveryLists = memo(function DeliveryLists({
     ) : null;
   const activeRow = (d: DeliveryDto) => (
     <ActiveRow
+      drafts={drafts}
       key={d.id}
       d={d}
       runStop={runStopSlots.get(d.id) ?? null}
@@ -4713,17 +4948,13 @@ const DeliveryLists = memo(function DeliveryLists({
   );
   // So o cartao que TEM a parada selecionada recebe o id: com o id global,
   // cada selecao renderizava todos os cartoes (memo) da vista.
-  // Filtrar preserva identidade e rascunho. Desmontar centenas de subarvores
-  // a cada tecla bloqueava o input no removeChild do navegador. A retencao
-  // e limitada ao snapshot desta aba; quem sai do snapshot sai do DOM.
-  // hidden tambem tira o cartao da arvore acessivel e da ordem de tabulacao.
+  // O rascunho vive no escopo da lista; sair da pagina desmonta o cartao.
   const runCard = (dock: DockRun, view: "onRoad" | "collect") => (
     <RunCard
+      drafts={drafts}
+      hidden={!pageIds.has(dock.id)}
       key={dock.id}
       dock={dock}
-      hidden={
-        !(view === "onRoad" ? onRoadVisible : collectVisible).has(dock.id)
-      }
       courier={couriersById.get(dock.courierId) ?? null}
       view={view}
       selectedStopId={
@@ -4758,32 +4989,37 @@ const DeliveryLists = memo(function DeliveryLists({
           key="queue"
           className="rd-list ros-cascade"
           data-band="queue"
-          onKeyDown={moveFocusInList}
+          ref={listRef}
+          onKeyDown={listKeys}
         >
           {newChip(queueAnchored)}
-          {queueAnchored.items.map((d) =>
-            d.status === "PENDING" ? (
-              <DeliveryRow
-                key={d.id}
-                d={d}
-                selected={d.id === selectedId}
-                couriers={assignableCouriers}
-                busy={busy}
-                clock={clock}
-                canAssign={canAssign}
-                canCancel={canCancel}
-                canCallIfoodDriver={canCallIfoodDriver}
-                ifoodStatus={ifoodDriverStatus[d.id] ?? null}
-                noticeHref={notices.get(d.id) ?? null}
-                onSelect={onSelect}
-                onAssign={onAssign}
-                onCancel={onCancel}
-                onCallIfoodDriver={onCallIfoodDriver}
-              />
-            ) : (
-              activeRow(d)
-            ),
-          )}
+          {pager}
+          {queueAnchored.items
+            .filter((d) => pageIds.has(d.id))
+            .map((d) =>
+              d.status === "PENDING" ? (
+                <DeliveryRow
+                  drafts={drafts}
+                  key={d.id}
+                  d={d}
+                  selected={d.id === selectedId}
+                  couriers={assignableCouriers}
+                  busy={busy}
+                  clock={clock}
+                  canAssign={canAssign}
+                  canCancel={canCancel}
+                  canCallIfoodDriver={canCallIfoodDriver}
+                  ifoodStatus={ifoodDriverStatus[d.id] ?? null}
+                  noticeHref={notices.get(d.id) ?? null}
+                  onSelect={onSelect}
+                  onAssign={onAssign}
+                  onCancel={onCancel}
+                  onCallIfoodDriver={onCallIfoodDriver}
+                />
+              ) : (
+                activeRow(d)
+              ),
+            )}
           {/* FILA LIMPA nao e frase numa caixa: e a moto em baixo-relevo e
               uma frase curta — e o mapa segue protagonista. Com filtro, so a
               frase (a moto diria "nada esperando" sobre um recorte). So com
@@ -4809,7 +5045,8 @@ const DeliveryLists = memo(function DeliveryLists({
           key={`dispatched-${statusFilter}`}
           className="rd-list rd-list-runs ros-cascade"
           data-band="dispatched"
-          onKeyDown={moveFocusInList}
+          ref={listRef}
+          onKeyDown={listKeys}
         >
           <h3 className="rd-band-head">
             <span className="ros-sr-only">
@@ -4819,8 +5056,11 @@ const DeliveryLists = memo(function DeliveryLists({
             <i aria-hidden="true" />
           </h3>
           {newChip(onRoadAnchored)}
+          {pager}
           <Suspense fallback={<RunListLoading />}>
-            {onRoadAnchored.items.map((dock) => runCard(dock, "onRoad"))}
+            {onRoadAnchored.items
+              .filter((dock) => mountedRunIds.has(dock.id))
+              .map((dock) => runCard(dock, "onRoad"))}
           </Suspense>
           {onRoadFiltered.length === 0 && (
             <div className="rd-empty" data-empty="dispatched">
@@ -4839,7 +5079,8 @@ const DeliveryLists = memo(function DeliveryLists({
           key="collect"
           className="rd-list rd-list-runs ros-cascade"
           data-band="collect"
-          onKeyDown={moveFocusInList}
+          ref={listRef}
+          onKeyDown={listKeys}
         >
           <div className="rd-band-bar">
             <h3 className="rd-band-head">
@@ -4863,8 +5104,11 @@ const DeliveryLists = memo(function DeliveryLists({
             {historyButton}
           </div>
           {newChip(collectAnchored)}
+          {pager}
           <Suspense fallback={<RunListLoading />}>
-            {collectAnchored.items.map((dock) => runCard(dock, "collect"))}
+            {collectAnchored.items
+              .filter((dock) => mountedRunIds.has(dock.id))
+              .map((dock) => runCard(dock, "collect"))}
           </Suspense>
           {collectFiltered.length === 0 && (
             <div className="rd-empty" data-empty="collect">
@@ -4883,7 +5127,8 @@ const DeliveryLists = memo(function DeliveryLists({
           key="delivered"
           className="rd-list ros-cascade"
           data-band="delivered"
-          onKeyDown={moveFocusInList}
+          ref={listRef}
+          onKeyDown={listKeys}
         >
           <div className="rd-band-bar">
             <h3 className="rd-band-head">
@@ -4895,7 +5140,8 @@ const DeliveryLists = memo(function DeliveryLists({
             </h3>
             {historyButton}
           </div>
-          {done.map((d) => activeRow(d))}
+          {pager}
+          {done.filter((d) => pageIds.has(d.id)).map((d) => activeRow(d))}
           {done.length === 0 && (
             <div className="rd-empty" data-empty="delivered">
               <p>
@@ -5314,7 +5560,25 @@ function QueueReasonLine({ d, nowMs }: { d: DeliveryDto; nowMs: number }) {
   );
 }
 
+function useDeliveryDrafts(
+  shared: DockDraftStore | undefined,
+  delivery: DeliveryDto,
+) {
+  const drafts = useMemo(() => shared ?? createDockDraftStore(), [shared]);
+  const key = dockDraftKey("delivery", delivery.id, delivery.version);
+  const gestureKey = dockDraftKey("delivery-gesture", delivery.id, null);
+  useLayoutEffect(() => {
+    if (!shared) drafts.retain([key, gestureKey]);
+  }, [drafts, shared, key, gestureKey]);
+  useLayoutEffect(
+    () => (shared ? undefined : () => drafts.clear()),
+    [drafts, shared],
+  );
+  return { drafts, key, gestureKey };
+}
+
 const DeliveryRow = memo(function DeliveryRow({
+  drafts: sharedDrafts,
   d,
   selected,
   couriers,
@@ -5330,6 +5594,7 @@ const DeliveryRow = memo(function DeliveryRow({
   onCancel,
   onCallIfoodDriver,
 }: {
+  drafts?: DockDraftStore;
   d: DeliveryDto;
   selected: boolean;
   couriers: DeliveryCourier[];
@@ -5369,9 +5634,20 @@ const DeliveryRow = memo(function DeliveryRow({
    * ATRIBUIR abre o seletor de entregadores por cima do cartao; a escolha
    * atribui na hora (`onAssign`). DESISTIR pede o motivo ali mesmo.
    */
-  const [choosing, setChoosing] = useState(false);
-  const [giving, setGiving] = useState(false);
-  const [giveReason, setGiveReason] = useState("");
+  const { drafts, key: draftKey } = useDeliveryDrafts(sharedDrafts, d);
+  const [choosing, setChoosing] = useDockDraft(
+    drafts,
+    draftKey,
+    "choosing",
+    false,
+  );
+  const [giving, setGiving] = useDockDraft(drafts, draftKey, "giving", false);
+  const [giveReason, setGiveReason] = useDockDraft(
+    drafts,
+    draftKey,
+    "giveReason",
+    "",
+  );
   // Mesmo minimo do servidor (3 a 200). Pedir menos aqui so empurraria a
   // recusa para depois do toque.
   const giveReady = giveReason.trim().length >= 3;
@@ -5675,6 +5951,7 @@ const CODE_REASON_KEYS: Record<string, string> = {
 };
 
 const ActiveRow = memo(function ActiveRow({
+  drafts: sharedDrafts,
   d,
   runStop,
   selected,
@@ -5696,6 +5973,7 @@ const ActiveRow = memo(function ActiveRow({
   onDeliver,
   onReturn,
 }: {
+  drafts?: DockDraftStore;
   d: DeliveryDto;
   /**
    * O posto desta parada na pilha da corrida — `null` na entrega solta, e ai
@@ -5742,7 +6020,17 @@ const ActiveRow = memo(function ActiveRow({
    * layout da pagina DENTRO do toque (medido por trace: ~30 ms de layout no
    * perfil pico, sob carga). O toque duplo morre no `if (opening)`.
    */
-  const [opening, setOpening] = useState(false);
+  const {
+    drafts,
+    key: draftKey,
+    gestureKey,
+  } = useDeliveryDrafts(sharedDrafts, d);
+  const [opening, setOpening] = useDockDraft(
+    drafts,
+    gestureKey,
+    "opening",
+    false,
+  );
   // Atribuida assina o relogio tambem: "ha N min" e a idade de `placedAt`,
   // o mesmo tempo honesto da pendente (a atribuida ainda nao saiu).
   const nowMs = useDeliveryClock(
@@ -5793,9 +6081,24 @@ const ActiveRow = memo(function ActiveRow({
    * pede MOTIVO (o servidor exige de 3 a 200 caracteres, e ele vai para a
    * trilha de auditoria) e a versao da linha (`If-Match`).
    */
-  const [swapping, setSwapping] = useState(false);
-  const [swapCourierId, setSwapCourierId] = useState("");
-  const [swapReason, setSwapReason] = useState("");
+  const [swapping, setSwapping] = useDockDraft(
+    drafts,
+    draftKey,
+    "swapping",
+    false,
+  );
+  const [swapCourierId, setSwapCourierId] = useDockDraft(
+    drafts,
+    draftKey,
+    "swapCourierId",
+    "",
+  );
+  const [swapReason, setSwapReason] = useDockDraft(
+    drafts,
+    draftKey,
+    "swapReason",
+    "",
+  );
   const closeSwap = () => {
     setSwapping(false);
     setSwapCourierId("");
@@ -5840,8 +6143,18 @@ const ActiveRow = memo(function ActiveRow({
    * proprio so para este motivo seria uma segunda maneira de pedir a mesma
    * coisa, e o operador teria de aprender as duas.
    */
-  const [waiving, setWaiving] = useState(false);
-  const [waiveReason, setWaiveReason] = useState("");
+  const [waiving, setWaiving] = useDockDraft(
+    drafts,
+    draftKey,
+    "waiving",
+    false,
+  );
+  const [waiveReason, setWaiveReason] = useDockDraft(
+    drafts,
+    draftKey,
+    "waiveReason",
+    "",
+  );
   const closeWaive = () => {
     setWaiving(false);
     setWaiveReason("");
@@ -6283,11 +6596,13 @@ const ActiveRow = memo(function ActiveRow({
               disabled={busy}
               aria-busy={opening || undefined}
               onClick={(event) => {
-                if (opening) return;
+                if (opening || drafts.read(gestureKey, "opening", false))
+                  return;
                 const trigger = event.currentTarget;
                 setOpening(true);
                 afterPaint(() => {
                   try {
+                    if (!drafts.isRetained(draftKey)) return;
                     onDispatch(d.id, trigger);
                   } finally {
                     setOpening(false);

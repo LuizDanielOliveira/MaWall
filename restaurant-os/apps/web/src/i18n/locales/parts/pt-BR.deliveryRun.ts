@@ -18,6 +18,123 @@
  * manda (5.7); sem ele, a tela diz que ainda nao chegou.
  */
 const ptBRDeliveryRun = {
+  // Loaded together with RunCard; the first route view does not use these labels.
+  delivery: {
+    run: {
+      cardAria_one:
+        "Corrida de {{courier}} · {{done}} de {{total}} parada · {{phase}}",
+      cardAria_other:
+        "Corrida de {{courier}} · {{done}} de {{total}} paradas · {{phase}}",
+      code: "Corrida {{code}}",
+      legacyCode: "legado",
+      legacyTitle:
+        "Corrida de antes do registro de corridas: sem código e sem resumo do servidor.",
+      stopsProgress_one: "{{done}}/{{total}} parada",
+      stopsProgress_other: "{{done}}/{{total}} paradas",
+      stopsProgressAria_one: "{{done}} de {{total}} parada concluída",
+      stopsProgressAria_other: "{{done}} de {{total}} paradas concluídas",
+      phase: {
+        onRoute: "Na rua",
+        returning: "Voltando",
+        atStore: "Na loja",
+        pendingSettlement: "Acerto pendente",
+        closed: "Fechada",
+      },
+      pendingSettlement: "Acerto pendente · {{reason}}",
+      pendingReason: {
+        CASH_REGISTER_CLOSED: "caixa fechado",
+      },
+      nextStop: "Próxima parada: {{code}} · {{customer}}",
+      returnDue: "Retorno estimado {{time}}",
+      returnReported: "Motoboy disse que voltou",
+      allDelivered: "Todas as paradas entregues pelo motoboy",
+      openInspector: "Detalhes da corrida",
+      closeInspector: "Fechar detalhes",
+      inspectorAria: "Detalhes da corrida de {{courier}}",
+      summaryUnavailable:
+        "Resumo do recolhimento indisponível nesta versão do servidor.",
+      line: {
+        aria_one: "Trajeto da corrida: loja e {{count}} parada",
+        aria_other: "Trajeto da corrida: loja e {{count}} paradas",
+        store: "Loja",
+        stop: "Parada {{index}} de {{total}} · {{code}} · {{customer}}",
+        stopDone: "entregue",
+        stopLead: "próxima parada",
+        stopNext: "a seguir",
+        returnLeg: "volta para a loja",
+      },
+      facts: {
+        items: "Itens",
+        noItems: "Sem itens informados",
+        payment: "Pagamento",
+        paymentPending: "A receber na entrega",
+        paymentPaidAtDoor: "Recebido na porta",
+        paymentPrepaid: "Pré-pago",
+        declared: "Motoboy declarou: {{method}}",
+        declaredTendered:
+          "Motoboy declarou: {{method}} · cliente entregou {{amount}}",
+        report: "Relato do motoboy",
+        code: "Código da porta",
+        address: "Endereço",
+      },
+    },
+
+    collect: {
+      cta: "Recolher {{amount}}",
+      ctaNoCash: "Recolher · sem dinheiro em espécie",
+      ctaResolve: "Resolver pagamento e recolher",
+      ctaBlocked: "Recolher",
+      ctaSettleNow: "Acertar agora",
+      collecting: "Recolhendo…",
+      confirming: "Confirmando…",
+      confirmingHint:
+        "A resposta não chegou. Conferindo com o servidor antes de repetir.",
+      confirmAgain: "Conferir de novo",
+      expectedCash: "Espécie esperada",
+      composition: "{{sales}} em vendas + {{fund}} de fundo de troco",
+      electronic: "Eletrônicos",
+      declaredTag: "declarado pelo motoboy",
+      prepaid: "Pré-pagos",
+      alreadySettled: "Já acertado por parada",
+      pendingTitle: "Pendências",
+      blocker: {
+        STOP_PENDING: "{{code}} ainda na rua",
+        CODE_PENDING: "{{code}} espera o código da porta",
+        ALREADY_COLLECTED: "Corrida já recolhida",
+        PAYMENT_UNKNOWN: "{{code}} sem forma de pagamento",
+      },
+      unknownTitle: "Como o cliente pagou em {{code}}? {{amount}} a receber",
+      resolveHint:
+        "Escolha a forma de cada parada; o valor entra no resumo antes de recolher.",
+      methodCash: "Dinheiro",
+      methodCredit: "Crédito",
+      methodDebit: "Débito",
+      methodPix: "Pix",
+      methodVoucher: "Vale",
+      tendered: "Dinheiro entregue pelo cliente",
+      tenderedAria: "Dinheiro entregue pelo cliente na parada {{code}}",
+      differenceToggle: "Registrar diferença",
+      differenceReceived: "Valor contado em espécie",
+      differenceReason: "Motivo da diferença",
+      differenceReasonAria: "Motivo da diferença no recolhimento",
+      differenceHint:
+        "Registra o que entrou de fato na gaveta. Nunca ajusta a receita.",
+      differenceCancel: "Sem diferença",
+      summaryChanged: "O resumo mudou: confira o novo valor.",
+      versionConflict:
+        "A corrida mudou em outro aparelho: confira o novo valor.",
+      stopsPending: "Ainda na rua: {{codes}}",
+      paymentUnknown: "Falta a forma de pagamento em: {{codes}}",
+      alreadyCollected: "Esta corrida já foi recolhida.",
+      differenceUnresolved:
+        "Registre o valor contado e o motivo antes de recolher.",
+      done: "Corrida recolhida",
+      pendingSettlement: "Retorno registrado · acerto pendente: {{reason}}",
+      pendingReasonUnknown: "{{reason}}",
+      apiUnavailable:
+        "Sem conexão com o servidor: recolha quando a conexão voltar.",
+    },
+  },
   deliveryRun: {
     review: {
       chip: "Rota a revisar",

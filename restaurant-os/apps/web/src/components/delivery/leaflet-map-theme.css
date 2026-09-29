@@ -90,9 +90,24 @@
   cursor: default;
 }
 
-.rd-leaflet-map .rd-vehicle-art {
+.rd-leaflet-map .rd-vehicle-art,
+.rd-leaflet-map .rd-veh {
   pointer-events: none;
   cursor: default;
+}
+/* A etiqueta, o sinal e os seus descendentes tambem sao desenho. A caixa
+   interativa do Leaflet continua recebendo o clique/teclado e mostrando o
+   cursor; o trace do arraste deixa de recalcular ~2.000 nos desses desenhos. */
+.rd-leaflet-map .leaflet-marker-icon.leaflet-interactive .rd-veh-tag {
+  /* A etiqueta pode passar da caixa de 72px: conserva sua area clicavel. */
+  pointer-events: auto;
+  cursor: pointer;
+}
+.leaflet-dragging
+  .rd-leaflet-map
+  .leaflet-marker-icon.leaflet-interactive
+  .rd-veh-tag {
+  cursor: grabbing;
 }
 /* } V2-P11 */
 

@@ -34,6 +34,13 @@ import {
   parseMoneyInput,
 } from "../../ui/formatters";
 import type { DockRun } from "./delivery-dock-views";
+import {
+  collectDraftKey,
+  collectGestureKey,
+  createDockDraftStore,
+  useDockDraft,
+  type DockDraftStore,
+} from "./dock-drafts";
 import { RunLine } from "./RunLine";
 import { RunPlanLine } from "./RunPlanLine";
 import {
@@ -215,6 +222,7 @@ function focusVisibleNeighbor(root: HTMLElement) {
 
 export const RunCard = memo(function RunCard({
   dock,
+  drafts: sharedDrafts,
   hidden = false,
   courier,
   view,
@@ -236,6 +244,7 @@ export const RunCard = memo(function RunCard({
   onOpenIncident,
 }: {
   dock: DockRun;
+  drafts?: DockDraftStore;
   hidden?: boolean;
   courier: DeliveryCourier | null;
   view: "onRoad" | "collect";
@@ -266,6 +275,13 @@ export const RunCard = memo(function RunCard({
   onOpenIncident: (runId: string, incidentId: string) => void;
 }) {
   const { t } = useTranslation();
+  const [ownDrafts] = useState(createDockDraftStore);
+  const drafts = sharedDrafts ?? ownDrafts;
+  useLayoutEffect(() => {
+    if (!sharedDrafts)
+      ownDrafts.retain([collectDraftKey(dock), collectGestureKey(dock.id)]);
+  }, [sharedDrafts, ownDrafts, dock]);
+  useLayoutEffect(() => () => ownDrafts.clear(), [ownDrafts]);
   /*
    * OS CHIPS DA CORRIDA (Entregas V3 4.8): as ocorrencias ativas dela — a nao
    * vista primeiro, depois a mais grave — com a idade ou o dinheiro que a
@@ -593,6 +609,7 @@ export const RunCard = memo(function RunCard({
       {view === "collect" && (
         <CollectSection
           dock={dock}
+          drafts={drafts}
           incidents={runIncidents}
           canCollect={canCollect}
           apiUnavailable={apiUnavailable}
@@ -610,12 +627,13 @@ export const RunCard = memo(function RunCard({
  * O RESUMO E O BOTAO DO RECOLHIMENTO. Tudo o que aparece aqui veio do
  * servidor em `dock.collect`; o que o operador digita (forma de uma parada
  * desconhecida, valor contado numa diferenca) e mandado de volta e conferido
- * la. Estado LOCAL de proposito: uma escolha meio-feita nao pode sobreviver
- * a um refetch que trouxe outro resumo, e nao vai para a URL nem para o
- * servidor ate o clique.
+ * la. O rascunho sobrevive a troca de pagina na mesma montagem, mas sua
+ * chave inclui corrida, versao e resumo: uma base nova nao herda escolhas.
+ * Nunca vai para storage, URL ou servidor antes do clique.
  */
 function CollectSection({
   dock,
+  drafts,
   incidents,
   canCollect,
   apiUnavailable,
@@ -625,6 +643,7 @@ function CollectSection({
   onOpenReceipt,
 }: {
   dock: DockRun;
+  drafts: DockDraftStore;
   /** As ocorrencias ativas desta corrida (o tipo na pergunta da volta). */
   incidents: readonly DeliveryIncidentBrief[];
   canCollect: boolean;
@@ -638,13 +657,35 @@ function CollectSection({
   const summary = dock.collect;
   const cta = collectCta(summary);
   const unavailableId = `rd-collect-unavailable-${useId()}`;
-  const [resolutions, setResolutions] = useState<
+  const draftKey = collectDraftKey(dock);
+  const gestureKey = collectGestureKey(dock.id);
+  const [resolutions, setResolutions] = useDockDraft<
     Record<string, StopResolution | undefined>
-  >({});
-  const [tenderedText, setTenderedText] = useState<Record<string, string>>({});
-  const [differenceOpen, setDifferenceOpen] = useState(false);
-  const [receivedText, setReceivedText] = useState("");
-  const [differenceNote, setDifferenceNote] = useState("");
+  >(drafts, draftKey, "resolutions", () => ({}));
+  const [tenderedText, setTenderedText] = useDockDraft<Record<string, string>>(
+    drafts,
+    draftKey,
+    "tenderedText",
+    () => ({}),
+  );
+  const [differenceOpen, setDifferenceOpen] = useDockDraft(
+    drafts,
+    draftKey,
+    "differenceOpen",
+    false,
+  );
+  const [receivedText, setReceivedText] = useDockDraft(
+    drafts,
+    draftKey,
+    "receivedText",
+    "",
+  );
+  const [differenceNote, setDifferenceNote] = useDockDraft(
+    drafts,
+    draftKey,
+    "differenceNote",
+    "",
+  );
   const codeOf = (deliveryId: string) =>
     dock.stops.find((stop) => stop.id === deliveryId)?.code ?? deliveryId;
   /*
@@ -660,7 +701,12 @@ function CollectSection({
    * foco e recalcular estilo e layout DENTRO do toque (medido por trace). O
    * toque duplo morre na guarda de `submit`, que le `busy`.
    */
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useDockDraft(
+    drafts,
+    gestureKey,
+    "sending",
+    false,
+  );
   const pageBusy =
     collectState.status === "collecting" ||
     collectState.status === "confirming";
@@ -760,7 +806,13 @@ function CollectSection({
   else if (cta.kind === "noCash") label = t("delivery.collect.ctaNoCash");
 
   const submit = () => {
-    if (!summary || busy || disabled) return;
+    if (
+      !summary ||
+      busy ||
+      disabled ||
+      drafts.read(gestureKey, "sending", false)
+    )
+      return;
     const body = buildCollectBody({
       summary,
       resolutions,
@@ -775,6 +827,9 @@ function CollectSection({
     setSending(true);
     afterPaint(() => {
       try {
+        // Page changes keep the gesture; changed authority/session cancels it.
+        if (!drafts.isRetained(draftKey) || !drafts.isRetained(gestureKey))
+          return;
         onCollect(dock, body);
       } finally {
         setSending(false);

@@ -24,9 +24,8 @@ import { createFakeMapboxGl } from "./testing/fake-mapbox-gl.mjs";
  *
  *  (a) o numero de cada aba (Saidas, Na rua, Recolher) e a unidade do nome
  *      acessivel batem com o instantaneo;
- *  (b) cada aba desenha TODOS os itens que conta — a doca nao corta por teto
- *      de DOM nem por virtualizacao (o teto de 191 marcadores e do MAPA, e
- *      esta documentado la);
+ *  (b) cada aba permite percorrer TODOS os itens que conta, mantendo no
+ *      maximo 25 cartoes visiveis (pool de busca limitado a 50); o limite da pagina nunca trunca o dominio;
  *  (c) a busca pelo codigo de um pedido acha exatamente ele entre os mil, em
  *      cada etapa, e a busca por digitos de telefone filtra na memoria sem
  *      chamar a busca de endereco (`POST /delivery/address/search`).
@@ -140,7 +139,7 @@ const plural = (count, one, other) => `${count} ${count === 1 ? one : other}`;
 const lateSuffix = (count) =>
   count > 0 ? ` · ${plural(count, "atrasado", "atrasados")}` : "";
 
-test("V3-PER03: mil paradas — as tres abas contam o instantaneo, desenham tudo o que contam, e a busca acha o pedido exato sem gastar geocodificador", async (t) => {
+test("V4-PER: mil paradas — paginas limitam DOM, todas as corridas sao acessiveis e busca global encontra o ultimo pedido", async (t) => {
   const T0 = Math.floor(Date.now() / 1000) * 1000;
   const snapshot = {
     ...filterSnapshotForRequest(
@@ -260,15 +259,45 @@ test("V3-PER03: mil paradas — as tres abas contam o instantaneo, desenham tudo
     );
   }
 
-  // ---- (b) cada aba desenha tudo o que conta ------------------------------
+  const readAllPages = async (bandName, selector, attribute) => {
+    const ids = [];
+    const stops = [];
+    let lastMulti = null;
+    let pages = 0;
+    while (true) {
+      const root = band(bandName);
+      const rows = [...root.querySelectorAll(":scope > article")];
+      assert.ok(
+        rows.length <= 25,
+        `${bandName}: ${rows.length} cartoes montados`,
+      );
+      ids.push(...idsIn(root, selector, attribute));
+      stops.push(
+        ...idsIn(root, "article[data-run-id] [data-stop-id]", "data-stop-id"),
+      );
+      for (const row of rows) {
+        const own = idsIn(row, "[data-stop-id]", "data-stop-id");
+        if (own.length > 1) lastMulti = own;
+      }
+      pages += 1;
+      assert.ok(pages <= 50, "paginacao termina");
+      const next = root.querySelector(".rd-dock-pages button:last-child");
+      if (!next || next.disabled) break;
+      await session.click(next);
+    }
+    return { ids, stops, lastMulti, pages };
+  };
+
+  // ---- (b) todas as paginas cobrem exatamente o conjunto contado ----------
   // `deepest`: o pedido do fundo de cada lista desenhada — o alvo da busca.
   const deepest = {};
   await openTab("pending", "queue");
-  const queueIds = idsIn(
-    band("queue"),
+  const queuePages = await readAllPages(
+    "queue",
     "[data-delivery-id]",
     "data-delivery-id",
   );
+  const queueIds = queuePages.ids;
   sameSet(
     queueIds,
     expected.departures,
@@ -283,12 +312,13 @@ test("V3-PER03: mil paradas — as tres abas contam o instantaneo, desenham tudo
   ]) {
     await openTab(tone, bandName);
     const root = band(bandName);
-    const cards = idsIn(root, "article[data-run-id]", "data-run-id");
-    const stops = idsIn(
-      root,
-      "article[data-run-id] [data-stop-id]",
-      "data-stop-id",
+    const pages = await readAllPages(
+      bandName,
+      "article[data-run-id]",
+      "data-run-id",
     );
+    const cards = pages.ids;
+    const stops = pages.stops;
     sameSet(
       cards,
       view.runs.map((run) => run.id),
@@ -297,14 +327,8 @@ test("V3-PER03: mil paradas — as tres abas contam o instantaneo, desenham tudo
     sameSet(stops, view.stops, `${bandName}: as paradas dos cartoes`);
     // O ultimo cartao com mais de uma parada: a busca por UMA delas tem de
     // trazer a corrida inteira, e so ela.
-    const multi = [...root.querySelectorAll("article[data-run-id]")]
-      .map((card) => idsIn(card, "[data-stop-id]", "data-stop-id"))
-      .filter((ids) => ids.length > 1);
-    assert.ok(
-      multi.length > 0,
-      `${bandName}: nenhuma corrida com duas paradas`,
-    );
-    deepest[bandName] = multi.at(-1).at(-1);
+    assert.ok(pages.lastMulti, `${bandName}: nenhuma corrida com duas paradas`);
+    deepest[bandName] = pages.lastMulti.at(-1);
     // O fio da faixa diz a mesma conta, com a unidade.
     assert.equal(
       text(root.querySelector(".rd-band-head b")),
@@ -313,7 +337,52 @@ test("V3-PER03: mil paradas — as tres abas contam o instantaneo, desenham tudo
     );
     report[`${bandName}Cards`] = cards.length;
     report[`${bandName}Stops`] = stops.length;
+    report[`${bandName}Pages`] = pages.pages;
   }
+
+  // O mapa revela um pedido fora da pagina e muda para a vista correta.
+  const remoteId = queueIds.at(-1);
+  assert.equal(session.$(`[data-delivery-id="${remoteId}"]`), null);
+  map.queryHits = [{ properties: { id: remoteId } }];
+  await session.React.act(async () =>
+    map.fire("click", { type: "click", point: { x: 10, y: 10 } }),
+  );
+  await session.until(
+    () =>
+      session.$(`[data-delivery-id="${remoteId}"]`) ===
+      session.document.activeElement,
+    "mapa revela pagina remota",
+  );
+  const key = async (value) => {
+    await session.React.act(async () =>
+      session.document.activeElement.dispatchEvent(
+        new session.window.KeyboardEvent("keydown", {
+          key: value,
+          bubbles: true,
+        }),
+      ),
+    );
+    await session.flush();
+  };
+  await key("Home");
+  assert.equal(session.document.activeElement.dataset.deliveryId, queueIds[0]);
+  const firstPage = [...band("queue").querySelectorAll(":scope > article")];
+  await session.React.act(async () => firstPage.at(-1).focus());
+  await key("ArrowDown");
+  assert.equal(
+    session.document.activeElement.dataset.deliveryId,
+    queueIds[25],
+    "seta atravessa pagina",
+  );
+  await key("ArrowUp");
+  assert.equal(session.document.activeElement.dataset.deliveryId, queueIds[24]);
+  await key("End");
+  assert.equal(
+    session.document.activeElement.dataset.deliveryId,
+    remoteId,
+    "End alcanca ultimo resultado global",
+  );
+  assert.ok(band("queue").querySelectorAll(":scope > article").length <= 25);
 
   // ---- (c) a busca --------------------------------------------------------
   const search = session.$(".rd-island .rd-triage-search input");
@@ -358,9 +427,6 @@ test("V3-PER03: mil paradas — as tres abas contam o instantaneo, desenham tudo
   report.search = [];
   for (const { tone, bandName, delivery } of targets) {
     await openTab(tone, bandName);
-    const retainedCards = [
-      ...band(bandName).querySelectorAll("article[data-run-id]"),
-    ];
     await type(delivery.code);
     const root = band(bandName);
     if (bandName === "queue") {
@@ -372,13 +438,8 @@ test("V3-PER03: mil paradas — as tres abas contam o instantaneo, desenham tudo
       report.search.push({ tab: tone, code: delivery.code, rows: 1 });
     } else {
       assert.ok(
-        retainedCards.every((card) => card.isConnected),
-        "filtrar nao desmonta as corridas",
-      );
-      assert.equal(
-        root.querySelectorAll("article[data-run-id]").length,
-        retainedCards.length,
-        "a busca nao acumula cartoes",
+        root.querySelectorAll("article[data-run-id]").length <= 50,
+        "o pool nao ultrapassa duas paginas, mesmo com resultado remoto",
       );
       assert.equal(
         root.querySelectorAll("article[data-run-id]:not([hidden])").length,
@@ -391,7 +452,7 @@ test("V3-PER03: mil paradas — as tres abas contam o instantaneo, desenham tudo
         entry.stopIds.includes(delivery.id),
       );
       assert.deepEqual(
-        idsIn(root, "article[data-run-id]", "data-run-id"),
+        idsIn(root, "article[data-run-id]:not([hidden])", "data-run-id"),
         [run.id],
         `busca "${delivery.code}" em ${bandName}: o cartao da corrida dele`,
       );
@@ -424,6 +485,21 @@ test("V3-PER03: mil paradas — as tres abas contam o instantaneo, desenham tudo
     [],
     "a busca por codigo saiu para a rede",
   );
+
+  // Consultas consecutivas nao guardam uma pagina para cada texto. Somente
+  // a pagina-base e a pagina atual existem, mesmo encontrando corridas novas.
+  await openTab("dispatched", "dispatched");
+  await type("");
+  for (const run of expected.onRoad.runs.slice(-20)) {
+    await type(expected.byId.get(run.stopIds[0]).code);
+    assert.ok(band("dispatched").querySelectorAll("article").length <= 50);
+    assert.deepEqual(
+      idsIn(band("dispatched"), "article:not([hidden])", "data-run-id"),
+      [run.id],
+    );
+  }
+  await type("");
+  assert.equal(band("dispatched").querySelectorAll("article").length, 25);
 
   // Telefone, como o cliente dita: "(00) 0000-0137". So os digitos casam —
   // nenhum texto da parada contem a frase digitada —, entao achar o pedido e

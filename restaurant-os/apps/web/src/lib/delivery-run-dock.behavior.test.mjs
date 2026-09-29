@@ -4600,7 +4600,7 @@ test("V2-M06: a ultima corrida de 'Recolher' sai e o foco vai para a aba ativa",
   );
 });
 
-test("V4: refetch hides the focused run, skips hidden neighbors and preserves an outside interaction", async (t) => {
+test("V4: refetch hides the focused pooled result, skips excluded runs and preserves an outside interaction", async (t) => {
   const middleId = "run_01HMIDDLEDDD";
   const base = snapshot();
   base.runs = [
@@ -4627,12 +4627,12 @@ test("V4: refetch hides the focused run, skips hidden neighbors and preserves an
   await view.tab("collect");
   const search = view.$('input[type="search"]');
   await view.type(search, "Visivel");
-  const cardA = view.$(`[data-run-id="${RUN_A}"]`);
+  let cardA = view.$(`[data-run-id="${RUN_A}"]`);
   const middle = view.$(`[data-run-id="${middleId}"]`);
-  const cardC = view.$(`[data-run-id="${RUN_C}"]`);
+  let cardC = view.$(`[data-run-id="${RUN_C}"]`);
+  assert.equal(middle.hidden, true, "an excluded base-page run remains hidden");
   assert.equal(cardA.nextElementSibling, middle);
   assert.equal(middle.nextElementSibling, cardC);
-  assert.equal(middle.hidden, true);
   const withMatches = (a, c) => ({
     ...base,
     deliveries: base.deliveries.map((entry) => ({
@@ -4653,24 +4653,27 @@ test("V4: refetch hides the focused run, skips hidden neighbors and preserves an
   assert.equal(
     view.$(`[data-run-id="${RUN_A}"]`),
     cardA,
-    "filtering retains the mounted card",
+    "the base-page run retains its identity while filtered out",
   );
   assert.equal(cardA.hidden, true);
+  assert.equal(cardA.isConnected, true);
   assert.equal(
     view.document.activeElement,
     cardC,
-    "forward traversal skips the hidden middle card",
+    "forward traversal targets the next remaining result",
   );
 
   await view.pushSnapshot(withMatches(true, true));
+  cardA = view.$(`[data-run-id="${RUN_A}"]`);
   await view.pushSnapshot(withMatches(true, false));
   assert.equal(
     view.document.activeElement,
     cardA,
-    "backward traversal skips the hidden middle card",
+    "backward traversal targets the preceding remaining result",
   );
 
   await view.pushSnapshot(withMatches(true, true));
+  cardC = view.$(`[data-run-id="${RUN_C}"]`);
   await React.act(async () => search.focus());
   await view.pushSnapshot(withMatches(false, true));
   assert.equal(
@@ -4688,6 +4691,8 @@ test("V4: refetch hides the focused run, skips hidden neighbors and preserves an
   );
 
   await view.pushSnapshot(withMatches(true, true));
+  cardA = view.$(`[data-run-id="${RUN_A}"]`);
+  cardC = view.$(`[data-run-id="${RUN_C}"]`);
   await React.act(async () => cardA.focus());
   await view.pushSnapshot({
     ...withMatches(true, true),
@@ -4697,6 +4702,62 @@ test("V4: refetch hides the focused run, skips hidden neighbors and preserves an
   assert.equal(
     view.document.activeElement,
     cardC,
-    "unmount also skips hidden neighbors",
+    "a completed run moves focus to the next remaining result",
   );
+});
+
+test("V4: pooled hidden run is kept across an equivalent snapshot and pruned on run or summary revision", async (t) => {
+  let data = snapshot();
+  data.deliveries = data.deliveries.map((entry) => ({
+    ...entry,
+    customerName: entry.id === "s4" ? "Alvo" : "Outro",
+  }));
+  const view = await mount(t, { data });
+  await view.tab("collect");
+  const search = view.$('input[type="search"]');
+  const first = view.$(`[data-run-id="${RUN_A}"]`);
+  await view.type(search, "Alvo");
+  assert.equal(first.hidden, true);
+  await view.pushSnapshot(structuredClone(data));
+  assert.equal(view.$(`[data-run-id="${RUN_A}"]`), first);
+  assert.equal(first.hidden, true);
+
+  data = {
+    ...data,
+    runs: data.runs.map((entry) =>
+      entry.id === RUN_A ? { ...entry, version: entry.version + 1 } : entry,
+    ),
+  };
+  await view.pushSnapshot(data);
+  assert.equal(
+    view.$(`[data-run-id="${RUN_A}"]`),
+    null,
+    "old run revision remained pooled",
+  );
+  assert.equal(first.isConnected, false);
+  await view.type(search, "");
+  const replacement = view.$(`[data-run-id="${RUN_A}"]`);
+  assert.ok(replacement);
+  assert.notEqual(replacement, first);
+  await view.type(search, "Alvo");
+  assert.equal(replacement.hidden, true);
+  data = {
+    ...data,
+    runs: data.runs.map((entry) =>
+      entry.id === RUN_A
+        ? {
+            ...entry,
+            collect: { ...entry.collect, summaryVersion: "sv-new-summary" },
+          }
+        : entry,
+    ),
+  };
+  await view.pushSnapshot(data);
+  assert.equal(
+    view.$(`[data-run-id="${RUN_A}"]`),
+    null,
+    "old financial summary remained pooled",
+  );
+  assert.equal(replacement.isConnected, false);
+  assert.equal(view.$(`[data-run-id="${RUN_C}"]`).hidden, false);
 });

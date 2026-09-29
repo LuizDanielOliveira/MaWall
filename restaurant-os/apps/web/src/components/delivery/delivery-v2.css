@@ -1304,6 +1304,20 @@ html[data-rd-page] {
   contain-intrinsic-size: auto 84px;
 }
 
+/* O DOM das corridas ja e limitado por pagina. Destrancar subarvores
+   content-visibility a cada leitura de estilo tornava a digitacao sincrona
+   em navegadores com observadores de formularios. O pool oculto continua
+   fora do layout; so os 25 resultados da pagina sao calculados. */
+.rd-list-runs > .rd-row {
+  content-visibility: visible;
+}
+
+/* O mapa tem caixa fixa dentro do wrap. Suas mudancas de tiles/marcadores
+   nao precisam refazer o layout das listas e da casca da operacao. */
+.rd-leaflet-map {
+  contain: layout paint;
+}
+
 /* O display de cartao nao deve sobrescrever o hidden nativo da busca. */
 .rd-list > .rd-row[hidden] {
   display: none !important;
@@ -6514,4 +6528,17 @@ html[data-rd-page] {
 
 [data-ui-version="2"] .rd-row-kitchen[data-kitchen="scheduled"] {
   color: var(--ros-info-strong);
+}
+.rd-dock-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.rd-dock-pages .rd-btn {
+  min-height: 44px;
+  min-width: 44px;
 }
