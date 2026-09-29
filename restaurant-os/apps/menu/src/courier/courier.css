@@ -99,6 +99,7 @@
   }
 
   .crun {
+    --store-text-destination: clamp(1.5rem, 1.25rem + 1vw, 1.75rem);
     max-width: var(--crun-max-width);
     margin: 0 auto;
     min-height: 100vh;

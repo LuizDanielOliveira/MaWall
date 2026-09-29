@@ -667,7 +667,7 @@
     .crun-stop__addr {
     margin-top: var(--store-space-1);
     font-family: var(--store-font-display);
-    font-size: var(--store-text-item);
+    font-size: var(--store-text-destination);
     font-weight: 700;
     letter-spacing: var(--store-track-tight);
   }
@@ -1238,7 +1238,7 @@
   }
 
   .crun-hd {
-    padding: var(--store-space-3) var(--store-space-5) var(--store-space-2);
+    padding: var(--store-space-1) var(--store-space-4) var(--store-space-1);
   }
 
   .crun-hd__store {
@@ -1304,8 +1304,8 @@
   }
 
   .crun-route-overview {
-    margin: 0 var(--store-space-5) var(--store-space-3);
-    gap: var(--store-space-1) var(--store-space-3);
+    margin: 0 var(--store-space-4) var(--store-space-3);
+    gap: var(--store-space-1) var(--store-space-2);
   }
 
   .crun-route-overview h2 {
@@ -1323,6 +1323,7 @@
   }
   .crun-route-progress-label {
     font-size: var(--store-text-label);
+    margin-top: var(--store-space-1);
   }
 
   .crun-stop {
@@ -1352,10 +1353,10 @@
     font-size: var(--store-text-label);
   }
   .crun-stop__body {
-    margin-top: var(--store-space-3);
+    margin-top: var(--store-space-2);
   }
   .crun-stop__name {
-    margin-top: var(--store-space-2);
+    margin-top: var(--store-space-1);
     font-weight: 500;
     color: var(--store-text-muted);
   }
@@ -1390,9 +1391,13 @@
 
   .crun-navigate,
   .crun-navigate--contact {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) 3.5rem;
     align-items: start;
-    margin-top: var(--store-space-3);
+    gap: var(--store-space-2);
+    margin-top: var(--store-space-2);
+  }
+  .crun-navigate--contact {
+    grid-template-columns: minmax(0, 1fr) 3.5rem 3.5rem;
   }
 
   .crun-navigation-choice {
@@ -1459,26 +1464,37 @@
   }
 
   .crun-navigate > button {
-    grid-column: auto;
-    justify-content: flex-end;
+    grid-column: -2;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: var(--store-space-1);
+    min-height: 3.5rem;
+    padding: var(--store-space-1);
   }
   .crun-navigation-swap {
-    grid-column: 1;
+    grid-column: 1 / -1;
   }
   .crun-navigate--contact > .crun-call {
     grid-column: 2;
     grid-row: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--store-space-1);
     min-height: 3.5rem;
+    padding: var(--store-space-1);
   }
   .crun-navigate:not(.crun-navigate--contact) > .crun-navigation-main,
   .crun-navigate:not(.crun-navigate--contact)
     > .crun-navigation-choice:not(.crun-navigation-swap) {
-    grid-column: 1 / -1;
+    grid-column: 1;
   }
 
   .crun-stop__pay {
     align-items: flex-start;
-    padding: var(--store-space-3) 0;
+    padding: var(--store-space-2) 0;
     background: transparent;
     border-block: 1px solid var(--store-border);
     border-radius: 0;
@@ -1494,10 +1510,32 @@
     font-size: var(--store-text-label);
   }
   .crun-payment-value {
-    display: block;
+    display: inline-block;
     font-size: var(--store-text-title);
     font-variant-numeric: tabular-nums;
     line-height: var(--store-lh-title);
+  }
+  .crun-stop__pay > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .crun-payment-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--store-space-1) var(--store-space-2);
+  }
+  .crun-stop__actions {
+    margin-top: var(--store-space-2);
+  }
+  .crun-stop__actions > .crun-stop__done {
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    font-size: var(--store-text-label);
+    font-weight: 500;
   }
 
   .crun-completion,
@@ -1526,9 +1564,13 @@
   .crun-code__title {
     display: block;
     font-size: var(--store-text-body);
+    font-weight: 700;
+    letter-spacing: normal;
+    text-transform: none;
   }
   .crun-code__row {
     display: block;
+    margin-top: var(--store-space-1);
   }
   .crun-code__field {
     width: 100%;
@@ -1546,8 +1588,16 @@
     line-height: var(--store-lh-body);
     color: var(--store-text);
   }
+  .crun-payment-note {
+    font-size: var(--store-text-support);
+    line-height: var(--store-lh-body);
+    color: var(--store-text);
+  }
   .crun-completion .crun-declare__field {
     font-size: var(--store-text-body);
+  }
+  .crun-completion .crun-btn--primary {
+    box-shadow: none;
   }
   .crun-stop__actions > [data-action="arrive"] {
     min-height: 3rem;

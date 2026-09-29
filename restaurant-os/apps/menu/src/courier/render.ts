@@ -169,6 +169,7 @@ function icon(paths: readonly string[], size = 18): string {
 
 const ICON = {
   check: ["M5 12.5l5 5L19.5 7"],
+  copy: ["M9 9h11v12H9z", "M5 16H3V3h12v2"],
   phone: [
     "M5 4h3.5l1.5 4-2 1.2a11 11 0 0 0 6.8 6.8L16 14l4 1.5V19a1.5 1.5 0 0 1-1.6 1.5A16 16 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z",
   ],
@@ -313,7 +314,7 @@ function renderNavigation(
       ? `${link(preferred, true)}${contact}<details class="crun-navigation-choice crun-navigation-swap" data-detail="navigator:${esc(id)}"><summary>Trocar aplicativo</summary>${choices}</details>`
       : `<details class="crun-navigation-choice" data-detail="navigator:${esc(id)}"><summary class="crun-navigation-main">${icon(ICON.pin)}Navegar</summary><p>Escolha o aplicativo. Vamos lembrar para a próxima parada.</p>${choices}</details>${contact}`) +
     (place.address
-      ? `<button type="button" data-action="copy-address" data-id="${esc(id)}" aria-label="Copiar endereço">Copiar endereço</button>`
+      ? `<button type="button" data-action="copy-address" data-id="${esc(id)}" aria-label="Copiar endereço">${icon(ICON.copy, 20)}<span>Copiar</span></button>`
       : "") +
     `</div>`
   );
@@ -343,7 +344,7 @@ function renderRouteOverview(
   // O acompanhamento da ocorrencia da corrida (4.7) fica aqui, no topo: e a
   // loja falando. O gatilho "Tive um problema na corrida" desceu para depois
   // das paradas (`renderRunReport`).
-  return `<section class="crun-route-overview" data-key="ov"><div><h2>${title}</h2></div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div><p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}${renderIncidents(state, view.run.incidents, options)}</section>`;
+  return `<section class="crun-route-overview" data-key="ov"><div><h2>${title}</h2>${stops.length ? `<p class="crun-route-progress-label">${done} de ${stops.length} entregas relatadas</p>` : ""}</div>${contact}${stops.length ? `<div class="crun-route-progress" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${stops.length}">${stops.map((_, index) => `<i data-complete="${index < done}"></i>`).join("")}</div>` : ""}${renderIncidents(state, view.run.incidents, options)}</section>`;
 }
 
 /**
@@ -517,7 +518,7 @@ function renderPayment(stop: CourierStop): string {
   return (
     `<div class="crun-stop__pay" aria-label="${ct.stop.payment}">${icon(ICON.cash)}` +
     `<div><p class="crun-payment-caption">${due !== null ? "Saldo atual a receber" : stop.payment?.state === "PAID" || stop.payment?.state === "COURTESY" ? "Pagamento" : "Combinado no pedido"}</p>` +
-    `<p>${stop.payment?.state === "DUE" ? "Combinado: " : ""}<b>${esc(line.method)}</b>${amount ? ` <strong class="crun-payment-value">${esc(amount)}</strong>` : ""}</p>` +
+    `<p class="crun-payment-main"><b>${stop.payment?.state === "DUE" ? "Combinado: " : ""}${esc(line.method)}</b>${amount ? ` <strong class="crun-payment-value">${esc(amount)}</strong>` : ""}</p>` +
     (line.details.length > 1
       ? `<p>${line.details.slice(1).map(esc).join(" · ")}</p>`
       : "") +
@@ -902,21 +903,35 @@ function renderPay(
     app.declarationError?.stopId === stop.deliveryId
       ? app.declarationError.text
       : "";
-  return (
-    `<div class="crun-declare" data-key="payment:${id}:${stop.attempt?.no ?? ""}">` +
-    (method === "CASH" && (mode === null || mode === "split")
+  const cashField =
+    method === "CASH" && (mode === null || mode === "split")
       ? field(
           "declare-tendered",
           draft?.tendered ?? (note === null ? "" : formatTenderedInput(note)),
           ct.declare.tendered +
             (note === null ? "" : ct.pay.agreed(formatMoney(note))),
         )
-      : "") +
+      : "";
+  const parts = choice.payment?.parts;
+  const cash = Array.isArray(parts)
+    ? (parts.find((part) => part.method === "CASH") as
+        { amountCents?: number; tenderedCents?: number } | undefined)
+    : undefined;
+  const cashNote =
+    !choice.error &&
+    typeof cash?.amountCents === "number" &&
+    typeof cash.tenderedCents === "number"
+      ? `<p class="crun-payment-note">Você informa: nota ${formatMoney(cash.tenderedCents)} · troco ${formatMoney(cash.tenderedCents - cash.amountCents)}.</p>`
+      : "";
+  return (
+    `<div class="crun-declare" data-key="payment:${id}:${stop.attempt?.no ?? ""}">` +
+    (note === null ? cashField : "") +
     (card.length
       ? `<p class="crun-declare__title">${method && !card.includes(method) ? "Cartão combinado no pedido" : "Qual tipo de cartão?"}</p>${pick("method", card, ct.declare.method, draft?.method)}`
       : "") +
     `<details class="crun-stop-details" data-detail="pay:${id}"${choice.wait && mode === null && !card.length ? " open" : ""}>` +
-    `<summary>${ct.pay.other}</summary>${inner}</details>` +
+    `<summary>${ct.pay.other}</summary>${note === null ? "" : cashField}${inner}</details>` +
+    cashNote +
     beforeAction +
     `<p class="crun-payment-commit">${esc(
       choice.wait
@@ -957,7 +972,7 @@ function renderOpenStop(
     .map((text) => `<li>${text}</li>`)
     .join("");
   const call = tel
-    ? `<a class="crun-call" href="${esc(tel)}" aria-label="${esc(ct.stop.callTo(stop.customerName))}">${icon(ICON.phone, 20)}${ct.stop.call}</a>`
+    ? `<a class="crun-call" href="${esc(tel)}" aria-label="${esc(ct.stop.callTo(stop.customerName))}">${icon(ICON.phone, 20)}<span>${ct.stop.call}</span></a>`
     : "";
   const isActive = state === "active" || state === "arrived";
   const arriveBusy = sending(app, "arrive", stop.deliveryId);
