@@ -25,7 +25,7 @@ import type {
   DeliveryRunResolutionMethod,
 } from "../../lib/api";
 import type { LiveClock } from "../../lib/live-clock.js";
-import { emberPointerDown } from "../../ui/press-ember";
+import { afterPaint, emberPointerDown } from "../../ui/press-ember";
 import {
   MAX_MONEY_INPUT_CENTS,
   formatCurrency,
@@ -587,9 +587,24 @@ function CollectSection({
   const [differenceNote, setDifferenceNote] = useState("");
   const codeOf = (deliveryId: string) =>
     dock.stops.find((stop) => stop.id === deliveryId)?.code ?? deliveryId;
-  const busy =
+  /*
+   * O "RECOLHENDO" ACENDE NO RENDER DO TOQUE (V3-PER01). `collectState` e da
+   * pagina: marcar "collecting" la e disparar o `mutate` re-renderizava a
+   * Central antes do quadro. `sending` e so deste cartao; `onCollect` (o
+   * mesmo gesto: corpo, versao e chave de sempre) e o fim de `sending` saem
+   * juntos depois da pintura (`afterPaint`), num render so — e dali em
+   * diante o "collecting" da pagina segura (e desabilita) o botao.
+   *
+   * No render do toque o botao fica `aria-busy` (o CSS apaga), e nao
+   * `disabled`: desabilitar o botao que tem o foco faz o Chromium tirar o
+   * foco e recalcular estilo e layout DENTRO do toque (medido por trace). O
+   * toque duplo morre na guarda de `submit`, que le `busy`.
+   */
+  const [sending, setSending] = useState(false);
+  const pageBusy =
     collectState.status === "collecting" ||
     collectState.status === "confirming";
+  const busy = sending || pageBusy;
   /*
    * O RECIBO QUE O SERVIDOR GRAVOU, ou nenhum: "Ver recibo" so nasce com id.
    * A releitura pos-incerteza pode dizer "recolhida" sem
@@ -643,8 +658,9 @@ function CollectSection({
     (summary?.unknown ?? []).every((entry) => goodsIds.includes(entry.deliveryId));
 
   let label: string | null = null;
-  let disabled = busy || apiUnavailable || !differenceReady;
-  if (collectState.status === "collecting") label = t("delivery.collect.collecting");
+  let disabled = pageBusy || apiUnavailable || !differenceReady;
+  if (sending || collectState.status === "collecting")
+    label = t("delivery.collect.collecting");
   else if (collectState.status === "confirming")
     label = t("delivery.collect.confirming");
   else if (settlementPending) {
@@ -683,20 +699,22 @@ function CollectSection({
 
   const submit = () => {
     if (!summary || busy || disabled) return;
-    onCollect(
-      dock,
-      buildCollectBody({
-        summary,
-        resolutions,
-        difference:
-          differenceOpen && receivedResult?.ok
-            ? {
-                receivedCashCents: receivedResult.cents,
-                note: differenceNote.trim(),
-              }
-            : null,
-      }),
-    );
+    const body = buildCollectBody({
+      summary,
+      resolutions,
+      difference:
+        differenceOpen && receivedResult?.ok
+          ? {
+              receivedCashCents: receivedResult.cents,
+              note: differenceNote.trim(),
+            }
+          : null,
+    });
+    setSending(true);
+    afterPaint(() => {
+      onCollect(dock, body);
+      setSending(false);
+    });
   };
 
   /*
