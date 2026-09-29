@@ -23,16 +23,28 @@
  */
 import { existsSync } from "node:fs";
 import {
+  cp,
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   rm,
   stat,
   writeFile,
 } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { extname, join, normalize, resolve, sep } from "node:path";
+import {
+  basename,
+  extname,
+  isAbsolute,
+  join,
+  normalize,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   clickSelector,
@@ -41,7 +53,7 @@ import {
   launchChromium,
   resolveChromium,
   stopBrowser,
-  waitCount,
+  requireCount as waitCount,
   waitForDocument,
   withTimeout,
 } from "./bench-delivery-dock.mjs";
@@ -76,7 +88,13 @@ const NARROW = { width: 320, height: 640, scale: 2 };
  * portal mede tudo em rem, entao e o mesmo efeito do ajuste de fonte do
  * celular).
  */
-const VIEWPORTS = { 320: NARROW, 360: SMALL, 390: PHONE };
+const VIEWPORTS = {
+  320: NARROW,
+  360: SMALL,
+  390: PHONE,
+  430: { width: 430, height: 932, scale: 2 },
+  landscape: { width: 844, height: 390, scale: 2 },
+};
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -101,6 +119,64 @@ const stop = (view, id) =>
  * para 404, o link vencido); `post` responde os comandos; `run` e o gesto.
  */
 const CASES = [
+  {
+    id: "ajustes-v4",
+    title: "Ajustes: navegação, posição consentida e contato com a loja",
+    view: v3,
+    hash: "#posicao",
+    focus: '[data-key="main:posicao"]',
+  },
+  {
+    id: "codigo-v4",
+    title:
+      "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+    view: (base) => {
+      atTheDoor(v3(base));
+      const current = stop(base, "del-1042");
+      current.requiresCode = true;
+      current.payment.totalCents = 7000;
+      current.payment.changeForCents = 10000;
+      current.payment.method = "CASH_ON_DELIVERY";
+      current.payment.state = "DUE";
+      current.payment.expected = "CASH_ON_DELIVERY";
+      current.payment.allowedMethods = [
+        "CASH",
+        "DEBIT_MACHINE",
+        "PIX_EXTERNAL",
+      ];
+      current.payment.proven = { paidCents: 0, online: "NONE" };
+      current.payment.declaration = null;
+      current.payment.dueCents = 7000;
+      current.payment.basis = {
+        dueCents: 7000,
+        state: "DUE",
+        declarationRevision: null,
+      };
+      return base;
+    },
+    focus: '[data-stop="del-1042"]',
+  },
+  {
+    id: "retorno-v4-localizado",
+    title: "Retorno à filial com endereço e navegação, após todas as entregas",
+    view: (base) => {
+      v3(base);
+      base.branch.address = "Rua dos Pinheiros, 870 · Pinheiros";
+      base.branch.lat = -23.5664;
+      base.branch.lng = -46.6853;
+      for (const item of base.run.stops) {
+        item.arrivedAt ??= base.serverNow;
+        item.courierReportedDeliveredAt ??= base.serverNow;
+        item.canArrive = false;
+        item.canDeliver = false;
+      }
+      base.run.canReturn = true;
+      base.run.returnDueAt = new Date(
+        Date.parse(base.serverNow) + 12 * 60_000,
+      ).toISOString();
+      return base;
+    },
+  },
   {
     id: "em-rota",
     title:
@@ -242,7 +318,10 @@ const CASES = [
     view: v3,
     focus: '[data-stop="del-1042"]',
     run: async (page) => {
-      await clickSelector(page, 'details[data-detail="inc:del-1042"] > summary');
+      await clickSelector(
+        page,
+        'details[data-detail="inc:del-1042"] > summary',
+      );
       await delay(300);
       await clickSelector(
         page,
@@ -293,7 +372,10 @@ const CASES = [
     post: { drop: true },
     focus: '[data-stop="del-1042"]',
     run: async (page) => {
-      await clickSelector(page, 'details[data-detail="inc:del-1042"] > summary');
+      await clickSelector(
+        page,
+        'details[data-detail="inc:del-1042"] > summary',
+      );
       await delay(300);
       await clickSelector(
         page,
@@ -378,10 +460,16 @@ const CASES = [
     view: declaredStop,
     focus: '[data-stop="del-1041"]',
     run: async (page) => {
-      await clickSelector(page, 'details[data-detail="fix:del-1041"] > summary');
+      await clickSelector(
+        page,
+        'details[data-detail="fix:del-1041"] > summary',
+      );
       await delay(300);
       // O Pix mora em "Pagou de outra forma": abre antes de escolher.
-      await clickSelector(page, 'details[data-detail="pay:del-1041"] > summary');
+      await clickSelector(
+        page,
+        'details[data-detail="pay:del-1041"] > summary',
+      );
       await delay(300);
       await clickSelector(
         page,
@@ -585,6 +673,25 @@ const CASES = [
       return base;
     },
     motion: true,
+    run: tapDelivered,
+    widths: [SMALL],
+  },
+  {
+    id: "concluir-a-movimento-reduzido",
+    title:
+      "V4: a mesma conclusão de A com movimento reduzido — B vira a parada da vez após a resposta",
+    view: atTheDoor,
+    postView: (base) => {
+      const done = stop(base, "del-1042");
+      done.arrivedAt = base.serverNow;
+      done.courierReportedDeliveredAt = base.serverNow;
+      done.canArrive = false;
+      done.canDeliver = false;
+      const next = stop(base, "del-1045");
+      next.canArrive = true;
+      return base;
+    },
+    motion: false,
     run: tapDelivered,
     widths: [SMALL],
   },
@@ -855,7 +962,9 @@ async function readAccessibilityTree(page) {
   const live = (node) =>
     ["polite", "assertive"].includes(property(node, "live"));
   const name = (node) =>
-    String(node.name?.value ?? "").replace(/\s+/g, " ").trim();
+    String(node.name?.value ?? "")
+      .replace(/\s+/g, " ")
+      .trim();
   const roleOf = (node) => node.role?.value ?? "";
   const liveRoots = nodes
     .filter((node) => !node.ignored && live(node))
@@ -876,7 +985,8 @@ async function readAccessibilityTree(page) {
   const { root } = await page.send("DOM.getDocument", { depth: 0 });
   const { nodeId } = await page.send("DOM.querySelector", {
     nodeId: root.nodeId,
-    selector: '.crun-stop[data-state="active"], .crun-stop[data-state="arrived"]',
+    selector:
+      '.crun-stop[data-state="active"], .crun-stop[data-state="arrived"]',
   });
   let order = [];
   if (nodeId) {
@@ -902,12 +1012,14 @@ async function readAccessibilityTree(page) {
   return { liveRoots, unnamed, order };
 }
 
-function serve(port, responders) {
+function serve(port, responders, apiPrefix, fixtureDist = DIST) {
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    const api = /^\/api\/public\/v1\/run\/([A-Za-z0-9_-]+)(\/.*)?$/.exec(
-      url.pathname,
-    );
+    const api = url.pathname.startsWith(`${apiPrefix}/`)
+      ? /^\/run\/([A-Za-z0-9_-]+)(\/.*)?$/.exec(
+          url.pathname.slice(apiPrefix.length),
+        )
+      : null;
     if (api) {
       const answer = responders.get(api[1]);
       const isRead = request.method === "GET" && !api[2];
@@ -915,10 +1027,10 @@ function serve(port, responders) {
       const payload = !answer
         ? null
         : isRead
-          ? answer.read()
+          ? await answer.read()
           : request.method === "GET"
-            ? answer.get(api[2])
-            : answer.post(api[2] ?? "");
+            ? await answer.get(api[2], url.searchParams)
+            : await answer.post(api[2] ?? "");
       if (payload?.drop) {
         request.socket.destroy();
         return;
@@ -936,9 +1048,9 @@ function serve(port, responders) {
       return;
     }
     const file = /^\/pedir\/e\/[A-Za-z0-9_-]{16,128}\/?$/.test(url.pathname)
-      ? join(DIST, "courier.html")
-      : normalize(join(DIST, decodeURIComponent(url.pathname)));
-    if (!file.startsWith(DIST + sep) || !existsSync(file)) {
+      ? join(fixtureDist, "courier.html")
+      : normalize(join(fixtureDist, decodeURIComponent(url.pathname)));
+    if (!file.startsWith(fixtureDist + sep) || !existsSync(file)) {
       response.writeHead(404);
       response.end();
       return;
@@ -993,7 +1105,10 @@ async function capture(
         },
         // `--forced-colors` (V3-UX09): o alto contraste do sistema, em que o
         // navegador troca as cores de fundo e so borda e texto distinguem.
-        { name: "forced-colors", value: context.forcedColors ? "active" : "none" },
+        {
+          name: "forced-colors",
+          value: context.forcedColors ? "active" : "none",
+        },
       ],
     });
     if (textScale !== 1) {
@@ -1018,12 +1133,29 @@ async function capture(
     await waitForDocument(page);
     await waitCount(page, "#root > *", (n) => n > 0, 10_000);
     await delay(1_500);
+    // A loaded document is not proof that a valid synthetic portal opened.
+    // This catches an incorrect build API root instead of recording an expired
+    // link as every state in the visual matrix.
+    if (testCase.id !== "link-vencido")
+      await waitCount(
+        page,
+        '[data-phase="ready"] .crun-main',
+        (n) => n > 0,
+        10_000,
+      );
     if (testCase.run) await testCase.run(page);
+    if (context.zoom !== 1) {
+      // Visual/pinch zoom, distinct from desktop Ctrl+ and browser text size.
+      await page.send("Emulation.setPageScaleFactor", {
+        pageScaleFactor: context.zoom,
+      });
+    }
     const facts = JSON.parse(
       await evaluate(
         page,
         `JSON.stringify({
           theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+          visualViewport: { scale: visualViewport?.scale ?? 1, width: visualViewport?.width ?? innerWidth, height: visualViewport?.height ?? innerHeight, offsetLeft: visualViewport?.offsetLeft ?? 0, offsetTop: visualViewport?.offsetTop ?? 0 },
           stops: document.querySelectorAll("[data-stop], .crun-stop").length,
           actions: [...document.querySelectorAll("button[data-action]")].filter((b) => !b.disabled).map((b) => b.dataset.action).slice(0, 8),
           notice: (document.querySelector("[role=alert], [role=status]")?.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 140),
@@ -1053,7 +1185,7 @@ async function capture(
             return {
               viewport: innerHeight,
               address: bottom(".crun-stop__addr"),
-              navigate: bottom(".crun-navigate a"),
+              navigate: bottom(".crun-navigate summary, .crun-navigate a"),
               action: bottom('[data-action="arrive"], [data-action="deliver"], [data-action="code-go"], .crun-code__field'),
               // O "Entreguei"/"Concluir" (ou o "Conferir" do codigo) em si.
               deliver: bottom('[data-action="deliver"], [data-action="code-go"]'),
@@ -1131,7 +1263,13 @@ async function main() {
     "themes",
     "text",
     "forced-colors",
+    "api-prefix",
+    "dist",
+    "zoom",
   ]);
+  const apiPrefix = flags["api-prefix"] ?? "/api/public/v1";
+  if (!["/api/public/v1", "/public/v1"].includes(apiPrefix))
+    throw new Error("CAPTURE_UNSUPPORTED_API_PREFIX");
   const only = parseList(flags.only);
   const widths = parseList(flags.widths)?.map((width) => {
     const viewport = VIEWPORTS[width];
@@ -1140,11 +1278,18 @@ async function main() {
   });
   const themes = parseList(flags.themes);
   const textScales = (parseList(flags.text) ?? ["1"]).map(Number);
+  const zoom = Number(flags.zoom ?? 1);
+  if (!Number.isFinite(zoom) || zoom < 1 || zoom > 5)
+    throw new Error("CAPTURE_INVALID_VISUAL_ZOOM: use --zoom=1..5");
   const outDir = resolve(
     root,
     typeof flags.out === "string" ? flags.out : DEFAULT_OUT,
   );
-  const html = join(DIST, "courier.html");
+  const sourceDist = resolve(
+    root,
+    typeof flags.dist === "string" ? flags.dist : DIST,
+  );
+  const html = join(sourceDist, "courier.html");
   if (!existsSync(html)) {
     process.stderr.write(
       "COURIER_BUILD_MISSING: gere o build antes (pnpm --filter @restaurant-os/menu build)\n",
@@ -1155,6 +1300,10 @@ async function main() {
   await mkdir(outDir, { recursive: true });
   const base = JSON.parse(await readFile(FIXTURE, "utf8"));
   const selected = CASES.filter((item) => !only || only.includes(item.id));
+  const unknown =
+    only?.filter((id) => !CASES.some((item) => item.id === id)) ?? [];
+  if (unknown.length)
+    throw new Error(`CAPTURE_UNKNOWN_CASE: ${unknown.join(",")}`);
   const responders = new Map(
     selected.map((item) => [
       tokenOf(item.id),
@@ -1187,10 +1336,57 @@ async function main() {
   let browserCdp = null;
   let profileDirectory = null;
   let browserVersion = null;
+  let artifactDirectory = null;
+  let artifact = null;
+  let executionError = null;
+  const cleanupErrors = [];
   const results = [];
   try {
+    // Pin the exact compiled artifact before opening any page. A concurrent
+    // gate may rebuild menu/dist; later captures must keep the original CSS/JS.
+    artifactDirectory = await mkdtemp(
+      join(tmpdir(), "restaurant-os-portal-artifact-"),
+    );
+    const fixedDist = join(artifactDirectory, "dist");
+    await cp(sourceDist, fixedDist, { recursive: true });
+    const files = {};
+    const copiedPaths = [];
+    const collect = async (directory) => {
+      for (const entry of await readdir(directory, { withFileTypes: true })) {
+        const path = join(directory, entry.name);
+        if (entry.isDirectory()) await collect(path);
+        else if (entry.isFile()) copiedPaths.push(path);
+      }
+    };
+    await collect(fixedDist);
+    const digest = createHash("sha256");
+    for (const path of copiedPaths.sort()) {
+      const local = relative(fixedDist, path).split(sep).join("/");
+      const bytes = await readFile(path);
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      files[local] = { bytes: bytes.length, sha256 };
+      digest.update(local).update("\0").update(sha256).update("\n");
+    }
+    const copiedHtml = await readFile(join(fixedDist, "courier.html"), "utf8");
+    artifact = {
+      sha256: digest.digest("hex"),
+      digestDefinition:
+        "SHA256 of sorted relative path, NUL, file SHA256 hex and newline for every copied file",
+      build: {
+        commit:
+          copiedHtml.match(/name="app-commit" content="([^"]+)"/)?.[1] ?? null,
+        builtAt:
+          copiedHtml.match(/name="app-built-at" content="([^"]+)"/)?.[1] ??
+          null,
+      },
+      files,
+    };
+    await writeFile(
+      join(outDir, "artifact-manifest.json"),
+      JSON.stringify(artifact, null, 2) + "\n",
+    );
     const appPort = await availablePort();
-    server = await serve(appPort, responders);
+    server = await serve(appPort, responders, apiPrefix, fixedDist);
     const port = await availablePort();
     profileDirectory = await mkdtemp(join(tmpdir(), "restaurant-os-portal-"));
     browser = launchChromium({
@@ -1214,6 +1410,7 @@ async function main() {
       port,
       origin: `http://127.0.0.1:${appPort}`,
       forcedColors: flags["forced-colors"] === true,
+      zoom,
     };
     let index = 0;
     for (const testCase of selected) {
@@ -1254,15 +1451,51 @@ async function main() {
         }
       }
     }
+  } catch (error) {
+    executionError = String(error?.stack ?? error);
   } finally {
-    if (browserCdp) browserCdp.close();
-    await stopBrowser(browser);
-    if (server)
-      await new Promise((resolvePromise) => server.close(resolvePromise));
-    if (profileDirectory)
-      await rm(profileDirectory, { recursive: true, force: true }).catch(
-        () => {},
-      );
+    const cleanup = async (stage, action) => {
+      try {
+        await action();
+      } catch (error) {
+        cleanupErrors.push({ stage, error: String(error?.message ?? error) });
+      }
+    };
+    await cleanup("cdp", async () => browserCdp?.close());
+    await cleanup("browser", async () => {
+      await stopBrowser(browser);
+      if (browser && browser.exitCode === null && browser.signalCode === null)
+        throw new Error("CAPTURE_BROWSER_STILL_RUNNING");
+    });
+    await cleanup("server", async () => {
+      if (server)
+        await new Promise((done, reject) =>
+          server.close((error) => (error ? reject(error) : done())),
+        );
+    });
+    for (const [stage, directory, prefix] of [
+      ["profile", profileDirectory, "restaurant-os-portal-"],
+      ["artifact", artifactDirectory, "restaurant-os-portal-artifact-"],
+    ]) {
+      if (!directory) continue;
+      await cleanup(stage, async () => {
+        const checked = resolve(directory);
+        const within = relative(resolve(tmpdir()), checked);
+        if (
+          !within ||
+          within.startsWith("..") ||
+          isAbsolute(within) ||
+          !basename(checked).startsWith(prefix)
+        )
+          throw new Error(`CAPTURE_UNSAFE_${stage.toUpperCase()}_CLEANUP`);
+        await rm(checked, {
+          recursive: true,
+          force: true,
+          maxRetries: 10,
+          retryDelay: 250,
+        });
+      });
+    }
   }
   const lines = [
     "# Portal do entregador — capturas",
@@ -1274,6 +1507,11 @@ async function main() {
     environmentLines(environment, {
       Chromium: `${browserVersion?.Browser ?? "?"} (${executable})`,
       "Build (dist/courier.html)": buildTime,
+      "Artefato fixado a partir de": sourceDist,
+      "SHA256 do manifesto do artefato copiado":
+        artifact?.sha256 ?? "indisponível",
+      "Zoom visual/pinch solicitado": zoom,
+      "Prefixo da API sintética": apiPrefix,
     }),
     "",
     "## Capturas",
@@ -1291,14 +1529,58 @@ async function main() {
     "",
     "- Aparelho real, teclado virtual aberto, retorno do Maps/Waze, GPS e rede oscilando de verdade: exigem aparelho (bloqueado neste ambiente).",
     "- Servidor real: a leitura e os comandos vem do duble; o estado nao muda depois de um comando.",
+    ...(executionError || cleanupErrors.length
+      ? [
+          "",
+          "## Falhas da execução",
+          "",
+          ...(executionError
+            ? [`- Execução: ${executionError.split("\n")[0]}`]
+            : []),
+          ...cleanupErrors.map(
+            (entry) => `- Limpeza ${entry.stage}: ${entry.error}`,
+          ),
+        ]
+      : []),
   ];
   await writeFile(join(outDir, "indice.md"), `${lines.join("\n")}\n`);
+  await writeFile(
+    join(outDir, "resultados.json"),
+    JSON.stringify(
+      {
+        environment,
+        buildTime,
+        sourceDist,
+        artifactPinned: artifact !== null,
+        artifact,
+        zoom,
+        apiPrefix,
+        results,
+        executionError,
+        cleanupErrors,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  if (
+    executionError ||
+    cleanupErrors.length ||
+    results.some((result) => result.error || result.facts?.errors > 0)
+  )
+    process.exitCode = 1;
   process.stdout.write(`\nindice: ${join(outDir, "indice.md")}\n`);
 }
 
-main().catch((error) => {
-  process.stderr.write(
-    `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
-  );
-  process.exitCode = 1;
-});
+export { serve as serveCourierFixture, CASES as courierCaptureCases, tokenOf };
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+)
+  main().catch((error) => {
+    process.stderr.write(
+      `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+    );
+    process.exitCode = 1;
+  });

@@ -9684,8 +9684,7 @@ async function availablePort() {
   return port;
 }
 
-async function startCompressedPreview(port) {
-  const distribution = resolve(root, "apps/web/dist");
+async function startCompressedPreview(port, distribution = resolve(root, "apps/web/dist")) {
   // A origem vem da PORTA, nao do `previewUrl` de modulo: quem importa este
   // arquivo (o smoke de Firefox) chama a funcao sem passar pelo `main()` que
   // atribuia aquela variavel, e `new URL(path, undefined)` lancaria dentro do

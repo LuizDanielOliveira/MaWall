@@ -31,11 +31,10 @@
  *    (ligado por `localStorage["mawall.mapDiag"]="on"` antes da app);
  *  - erros de runtime e endpoints fora da allowlist.
  *
- * O QUE NAO MEDE, e por que isso esta escrito no relatorio: o SDK do Mapbox e
- * os tiles nao sao alcancaveis (sem rede) — a tela cai no Leaflet e os tiles
- * falham. Os numeros sao do DOM, do JavaScript e dos quadros da PROPRIA app,
- * nao do custo de tiles nem de GPU do Mapbox. Chromium roda com `--disable-gpu`
- * (renderizacao por software) numa CPU compartilhada. O relogio da pagina NAO
+ * A fixture nao fornece token Mapbox. Tiles nativos nao sao interceptados:
+ * rede externa deve ser bloqueada pelo ambiente quando o ensaio pede isso.
+ * GPU software e o padrao; --gpu=hardware registra o renderer efetivo via CDP.
+ * Os numeros nao certificam um aparelho fisico de loja. O relogio da pagina NAO
  * e congelado (o instantaneo e gerado com `now` real e a simulacao anda).
  *
  * Saida: docs/reviews/entregas-v2-2026-09-26/bench/dock-<perfil>.json e dock.md.
@@ -279,7 +278,9 @@ export function benchFixtureScript(snapshot, { mutations = false } = {}) {
       observer.observe(document, { childList: true, subtree: true, attributes: true });
     };
     bench.arm("page", ".rd-page");
-    bench.arm("dockCards", ".rd-panel .rd-dock-scroll .rd-row");
+    bench.arm("dockCards", snapshot.deliveries.length === 0
+      ? '.rd-panel .rd-empty[data-empty="queue"]'
+      : ".rd-panel .rd-dock-scroll .rd-row");
     bench.arm("leaflet", ".rd-map.leaflet-container .leaflet-control-zoom-in");
 
     // ---- o modo do mapa ao longo do tempo (29/09/2026, V2-P11) --------------
@@ -320,7 +321,11 @@ export function benchFixtureScript(snapshot, { mutations = false } = {}) {
       const start = event.timeStamp;
       requestAnimationFrame(() => {
         const channel = new MessageChannel();
-        channel.port1.onmessage = () => { bench.keyPaint.push(performance.now() - start); };
+        channel.port1.onmessage = () => {
+          bench.keyPaint.push(performance.now() - start);
+          channel.port1.close();
+          channel.port2.close();
+        };
         channel.port2.postMessage(null);
       });
     }, true);
@@ -923,7 +928,13 @@ export async function waitCount(cdp, selector, predicate, timeoutMs) {
   return false;
 }
 
-export async function heapCycles(cdp, cycles) {
+/** Required UI state: timeout cannot silently certify an incomplete page. */
+export async function requireCount(cdp, selector, predicate, timeoutMs) {
+  if (!(await waitCount(cdp, selector, predicate, timeoutMs)))
+    throw new Error(`REQUIRED_UI_STATE_TIMEOUT: ${selector}`);
+}
+
+export async function heapCycles(cdp, cycles, { empty = false } = {}) {
   const handle = await rectOf(cdp, ".rd-panel .rd-dock-handle", {
     scroll: false,
   });
@@ -950,7 +961,7 @@ export async function heapCycles(cdp, cycles) {
       await waitCount(
         cdp,
         ".rd-panel .rd-dock-scroll .rd-run-card",
-        (count) => count > 0,
+        (count) => (empty ? count === 0 : count > 0),
         2_000,
       );
       await delay(300);
@@ -959,6 +970,7 @@ export async function heapCycles(cdp, cycles) {
   const after = await heapUsedBytes(cdp);
   return {
     mechanism,
+    empty,
     cycles,
     beforeBytes: before,
     afterBytes: after,
@@ -1125,6 +1137,7 @@ async function measureRun({
   fixtureScript,
   benchScript,
   options,
+  empty = false,
   trace = null,
 }) {
   const { targetId } = await browserCdp.send("Target.createTarget", {
@@ -1173,19 +1186,21 @@ async function measureRun({
     await delay(800);
 
     // A vista "Na rua": do clique ao primeiro cartao de corrida.
-    await evaluate(
-      page,
-      `globalThis.__mawallBench.arm("runCards", ".rd-panel .rd-dock-scroll .rd-run-card")`,
-    );
+    if (!empty)
+      await evaluate(
+        page,
+        `globalThis.__mawallBench.arm("runCards", ".rd-panel .rd-dock-scroll .rd-run-card")`,
+      );
     const tabClicked = await clickSelector(
       page,
       '.rd-tabs .rd-tab[data-tone="dispatched"]',
     );
-    const runCardsMark = tabClicked
-      ? await waitForMark(page, "runCards", "RUN_CARDS_TIMEOUT", {
-          optional: true,
-        })
-      : null;
+    const runCardsMark =
+      tabClicked && !empty
+        ? await waitForMark(page, "runCards", "RUN_CARDS_TIMEOUT", {
+            optional: true,
+          })
+        : null;
     await delay(1000);
 
     const { window: idle } = await measuredWindow(page, "idle", () =>
@@ -1205,7 +1220,9 @@ async function measureRun({
       "gestures",
       async () => {
         await phase("rolar");
-        gestureLog.scroll = await scrollDock(page);
+        gestureLog.scroll = empty
+          ? { done: false, reason: "empty dock: no rows to scroll" }
+          : await scrollDock(page);
         await phase("selecionar");
         gestureLog.select = await selectCards(page, 5);
         const keysBefore = await evaluate(
@@ -1227,7 +1244,7 @@ async function measureRun({
     await clearSearch(page);
     await delay(400);
 
-    const heap = await heapCycles(page, 3);
+    const heap = await heapCycles(page, 3, { empty });
     const counts = await evaluate(page, `globalThis.__mawallBench.counts()`);
     const mapDiag = await evaluate(page, `globalThis.__mawallBench.mapDiag()`);
     const navigation = await evaluate(
@@ -1259,8 +1276,10 @@ async function measureRun({
       ...(traceFile ? { traceFile } : {}),
       readiness: {
         pageMs: pageMark.atMs,
-        dockCardsMs: dockMark.atMs,
-        dockCardsCount: dockMark.count,
+        dockReadyMs: dockMark.atMs,
+        dockEmptyMs: empty ? dockMark.atMs : null,
+        dockCardsMs: empty ? null : dockMark.atMs,
+        dockCardsCount: empty ? 0 : dockMark.count,
         leafletReadyMs: leafletMark ? leafletMark.atMs : null,
         runCardsFromClickMs: runCardsMark ? runCardsMark.sinceArmMs : null,
         runCardsCount: runCardsMark ? runCardsMark.count : null,
@@ -1366,6 +1385,7 @@ function aggregate(runs) {
   return {
     runs: runs.length,
     readiness: {
+      dockReadyMs: summarize(pick((run) => run.readiness.dockReadyMs)),
       dockCardsMs: summarize(pick((run) => run.readiness.dockCardsMs)),
       leafletReadyMs: summarize(pick((run) => run.readiness.leafletReadyMs)),
       runCardsFromClickMs: summarize(
@@ -1428,6 +1448,7 @@ export function launchChromium({
   userDataDirectory,
   headful,
   viewport,
+  gpu = "software",
 }) {
   const args = [
     ...(headful ? [] : ["--headless=new"]),
@@ -1436,7 +1457,7 @@ export function launchChromium({
     "--disable-default-apps",
     "--disable-dev-shm-usage",
     "--disable-extensions",
-    "--disable-gpu",
+    gpu === "hardware" ? "--enable-gpu" : "--disable-gpu",
     "--disable-sync",
     "--metrics-recording-only",
     "--no-first-run",
@@ -1479,6 +1500,26 @@ export function parseViewport(value) {
   return { width: Number(match[1]), height: Number(match[2]) };
 }
 
+export function parseGpu(value = "software") {
+  if (value === "software" || value === "hardware") return value;
+  throw new Error(`BENCH_INVALID_GPU: ${value} (use software ou hardware)`);
+}
+
+// A flag pede aceleracao; somente o CDP comprova qual renderer foi usado.
+export async function gpuInfo(browserCdp) {
+  try {
+    const { gpu } = await browserCdp.send("SystemInfo.getInfo");
+    return {
+      devices: gpu.devices,
+      auxiliary: gpu.auxAttributes,
+      features: gpu.featureStatus,
+      workarounds: gpu.driverBugWorkarounds,
+    };
+  } catch (error) {
+    return { unavailable: String(error) };
+  }
+}
+
 async function main() {
   const flags = parseFlags(process.argv.slice(2), [
     "profiles",
@@ -1492,6 +1533,8 @@ async function main() {
     "out",
     "map-diag",
     "trace",
+    "gpu",
+    "dist",
   ]);
   const requested = parseList(flags.profiles);
   const profiles = requested ?? [
@@ -1511,6 +1554,11 @@ async function main() {
     seed: parseInteger(flags.seed, 1, "seed"),
     idleMs: parseInteger(flags["idle-ms"], 10_000, "idle-ms"),
     headful: flags.headful === true || flags.headful === "true",
+    gpu: parseGpu(flags.gpu),
+    dist: resolve(
+      root,
+      typeof flags.dist === "string" ? flags.dist : "apps/web/dist",
+    ),
     viewport: parseViewport(flags.viewport),
     mapDiag: parseMapDiag(flags["map-diag"]),
     trace:
@@ -1525,7 +1573,7 @@ async function main() {
     typeof flags.out === "string" ? flags.out : DEFAULT_OUT,
   );
 
-  const distIndex = resolve(root, "apps/web/dist/index.html");
+  const distIndex = resolve(options.dist, "index.html");
   if (!existsSync(distIndex)) {
     process.stderr.write(
       "WEB_BUILD_MISSING: apps/web/dist nao existe. Gere o build antes:\n  pnpm --filter @restaurant-os/web build\n",
@@ -1547,7 +1595,7 @@ async function main() {
   try {
     const previewPort = await availablePort();
     const previewUrl = `http://127.0.0.1:${previewPort}`;
-    preview = await startCompressedPreview(previewPort);
+    preview = await startCompressedPreview(previewPort, options.dist);
     await waitForHttp(
       `${previewUrl}/login`,
       TIMEOUTS.PREVIEW_NOT_READY,
@@ -1564,6 +1612,7 @@ async function main() {
       userDataDirectory: profileDirectory,
       headful: options.headful,
       viewport: options.viewport,
+      gpu: options.gpu,
     });
     const browserOutput = captureOutput(browser);
     browserVersion = await waitForBrowserJson({
@@ -1576,6 +1625,7 @@ async function main() {
     // Conexao de NAVEGADOR (Target.*): cada execucao abre e fecha a propria
     // aba; o alvo inicial (about:blank) fica de lado.
     browserCdp = await CdpClient.connect(browserVersion.webSocketDebuggerUrl);
+    environment.gpu = await gpuInfo(browserCdp);
 
     for (const profile of profiles) {
       const now = new Date().toISOString();
@@ -1597,6 +1647,7 @@ async function main() {
           fixtureScript,
           benchScript,
           options,
+          empty: snapshot.deliveries.length === 0,
           trace:
             options.trace && !warmup
               ? traceFileFor(options.trace, profile, index - options.warmup + 1)
@@ -1621,6 +1672,8 @@ async function main() {
           idleMs: options.idleMs,
           viewport: options.viewport,
           headless: !options.headful,
+          gpu: options.gpu,
+          dist: options.dist,
           route: ROUTE,
           mapDiag: options.mapDiag ? "on" : "off",
           ...(options.trace ? { trace: "on (numeros nao comparaveis)" } : {}),
@@ -1632,7 +1685,7 @@ async function main() {
           distMtime,
         },
         mapMode: measured.some((run) => run.counts?.leafletContainers > 0)
-          ? "leaflet (sem token Mapbox; tiles indisponiveis sem rede)"
+          ? "leaflet (fixture sem token Mapbox; tiles dependem da rede do ambiente)"
           : "nenhum motor detectado",
         aggregate: aggregate(measured),
         runs,
@@ -1683,7 +1736,7 @@ function renderMarkdown(
     entry.profile,
     `${entry.snapshot.deliveries} / ${entry.snapshot.runs}`,
     formatBytes(entry.snapshot.bytes),
-    medMax(entry.aggregate.readiness.dockCardsMs),
+    medMax(entry.aggregate.readiness.dockReadyMs),
     medMax(entry.aggregate.readiness.runCardsFromClickMs),
     medMax(entry.aggregate.readiness.leafletReadyMs),
     medMax(entry.aggregate.readiness.loadEventEndMs),
@@ -1825,7 +1878,7 @@ function renderMarkdown(
     "",
     environmentLines(environment, {
       Chromium: `${browserVersion?.Browser ?? "desconhecido"} (${executable})`,
-      Viewport: `${options.viewport.width}×${options.viewport.height}, ${options.headful ? "com janela" : "headless"}, \`--disable-gpu\``,
+      Viewport: `${options.viewport.width}×${options.viewport.height}, ${options.headful ? "com janela" : "headless"}, GPU solicitada: ${options.gpu} (CDP no JSON)`,
       "Modo do mapa": perProfile[0]?.mapMode ?? "—",
       "Build (dist/index.html)": distMtime,
       "Janela parada": `${options.idleMs} ms`,
@@ -1841,7 +1894,7 @@ function renderMarkdown(
         "perfil",
         "entregas / corridas",
         "JSON",
-        "doca com cartoes",
+        "doca pronta (cartoes ou vazio)",
         "aba Na rua -> 1o cartao de corrida",
         "Leaflet pronto",
         "load",
@@ -1849,7 +1902,7 @@ function renderMarkdown(
       readiness,
     ),
     "",
-    '"Doca com cartoes" inclui o carregamento do chunk `RoutesDeliveries` (lazy) a partir do preview local. "Aba Na rua" conta do clique na aba ate o primeiro `.rd-run-card` (MutationObserver na pagina).',
+    '"Doca pronta" inclui o carregamento do chunk `RoutesDeliveries` (lazy) e espera cartoes ou o estado vazio real. O perfil vazio registra zero cartoes, nenhuma selecao/rolagem e tempo de primeiro cartao nulo. "Aba Na rua" conta do clique na aba ate o primeiro `.rd-run-card` (MutationObserver na pagina).',
     "",
     `## Parado (${options.idleMs / 1000} s sem interacao; mediana / max entre execucoes)`,
     "",
@@ -1971,8 +2024,8 @@ function renderMarkdown(
     "",
     "## Limitacoes",
     "",
-    "- **Sem Mapbox nem tiles**: o SDK do Mapbox e os tiles nao sao alcancaveis sem rede; a tela cai no Leaflet e os tiles falham. Os numeros medem o DOM, o JavaScript e os quadros da propria app — nao o custo de tiles nem de GPU do Mapbox.",
-    "- **Renderizacao por software** (`--disable-gpu`, sem GPU dedicada) numa CPU compartilhada de poucos nucleos: p95 e max sofrem contencao; compare medianas entre execucoes.",
+    "- **Rede e mapa**: fixture sem token Mapbox. Imagens/tiles nativos nao sao interceptados pelo mock HTTP; registre o bloqueio de rede do ambiente quando existir. A carga externa real participa dos numeros quando a rede esta disponivel.",
+    "- O padrao usa `--disable-gpu`; `--gpu=hardware` solicita aceleracao. O JSON registra `SystemInfo.getInfo`, pois a flag ou a presenca de um adaptador nao comprovam o renderer ativo. CPU/RAM reais estao em Ambiente; contencao externa nao e controlada pelo harness.",
     "- **Relogio real**: o instantaneo e gerado com `now` real no inicio de cada perfil, entao a simulacao das motos anda durante a medicao (diferente do gate, que congela `Date`). Duas execucoes do mesmo perfil veem os mesmos dados com `now` distinto em segundos.",
     '- **Abrir/fechar a doca**: no desktop a alca (`.rd-dock-handle`) nao existe; o ciclo de heap alterna as vistas "Saidas"/"Na rua", que desmonta e remonta os cartoes de corrida. Com a alca visivel (celular) o script a usa e o relatorio diz.',
     "- **Busca**: digitos em vez de letras, para nao disparar a busca de endereco (`POST`), que o benchmark nao responde.",
