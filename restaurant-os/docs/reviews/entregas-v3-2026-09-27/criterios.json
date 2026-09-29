@@ -2053,13 +2053,35 @@
       "source": "V3 Anexo A",
       "scenario": "Endereço/nome/observação longos",
       "requirement": "Informação essencial acessível sem texto microscópico ou corte de valor.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node --test apps/menu/src/courier/refinamento.test.ts",
+          "sha": "fd090967",
+          "result": "13/13, incluindo os dois V3-UX02: nome, endereco, bairro e recado longos inteiros no corpo; folhas sem reticencias, sem linha unica e com 14 px no minimo",
+          "environment": "unit"
+        },
+        {
+          "command": "node scripts/capture-courier-portal.mjs --only=textos-longos --text=1,1.3",
+          "sha": "fd090967",
+          "result": "6 capturas (390 e 360 px, claro e escuro, texto 100% e 130%): cortados 0, rolagem horizontal 0 px, menor fonte 14 px (18,4 px a 130%), endereco 18 px acima do nome 15 px",
+          "environment": "browser"
+        }
+      ],
       "blockingReason": null,
-      "notes": "com texto a 130% e endereco longo a acao desce e nada e cortado nas capturas do inc. 7 (evidencias/inc7-visual), mas sem teste dedicado"
+      "notes": "evidencias/ux02-textos-longos/",
+      "tests": [
+        "refinamento.test (portal): V3-UX02 textos longos inteiros no cartao",
+        "refinamento.test (portal): V3-UX02 folhas sem corte e sem fonte abaixo de 14 px"
+      ],
+      "paths": [
+        "apps/menu/src/courier/render.ts",
+        "apps/menu/src/courier/courier.css",
+        "apps/menu/src/courier/journey.css"
+      ]
     },
     {
       "id": "V3-UX03",
@@ -2592,13 +2614,20 @@
       "source": "V3 Anexo A",
       "scenario": "Confirmar despacho no pico, parado e em movimento",
       "requirement": "Busy localizado; trace e input→paint dentro do orçamento no perfil declarado.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "failed",
+      "acceptance": "rejected",
+      "evidence": [
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0,800,3000 --runs=5",
+          "sha": "4149f50b",
+          "result": "confirmar o despacho no pico: toque -> quadro p95 114 ms (antes 246 ms), 'Despachando' p95 135 ms; Event Timing p95 144 ms (meta de interacao 200 ms cumprida)",
+          "environment": "browser"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "meta de feedback p95 <= 100 ms nao cumprida. Causa: o tratador leva < 5 ms; o que atrasa o quadro e o re-render da Central inteira pelo isPending da mutacao. Correcao proposta: pintar o ocupado localmente e disparar o comando no quadro seguinte"
     },
     {
       "id": "V3-PER02",
@@ -2642,13 +2671,25 @@
       "source": "V3 Anexo A",
       "scenario": "Mil paradas sintéticas",
       "requirement": "Custo visual/DOM limitado; contadores completos, busca correta e desvio documentado se houver.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "implemented",
+      "integration": "integrated",
       "verification": "not_run",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "node scripts/bench-delivery-dock.mjs --profiles=pequeno,operacao,pico,estresse --runs=5 --warmup=1",
+          "sha": "4149f50b",
+          "result": "1.000 paradas: DOM limitado (11.311 nos; 191 marcadores); quadros fora da meta nos gestos (rAF p95 83,3 ms; 22 long tasks) - desvio documentado em performance.md",
+          "environment": "browser"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "falta a prova dedicada de contadores completos e busca correta com mil paradas",
+      "paths": [
+        "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+        "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+        "scripts/bench-delivery-dock.mjs"
+      ]
     },
     {
       "id": "V3-PER04",
@@ -2656,13 +2697,23 @@
       "source": "V3 Anexo A",
       "scenario": "Mapa e portal por 30 min com eventos",
       "requirement": "Sem retenção sustentada não explicada; medições em estados comparáveis.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
+      "implementation": "implemented",
+      "integration": "integrated",
       "verification": "not_run",
       "acceptance": "not_evaluated",
-      "evidence": [],
+      "evidence": [
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=30",
+          "sha": "4149f50b",
+          "result": "30 min no perfil operacao: 1 mapa criado, 1 laco, 0 erros; nos 2.577-2.609 e ouvintes 752 parados entre os minutos 3 e 27; heap 13,9 -> 15,1 MiB nesse trecho (~50 KiB/min) e um degrau unico no minuto 28 (+42 ouvintes, +2,4 MiB) que nao se repete; nenhuma long task do minuto 12 em diante",
+          "environment": "browser"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "inconclusivo: a subida lenta do heap e o degrau do minuto 28 nao estao explicados, e o roteiro manda aumentar a janela. Proximo passo: permanencia de 60 min com instantaneo de heap antes e depois do degrau (node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=60)",
+      "paths": [
+        "scripts/bench-delivery-scenarios.mjs"
+      ]
     },
     {
       "id": "V3-PER05",
@@ -2811,13 +2862,20 @@
       "source": "V3 Anexo A",
       "scenario": "Modo completo versus leve no mesmo hardware",
       "requirement": "Melhora ou desvio demonstrados por medição, sem retirar fatos/ações.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
-      "evidence": [],
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=qualidade --runs=5",
+          "sha": "4149f50b",
+          "result": "leve corta as long tasks dos gestos pela metade (116 x 259 ms) sem tirar comando nenhum; rAF p95 igual (33,3 ms) em renderizacao por software",
+          "environment": "browser"
+        }
+      ],
       "blockingReason": null,
-      "notes": ""
+      "notes": "o ganho de quadro com GPU real fica com o V2-P37"
     },
     {
       "id": "V3-PER10",
@@ -2897,13 +2955,28 @@
       "source": "V3 Anexo A",
       "scenario": "Benchmark antes/depois do motor real",
       "requirement": "Mesma metodologia, cinco rodadas mínimas e métricas distintas de rede, paint, frame e memória.",
-      "implementation": "not_started",
-      "integration": "not_integrated",
-      "verification": "not_run",
+      "implementation": "implemented",
+      "integration": "integrated",
+      "verification": "blocked",
       "acceptance": "not_evaluated",
-      "evidence": [],
-      "blockingReason": null,
-      "notes": ""
+      "evidence": [
+        {
+          "command": "node scripts/bench-delivery-dock.mjs --profiles=pequeno,operacao,pico,estresse --runs=5 --warmup=1",
+          "sha": "4149f50b",
+          "result": "antes x depois com 5 execucoes e metricas separadas de rede (leituras), quadro (rAF, long tasks), thread (layout, estilo, script) e memoria (heap, nos, ouvintes)",
+          "environment": "browser"
+        }
+      ],
+      "blockingReason": "o antes x depois rodou com Leaflet e renderizacao por software; o motor real (Mapbox com GPU) nao existe nesta VM",
+      "notes": "metodologia cumprida com o motor de laboratorio",
+      "external": {
+        "source": "mapbox-gl-gpu"
+      },
+      "paths": [
+        "scripts/bench-delivery-dock.mjs",
+        "scripts/bench-delivery-scenarios.mjs",
+        "scripts/compare-delivery-bench.mjs"
+      ]
     },
     {
       "id": "V3-AI01",
@@ -5216,17 +5289,23 @@
       "requirement": "Métricas registradas; sem tempestade de consultas/eventos/chamadas pagas.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
-      "acceptance": "not_evaluated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd services/api && pnpm test:integration --verbose src/delivery/ core-ai/arrival/ channel-logistics-reporter integration-provider-command-replay journey/delivery-journey",
           "sha": "f2db1e95",
           "result": "36 suites, 272/272 em banco descartavel (Postgres local); medido neste SHA so o numero de consultas por leitura: map-snapshot 34 statements com 10 e 60 entregas; historico 5 statements com 10 e 10.000 corridas"
+        },
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=30",
+          "sha": "4149f50b",
+          "result": "leituras por minuto: map-snapshot 3,03 e summary 3,03 (poll de 30 s mais eventos), mesas/cozinha/bar 4,03 (modulos vizinhos); nenhuma chamada paga (busca por digito sem geocoder) e /metrics com as series da loja publica, incluindo as falhas de localizacao de endereco",
+          "environment": "browser"
         }
       ],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Bloqueado: a carga representativa (bench da doca e permanencia) nao rodou neste SHA. Comando que mediria: pnpm --filter @restaurant-os/web build && node scripts/bench-delivery-dock.mjs --profiles=operacao,pico,estresse --runs=5 --warmup=1 --out=<dir> e node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=30 --out=<dir>, com a maquina ociosa.",
+      "blockingReason": null,
+      "notes": "sem tempestade: o ritmo por endpoint e constante do minuto 1 ao 30",
       "tests": [
         "delivery-snapshot-load.integration: P34",
         "delivery-run-history-load.integration: P30"
@@ -5916,17 +5995,23 @@
       "requirement": "Não vira consulta externa de endereço nem demora para mostrar a tecla.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
-      "acceptance": "not_evaluated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: delivery-run-dock.behavior.test.mjs",
           "sha": "f2db1e95",
           "result": "delivery-run-dock.behavior 54/54 (M06b: digitar na busca nao chama nada alem de deliveryMapSnapshot (nenhum geocodificador))"
+        },
+        {
+          "command": "node scripts/bench-delivery-dock.mjs --profiles=pequeno,operacao,pico,estresse --runs=5 --warmup=1",
+          "sha": "4149f50b",
+          "result": "tecla -> quadro p95 48,3 ms no pico e 76,0 ms no estresse; busca por codigo sem geocoder (inc. 7)",
+          "environment": "browser"
         }
       ],
-      "blockingReason": "a latencia da tecla exige o bench da doca com a maquina ociosa; nesta execucao a maquina estava ocupada por outras frentes",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Provado: a busca local nao vira consulta externa. Falta a medida de demora da tecla. Comando: pnpm --filter @restaurant-os/web build && node scripts/bench-delivery-dock.mjs --profiles=operacao,pico --runs=5 --warmup=1 --out=<dir>.",
+      "blockingReason": null,
+      "notes": "",
       "tests": [
         "delivery-run-dock.behavior: M06b a busca so chama o instantaneo"
       ]
@@ -6583,11 +6668,24 @@
       "requirement": "Mesmo build/profile/carga; dados e metodologia registrados.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
-      "acceptance": "not_evaluated",
-      "evidence": [],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Bloqueado: nao ha antes x depois da V3 medido no mesmo momento e na mesma maquina (performance.md: o bench 'antes' nunca rodou; o do 5.8 comparou com a V2 em outro momento). Comando: num worktree do 93616ec e noutro do f2db1e95, pnpm --filter @restaurant-os/web build && node scripts/bench-delivery-dock.mjs --profiles=vazio,operacao,pico,estresse --runs=5 --warmup=1 --out=<dir>, em sequencia, com a maquina ociosa."
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node scripts/bench-delivery-dock.mjs --profiles=pequeno,operacao,pico,estresse --runs=5 --warmup=1",
+          "sha": "4149f50b",
+          "result": "antes 93616ec7 x depois main na mesma VM, mesmo Chromium, perfis, semente, viewport, DPR e roteiro; 5 execucoes + aquecimento",
+          "environment": "browser"
+        },
+        {
+          "command": "mesmos comandos no codigo anterior a V3",
+          "sha": "93616ec7",
+          "result": "mesmos scripts de bench copiados para a arvore do 93616ec7 (fixtures e gate de navegador da propria arvore)",
+          "environment": "browser"
+        }
+      ],
+      "blockingReason": null,
+      "notes": "relatorios em docs/reviews/entregas-v3-2026-09-27/bench-final/ (antes, depois e comparacao.md)"
     },
     {
       "id": "V2-P02",
@@ -6604,14 +6702,23 @@
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: map-engine-lifecycle.test.mjs, delivery-map-performance.test.mjs",
           "sha": "f2db1e95",
           "result": "map-engine-lifecycle 6/6; delivery-map-performance 20/20 (provado so o funcional: GPS, refetch e tema nao recriam o mapa nem reescrevem rotas; o laco e so pintura)"
+        },
+        {
+          "command": "node scripts/bench-delivery-dock.mjs --profiles=pequeno,operacao,pico,estresse --runs=5 --warmup=1",
+          "sha": "4149f50b",
+          "result": "gestos: rAF p95 16,8 ms (operacao, cumpre), 33,4 ms (pico, antes 33,4), 83,3 ms (estresse, antes 117)",
+          "environment": "browser"
         }
       ],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Bloqueado: o orcamento de fluidez (p95 de quadro <= 20 ms, nenhuma long task propria >= 100 ms) nao foi medido neste SHA. O ultimo bench (89f409f2, 5.8, bench-5.8/dock.md) deu rAF p95 50 ms nos gestos do pico: medido e fora do orcamento, em outro SHA. Comando: node scripts/bench-delivery-dock.mjs --profiles=operacao,pico --runs=5 --warmup=1 --out=<dir>.",
+      "blockingReason": "a meta de quadro (p95 <= 20 ms) vale para a referencia de 60 Hz com GPU; aqui o Chromium roda com --disable-gpu",
+      "notes": "medido em todos os perfis, nao so no mapa vazio",
       "tests": [
         "map-engine-lifecycle: H2.1",
         "delivery-map-performance"
-      ]
+      ],
+      "external": {
+        "source": "mapbox-gl-gpu"
+      }
     },
     {
       "id": "V2-P03",
@@ -6621,17 +6728,23 @@
       "requirement": "Digitação responsiva e nenhuma geocodificação por tecla local.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
-      "acceptance": "not_evaluated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: delivery-run-dock.behavior.test.mjs",
           "sha": "f2db1e95",
           "result": "delivery-run-dock.behavior 54/54 (M06b: nenhuma geocodificacao por tecla local)"
+        },
+        {
+          "command": "node scripts/bench-delivery-dock.mjs --profiles=pequeno,operacao,pico,estresse --runs=5 --warmup=1",
+          "sha": "4149f50b",
+          "result": "tecla -> quadro na busca: p95 23,7 ms (operacao), 48,3 ms (pico), 76,0 ms (estresse; antes 270 ms); nenhuma chamada paga por tecla",
+          "environment": "browser"
         }
       ],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Provado: nenhuma consulta externa por tecla. Falta a responsividade da digitacao com o mapa em movimento. Comando: node scripts/bench-delivery-dock.mjs --profiles=operacao,pico --runs=5 --warmup=1 --out=<dir>.",
+      "blockingReason": null,
+      "notes": "",
       "tests": [
         "delivery-run-dock.behavior: M06b a busca so chama o instantaneo"
       ]
@@ -6644,17 +6757,23 @@
       "requirement": "Feedback e versão corretos dentro dos orçamentos definidos.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
-      "acceptance": "not_evaluated",
+      "verification": "failed",
+      "acceptance": "rejected",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: delivery-run-dock.behavior.test.mjs",
           "sha": "f2db1e95",
           "result": "delivery-run-dock.behavior 54/54 (a versao e o If-Match do comando estao certos)"
+        },
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0,800,3000 --runs=5",
+          "sha": "4149f50b",
+          "result": "p95 de feedback: confirmar 114 ms, 'Despachando' 135 ms, abrir o planejador 158 ms, recolher 123 ms (botao em andamento 65 ms); versao correta (inc. 5)",
+          "environment": "browser"
         }
       ],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Provado: versao correta. Falta o orcamento (feedback p95 <= 100 ms, interacao p95 <= 200 ms) com o mapa ocupado; na V2 foi medido e nao cumpriu. Comando: node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --runs=5 --out=<dir>.",
+      "blockingReason": null,
+      "notes": "meta de feedback p95 <= 100 ms nao cumprida em quatro dos cinco toques; mesma causa do V3-PER01",
       "tests": [
         "delivery-run-dock.behavior: U06 If-Match e versao",
         "delivery-run-plan.integration: U05"
@@ -6668,11 +6787,18 @@
       "requirement": "Sem crescimento sustentado de recursos, degradação contínua ou fila de frames.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
+      "verification": "not_run",
       "acceptance": "not_evaluated",
-      "evidence": [],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Bloqueado: 30 min de operacao nao rodaram neste SHA. Comando: node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=30 --out=<dir>."
+      "evidence": [
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=30",
+          "sha": "4149f50b",
+          "result": "30 min no perfil operacao: 1 mapa criado, 1 laco, 0 erros; nos 2.577-2.609 e ouvintes 752 parados entre os minutos 3 e 27; heap 13,9 -> 15,1 MiB nesse trecho (~50 KiB/min) e um degrau unico no minuto 28 (+42 ouvintes, +2,4 MiB) que nao se repete; nenhuma long task do minuto 12 em diante",
+          "environment": "browser"
+        }
+      ],
+      "blockingReason": null,
+      "notes": "inconclusivo: a subida lenta do heap e o degrau do minuto 28 nao estao explicados, e o roteiro manda aumentar a janela. Proximo passo: permanencia de 60 min com instantaneo de heap antes e depois do degrau (node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=60)"
     },
     {
       "id": "V2-P06",
@@ -6825,17 +6951,23 @@
       "requirement": "DOM/render limitado, lista acessível e contadores completos.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
-      "acceptance": "not_evaluated",
+      "verification": "failed",
+      "acceptance": "rejected",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: map-engine-lifecycle.test.mjs",
           "sha": "f2db1e95",
           "result": "map-engine-lifecycle 6/6 (H2.3: 12 pinos ricos, o resto em camada leve com lista textual)"
+        },
+        {
+          "command": "node scripts/bench-delivery-dock.mjs --profiles=pequeno,operacao,pico,estresse --runs=5 --warmup=1",
+          "sha": "4149f50b",
+          "result": "1.000 paradas: 11.311 nos (antes 12.881), marcadores limitados a 191 (antes 269); gestos com 22 long tasks, maior 306 ms, 1.964 ms no total (antes 37, 508 e 4.889 ms)",
+          "environment": "browser"
         }
       ],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Provado: o limite de DOM do mapa e a lista acessivel. Falta o orcamento com 1.000 paradas; na V2 foi medido e nao cumpriu. Comando: node scripts/bench-delivery-dock.mjs --profiles=estresse --runs=5 --warmup=1 --out=<dir>.",
+      "blockingReason": null,
+      "notes": "ha long task >= 100 ms apos o aquecimento com mil paradas; melhorou 2,5x, nao cumpre",
       "tests": [
         "map-engine-lifecycle: H2.3 no maximo 12 pinos ricos com lista textual"
       ]
@@ -7080,8 +7212,8 @@
       "requirement": "Sem tempestade de resize, layout thrashing ou tela branca.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: map-engine-lifecycle.test.mjs, leaflet-inspector-resize.test.mjs",
@@ -7099,10 +7231,16 @@
           "sha": "e5f0d920",
           "result": "13 suites, 41/41",
           "environment": "e2e"
+        },
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=inspetor --runs=5",
+          "sha": "4149f50b",
+          "result": "20 ciclos x 5: 2,8 layouts por ciclo (antes 2,9), 4,3 ms de layout por ciclo, 0/100 tela branca, foco devolvido 100/100",
+          "environment": "browser"
         }
       ],
       "blockingReason": null,
-      "notes": "parte funcional provada no inc. 7 (inspetor cinco vezes sem tela branca nem tempestade de resize); falta o layout thrashing no navegador com trace: node scripts/bench-delivery-scenarios.mjs --scenarios=inspetor --runs=3",
+      "notes": "layout thrashing apareceria como dezenas de layouts por ciclo",
       "tests": [
         "o inspetor aberto cinco vezes sem tela branca nem tempestade de resize"
       ],
@@ -7143,10 +7281,10 @@
       "source": "V2 herdado (Anexo B)",
       "scenario": "Snapshot leve",
       "requirement": "Histórico e geometria estável não são repetidos desnecessariamente; bytes medidos.",
-      "implementation": "partial",
+      "implementation": "implemented",
       "integration": "integrated",
-      "verification": "passed",
-      "acceptance": "not_evaluated",
+      "verification": "failed",
+      "acceptance": "rejected",
       "evidence": [
         {
           "command": "cd services/api && pnpm test:integration --verbose src/delivery/ core-ai/arrival/ channel-logistics-reporter integration-provider-command-replay journey/delivery-journey",
@@ -7157,10 +7295,16 @@
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: delivery-run-dock.behavior.test.mjs",
           "sha": "f2db1e95",
           "result": "delivery-run-dock.behavior 54/54 (o historico nao e lido na montagem nem no poll)"
+        },
+        {
+          "command": "node --test apps/web/src/lib/o-instantaneo-em-bytes.test.mjs (inc. 7)",
+          "sha": "8f049483",
+          "result": "geometria 80,6% a 90,8% do instantaneo gzip; releitura a cada 30 s e a cada evento de entrega",
+          "environment": "unit"
         }
       ],
       "blockingReason": null,
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Parcial: o historico nao se repete. A geometria estavel e reenviada em todo map-snapshot (sem ETag nem fonte de geometria separada), e os bytes nao foram medidos neste SHA.",
+      "notes": "a geometria estavel e reenviada em toda releitura (decisao do inc. 7: mudar o contrato da API e dos dois motores fica como proximo passo, com gatilho em performance.md)",
       "tests": [
         "delivery-run-progress.integration: RUN09 includeReturned",
         "delivery-run-dock.behavior: V2-P30 nenhuma leitura do historico no poll"
@@ -7302,17 +7446,23 @@
       "requirement": "Mesmos comandos/fatos; melhora medida e modo registrado no benchmark.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
-      "acceptance": "not_evaluated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: map-quality.test.mjs, map-engine-lifecycle.test.mjs",
           "sha": "f2db1e95",
           "result": "map-quality 15/15; map-engine-lifecycle 6/6 (provado so o funcional: o modo leve e registrado no atributo e corta vidro, 3D e rotulos secundarios)"
+        },
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=qualidade --runs=5",
+          "sha": "4149f50b",
+          "result": "pico, mesmos 203 comandos nos tres modos; long tasks nos gestos: completo 259 ms, leve 116 ms, automatico 232 ms (medianas)",
+          "environment": "browser"
         }
       ],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Bloqueado: 'melhora medida' exige o bench dos tres modos; na V2 a melhora nao foi demonstrada. Comando: node scripts/bench-delivery-scenarios.mjs --scenarios=qualidade --runs=3 --out=<dir>.",
+      "blockingReason": null,
+      "notes": "modo registrado no relatorio (lastQuality)",
       "tests": [
         "map-quality",
         "map-engine-lifecycle: H2.6"
@@ -7326,17 +7476,23 @@
       "requirement": "Trabalho visual pausado; volta com snapshot atual e sem replay de frames.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
-      "acceptance": "not_evaluated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: o-mapa-mostra-agora.behavior.test.mjs, o-mapa-leaflet-mostra-agora.behavior.test.mjs, map-animation.test.mjs",
           "sha": "f2db1e95",
           "result": "o-mapa-mostra-agora.behavior 3/3; o-mapa-leaflet-mostra-agora.behavior 2/2; map-animation 9/9 (aba oculta: o laco dorme e a volta vai direto ao agora, sem replay)"
+        },
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=aba-oculta --hidden-min=5",
+          "sha": "4149f50b",
+          "result": "5 min oculta: 0 leituras enquanto oculta (antes 2); 2 leituras na volta; primeiro quadro 52,8 ms; 0 long tasks nos 5 s; deslocamento de 200 ms a 2 s depois da volta: p95 0,4 px (sem replay)",
+          "environment": "browser"
         }
       ],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Provado: trabalho visual pausado e sem replay. Falta a releitura do instantaneo na volta, medida com a aba oculta de verdade. Comando: node scripts/bench-delivery-scenarios.mjs --scenarios=aba-oculta --hidden-min=5 --out=<dir>.",
+      "blockingReason": null,
+      "notes": "",
       "tests": [
         "o-mapa-mostra-agora.behavior: M10",
         "o-mapa-leaflet-mostra-agora.behavior: M10",
@@ -7478,8 +7634,8 @@
       "requirement": "Queries/CPU medidos e N+1 evitável corrigido, sem remover validações.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd services/api && pnpm test:integration --verbose src/delivery/ core-ai/arrival/ channel-logistics-reporter integration-provider-command-replay journey/delivery-journey",
@@ -7497,10 +7653,16 @@
           "sha": "e5f0d920",
           "result": "13 suites, 41/41",
           "environment": "e2e"
+        },
+        {
+          "command": "cd services/api && pnpm test:integration delivery-snapshot-load.integration",
+          "environment": "integration",
+          "sha": "fd090967",
+          "result": "map-snapshot 36 statements, CPU da API 41,3 ms (N=10) e 60,6 ms (N=60); overview 27 statements, 17,8 e 42,6 ms; batida de GPS 10 statements, 8,5 e 7,1 ms de CPU"
         }
       ],
       "blockingReason": null,
-      "notes": "queries medidas no inc. 7 (36, 42 e 27 statements nas leituras, 10 na batida de GPS, iguais com 10 e 60 entregas); falta a CPU do servidor sob carga concorrente",
+      "notes": "CPU do processo Node por leitura (process.cpuUsage, mediana de 5); a CPU do Postgres fica fora",
       "tests": [
         "delivery-snapshot-load.integration: as leituras custam 36, 42 e 27 statements e a batida de GPS custa 10, iguais com 10 e com 60 entregas"
       ],
@@ -7516,11 +7678,18 @@
       "requirement": "Trace identifica violações; média de FPS ou rAF sozinho não aprova.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
-      "acceptance": "not_evaluated",
-      "evidence": [],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Bloqueado: long tasks e ritmo de quadros exigem o bench com trace. Comando: node scripts/bench-delivery-dock.mjs --profiles=operacao,pico --runs=5 --warmup=1 --out=<dir>."
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node scripts/bench-delivery-dock.mjs --profiles=pequeno,operacao,pico,estresse --runs=5 --warmup=1",
+          "sha": "4149f50b",
+          "result": "long tasks por janela (contagem, maior, total), Event Timing dos toques e custo do thread principal por janela (layouts, estilo, script); o rAF so e um dos sinais",
+          "environment": "browser"
+        }
+      ],
+      "blockingReason": null,
+      "notes": "sem trace do DevTools; as violacoes vem da Long Tasks API e do Event Timing"
     },
     {
       "id": "V2-P36",
@@ -7530,11 +7699,18 @@
       "requirement": "INP/interação e duração do comando separados; latência de rede não mascara bloqueio.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "blocked",
-      "acceptance": "not_evaluated",
-      "evidence": [],
-      "blockingReason": "medicao de desempenho exige a maquina ociosa (4 vCPUs compartilhadas, ocupadas por outras frentes nesta execucao); alem disso o laboratorio nao tem GPU nem Mapbox real (P37)",
-      "notes": "Reavaliado em f2db1e95 (V2 herdado). Bloqueado: separar INP e duracao do comando exige o bench de comandos com latencia. Comando: node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0,800,3000 --runs=5 --out=<dir>. INP de campo nao tem amostra."
+      "verification": "passed",
+      "acceptance": "approved",
+      "evidence": [
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0,800,3000 --runs=5",
+          "sha": "4149f50b",
+          "result": "toque -> quadro nao cresce com a latencia (medianas 65 a 91 ms a 0, 800 e 3000 ms); so a conclusao cresce (154 -> 903 -> 3101 ms)",
+          "environment": "browser"
+        }
+      ],
+      "blockingReason": null,
+      "notes": "INP de campo segue sem amostra"
     },
     {
       "id": "V2-P37",
@@ -7591,8 +7767,8 @@
       "requirement": "Buffer limitado, sem log por frame e sem PII; overhead medido.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd apps/web && node --test --test-concurrency=1 ./src/lib/<arquivo>, um arquivo por vez: map-diagnostics.test.mjs",
@@ -7610,10 +7786,16 @@
           "sha": "e5f0d920",
           "result": "13 suites, 41/41",
           "environment": "e2e"
+        },
+        {
+          "command": "node scripts/bench-delivery-dock.mjs --profiles=operacao,pico --runs=5 --warmup=1 (--map-diag=on, off, on)",
+          "sha": "4149f50b",
+          "result": "sem diferenca medivel: operacao parado script 73,1 / 73,9 / 70,6 ms (ligado, desligado, ligado); pico gestos script 474 / 475 / 440 ms; heap igual",
+          "environment": "browser"
         }
       ],
       "blockingReason": null,
-      "notes": "parte funcional provada no inc. 7 (buffer limitado, sem log por quadro, sem PII); falta o overhead ligado x desligado medido no bench (duas rodadas, a segunda sem mawall.mapDiag)",
+      "notes": "o diagnostico ligado nao tem custo medivel nesta VM",
       "tests": [
         "o diagnostico do mapa sem PII e sem log por quadro; buffer limitado"
       ],

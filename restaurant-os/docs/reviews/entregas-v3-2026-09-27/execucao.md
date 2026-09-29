@@ -5446,3 +5446,74 @@ etapas verdes em 24,7 min.
   mas o texto de cada um pede tempo ou custo: layout thrashing (P21), CPU
   (P34) e overhead medido (P39). Ficam para as medições com a máquina
   ociosa.
+
+## Medição final de tempo (28 e 29/09/2026)
+
+A última etapa da V3: medir tempo com a máquina parada, comparando o código
+anterior à V3 (`93616ec7`) com a `main` (`4149f50b`). Números, método e
+limites estão em [`performance.md`](performance.md), seção "Medição final de
+tempo"; os relatórios brutos, em [`bench-final/`](bench-final/).
+
+### O que mudou
+
+- **Instrumentos** (`fd090967`, só scripts e testes):
+  - o bench da doca mede o custo do thread principal por janela, a tecla →
+    quadro na busca, e tem `--map-diag=off`;
+  - o cenário do inspetor conta layouts por ciclo, confere tela branca e o
+    foco dois quadros depois, e diz se o gatilho foi trocado;
+  - o spec P34 imprime a CPU da API por leitura e por batida de GPS;
+  - `scripts/compare-delivery-bench.mjs` gera `bench-final/comparacao.md`.
+- **V3-UX02:** dois testes dedicados no portal (`refinamento.test.ts`) e a
+  captura "textos-longos" medida no navegador, em
+  `evidencias/ux02-textos-longos/`.
+- **Falso achado descartado:** na primeira rodada, o cenário do inspetor dava
+  "foco fora do gatilho" em 5 de 20 ciclos.
+  - O inspetor devolve o foco no quadro seguinte ao fechamento, de propósito
+    (`RunInspector`), e o bench olhava antes disso.
+  - Com dois quadros de folga, dá 100/100 nos dois códigos.
+  - Nenhuma linha de produção mudou por causa disso.
+
+### Interrupção
+
+- **O que houve:** a medição do "depois" parou das 22:54 às 23:11 UTC para
+  a correção urgente da loja pública (PR #394).
+- **Como foi retomada:**
+  - a etapa interrompida (diagnóstico desligado) foi descartada e rodou de
+    novo inteira;
+  - o build da Central não mudou, porque a correção só tocou a API.
+
+### Resultado na matriz
+
+- **Aprovados:**
+  - V3-UX02 e V3-PER09;
+  - da V2: P01, P03, P21, P28, P29, P34, P35, P36, P39, U23 e F03.
+- **Reprovados, com causa medida:**
+  - V3-PER01 e V2-P04: feedback acima de 100 ms;
+  - V2-P11: long task de 306 ms com mil paradas;
+  - V2-P23: geometria repetida.
+- **Sem avaliação:** V3-PER03 (falta a prova de contadores e busca) e V3-PER04
+  e V2-P05 (permanência inconclusiva).
+- **Bloqueados pela GPU:** V2-P02 e V3-PER12.
+- **Nenhuma meta mudou.**
+
+## Alerta: a loja pública não está localizando endereços (29/09/2026)
+
+Pedido do dono depois do incidente do CEP: "nunca pode parar". A correção
+(PR #394) tirou a dependência de uma base só. Este alerta faz a próxima falha
+aparecer na hora, em vez de chegar por reclamação de cliente.
+
+- **Quando dispara:**
+  - a cotação responde 503 `DELIVERY_LOCATION_UNAVAILABLE`;
+  - isso vira sinal `address_lookup` em `PublicStorefrontSignalsService`;
+  - na terceira falha em dez minutos da mesma loja, a central abre um alerta
+    **crítico**: "Link público não está localizando endereços".
+- **O que o alerta diz:**
+  - a causa: bases de CEP fora, ou mapa sem ponto;
+  - que a retirada continua funcionando.
+- **Como se encerra:** sozinho, quando a janela passa sem falha nova. É o
+  mesmo trilho do "Link público sem cotação de entrega".
+- **Métrica:** `restaurant_os_public_address_lookup_failures_total{cause}`,
+  com `postal_code` ou `geocoder`, sem filial no rótulo.
+- **Testes:** sinais (terceira falha, causa, métrica), alerta (tipo,
+  severidade, texto, `activeUntilMs`) e a rota. Na rota, conta a causa certa
+  e outro 503 não conta.

@@ -126,12 +126,20 @@ export function withTimeout(promise, ms, name) {
  */
 export function storagePinScript({ quality = null, mapDiag = true } = {}) {
   return `try {
-    localStorage.setItem("ros-theme", "light");${quality ? `
-    localStorage.setItem("rd-map-quality", ${JSON.stringify(quality)});` : ""}
-    sessionStorage.setItem("ros-quality-audit", "realtime-off");${mapDiag ? `
+    localStorage.setItem("ros-theme", "light");${
+      quality
+        ? `
+    localStorage.setItem("rd-map-quality", ${JSON.stringify(quality)});`
+        : ""
+    }
+    sessionStorage.setItem("ros-quality-audit", "realtime-off");${
+      mapDiag
+        ? `
     localStorage.setItem("mawall.mapDiag", "on");
-    if (document.documentElement) document.documentElement.dataset.mapDiag = "on";` : `
-    localStorage.removeItem("mawall.mapDiag");`}
+    if (document.documentElement) document.documentElement.dataset.mapDiag = "on";`
+        : `
+    localStorage.removeItem("mawall.mapDiag");`
+    }
   } catch {}`;
 }
 
@@ -199,7 +207,11 @@ export function mainThreadDelta(before, after, frames) {
     styleMs,
     scriptMs,
     busyMs:
-      taskMs === null ? null : devtoolsMs === null ? taskMs : taskMs - devtoolsMs,
+      taskMs === null
+        ? null
+        : devtoolsMs === null
+          ? taskMs
+          : taskMs - devtoolsMs,
     ownPerFrameMs:
       ownMs !== null && typeof frames === "number" && frames > 0
         ? ownMs / frames
@@ -549,7 +561,12 @@ export async function waitForDocument(cdp) {
  * — `atMs` e `performance.now()` no instante do marco (ms desde a navegacao).
  * Opcional: no estouro devolve `null` em vez de lancar, e o relatorio diz.
  */
-export async function waitForMark(cdp, name, timeoutName, { optional = false } = {}) {
+export async function waitForMark(
+  cdp,
+  name,
+  timeoutName,
+  { optional = false } = {},
+) {
   const timeoutMs = TIMEOUTS[timeoutName];
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -908,7 +925,10 @@ export function summarizeWindow(window) {
 /** Uma janela do gravador da pagina com o custo do thread principal junto. */
 export async function measuredWindow(cdp, name, body) {
   const before = await mainThreadMetrics(cdp);
-  await evaluate(cdp, `globalThis.__mawallBench.startWindow(${JSON.stringify(name)})`);
+  await evaluate(
+    cdp,
+    `globalThis.__mawallBench.startWindow(${JSON.stringify(name)})`,
+  );
   const extra = await body();
   const window = await evaluate(
     cdp,
@@ -1613,7 +1633,7 @@ function renderMarkdown(
     "",
     "## Thread principal por janela (`Performance.getMetrics`; mediana / max entre execucoes)",
     "",
-    "Deltas dos contadores do renderer do inicio ao fim da janela. Incluem as sondas do proprio benchmark (`Runtime.evaluate`), entao sao um teto. \"Trabalho proprio por quadro\" e a MEDIA de (script + layout + estilo) pelos quadros da janela; o p95 por quadro exige trace e nao e medido aqui.",
+    'Deltas dos contadores do renderer do inicio ao fim da janela. Incluem as sondas do proprio benchmark (`Runtime.evaluate`), entao sao um teto. "Trabalho proprio por quadro" e a MEDIA de (script + layout + estilo) pelos quadros da janela; o p95 por quadro exige trace e nao e medido aqui.',
     "",
     "### Parado",
     "",
@@ -1627,7 +1647,10 @@ function renderMarkdown(
     "",
     "Do `keydown` (ouvinte em captura) ao primeiro callback depois da pintura seguinte (rAF + MessageChannel). Amostra: todas as teclas das execucoes medidas.",
     "",
-    markdownTable(["perfil", "teclas", "p50 (ms)", "p95 (ms)", "max (ms)"], keyRows),
+    markdownTable(
+      ["perfil", "teclas", "p50 (ms)", "p95 (ms)", "max (ms)"],
+      keyRows,
+    ),
     "",
     "## Heap JS (apos `collectGarbage`; 3 ciclos abrir/fechar)",
     "",
@@ -1700,7 +1723,10 @@ function renderMarkdown(
 
 // Importado por `bench-delivery-scenarios.mjs` (que reusa CDP, gestos e o
 // duble): so roda a medicao quando e o script chamado.
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   main().catch((error) => {
     process.stderr.write(
       `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,

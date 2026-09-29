@@ -879,7 +879,8 @@ mesma árvore é o hash dos chunks dentro do brotli.
 
 ### O que precisa de medição de tempo (máquina ociosa)
 
-Cada linha é o comando exato. Nenhum rodou aqui.
+Cada linha é o comando exato. Nenhum rodou aqui. **Rodaram em 28/09/2026:** ver
+"Medição final de tempo", mais abaixo.
 
 | Requisito | O que falta | Comando |
 | --- | --- | --- |
@@ -897,3 +898,181 @@ A repetição das capturas do M16 não é tempo e já rodou aqui: o comando abai
 duas vezes, com `sha256sum` dos JPEG, deu os mesmos bytes.
 
 `node scripts/capture-delivery-evidence.mjs --only=saidas-desktop-claro,na-rua-corridas --out=<dir>`
+
+## Medição final de tempo: antes da V3 × depois (28/09/2026)
+
+A medição que faltava desde o incremento 1 rodou com a máquina parada: sem
+suíte, sem agente e sem build em paralelo. Os dois lados usaram a mesma VM
+(4 vCPUs, 16 GiB), o mesmo Chromium 141 headless com `--disable-gpu`, a mesma
+semente, os mesmos perfis, viewport 1440×900, DPR 1, tema claro e o mesmo
+roteiro. Cada célula teve 5 execuções medidas, e a doca teve ainda 1
+aquecimento descartado.
+
+- **Antes:** `93616ec7`, a base da V3. A cópia é um `git archive` conferido
+  arquivo por arquivo contra o commit (`apps/web/src`, `packages`, `scripts`:
+  idênticos), com build de produção próprio.
+  - Os scripts de bench são os de depois, copiados para a árvore.
+  - O dublê dos endpoints (`delivery-fixtures.mjs`) e o gate de navegador são
+    os da própria árvore: o app antigo recebe o instantâneo que ele entende.
+- **Depois:** `main` em `4149f50b`, com build de produção de 22:06 UTC. O
+  relatório diz `6ccd8bc1` com mudanças não commitadas: `6ccd8bc1` é a `main`
+  mais o merge `-s ours`, sem código; as mudanças eram os instrumentos do
+  bench, commitados depois em `fd090967`.
+- **Relatórios:** estão em [`bench-final/`](bench-final/): `antes/`,
+  `depois/` e `comparacao.md`. Cada um tem o JSON bruto e o markdown.
+- **Instrumentos novos** (commit `fd090967`), usados nos dois lados:
+  - custo do thread principal por janela (`Performance.getMetrics`: layouts,
+    estilo, script);
+  - tecla → quadro na busca;
+  - `--map-diag=off`;
+  - no cenário do inspetor: layouts por ciclo, tela branca e foco conferido
+    dois quadros depois.
+
+**O que isto não mede:**
+- Mapbox e GPU reais: aqui é Leaflet, com renderização por software.
+- Aparelho da loja e INP de campo.
+- Servidor real: os comandos são respondidos pelo dublê.
+
+Os números de quadro valem como comparação entre os dois lados, não como
+veredito para a máquina de referência de 60 Hz (V2-P37).
+
+### Doca (mediana das 5 execuções; antes → depois)
+
+| perfil | doca com cartões (ms) | gestos: rAF p95 (ms) | gestos: long tasks (n / maior / total ms) | trabalho próprio por quadro, média (ms) | tecla → quadro p95 (ms) | nós DOM |
+| --- | --- | --- | --- | --- | --- | --- |
+| pequeno (10/3) | 585 → 611 | 33,4 → 33,3 | 0 → 0 | 1,25 → 1,18 | 41,0 → 29,7 | 712 → 700 |
+| operação (60/17) | 628 → 661 | 16,8 → 16,8 | 1 / 67 / 55 → 0 | 1,94 → 1,62 | 26,7 → 23,7 | 1.252 → 1.198 |
+| pico (250/83) | 779 → 784 | 33,4 → 33,4 | 5 / 148 / 531 → 3 / 119 / 234 | 4,64 → 3,60 | 54,0 → 48,3 | 4.077 → 3.785 |
+| estresse (1.000/318) | 1.095 → 1.162 | 117 → 83,3 | 37 / 508 / 4.889 → 22 / 306 / 1.964 | 17,90 → 9,54 | 270 → 76,0 | 12.881 → 11.311 |
+
+- **Melhorou:**
+  - No pico, as long tasks dos gestos caíram de 531 para 234 ms no total.
+  - No estresse, caíram de 4.889 para 1.964 ms, e a tecla aparece em 76 ms no
+    p95, contra 270 antes.
+  - O trabalho próprio por quadro caiu em todos os perfis.
+  - O mapa limita os marcadores: 191 no estresse, contra 269 antes.
+- **Piorou pouco:** a doca com cartões ficou 5% a 6% mais lenta na primeira
+  pintura (operação 628 → 661 ms, estresse 1.095 → 1.162 ms). É o chunk da
+  Central, que cresceu com a V3 (397 KiB de 400).
+- **Não cumpre a meta:**
+  - O rAF p95 dos gestos fica em 33,4 ms no pico, igual ao de antes, contra a
+    meta de p95 ≤ 20 ms. A meta vale para a referência de 60 Hz com GPU, e
+    aqui a pintura é por software (V2-P02, bloqueado por GPU).
+  - Com mil paradas, ainda há 22 long tasks, a maior de 306 ms (V2-P11,
+    reprovado).
+
+### Comandos no pico (30 toques por linha: 5 execuções × 6 células de latência e mapa; antes → depois)
+
+| toque | p50 (ms) | p95 (ms) | máximo (ms) | meta |
+| --- | --- | --- | --- | --- |
+| confirmar o despacho: toque → quadro | 107 → 65,1 | 246 → **114** | 540 → 122 | feedback p95 ≤ 100 |
+| "Despachando" na tela | 126 → 60,9 | 255 → **135** | 563 → 173 | feedback p95 ≤ 100 |
+| abrir o planejador: toque → quadro | 121 → 108 | 181 → **158** | 195 → 171 | feedback p95 ≤ 100 |
+| recolher: toque → quadro | 85,1 → 60,8 | 129 → **123** | 135 → 134 | feedback p95 ≤ 100 |
+| recolher: botão em andamento | 48,4 → 43,1 | 82,8 → 65,1 | 84,8 → 75,1 | feedback p95 ≤ 100 (cumpre) |
+| Event Timing do confirmar (duração) | 136 → 80,0 | 274 → 144 | 576 → 144 | interação p95 ≤ 200 (cumpre) |
+| Event Timing do recolher (duração) | 88,0 → 72,0 | 112 → 95,2 | 112 → 112 | interação p95 ≤ 200 (cumpre) |
+
+- O toque → quadro não cresce com a latência: as medianas vão de 65 a 91 ms a
+  0, 800 e 3.000 ms. Só a conclusão cresce (154 → 903 → 3.101 ms): a rede não
+  mascara bloqueio (V2-P36).
+- **O feedback continua acima de 100 ms no p95** em quatro dos cinco toques,
+  mesmo tendo caído à metade (V3-PER01 e V2-P04, reprovados).
+- **A causa, medida:**
+  - No Event Timing do confirmar, o tratador gasta menos de 5 ms e o atraso de
+    entrada fica entre 4 e 36 ms.
+  - Quase toda a duração (104 a 144 ms) é a espera pelo próximo quadro. É o
+    re-render da Central inteira, disparado pelo `isPending` da mutação.
+- **A correção proposta:** pintar o ocupado localmente no botão e disparar o
+  comando no quadro seguinte. Ela não entrou aqui porque mexe no caminho do
+  comando, coberto por dezenas de testes de despacho, e fica como próximo
+  passo.
+
+### Inspetor, qualidade, aba oculta e diagnóstico
+
+| cenário | antes | depois |
+| --- | --- | --- |
+| Inspetor, 5 × 20 ciclos: layouts por ciclo / layout ms por ciclo | 2,9 / 4,22 | 2,8 / 4,28 |
+| Inspetor: tela branca / foco de volta ao gatilho | 0/100 / 100/100 | 0/100 / 100/100 |
+| Qualidade no pico: long tasks dos gestos (completo / leve / automático) | 616 / 550 / 692 ms | 259 / 116 / 232 ms |
+| Qualidade: comandos iguais nos três modos | sim (203) | sim (203) |
+| Aba oculta 5 min: leituras enquanto oculta / na volta | 2 / 4 | 0 / 2 |
+| Aba oculta: primeiro quadro na volta / deslocamento 200 ms → 2 s (p95) | 30,0 ms / 0,25 px | 52,8 ms / 0,40 px |
+
+- **V2-P39:** o diagnóstico do mapa foi medido ligado, depois desligado e
+  depois ligado de novo.
+  - No perfil operação, o script em repouso deu 73,1, 73,9 e 70,6 ms.
+  - No pico, o script nos gestos deu 474, 475 e 440 ms.
+  - O heap ficou igual. O custo do diagnóstico ligado não é medível nesta VM.
+- **Ouvintes JS depois de 20 trocas de aba:** 688 → 744 depois da V3 e
+  684 → 709 antes. Não é vazamento: nos dois códigos o número alterna entre os
+  mesmos patamares, conforme a vista montada no fim (684, 709, 715 e 740 antes;
+  688, 713, 719 e 744 depois). A permanência abaixo confirma no tempo.
+
+### Servidor (V2-P34)
+
+`delivery-snapshot-load.integration`, no Postgres local, com a CPU do processo
+Node por leitura (`process.cpuUsage`, mediana de 5; a CPU do Postgres fica de
+fora):
+
+| leitura | statements | relógio N=10 / N=60 (ms) | CPU da API N=10 / N=60 (ms) |
+| --- | --- | --- | --- |
+| map-snapshot | 36 | 33,8 / 58,4 | 41,3 / 60,6 |
+| map-snapshot com histórico | 42 | 35,8 / 49,2 | 28,3 / 43,9 |
+| overview | 27 | 25,4 / 48,0 | 17,8 / 42,6 |
+| batida de GPS | 10 | 10,3 / 10,6 | 8,5 / 7,1 |
+
+- A contagem de statements é a mesma com 10 e com 60 entregas: não há N+1.
+- A CPU pode passar do relógio: o `cpuUsage` soma as threads do processo.
+
+### Permanência: 30 minutos no perfil operação (só depois)
+
+A cada minuto o roteiro faz: rolar a doca, 2 seleções, Na rua ↔ Recolher com o
+inspetor, pan e zoom. O instantâneo é renovado a cada 5 min.
+
+| minuto | heap JS | nós DOM | ouvintes JS | long tasks no minuto | rAF p95 (ms) |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 13,9 MiB | 2.280 | 727 | 2 (213 ms) | 16,8 |
+| 5 | 14,1 MiB | 2.579 | 751 | 1 (52 ms) | 16,8 |
+| 15 | 14,8 MiB | 2.587 | 752 | 0 | 16,8 |
+| 25 | 15,2 MiB | 2.577 | 752 | 0 | 16,7 |
+| 27 | 15,1 MiB | 2.577 | 752 | 0 | 16,7 |
+| 28 | 17,5 MiB | 2.581 | 794 | 0 | 16,7 |
+| 30 | 16,7 MiB | 2.581 | 794 | 0 | 16,7 |
+
+- Um só mapa criado, um laço vivo, 0 erros. Nenhuma long task do minuto 12
+  em diante.
+- Nós e ouvintes ficam parados entre os minutos 3 e 27.
+- **Inconclusivo, e por isso não aprovado:**
+  - o heap sobe devagar entre os minutos 4 e 27, de 13,9 para 15,1 MiB
+    (cerca de 50 KiB por minuto);
+  - no minuto 28 há um degrau único (+42 ouvintes e +2,4 MiB) que não se
+    repete.
+  - Nenhum dos dois está explicado.
+- **Próximo passo, pelo roteiro (§19.3, "aumente a janela"):** 60 minutos
+  com instantâneo de heap antes e depois do degrau:
+  `node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=60`.
+- **Leituras por minuto**, constantes do minuto 1 ao 30: `map-snapshot` 3,03,
+  `summary` 3,03, mesas, cozinha e bar 4,03. Nenhuma chamada paga.
+
+### O que isto decide na matriz
+
+| Requisito | Decisão | Por quê |
+| --- | --- | --- |
+| V2-P01 | aprovado | antes × depois na mesma VM, build, perfil, carga e roteiro |
+| V2-P03, V2-U23 | aprovado | tecla → quadro p95 de 48 ms no pico e 76 ms com mil paradas; nenhuma geocodificação por tecla |
+| V2-P21 | aprovado | 2,8 layouts por ciclo, 0/100 tela branca |
+| V2-P28, V3-PER09 | aprovado | o modo leve corta as long tasks à metade com os mesmos 203 comandos |
+| V2-P29 | aprovado | 0 leituras oculta, instantâneo novo na volta, sem replay |
+| V2-P34 | aprovado | statements e CPU da API medidos, sem N+1 |
+| V2-P35 | aprovado | long tasks, Event Timing e custo do thread por janela; o rAF sozinho não decide |
+| V2-P36 | aprovado | o toque → quadro não cresce com a latência |
+| V2-P39 | aprovado | diagnóstico ligado × desligado sem diferença medível |
+| V2-F03 | aprovado | ritmo de leitura constante, nenhuma chamada paga |
+| V3-UX02 | aprovado | teste dedicado no portal e medida no navegador (0 cortado, 14 px no mínimo, também com texto a 130%) |
+| V3-PER01, V2-P04 | **reprovado** | feedback p95 de 114 a 158 ms contra a meta de 100 ms; causa medida acima |
+| V2-P11 | **reprovado** | com mil paradas ainda há long task de 306 ms (antes 508) |
+| V2-P23 | **reprovado** | a geometria estável volta em toda releitura (decisão do inc. 7, com gatilho) |
+| V3-PER03 | sem avaliação | DOM limitado e desvio de quadro documentado; falta a prova dedicada de contadores e busca com mil paradas |
+| V3-PER04, V2-P05 | sem avaliação | permanência inconclusiva (acima) |
+| V2-P02, V3-PER12 | bloqueado (GPU) | a meta de quadro e o motor real exigem Mapbox com GPU; aqui é Leaflet por software |
