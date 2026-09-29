@@ -54,7 +54,7 @@ const enUSSinapseOutcome = {
       stopsTitle: "Stops",
       stops: {
         total: "Suggested stops: {{count}}",
-        delivered: "With the “Delivered” time: {{count}}",
+        delivered: "With the time reported at the door: {{count}}",
         unknown:
           "Delivered without a door time (settled without a report): {{count}}",
         cancelled: "Cancelled: {{count}}",

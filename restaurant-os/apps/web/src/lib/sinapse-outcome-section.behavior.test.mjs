@@ -262,7 +262,7 @@ test("8.8: no toque chega a secao; o resumo e so agregado — minutos com sinal,
     [...section.querySelectorAll('[data-outcome="stops"] li')].map(text),
     [
       "Paradas sugeridas: 6",
-      "Com a hora do “Entreguei”: 3",
+      "Com a hora relatada na porta: 3",
       "Entregues sem hora da porta (baixa sem relato): 1",
       "Canceladas: 1",
       "Não saíram: 1",

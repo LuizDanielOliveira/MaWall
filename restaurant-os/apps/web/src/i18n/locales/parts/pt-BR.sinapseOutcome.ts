@@ -6,7 +6,7 @@
  *
  * Nenhuma frase afirma economia nem causa: sao erros de previsao, a faixa
  * contada como "N de M" e o que foi seguido. A entrega vale pela hora do
- * "Entreguei"; a baixa sem relato e dita como hora desconhecida.
+ * relato na porta; a baixa sem relato e dita como hora desconhecida.
  */
 const ptBRSinapseOutcome = {
   settings: {
@@ -58,7 +58,7 @@ const ptBRSinapseOutcome = {
       stopsTitle: "Paradas",
       stops: {
         total: "Paradas sugeridas: {{count}}",
-        delivered: "Com a hora do “Entreguei”: {{count}}",
+        delivered: "Com a hora relatada na porta: {{count}}",
         unknown: "Entregues sem hora da porta (baixa sem relato): {{count}}",
         cancelled: "Canceladas: {{count}}",
         notDispatched: "Não saíram: {{count}}",
