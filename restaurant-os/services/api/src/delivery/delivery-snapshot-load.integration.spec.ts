@@ -83,7 +83,17 @@ type Semeada = {
   readyAt: { first: Date; last: Date };
 };
 
-type Medida = { count: number; medianMs: number; statements: string[] };
+/*
+ * `cpuMs` e a CPU do processo Node (usuario + sistema, `process.cpuUsage`)
+ * por leitura, mediana das cinco: o custo de montar a resposta na API. A CPU
+ * do Postgres fica de fora; `medianMs` (relogio) inclui a ida ao banco.
+ */
+type Medida = {
+  count: number;
+  medianMs: number;
+  cpuMs: number;
+  statements: string[];
+};
 
 describe('P34: leitura do instantaneo de entregas em carga (integracao)', () => {
   let prisma: PrismaService;
@@ -157,15 +167,21 @@ describe('P34: leitura do instantaneo de entregas em carga (integracao)', () => 
     await run();
     const statements = queries.mock.calls.map(([arg]) => sqlText(arg));
     const tempos: number[] = [];
+    const cpus: number[] = [];
     for (let i = 0; i < 5; i += 1) {
+      const cpu = process.cpuUsage();
       const started = performance.now();
       await run();
       tempos.push(performance.now() - started);
+      const used = process.cpuUsage(cpu);
+      cpus.push((used.user + used.system) / 1000);
     }
     tempos.sort((a, b) => a - b);
+    cpus.sort((a, b) => a - b);
     return {
       count: statements.length,
       medianMs: Math.round(tempos[2] * 10) / 10,
+      cpuMs: Math.round(cpus[2] * 10) / 10,
       statements,
     };
   }
@@ -191,8 +207,8 @@ describe('P34: leitura do instantaneo de entregas em carga (integracao)', () => 
         const pequeno = porTamanho.get(SIZES[0])!;
         const grande = porTamanho.get(SIZES[1])!;
         linhas.push(
-          `${nome}: N=${SIZES[0]} -> ${pequeno.count} statements, mediana ${pequeno.medianMs} ms; ` +
-            `N=${SIZES[1]} -> ${grande.count} statements, mediana ${grande.medianMs} ms`,
+          `${nome}: N=${SIZES[0]} -> ${pequeno.count} statements, mediana ${pequeno.medianMs} ms (CPU da API ${pequeno.cpuMs} ms); ` +
+            `N=${SIZES[1]} -> ${grande.count} statements, mediana ${grande.medianMs} ms (CPU da API ${grande.cpuMs} ms)`,
         );
         if (process.env.P34_STATEMENTS === '1') {
           linhas.push(
@@ -230,8 +246,9 @@ describe('P34: leitura do instantaneo de entregas em carga (integracao)', () => 
    * instantaneo inteiro). Com a trilha LIGADA (o caminho mais caro), a
    * contagem de statements da batida — guard mais `reportPosition` — tem de
    * ser a MESMA com 10 e com 60 entregas. Relogio de mentira: cada batida
-   * anda 30 s e ~110 m. Nada de tempo e medido aqui (o custo de CPU em carga
-   * fica para a maquina ociosa).
+   * anda 30 s e ~110 m. Depois das contagens, cinco batidas a mais medem o
+   * relogio e a CPU da API por batida (mediana), so impressos: com a maquina
+   * ocupada eles mentem, entao nao ha teto aqui.
    */
   ti(
     'V2-P34: a batida de GPS emite o MESMO numero de statements com 10 e com 60 entregas, nao rele a filial e so avisa `courier.position`',
@@ -320,7 +337,21 @@ describe('P34: leitura do instantaneo de entregas em carga (integracao)', () => 
         );
         expect(paradas).toHaveLength(1);
         expect(paradas[0]).toMatch(/"courierId"/);
-        linhas.push(`GPS: N=${size} -> ${statements.length} statements`);
+        const tempos: number[] = [];
+        const cpus: number[] = [];
+        for (let i = 0; i < 5; i += 1) {
+          const cpu = process.cpuUsage();
+          const started = performance.now();
+          await bater();
+          tempos.push(performance.now() - started);
+          const used = process.cpuUsage(cpu);
+          cpus.push((used.user + used.system) / 1000);
+        }
+        tempos.sort((a, b) => a - b);
+        cpus.sort((a, b) => a - b);
+        linhas.push(
+          `GPS: N=${size} -> ${statements.length} statements, mediana ${Math.round(tempos[2] * 10) / 10} ms (CPU da API ${Math.round(cpus[2] * 10) / 10} ms)`,
+        );
         if (process.env.P34_STATEMENTS === '1') {
           linhas.push(
             ...statements.map(

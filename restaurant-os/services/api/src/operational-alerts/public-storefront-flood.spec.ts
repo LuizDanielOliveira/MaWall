@@ -103,6 +103,32 @@ describe('alerta de enxurrada no link publico', () => {
     expect(alerta.metadata?.activeUntilMs).toBeGreaterThan(Date.now());
   });
 
+  it('endereco que nao vira ponto: alerta critico com a causa, na mesma linha por filial', async () => {
+    const { signals, createOrUpdate } = build();
+
+    for (let i = 0; i < 3; i += 1)
+      signals.addressLookupFailed(loja, 'geocoder');
+    await drenar();
+
+    expect(createOrUpdate).toHaveBeenCalledTimes(1);
+    const alerta = createOrUpdate.mock.calls[0][0];
+    expect(alerta).toMatchObject({
+      type: 'PUBLIC_STOREFRONT_FLOOD',
+      severity: AlertSeverity.CRITICAL,
+      entityId: 'branch-a:address_lookup',
+      title: 'Link público não está localizando endereços',
+    });
+    expect(alerta.message).toContain('3 clientes');
+    expect(alerta.message).toContain('serviço de mapa');
+    expect(alerta.message).toContain('retirada continua funcionando');
+    expect(alerta.metadata).toMatchObject({
+      cause: 'address_lookup',
+      lookupCause: 'geocoder',
+    });
+    // A varredura encerra o alerta sozinha quando esta data passa.
+    expect(alerta.metadata?.activeUntilMs).toBeGreaterThan(Date.now());
+  });
+
   it('respeita o fuso da filial na hora de reabertura', async () => {
     const { signals, createOrUpdate } = build('America/Manaus');
     jest

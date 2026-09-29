@@ -11,6 +11,11 @@ próximo passo executável.
   - PR #376: doca reorganizada, `93831da`.
   - PR #377: varreduras de progresso justas mais a base da V3 (roteiro,
     matriz e validador), `93616ec`.
+  - PRs #384 a #393: os incrementos 2 a 9 (o último, `4149f50b`, fecha o 7 e
+    o 9).
+  - PR #394: a cotação da loja pública não para quando o ViaCEP cai
+    (`ca70f206`, fora da V3, feito a pedido do dono em 28/09).
+  - PR #395: medição final de tempo e alerta de endereço não localizado.
 - **Branch reiniciada da `main`:** depois de cada squash, a branch recomeça da
   `main` e um merge `-s ours` junta a ponta antiga sem mudar a árvore. O push
   seguinte é normal; nunca use force-push.
@@ -19,8 +24,12 @@ próximo passo executável.
 | --- | --- |
 | 1 | Matriz, rastreabilidade gerada, referência visual e de peso, achados reproduzidos (SYN01/02 e PHY01 vermelhos). Registro em [`execucao.md`](execucao.md). |
 | 2 a 6 e 8 | Integrados na branch de integração, cada um com a sua seção em `execucao.md`; o que ficou parcial está na matriz. O último gate completo registrado lá é o da junção da Sinapse (`b17226d6`, 53 etapas). |
-| 7 | Otimização e refinamento visual: em frentes paralelas; ver `execucao.md` e `performance.md` quando entrarem. |
-| 9 | Compatibilidade, recuperação e rollout: worktree `worktree-agent-a508ebc045bbb4c24`, a partir de `579a96fd`, sem push nem merge. Seção "Incremento 9" em `execucao.md`; procedimento de rollback em [`rollout.md`](rollout.md). |
+| 7 | Na `main`: provas funcionais, refinamento visual e a medição final de tempo (antes × depois, seção de mesmo nome em [`performance.md`](performance.md), relatórios em [`bench-final/`](bench-final/)). |
+| 9 | Na `main` (PR #393). Procedimento de rollback em [`rollout.md`](rollout.md). |
+
+**Matriz em 29/09:** 217 aprovados, 4 reprovados, 6 bloqueados por fonte
+externa e 3 sem avaliação, de 230. `node scripts/check-delivery-v3-criteria.mjs`
+lista cada um com o motivo.
 
 O estado de cada requisito vive em `criterios.json` (quem integra atualiza) e
 na rastreabilidade gerada. Os projetos detalhados estão em `projetos/`.
@@ -149,12 +158,25 @@ janela com migração, até o dono abrir a exceção.
 
 ## Próximo passo executável
 
-1. Integrar os commits do incremento 9 (`acdb855c` a `52dc1372`, mais o de
-   documentos) na branch de integração e rodar o gate completo.
-2. Decidir a anotação `external` em `criterios.json`: V3-AI01 e AI02 com
-   `mapbox-matrix`, V2-C11 com `ifood-sob-demanda-sandbox`, V3-UX03 com
-   `aparelho-fisico`, V2-P37 com `mapbox-gl-gpu`. Depois, atualizar o estado
-   dos requisitos do incremento 9 com as evidências da seção dele em
-   `execucao.md`.
-3. Com a credencial de sandbox do iFood Sob Demanda, fechar a reconciliação
-   do V2-C11 com o parceiro real.
+1. **V3-PER01 e V2-P04 (reprovados, feedback p95 de 114 a 158 ms contra a
+   meta de 100).**
+   - Pintar o ocupado localmente no botão e disparar o comando no quadro
+     seguinte, para que o `isPending` da mutação não segure a primeira pintura
+     atrás do re-render da Central inteira.
+   - Medir de novo com
+     `node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0,800,3000 --runs=5`.
+2. **V3-PER04 e V2-P05 (permanência inconclusiva).**
+   - Rodar 60 min
+     (`node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=60`)
+     com instantâneo de heap antes e depois do degrau do minuto 28.
+   - Explicar o degrau ou corrigir a retenção.
+3. **V3-PER03:** prova dedicada de contadores e busca com mil paradas, com a
+   Central de `central-engines-harness.mjs` e o perfil `estresse`.
+4. **V2-P11 (long task de 306 ms com mil paradas) e V2-P23 (geometria
+   repetida):** seguir os gatilhos em `performance.md`.
+5. **Fontes externas:**
+   - V2-P02, V2-P37 e V3-PER12: máquina com GPU e token do Mapbox.
+   - V3-UX03 e V2-U17: aparelho físico.
+   - V2-C11: sandbox do iFood Sob Demanda.
+   - Em cada caso, rodar o comando do campo `unblock` e juntar a evidência
+     no ambiente da fonte.
