@@ -1529,7 +1529,7 @@
   .crun-stop__actions {
     margin-top: var(--store-space-2);
   }
-  .crun-stop__actions > .crun-stop__done {
+  .crun-stop > .crun-stop__done {
     min-height: 0;
     margin: 0;
     padding: 0;
