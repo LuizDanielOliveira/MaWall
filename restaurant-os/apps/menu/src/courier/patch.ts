@@ -76,8 +76,33 @@ export function patch(current: Element, next: Element): void {
       current.setAttribute(name, value);
   if (current.tagName === "INPUT") {
     const field = current as HTMLInputElement;
-    const value = (next as HTMLInputElement).value;
+    const incoming = next as HTMLInputElement;
+    const value = incoming.value;
     if (!focused && field.value !== value) field.value = value;
+    // checked is a live property after the user has touched the control;
+    // changing its HTML attribute alone no longer updates it.
+    if ((field.type === "checkbox" || field.type === "radio") &&
+        field.checked !== incoming.checked) field.checked = incoming.checked;
+  } else if (current.tagName === "TEXTAREA") {
+    const field = current as HTMLTextAreaElement;
+    if (!focused) {
+      patchChildren(current, next);
+      const value = (next as HTMLTextAreaElement).value;
+      if (field.value !== value) field.value = value;
+    }
+  } else if (current.tagName === "SELECT") {
+    const field = current as HTMLSelectElement;
+    const selected = focused
+      ? new Set([...field.selectedOptions].map((option) => option.value))
+      : null;
+    patchChildren(current, next);
+    const incoming = next as HTMLSelectElement;
+    const preserve = selected && [...field.options].some((option) => selected.has(option.value));
+    for (let index = 0; index < field.options.length; index++) {
+      const option = field.options[index];
+      const checked = preserve ? selected.has(option.value) : !!incoming.options[index]?.selected;
+      if (option.selected !== checked) option.selected = checked;
+    }
   } else {
     patchChildren(current, next);
   }
