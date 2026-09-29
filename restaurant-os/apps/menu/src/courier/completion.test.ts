@@ -773,3 +773,47 @@ test("V4-UX07: accepted completion does not steal focus from another interaction
     h.close();
   }
 });
+
+test("V4-CMD12 redesign: a suspended visual scheduler and animation cancellation never hold the authorized command", async () => {
+  const base = view();
+  const proof = deferred<CourierRunView>();
+  const h = await mount(base, { verifyDeliveryCode: () => proof.promise });
+  const queued: FrameRequestCallback[] = [];
+  let visualRan = false;
+  h.win.requestAnimationFrame = (callback: FrameRequestCallback) => {
+    queued.push(callback);
+    return queued.length;
+  };
+  try {
+    h.win.requestAnimationFrame(() => {
+      visualRan = true;
+    });
+    h.type();
+    h.submit();
+    assert.equal(h.calls.length, 1, "proof starts before any animation frame");
+    h.root
+      .querySelector(`[data-stop="${STOP}"]`)!
+      .dispatchEvent(new h.win.Event("animationcancel", { bubbles: true }));
+    proof.resolve(verified(base));
+    await tick();
+    await tick();
+    assert.deepEqual(
+      h.calls.map((call) => call.kind),
+      ["code", "deliver"],
+    );
+    assert.equal(h.app.state().completion, null);
+    assert.equal(
+      h.app.state().view?.run.stops.find((stop) => stop.deliveryId === STOP)
+        ?.canDeliver,
+      false,
+    );
+    assert.equal(
+      visualRan,
+      false,
+      "no animation frame was released by the harness",
+    );
+    assert.equal(queued.length, 1);
+  } finally {
+    h.close();
+  }
+});

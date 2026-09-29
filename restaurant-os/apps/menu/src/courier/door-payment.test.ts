@@ -304,6 +304,11 @@ test("V3-PAY08 no portal: dinheiro com nota combinada — o botao diz o que decl
     );
     // A nota combinada vem preenchida E identificada: nao e prova de nada.
     assert.match(text(h.card()), /combinada no pedido: R\$ 100,00/);
+    assert.equal(
+      text(h.card()?.querySelector(".crun-payment-note")),
+      "Você informa: nota R$ 100,00 · troco R$ 30,00.",
+      "the progressive field never hides the declaration's note or change",
+    );
     h.click(DELIVER);
     await tick();
     assert.equal(h.calls.length, 1);

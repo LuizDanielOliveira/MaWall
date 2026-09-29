@@ -761,10 +761,13 @@ function fontPx(value: string, tokens: Map<string, string>): number | null {
 
 test("V3-UX02: as folhas do portal nao cortam nem encolhem o essencial da parada (sem reticencias, sem linha unica, 14 px no minimo)", () => {
   const tokens = new Map<string, string>();
-  for (const match of readFileSync(
-    new URL("../shop-tokens.css", import.meta.url),
-    "utf8",
-  ).matchAll(/(--store-text-[a-z]+):\s*([^;]+);/g))
+  const tokenSources =
+    readFileSync(new URL("../shop-tokens.css", import.meta.url), "utf8") +
+    sheet("courier.css") +
+    sheet("journey.css");
+  for (const match of tokenSources.matchAll(
+    /(--store-text-[a-z]+):\s*([^;]+);/g,
+  ))
     if (!tokens.has(match[1]!)) tokens.set(match[1]!, match[2]!.trim());
   const rules = innerRules(sheet("courier.css") + sheet("journey.css"));
   const ESSENTIAL = [

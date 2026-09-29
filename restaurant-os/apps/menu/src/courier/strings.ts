@@ -344,7 +344,7 @@ export const ct = {
     unknown: "Concluir · forma não informada",
     choose: "Escolha como o cliente pagou",
     amount: "Informe o valor recebido",
-    other: "Pagou de outra forma",
+    other: "Alterar recebimento",
     value: "Valor recebido",
     left: (value: string) => `faltam ${value}`,
     agreed: (value: string) => ` · combinada no pedido: ${value}`,
