@@ -219,7 +219,10 @@ export async function loadConsumerCancellationCommands(
         ],
       },
     },
-    orderBy: { createdAt: 'desc' },
+    // `sequence` desempata o mesmo milissegundo de `createdAt`: a decisao
+    // "mais recente" entre ACCEPT e DENY nao pode ser sorteio. Fica FORA do
+    // `select` de proposito — e `bigint`, e nao serializa em JSON.
+    orderBy: [{ createdAt: 'desc' }, { sequence: 'desc' }],
     select: {
       id: true,
       type: true,

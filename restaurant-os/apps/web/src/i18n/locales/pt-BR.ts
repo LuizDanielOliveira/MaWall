@@ -1056,10 +1056,10 @@ const ptBR = {
     hero: {
       kicker: "Inteligência ao vivo",
       sourceLlmTitle:
-        "Recomendação redigida pelo Claude sobre evidência real, validada pelo guard",
+        "Recomendação redigida pelo modelo de linguagem sobre evidência real, validada pelo guard",
       sourceRulesTitle:
         "Recomendação determinística sobre evidência real, validada pelo guard",
-      sourceLlm: "IA · Claude",
+      sourceLlm: "IA · modelo",
       sourceRules: "IA · regras",
       actions_one: "{{count}} ação",
       actions_other: "{{count}} ações",

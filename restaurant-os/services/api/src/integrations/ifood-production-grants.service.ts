@@ -8,7 +8,14 @@ import { Prisma, type IntegrationConnection } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
-import { IFOOD_GRANT_MAX_DAYS } from './ifood-production-grant-expiry';
+import {
+  resolveIfoodConnectionIdentity,
+  type IfoodConnectionIdentitySource,
+} from './ifood-connection-identity';
+import {
+  IFOOD_GRANT_MAX_DAYS,
+  ifoodGrantSourceMismatch,
+} from './ifood-production-grant-expiry';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import type {
   AdapterContext,
@@ -18,7 +25,6 @@ import {
   assertIfoodOrdersRequest,
   ifoodCredentialFingerprint,
   IfoodProductionDenied,
-  readIfoodCredentials,
   type IfoodCredentials,
   type IfoodProductionAuthorization,
 } from './ifood-production-policy';
@@ -74,37 +80,24 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
     private readonly audit: AuditLogService,
   ) {}
 
-  private async identity(
-    connection: Pick<
-      IntegrationConnection,
-      'tenantId' | 'branchId' | 'provider' | 'secretRef' | 'config'
-    >,
-  ) {
-    if (!connection.secretRef || connection.provider !== 'ifood')
-      throw new IfoodProductionDenied('IFOOD_PRODUCTION_SOURCE_INVALID');
-    const raw = await this.secrets.resolve(connection.secretRef, {
-      tenantId: connection.tenantId,
-      branchId: connection.branchId,
-      provider: 'ifood',
-    });
-    const config = (connection.config ?? {}) as Record<string, unknown>;
-    const credentials = readIfoodCredentials(raw, config);
-    const merchantId =
-      typeof config.merchantId === 'string' ? config.merchantId.trim() : '';
-    if (!merchantId)
-      throw new IfoodProductionDenied('IFOOD_PRODUCTION_MERCHANT_MISSING');
-    return {
-      clientId: credentials.clientId,
-      merchantId,
-      credentialFingerprint: this.fingerprint(credentials),
-    };
+  /**
+   * A identidade efetiva da conexao — a MESMA funcao que o motor de alertas
+   * usa para dizer que o grant nao vale mais (`ifood-connection-identity.ts`).
+   */
+  private identity(connection: IfoodConnectionIdentitySource) {
+    return resolveIfoodConnectionIdentity(
+      connection,
+      this.secrets,
+      this.grantKey(),
+    );
+  }
+
+  private grantKey() {
+    return this.config.get<string>('IFOOD_PRODUCTION_GRANT_KEY', '');
   }
 
   private fingerprint(credentials: IfoodCredentials) {
-    return ifoodCredentialFingerprint(
-      credentials,
-      this.config.get<string>('IFOOD_PRODUCTION_GRANT_KEY', ''),
-    );
+    return ifoodCredentialFingerprint(credentials, this.grantKey());
   }
 
   async hasGrant(
@@ -438,15 +431,13 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         },
         orderBy: [{ grantedAt: 'desc' }, { id: 'asc' }],
       });
+      // As mesmas cinco comparacoes do agendador e do motor de alertas: o
+      // veredito do quadro nao pode divergir do alerta que a Central mostra.
       const valid = Boolean(
         grant &&
         identity &&
         grant.expiresAt > now &&
-        grant.clientId === identity.clientId &&
-        grant.merchantId === identity.merchantId &&
-        grant.credentialFingerprint === identity.credentialFingerprint &&
-        grant.adapterVersion === connection.adapterVersion &&
-        grant.executionRevision === connection.executionRevision,
+        ifoodGrantSourceMismatch(grant, identity, connection).length === 0,
       );
       const probe = ifoodMerchantProbeDto(connection);
       rows.push({

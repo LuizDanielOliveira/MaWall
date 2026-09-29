@@ -72,7 +72,7 @@ async function settle(rounds = 20) {
 
 async function boot(t, options = {}) {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'mawall-main-test-'));
-  t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(temporary, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   if (options.windowState) fs.writeFileSync(path.join(temporary, 'window-state.json'), JSON.stringify(options.windowState));
   if (options.devices) {
     fs.mkdirSync(path.join(temporary, 'devices'));

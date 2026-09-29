@@ -81,10 +81,13 @@ import {
  *   banco descartavel e compartilhado com as outras suites e a contagem da
  *   varredura dependeria da ordem de execucao;
  * - a ordem preparo -> despacho (passos 4 e 5) e a do drain de producao:
- *   `createdAt` ascendente, sem desempate. A coluna tem precisao de
- *   milissegundo e os dois upserts saem de transacoes separadas no mesmo
- *   tick; se cairem no MESMO milissegundo a ordem fica indefinida. Risco
- *   conhecido, herdado da producao e nao observado nas rodadas locais.
+ *   `createdAt` ascendente com desempate por `sequence` (BIGSERIAL, a ordem
+ *   de chegada no banco). Os dois upserts saem de transacoes separadas no
+ *   mesmo tick e podem cair no MESMO milissegundo de `createdAt`; ate
+ *   26/09/2026 a ordem ficava indefinida nesse caso. `commands()` le com a
+ *   mesma chave dupla que o drain, e o caso do mesmo milissegundo tem prova
+ *   propria abaixo: o par "mesmo milissegundo" (a segunda chave decide) e
+ *   "controle com as sequencias trocadas" (prova que e ELA que decide).
  */
 describe('piloto do iFood por polling (banco real)', () => {
   const MERCHANT_REF = 'MERCHANT-ID-PLACEHOLDER';
@@ -461,7 +464,10 @@ describe('piloto do iFood por polling (banco real)', () => {
   function commands() {
     return prisma.providerCommandJournal.findMany({
       where: { connectionId },
-      orderBy: { createdAt: 'asc' },
+      // A MESMA chave dupla do drain (`drainProviderCommands`): o diario e
+      // lido aqui como o escoamento o le, senao o `toEqual` de ordem dos
+      // passos 4 e 5 provaria a ordem do teste, nao a da producao.
+      orderBy: [{ createdAt: 'asc' }, { sequence: 'asc' }],
       select: {
         type: true,
         status: true,
@@ -476,6 +482,14 @@ describe('piloto do iFood por polling (banco real)', () => {
   /** As chamadas cuja URL TERMINA no fragmento — `/orders/order-1` sem `/confirm`. */
   function callsEndingWith(transport: ScriptedTransport, suffix: string) {
     return transport.calls.filter((call) => call.url.endsWith(suffix));
+  }
+
+  /** As acoes POSTadas em `/orders/order-1/<acao>`, na ordem em que sairam no fio. */
+  function orderActions(transport: ScriptedTransport) {
+    return transport.calls
+      .filter((call) => call.method === 'POST')
+      .map((call) => call.url.split('/order/v1.0/orders/order-1/')[1])
+      .filter((action): action is string => Boolean(action));
   }
 
   ti(
@@ -731,11 +745,11 @@ describe('piloto do iFood por polling (banco real)', () => {
       await expect(
         scheduler(() => pilot.sync.drainConnectionNow(connectionId, tenantId)),
       ).resolves.toBe(true);
-      const actions = pilot.transport.calls
-        .filter((call) => call.method === 'POST')
-        .map((call) => call.url.split('/order/v1.0/orders/order-1/')[1])
-        .filter((action): action is string => Boolean(action));
-      expect(actions).toEqual(['confirm', 'startPreparation', 'dispatch']);
+      expect(orderActions(pilot.transport)).toEqual([
+        'confirm',
+        'startPreparation',
+        'dispatch',
+      ]);
       const dispatches = pilot.transport.callsTo('/orders/order-1/dispatch');
       expect(JSON.parse(dispatches[0].body as string)).toEqual({
         deliveredBy: 'MERCHANT',
@@ -934,6 +948,170 @@ describe('piloto do iFood por polling (banco real)', () => {
         prisma.channelOrderLink.count({ where: { connectionId } }),
       ).resolves.toBe(0);
     },
+  );
+
+  /**
+   * Passos 1-4 do caminho principal sem as afirmacoes intermediarias (elas ja
+   * tem prova acima) e com a colisao FORCADA: preparo e despacho recebem o
+   * MESMO `createdAt`, ate o milissegundo. Em producao ela acontece por sorte
+   * do relogio, nas duas transacoes do tick; aqui, por decreto, depois que as
+   * linhas nascem — `sequence` ja foi atribuida na insercao e nao muda.
+   * Devolve as duas linhas com `sequence`, que e o que os dois casos leem.
+   */
+  async function enqueueLifecycleAtSameInstant(
+    pilot: ReturnType<typeof buildPilot>,
+  ) {
+    const lifecyclePair = [
+      ProviderCommandType.START_PREPARATION,
+      ProviderCommandType.DISPATCH_ORDER,
+    ];
+    await linkProducts(pilot.productLinks, [
+      { productId: comboId, partnerName: 'Combo', partnerCode: 'SKU-COMBO' },
+      {
+        productId: refriId,
+        partnerName: 'Refrigerante',
+        partnerCode: 'SKU-REFRI',
+      },
+    ]);
+    await startPolling(pilot.sync);
+    await scheduler(() => pilot.sync.processPending(1));
+    const link = await prisma.channelOrderLink.findUniqueOrThrow({
+      where: {
+        connectionId_merchantRef_externalId: {
+          connectionId,
+          merchantRef: MERCHANT_REF,
+          externalId: 'order-1',
+        },
+      },
+      select: { orderId: true },
+    });
+    if (!link.orderId) throw new Error('pedido nao materializado pelo polling');
+    await pilot.review.accept(user(), link.orderId);
+    // O confirm sai ANTES do par em prova: sobra so preparo + despacho.
+    await expect(
+      scheduler(() => pilot.sync.drainConnectionNow(connectionId, tenantId)),
+    ).resolves.toBe(true);
+    await prisma.deliveryOrder.update({
+      where: { orderId: link.orderId },
+      data: { status: 'DISPATCHED', dispatchedAt: new Date() },
+    });
+    await expect(
+      scheduler(() => pilot.sync.processPending(1)),
+    ).resolves.toEqual([]);
+
+    const rows = await prisma.providerCommandJournal.findMany({
+      where: { connectionId, type: { in: lifecyclePair } },
+      select: { id: true, type: true, createdAt: true, sequence: true },
+    });
+    const byType = (type: ProviderCommandType) => {
+      const row = rows.find((candidate) => candidate.type === type);
+      if (!row) throw new Error(`${type} nao foi enfileirado pelo tick`);
+      return row;
+    };
+    const preparation = byType(ProviderCommandType.START_PREPARATION);
+    const dispatch = byType(ProviderCommandType.DISPATCH_ORDER);
+    // O instante do PREPARO (o primeiro a nascer) vira o dos dois: o
+    // ACCEPT_ORDER, anterior, continua na frente por `createdAt`.
+    await expect(
+      prisma.providerCommandJournal.updateMany({
+        where: { connectionId, type: { in: lifecyclePair } },
+        data: { createdAt: preparation.createdAt },
+      }),
+    ).resolves.toEqual({ count: 2 });
+    // A colisao esta armada: `createdAt` identico ate o milissegundo.
+    await expect(
+      prisma.providerCommandJournal.count({
+        where: {
+          connectionId,
+          type: { in: lifecyclePair },
+          createdAt: preparation.createdAt,
+        },
+      }),
+    ).resolves.toBe(2);
+    return { preparation, dispatch };
+  }
+
+  ti(
+    'preparo e despacho no MESMO milissegundo escoam na ordem de chegada',
+    async () => {
+      const pilot = buildPilot();
+      const { preparation, dispatch } =
+        await enqueueLifecycleAtSameInstant(pilot);
+      // A ordem de chegada no banco e a do ciclo de vida: o satelite enfileira
+      // preparo antes de despacho, e `sequence` guardou isso onde `createdAt`
+      // ja nao distingue nada.
+      expect(preparation.sequence < dispatch.sequence).toBe(true);
+
+      await expect(
+        scheduler(() => pilot.sync.drainConnectionNow(connectionId, tenantId)),
+      ).resolves.toBe(true);
+      expect(orderActions(pilot.transport)).toEqual([
+        'confirm',
+        'startPreparation',
+        'dispatch',
+      ]);
+      await expect(
+        prisma.providerCommandJournal.count({
+          where: { connectionId, type: ProviderCommandType.DISPATCH_ORDER },
+        }),
+      ).resolves.toBe(1);
+      expect(await commands()).toEqual([
+        expect.objectContaining({
+          type: ProviderCommandType.ACCEPT_ORDER,
+          status: ProviderCommandStatus.SUCCEEDED,
+        }),
+        expect.objectContaining({
+          type: ProviderCommandType.START_PREPARATION,
+          status: ProviderCommandStatus.SUCCEEDED,
+          providerRef: 'startPreparation:order-1',
+        }),
+        expect.objectContaining({
+          type: ProviderCommandType.DISPATCH_ORDER,
+          status: ProviderCommandStatus.SUCCEEDED,
+          providerRef: 'dispatch:order-1',
+        }),
+      ]);
+    },
+    30_000,
+  );
+
+  ti(
+    'controle: com as sequencias trocadas, o mesmo milissegundo escoa despacho antes de preparo',
+    async () => {
+      const pilot = buildPilot();
+      const { preparation, dispatch } =
+        await enqueueLifecycleAtSameInstant(pilot);
+      // Troca SO a segunda chave. Se o drain ordenasse por `createdAt`
+      // sozinho, este caso (e o anterior) seria sorteio do planejador; com o
+      // desempate, o resultado e o inverso do anterior, determinado por
+      // `sequence` e por nada mais. E prova do desempate, nao do ciclo de
+      // vida: o fio roteirizado aceita as duas acoes em qualquer ordem.
+      await prisma.providerCommandJournal.update({
+        where: { id: preparation.id },
+        data: { sequence: dispatch.sequence },
+      });
+      await prisma.providerCommandJournal.update({
+        where: { id: dispatch.id },
+        data: { sequence: preparation.sequence },
+      });
+
+      await expect(
+        scheduler(() => pilot.sync.drainConnectionNow(connectionId, tenantId)),
+      ).resolves.toBe(true);
+      expect(orderActions(pilot.transport)).toEqual([
+        'confirm',
+        'dispatch',
+        'startPreparation',
+      ]);
+      // E `commands()` le na ordem em que o fio recebeu: a chave dupla e a
+      // mesma dos dois lados.
+      expect((await commands()).map(({ type }) => type)).toEqual([
+        ProviderCommandType.ACCEPT_ORDER,
+        ProviderCommandType.DISPATCH_ORDER,
+        ProviderCommandType.START_PREPARATION,
+      ]);
+    },
+    30_000,
   );
 });
 

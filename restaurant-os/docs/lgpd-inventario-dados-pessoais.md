@@ -749,6 +749,54 @@ carimbar a identidade guardada no `localStorage` (nome, telefone e endereço) co
 canônico em JSON claro — aos 30 dias contados do nascimento, inclusive quando o
 desfecho nunca chegou. Antes, os dois ficavam para sempre.
 
+### D-13 — A conciliação D+1 do Mercado Pago nasce **sem** dado pessoal, por construção (26/09/2026)
+
+Entraram duas tabelas para o relatório de liberações do Mercado Pago:
+`PaymentSettlementImport` (um arquivo importado: sha256 do texto, nome do
+arquivo, contagens, saldo de abertura/fechamento, resumo por dia, quem importou
+e quando) e `PaymentSettlementEntry` (uma linha do relatório: `SOURCE_ID` da
+operação no provedor, datas, valores em centavos, taxa, método de pagamento,
+unidade de negócio, e o resultado do casamento com `PaymentCharge`/`RefundIntent`).
+
+**Nenhuma das duas carrega dado pessoal, e isso não é uma promessa sobre o
+arquivo — é uma propriedade do código.** O importador
+(`services/api/src/payments/settlement/mercadopago-released-money.parser.ts`)
+lê o CSV por uma **lista fechada de quinze colunas** (`DATE`, `SOURCE_ID`,
+`DESCRIPTION`, `NET_CREDIT_AMOUNT`, `NET_DEBIT_AMOUNT`, `GROSS_AMOUNT`,
+`MP_FEE_AMOUNT`, `TAXES_AMOUNT`, `PAYMENT_METHOD`, `TRANSACTION_APPROVAL_DATE`,
+`BUSINESS_UNIT`, `SUB_UNIT`, `BALANCE_AMOUNT`, `PAYMENT_METHOD_TYPE`,
+`PURCHASE_ID`). Qualquer outra coluna que o relatório real venha a ter —
+inclusive nome, e-mail ou documento do pagador — é descartada antes de existir
+em memória como valor: só o **nome** da coluna aparece em `ignoredColumns`,
+para o operador saber que ela existia. O spec do parser prova isso com valores
+sentinela em `PAYER_NAME`/`PAYER_EMAIL`/`PAYER_DOC` e exige que nenhum deles
+sobreviva em nenhum campo do resultado.
+
+A lista é lida pela **posição** de cada coluna no cabeçalho, e por isso a
+propriedade só vale para linhas com a **mesma largura** do cabeçalho: numa
+linha com um separador a menos, o valor de uma coluna de pagador posicionada
+depois da lista deslizaria para a posição de `PURCHASE_ID`. Desde 26/09/2026
+uma linha de largura diferente é **recusada** (400 com o número da linha e as
+duas contagens, nunca a célula), e não apenas avisada — o spec prova o
+sentinela numa linha desalinhada nos dois sentidos (separador a menos com
+`PAYER_*` depois da lista; separador a mais com `PAYER_*` antes) e exige que
+ele não sobreviva nem na mensagem de erro. Pelo mesmo desenho, todo campo
+textual que persiste (`sourceId`, `description`, método, unidade,
+`purchaseId`) tem teto de 64 caracteres, como `ignoredColumns`.
+
+A trilha de auditoria (`AuditLog`, ação `payment.settlement.imported`) guarda
+sha256, contagens, motivo e nome do arquivo — nunca uma linha do relatório. As
+respostas HTTP devolvem ids de operação, datas, centavos e status.
+
+**Decisão:** as duas tabelas **não entram** em `PERSONAL_DATA_MODELS`
+(`retention-policy.ts`) porque não há dado pessoal nelas, e ficam **sem
+relógio de retenção** pelo mesmo motivo do razão financeiro que elas conferem:
+são a prova de que uma liberação foi conciliada, e apagá-las apagaria a prova.
+Se um dia o dono decidir persistir alguma coluna de pagador (não há pedido
+nem motivo hoje), a coluna precisa nascer declarada aqui e no inventário, com
+prazo — e o parser precisa ganhá-la na lista, o que o spec de não-vazamento
+vai acusar.
+
 ## Lacunas abertas — pauta do dono
 
 | Modelo | O que falta | Por que não foi decidido aqui |

@@ -843,8 +843,9 @@ model Branch {
   paymentCharges PaymentCharge[]
   refundIntents  RefundIntent[]
 
-  paymentProviderAccounts PaymentProviderAccount[]
-  paymentTerminals        PaymentTerminal[]
+  paymentProviderAccounts  PaymentProviderAccount[]
+  paymentTerminals         PaymentTerminal[]
+  paymentSettlementImports PaymentSettlementImport[]
 
   aiInsights               AiInsight[]
   aiRecommendations        AiRecommendation[]
@@ -4532,6 +4533,7 @@ model PaymentCharge {
   billSplit         BillSplit?         @relation(fields: [tenantId, branchId, billSplitId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_billSplit_scope_fkey")
   publicOrderTicket PublicOrderTicket? @relation(fields: [tenantId, branchId, publicOrderTicketId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_publicTicket_scope_fkey")
   refundIntent      RefundIntent?
+  settlementEntries PaymentSettlementEntry[]
 
   @@unique([tenantId, branchId, id])
   @@unique([provider, providerChargeId])
@@ -4584,6 +4586,7 @@ model RefundIntent {
   bill              Bill?              @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict)
   deliveryOrder     DeliveryOrder?     @relation(fields: [tenantId, branchId, deliveryOrderId], references: [tenantId, branchId, id], onDelete: Restrict)
   publicOrderTicket PublicOrderTicket? @relation(fields: [tenantId, branchId, publicOrderTicketId], references: [tenantId, branchId, id], onDelete: Restrict)
+  settlementEntries PaymentSettlementEntry[]
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, commandId])
@@ -4593,6 +4596,129 @@ model RefundIntent {
   @@index([billId])
   @@index([deliveryOrderId])
   @@index([publicOrderTicketId])
+}
+
+// ── CONCILIACAO D+1 — O RELATORIO DE LIBERACOES DO MERCADO PAGO ─────────────
+//
+// Ate 26/09/2026 a unica prova de que "o que o provedor liberou" bate com "o
+// que o razao registrou" era um humano lendo o relatorio de liberacoes na tela
+// do Mercado Pago e conferindo tres IDs na mao (ver
+// docs/releases/evidence/mercadopago-released-money-report-transcription-2026-09-25.json).
+// As duas tabelas abaixo guardam esse relatorio DEPOIS de importado e casado
+// com `PaymentCharge`/`RefundIntent`, linha a linha, para que a diferenca seja
+// uma consulta e nao uma leitura.
+//
+// O QUE NAO EXISTE AQUI, E POR QUE. Nenhuma coluna para nome, e-mail, documento
+// ou qualquer identificacao do PAGADOR — nem como texto livre, nem como JSON.
+// O importador le o CSV por uma LISTA FECHADA de quinze colunas conhecidas
+// (`mercadopago-released-money.parser.ts`) e descarta qualquer outra por
+// construcao: se o relatorio real vier com coluna de pagador, o valor nunca e
+// lido, so o NOME da coluna aparece em `ignoredColumns`. "Sem dado pessoal" e
+// portanto uma propriedade do codigo, verificavel por teste, e nao uma promessa
+// sobre o arquivo que o operador escolheu.
+//
+// ESTE IMPORT SO RELATA. Ele nao escreve `feeCents`/`netCents`/`settlementDate`
+// na cobranca casada: esses campos pertencem ao que o provedor confirma por
+// consulta (ver os comentarios em `PaymentCharge`), e reescreve-los a partir de
+// um arquivo enviado pelo operador e decisao do dono, ainda nao tomada.
+
+/// Um ARQUIVO importado. Unico por (filial, provedor, sha256 do texto exato):
+/// mandar o mesmo relatorio duas vezes devolve o import que ja existe, sem
+/// escrever nada — e a idempotencia de NEGOCIO, por conteudo, distinta do
+/// recibo HTTP por `Idempotency-Key` que cobre o duplo clique.
+model PaymentSettlementImport {
+  id                  String    @id @default(uuid())
+  tenantId            String
+  branchId            String
+  provider            String    @default("mercadopago")
+  reportKind          String    @default("released-money")
+  /// SHA-256 (hex minusculo) do texto EXATO recebido. CRLF e LF produzem
+  /// hashes diferentes de proposito: a tela envia o texto como o arquivo esta.
+  fileSha256          String
+  fileName            String?
+  rowCount            Int
+  /// Linhas do razao (pagamento, estorno, reserva, ignorada) — sem as duas
+  /// linhas de saldo que abrem e fecham o relatorio.
+  ledgerRowCount      Int
+  periodStart         DateTime?
+  periodEnd           DateTime?
+  openingBalanceCents Int?
+  closingBalanceCents Int?
+  /// `abertura + creditos - debitos = fechamento`, conferido no import.
+  balanceConsistent   Boolean
+  /// Contagens por status, por dia e as cobrancas sem liberacao no periodo.
+  /// So ids, datas, valores e contagens — nunca uma linha do arquivo.
+  summary             Json
+  importedBy          String
+  importedAt          DateTime  @default(now())
+
+  branch  Branch                   @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  entries PaymentSettlementEntry[]
+
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, provider, fileSha256], map: "PaymentSettlementImport_file_key")
+  @@index([tenantId, branchId, importedAt])
+}
+
+/// Uma LINHA do relatorio, normalizada: id da operacao no provedor, datas,
+/// valores em centavos, taxa, metodo — e o resultado do casamento com o razao.
+model PaymentSettlementEntry {
+  id                String    @id @default(uuid())
+  tenantId          String
+  branchId          String
+  importId          String
+  /// Linha fisica no arquivo (o cabecalho e a 1). Com `importId`, e a chave
+  /// que impede gravar a mesma linha duas vezes no mesmo import.
+  lineNumber        Int
+  /// `SOURCE_ID` do relatorio = `PaymentCharge.providerChargeId`. Nulo nas
+  /// linhas de saldo.
+  sourceId          String?
+  /// `DESCRIPTION` normalizada (`payment`, `refund`, `reserve_for_refund`,
+  /// `balance` para as linhas de saldo). Nunca vazia (CHECK no banco).
+  description       String
+  /// Instante da liberacao (`DATE`). Nulo apenas na linha de saldo final, que
+  /// o relatorio imprime sem data.
+  occurredAt        DateTime?
+  approvedAt        DateTime?
+  /// `YYYY-MM-DD` dos dez primeiros caracteres de `DATE`, no fuso em que o
+  /// relatorio foi impresso (-03:00). Agrupar por este texto, e NAO pelo UTC
+  /// do servidor, e o que evita a cobranca cair no dia errado.
+  settlementDay     String?
+  grossCents        Int
+  netCreditCents    Int
+  netDebitCents     Int
+  /// Com o sinal do relatorio: negativa no pagamento (retida), positiva no
+  /// estorno (devolvida).
+  feeCents          Int
+  taxesCents        Int
+  balanceCents      Int?
+  paymentMethod     String?
+  paymentMethodType String?
+  businessUnit      String?
+  subUnit           String?
+  purchaseId        String?
+  /// Vocabulario FECHADO por CHECK no SQL (ver a migration), e nao enum: um
+  /// `ALTER TYPE ... ADD VALUE` e irreversivel para o planejador de rollback.
+  matchStatus       String
+  paymentChargeId   String?
+  refundIntentId    String?
+  /// `GROSS:<csv>/<cobranca>`, `FEE:<csv>/<cobranca>`, `STATUS:<status>`...
+  /// So numeros, codigos e ids — nunca texto do arquivo.
+  mismatchDetail    String?
+  createdAt         DateTime  @default(now())
+
+  // RESTRICT nos tres: uma linha casada e prova de conciliacao. Apagar a
+  // cobranca ou o estorno nao pode apagar a prova de que foram conferidos.
+  import        PaymentSettlementImport @relation(fields: [tenantId, branchId, importId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentSettlementEntry_import_scope_fkey")
+  paymentCharge PaymentCharge?          @relation(fields: [tenantId, branchId, paymentChargeId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentSettlementEntry_charge_scope_fkey")
+  refundIntent  RefundIntent?           @relation(fields: [tenantId, branchId, refundIntentId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentSettlementEntry_refund_scope_fkey")
+
+  @@unique([tenantId, branchId, id])
+  @@unique([importId, lineNumber])
+  @@index([tenantId, branchId, settlementDay])
+  @@index([tenantId, branchId, sourceId])
+  @@index([paymentChargeId])
+  @@index([refundIntentId])
 }
 
 model ExternalPaymentRecord {
@@ -6794,6 +6920,12 @@ model ProviderCommandJournal {
   /// ele o histórico não distingue desistência de bug.
   abandonReason String?
   requestedBy   String?
+
+  /// Ordem de chegada no diário: monotônica e sem colisão. Segunda chave do
+  /// escoamento — `createdAt` tem precisão de milissegundo e dois comandos do
+  /// mesmo tick (preparo, despacho) podem nascer no mesmo instante. É `bigint`
+  /// no client: nunca entra num `select` que chegue a JSON sem converter.
+  sequence BigInt @default(autoincrement())
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
