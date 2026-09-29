@@ -14,6 +14,7 @@ import {
 } from '../public-store/brazilian-address';
 import {
   mapboxAddressPrecision,
+  mapboxHouseNumber,
   validAddressCoordinate,
 } from './mapbox-address-precision';
 
@@ -408,8 +409,11 @@ export class AddressSearchService {
     if (!token) return null;
 
     const url = new URL('https://api.mapbox.com/search/geocode/v6/forward');
+    // "S/N" nao casa casa nenhuma: sem numero, a pergunta e pela rua e pelo
+    // CEP (ver `mapboxHouseNumber`).
+    const houseNumber = mapboxHouseNumber(number);
     if (address.street) url.searchParams.set('street', address.street);
-    if (number.trim()) url.searchParams.set('address_number', number.trim());
+    if (houseNumber) url.searchParams.set('address_number', houseNumber);
     url.searchParams.set('autocomplete', 'false');
     url.searchParams.set('types', 'address,street,postcode');
     url.searchParams.set('place', address.city);
@@ -433,7 +437,7 @@ export class AddressSearchService {
       meters: mapboxAddressPrecision(
         feature?.properties,
         'structured',
-        Boolean(number.trim()),
+        houseNumber !== null,
       ),
       accuracy: feature?.properties?.coordinates?.accuracy ?? null,
       numberMatched: numberMatch(

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
+import { serverRunsOf } from "./testing/server-runs.mjs";
 
 /**
  * O SELO DE ETA VENCE CONTRA A PROMESSA, E SO QUANDO ELA VENCE.
@@ -46,9 +47,17 @@ const { outputText } = ts.transpileModule(
     },
   },
 );
-const { planRuns, promisedFromStoreSec, simulationArrived } = await import(
+const geoSim = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
 );
+const { promisedFromStoreSec, simulationArrived } = geoSim;
+/*
+ * Desde o 5.4 (Entregas V3) os mapas recebem as corridas do SERVIDOR
+ * (`runs[]` com a referencia operacional). As desta fixture saem da MESMA
+ * funcao do servidor (`testing/server-runs.mjs`).
+ */
+const planRuns = (lista, loja) =>
+  geoSim.planRuns(lista, loja, serverRunsOf(lista));
 
 const T0 = Date.parse("2026-09-19T18:00:00.000Z");
 const MIN = 60_000;
@@ -251,8 +260,20 @@ test("o selo mede a promessa do servidor, nao a soma das pernas", () => {
 test("sem promessa, o selo conta a saida da loja mais as pernas anteriores", () => {
   // Caminho dos MAPAS (com parada). A primeira ja foi baixada, entao a moto —
   // e o selo — sao da segunda.
+  /*
+   * A primeira foi baixada NO MINUTO 10 — exatamente o fim da perna dela. Ate
+   * o 5.4 a fixture nao carimbava a baixa e o relogio da perna 2 vinha do
+   * PLANO (saida + perna 1); desde a referencia operacional do servidor ele
+   * vem do FATO que conclui a 1, e uma baixa sem carimbo nao abre perna
+   * nenhuma (`a-perna-seguinte-nasce-do-fato`, B2). O cenario medido aqui e o
+   * mesmo: a perna 2 comeca aos 10 min da loja.
+   */
   const [p1, p2] = corrida(
-    { status: "DELIVERED", etaMinutes: null },
+    {
+      status: "DELIVERED",
+      etaMinutes: null,
+      deliveredAt: new Date(T0 + 10 * MIN).toISOString(),
+    },
     { etaMinutes: null },
   );
   const stop = posto([p1, p2], "d-2");

@@ -371,7 +371,21 @@ test("carregamento lento do modal pode ser cancelado e não reabre quando o chun
     return [this.getBoundingClientRect()];
   };
   await view.click(view.document.querySelector(".rd-team > summary"));
-  const trigger = view.document.querySelector(".rd-team .rd-courier.is-new");
+  /* "Resumo" e "Cadastrar" sao acoes da barra da equipe desde 27/09/2026,
+     nao fichas: a grade abaixo e so gente. Este operador so VE a entrega —
+     "Cadastrar" nem aparece; o dialogo que ele abre e o do resumo. */
+  const trigger = view.document.querySelector(
+    ".rd-team .rd-couriers-head .rd-team-action",
+  );
+  assert.equal(trigger?.textContent.trim(), "Resumo");
+  assert.equal(view.document.querySelector(".rd-team-register"), null);
+  assert.equal(
+    view.document.querySelector(
+      ".rd-team .rd-fiches .rd-team-action, .rd-team .rd-fiches .is-new",
+    ),
+    null,
+    "acao nenhuma disfarcada de entregador na grade",
+  );
   trigger.focus();
   await view.click(trigger);
   assert.equal(moduleStarted, true);

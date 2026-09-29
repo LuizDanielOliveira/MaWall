@@ -1,0 +1,1245 @@
+{
+  "bench": "delivery-dock",
+  "version": 1,
+  "profile": "operacao",
+  "seed": 1,
+  "snapshotNow": "2026-09-28T22:34:22.887Z",
+  "snapshot": {
+    "deliveries": 60,
+    "couriers": 15,
+    "runs": 17,
+    "legacyRuns": 3,
+    "byStatus": {
+      "DELIVERED": 37,
+      "DISPATCHED": 9,
+      "ASSIGNED": 5,
+      "PENDING": 9
+    },
+    "byPhase": {
+      "AT_STORE": 5,
+      "RETURNING": 6,
+      "ON_ROUTE": 6
+    },
+    "onRoad": 46,
+    "returned": 0,
+    "unsettledDelivered": 23,
+    "freshPositions": 8,
+    "vertices": 15797,
+    "bytes": 485462
+  },
+  "settings": {
+    "runs": 5,
+    "warmup": 1,
+    "idleMs": 10000,
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "headless": true,
+    "route": "/app/delivery",
+    "mapDiag": "on"
+  },
+  "environment": {
+    "capturedAt": "2026-09-28T22:32:03.357Z",
+    "gitSha": null,
+    "gitDirty": null,
+    "node": "v22.23.2",
+    "platform": "linux 6.18.44-fc-v37 x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpuCount": 4,
+    "memoryTotalBytes": 16877547520,
+    "chromium": "Chrome/141.0.7390.37",
+    "chromiumExecutable": "/opt/pw-browsers/chromium-1194/chrome-linux/chrome",
+    "distMtime": "2026-09-28T22:05:08.644Z"
+  },
+  "mapMode": "leaflet (sem token Mapbox; tiles indisponiveis sem rede)",
+  "aggregate": {
+    "runs": 5,
+    "readiness": {
+      "dockCardsMs": {
+        "median": 628.0999999996275,
+        "max": 650.5,
+        "n": 5
+      },
+      "leafletReadyMs": {
+        "median": 1053.5,
+        "max": 1059.5999999996275,
+        "n": 5
+      },
+      "runCardsFromClickMs": {
+        "median": 331.60000000009313,
+        "max": 333.70000000018626,
+        "n": 5
+      },
+      "loadEventEndMs": {
+        "median": 98.29999999981374,
+        "max": 118.29999999981374,
+        "n": 5
+      }
+    },
+    "idle": {
+      "longtaskCount": {
+        "median": 0,
+        "max": 0,
+        "n": 5
+      },
+      "longtaskMaxMs": {
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "longtaskTotalMs": {
+        "median": 0,
+        "max": 0,
+        "n": 5
+      },
+      "rafP50": {
+        "median": 16.699999999999818,
+        "max": 16.699999999999818,
+        "n": 5
+      },
+      "rafP95": {
+        "median": 16.700000000000728,
+        "max": 16.700000000000728,
+        "n": 5
+      },
+      "rafMax": {
+        "median": 16.80000000000109,
+        "max": 16.80000000000109,
+        "n": 5
+      },
+      "frames": {
+        "median": 599,
+        "max": 600,
+        "n": 5
+      },
+      "durationMs": {
+        "median": 10004.400000000373,
+        "max": 10005.5,
+        "n": 5
+      },
+      "layouts": {
+        "median": 4,
+        "max": 4,
+        "n": 5
+      },
+      "styleRecalcs": {
+        "median": 600,
+        "max": 601,
+        "n": 5
+      },
+      "layoutMs": {
+        "median": 0.28400000000000647,
+        "max": 0.39300000000000446,
+        "n": 5
+      },
+      "styleMs": {
+        "median": 243.87499999999997,
+        "max": 251.811,
+        "n": 5
+      },
+      "scriptMs": {
+        "median": 72.18199999999997,
+        "max": 75.10299999999998,
+        "n": 5
+      },
+      "busyMs": {
+        "median": 652.97,
+        "max": 676.0779999999999,
+        "n": 5
+      },
+      "ownPerFrameMs": {
+        "median": 0.5249766277128549,
+        "max": 0.5431335559265442,
+        "n": 5
+      }
+    },
+    "gestures": {
+      "longtaskCount": {
+        "median": 1,
+        "max": 3,
+        "n": 5
+      },
+      "longtaskMaxMs": {
+        "median": 67,
+        "max": 68,
+        "n": 3
+      },
+      "longtaskTotalMs": {
+        "median": 55,
+        "max": 181,
+        "n": 5
+      },
+      "rafP50": {
+        "median": 16.69999999999891,
+        "max": 16.69999999999891,
+        "n": 5
+      },
+      "rafP95": {
+        "median": 16.799999999999272,
+        "max": 33.29999999999927,
+        "n": 5
+      },
+      "rafMax": {
+        "median": 66.70000000000073,
+        "max": 83.39999999999782,
+        "n": 5
+      },
+      "frames": {
+        "median": 383,
+        "max": 390,
+        "n": 5
+      },
+      "durationMs": {
+        "median": 6529.0999999996275,
+        "max": 6670.5,
+        "n": 5
+      },
+      "layouts": {
+        "median": 123,
+        "max": 126,
+        "n": 5
+      },
+      "styleRecalcs": {
+        "median": 489,
+        "max": 501,
+        "n": 5
+      },
+      "layoutMs": {
+        "median": 73.893,
+        "max": 113.938,
+        "n": 5
+      },
+      "styleMs": {
+        "median": 304.507,
+        "max": 331.024,
+        "n": 5
+      },
+      "scriptMs": {
+        "median": 326.488,
+        "max": 374.06000000000006,
+        "n": 5
+      },
+      "busyMs": {
+        "median": 1584.02,
+        "max": 1671.65,
+        "n": 5
+      },
+      "ownPerFrameMs": {
+        "median": 1.9398521505376345,
+        "max": 2.008755844155844,
+        "n": 5
+      }
+    },
+    "keyPaint": {
+      "n": 40,
+      "min": 7.699999999720603,
+      "p50": 19.25,
+      "p95": 26.72500000016298,
+      "max": 34.90000000037253,
+      "mean": 17.99000000000233
+    },
+    "heap": {
+      "beforeBytes": {
+        "median": 16883200,
+        "max": 17201156,
+        "n": 5
+      },
+      "afterBytes": {
+        "median": 14355076,
+        "max": 14420984,
+        "n": 5
+      },
+      "deltaBytes": {
+        "median": -2523644,
+        "max": -1879052,
+        "n": 5
+      },
+      "mechanism": "tabs"
+    },
+    "counts": {
+      "leafletContainers": {
+        "median": 1,
+        "max": 1,
+        "n": 5
+      },
+      "mapboxCanvases": {
+        "median": 0,
+        "max": 0,
+        "n": 5
+      },
+      "runCards": {
+        "median": 6,
+        "max": 6,
+        "n": 5
+      },
+      "rows": {
+        "median": 6,
+        "max": 6,
+        "n": 5
+      },
+      "leafletMarkers": {
+        "median": 29,
+        "max": 29,
+        "n": 5
+      },
+      "vehicleMarkers": {
+        "median": 16,
+        "max": 16,
+        "n": 5
+      },
+      "domNodes": {
+        "median": 1252,
+        "max": 1252,
+        "n": 5
+      }
+    },
+    "runtimeErrors": 0,
+    "requestsOutsideAllowlist": [],
+    "mapDiagAvailable": true
+  },
+  "runs": [
+    {
+      "index": 1,
+      "warmup": true,
+      "finalUrl": "http://127.0.0.1:34383/app/delivery",
+      "wallClockMs": 23274,
+      "readiness": {
+        "pageMs": 588.9000000003725,
+        "dockCardsMs": 638.4000000003725,
+        "dockCardsCount": 14,
+        "leafletReadyMs": 1053,
+        "runCardsFromClickMs": 339.5,
+        "runCardsCount": 6,
+        "navigation": {
+          "domContentLoadedMs": 102.5,
+          "loadEventEndMs": 102.90000000037253,
+          "documentTransferBytes": 7376,
+          "resourceCount": 250,
+          "resourceTransferBytes": 2643
+        }
+      },
+      "idle": {
+        "durationMs": 10002.299999999814,
+        "longtasks": {
+          "count": 0,
+          "maxMs": null,
+          "totalMs": 0
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 599,
+          "p50": 16.699999999999818,
+          "p95": 16.700000000000728,
+          "max": 16.80000000000109
+        },
+        "mainThread": {
+          "layouts": 4,
+          "styleRecalcs": 601,
+          "layoutMs": 0.3049999999999997,
+          "styleMs": 243.66000000000003,
+          "scriptMs": 76.18100000000005,
+          "busyMs": 644.1120000000001,
+          "ownPerFrameMs": 0.534467445742905
+        }
+      },
+      "gestures": {
+        "durationMs": 6476.9000000003725,
+        "longtasks": {
+          "count": 1,
+          "maxMs": 53,
+          "totalMs": 53
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 375,
+          "p50": 16.69999999999891,
+          "p95": 16.799999999999272,
+          "max": 83.30000000000291
+        },
+        "mainThread": {
+          "layouts": 122,
+          "styleRecalcs": 482,
+          "layoutMs": 58.425000000000004,
+          "styleMs": 271.65999999999997,
+          "scriptMs": 276.9069999999999,
+          "busyMs": 1452.8110000000004,
+          "ownPerFrameMs": 1.6186453333333333
+        },
+        "log": {
+          "scroll": {
+            "done": true
+          },
+          "select": {
+            "requested": 5,
+            "available": 5,
+            "clicked": 5
+          },
+          "type": {
+            "done": true,
+            "typed": 8
+          },
+          "map": {
+            "done": true
+          }
+        }
+      },
+      "keyPaint": {
+        "samples": [
+          17.5,
+          18.5,
+          20.800000000279397,
+          10,
+          16,
+          20.700000000186265,
+          11.200000000186265,
+          16.09999999962747
+        ],
+        "n": 8,
+        "min": 10,
+        "p50": 16.799999999813735,
+        "p95": 20.7650000002468,
+        "max": 20.800000000279397,
+        "mean": 16.350000000034925
+      },
+      "heap": {
+        "mechanism": "tabs",
+        "cycles": 3,
+        "beforeBytes": 16955240,
+        "afterBytes": 14354500,
+        "deltaBytes": -2600740
+      },
+      "counts": {
+        "leafletContainers": 1,
+        "mapboxCanvases": 0,
+        "runCards": 6,
+        "rows": 6,
+        "leafletMarkers": 29,
+        "vehicleMarkers": 16,
+        "domNodes": 1252
+      },
+      "mapDiag": {
+        "mapCreated": 1,
+        "mapDestroyed": 0,
+        "loopsAlive": 1,
+        "listeners": 2,
+        "setDataCalls": 84,
+        "sourceGeometryRebuilds": 68,
+        "markersRich": 12,
+        "markersLight": 48,
+        "reconciles": 6,
+        "resizes": 2,
+        "lastQuality": "full",
+        "events": [
+          "quality:full:initial",
+          "pins:reconcile:rich=12",
+          "pins:moveend:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12"
+        ]
+      },
+      "runtimeErrors": [],
+      "requestsOutsideAllowlist": [],
+      "requestCount": 23
+    },
+    {
+      "index": 2,
+      "warmup": false,
+      "finalUrl": "http://127.0.0.1:34383/app/delivery",
+      "wallClockMs": 23240,
+      "readiness": {
+        "pageMs": 569.0999999996275,
+        "dockCardsMs": 628.0999999996275,
+        "dockCardsCount": 14,
+        "leafletReadyMs": 1037.5999999996275,
+        "runCardsFromClickMs": 324.8000000002794,
+        "runCardsCount": 6,
+        "navigation": {
+          "domContentLoadedMs": 92.1999999997206,
+          "loadEventEndMs": 92.5,
+          "documentTransferBytes": 7376,
+          "resourceCount": 250,
+          "resourceTransferBytes": 2643
+        }
+      },
+      "idle": {
+        "durationMs": 10005.5,
+        "longtasks": {
+          "count": 0,
+          "maxMs": null,
+          "totalMs": 0
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 599,
+          "p50": 16.699999999999818,
+          "p95": 16.700000000000728,
+          "max": 16.80000000000109
+        },
+        "mainThread": {
+          "layouts": 4,
+          "styleRecalcs": 601,
+          "layoutMs": 0.28400000000000647,
+          "styleMs": 232.18000000000004,
+          "scriptMs": 72.18199999999997,
+          "busyMs": 633.3829999999999,
+          "ownPerFrameMs": 0.5085909849749582
+        }
+      },
+      "gestures": {
+        "durationMs": 6520.300000000279,
+        "longtasks": {
+          "count": 0,
+          "maxMs": null,
+          "totalMs": 0
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 383,
+          "p50": 16.69999999999891,
+          "p95": 16.700000000000728,
+          "max": 83.29999999999927
+        },
+        "mainThread": {
+          "layouts": 122,
+          "styleRecalcs": 489,
+          "layoutMs": 73.893,
+          "styleMs": 296.921,
+          "scriptMs": 326.488,
+          "busyMs": 1571.6830000000002,
+          "ownPerFrameMs": 1.8206318537859005
+        },
+        "log": {
+          "scroll": {
+            "done": true
+          },
+          "select": {
+            "requested": 5,
+            "available": 5,
+            "clicked": 5
+          },
+          "type": {
+            "done": true,
+            "typed": 8
+          },
+          "map": {
+            "done": true
+          }
+        }
+      },
+      "keyPaint": {
+        "samples": [
+          19.600000000093132,
+          20.09999999962747,
+          7.699999999720603,
+          11.200000000186265,
+          17.199999999720603,
+          20.5,
+          22.5,
+          12.399999999906868
+        ],
+        "n": 8,
+        "min": 7.699999999720603,
+        "p50": 18.399999999906868,
+        "p95": 21.799999999999997,
+        "max": 22.5,
+        "mean": 16.399999999906868
+      },
+      "heap": {
+        "mechanism": "tabs",
+        "cycles": 3,
+        "beforeBytes": 16234128,
+        "afterBytes": 14355076,
+        "deltaBytes": -1879052
+      },
+      "counts": {
+        "leafletContainers": 1,
+        "mapboxCanvases": 0,
+        "runCards": 6,
+        "rows": 6,
+        "leafletMarkers": 29,
+        "vehicleMarkers": 16,
+        "domNodes": 1252
+      },
+      "mapDiag": {
+        "mapCreated": 1,
+        "mapDestroyed": 0,
+        "loopsAlive": 1,
+        "listeners": 2,
+        "setDataCalls": 84,
+        "sourceGeometryRebuilds": 68,
+        "markersRich": 12,
+        "markersLight": 48,
+        "reconciles": 6,
+        "resizes": 2,
+        "lastQuality": "full",
+        "events": [
+          "quality:full:initial",
+          "pins:reconcile:rich=12",
+          "pins:moveend:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12"
+        ]
+      },
+      "runtimeErrors": [],
+      "requestsOutsideAllowlist": [],
+      "requestCount": 23
+    },
+    {
+      "index": 3,
+      "warmup": false,
+      "finalUrl": "http://127.0.0.1:34383/app/delivery",
+      "wallClockMs": 23338,
+      "readiness": {
+        "pageMs": 573.5,
+        "dockCardsMs": 619.8999999999069,
+        "dockCardsCount": 14,
+        "leafletReadyMs": 1059.5999999996275,
+        "runCardsFromClickMs": 331.60000000009313,
+        "runCardsCount": 6,
+        "navigation": {
+          "domContentLoadedMs": 104.89999999990687,
+          "loadEventEndMs": 105.1999999997206,
+          "documentTransferBytes": 7376,
+          "resourceCount": 250,
+          "resourceTransferBytes": 2643
+        }
+      },
+      "idle": {
+        "durationMs": 10002.299999999814,
+        "longtasks": {
+          "count": 0,
+          "maxMs": null,
+          "totalMs": 0
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 599,
+          "p50": 16.699999999999818,
+          "p95": 16.700000000000728,
+          "max": 16.80000000000109
+        },
+        "mainThread": {
+          "layouts": 4,
+          "styleRecalcs": 600,
+          "layoutMs": 0.26299999999999935,
+          "styleMs": 246.436,
+          "scriptMs": 67.76200000000004,
+          "busyMs": 660.7599999999999,
+          "ownPerFrameMs": 0.5249766277128549
+        }
+      },
+      "gestures": {
+        "durationMs": 6529.0999999996275,
+        "longtasks": {
+          "count": 3,
+          "maxMs": 68,
+          "totalMs": 181
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 361,
+          "p50": 16.69999999999891,
+          "p95": 33.29999999999927,
+          "max": 66.70000000000073
+        },
+        "mainThread": {
+          "layouts": 124,
+          "styleRecalcs": 469,
+          "layoutMs": 113.938,
+          "styleMs": 322.74899999999997,
+          "scriptMs": 285.85499999999996,
+          "busyMs": 1584.02,
+          "ownPerFrameMs": 2.001501385041551
+        },
+        "log": {
+          "scroll": {
+            "done": true
+          },
+          "select": {
+            "requested": 5,
+            "available": 5,
+            "clicked": 5
+          },
+          "type": {
+            "done": true,
+            "typed": 8
+          },
+          "map": {
+            "done": true
+          }
+        }
+      },
+      "keyPaint": {
+        "samples": [
+          16.299999999813735,
+          19.5,
+          9.600000000093132,
+          15.399999999906868,
+          19.700000000186265,
+          9.299999999813735,
+          16,
+          7.899999999906868
+        ],
+        "n": 8,
+        "min": 7.899999999906868,
+        "p50": 15.699999999953434,
+        "p95": 19.630000000121072,
+        "max": 19.700000000186265,
+        "mean": 14.212499999965075
+      },
+      "heap": {
+        "mechanism": "tabs",
+        "cycles": 3,
+        "beforeBytes": 16883200,
+        "afterBytes": 14359556,
+        "deltaBytes": -2523644
+      },
+      "counts": {
+        "leafletContainers": 1,
+        "mapboxCanvases": 0,
+        "runCards": 6,
+        "rows": 6,
+        "leafletMarkers": 29,
+        "vehicleMarkers": 16,
+        "domNodes": 1252
+      },
+      "mapDiag": {
+        "mapCreated": 1,
+        "mapDestroyed": 0,
+        "loopsAlive": 1,
+        "listeners": 2,
+        "setDataCalls": 84,
+        "sourceGeometryRebuilds": 68,
+        "markersRich": 12,
+        "markersLight": 48,
+        "reconciles": 6,
+        "resizes": 2,
+        "lastQuality": "full",
+        "events": [
+          "quality:full:initial",
+          "pins:reconcile:rich=12",
+          "pins:moveend:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12"
+        ]
+      },
+      "runtimeErrors": [],
+      "requestsOutsideAllowlist": [],
+      "requestCount": 23
+    },
+    {
+      "index": 4,
+      "warmup": false,
+      "finalUrl": "http://127.0.0.1:34383/app/delivery",
+      "wallClockMs": 23205,
+      "readiness": {
+        "pageMs": 551.3999999999069,
+        "dockCardsMs": 594.1000000000931,
+        "dockCardsCount": 14,
+        "leafletReadyMs": 1008.8000000002794,
+        "runCardsFromClickMs": 330.60000000009313,
+        "runCardsCount": 6,
+        "navigation": {
+          "domContentLoadedMs": 96.8000000002794,
+          "loadEventEndMs": 97.20000000018626,
+          "documentTransferBytes": 7376,
+          "resourceCount": 250,
+          "resourceTransferBytes": 2643
+        }
+      },
+      "idle": {
+        "durationMs": 10004.5,
+        "longtasks": {
+          "count": 0,
+          "maxMs": null,
+          "totalMs": 0
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 599,
+          "p50": 16.699999999999818,
+          "p95": 16.700000000000728,
+          "max": 16.80000000000109
+        },
+        "mainThread": {
+          "layouts": 4,
+          "styleRecalcs": 600,
+          "layoutMs": 0.27800000000000047,
+          "styleMs": 251.811,
+          "scriptMs": 73.24799999999998,
+          "busyMs": 676.0779999999999,
+          "ownPerFrameMs": 0.5431335559265442
+        }
+      },
+      "gestures": {
+        "durationMs": 6514.200000000186,
+        "longtasks": {
+          "count": 0,
+          "maxMs": null,
+          "totalMs": 0
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 372,
+          "p50": 16.69999999999891,
+          "p95": 16.799999999999272,
+          "max": 66.70000000000073
+        },
+        "mainThread": {
+          "layouts": 122,
+          "styleRecalcs": 482,
+          "layoutMs": 100.124,
+          "styleMs": 283.575,
+          "scriptMs": 337.92600000000004,
+          "busyMs": 1494.788,
+          "ownPerFrameMs": 1.9398521505376345
+        },
+        "log": {
+          "scroll": {
+            "done": true
+          },
+          "select": {
+            "requested": 5,
+            "available": 5,
+            "clicked": 5
+          },
+          "type": {
+            "done": true,
+            "typed": 8
+          },
+          "map": {
+            "done": true
+          }
+        }
+      },
+      "keyPaint": {
+        "samples": [
+          25.600000000093132,
+          20,
+          10,
+          16.800000000279397,
+          22.300000000279397,
+          11.699999999720603,
+          19.600000000093132,
+          21.40000000037253
+        ],
+        "n": 8,
+        "min": 10,
+        "p50": 19.800000000046566,
+        "p95": 24.445000000158323,
+        "max": 25.600000000093132,
+        "mean": 18.425000000104774
+      },
+      "heap": {
+        "mechanism": "tabs",
+        "cycles": 3,
+        "beforeBytes": 17201156,
+        "afterBytes": 14420984,
+        "deltaBytes": -2780172
+      },
+      "counts": {
+        "leafletContainers": 1,
+        "mapboxCanvases": 0,
+        "runCards": 6,
+        "rows": 6,
+        "leafletMarkers": 29,
+        "vehicleMarkers": 16,
+        "domNodes": 1252
+      },
+      "mapDiag": {
+        "mapCreated": 1,
+        "mapDestroyed": 0,
+        "loopsAlive": 1,
+        "listeners": 2,
+        "setDataCalls": 84,
+        "sourceGeometryRebuilds": 68,
+        "markersRich": 12,
+        "markersLight": 48,
+        "reconciles": 6,
+        "resizes": 2,
+        "lastQuality": "full",
+        "events": [
+          "quality:full:initial",
+          "pins:reconcile:rich=12",
+          "pins:moveend:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12"
+        ]
+      },
+      "runtimeErrors": [],
+      "requestsOutsideAllowlist": [],
+      "requestCount": 23
+    },
+    {
+      "index": 5,
+      "warmup": false,
+      "finalUrl": "http://127.0.0.1:34383/app/delivery",
+      "wallClockMs": 23462,
+      "readiness": {
+        "pageMs": 592.3999999999069,
+        "dockCardsMs": 642.3999999999069,
+        "dockCardsCount": 14,
+        "leafletReadyMs": 1055.8999999999069,
+        "runCardsFromClickMs": 333.70000000018626,
+        "runCardsCount": 6,
+        "navigation": {
+          "domContentLoadedMs": 97.89999999990687,
+          "loadEventEndMs": 98.29999999981374,
+          "documentTransferBytes": 7376,
+          "resourceCount": 250,
+          "resourceTransferBytes": 2643
+        }
+      },
+      "idle": {
+        "durationMs": 10004.400000000373,
+        "longtasks": {
+          "count": 0,
+          "maxMs": null,
+          "totalMs": 0
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 599,
+          "p50": 16.69999999999891,
+          "p95": 16.700000000000728,
+          "max": 16.80000000000109
+        },
+        "mainThread": {
+          "layouts": 4,
+          "styleRecalcs": 600,
+          "layoutMs": 0.39300000000000446,
+          "styleMs": 224.015,
+          "scriptMs": 71.79599999999996,
+          "busyMs": 607.6629999999999,
+          "ownPerFrameMs": 0.4944974958263772
+        }
+      },
+      "gestures": {
+        "durationMs": 6670.5,
+        "longtasks": {
+          "count": 1,
+          "maxMs": 67,
+          "totalMs": 67
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 390,
+          "p50": 16.69999999999891,
+          "p95": 16.799999999999272,
+          "max": 83.39999999999782
+        },
+        "mainThread": {
+          "layouts": 126,
+          "styleRecalcs": 501,
+          "layoutMs": 60.46499999999999,
+          "styleMs": 304.507,
+          "scriptMs": 305.74199999999996,
+          "busyMs": 1606.685,
+          "ownPerFrameMs": 1.719779487179487
+        },
+        "log": {
+          "scroll": {
+            "done": true
+          },
+          "select": {
+            "requested": 5,
+            "available": 5,
+            "clicked": 5
+          },
+          "type": {
+            "done": true,
+            "typed": 8
+          },
+          "map": {
+            "done": true
+          }
+        }
+      },
+      "keyPaint": {
+        "samples": [
+          13.100000000093132,
+          13.100000000093132,
+          19,
+          22.899999999906868,
+          13.900000000372529,
+          18.899999999906868,
+          10.299999999813735,
+          14
+        ],
+        "n": 8,
+        "min": 10.299999999813735,
+        "p50": 13.950000000186265,
+        "p95": 21.534999999939462,
+        "max": 22.899999999906868,
+        "mean": 15.650000000023283
+      },
+      "heap": {
+        "mechanism": "tabs",
+        "cycles": 3,
+        "beforeBytes": 17148496,
+        "afterBytes": 14315760,
+        "deltaBytes": -2832736
+      },
+      "counts": {
+        "leafletContainers": 1,
+        "mapboxCanvases": 0,
+        "runCards": 6,
+        "rows": 6,
+        "leafletMarkers": 29,
+        "vehicleMarkers": 16,
+        "domNodes": 1252
+      },
+      "mapDiag": {
+        "mapCreated": 1,
+        "mapDestroyed": 0,
+        "loopsAlive": 1,
+        "listeners": 2,
+        "setDataCalls": 84,
+        "sourceGeometryRebuilds": 68,
+        "markersRich": 12,
+        "markersLight": 48,
+        "reconciles": 6,
+        "resizes": 2,
+        "lastQuality": "full",
+        "events": [
+          "quality:full:initial",
+          "pins:reconcile:rich=12",
+          "pins:moveend:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12"
+        ]
+      },
+      "runtimeErrors": [],
+      "requestsOutsideAllowlist": [],
+      "requestCount": 23
+    },
+    {
+      "index": 6,
+      "warmup": false,
+      "finalUrl": "http://127.0.0.1:34383/app/delivery",
+      "wallClockMs": 23319,
+      "readiness": {
+        "pageMs": 599.3999999999069,
+        "dockCardsMs": 650.5,
+        "dockCardsCount": 14,
+        "leafletReadyMs": 1053.5,
+        "runCardsFromClickMs": 331.89999999990687,
+        "runCardsCount": 6,
+        "navigation": {
+          "domContentLoadedMs": 117.89999999990687,
+          "loadEventEndMs": 118.29999999981374,
+          "documentTransferBytes": 7376,
+          "resourceCount": 250,
+          "resourceTransferBytes": 2643
+        }
+      },
+      "idle": {
+        "durationMs": 10003.100000000093,
+        "longtasks": {
+          "count": 0,
+          "maxMs": null,
+          "totalMs": 0
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 600,
+          "p50": 16.69999999999891,
+          "p95": 16.700000000000728,
+          "max": 16.80000000000109
+        },
+        "mainThread": {
+          "layouts": 4,
+          "styleRecalcs": 601,
+          "layoutMs": 0.32000000000000084,
+          "styleMs": 243.87499999999997,
+          "scriptMs": 75.10299999999998,
+          "busyMs": 652.97,
+          "ownPerFrameMs": 0.5321633333333332
+        }
+      },
+      "gestures": {
+        "durationMs": 6563.899999999907,
+        "longtasks": {
+          "count": 1,
+          "maxMs": 55,
+          "totalMs": 55
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 385,
+          "p50": 16.69999999999891,
+          "p95": 16.799999999999272,
+          "max": 66.70000000000073
+        },
+        "mainThread": {
+          "layouts": 123,
+          "styleRecalcs": 491,
+          "layoutMs": 68.287,
+          "styleMs": 331.024,
+          "scriptMs": 374.06000000000006,
+          "busyMs": 1671.65,
+          "ownPerFrameMs": 2.008755844155844
+        },
+        "log": {
+          "scroll": {
+            "done": true
+          },
+          "select": {
+            "requested": 5,
+            "available": 5,
+            "clicked": 5
+          },
+          "type": {
+            "done": true,
+            "typed": 8
+          },
+          "map": {
+            "done": true
+          }
+        }
+      },
+      "keyPaint": {
+        "samples": [
+          26.399999999906868,
+          21.40000000037253,
+          20.699999999720603,
+          19.5,
+          34.90000000037253,
+          27.199999999720603,
+          26.700000000186265,
+          25.299999999813735
+        ],
+        "n": 8,
+        "min": 19.5,
+        "p50": 25.8499999998603,
+        "p95": 32.20500000014435,
+        "max": 34.90000000037253,
+        "mean": 25.26250000001164
+      },
+      "heap": {
+        "mechanism": "tabs",
+        "cycles": 3,
+        "beforeBytes": 16835544,
+        "afterBytes": 14342944,
+        "deltaBytes": -2492600
+      },
+      "counts": {
+        "leafletContainers": 1,
+        "mapboxCanvases": 0,
+        "runCards": 6,
+        "rows": 6,
+        "leafletMarkers": 29,
+        "vehicleMarkers": 16,
+        "domNodes": 1252
+      },
+      "mapDiag": {
+        "mapCreated": 1,
+        "mapDestroyed": 0,
+        "loopsAlive": 1,
+        "listeners": 2,
+        "setDataCalls": 84,
+        "sourceGeometryRebuilds": 68,
+        "markersRich": 12,
+        "markersLight": 48,
+        "reconciles": 6,
+        "resizes": 2,
+        "lastQuality": "full",
+        "events": [
+          "quality:full:initial",
+          "pins:reconcile:rich=12",
+          "pins:moveend:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:reconcile:rich=12",
+          "pins:selection:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12"
+        ]
+      },
+      "runtimeErrors": [],
+      "requestsOutsideAllowlist": [],
+      "requestCount": 23
+    }
+  ]
+}

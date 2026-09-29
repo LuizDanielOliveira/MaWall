@@ -1,0 +1,128 @@
+/*
+ * O REPLANEJAMENTO DA CORRIDA (Entregas V3 5.6): a linha do plano no cartao e
+ * no inspetor, e o painel da previa. Folha propria, importada pelos dois
+ * componentes sob demanda: nada disto viaja na abertura de `/app/delivery`.
+ */
+
+[data-ui-version="2"] .rd-run-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+}
+
+[data-ui-version="2"] .rd-run-plan-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-style: normal;
+  font-weight: 700;
+}
+
+[data-ui-version="2"] .rd-run-plan-chip span {
+  font-weight: 500;
+}
+
+[data-ui-version="2"] .rd-run-plan-status {
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-run-plan-status[data-ack="pending"] {
+  color: var(--ros-warning-strong);
+}
+
+[data-ui-version="2"] .rd-run-replan {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 2.75rem;
+  margin-inline-start: auto;
+  padding: 0 0.875rem;
+  font-weight: 700;
+}
+
+[data-ui-version="2"] .rd-replan {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.875rem;
+  background: var(--ros-canvas-soft);
+  font-size: 0.8125rem;
+}
+
+[data-ui-version="2"] .rd-replan-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+[data-ui-version="2"] .rd-replan-head small,
+[data-ui-version="2"] .rd-replan-valid,
+[data-ui-version="2"] .rd-replan-maps {
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-replan h4 {
+  margin: 0;
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ros-text-muted);
+}
+
+[data-ui-version="2"] .rd-replan :is(p, ol, ul) {
+  margin: 0;
+}
+
+[data-ui-version="2"] .rd-replan :is(ol, ul) {
+  display: grid;
+  gap: 0.25rem;
+  padding-inline-start: 1.25rem;
+}
+
+[data-ui-version="2"] .rd-replan-keep em,
+[data-ui-version="2"] .rd-replan-uncertain,
+[data-ui-version="2"] .rd-replan-limits {
+  color: var(--ros-warning-strong);
+}
+
+[data-ui-version="2"] .rd-replan-remove {
+  color: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-replan-notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+[data-ui-version="2"] .rd-replan-notice > :not(svg) {
+  grid-column: 2;
+}
+
+[data-ui-version="2"] .rd-replan-uncertain-apply,
+[data-ui-version="2"] .rd-replan-failed [role="alert"] {
+  color: var(--ros-danger-strong);
+}
+
+[data-ui-version="2"] .rd-replan-actions {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.625rem;
+}
+
+[data-ui-version="2"] .rd-replan-actions button {
+  min-block-size: 2.75rem;
+}

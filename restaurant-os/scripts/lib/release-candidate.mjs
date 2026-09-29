@@ -315,6 +315,204 @@ const SANDBOX_ADAPTER_MODES = new Set([
 // statement normalizado pelo mesmo parser da policy: qualquer byte semantico
 // diferente volta a ser bloqueado. Nunca adicione curingas aqui.
 export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
+  // ENTREGAS V3 (27/09/2026): revisao do portal do entregador e recibo da
+  // corrida, nos bytes FINAIS (revisao v2). SQL original executado em
+  // PostgreSQL 18.4 privado sobre o historico N-1 aplicado pelo Prisma
+  // instalado, linhas sinteticas:
+  // docs/releases/evidence/migration-entregas-v3-local-2026-09-27.json.
+  // Cada excecao prende o arquivo inteiro: mudar tabela, coluna, CHECK, FK ou o
+  // envelope BEGIN/COMMIT volta a bloquear as funcoes. A revisao do portal e
+  // duas migrations: 20260927180000 (tabela e coluna attemptNo) nao gera
+  // finding e commita sozinha; as seis funcoes e o bloco dos gatilhos moram em
+  // 20260927180100, sem pg_notify nenhum. O recibo prende as CHECKs sem
+  // passagem por NULL (commandId, diferenca e schema). O indice CONCURRENTLY
+  // (20260927200100) nao gera finding.
+  {
+    path: "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "2f364f68634a348b4c6cc711b08e84b6a1719e9d91cb27b58b7197daa4f14645",
+    migrationSha256:
+      "d4e11ecd75e1a722839e8dd6b557435de14a1e1055f533a5946f24fb551da416",
+    rationale:
+      "courier_portal_bump sem pg_notify: upsert da revisao so no COMMIT, uma vez por transacao pelo xmin (tupla congelada guarda o xid original); PG18 prova seis escritas numa transacao com uma revisao, rollback e savepoint sem revisao, nenhum aviso em courier_portal e nenhum backfill",
+  },
+  {
+    path: "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "55ac9b1b180b54a5b78bf456be0046a53aa10476d6db34cbc6bc57b6d2f6f3e4",
+    migrationSha256:
+      "d4e11ecd75e1a722839e8dd6b557435de14a1e1055f533a5946f24fb551da416",
+    rationale:
+      "courier_portal_bump_pair trava as duas revisoes em ordem de chave; PG18 prova reatribuicao subindo os dois entregadores e duas reatribuicoes cruzadas commitando; eventos separados de entregadores diferentes seguem a ordem de escrita e o 40P01 reverte a transacao perdedora inteira (fronteira registrada)",
+  },
+  {
+    path: "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "910e170318b129191ea57f447af77ba5112e8ee9bc9abcc12ff52857a31b7447",
+    migrationSha256:
+      "d4e11ecd75e1a722839e8dd6b557435de14a1e1055f533a5946f24fb551da416",
+    rationale:
+      "Gatilho da entrega: PG18 prova as 40 colunas observadas subindo o entregador antigo e o novo, as 27 demais em silencio, escrita de mesmo valor sem evento e escritor N-1 sem attemptNo recebendo 0 com linhas antigas intactas",
+  },
+  {
+    path: "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "c7d0a7e49bca7a9995c015c25d30fa4f7364e69c6a6adfeb05dde18556653fbe",
+    migrationSha256:
+      "d4e11ecd75e1a722839e8dd6b557435de14a1e1055f533a5946f24fb551da416",
+    rationale:
+      "Gatilho da corrida: PG18 prova INSERT e as 9 colunas observadas subindo o entregador (os dois na troca), as 10 demais e receiptSeq em silencio e escritor N-1 de DeliveryRun intacto",
+  },
+  {
+    path: "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "18e0adf8d14f57f2d3258e0fc37df3e411880856ed050b6607c22d7eb4a6c4e2",
+    migrationSha256:
+      "d4e11ecd75e1a722839e8dd6b557435de14a1e1055f533a5946f24fb551da416",
+    rationale:
+      "Conta e ticket resolvem o entregador pela entrega do pedido; PG18 prova conta de mesa sem nenhuma chamada, conta de balcao sem entrega sem revisao, troca de pedido subindo os dois entregadores e demais colunas em silencio",
+  },
+  {
+    path: "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "c82486b3afbe3298ca753150c7359139023d943feba15d1d993f1f11c7648a6b",
+    migrationSha256:
+      "d4e11ecd75e1a722839e8dd6b557435de14a1e1055f533a5946f24fb551da416",
+    rationale:
+      "Gatilho do entregador: PG18 prova INSERT e as 8 colunas de nome, status e pagamento subindo a propria revisao, telefone e foto em silencio e GPS, presenca, rastreio e traco sem gatilho nenhum",
+  },
+  {
+    path: "services/api/prisma/migrations/20260927180100_courier_portal_revision_triggers/migration.sql",
+    rule: "do-block",
+    statementSha256:
+      "8a95da6a384518c4b4ca637a9cf64e6e69d0876acd47db740462c5a0aab4664e",
+    migrationSha256:
+      "d4e11ecd75e1a722839e8dd6b557435de14a1e1055f533a5946f24fb551da416",
+    rationale:
+      "Bloco cria os dez gatilhos de restricao adiados so quando ausentes, depois da coluna ja commitada; PG18 prova reexecucao no-op com os mesmos OIDs, leitura livre e escrita recusada em 150 ms durante a espera, lock_timeout de 5 s revertendo so funcoes e gatilhos, e prisma migrate deploy parando ate o resolve",
+  },
+  {
+    path: "services/api/prisma/migrations/20260927200000_recibo_da_corrida/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "7240625b189500aaaa7dfb9d5712511d51c5aac8f6d29ec09040e8df4f945e29",
+    migrationSha256:
+      "b18477040654f93704db14581f3187a08000435cc85d91a8a648d166157e9dc7",
+    rationale:
+      "Funcao nova so levanta 55000 na tabela aditiva append-only, padrao do livro do repasse; PG18 prova INSERT livre, recusa mesmo sem linha e falha tardia revertendo coluna, tabela, constraints e indices",
+  },
+  {
+    path: "services/api/prisma/migrations/20260927200000_recibo_da_corrida/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "45cff0f29370f26e471fcf1aca7b067d8c2ba8d18b1cc7da0bbf20a568884a2a",
+    migrationSha256:
+      "b18477040654f93704db14581f3187a08000435cc85d91a8a648d166157e9dc7",
+    rationale:
+      "Gatilho BEFORE por statement so na tabela nova; PG18 prova UPDATE DELETE TRUNCATE recusados, cascata da chave da corrida recusada, RESTRICT de corrida e tenant, fato e revisao revertendo juntos, escritor N-1 com receiptSeq 0 e as formas com NULL recusadas pela CHECK nomeada",
+  },
+  // ENTREGAS V3 3.6 (28/09/2026): o aviso do canal de mudancas do portal.
+  // SQL original executado em PostgreSQL 18.4 privado sobre o historico N-1
+  // aplicado pelo Prisma instalado, linhas sinteticas:
+  // docs/releases/evidence/migration-entregas-v3-canal-local-2026-09-28.json.
+  // Cada excecao prende o arquivo inteiro: mudar o envelope BEGIN/COMMIT, o
+  // lock_timeout, o payload ou os gatilhos do link volta a bloquear as tres.
+  {
+    path: "services/api/prisma/migrations/20260928090000_courier_portal_notify/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "e44461a69d0c51ecd90a744d08df2960bad058258df837f1f5a86fd978db0c58",
+    migrationSha256:
+      "9529573e6edb68e19d80e1dab4272e312cbb2fddaeafca14bc9dab3c57461080",
+    rationale:
+      "courier_portal_bump com o mesmo upsert e o mesmo filtro por xmin do 3.1 mais pg_notify so quando subiu; PG18 prova nada enquanto o escritor esta aberto, um aviso por transacao com a revisao do COMMIT, nada no ROLLBACK nem no savepoint desfeito, reatribuicao avisando os dois, so ids, e o lock_timeout devolvendo a bump silenciosa byte a byte",
+  },
+  {
+    path: "services/api/prisma/migrations/20260928090000_courier_portal_notify/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "f305ba5b2085f68f5e1a06cedd30a244d7d516bd168d06c070228109c36199bf",
+    migrationSha256:
+      "9529573e6edb68e19d80e1dab4272e312cbb2fddaeafca14bc9dab3c57461080",
+    rationale:
+      "courier_link_revoked_notify nova so chama pg_notify com revoked:<linkId>; PG18 prova revogacao, prazo mexido e DELETE do link avisando, nada no ROLLBACK nem na escrita de mesmo valor, GPS presenca e rastreio em silencio e nenhuma revisao movida",
+  },
+  {
+    path: "services/api/prisma/migrations/20260928090000_courier_portal_notify/migration.sql",
+    rule: "do-block",
+    statementSha256:
+      "e402a8787d31eea7d19902d8964316391e29ec76fa16c346d451d461e4514d8d",
+    migrationSha256:
+      "9529573e6edb68e19d80e1dab4272e312cbb2fddaeafca14bc9dab3c57461080",
+    rationale:
+      "Bloco cria os dois gatilhos AFTER por linha de CourierRunToken so quando ausentes; PG18 prova reexecucao no-op com os mesmos OIDs, espera so em CourierRunToken com leitura livre e escrita nova recusada em 150 ms, lock_timeout de 5 s revertendo a migration inteira e a repeticao aplicando",
+  },
+  // ENTREGAS V3 4.4 (28/09/2026): as ocorrencias da entrega. SQL commitado em
+  // cb0d0371 executado em PostgreSQL 18.4 privado sobre o historico N-1
+  // aplicado pelo Prisma instalado, linhas sinteticas:
+  // docs/releases/evidence/migration-entregas-v3-ocorrencias-local-2026-09-28.json.
+  // As duas excecoes prendem o arquivo inteiro: mudar tabela, CHECK, indice,
+  // chave, a lista de colunas observadas, o envelope BEGIN/COMMIT ou o
+  // lock_timeout volta a bloquear as duas.
+  {
+    path: "services/api/prisma/migrations/20260928140000_ocorrencias_da_entrega/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "dc38de25097383c6730fd0a30b6adb290fbd82313a5ea4f5f6623e07530cfe43",
+    migrationSha256:
+      "611fa0bd5b85d8934400a675bcde1d46579d7b56e5e6c1174c9275c908d61089",
+    rationale:
+      "Funcao nova so chama courier_portal_bump/courier_portal_bump_pair do 3.1/3.6 para o entregador que a ocorrencia congelou; PG18 prova instalacao sem revisao nem aviso, relato + fio + repeticao + escrita da parada numa transacao com uma revisao e um aviso no COMMIT, nada no ROLLBACK nem no savepoint desfeito, as 17 colunas observadas subindo uma vez (os dois entregadores na troca), leitura da instrucao, autores, texto, encaminhamento, fio e ocorrencia sem entregador em silencio, so ids no aviso",
+  },
+  {
+    path: "services/api/prisma/migrations/20260928140000_ocorrencias_da_entrega/migration.sql",
+    rule: "do-block",
+    statementSha256:
+      "c7d9adda3926b8a9e4f3b3726983c03d47212575a7c613fe940cae9ef68a09a8",
+    migrationSha256:
+      "611fa0bd5b85d8934400a675bcde1d46579d7b56e5e6c1174c9275c908d61089",
+    rationale:
+      "Bloco cria os dois gatilhos de restricao adiados so na tabela NOVA e so quando ausentes; PG18 prova reexecucao da funcao e do bloco no-op com os mesmos OIDs, arquivo inteiro repetido recusado com 42P07 sem mudar nada, e lock_timeout de 5 s (escritor segurando DeliveryOrder na chave composta; leitor longo no ADD COLUMN) revertendo tabelas, funcao, gatilhos e colunas, com a repeticao aplicando",
+  },
+  // ENTREGAS V3 5.5 (28/09/2026): o replanejamento acorda o portal. SQL
+  // original executado em PostgreSQL 18 privado sobre o historico N-1
+  // aplicado pelo Prisma instalado, linhas sinteticas:
+  // docs/releases/evidence/migration-entregas-v3-plano-local-2026-09-28.json.
+  // A excecao prende o arquivo inteiro: mudar o envelope BEGIN/COMMIT, o
+  // lock_timeout, as colunas ou as funcoes dos gatilhos volta a bloquear.
+  {
+    path: "services/api/prisma/migrations/20260928140000_revisao_do_plano_no_portal/migration.sql",
+    rule: "do-block",
+    statementSha256:
+      "2f8bbd68f91e3598fb63c81524b49f1beb881b9d3fb98372a84d459c0c002813",
+    migrationSha256:
+      "dbca4c14f5de6ed941f4df1060bcbac9eb019662a21c418734c365f7dac6bde3",
+    rationale:
+      "Bloco cria so quando ausentes dois gatilhos de restricao adiados em legPlanRevision e planRevision que chamam as funcoes do 3.1, sem funcao nova; PG18 prova uma subida e um aviso por transacao de replanejamento, nada no ROLLBACK, na escrita de mesmo valor nem nas linhas da revisao do plano, reexecucao no-op com os mesmos OIDs, e lock_timeout de 5 s revertendo tudo com a repeticao aplicando",
+  },
+  // SINAPSE CHEGADA 8.3 (28/09/2026): a chave do tenant
+  // SINAPSE_ARRIVAL_ASSIST_ENABLED, sozinha no proprio arquivo. SQL original
+  // executado em PostgreSQL 18.4 privado sobre o schema V3 (N-1), com um
+  // cliente Prisma gerado do enum da base 4700860c:
+  // docs/releases/evidence/migration-sinapse-chegada-local-2026-09-28.json.
+  // A excecao prende o arquivo inteiro; a tabela da configuracao
+  // (20260928120000) nao gera finding.
+  {
+    path: "services/api/prisma/migrations/20260928120100_sinapse_chegada_chave_do_tenant/migration.sql",
+    rule: "alter-type-add-value",
+    statementSha256:
+      "db9436ed297df096552ea41eb1a995d182e2d0ad3e4b71a9caa5e408ec058a0f",
+    migrationSha256:
+      "ed369f64eb3fa2464deba60cea3b98d69e4680196676440cc382b733e0b2ebe0",
+    rationale:
+      "Valor de enum novo sem padrao nem backfill, no fim do tipo; PG18 prova linhas antigas e leitura N-1 por chave iguais, escritor N-1 da propria chave, reexecucao idempotente e que nenhuma leitura N-1 do livro deixa de filtrar pela chave; so o tenant decide ligar, e o teto do ambiente continua valendo",
+  },
   // Grant migration reviewed with the actual SQL on private PostgreSQL 18.
   // Legacy rows/writers stay NULL (unproven); supplied revisions are fenced
   // against concurrent source changes. This does not approve provider writes.

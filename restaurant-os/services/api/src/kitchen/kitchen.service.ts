@@ -762,7 +762,9 @@ export class KitchenService {
           message:
             verdict === 'CHANNEL_OWNS_CONCLUSION'
               ? 'Pedido do iFood: o passe vai ate PRONTO. Quem conclui e o iFood (despacho, coleta do entregador ou retirada).'
-              : 'Pedido da loja com entrega: o passe vai ate PRONTO. Quem conclui e a corrida na Central de Rotas.',
+              : // V3: quem conclui e o FATO FISICO — o "Entreguei" do
+                // entregador (ou a baixa da Central, quando ele nao tocou).
+                'Pedido da loja com entrega: o passe vai ate PRONTO. Quem conclui e o "Entreguei" do entregador (ou a baixa na Central de Rotas, se ele nao tocou).',
         });
       }
 

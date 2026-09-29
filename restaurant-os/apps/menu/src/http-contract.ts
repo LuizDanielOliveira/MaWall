@@ -9,14 +9,26 @@ export type ApiErrorKind =
   | "unavailable"
   | "malformed";
 
-export type EndpointClass = "auth" | "read" | "command" | "long-running";
+export type EndpointClass =
+  | "auth"
+  | "read"
+  | "command"
+  | "long-running"
+  | "long-poll";
 
+/**
+ * `long-poll` e a pergunta que o SERVIDOR segura de proposito (o canal de
+ * mudancas do portal do entregador segura ate 25 s): com o teto de `read`
+ * (12 s) toda espera normal viraria "rede caiu". 35 s cobre a espera e a ida
+ * e volta.
+ */
 export const ENDPOINT_TIMEOUT_MS: Readonly<Record<EndpointClass, number>> =
   Object.freeze({
     auth: 10_000,
     read: 12_000,
     command: 25_000,
     "long-running": 60_000,
+    "long-poll": 35_000,
   });
 
 export type RuntimeSchema<T> = Readonly<{

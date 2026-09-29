@@ -23,8 +23,6 @@
  * produziria duas mensagens sobre o mesmo campo, e a nossa seria a errada.
  */
 export const tc = {
-  /** Título do bloco. Curto: quem chegou aqui já sabe que vai pagar. */
-  title: "Dados do cartão",
   /*
    * A LINHA DE SEGURANÇA, e ela ficou MAIS verdadeira que a anterior.
    *

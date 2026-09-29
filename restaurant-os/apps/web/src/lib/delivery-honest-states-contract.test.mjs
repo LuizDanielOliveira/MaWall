@@ -22,6 +22,13 @@ import {
  */
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+const readCatalogWithDelivery = async (locale) =>
+  (
+    await Promise.all([
+      read(`../i18n/locales/${locale}.ts`),
+      read(`../i18n/locales/parts/${locale}.delivery.ts`),
+    ])
+  ).join("\n");
 
 const [
   courier,
@@ -40,8 +47,11 @@ const [
   read("../components/delivery/CourierOperationsModal.tsx"),
   read("../components/delivery/DeliveryLocationCard.tsx"),
   read("../components/delivery/NewDeliveryModal.tsx"),
-  read("../i18n/locales/pt-BR.ts"),
-  read("../i18n/locales/en-US.ts"),
+  // Nucleo + parte `delivery`: desde 27/09/2026 os ramos que so a Central le
+  // moram em `parts/<locale>.delivery.ts`. O texto e o mesmo de antes, em
+  // dois arquivos — inclusive para as ausencias que este contrato afirma.
+  readCatalogWithDelivery("pt-BR"),
+  readCatalogWithDelivery("en-US"),
   read("../components/delivery/delivery-v2.css"),
   read("../components/delivery/RoutesDeliveries.tsx"),
   read("../components/delivery/courier-report.js"),
@@ -255,10 +265,15 @@ test("o relato do motoboy nunca substitui a baixa que registra dinheiro", () => 
    * qual era. Agora que ela tem nome, o nome sozinho nao prova nada: um
    * `podeBaixar` que esquecesse `!d.settledAt` deixaria o botao da baixa
    * aparecer numa entrega ja paga, e este arquivo continuaria verde.
+   *
+   * Desde o 4.8 (Entregas V3) o guarda tambem pergunta pela TENTATIVA: a
+   * parada que a loja mandou voltar (`attemptEndedAt`) nao se baixa — o
+   * servidor recusa com 409 DELIVERY_ATTEMPT_ENDED, e o Recolher recebe a
+   * mercadoria.
    */
   assert.match(
     routes,
-    /const podeBaixar =\s*canDeliver &&\s*\(d\.status === "DISPATCHED" \|\| d\.status === "DELIVERED"\) &&\s*!d\.settledAt;/,
+    /const podeBaixar =\s*canDeliver &&\s*\(d\.status === "DISPATCHED" \|\| d\.status === "DELIVERED"\) &&\s*!d\.attemptEndedAt &&\s*!d\.settledAt;/,
     "o guarda da baixa deixou de exigir permissao, os dois estados ou o dinheiro em aberto",
   );
   assert.match(

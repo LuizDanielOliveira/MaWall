@@ -12,7 +12,8 @@ import { CourierLinkService } from './courier-link.service';
  * sucesso). Estes casos separam as DUAS situacoes que aquele `if` unico
  * confundia:
  *
- *   - chegada JA gravada  -> repeticao legitima, devolve a vista;
+ *   - chegada JA gravada  -> repeticao legitima, sucesso (`already-applied`;
+ *     a vista, desde 27/09/2026, e lida pelo controller DEPOIS do commit);
  *   - entrega JA relatada -> contradicao, 409 com codigo proprio, como
  *     `reportReturn` ja faz com `COURIER_RUN_STOPS_PENDING`.
  *
@@ -21,7 +22,7 @@ import { CourierLinkService } from './courier-link.service';
  * api.ts`) e o kernel de idempotencia responde o replay sem chamar o handler.
  */
 const CORRIDA: CourierRunContext = {
-  runId: 'run-1',
+  linkId: 'run-1',
   tenantId: 'tenant-1',
   branchId: 'branch-1',
   courierId: 'courier-1',
@@ -62,8 +63,12 @@ function montar(parada: Parada) {
     {} as never,
     { announceCourierReport } as never,
   );
-  jest.spyOn(service, 'readRun').mockResolvedValue(VISTA as never);
-  return { service, prisma, announceCourierReport };
+  // O comando NAO le a vista (Entregas V3 3.1): quem a le e o controller,
+  // depois do commit. O duble fica para provar que ninguem o chamou.
+  const readRun = jest
+    .spyOn(service, 'readRun')
+    .mockResolvedValue(VISTA as never);
+  return { service, prisma, announceCourierReport, readRun };
 }
 
 describe('"Cheguei" fora de ordem', () => {
@@ -150,14 +155,17 @@ describe('"Cheguei" fora de ordem', () => {
     expect(announceCourierReport).not.toHaveBeenCalled();
   });
 
-  it('com a chegada JA gravada continua devolvendo a vista, sem regravar', async () => {
-    const { service, prisma, announceCourierReport } = montar({
+  it('com a chegada JA gravada continua respondendo sucesso, sem regravar', async () => {
+    const { service, prisma, announceCourierReport, readRun } = montar({
       status: 'DISPATCHED',
       arrivedAt: new Date('2026-09-18T17:50:00.000Z'),
       courierReportedDeliveredAt: null,
     });
 
-    await expect(service.reportArrived(CORRIDA, PARADA)).resolves.toBe(VISTA);
+    await expect(service.reportArrived(CORRIDA, PARADA)).resolves.toEqual({
+      outcome: 'already-applied',
+    });
+    expect(readRun).not.toHaveBeenCalled();
     expect(prisma.deliveryOrder.updateMany).not.toHaveBeenCalled();
     expect(announceCourierReport).not.toHaveBeenCalled();
   });
@@ -165,24 +173,30 @@ describe('"Cheguei" fora de ordem', () => {
   it('chegada gravada E entrega relatada e repeticao, nao contradicao', async () => {
     // A vista do celular atrasou e o dedo repetiu o "Cheguei" que ja valeu:
     // isso e idempotencia, e um 409 aqui seria erro visivel em uso normal.
-    const { service, prisma } = montar({
+    const { service, prisma, readRun } = montar({
       status: 'DISPATCHED',
       arrivedAt: new Date('2026-09-18T17:50:00.000Z'),
       courierReportedDeliveredAt: new Date('2026-09-18T18:00:00.000Z'),
     });
 
-    await expect(service.reportArrived(CORRIDA, PARADA)).resolves.toBe(VISTA);
+    await expect(service.reportArrived(CORRIDA, PARADA)).resolves.toEqual({
+      outcome: 'already-applied',
+    });
+    expect(readRun).not.toHaveBeenCalled();
     expect(prisma.deliveryOrder.updateMany).not.toHaveBeenCalled();
   });
 
   it('a primeira chegada de uma parada despachada grava e anuncia', async () => {
-    const { service, prisma, announceCourierReport } = montar({
+    const { service, prisma, announceCourierReport, readRun } = montar({
       status: 'DISPATCHED',
       arrivedAt: null,
       courierReportedDeliveredAt: null,
     });
 
-    await expect(service.reportArrived(CORRIDA, PARADA)).resolves.toBe(VISTA);
+    await expect(service.reportArrived(CORRIDA, PARADA)).resolves.toEqual({
+      outcome: 'applied',
+    });
+    expect(readRun).not.toHaveBeenCalled();
     expect(prisma.deliveryOrder.updateMany).toHaveBeenCalledTimes(1);
     expect(announceCourierReport).toHaveBeenCalledWith(
       CORRIDA.tenantId,

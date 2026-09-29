@@ -61,7 +61,13 @@ test("returned-history loading preserves the snapshot that keeps the existing ma
 });
 
 test("a pending initial snapshot cannot mount or download the Leaflet fallback", () => {
-  assert.match(source, /const LeafletDeliveryMap = lazy\(/);
+  // `let` desde 27/09/2026: "Tentar carregar o mapa" (MapEngineBoundary)
+  // recria o `lazy` depois de um import rejeitado. Continua sob demanda.
+  assert.match(source, /let LeafletDeliveryMap = lazy\(loadLeafletMap\);/);
+  assert.match(
+    source,
+    /const loadLeafletMap = \(\) =>\s*import\("\.\/LeafletDeliveryMap"\)/,
+  );
   assert.doesNotMatch(
     source,
     /import L from "leaflet"|import "leaflet\/dist\/leaflet.css"/,

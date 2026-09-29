@@ -1,5 +1,9 @@
 import { DeliveryStatus, Prisma } from '@prisma/client';
 import { DeliveryService } from './delivery.service';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 /**
  * A ENTREGA PRESA GANHA DUAS SAIDAS: cancelar e tirar o entregador.
@@ -81,13 +85,25 @@ function cenario(options: CenarioOpcoes = {}) {
     return Promise.resolve({ count: 1 });
   });
   const findFirstNoTx = jest.fn().mockResolvedValue(delivery);
+  // As travas pedidas, na ordem, capturadas TIPADAS pelo mesmo motivo das
+  // escritas acima.
+  const travas: Prisma.Sql[] = [];
   const tx: AnyRecord = {
-    $queryRaw: jest.fn().mockResolvedValue([{ id: DELIVERY_ID }]),
+    $queryRaw: jest.fn((sql: Prisma.Sql) => {
+      travas.push(sql);
+      return Promise.resolve([{ id: DELIVERY_ID }]);
+    }),
+    // A retratacao do R1 le o pedido; sem pedido da loja publica aqui, ela
+    // nao tem o que reverter (a reversao de verdade e provada no Postgres, em
+    // `physical-completion-concurrency.integration.spec.ts`).
+    order: { findFirst: jest.fn().mockResolvedValue(null) },
     deliveryOrder: {
       updateMany: updateManyEntrega,
       count: jest.fn().mockResolvedValue(options.outrasAtivas ?? 0),
       findFirst: findFirstNoTx,
     },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: { updateMany: updateManyEntregador },
     channelDriverRequest: {
       findFirst: jest.fn().mockResolvedValue(options.partnerDriver ?? null),
@@ -145,6 +161,8 @@ function cenario(options: CenarioOpcoes = {}) {
       count: jest.fn().mockResolvedValue(options.outrasAtivas ?? 0),
     },
     branch: { findFirst: origemDaFilial },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: { updateMany: updateManyEntregador },
     channelDriverRequest: {
       findFirst: jest.fn().mockResolvedValue(options.partnerDriver ?? null),
@@ -162,6 +180,10 @@ function cenario(options: CenarioOpcoes = {}) {
     $transaction: jest.fn((run: (client: AnyRecord) => Promise<unknown>) =>
       run(tx),
     ),
+    // O aviso das ocorrencias depois do commit (Entregas V3 4.5): sem kernel
+    // aqui, ele sai na hora.
+    hasAmbientTransaction: () => false,
+    deferAfterCommit: jest.fn(),
   };
   const audit: AnyRecord = {
     create: auditCreate,
@@ -199,13 +221,19 @@ function cenario(options: CenarioOpcoes = {}) {
     updateManyEntregador,
     filasLidas,
     createForPaidDeliveryWithin,
+    travas,
     trocarBuscaNoTx: (valor: unknown) => findFirstNoTx.mockResolvedValue(valor),
   };
 }
 
 describe('cancelar a corrida', () => {
+  /*
+   * MUDOU NO 4.5 (Entregas V3, §2.3): o caso de liberar o entregador passou a
+   * ser a entrega AINDA NA LOJA (ASSIGNED). Cancelar a despachada — a comida
+   * na garupa — abre a custodia e NAO libera: esse e o caso logo abaixo.
+   */
   it('grava CANCELLED com motivo e autor, e libera o entregador', async () => {
-    const h = cenario();
+    const h = cenario({ status: DeliveryStatus.ASSIGNED });
 
     const resultado = await h.service.cancelDelivery(
       TENANT,
@@ -244,6 +272,35 @@ describe('cancelar a corrida', () => {
       'delivery.updated',
       { deliveryOrderId: DELIVERY_ID, transition: 'cancel' },
     );
+  });
+
+  it('cancelar NA RUA abre a custodia da comida e NAO libera o entregador (Entregas V3 4.5)', async () => {
+    const h = cenario();
+
+    const resultado = await h.service.cancelDelivery(
+      TENANT,
+      BRANCH,
+      DELIVERY_ID,
+      { reason: MOTIVO },
+      'gerente-1',
+    );
+
+    expect(resultado.courierReleased).toBe(false);
+    expect(h.updateManyEntregador).not.toHaveBeenCalled();
+    const incidents = (
+      h.tx.deliveryIncident as { rows: Array<Record<string, unknown>> }
+    ).rows;
+    expect(incidents).toEqual([
+      expect.objectContaining({
+        deliveryId: DELIVERY_ID,
+        courierId: COURIER_ID,
+        kind: 'STORE_CANCELLED_IN_ROUTE',
+        source: 'OPERATOR',
+        status: 'RESOLVED',
+        resolution: 'CANCELLED',
+        goodsCustody: 'WITH_COURIER',
+      }),
+    ]);
   });
 
   it('nao libera o entregador que ainda tem outra entrega na mao', async () => {
@@ -388,27 +445,33 @@ describe('tirar o entregador', () => {
 
     const escrita = h.escritasDaEntrega[0];
     /*
-     * O CAS DEIXOU DE SER UMA LISTA BRANCA DE STATUS (19/09/2026).
+     * O CAS E O ESTADO DECIDIDO SOB A TRAVA (27/09/2026).
      *
-     * Ele era `status: { in: ['ASSIGNED','DISPATCHED'] }` e isso bastava
-     * enquanto DELIVERED implicava dinheiro recebido. Desde que o toque do
-     * motoboy marca a entrega, existe DELIVERED sem acerto — e e justamente
-     * essa a entrega que precisa desta saida (o toque por engano). A asserção
-     * nao afrouxou: ela passou a exigir os DOIS ramos, e o segundo carrega o
-     * `settledAt: null` que impede uma entrega ja baixada de voltar para a
-     * fila e reabrir a porta do recebimento em dobro.
+     * Ele foi uma lista branca (`ASSIGNED`/`DISPATCHED`) e depois dois ramos
+     * (`OR` com `DELIVERED` sem acerto). O segundo formato era o defeito da
+     * corrida com o "Entreguei": a retirada decidia "nao ha fato a desfazer"
+     * lendo DISPATCHED fora da transacao, e o `OR` casava do mesmo jeito a
+     * linha que o toque acabara de entregar — a parada voltava para a fila com
+     * o pedido ENTREGUE. Agora a decisao e da releitura travada, e o CAS repete
+     * EXATAMENTE o estado decidido: aqui, DISPATCHED e nada mais. A asserção
+     * nao afrouxou: e `toEqual` sobre o WHERE inteiro.
      */
-    expect(escrita.where.status).toBeUndefined();
-    expect(escrita.where.OR).toEqual([
-      { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
-      { status: 'DELIVERED', settledAt: null },
-    ]);
+    expect(escrita.where).toEqual({
+      id: DELIVERY_ID,
+      tenantId: TENANT,
+      branchId: BRANCH,
+      status: 'DISPATCHED',
+    });
     expect(escrita.data).toEqual({
       status: 'PENDING',
       courierId: null,
       assignedAt: null,
       dispatchedAt: null,
       routeSeq: null,
+      // A CORRIDA SAI COM O ENTREGADOR (26/09/2026): a parada retirada deixa a
+      // `DeliveryRun` daquela saida, senao o recolhimento cobraria do motoboy
+      // uma parada que voltou para a fila e saira com outra pessoa.
+      runId: null,
       arrivedAt: null,
       arrivedLatitude: null,
       arrivedLongitude: null,
@@ -478,6 +541,15 @@ describe('tirar o entregador', () => {
       plannedEtaMinutes: null,
       etaMinutes: null,
       returnRouteDurationSec: null,
+      // A PROVENIENCIA da perna e da volta (Entregas V3 5.2) sai com elas: a
+      // entrega que volta para a fila nao carrega a origem de um tracado que
+      // ela nao tem mais. A revisao do plano guarda o historico.
+      returnRouteSource: null,
+      legFromKind: null,
+      legFromDeliveryId: null,
+      legPlanRevision: null,
+      legTargetLatitude: null,
+      legTargetLongitude: null,
       version: { increment: 1 },
     });
     // A PROVA DO PRECO NAO E PERNA. `distanceMeters` sustentou a taxa que o
@@ -594,6 +666,74 @@ describe('tirar o entregador', () => {
     // DELIVERED), provado no caso acima.
     expect(escrita.data).not.toHaveProperty('settledAt');
     expect(escrita.data).not.toHaveProperty('returnedAt');
+  });
+
+  /*
+   * R1 SOB CORRIDA (27/09/2026): a leitura de fora viu DISPATCHED, mas o
+   * "Entreguei" commitou antes da trava. Quem decide e a releitura travada —
+   * ela ve DELIVERED sem acerto, e a retirada toma o caminho da retratacao,
+   * com o CAS amarrado a ESSE fato (e nunca o ramo da retirada simples).
+   */
+  it('trava conta -> entrega ANTES de decidir, e decide pela releitura: o toque que entrou no meio e desfeito', async () => {
+    const h = cenario();
+    const porta = new Date('2026-09-27T20:10:00.000Z');
+    h.trocarBuscaNoTx({
+      ...h.delivery,
+      status: DeliveryStatus.DELIVERED,
+      settledAt: null,
+      deliveredAt: porta,
+    });
+
+    await h.service.unassign(TENANT, BRANCH, DELIVERY_ID, 'gerente-1');
+
+    // A conta primeiro, depois a entrega — mesmo a leitura de fora tendo
+    // visto uma entrega ainda na rua.
+    expect(h.travas).toHaveLength(2);
+    expect(h.travas[0].strings.join('?')).toMatch(/FROM "Bill"/);
+    expect(h.travas[0].values).toEqual(['bill-1', TENANT, BRANCH]);
+    expect(h.travas[1].strings.join('?')).toMatch(/FROM "DeliveryOrder"/);
+    expect(h.travas[1].values).toEqual([DELIVERY_ID, TENANT, BRANCH]);
+    expect(h.escritasDaEntrega).toHaveLength(1);
+    expect(h.escritasDaEntrega[0].where).toEqual({
+      id: DELIVERY_ID,
+      tenantId: TENANT,
+      branchId: BRANCH,
+      status: 'DELIVERED',
+      settledAt: null,
+      deliveredAt: porta,
+    });
+    expect(h.registrosDeAuditoria[0]).toMatchObject({
+      action: 'delivery.unassigned',
+      metadata: { previousStatus: 'DELIVERED', courierId: COURIER_ID },
+    });
+  });
+
+  it('a entrega baixada entre a leitura e a trava faz a retirada perder (409), sem escrita', async () => {
+    const h = cenario();
+    h.trocarBuscaNoTx({
+      ...h.delivery,
+      status: DeliveryStatus.DELIVERED,
+      settledAt: new Date('2026-09-27T20:15:00.000Z'),
+    });
+
+    await expect(
+      h.service.unassign(TENANT, BRANCH, DELIVERY_ID, 'gerente-1'),
+    ).rejects.toThrow(/mudou de estado/);
+    expect(h.updateManyEntrega).not.toHaveBeenCalled();
+    expect(h.updateManyEntregador).not.toHaveBeenCalled();
+  });
+
+  it('a conta trocada entre a leitura e a trava derruba a retirada (DELIVERY_BILL_CHANGED)', async () => {
+    const h = cenario();
+    h.trocarBuscaNoTx({
+      ...h.delivery,
+      order: { bill: { id: 'bill-2' } },
+    });
+
+    await expect(
+      h.service.unassign(TENANT, BRANCH, DELIVERY_ID, 'gerente-1'),
+    ).rejects.toMatchObject({ response: { code: 'DELIVERY_BILL_CHANGED' } });
+    expect(h.updateManyEntrega).not.toHaveBeenCalled();
   });
 
   it('recusa tirar entregador de entrega que nao tem entregador', async () => {

@@ -203,6 +203,32 @@ export const envSchema = z
     PUBLIC_ADDRESS_MAP: z.enum(['true', 'false']).optional(),
     // O portal do entregador por link. Resolve `false` sem DELIVERY_ENABLED.
     COURIER_LINK: z.enum(['true', 'false']).optional(),
+    /*
+     * SINAPSE CHEGADA — o TETO do ambiente (Entregas V3 8.3). OFF e o
+     * interruptor global: nada e lido nem gravado. Ausente vale OBSERVE (o
+     * comportamento de antes). ASSIST aqui NAO liga a sugestao sozinho: o
+     * modo efetivo e o menor entre este teto, a chave do tenant
+     * `SINAPSE_ARRIVAL_ASSIST_ENABLED` e o modo da filial.
+     */
+    SINAPSE_ARRIVAL_MODE: z.preprocess(
+      (value) =>
+        typeof value === 'string' ? value.trim().toUpperCase() : value,
+      z.enum(['OFF', 'OBSERVE', 'ASSIST']).optional(),
+    ),
+
+    /*
+     * SINAPSE CHEGADA — TETO GLOBAL DA MATRIZ PAGA (Entregas V3 8.6). Elementos
+     * (origem x destino) do Mapbox Matrix por minuto, para o parque inteiro.
+     * Ausente ou 0 = nenhuma chamada, mesmo com a filial pedindo MAPBOX: o
+     * ambiente, a filial (orcamento diario) e o `MAPBOX_TOKEN` precisam
+     * deixar. Nada aqui liga despacho, preco ou promessa.
+     */
+    SINAPSE_MATRIX_MAX_ELEMENTS_PER_MINUTE: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(100_000)
+      .optional(),
 
     /*
      * CAPTCHA DO CHECKOUT PÚBLICO — as cinco são opcionais e o captcha fica

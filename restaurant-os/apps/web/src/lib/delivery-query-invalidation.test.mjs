@@ -129,3 +129,94 @@ test("delivery event batching uses precise invalidation; settings and reconnecti
   assert.ok(calls.some((key) => key[0] === "delivery"));
   assert.ok(calls.some((key) => key[0] === "channel-shipping"));
 });
+
+/*
+ * UM GPS NAO INVALIDA O APLICATIVO INTEIRO (26/09/2026).
+ *
+ * `courier.position` e a batida do portal, a cada 30 s por entregador. Antes
+ * ele nao casava com prefixo nenhum e nao invalidava NADA (a posicao real so
+ * chegava no poll seguinte). O conserto nao pode ser trata-lo como evento de
+ * entrega: isso refaria overview, summary e a cotacao do roteirizador a cada
+ * quarteirao. Posicao refaz o instantaneo do mapa e a lista de entregadores —
+ * e so isso, coalescido numa janela mais larga porque GPS chega em rajada.
+ */
+test("courier.position refaz so mapa e entregadores; um lote com entrega refaz o operacional", () => {
+  let operationalCalls = 0;
+  let positionCalls = 0;
+  const router = load("../realtime/realtime-query-router.ts", {
+    require: (name) =>
+      name === "./delivery-query-invalidation"
+        ? {
+            invalidateDeliveryQueries: () => {
+              operationalCalls += 1;
+              return Promise.resolve();
+            },
+            invalidateCourierPositionQueries: () => {
+              positionCalls += 1;
+              return Promise.resolve();
+            },
+          }
+        : require(name),
+  });
+  const calls = [];
+  const client = {
+    invalidateQueries: (filters) => {
+      calls.push(Array.from(filters.queryKey));
+      return Promise.resolve();
+    },
+  };
+  router.invalidateOperationalQueries(["courier.position"], client);
+  assert.equal(positionCalls, 1);
+  assert.equal(operationalCalls, 0, "GPS nao refaz overview/summary/cotacao");
+  assert.deepEqual(calls, [], "GPS nao toca channel-shipping nem nada fora do delivery");
+
+  // Posicao e entrega no MESMO lote: o operacional ja cobre mapa e
+  // entregadores; a invalidacao estreita nao roda por cima.
+  positionCalls = 0;
+  operationalCalls = 0;
+  router.invalidateOperationalQueries(
+    ["courier.position", "delivery.updated"],
+    client,
+  );
+  assert.equal(operationalCalls, 1);
+  assert.equal(positionCalls, 0);
+});
+
+test("a invalidacao de posicao alcanca so map-snapshot e couriers, coalescida", async () => {
+  const timers = [];
+  const { invalidateCourierPositionQueries, invalidateDeliveryQueries } = load(
+    "../realtime/delivery-query-invalidation.ts",
+    {
+      setTimeout: (callback, delay) => timers.push({ callback, delay }),
+    },
+  );
+  const client = new QueryClient();
+  for (const kind of [
+    "overview",
+    "map-snapshot",
+    "summary",
+    "couriers",
+    "route-options",
+    "reachability",
+  ])
+    client.setQueryData(["delivery", kind], { id: kind });
+  const first = invalidateCourierPositionQueries(client);
+  const burst = invalidateCourierPositionQueries(client);
+  assert.equal(first, burst, "a rajada coalesce numa invalidacao");
+  assert.equal(timers.length, 1);
+  assert.ok(timers[0].delay >= 250, "GPS coalesce numa janela mais larga que a de entrega");
+  // A fila de posicao e a fila operacional sao independentes: uma entrega no
+  // meio da rajada nao espera a janela do GPS.
+  const operational = invalidateDeliveryQueries(client);
+  assert.notEqual(operational, first);
+  assert.equal(timers.length, 2);
+  timers.shift().callback();
+  await first;
+  for (const kind of ["map-snapshot", "couriers"])
+    assert.equal(client.getQueryState(["delivery", kind]).isInvalidated, true, kind);
+  for (const kind of ["overview", "summary", "route-options", "reachability"])
+    assert.equal(client.getQueryState(["delivery", kind]).isInvalidated, false, kind);
+  timers.shift().callback();
+  await operational;
+  client.clear();
+});

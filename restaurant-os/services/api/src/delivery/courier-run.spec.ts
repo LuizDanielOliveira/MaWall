@@ -6,6 +6,7 @@ import {
   readItemNames,
   runTokenMatches,
   usableCourierPosition,
+  COURIER_DECLARED_PAYMENT_METHODS,
   COURIER_POSITION_FRESH_MS,
   COURIER_LINK_PATH_PREFIX,
   COURIER_LINK_TOKEN_PATTERN,
@@ -16,7 +17,9 @@ import {
   courierLinkPath,
   courierPortalOrigin,
   derivedCourierLinkToken,
+  needsCourierDeclaration,
   randomCourierLinkToken,
+  readCourierDeclaration,
   readItemLines,
   readReturnState,
   returnDueFrom,
@@ -618,5 +621,111 @@ describe('o relato do entregador', () => {
       returnedAt: confirmado.toISOString(),
       returnLate: false,
     });
+  });
+});
+
+// ===========================================================================
+// A DECLARACAO DO MOTOBOY NA PORTA (26/09/2026): o que ele disse sobre como o
+// cliente pagou, e quando a tela deve perguntar.
+// ===========================================================================
+
+describe('a declaracao do motoboy na porta', () => {
+  const AT = new Date('2026-09-26T18:00:00.000Z');
+
+  it('as formas declaraveis sao as cinco que existem numa porta — e so elas', () => {
+    // O DTO do controller e a escrita do servico leem a MESMA lista: e ela
+    // que impede a validacao de aceitar o que a coluna nunca deveria guardar.
+    expect([...COURIER_DECLARED_PAYMENT_METHODS]).toEqual([
+      'CASH',
+      'CREDIT_MACHINE',
+      'DEBIT_MACHINE',
+      'PIX_EXTERNAL',
+      'VOUCHER',
+    ]);
+    // Cortesia e "pendente" nao sao coisa que o cliente estende na porta.
+    expect(COURIER_DECLARED_PAYMENT_METHODS).not.toContain('COURTESY');
+    expect(COURIER_DECLARED_PAYMENT_METHODS).not.toContain('PENDING');
+  });
+
+  it('le a declaracao da linha: forma e hora juntas, a nota so quando gravada', () => {
+    expect(
+      readCourierDeclaration({
+        courierDeclaredPaymentMethod: 'CASH',
+        courierDeclaredTenderedCents: 10_000,
+        courierDeclaredAt: AT,
+      }),
+    ).toEqual({ method: 'CASH', tenderedCents: 10_000, at: AT.toISOString() });
+    expect(
+      readCourierDeclaration({
+        courierDeclaredPaymentMethod: 'DEBIT_MACHINE',
+        courierDeclaredTenderedCents: null,
+        courierDeclaredAt: AT,
+      }),
+    ).toEqual({
+      method: 'DEBIT_MACHINE',
+      tenderedCents: null,
+      at: AT.toISOString(),
+    });
+  });
+
+  it('sem forma, sem hora ou sem linha e "nao declarado" — nunca uma hora inventada', () => {
+    // A escrita grava forma e hora no mesmo `data`; uma linha com so uma das
+    // duas nao foi escrita por esta casa, e a resposta honesta e nulo.
+    expect(
+      readCourierDeclaration({
+        courierDeclaredPaymentMethod: null,
+        courierDeclaredTenderedCents: null,
+        courierDeclaredAt: null,
+      }),
+    ).toBeNull();
+    expect(
+      readCourierDeclaration({
+        courierDeclaredPaymentMethod: 'CASH',
+        courierDeclaredAt: null,
+      }),
+    ).toBeNull();
+    expect(readCourierDeclaration({ courierDeclaredAt: AT })).toBeNull();
+    // Chamador antigo, sem as colunas: nulo, e nao erro.
+    expect(readCourierDeclaration({})).toBeNull();
+    expect(readCourierDeclaration(undefined)).toBeNull();
+  });
+
+  it('pede declaracao so onde o recolhimento nao consegue calcular a especie', () => {
+    const pede = (
+      method: string,
+      changeForCents: number | null = null,
+      totalCents: number | null = 5_080,
+    ) => needsCourierDeclaration({ method, changeForCents, totalCents }, null);
+    // Cartao na porta: credito x debito e o que a maquininha decidiu.
+    expect(pede('CARD_ON_DELIVERY')).toBe(true);
+    // Balcao sem forma nenhuma: so quando ha saldo a receber.
+    expect(pede('UNKNOWN')).toBe(true);
+    expect(pede('UNKNOWN', null, 0)).toBe(false);
+    expect(pede('UNKNOWN', null, null)).toBe(false);
+    // Dinheiro: so quando a nota combinada nao existe.
+    expect(pede('CASH_ON_DELIVERY')).toBe(true);
+    expect(pede('CASH_ON_DELIVERY', 7_000)).toBe(false);
+    // Pix e vale ja dizem a forma e nao tem nota; pago e cortesia nao tem o
+    // que declarar.
+    expect(pede('PIX_ON_DELIVERY')).toBe(false);
+    expect(pede('VOUCHER_ON_DELIVERY')).toBe(false);
+    expect(pede('PREPAID', null, null)).toBe(false);
+    expect(pede('COURTESY', null, null)).toBe(false);
+  });
+
+  it('ja declarado nao pede de novo: a primeira vale, a correcao e do recolhimento', () => {
+    const declared = {
+      method: 'CREDIT_MACHINE' as const,
+      tenderedCents: null,
+      at: AT.toISOString(),
+    };
+    for (const method of ['CARD_ON_DELIVERY', 'UNKNOWN', 'CASH_ON_DELIVERY']) {
+      expect(
+        needsCourierDeclaration(
+          { method, changeForCents: null, totalCents: 5_080 },
+          declared,
+        ),
+      ).toBe(false);
+    }
   });
 });
