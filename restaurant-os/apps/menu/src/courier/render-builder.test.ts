@@ -34,14 +34,11 @@ test("V4 renderer: lazy fragments preserve the string and compatibility exports 
     for (const state of states) {
       const output = buildApp(state, env);
       assert.equal(output.html, renderApp(state, env));
-      const expected = dom.window.document.createElement("template");
-      expected.innerHTML = output.html;
-      assert.ok(
-        output.fragment(dom.window.document).isEqualNode(expected.content),
-      );
+      const expected = JSDOM.fragment(output.html);
+      assert.ok(output.fragment(dom.window.document).isEqualNode(expected));
       assert.ok(
         renderAppFragment(state, env, dom.window.document).isEqualNode(
-          expected.content,
+          expected,
         ),
       );
     }

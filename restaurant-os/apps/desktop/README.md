@@ -36,7 +36,7 @@ Com a janela na bandeja, o painel continua carregado e sem redução de timers: 
 
 ## Preparar e gerar
 
-Na raiz `restaurant-os`, com Node 22.23.2 e pnpm 11.26.0:
+Na raiz `restaurant-os`, com Node 22.23.3 e pnpm 11.26.0:
 
 ```powershell
 pnpm install --frozen-lockfile

@@ -84,7 +84,7 @@ privilegiado nunca é carregado desse candidato. O job exige o environment
 mantém HEAD preso à repo var SHA40 e recebe o histórico Git apenas para que seu
 próprio código reabra o objeto do candidato por `git show`/`git cat-file`. O
 workflow prova que esse objeto existe antes de secrets; não faz checkout nem
-executa seu conteúdo no verificador. Node `22.23.2`, pnpm `11.26.0`, actions e o
+executa seu conteúdo no verificador. Node `22.23.3`, pnpm `11.26.0`, actions e o
 archive da Railway CLI são fixados; dependências do verificador são instaladas
 com lockfile e sem lifecycle scripts.
 
@@ -278,9 +278,13 @@ com skew máximo de cinco minutos.
   do commit candidato; bytes locais alterados nunca são atribuídos ao SHA;
 - o verificador confiável prende os bytes integrais dos blobs Git dos workflows
   de CI e segurança aos SHA-256 revisados
-  `13d4b53b79d9077f7b9f01ef25f6f8a8d3ad911188efc03aaa5435b40d666123` e
-  `d0ae8614b2ba7fb473fea2543489edaacf969a58c1b31a30da6f16dbc0da9322`
-  (repinados em 06/09/2026: o pin morto da divida de parser de
+  `03a2892e1586e52770f90d455342d6cdfd7306f65a4b75adef7fdd9a09c7abb1` e
+  `5276176d06a970e611c60c95f3e32f2c9846ccd5a0ab0c4b025be7e7f2a4218d`.
+  A revisão de 29/09/2026 muda somente os seis pins Node do CI e os cinco
+  de segurança, de 22.23.2 para 22.23.3, para corrigir o Undici embarcado.
+  Jobs, condições e critérios permanecem iguais ao workflow anterior;
+  o histórico dos digests anteriores está em `scripts/lib/go-promotion-git.mjs`.
+  Histórico: em 06/09/2026, o pin morto da divida de parser de
   `OperationalDashboard.tsx` saiu do lane Semgrep, e os pins de
   `pnpm/action-setup` v4.3.0 → v6.0.10 e `github/codeql-action` v4.36.0
   (objeto de tag → commit da tag) subiram pelos Dependabot #21/#22/#23;
@@ -290,7 +294,7 @@ com skew máximo de cinco minutos.
   repinados em 14/09/2026 pelos blobs Git LF de `03b0a1c8`: apenas Node
   22.23.1 → 22.23.2 e pnpm 11.9.0 → 11.26.0 mudaram desde os workflows
   confiáveis anteriores — seis pins Node/três pnpm no CI e cinco Node/dois
-  pnpm em segurança, sem alterar jobs, condições ou critérios de aprovação);
+  pnpm em segurança, sem alterar jobs, condições ou critérios de aprovação;
   reabre tanto o artifact ZAP bruto da action quanto o artifact semântico e
   exige o mesmo SHA-256 de `report_json.json`, target, candidate SHA e contagens
   antes de aceitar a fonte;

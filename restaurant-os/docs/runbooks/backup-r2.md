@@ -45,7 +45,7 @@ pode iniciar dump extraordinário. Não adicione healthcheck ou domínio ao cron
 A imagem é `postgres:18-bookworm` fixada por digest
 (`deploy/railway/db-backup/Dockerfile`): ela traz o **cliente PostgreSQL 18** —
 `pg_dump`, `pg_restore`, `psql` —, mais `age`, AWS CLI compatível com S3 e o
-binário Node 22.23.2 copiado de `node:22.23.2-bookworm-slim`. O processo roda
+binário Node 22.23.3 copiado de `node:22.23.3-bookworm-slim`. O processo roda
 como UID/GID 10001, sem root, com diretório temporário 0700 e cleanup no caminho
 de sucesso e de falha.
 
@@ -70,7 +70,7 @@ O watchdog é um segundo serviço versionado:
 | Domínio/health     | nenhum                                                          |
 | Token R2           | Object Read/List/Head para `mawall-backups` (sem Write/Delete)  |
 
-Sua imagem é menor: Node 22.23.2, AWS CLI e certificados, sem PostgreSQL nem
+Sua imagem é menor: Node 22.23.3, AWS CLI e certificados, sem PostgreSQL nem
 `age`. Ela executa obrigatoriamente `CMD ["watchdog"]` como UID/GID 10002.
 
 ## Variáveis e destino exato
@@ -513,7 +513,7 @@ Pré-requisitos: Docker vivo, `railway` CLI logado e a chave privada age em disc
 local.
 
 ```powershell
-# 0) imagem do serviço (cliente PostgreSQL 18, age, AWS CLI, Node 22.23.2)
+# 0) imagem do serviço (cliente PostgreSQL 18, age, AWS CLI, Node 22.23.3)
 docker build -t mawall-db-backup:drill -f deploy/railway/db-backup/Dockerfile .
 
 # 1) env-file a partir do serviço REAL (exige `railway link` no projeto).
@@ -825,10 +825,10 @@ Rollback troca a Reference Variable de volta; nunca restaura por cima da origem.
 
 ## Testes locais herméticos
 
-Usar exatamente Node 22.23.2, sem Docker, rede, banco ou segredo:
+Usar exatamente Node 22.23.3, sem Docker, rede, banco ou segredo:
 
 ```powershell
-$node = 'C:\Users\Luiz\.mawall-toolchain\node-v22.23.2-win-x64\node.exe'
+$node = 'C:\Users\Luiz\.mawall-toolchain\node-v22.23.3-win-x64\node.exe'
 $tests = Get-ChildItem services\db-backup\test\*.test.mjs
 & $node --test $tests.FullName
 ```
