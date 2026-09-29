@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
+import { toGeometryRefs } from "./geometry-refs.mjs";
 import { initPtBrI18n, registerTsxHooks } from "./mount-tsx.mjs";
 
 /**
@@ -29,6 +30,11 @@ import { initPtBrI18n, registerTsxHooks } from "./mount-tsx.mjs";
  * O servidor e dublado no `fetch` (o `api.ts` real): `GET
  * /delivery/map-snapshot` devolve o instantaneo da sessao; o resto responde
  * pelo `route` do teste ou 404 nomeado. Cada requisicao fica gravada.
+ *
+ * `geometryRefs: true` (V2-P23) liga o modo por referencia do servidor: o
+ * instantaneo pedido com `?geometry=ref` vem com as pernas por referencia e
+ * `GET /delivery/map-geometry` responde as coordenadas (`geometry-refs.mjs`).
+ * Desligado (o padrao), o servidor ignora o parametro e manda o inteiro.
  */
 const BASE_STUBS = {
   "/lib/config.ts":
@@ -83,7 +89,10 @@ export async function loadCentralWithEngines({ stubs = {} } = {}) {
    * Abre a janela da sessao e instala os contadores. Os modulos da Central e
    * dos motores so sao importados depois (o Leaflet le `window` na carga).
    */
-  async function openSession(t, { snapshot, route = () => null } = {}) {
+  async function openSession(
+    t,
+    { snapshot, route = () => null, geometryRefs = false } = {},
+  ) {
     const dom = new JSDOM('<!doctype html><div id="root"></div>', {
       url: "https://mawall.test/app/delivery",
       pretendToBeVisual: true,
@@ -282,11 +291,30 @@ export async function loadCentralWithEngines({ stubs = {} } = {}) {
           body: init.body === undefined ? undefined : JSON.parse(init.body),
         };
         requests.push(request);
+        const byRef = geometryRefs && request.method === "GET";
         if (
           request.method === "GET" &&
           request.path === "/delivery/map-snapshot"
         )
-          return json(structuredClone(session.snapshot));
+          return json(
+            structuredClone(
+              byRef && url.searchParams.get("geometry") === "ref"
+                ? toGeometryRefs(session.snapshot).snapshot
+                : session.snapshot,
+            ),
+          );
+        if (byRef && request.path === "/delivery/map-geometry") {
+          const { lines } = toGeometryRefs(session.snapshot);
+          return json(
+            Object.fromEntries(
+              url.searchParams
+                .get("refs")
+                .split(",")
+                .filter((ref) => ref in lines)
+                .map((ref) => [ref, lines[ref]]),
+            ),
+          );
+        }
         const answer = await session.route(request);
         if (answer) return answer;
         return json({ code: "NOT_IN_SCRIPT", message: "fora do roteiro" }, 404);

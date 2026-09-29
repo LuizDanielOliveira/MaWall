@@ -145,6 +145,7 @@ import {
   type RunCollectUiState,
 } from "./run-collect";
 import { applyRunToSnapshot, monotonicSnapshot } from "./snapshot-monotonic";
+import { mapSnapshotReader } from "./snapshot-geometry";
 import { queueReasons } from "./queue-readiness";
 import { createLiveClock, type LiveClock } from "../../lib/live-clock.js";
 import type {
@@ -328,6 +329,8 @@ const RouteSimulationPanel = retryableLazyComponent(
  * o Recolher. Um chunk que falha nao derruba a Central.
  */
 const DISPATCH_REFUSAL = /^DELIVERY_COURIER_(PRESENCE_REQUIRED|RUN_ACTIVE)$/;
+// V2-P23: as pernas do mapa por referencia, uma vez por aba (`snapshot-geometry.ts`).
+const readMapSnapshot = mapSnapshotReader();
 const loadDispatchPresence = withLocalePart(
   "deliveryOnDemand",
   () => import("./DispatchPresenceConfirm"),
@@ -828,10 +831,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     // (`snapshot-monotonic.ts`); sem nada a manter, e o proprio objeto. O
     // cache e lido DEPOIS do await: o que vale e o que ele tem na chegada.
     queryFn: async ({ signal, queryKey }) => {
-      const arrived = await api.deliveryMapSnapshot(token as string, {
-        includeReturned: showDelivered,
-        signal,
-      });
+      const arrived = await readMapSnapshot(
+        (geometry) =>
+          api.deliveryMapSnapshot(token as string, {
+            includeReturned: showDelivered,
+            geometry,
+            signal,
+          }),
+        (refs) => api.deliveryMapGeometry(token as string, refs, signal),
+      );
       return monotonicSnapshot(
         queryClient.getQueryData<DeliveryOverview>(queryKey),
         arrived,
