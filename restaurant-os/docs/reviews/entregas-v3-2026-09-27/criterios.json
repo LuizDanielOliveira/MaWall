@@ -2621,13 +2621,31 @@
       "evidence": [
         {
           "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0,800,3000 --runs=5",
-          "sha": "4149f50b",
-          "result": "confirmar o despacho no pico: toque -> quadro p95 114 ms (antes 246 ms), 'Despachando' p95 135 ms; Event Timing p95 144 ms (meta de interacao 200 ms cumprida)",
+          "sha": "43a605de",
+          "result": "30 toques por linha (6 celulas), p95: confirmar toque -> quadro 145 ms (antes das frentes 114), abrir o planejador 141 (158), recolher 127 (123); 'Despachando' no DOM 84 (135) e botao do recolher em andamento 63 (65); Event Timing do confirmar p95 160 ms (meta de interacao 200 cumprida)",
+          "environment": "browser"
+        },
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=3000 --runs=5",
+          "sha": "79bcc8bd",
+          "result": "repeticao da celula de 3000 ms: confirmar p95 94 ms (a rodada final deu 161), recolher 104, abrir 156: com 10 toques o p95 oscila cerca de +-50 ms entre rodadas",
+          "environment": "browser"
+        },
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0 --runs=5 --quality=lite (e --quality=full)",
+          "sha": "79bcc8bd",
+          "result": "latencia 0, p95: leve confirmar 81 / recolher 71 / abrir 146 ms; completo 99 / 114 / 177; automatico 111 / 93 / 153",
+          "environment": "browser"
+        },
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0 --runs=3 --trace=<dir>/cmd.json",
+          "sha": "79bcc8bd",
+          "result": "confirmar com o mapa parado: handler do pointerdown 11 ms, click 12 ms, comando e re-render da Central depois do quadro (afterPaint); o quadro espera Commit de 34 a 66 ms na thread principal porque o raster por software esta ocupado (94 a 194 ms de RasterTask e 100 a 126 ms no compositor do Viz nos 130 ms seguintes); a invalidacao vem da animacao CSS do tracejado das rotas vivas (path.rd-live-route-flow, 162 recalculos por Animation em 110 ms); com o mapa em movimento o raster no mesmo trecho e 11 ms e o quadro sai em 25-29 ms",
           "environment": "browser"
         }
       ],
       "blockingReason": null,
-      "notes": "meta de feedback p95 <= 100 ms nao cumprida. Causa: o tratador leva < 5 ms; o que atrasa o quadro e o re-render da Central inteira pelo isPending da mutacao. Correcao proposta: pintar o ocupado localmente e disparar o comando no quadro seguinte"
+      "notes": "meta de feedback p95 <= 100 ms nao cumprida no perfil declarado (Chromium --disable-gpu, pico, modo automatico). Busy localizado cumprido: o toque pinta o ocupado no proprio render (< 12 ms de handler) e o comando sai depois do quadro. O que resta, atribuido por trace: o raster por software da animacao do tracejado das rotas (o modo leve, que a desliga, leva confirmar e recolher para 81 e 71 ms) e, em abrir o planejador, o quadro que carrega a rolagem da doca e a pagina ainda assentando (131-177 ms em todos os modos). Proximo passo: tirar o tracejado para uma camada composta propria (ou o automatico cair para leve quando o raster atrasa) e medir de novo"
     },
     {
       "id": "V3-PER02",
@@ -2673,22 +2691,31 @@
       "requirement": "Custo visual/DOM limitado; contadores completos, busca correta e desvio documentado se houver.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
+          "command": "cd apps/web && node --test src/lib/mil-paradas-contadores-e-busca.behavior.test.mjs",
+          "sha": "b172f11e",
+          "result": "estresse (1.000 paradas, semente 7): Saidas 230 linhas, Na rua 128 corridas / 309 paradas, Recolher 193 / 461; 230+309+461 = 1.000 sem repeticao nem corte; busca por codigo e por telefone acha exatamente o pedido, sem chamada paga; reprova com a regra de elegivel tirada, Recolher cortado em 150 ou a busca por digitos desligada",
+          "environment": "unit"
+        },
+        {
           "command": "node scripts/bench-delivery-dock.mjs --profiles=pequeno,operacao,pico,estresse --runs=5 --warmup=1",
-          "sha": "4149f50b",
-          "result": "1.000 paradas: DOM limitado (11.311 nos; 191 marcadores); quadros fora da meta nos gestos (rAF p95 83,3 ms; 22 long tasks) - desvio documentado em performance.md",
+          "sha": "43a605de",
+          "result": "estresse: 11.314 nos DOM, 191 marcadores Leaflet, 127 cartoes; rolar, selecionar e digitar sem long task >= 100 ms; o desvio fica no gesto de mapa (22 long tasks, 4 >= 100 ms, maior 302 ms), documentado em performance.md e no V2-P11",
           "environment": "browser"
         }
       ],
       "blockingReason": null,
-      "notes": "falta a prova dedicada de contadores completos e busca correta com mil paradas",
+      "notes": "desvio documentado (roteiro: \"desvio documentado se houver\"): os quadros do pan/zoom do Leaflet por software com mil paradas; relatorios em docs/reviews/entregas-v3-2026-09-27/bench-final/final/dock/",
       "paths": [
         "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
         "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
         "scripts/bench-delivery-dock.mjs"
+      ],
+      "tests": [
+        "mil-paradas-contadores-e-busca.behavior: contadores completos e busca correta com mil paradas"
       ]
     },
     {
@@ -2699,18 +2726,24 @@
       "requirement": "Sem retenção sustentada não explicada; medições em estados comparáveis.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
-          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=30",
-          "sha": "4149f50b",
-          "result": "30 min no perfil operacao: 1 mapa criado, 1 laco, 0 erros; nos 2.577-2.609 e ouvintes 752 parados entre os minutos 3 e 27; heap 13,9 -> 15,1 MiB nesse trecho (~50 KiB/min) e um degrau unico no minuto 28 (+42 ouvintes, +2,4 MiB) que nao se repete; nenhuma long task do minuto 12 em diante",
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=60",
+          "sha": "43a605de",
+          "result": "60 min no perfil operacao, codigo final: heap sem o instrumento nos pontos comparaveis (mesma camera) 16,8 MiB no minuto 5, 17,3 no 30 e 17,3 ate o 60; censo de ouvintes 712-751 (so ladrilhos do mapa entrando e saindo); nos DOM 2.555-2.601; 1 mapa, 1 laco, 0 erros; rAF p95 16,7-16,8 ms e 1 long task por minuto (a do pan/zoom do roteiro, 56-73 ms) do minuto 15 ao 60; leituras por minuto constantes; o degrau do contador reapareceu no minuto 27-31 (+45, depois -42) com o censo em +1: explicado, nao e retencao",
+          "environment": "browser"
+        },
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=60 (instrumentado: censo de ouvintes e heap por construtor)",
+          "sha": "94ccb463",
+          "result": "o degrau de ouvintes e o contador jsEventListeners contando ouvinte nao alcancavel ainda nao finalizado (censo parado; contador 751 com 709 alcancaveis; pagina parada alterna 709 <-> 758); a subida de ~50 KiB/min era o proprio instrumento (bench.eventTimings, ~33 KiB/min) e caches que saturam (geometria de rota em 64 chaves; codigo compilado no aquecimento)",
           "environment": "browser"
         }
       ],
       "blockingReason": null,
-      "notes": "inconclusivo: a subida lenta do heap e o degrau do minuto 28 nao estao explicados, e o roteiro manda aumentar a janela. Proximo passo: permanencia de 60 min com instantaneo de heap antes e depois do degrau (node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=60)",
+      "notes": "sem retencao sustentada nao explicada: o crescimento do minuto 5 ao 30 (+0,5 MiB) satura e fica plano ate o 60; relatorio em docs/reviews/entregas-v3-2026-09-27/bench-final/final/cenarios/cenario-permanencia.md e a investigacao em bench-final/permanencia-60min/",
       "paths": [
         "scripts/bench-delivery-scenarios.mjs"
       ]
@@ -6767,13 +6800,25 @@
         },
         {
           "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0,800,3000 --runs=5",
-          "sha": "4149f50b",
-          "result": "p95 de feedback: confirmar 114 ms, 'Despachando' 135 ms, abrir o planejador 158 ms, recolher 123 ms (botao em andamento 65 ms); versao correta (inc. 5)",
+          "sha": "43a605de",
+          "result": "30 toques por linha (6 celulas), p95: confirmar toque -> quadro 145 ms (antes das frentes 114), abrir o planejador 141 (158), recolher 127 (123); 'Despachando' no DOM 84 (135) e botao do recolher em andamento 63 (65); Event Timing do confirmar p95 160 ms (meta de interacao 200 cumprida); versao e If-Match corretos (inc. 5)",
+          "environment": "browser"
+        },
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=3000 --runs=5",
+          "sha": "79bcc8bd",
+          "result": "repeticao da celula de 3000 ms: confirmar p95 94 ms (a rodada final deu 161), recolher 104, abrir 156: com 10 toques o p95 oscila cerca de +-50 ms entre rodadas",
+          "environment": "browser"
+        },
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=comandos --latencies=0 --runs=5 --quality=lite (e --quality=full)",
+          "sha": "79bcc8bd",
+          "result": "latencia 0, p95: leve confirmar 81 / recolher 71 / abrir 146 ms; completo 99 / 114 / 177; automatico 111 / 93 / 153",
           "environment": "browser"
         }
       ],
       "blockingReason": null,
-      "notes": "meta de feedback p95 <= 100 ms nao cumprida em quatro dos cinco toques; mesma causa do V3-PER01",
+      "notes": "meta de feedback p95 <= 100 ms nao cumprida em tres dos cinco toques (confirmar, abrir, recolher); mesma causa do V3-PER01",
       "tests": [
         "delivery-run-dock.behavior: U06 If-Match e versao",
         "delivery-run-plan.integration: U05"
@@ -6787,18 +6832,24 @@
       "requirement": "Sem crescimento sustentado de recursos, degradação contínua ou fila de frames.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "not_run",
-      "acceptance": "not_evaluated",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
-          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=30",
-          "sha": "4149f50b",
-          "result": "30 min no perfil operacao: 1 mapa criado, 1 laco, 0 erros; nos 2.577-2.609 e ouvintes 752 parados entre os minutos 3 e 27; heap 13,9 -> 15,1 MiB nesse trecho (~50 KiB/min) e um degrau unico no minuto 28 (+42 ouvintes, +2,4 MiB) que nao se repete; nenhuma long task do minuto 12 em diante",
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=60",
+          "sha": "43a605de",
+          "result": "60 min no perfil operacao, codigo final: heap sem o instrumento nos pontos comparaveis (mesma camera) 16,8 MiB no minuto 5, 17,3 no 30 e 17,3 ate o 60; censo de ouvintes 712-751 (so ladrilhos do mapa entrando e saindo); nos DOM 2.555-2.601; 1 mapa, 1 laco, 0 erros; rAF p95 16,7-16,8 ms e 1 long task por minuto (a do pan/zoom do roteiro, 56-73 ms) do minuto 15 ao 60; leituras por minuto constantes",
+          "environment": "browser"
+        },
+        {
+          "command": "node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=60 (instrumentado: censo de ouvintes e heap por construtor)",
+          "sha": "94ccb463",
+          "result": "o degrau de ouvintes e o contador jsEventListeners contando ouvinte nao alcancavel ainda nao finalizado (censo parado; contador 751 com 709 alcancaveis; pagina parada alterna 709 <-> 758); a subida de ~50 KiB/min era o proprio instrumento (bench.eventTimings, ~33 KiB/min) e caches que saturam (geometria de rota em 64 chaves; codigo compilado no aquecimento)",
           "environment": "browser"
         }
       ],
       "blockingReason": null,
-      "notes": "inconclusivo: a subida lenta do heap e o degrau do minuto 28 nao estao explicados, e o roteiro manda aumentar a janela. Proximo passo: permanencia de 60 min com instantaneo de heap antes e depois do degrau (node scripts/bench-delivery-scenarios.mjs --scenarios=permanencia --soak-min=60)"
+      "notes": "sem crescimento sustentado, degradacao continua ou fila de quadros: quadro, long tasks e ritmo de leitura iguais do minuto 15 ao 60"
     },
     {
       "id": "V2-P06",
@@ -6961,13 +7012,13 @@
         },
         {
           "command": "node scripts/bench-delivery-dock.mjs --profiles=pequeno,operacao,pico,estresse --runs=5 --warmup=1",
-          "sha": "4149f50b",
-          "result": "1.000 paradas: 11.311 nos (antes 12.881), marcadores limitados a 191 (antes 269); gestos com 22 long tasks, maior 306 ms, 1.964 ms no total (antes 37, 508 e 4.889 ms)",
+          "sha": "43a605de",
+          "result": "1.000 paradas: 11.314 nos, 191 marcadores; rolar, selecionar e digitar 0 long task >= 100 ms (1 de 50 ms no maximo); o pan/zoom do mapa: 22 long tasks, 4 >= 100 ms, maior 302 ms (antes das frentes 22 / 306); script dos gestos 1.155 -> 817 ms e trabalho proprio por quadro 9,5 -> 8,4 ms",
           "environment": "browser"
         }
       ],
       "blockingReason": null,
-      "notes": "ha long task >= 100 ms apos o aquecimento com mil paradas; melhorou 2,5x, nao cumpre",
+      "notes": "a lista e os contadores cumprem (V3-PER03), mas o pan/zoom do Leaflet por software com mil paradas ainda tem long task >= 100 ms e pausa >= 250 ms atribuivel ao mapa (o roteiro manda tratar o SDK tambem). A frente C tirou a releitura e a reestilizacao das mil paradas; o que sobra e o redesenho de ~880 caminhos SVG no moveend do Leaflet e o raster por software. O motor real (Mapbox com GPU) e o V2-P02",
       "tests": [
         "map-engine-lifecycle: H2.3 no maximo 12 pinos ricos com lista textual"
       ]
@@ -7283,8 +7334,8 @@
       "requirement": "Histórico e geometria estável não são repetidos desnecessariamente; bytes medidos.",
       "implementation": "implemented",
       "integration": "integrated",
-      "verification": "failed",
-      "acceptance": "rejected",
+      "verification": "passed",
+      "acceptance": "approved",
       "evidence": [
         {
           "command": "cd services/api && pnpm test:integration --verbose src/delivery/ core-ai/arrival/ channel-logistics-reporter integration-provider-command-replay journey/delivery-journey",
@@ -7297,17 +7348,26 @@
           "result": "delivery-run-dock.behavior 54/54 (o historico nao e lido na montagem nem no poll)"
         },
         {
-          "command": "node --test apps/web/src/lib/o-instantaneo-em-bytes.test.mjs (inc. 7)",
-          "sha": "8f049483",
-          "result": "geometria 80,6% a 90,8% do instantaneo gzip; releitura a cada 30 s e a cada evento de entrega",
+          "command": "cd apps/web && node --test src/lib/o-instantaneo-em-bytes.test.mjs src/lib/o-instantaneo-por-referencia.test.mjs src/lib/a-geometria-por-referencia-no-mapa.behavior.test.mjs",
+          "sha": "43a605de",
+          "result": "releitura por referencia sem geometria: gzip 17.065 -> 3.468 B (pequeno, -79,7%), 105.604 -> 12.595 B (operacao, -88,1%), 436.697 -> 43.875 B (pico, -90%); poll por hora 2.000 -> 406, 12.375 -> 1.476 e 51.175 -> 5.142 KiB; tres releituras nao pedem geometria nem reescrevem fonte do mapa; so a perna nova e pedida; API antiga (400) cai no instantaneo inteiro; historico so com includeReturned (17.041 x 1.263.781 B)",
+          "environment": "unit"
+        },
+        {
+          "command": "cd services/api && npx jest --config ./test/jest-unit.json a-geometria-vem-por-referencia",
+          "sha": "43a605de",
+          "result": "15/15: GET /delivery/map-snapshot?geometry=ref e GET /delivery/map-geometry?refs= (ate 100, delivery.view, escopo da filial, cache imutavel)",
           "environment": "unit"
         }
       ],
       "blockingReason": null,
-      "notes": "a geometria estavel e reenviada em toda releitura (decisao do inc. 7: mudar o contrato da API e dos dois motores fica como proximo passo, com gatilho em performance.md)",
+      "notes": "a geometria estavel viaja uma vez por referencia (hash) e a releitura traz so as referencias; bytes medidos por perfil. Commits 31f84a8a, c30455f7 e 2b73d235",
       "tests": [
         "delivery-run-progress.integration: RUN09 includeReturned",
-        "delivery-run-dock.behavior: V2-P30 nenhuma leitura do historico no poll"
+        "delivery-run-dock.behavior: V2-P30 nenhuma leitura do historico no poll",
+        "o-instantaneo-por-referencia: releitura sem geometria",
+        "a-geometria-por-referencia-no-mapa.behavior: motor e doca recebem o mesmo",
+        "a-geometria-vem-por-referencia.spec: contrato e escopo da API"
       ]
     },
     {
