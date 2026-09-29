@@ -615,14 +615,10 @@ export class CourierRunError extends Error {
   }
 }
 
-/**
- * A MESMA origem que `src/api.ts` resolve — a expressao e copiada letra a
- * letra, e um teste compara os dois arquivos como texto. Importar de la
- * arrastaria o cliente inteiro da loja para dentro deste bundle.
- */
-const API_ROOT = (
-  (import.meta.env?.VITE_API_URL as string | undefined) ?? "/api"
-).replace(/\/+$/, "");
+import { publicApiRoot } from "../public-api-root.ts";
+
+// Shared with the storefront without importing its client into the portal.
+const API_ROOT = publicApiRoot(import.meta.env?.VITE_API_URL);
 
 const BASE = `${API_ROOT}/public/v1`;
 

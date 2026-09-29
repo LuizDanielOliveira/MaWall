@@ -941,9 +941,9 @@ function serverDeclaredCode(payload: unknown, fallback: string): string {
  * `vite.config.ts` — as duas leem a mesma variável justamente para não
  * divergirem.
  */
-const API_ROOT = (
-  (import.meta.env?.VITE_API_URL as string | undefined) ?? "/api"
-).replace(/\/+$/, "");
+import { publicApiRoot } from "./public-api-root.ts";
+
+const API_ROOT = publicApiRoot(import.meta.env?.VITE_API_URL);
 
 const BASE = `${API_ROOT}/public/v1`;
 
