@@ -666,10 +666,11 @@ export function menuViteConfig(document: MenuDocument) {
     build: {
       target: 'es2022',
       /*
-       * A loja usa o Terser nativo do Vite (peer 5.48.0 ja fixado no lock).
-       * Dois passes eliminam estrutura compilada redundante sem retirar
-       * funcionalidades ou textos para caber no teto TOTAL de JS. Propriedades
-       * de contratos/DOM continuam intactas; nenhuma opcao `unsafe` e usada.
+       * A loja usa o Terser nativo do Vite (peer 5.48.0 ja fixado no lock),
+       * seguido da minificacao Oxc do Rolldown configurada abaixo. Os dois
+       * estagios fazem parte do build, antes dos hashes finais dos chunks.
+       * Nenhuma propriedade de contrato/DOM e renomeada, nenhuma opcao unsafe
+       * e usada e nenhum texto funcional e removido. O teto TOTAL segue no gate.
        * O portal preserva Oxc e o script classico 3DS seu minificador proprio.
        */
       minify: document === 'store' ? 'terser' : 'oxc',
@@ -677,6 +678,8 @@ export function menuViteConfig(document: MenuDocument) {
         document === 'store'
           ? {
               ecma: 2022,
+              // O piso versionado em browsers-minimos.md e Safari/iOS 16.4.
+              safari10: false,
               compress: { passes: 2, unsafe: false },
               mangle: { properties: false },
               format: { comments: 'some' },
@@ -734,6 +737,8 @@ export function menuViteConfig(document: MenuDocument) {
          * valor.
          */
         optimization: { inlineConst: { mode: 'all' } },
+        // Mantem a minificacao Oxc apos o hook Terser somente na loja.
+        ...(document === 'store' ? { output: { minify: true } } : {}),
         ...(document === 'courier'
           ? {
               input: {
