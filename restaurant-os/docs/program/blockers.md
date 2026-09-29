@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 6dfcae9271d515e532e73ec30d98add7d90fc4b2
-generated_at: 2026-09-26
+baseline_sha: 9373a79cf9d19d72651df1917e513be1ea02b870
+generated_at: 2026-09-28
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 902
+source_snapshot_drift: 921
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 902 commits atrás de `6dfcae92`.
+> O snapshot está 921 commits atrás de `9373a79c`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -107,6 +107,20 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   avaliação deste candidato. Enquanto isso não for reconciliado no control
   plane, trate a resolução como **declarada, não observada** — a evidência que
   este documento tem contradiz a que a fonte declara.
+- **Observação 29/09 (leitura da sessão local):** Por
+  [leitura de código da faixa 6dfcae92 → 9373a79c](../releases/evidence/analise-faixa-6dfcae92-9373a79c-2026-09-29.md):
+  o manifesto beta
+  [`rel-00-beta-candidate.json`](../releases/rel-00-beta-candidate.json) em
+  `main` diz head `20260923150000_ifood_orders_production_grants` e
+  `migrationCount` 256 (linhas 14 e 17), enquanto
+  `services/api/prisma/migrations` tem 276 diretórios e o último por nome é
+  `20260928170000_sinapse_chegada_resultado`;
+  `scripts/lib/release-candidate.mjs:1040-1046` só valida o formato do head por
+  regex, sem comparar com a pasta. A PR #368 recalcula o `schemaActual` pelo
+  tooling do gate, mas grava `20260926120000`/258, já obsoleto: precisa ser
+  re-medida sobre a main final e mesclada por último. Nenhum blocker trata do
+  manifesto especificamente; a observação fica aqui, no grupo de release scope.
+  Leitura de código, sem produção; a resolução declarada acima não muda.
 
 ### `BLK-SUPPORT-ACCESS-001` · Acesso de suporte agindo como o cliente
 
@@ -394,6 +408,31 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   real. D3 (grant stale vira alerta), D4 (sequência do diário) e D5 (painel de
   autoridade em chunk próprio, #369) estão em PR ou revisão, sem merge. O estado
   não muda.
+- **Observação 29/09 (leitura da sessão local):** Por
+  [leitura de código da faixa 6dfcae92 → 9373a79c](../releases/evidence/analise-faixa-6dfcae92-9373a79c-2026-09-29.md),
+  sem produção. Polling e drain (`integration-sync.service.ts`) ficaram
+  intocados nos 19 commits. A #377 mudou as três varreduras de progresso do
+  canal (`services/api/src/integrations/channel-order-progress.service.ts`):
+  eleição justa por conexão, erro por item e recuo exponencial de 1 a 30 min em
+  memória (`SWEEP_RETRY_BASE_MS`/`SWEEP_RETRY_MAX_MS`, :98-99) para o vínculo
+  recusado por `mayProcessOrder` (:523, só em produção) — depois de corrigir o
+  grant, pedidos já recusados podem levar até 30 min para reportar, sem métrica
+  de `deferred`. O motor de alertas passou a escrever negócio de entregas
+  (`alerts-engine.service.ts:2595` e `:2605`, seis módulos de `../delivery/`
+  importados) na mesma varredura por filial em que roda `checkIfoodGrantExpiry`
+  (:517, antes dos detectores novos em :540-542); o `catch` por filial
+  (:545-563) marca `failed` e abandona o claim se qualquer detector novo lançar,
+  e D3 (#373) entra exatamente nesse motor (o conflito no construtor foi
+  resolvido no merge `c0ce0eef` de 29/09, mantendo `realtime` e `secrets`; a
+  prova de que um detector novo lançando não abandona o claim depois do grant
+  continua por fazer). Gatilhos adiados em `Bill`
+  (`20260927180100_courier_portal_revision_triggers/migration.sql:346-348`)
+  entram no commit de todo pedido iFood (`channel-bill.ts:232-233`); a própria
+  migration admite (:34-41) um deadlock 40P01 residual, sem retry provado. As 18
+  migrations da faixa (uma irreversível, uma com `CREATE INDEX CONCURRENTLY` sem
+  `IF NOT EXISTS`) vão no auto-deploy da API: conferir na Railway se a API
+  convergiu em 9373a79c antes de qualquer merge novo. Continua sem loja
+  autorizada, Verificar acesso, grant ou pedido real; estado inalterado.
 
 ### `BLK-MAPBOX-001` · Tokens restritos e política de geocoding
 
@@ -592,6 +631,20 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   não rodou: o script de 23/09 é privado e depende de o dono autorizar um
   `scripts/psp-payment-readonly.mjs` versionado e o uso em memória de
   `DATABASE_URL` e `SECRETS_MASTER_KEY*` do serviço api. Estado inalterado.
+- **Observação 29/09 (leitura da sessão local):** Por
+  [leitura de código da faixa 6dfcae92 → 9373a79c](../releases/evidence/analise-faixa-6dfcae92-9373a79c-2026-09-29.md):
+  nenhum dos 19 commits toca o trilho Pix ou Mercado Pago. O que muda é o custo
+  de D1 (#374, importador do relatório de liberações e conciliação D+1): na
+  leitura de 28/09 às 23:56 a PR estava CONFLICTING em três arquivos
+  (`SettingsCenter.tsx`, `check-web-design-contract.mjs` e
+  `http-idempotency-route-inventory.spec.ts`) e a migration `20260926180000`
+  precisava de carimbo acima de `20260928170000`; às 00:02 de 29/09 a branch
+  mesclou a main em `85e3b9d7`, com a migration renumerada para
+  `20260929020000_payment_settlement_reconciliation`, e o GitHub voltou a
+  MERGEABLE. O lint-budget da API desceu sete tetos na #377, e as provas de D1
+  (drill de migration, integração Postgres, `gate:local`) precisam repetir sobre
+  a ponta; esta análise não as rodou. A leitura B4 (GET READ ONLY aos pagamentos
+  180817615060 e 180561088968) continua não feita. Estado inalterado.
 
 ### `BLK-BILLING-001` · Packaging e cobrança SaaS
 
@@ -682,6 +735,24 @@ Estados legados do evaluator não são reescritos como nova atestação GO.
   classe no log e no volume) não foi lido. Continuam: endereço da sede, revisão
   jurídica do DPA e do aviso, região no painel e tabletop de incidente. Estado
   inalterado.
+- **Observação 29/09 (leitura da sessão local):** Por
+  [leitura de código da faixa 6dfcae92 → 9373a79c](../releases/evidence/analise-faixa-6dfcae92-9373a79c-2026-09-29.md),
+  sem produção: a #394 passou a enviar o CEP digitado na loja pública a um
+  segundo terceiro, `brasilapi.com.br`
+  (`services/api/src/public-store/brazilian-address.ts:193`; o ViaCEP está em
+  :159), e o [inventário LGPD](../lgpd-inventario-dados-pessoais.md) lista só a
+  Mapbox entre os destinos de endereço (seção 6, linha 324), sem mencionar
+  ViaCEP nem BrasilAPI — falta inventariar os dois subprocessadores de CEP. Dado
+  pessoal novo em texto livre da V3, já inventariado (linhas 216–219):
+  `DeliveryIncident.note`/`.instruction` e `DeliveryIncidentEntry.body` (90 dias
+  depois de encerrada; a correção de destino grava o endereço antigo e o novo no
+  fio) e `DeliveryRunReceiptRevision.countReason` (`schema.prisma:3633`) em
+  tabela append-only (gatilho `DeliveryRunReceiptRevision_append_only` BEFORE
+  UPDATE/DELETE/TRUNCATE em
+  `20260927200000_recibo_da_corrida/migration.sql:201-202`, RESTRICT em
+  `tenant-lifecycle.service.ts:241`, `ARCHIVE_ONLY` por 1.825 dias em
+  `retention-policy.ts:347-353`) — cabe aceite do dono por escrito ou redação na
+  escrita. Estado inalterado.
 
 ### `BLK-OPENAI-001` · Contrato, segredo, custo e canary OpenAI
 

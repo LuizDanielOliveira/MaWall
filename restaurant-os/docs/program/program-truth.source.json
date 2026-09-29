@@ -591,6 +591,13 @@
       "sha": "6dfcae9271d515e532e73ec30d98add7d90fc4b2",
       "evidence": "[leitura dos manifestos](../releases/evidence/recovery-backups-readonly-2026-09-26T05-43-27-559Z.json)",
       "summary": "`verify-recovery-backups-readonly.mjs` às 05:43 UTC com a credencial do watchdog: 1 LIST, 3 GET e 3 HEAD de manifesto, 3 HEAD de dump, zero escrita, zero restore. IDs 9c823354 (25/09), 4a3869bf (24/09) e b753ce24 (23/09), produtor 4a38744e, dumps de ~208 MB cifrados; os logs da Railway mostram COMMITTED nos três dias e watchdog_healthy às 01:46 UTC de 26/09. Os três backups atuais naturais passam de relatados a lidos por manifesto; não há restore, decriptação nem atestação do cron, e allThreeMatchCandidateMigrationHeadAndCount=false."
+    },
+    {
+      "label": "Análise por leitura de código da faixa 6dfcae92 → 9373a79c (PRs #375–#395), 29/09",
+      "result": "LEITURA DE CÓDIGO; 19 commits, 18 migrations (258 → 276, uma irreversível), 11 achados com arquivo e linha; nenhum estado muda",
+      "sha": "9373a79cf9d19d72651df1917e513be1ea02b870",
+      "evidence": "[análise da faixa](../releases/evidence/analise-faixa-6dfcae92-9373a79c-2026-09-29.md)",
+      "summary": "Sessão local em 29/09 lendo a faixa com git log, git show e git merge-tree num worktree LF de 9373a79c; sem Railway, sem teste executado, sem valor de variável. Achados: manifesto beta com head 20260923150000/256 contra 276 na pasta e regex que não compara; ALTER TYPE irreversível em 20260928120100; motor de alertas escrevendo negócio de entregas na varredura que checa o grant do iFood; countReason em tabela append-only ARCHIVE_ONLY 1.825 dias; CEP à BrasilAPI sem inventário LGPD; cast de nome de job fora do union; gatilhos adiados em Bill no commit de todo pedido iFood com deadlock 40P01 admitido; carimbos de migration repetidos. Ausentes: teste pulado, teto de bundle subido, rota sem guarda, catraca de tenant contornada, segredo. A tabela do registro diz o que cada branch da rodada de 26/09 precisou refazer (D1 e D3 estavam CONFLICTING às 23:56 de 28/09 e mesclaram a main até 00:03 de 29/09; D1 e D4 renumeraram a migration; A3 obsoleta e a mesclar por último). NO_GO preservado."
     }
   ],
   "evidenceNotes": [
@@ -1072,6 +1079,10 @@
               [
                 "CONTRADIÇÃO MEDIDA, ainda aberta.",
                 "A fonte declara este blocker resolvido, mas o evaluator executado contra `fb55cc9a` devolve `release_scope_id: null` e reprova seis capabilities com `scoped capability requires a loaded LIVE release scope` (`INT-KERNEL-001`, `SEC-VAULT-001`, `QA-PROVIDER-001`, `OFF-SYNC-001`, `INT-CURSOR-001`, `INT-PROVIDER-MANIFEST-001`). Ou seja: o scope LIVE não é observável na avaliação deste candidato. Enquanto isso não for reconciliado no control plane, trate a resolução como **declarada, não observada** — a evidência que este documento tem contradiz a que a fonte declara."
+              ],
+              [
+                "Observação 29/09 (leitura da sessão local)",
+                "Por [leitura de código da faixa 6dfcae92 → 9373a79c](../releases/evidence/analise-faixa-6dfcae92-9373a79c-2026-09-29.md): o manifesto beta [`rel-00-beta-candidate.json`](../releases/rel-00-beta-candidate.json) em `main` diz head `20260923150000_ifood_orders_production_grants` e `migrationCount` 256 (linhas 14 e 17), enquanto `services/api/prisma/migrations` tem 276 diretórios e o último por nome é `20260928170000_sinapse_chegada_resultado`; `scripts/lib/release-candidate.mjs:1040-1046` só valida o formato do head por regex, sem comparar com a pasta. A PR #368 recalcula o `schemaActual` pelo tooling do gate, mas grava `20260926120000`/258, já obsoleto: precisa ser re-medida sobre a main final e mesclada por último. Nenhum blocker trata do manifesto especificamente; a observação fica aqui, no grupo de release scope. Leitura de código, sem produção; a resolução declarada acima não muda."
               ]
             ],
             "resolution": "RESOLVED_PROVEN",
@@ -1335,6 +1346,10 @@
               [
                 "Observação 26/09 (leitura da sessão local)",
                 "Na [leitura de 26/09](../releases/evidence/release-76f89a87-smoke-2026-09-26.json), a API de produção serve 76f89a87 com head `20260926120000_ifood_merchant_probe_waiver`: a migration da dispensa do Merchant (#360) já está publicada, e o [inventário](../releases/evidence/railway-inventory-76f89a87-2026-09-26.json) mostra API e quatro workers SUCCESS nesse SHA. Por leitura das variáveis ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)): `IFOOD_ORDERS_ENABLED=true` e `INTEGRATION_SYNC_ENABLED=true` nos cinco, `IFOOD_ENABLED=false`, `INTEGRATION_WRITES_ENABLED=false`, `IFOOD_WEBHOOK_ENABLED=false`; `IFOOD_PLATFORM_CLIENT_*` só na API e `IFOOD_PRODUCTION_GRANT_KEY` idêntica nos cinco (booleanos calculados, valor não lido). Continua sem loja autorizada, Verificar acesso, grant ou pedido real. D3 (grant stale vira alerta), D4 (sequência do diário) e D5 (painel de autoridade em chunk próprio, #369) estão em PR ou revisão, sem merge. O estado não muda."
+              ],
+              [
+                "Observação 29/09 (leitura da sessão local)",
+                "Por [leitura de código da faixa 6dfcae92 → 9373a79c](../releases/evidence/analise-faixa-6dfcae92-9373a79c-2026-09-29.md), sem produção. Polling e drain (`integration-sync.service.ts`) ficaram intocados nos 19 commits. A #377 mudou as três varreduras de progresso do canal (`services/api/src/integrations/channel-order-progress.service.ts`): eleição justa por conexão, erro por item e recuo exponencial de 1 a 30 min em memória (`SWEEP_RETRY_BASE_MS`/`SWEEP_RETRY_MAX_MS`, :98-99) para o vínculo recusado por `mayProcessOrder` (:523, só em produção) — depois de corrigir o grant, pedidos já recusados podem levar até 30 min para reportar, sem métrica de `deferred`. O motor de alertas passou a escrever negócio de entregas (`alerts-engine.service.ts:2595` e `:2605`, seis módulos de `../delivery/` importados) na mesma varredura por filial em que roda `checkIfoodGrantExpiry` (:517, antes dos detectores novos em :540-542); o `catch` por filial (:545-563) marca `failed` e abandona o claim se qualquer detector novo lançar, e D3 (#373) entra exatamente nesse motor (o conflito no construtor foi resolvido no merge `c0ce0eef` de 29/09, mantendo `realtime` e `secrets`; a prova de que um detector novo lançando não abandona o claim depois do grant continua por fazer). Gatilhos adiados em `Bill` (`20260927180100_courier_portal_revision_triggers/migration.sql:346-348`) entram no commit de todo pedido iFood (`channel-bill.ts:232-233`); a própria migration admite (:34-41) um deadlock 40P01 residual, sem retry provado. As 18 migrations da faixa (uma irreversível, uma com `CREATE INDEX CONCURRENTLY` sem `IF NOT EXISTS`) vão no auto-deploy da API: conferir na Railway se a API convergiu em 9373a79c antes de qualquer merge novo. Continua sem loja autorizada, Verificar acesso, grant ou pedido real; estado inalterado."
               ]
             ]
           },
@@ -1531,6 +1546,10 @@
               [
                 "Observação 26/09 (leitura da sessão local)",
                 "26/09 ([registro da sessão local](../releases/evidence/owner-reports-2026-09-26-sessao-local.md)): o importador do relatório de liberações e a conciliação D+1 por dia (D1, branch `claude/mp-conciliacao-d1`, PR #374 em rascunho) estão corrigido após revisão adversarial (8cc29c76) e verificado com integração em Postgres real; sem PR, sem merge. A leitura B4 (GET READ ONLY ao Pix 180817615060 e ao cartão 180561088968) não rodou: o script de 23/09 é privado e depende de o dono autorizar um `scripts/psp-payment-readonly.mjs` versionado e o uso em memória de `DATABASE_URL` e `SECRETS_MASTER_KEY*` do serviço api. Estado inalterado."
+              ],
+              [
+                "Observação 29/09 (leitura da sessão local)",
+                "Por [leitura de código da faixa 6dfcae92 → 9373a79c](../releases/evidence/analise-faixa-6dfcae92-9373a79c-2026-09-29.md): nenhum dos 19 commits toca o trilho Pix ou Mercado Pago. O que muda é o custo de D1 (#374, importador do relatório de liberações e conciliação D+1): na leitura de 28/09 às 23:56 a PR estava CONFLICTING em três arquivos (`SettingsCenter.tsx`, `check-web-design-contract.mjs` e `http-idempotency-route-inventory.spec.ts`) e a migration `20260926180000` precisava de carimbo acima de `20260928170000`; às 00:02 de 29/09 a branch mesclou a main em `85e3b9d7`, com a migration renumerada para `20260929020000_payment_settlement_reconciliation`, e o GitHub voltou a MERGEABLE. O lint-budget da API desceu sete tetos na #377, e as provas de D1 (drill de migration, integração Postgres, `gate:local`) precisam repetir sobre a ponta; esta análise não as rodou. A leitura B4 (GET READ ONLY aos pagamentos 180817615060 e 180561088968) continua não feita. Estado inalterado."
               ]
             ]
           },
@@ -1663,6 +1682,10 @@
               [
                 "Observação 26/09 (leitura da sessão local)",
                 "Na [leitura de 26/09](../releases/evidence/owner-reports-2026-09-26-sessao-local.md), `RETENTION_SWEEP_ENABLED=true` e `RETENTION_PURGE_ENABLED=true` nos cinco serviços de backend, `AI_MODE=read-only` nos cinco sem `AI_PROVIDER`, `OPENAI_API_KEY` ou `ANTHROPIC_API_KEY`, e `MAIL_ENABLED=true` na API (valores de flag; nenhum segredo). Das pendências da observação de 25/09, retenção e e-mail passam a lidos como ligados; o efeito da varredura/purga (contagens por classe no log e no volume) não foi lido. Continuam: endereço da sede, revisão jurídica do DPA e do aviso, região no painel e tabletop de incidente. Estado inalterado."
+              ],
+              [
+                "Observação 29/09 (leitura da sessão local)",
+                "Por [leitura de código da faixa 6dfcae92 → 9373a79c](../releases/evidence/analise-faixa-6dfcae92-9373a79c-2026-09-29.md), sem produção: a #394 passou a enviar o CEP digitado na loja pública a um segundo terceiro, `brasilapi.com.br` (`services/api/src/public-store/brazilian-address.ts:193`; o ViaCEP está em :159), e o [inventário LGPD](../lgpd-inventario-dados-pessoais.md) lista só a Mapbox entre os destinos de endereço (seção 6, linha 324), sem mencionar ViaCEP nem BrasilAPI — falta inventariar os dois subprocessadores de CEP. Dado pessoal novo em texto livre da V3, já inventariado (linhas 216–219): `DeliveryIncident.note`/`.instruction` e `DeliveryIncidentEntry.body` (90 dias depois de encerrada; a correção de destino grava o endereço antigo e o novo no fio) e `DeliveryRunReceiptRevision.countReason` (`schema.prisma:3633`) em tabela append-only (gatilho `DeliveryRunReceiptRevision_append_only` BEFORE UPDATE/DELETE/TRUNCATE em `20260927200000_recibo_da_corrida/migration.sql:201-202`, RESTRICT em `tenant-lifecycle.service.ts:241`, `ARCHIVE_ONLY` por 1.825 dias em `retention-policy.ts:347-353`) — cabe aceite do dono por escrito ou redação na escrita. Estado inalterado."
               ]
             ]
           },
