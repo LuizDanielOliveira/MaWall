@@ -67,7 +67,16 @@ describe('distancia cobrada x distancia de planejamento', () => {
 
   afterEach(async () => {
     await tenantFixture.runInTenant(async () => {
+      // As ocorrencias (Entregas V3 4.5) apontam para a entrega com chave
+      // RESTRICT: o fio e a ocorrencia saem antes dela.
+      await prisma.deliveryIncidentEntry.deleteMany({ where: { tenantId } });
+      await prisma.deliveryIncident.deleteMany({ where: { tenantId } });
       await prisma.deliveryOrder.deleteMany({ where: { tenantId } });
+      // O DESPACHO CRIA A CORRIDA (26/09/2026), e a corrida aponta para o
+      // entregador com RESTRICT: ela sai depois das paradas e antes da pessoa.
+      // O plano da corrida (Entregas V3 5.2) restringe a exclusao da corrida.
+      await prisma.deliveryRunPlanRevision.deleteMany({ where: { tenantId } });
+      await prisma.deliveryRun.deleteMany({ where: { tenantId } });
       await prisma.courier.deleteMany({ where: { tenantId } });
       await prisma.order.deleteMany({ where: { tenantId } });
       await prisma.tenant.deleteMany({ where: { id: tenantId } });
@@ -98,6 +107,8 @@ describe('distancia cobrada x distancia de planejamento', () => {
       expect(depoisDoAssign.distanceMeters).toBe(COBRADA);
       expect(depoisDoAssign.plannedLegMeters).toBeGreaterThan(0);
       expect(depoisDoAssign.routeSeq).toBe(1);
+      // Atribuir nao e sair: nenhuma tentativa ainda (Entregas V3).
+      expect(depoisDoAssign.attemptNo).toBe(0);
 
       await delivery.dispatch(
         fixture.tenantId,
@@ -116,6 +127,13 @@ describe('distancia cobrada x distancia de planejamento', () => {
       expect(depoisDoDispatch.plannedLegMeters).toBe(MEDIDA_NO_DESPACHO);
       expect(depoisDoDispatch.etaMinutes).toBe(15);
       expect(depoisDoDispatch.status).toBe('DISPATCHED');
+      // O DESPACHO E A PRIMEIRA TENTATIVA, gravada na mesma escrita que a
+      // corrida (Entregas V3 3.1).
+      expect(depoisDoDispatch.attemptNo).toBe(1);
+      const corrida = await prisma.deliveryRun.findFirstOrThrow({
+        where: { tenantId, courierId: fixture.courierId },
+      });
+      expect(depoisDoDispatch.runId).toBe(corrida.id);
     },
   );
 
@@ -156,53 +174,113 @@ describe('distancia cobrada x distancia de planejamento', () => {
    * A entrega cancelada SAI das contas da Central. Era isto que nao existia:
    * sem escritor de `CANCELLED`, a corrida do cliente que desistiu ficava em
    * `stats.pending` e em `awaitingSettlement` para sempre.
+   *
+   * O ENTREGADOR NAO VOLTA SOZINHO (Entregas V3, 5.1, V3-RUN07b). Ate aqui
+   * este caso afirmava "devolve o entregador": cancelada a unica parada com a
+   * moto na RUA, a pessoa virava AVAILABLE com a mercadoria na garupa e a
+   * corrida sumia do painel. Pela decisao do dono, quem saiu so fica
+   * disponivel quando alguem registra a presenca dele; ate la a corrida fica
+   * no painel como VOLTANDO. O cancelamento ANTES da saida (logo abaixo)
+   * continua devolvendo a pessoa na hora.
    */
-  ti('a entrega cancelada some da Central e devolve o entregador', async () => {
-    const fixture = await seedPendingDelivery(prisma, tenantId);
-    const delivery = buildService(prisma);
+  ti(
+    'a entrega cancelada na rua some da fila, e a corrida fica VOLTANDO ate a presenca',
+    async () => {
+      const fixture = await seedPendingDelivery(prisma, tenantId);
+      const delivery = buildService(prisma);
 
-    await delivery.assign(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      fixture.courierId,
-    );
-    await delivery.dispatch(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-    );
+      await delivery.assign(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        fixture.courierId,
+      );
+      await delivery.dispatch(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+      );
 
-    const resultado = await delivery.cancelDelivery(
-      fixture.tenantId,
-      fixture.branchId,
-      fixture.deliveryId,
-      { reason: 'Cliente desistiu pelo telefone' },
-      'gerente-integration',
-    );
-    expect(resultado.courierReleased).toBe(true);
+      const resultado = await delivery.cancelDelivery(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        { reason: 'Cliente desistiu pelo telefone' },
+        'gerente-integration',
+      );
+      expect(resultado.courierReleased).toBe(false);
 
-    const cancelada = await prisma.deliveryOrder.findFirstOrThrow({
-      where: { id: fixture.deliveryId },
-    });
-    expect(cancelada.status).toBe('CANCELLED');
-    expect(cancelada.cancelReason).toBe('Cliente desistiu pelo telefone');
-    expect(cancelada.cancelledById).toBe('gerente-integration');
-    expect(cancelada.cancelledAt).not.toBeNull();
+      const cancelada = await prisma.deliveryOrder.findFirstOrThrow({
+        where: { id: fixture.deliveryId },
+      });
+      expect(cancelada.status).toBe('CANCELLED');
+      expect(cancelada.cancelReason).toBe('Cliente desistiu pelo telefone');
+      expect(cancelada.cancelledById).toBe('gerente-integration');
+      expect(cancelada.cancelledAt).not.toBeNull();
 
-    const courier = await prisma.courier.findFirstOrThrow({
-      where: { id: fixture.courierId },
-    });
-    expect(courier.status).toBe('AVAILABLE');
+      const courier = await prisma.courier.findFirstOrThrow({
+        where: { id: fixture.courierId },
+      });
+      expect(courier.status).toBe('ON_ROUTE');
 
-    const overview = await delivery.overview(
-      fixture.tenantId,
-      fixture.branchId,
-    );
-    expect(overview.stats.pending).toBe(0);
-    expect(overview.stats.awaitingSettlement).toBe(0);
-    expect(overview.deliveries).toHaveLength(0);
-  });
+      const overview = await delivery.overview(
+        fixture.tenantId,
+        fixture.branchId,
+      );
+      expect(overview.stats.pending).toBe(0);
+      expect(overview.stats.awaitingSettlement).toBe(0);
+      expect(overview.deliveries).toHaveLength(0);
+      expect(overview.runs).toEqual([
+        expect.objectContaining({
+          id: cancelada.runId,
+          phase: 'RETURNING',
+          stopIds: [fixture.deliveryId],
+        }),
+      ]);
+    },
+  );
+
+  ti(
+    'a entrega cancelada ANTES de sair devolve o entregador na hora',
+    async () => {
+      const fixture = await seedPendingDelivery(prisma, tenantId);
+      const delivery = buildService(prisma);
+
+      await delivery.assign(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        fixture.courierId,
+      );
+      await prisma.courier.updateMany({
+        where: {
+          id: fixture.courierId,
+          tenantId: fixture.tenantId,
+          branchId: fixture.branchId,
+        },
+        data: { status: 'ON_ROUTE' },
+      });
+
+      const resultado = await delivery.cancelDelivery(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        { reason: 'Cliente desistiu pelo telefone' },
+        'gerente-integration',
+      );
+      expect(resultado.courierReleased).toBe(true);
+      const courier = await prisma.courier.findFirstOrThrow({
+        where: { id: fixture.courierId },
+      });
+      expect(courier.status).toBe('AVAILABLE');
+      const overview = await delivery.overview(
+        fixture.tenantId,
+        fixture.branchId,
+      );
+      expect(overview.deliveries).toHaveLength(0);
+      expect(overview.runs).toEqual([]);
+    },
+  );
 
   ti(
     'tirar o entregador devolve a entrega para a fila de pendentes',

@@ -53,7 +53,7 @@ import { RealtimeService } from '../realtime/realtime.service';
  * POR QUE NAO EXISTE O DEGRAU 4
  * ================================================================
  *
- * 28 modelos apontam para `Tenant` com `onDelete: Restrict` neste schema. O
+ * 29 modelos apontam para `Tenant` com `onDelete: Restrict` neste schema. O
  * banco RECUSA a remocao, e recusa exatamente nas tabelas onde mora a prova de
  * que dinheiro entrou: fatura, pagamento, evento de cobranca, estorno, evento
  * do event store, chave de idempotencia, run de retencao. Um `tenant.delete()`
@@ -221,7 +221,7 @@ export function tenantLifecycleConfirmation(
 }
 
 /**
- * OS 28 MODELOS QUE O BANCO SE RECUSA A DEIXAR APAGAR.
+ * OS 29 MODELOS QUE O BANCO SE RECUSA A DEIXAR APAGAR.
  *
  * Esta lista nao e decorativa: e a resposta que a tela mostra quando alguem
  * procura o botao "excluir". Ela e conferida contra o schema no gate de
@@ -236,6 +236,9 @@ const TENANT_DELETE_RESTRICTED_MODELS = [
   'BillingPayment',
   'DataRetentionHold',
   'DataRetentionRun',
+  // O recibo da corrida, revisao a revisao (Entregas V3 6.1): evidencia de
+  // dinheiro recebido na porta, so de acrescimo.
+  'DeliveryRunReceiptRevision',
   'EventStoreEntry',
   'IdempotencyKey',
   'ImpactMetricRollup',
@@ -270,7 +273,7 @@ export function describeTenantDeletionRefusal(): TenantDeletionRefusal {
   return {
     code: 'TENANT_DELETE_REFUSED',
     message:
-      'A exclusao total de um cliente nao existe neste sistema. Vinte e oito tabelas apontam para a conta com recusa de remocao no proprio banco, e sao exatamente as que guardam fatura, pagamento, estorno e trilha de evento — a prova fiscal que a lei obriga a manter. O degrau mais fundo disponivel e a anonimizacao: o dado pessoal e eliminado e o registro financeiro permanece.',
+      'A exclusao total de um cliente nao existe neste sistema. Vinte e nove tabelas apontam para a conta com recusa de remocao no proprio banco, e sao exatamente as que guardam fatura, pagamento, estorno e trilha de evento — a prova fiscal que a lei obriga a manter. O degrau mais fundo disponivel e a anonimizacao: o dado pessoal e eliminado e o registro financeiro permanece.',
     restrictedModels: TENANT_DELETE_RESTRICTED_MODELS,
     closestAvailableStep: 'ANONYMIZE',
   };
@@ -414,11 +417,34 @@ const REDACT_DELIVERY_ORDER = {
   // a ida e deixar a volta seria anonimizar metade do caminho. `Prisma.DbNull`
   // como o vizinho — coluna Json nao aceita `null` de JS aqui.
   returnGeometry: Prisma.DbNull,
+  // A coordenada da casa no momento em que a perna foi medida (Entregas V3
+  // 5.2): a mesma casa de `latitude`/`longitude`, redigida junto.
+  legTargetLatitude: null,
+  legTargetLongitude: null,
   // "entregue ao porteiro Joao": a prova de entrega em texto livre nomeia quem
   // recebeu — as vezes um terceiro que nunca comprou nada. Mesma varredura de
   // 02/09/2026.
   deliveryProofNote: null,
 } satisfies Prisma.DeliveryOrderUpdateManyMutationInput;
+
+/*
+ * A OCORRENCIA DA ENTREGA (Entregas V3 4.4) fica — ela explica a volta da
+ * mercadoria e o conflito de pagamento que o razao registrou —, e o texto
+ * livre sai. Duas escritas porque a CHECK da instrucao exige texto quando ha
+ * instrucao registrada: a nota vira nula em todas; a instrucao vira marcador so
+ * onde havia instrucao.
+ */
+const REDACT_DELIVERY_INCIDENT_NOTE = {
+  note: null,
+} satisfies Prisma.DeliveryIncidentUpdateManyMutationInput;
+
+const REDACT_DELIVERY_INCIDENT_INSTRUCTION = {
+  instruction: M,
+} satisfies Prisma.DeliveryIncidentUpdateManyMutationInput;
+
+const REDACT_DELIVERY_INCIDENT_ENTRY = {
+  body: null,
+} satisfies Prisma.DeliveryIncidentEntryUpdateManyMutationInput;
 
 const REDACT_RESERVATION = {
   name: M,
@@ -502,9 +528,15 @@ export const TENANT_ANONYMIZATION_COLUMNS: Record<string, readonly string[]> = {
   CustomerNote: ['note', 'createdBy'],
   PublicOrderTicket: Object.keys(REDACT_PUBLIC_ORDER_TICKET),
   DeliveryOrder: Object.keys(REDACT_DELIVERY_ORDER),
+  DeliveryIncident: [
+    ...Object.keys(REDACT_DELIVERY_INCIDENT_NOTE),
+    ...Object.keys(REDACT_DELIVERY_INCIDENT_INSTRUCTION),
+  ],
+  DeliveryIncidentEntry: Object.keys(REDACT_DELIVERY_INCIDENT_ENTRY),
   DeliveryProofPhoto: ['bytes', 'latitude', 'longitude'],
   CourierRunToken: ['lastLatitude', 'lastLongitude', 'tokenHash'],
   CourierDeliveryTrace: ['outbound', 'returning'],
+  DeliveryRunPlanRevision: ['startPoint', 'legs', 'reasonNote'],
   Reservation: Object.keys(REDACT_RESERVATION),
   WaitlistEntry: Object.keys(REDACT_WAITLIST),
   Order: Object.keys(REDACT_ORDER),
@@ -926,6 +958,9 @@ export class TenantLifecycleService {
     rows.CourierDeliveryTrace = (
       await tx.courierDeliveryTrace.deleteMany({ where: { tenantId } })
     ).count;
+    rows.DeliveryRunPlanRevision = (
+      await tx.deliveryRunPlanRevision.deleteMany({ where: { tenantId } })
+    ).count;
 
     rows.Customer = (
       await tx.customer.updateMany({
@@ -943,6 +978,22 @@ export class TenantLifecycleService {
       await tx.deliveryOrder.updateMany({
         where: { tenantId },
         data: REDACT_DELIVERY_ORDER,
+      })
+    ).count;
+    rows.DeliveryIncident = (
+      await tx.deliveryIncident.updateMany({
+        where: { tenantId },
+        data: REDACT_DELIVERY_INCIDENT_NOTE,
+      })
+    ).count;
+    await tx.deliveryIncident.updateMany({
+      where: { tenantId, instruction: { not: null } },
+      data: REDACT_DELIVERY_INCIDENT_INSTRUCTION,
+    });
+    rows.DeliveryIncidentEntry = (
+      await tx.deliveryIncidentEntry.updateMany({
+        where: { tenantId },
+        data: REDACT_DELIVERY_INCIDENT_ENTRY,
       })
     ).count;
     rows.Reservation = (

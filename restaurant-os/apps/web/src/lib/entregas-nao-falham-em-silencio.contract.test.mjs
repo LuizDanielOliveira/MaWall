@@ -41,6 +41,12 @@ const semComentarios = (texto) =>
 const tela = semComentarios(
   ler(lib, "..", "components", "delivery", "RoutesDeliveries.tsx"),
 );
+// O modal de acerto saiu da tela para um chunk proprio (Entregas V3 5.4):
+// as mesmas perguntas, feitas ao arquivo dele.
+const modalAcerto = semComentarios(
+  ler(lib, "..", "components", "delivery", "DeliverySettlementModal.tsx"),
+);
+const telaDaCentral = tela;
 const clienteApi = semComentarios(ler(lib, "api.ts"));
 const folha = ler(lib, "..", "components", "delivery", "delivery-v2.css");
 const controlador = ler(
@@ -61,8 +67,19 @@ const servico = ler(
 );
 const dto = ler(raiz, "services", "api", "src", "delivery", "delivery.dto.ts");
 const portao = ler(raiz, "scripts", "check-web-browser-quality.mjs");
-const ptBR = ler(lib, "..", "i18n", "locales", "pt-BR.ts");
-const enUS = ler(lib, "..", "i18n", "locales", "en-US.ts");
+/*
+ * Nucleo + parte `delivery`: desde 27/09/2026 os ramos de `delivery` que so a
+ * Central le (routes, settlement, dock...) moram em
+ * `parts/<locale>.delivery.ts`. O texto e o mesmo de antes, em dois arquivos
+ * — inclusive para as AUSENCIAS que este contrato afirma.
+ */
+const catalogoDaCentral = (idioma) =>
+  [
+    ler(lib, "..", "i18n", "locales", `${idioma}.ts`),
+    ler(lib, "..", "i18n", "locales", "parts", `${idioma}.delivery.ts`),
+  ].join("\n");
+const ptBR = catalogoDaCentral("pt-BR");
+const enUS = catalogoDaCentral("en-US");
 
 /* ------------------------ nenhuma recusa em silencio -------------------- */
 
@@ -318,9 +335,8 @@ test("o fixture do portao tem uma entrega ATRIBUIDA e versao em todas", () => {
  */
 
 test("o modal de acerto pede o RESTANTE, nunca o total do pedido", () => {
-  const modal = tela.slice(
-    tela.indexOf("function DeliverySettlementModal("),
-    tela.indexOf("const ActiveRow = memo("),
+  const modal = modalAcerto.slice(
+    modalAcerto.indexOf("function DeliverySettlementModal("),
   );
   assert.ok(modal.length > 0, "o modal de acerto sumiu do arquivo");
 
@@ -359,9 +375,16 @@ test("o servidor manda o estado de pagamento da conta, e nunca zero inventado", 
     "delivery",
     "delivery.service.ts",
   );
+  /*
+   * O select do pedido cresceu em 26/09/2026: alem da conta, a corrida
+   * (`runs[]`) le `origin` e `channelLink.prepaid` para nao cobrar na porta o
+   * que o marketplace ja recebeu. O pino continua exigindo a CONTA com os dois
+   * numeros — e o que o DTO precisa para "quanto falta" — e deixa de exigir
+   * que ela seja a unica chave do select.
+   */
   assert.match(
     servicoDelivery,
-    /order: \{\s*select: \{ bill: \{ select: \{ totalCents: true, paidCents: true \} \} \},?\s*\},/,
+    /order: \{\s*select: \{\s*bill: \{ select: \{ totalCents: true, paidCents: true \} \},/,
     "sem a conta no select, o DTO nao tem como saber quanto falta",
   );
   assert.match(
@@ -602,7 +625,7 @@ test("desistir exige motivo, e o minimo e o do servidor", () => {
 
 test("os dois catalogos dizem as mesmas coisas sobre desistir", () => {
   for (const arquivo of ["pt-BR.ts", "en-US.ts"]) {
-    const catalogo = ler(lib, "..", "i18n", "locales", arquivo);
+    const catalogo = catalogoDaCentral(arquivo.replace(/\.ts$/, ""));
     for (const chave of [
       "cancel:",
       "cancelTitle:",
@@ -645,7 +668,7 @@ const triagemTipos = ler(
 );
 const linhaPendente = tela.slice(
   tela.indexOf("const DeliveryRow = memo("),
-  tela.indexOf("function DeliverySettlementModal("),
+  tela.indexOf("const ActiveRow = memo("),
 );
 const listas = tela.slice(
   tela.indexOf("const DeliveryLists = memo("),
@@ -764,14 +787,35 @@ test("o filtro de status e a ABA, com aria-pressed, tom e alvo de 44px", () => {
   assert.match(chip, /type="button"/);
   assert.match(chip, /aria-pressed=\{active\}/);
   assert.match(chip, /data-tone=\{tone\}/);
+  /* QUATRO ABAS desde 26/09/2026: "Saidas", "Na rua", "Recolher" e
+     "Entregues". "Recolher" e a custodia do dinheiro na volta — uma vista de
+     TRABALHO, com um comando proprio (recolher a corrida), nao um segundo
+     recorte do historico; e por isso ela e aba e nao filtro dentro de
+     "Entregues". O dinheiro parado continua sem filtrar nada. */
   assert.equal(
     (tela.match(/<QueueTab\b/g) ?? []).length,
-    3,
-    "pendentes, em rota e entregues hoje filtram; o dinheiro parado nao",
+    4,
+    "saidas, na rua, recolher e entregues filtram; o dinheiro parado nao",
   );
   /* E o gemeo nao volta: um `StatFilter` novo seria a duplicacao de novo. */
   assert.doesNotMatch(tela, /<StatFilter\b/);
-  for (const tom of ["pending", "dispatched", "delivered"]) {
+  /* A DOCA EM ANDARES (27/09/2026): a fileira tem as TRES etapas de trabalho
+     e so elas (a quarta quebrava a grade de tres e caia sozinha na linha de
+     baixo — foto do dono); "Entregues" e o livro do dia e mora no cabecalho,
+     ao lado do titulo. */
+  const fileira = tela.slice(
+    tela.indexOf('className="rd-tabs"'),
+    tela.indexOf("</div>", tela.indexOf('className="rd-tabs"')),
+  );
+  assert.equal((fileira.match(/<QueueTab\b/g) ?? []).length, 3);
+  assert.doesNotMatch(fileira, /tone="delivered"/);
+  const cabecalho = tela.slice(
+    tela.indexOf('<header className="rd-dock-header">'),
+    tela.indexOf("</header>", tela.indexOf('<header className="rd-dock-header">')),
+  );
+  assert.match(cabecalho, /<QueueTab\s+tone="delivered"/);
+  assert.doesNotMatch(tela, /rd-dock-count|rd-dock-kicker/);
+  for (const tom of ["pending", "dispatched", "collect", "delivered"]) {
     assert.ok(tela.includes(`tone="${tom}"`), `a aba ${tom} perdeu o tom`);
     assert.match(
       folha,
@@ -825,9 +869,11 @@ test("o filtro de status e a ABA, com aria-pressed, tom e alvo de 44px", () => {
     /\.rd-tab\[aria-pressed="true"\]\[data-zero\] \{\s*--rd-tone: var\(--ros-text-soft\);/,
   );
   // O filtro e uma dimensao a MAIS sobre busca e entregador, nunca no lugar.
+  /* "Recolher" (26/09/2026) e a terceira vista que RECORTA: a expressao
+     ganhou um termo e quebrou linha; a regra e a mesma. */
   assert.match(
     listas,
-    /statusFilter === "DISPATCHED" \|\| statusFilter === "DELIVERED"/,
+    /statusFilter === "COLLECT" \|\|\s*statusFilter === "DISPATCHED" \|\|\s*statusFilter === "DELIVERED"/,
   );
   assert.match(listas, /courierId: courierFilter,/);
   // "Entregues hoje" inclui quem ja voltou: o filtro liga o historico do
@@ -842,16 +888,21 @@ test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
    * "Entregues" sao um fio com a contagem DO SERVIDOR (`stats` do overview,
    * o mesmo numero do contador do topo) — nunca a contagem da pagina.
    */
-  assert.equal((tela.match(/className="rd-band-head"/g) ?? []).length, 2);
+  /*
+   * TRES FIOS desde 26/09/2026: "Na rua", "Recolher" e "Entregues". A fila
+   * de saida continua sem cabecalho. A faixa "Voltando" (entregues sem
+   * retorno) deixou de existir como lista de PARADAS: quem volta e a
+   * CORRIDA, e ela mora em "Recolher" como cartao — a vista e decidida em
+   * `delivery-dock-views.ts` (`viewOf`), por fato do servidor.
+   */
+  assert.equal((tela.match(/className="rd-band-head"/g) ?? []).length, 3);
   assert.match(tela, /data-band="queue"/);
   assert.match(tela, /data-band="dispatched"/);
-  assert.match(tela, /data-band=\{home \? "returning" : "delivered"\}/);
+  assert.match(tela, /data-band="collect"/);
+  assert.match(tela, /data-band="delivered"/);
+  assert.doesNotMatch(tela, /data-band="returning"/);
   assert.match(tela, /counts: DeliveryOverview\["stats"\] \| undefined;/);
-  assert.match(listas, /bandCount\(dispatched\.length, counts\.dispatched\)/);
-  assert.match(
-    listas,
-    /home \? counts\.awaitingReturn : counts\.deliveredToday/,
-  );
+  assert.match(listas, /bandCount\(done\.length, counts\.deliveredToday\)/);
   assert.doesNotMatch(
     listas,
     /bandCount\([a-z]+\.length, [a-z]+All\.length\)/,
@@ -861,23 +912,50 @@ test("os cabecalhos de faixa contam o conjunto verdadeiro", () => {
   assert.match(folha, /\.rd-band-head i \{\s*flex: 1;/);
   /* "EM ROTA · 2 ————" (mockup): a contagem cola no rotulo e a linha vem
      por ultimo, preenchendo o resto. */
-  /* O FIO GANHOU UM SEGUNDO NUMERO (19/09/2026): quantas MOTOS a faixa
-     desenhou. Ele entra ENTRE a contagem do servidor e a linha — a contagem
-     continua colada no rotulo e a linha continua por ultimo, preenchendo o
-     resto. E ele e da FAIXA (`runBands.onRoute`), nunca do snapshot: contar
-     corridas que esta faixa nao desenhou seria o mesmo erro de contar a
-     pagina no lugar do servidor, de cabeca para baixo. */
+  /*
+   * O FIO DAS CORRIDAS DIZ A UNIDADE (26/09/2026): "3 corridas · 7 paradas".
+   * O numero de 19/09 ("· 2 motos", so quando havia agrupamento) virou a
+   * contagem principal, porque a faixa agora DESENHA corridas, nao paradas:
+   * um numero sem unidade ao lado de cartoes de corrida seria lido como
+   * paradas por metade dos operadores e como motos pela outra metade. As
+   * duas contagens vem da MESMA projecao que a lista desenha
+   * (`countRuns`), e o instantaneo do mapa traz todas as entregas vivas da
+   * filial numa consulta so — por isso contar a projecao e contar o
+   * servidor, e por isso o "N de M" com filtro continua verdadeiro.
+   */
+  /* O rotulo da faixa repete a aba pressionada: desde 27/09/2026 fica so
+     para leitor de tela (o cabecalho continua dizendo "Na rua · 3
+     corridas"), e a contagem abre a linha na vista. */
   assert.match(
     listas,
-    /<span>\{t\("delivery\.routes\.tabDispatched"\)\}<\/span>\s*\{counts && <b>\{bandCount\(dispatched\.length, counts\.dispatched\)\}<\/b>\}\s*\{bandRuns\(runBands\.onRoute, dispatched\.length\)\}\s*<i aria-hidden="true" \/>/,
+    /<span className="ros-sr-only">\s*\{t\("delivery\.routes\.tabDispatched"\)\}\s*<\/span>\s*<b>\{runsHead\(onRoadFiltered, onRoadAll\)\}<\/b>\s*<i aria-hidden="true" \/>/,
   );
-  /* E ele so fala quando tem o que dizer: sete entregas em sete motos nao
-     ganham "· 7 motos" ao lado de "· 7". */
-  assert.match(listas, /clusters\.length > 0 && clusters\.length < rows \?/);
   assert.match(
-    folha,
-    /\.rd-band-head b::before \{\s*content: "·";\s*margin-inline-end: var\(--ros-space-2\);/,
+    listas,
+    /<span className="ros-sr-only">\s*\{t\("delivery\.routes\.tabCollect"\)\}\s*<\/span>\s*<b>\{runsHead\(collectFiltered, collectAll\)\}<\/b>/,
   );
+  assert.match(
+    listas,
+    /<span className="ros-sr-only">\s*\{t\("delivery\.routes\.tabDelivered"\)\}\s*<\/span>/,
+  );
+  /* "37" solto nao diz o que conta: o fio do historico leva a unidade. */
+  assert.match(listas, /t\("delivery\.dock\.countDelivered", \{ count: total \}\)/);
+  assert.match(
+    listas,
+    /t\("delivery\.dock\.runsCount", \{ count: allCounts\.runs \}\)/,
+    "a unidade 'corridas' e do catalogo, com plural",
+  );
+  assert.match(
+    listas,
+    /t\("delivery\.dock\.stopsCount", \{ count: stops \}\)/,
+    "a unidade 'paradas' e do catalogo, com plural",
+  );
+  /* E o atraso do retorno continua sendo do SERVIDOR, agora no fio de
+     "Recolher": a tela repete `awaitingReturnLate`, nunca subtrai datas. */
+  assert.match(listas, /counts && counts\.awaitingReturnLate > 0 && \(/);
+  /* Sem o rotulo visivel, o ponto que colava a contagem nele abriria a
+     linha sozinho ("· 3 corridas"): ele saiu junto. */
+  assert.doesNotMatch(folha, /\.rd-band-head b::before/);
   /*
    * A PREMISSA do "N de M" com filtro: N e o que a pagina mostra do recorte,
    * e so e verdadeiro porque o snapshot do mapa traz TODAS as entregas vivas
@@ -1242,15 +1320,39 @@ test("sob o filtro 'entregues hoje' a lista mostra o mesmo dia que o numero cont
    * procura quem ja acertou. O ramo do FILTRO nao muda: "entregues hoje"
    * conta pelo relogio da porta, que e o que a frase quer dizer.
    */
+  /*
+   * O RAMO DE FORA DO FILTRO SAIU (26/09/2026) — junto com a faixa que ele
+   * alimentava. "Voltando" era uma lista de PARADAS entregues sem retorno,
+   * e a parada nunca foi a unidade certa para "quem esta voltando": quem
+   * volta e a CORRIDA (uma moto, N paradas, um retorno, um recolhimento).
+   * Ela virou cartao em "Recolher", e o que decide se uma corrida esta
+   * voltando, na loja ou com acerto pendente e `viewOf` em
+   * `delivery-dock-views.ts` — SO por fato do servidor (`phase`,
+   * `collect.eligible`, `courierReportedReturnAt`, `returnLate`,
+   * `settlementPendingReason`), nunca por `settledAt` deduzido na tela.
+   * Sob DELIVERED, o historico continua contando pelo relogio da porta.
+   */
   assert.match(
     listas,
-    /statusFilter === "DELIVERED"\s*\? delivery\.deliveredAt !== null &&\s*Date\.parse\(delivery\.deliveredAt\) >= localDayStartMs\(\)/,
-    "sob DELIVERED, `deliveredAt` no dia civil local do navegador (o do balcao)",
+    /statusFilter === "DELIVERED"\s*\? deliveries\.filter\(\s*\(delivery\) =>\s*delivery\.status === "DELIVERED" &&\s*delivery\.deliveredAt !== null &&\s*Date\.parse\(delivery\.deliveredAt\) >= localDayStartMs\(\),?\s*\)\s*: EMPTY_DELIVERIES,/,
+    "sob DELIVERED, `deliveredAt` no dia civil local do navegador (o do balcao); fora dele, nada",
   );
-  assert.match(
+  assert.doesNotMatch(
     listas,
-    /!delivery\.returnedAt && delivery\.settledAt !== null\)/,
-    "fora do filtro, so quem nao voltou E ja teve o dinheiro conferido",
+    /delivery\.settledAt !== null/,
+    "a tela nao deduz mais 'voltando' de settledAt: a vista da corrida e do servidor",
+  );
+  const vistas = ler(lib, "..", "components", "delivery", "delivery-dock-views.ts");
+  assert.match(vistas, /if \(run\.phase === "CLOSED"\) return "closed";/);
+  assert.match(vistas, /if \(run\.settlementPendingReason\) return "collect";/);
+  assert.match(vistas, /if \(run\.phase === "AT_STORE"\) return "collect";/);
+  assert.match(vistas, /if \(run\.collect\?\.eligible\) return "collect";/);
+  assert.match(vistas, /if \(run\.courierReportedReturnAt\) return "collect";/);
+  assert.match(vistas, /if \(run\.returnLate\) return "collect";/);
+  assert.doesNotMatch(
+    vistas,
+    /settledAt/,
+    "a projecao das vistas nao le settledAt: presenca e custodia vem do servidor",
   );
   assert.match(telaCrua, /o navegador que abre esta tela e o do balcao/);
 });
@@ -1267,6 +1369,14 @@ test("o dinheiro parado e leitura: a regra existe e nao tem hover nem pressionad
    * `.rd-stat.is-info` para `.rd-dock-money`; a regra, nao.
    */
   assert.match(tela, /<div\s+className="rd-dock-money"/);
+  /* So em Saidas e so com valor (27/09/2026): "R$ 0,00" sobre a fila limpa
+     pedia atencao para o nada, e em "Na rua"/"Recolher" o numero falava de
+     outra lista. */
+  assert.match(
+    tela,
+    /const showMoney =\s*statusFilter === "PENDING" && Boolean\(stats\?\.pendingValueCents\);/,
+  );
+  assert.match(tela, /\{showMoney && stats && \(\s*<div className="rd-dock-money">/);
   assert.match(
     bloco(folha, '[data-ui-version="2"] .rd-dock-money {'),
     /cursor: default;/,
@@ -1347,7 +1457,19 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
    * `is-pressed`. Sem um `.classe.is-pressed::after` na folha o handler roda
    * para nada; uma regra sem handler e brasa que nunca acende. Mesma tecnica
    * do contrato de Conta (conta-o-que-falta-entrar.contract.test.mjs).
+   *
+   * A TELA INCLUI O PAINEL DO ENSAIO, que virou modulo proprio sob demanda em
+   * 28/09/2026 (`RouteSimulationPanel.tsx`, Entregas V3 5.6): o `.rd-sim-close`
+   * dele continua desenhado por esta folha. E o modal de acerto, que saiu
+   * para um chunk proprio no 5.4 (`DeliverySettlementModal.tsx`).
    */
+  const tela = [
+    telaDaCentral,
+    modalAcerto,
+    semComentarios(
+      ler(lib, "..", "components", "delivery", "RouteSimulationPanel.tsx"),
+    ),
+  ].join("\n");
   const GATILHO = "onPointerDown={emberPointerDown}";
   const classesDaTag = (tag) => {
     const i = tag.indexOf("className=");
@@ -1503,8 +1625,10 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
 });
 
 test("a fila limpa e uma silhueta sem caixa; so o vazio do mapa tem caixa", () => {
-  /* Tres vazios de fila (fila de saida, em rota, entregues), nenhum em caixa. */
-  assert.equal((tela.match(/className="rd-empty"/g) ?? []).length, 3);
+  /* Quatro vazios de fila (fila de saida, na rua, recolher, entregues),
+     nenhum em caixa. "Recolher" ganhou o seu em 26/09/2026: "Nenhuma corrida
+     para recolher agora." — dito em palavras, so com instantaneo valido. */
+  assert.equal((tela.match(/className="rd-empty"/g) ?? []).length, 4);
   assert.match(tela, /className="rd-map-empty"/);
   assert.match(
     tokens,
@@ -1718,9 +1842,12 @@ test("o Leaflet emite os mesmos sinais de movimento que o Mapbox, pelos mesmos c
     leaflet,
     /function setVehicleMoving\(vehicle: Vehicle, nextMoving: boolean\) \{\s*if \(vehicle\.moving === nextMoving\) return;/,
   );
+  // 26/09/2026: o criterio mora em `inMotion`, que tambem mantem o laco vivo
+  // (antes o laco do Leaflet seguia acordado com `simSpeed` 0). Mesmo criterio
+  // do Mapbox, agora nos dois usos.
   assert.match(
     leaflet,
-    /setVehicleMoving\(\s*vehicle,\s*fraction < 1 && simSpeed > 0 && vehicle\.total > 0 && !reduceMotion,\s*\);/,
+    /const inMotion = fraction < 1 && simSpeed > 0 && vehicle\.total > 0;\s*moving \|\|= inMotion;\s*setVehicleMoving\(vehicle, inMotion && !reduceMotion\);/,
   );
   // 2. chegada: `fraction` cruza 1 nesta vida do laco.
   assert.match(
@@ -1778,7 +1905,7 @@ test("os quatro dialogos nascem no toque, na mola do sistema, e param sem movime
   const gancho =
     /useLayoutEffect\(\(\) => \{\s*if \(dialogRef\.current\) applyPressOrigin\(dialogRef\.current\);\s*\}, \[\]\);/;
   for (const [nome, fonte] of [
-    ["acerto de contas", tela],
+    ["acerto de contas", modalAcerto],
     ["entregadores", entregadores],
     ["entregador do iFood", ifood],
     ["nova entrega", novaEntrega],
@@ -1852,8 +1979,8 @@ test("os quatro dialogos nascem no toque, na mola do sistema, e param sem movime
 
 test("o acerto de contas e superficie plana por token, com o total em mono e o metodo no tom", () => {
   /* O tom vem do `data-method` que a tela emite; um tom por metodo. */
-  assert.match(tela, /data-method=\{option\.tone\}/);
-  assert.match(tela, /aria-pressed=\{selected\}/);
+  assert.match(modalAcerto, /data-method=\{option\.tone\}/);
+  assert.match(modalAcerto, /aria-pressed=\{selected\}/);
   for (const metodo of ["cash", "pix", "card", "voucher", "prepaid"]) {
     assert.match(
       folha,
@@ -1894,7 +2021,7 @@ test("o acerto de contas e superficie plana por token, com o total em mono e o m
   }
   assert.equal(
     (
-      tela.match(
+      modalAcerto.match(
         /className="rd-settlement-action(?: is-primary)?"\s*onPointerDown=\{emberPointerDown\}/g,
       ) ?? []
     ).length,
@@ -2430,7 +2557,7 @@ test("a espera pelo codigo vai para a BORDA ESQUERDA, nunca no vermelho da marca
 
 test("os dois catalogos dizem as mesmas coisas sobre o codigo da porta", () => {
   for (const arquivo of ["pt-BR.ts", "en-US.ts"]) {
-    const catalogo = ler(lib, "..", "i18n", "locales", arquivo);
+    const catalogo = catalogoDaCentral(arquivo.replace(/\.ts$/, ""));
     for (const chave of [
       "codeWaiting:",
       "codeReasonHighValue:",

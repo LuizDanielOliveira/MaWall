@@ -297,10 +297,18 @@ test("carimbo ausente ou ilegivel nao vira frase", () => {
 
 test("as tres chaves existem nos DOIS catalogos, com plural", async () => {
   for (const idioma of ["pt-BR", "en-US"]) {
-    const catalogo = await readFile(
-      new URL(`../i18n/locales/${idioma}.ts`, import.meta.url),
-      "utf8",
-    );
+    // Nucleo + parte `delivery`: `delivery.routes` mora na parte lazy da
+    // Central desde 27/09/2026 (o mesmo texto de antes, em dois arquivos).
+    const catalogo = (
+      await Promise.all(
+        [`${idioma}.ts`, `parts/${idioma}.delivery.ts`].map((arquivo) =>
+          readFile(
+            new URL(`../i18n/locales/${arquivo}`, import.meta.url),
+            "utf8",
+          ),
+        ),
+      )
+    ).join("\n");
     const frases = new Map();
     for (const chave of [
       "courierLastPosition",

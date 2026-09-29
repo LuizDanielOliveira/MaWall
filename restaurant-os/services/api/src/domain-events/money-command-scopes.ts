@@ -72,6 +72,37 @@ export const MONEY_COMMAND_SCOPES = {
    * Rows historicas de pagamento tambem carregam este escopo.
    */
   legacyRegisterPayment: 'bill.register-payment',
+  /**
+   * Rota HTTP real: POST delivery/runs/:runId/collect (26/09/2026) — o
+   * RECOLHIMENTO da corrida do entregador: um comando, N paradas baixadas, N
+   * `ExternalPaymentRecord` (a chave do comando so na primeira parcela da
+   * primeira parada, pelo unique `[tenantId, branchId, idempotencyKeyId]`), o
+   * fundo de troco de volta e o recibo unico da corrida
+   * (`DeliveryRun.collectionReceiptId` = id deste journal).
+   *
+   * Journal de DOMINIO pelo caminho legado (`IdempotencyService.run`, nome
+   * cru), como a baixa unitaria (`delivery.complete`): o journal e o que
+   * vincula os recebimentos ao comando e o que `recoverResult` rele quando a
+   * resposta se perdeu. Entra nesta lista porque MOVE DINHEIRO da conta para
+   * o caixa — a guarda de retencao precisa reconhece-lo, e um recolhimento de
+   * dinheiro de rua e exatamente o que alguem vai procurar meses depois.
+   */
+  collectDeliveryRun: 'delivery.run.collect',
+  /**
+   * Rota HTTP real: POST delivery/runs/:runId/receipt/corrections (Entregas V3
+   * 6.5) — a CORRECAO DA CONTAGEM do recibo da corrida: uma revisao
+   * `COUNT_CORRECTION` so de acrescimo (id = id deste journal), a versao da
+   * corrida sobe e a trilha guarda antes e depois. Nao move centavo: nenhum
+   * pagamento, conta, parada ou caixa e tocado.
+   *
+   * ENTRA NESTA LISTA pelo mesmo argumento do redrive acima: a lista responde
+   * "isto e um comando de dinheiro?" para a guarda de RETENCAO, e quem
+   * reescreveu o que foi CONTADO na volta do motoboy e exatamente o que alguem
+   * vai procurar meses depois. Journal de DOMINIO pelo caminho legado, como o
+   * recolhimento: permanente, e a recuperacao da resposta perdida le a
+   * revisao pelo id do comando.
+   */
+  correctDeliveryRunReceipt: 'delivery.run.receipt.correct',
 } as const;
 
 export const MONEY_COMMAND_SCOPE_NAMES = Object.freeze(

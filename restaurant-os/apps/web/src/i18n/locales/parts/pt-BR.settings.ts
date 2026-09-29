@@ -42,6 +42,7 @@ const ptBRSettings = {
       alertDelivery: "Aviso de alerta",
       storefront: "Loja online",
       paymentAccount: "Recebimento",
+      sinapseArrival: "Sinapse Chegada",
     },
 
     /*
@@ -1453,6 +1454,10 @@ const ptBRSettings = {
         HELP_CENTER_ENABLED: {
           title: "Central de Ajuda",
           what: "Mostra o botão de ajuda no cabeçalho e a busca por tela, superfície e ação.",
+        },
+        SINAPSE_ARRIVAL_ASSIST_ENABLED: {
+          title: "Sugestões de saída da Sinapse",
+          what: "Permite que cada filial ligue as sugestões de saída na Central de Rotas. A filial ainda precisa ligar o modo assistido.",
         },
       },
     },

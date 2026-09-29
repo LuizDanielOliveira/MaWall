@@ -1,4 +1,5 @@
 import { GeocodePrecisionSource } from '@prisma/client';
+import { mapboxHouseNumber } from '../delivery/mapbox-address-precision';
 import { PublicGeocodingService } from './public-geocoding.service';
 
 /**
@@ -85,12 +86,20 @@ const VAZIO = { features: [] };
  * perguntas feitas a Mapbox, porque metade do contrato aqui e sobre QUANTAS
  * perguntas saem e com que recorte.
  */
-function bancada(respostasMapbox: AnyRecord[]) {
+function bancada(
+  respostasMapbox: AnyRecord[],
+  { basesDeCep = 'no-ar' }: { basesDeCep?: 'no-ar' | 'fora-do-ar' } = {},
+) {
   const perguntas: URL[] = [];
   let indice = 0;
   const fetchFake = jest.fn((entrada: URL | string) => {
     const url = typeof entrada === 'string' ? new URL(entrada) : entrada;
-    if (url.hostname === 'viacep.com.br') {
+    if (
+      url.hostname === 'viacep.com.br' ||
+      url.hostname === 'brasilapi.com.br'
+    ) {
+      if (basesDeCep === 'fora-do-ar')
+        return Promise.reject(new TypeError('fetch failed: connection reset'));
       return Promise.resolve({
         ok: true,
         status: 200,
@@ -214,6 +223,168 @@ describe('a loja nao e parede quando a Mapbox nao conhece a casa', () => {
     // E o endereco do CEP continua chegando na tela: o cliente ve a rua certa
     // preenchida mesmo quando o ponto no mapa nao existe.
     expect(resolvido.address?.city).toBe('Sorocaba');
+  });
+
+  /*
+   * 28/09/2026, producao: "Endereco sem numero" marcado, CEP valido, e a
+   * cotacao respondia 503 em toda tentativa. A loja manda o numero como "S/N";
+   * as duas perguntas levavam `address_number=S/N`, que nao casa casa nenhuma,
+   * e sem coordenada a tela dizia "Nao conseguimos localizar esse endereco".
+   */
+  it('sem numero (S/N): nenhuma pergunta de casa, a rua sem address_number, e o ponto volta como quarteirao', async () => {
+    const b = bancada([QUARTEIRAO]);
+
+    const resolvido = await comRede(b.fetchFake, () =>
+      b.service.resolve({
+        postalCode: CEP,
+        number: 'S/N',
+        pin: null,
+        gps: null,
+      }),
+    );
+
+    // Uma pergunta so, ja a larga: a de casa seria paga e voltaria vazia.
+    expect(b.perguntas).toHaveLength(1);
+    expect(b.perguntas[0].searchParams.get('types')).toBe(
+      'address,street,postcode',
+    );
+    expect(b.perguntas[0].searchParams.has('address_number')).toBe(false);
+    expect(b.perguntas[0].searchParams.get('street')).toBe(VIA_CEP.logradouro);
+    expect(resolvido.coordinate).not.toBeNull();
+    expect(resolvido.coordinate?.latitude).toBe(-23.502);
+    // Sem porta, nunca rotulado como porta: a tela pede o pino.
+    expect(resolvido.coordinate?.meters).toBeGreaterThan(120);
+  });
+
+  it('sem numero e a Mapbox achando uma casa na rua: a casa nao vira a porta do cliente', async () => {
+    const b = bancada([CASA]);
+
+    const resolvido = await comRede(b.fetchFake, () =>
+      b.service.resolve({
+        postalCode: CEP,
+        number: 's/n',
+        pin: null,
+        gps: null,
+      }),
+    );
+
+    expect(b.perguntas).toHaveLength(1);
+    expect(b.perguntas[0].searchParams.has('address_number')).toBe(false);
+    // `rooftop` exato seria 15 m; sem numero pedido, o piso e o da rua.
+    expect(resolvido.coordinate?.meters).toBeGreaterThanOrEqual(150);
+  });
+
+  it('as grafias de "sem numero" nao viram numero de casa; numero de verdade passa intacto', () => {
+    for (const semNumero of [
+      'S/N',
+      's/n',
+      'SN',
+      's/nº',
+      'S/N°',
+      'S N',
+      'sem número',
+      'Sem numero',
+      '',
+      '   ',
+    ])
+      expect(mapboxHouseNumber(semNumero)).toBeNull();
+    expect(mapboxHouseNumber(' 412 ')).toBe('412');
+    expect(mapboxHouseNumber('12A')).toBe('12A');
+    expect(mapboxHouseNumber('Snt 3')).toBe('Snt 3');
+  });
+
+  /*
+   * 28/09/2026: com as bases de CEP fora do ar, a cotacao parava antes do
+   * geocoder e a loja respondia 503 para todo endereco valido. A Mapbox tambem
+   * conhece o CEP.
+   */
+  it('bases de CEP fora do ar: a Mapbox pelo CEP da o ponto (centro do CEP) e a cidade', async () => {
+    const PELO_CEP = {
+      features: [
+        {
+          properties: {
+            coordinates: {
+              latitude: -24.01,
+              longitude: -46.45,
+              accuracy: 'street',
+            },
+            feature_type: 'street',
+            match_code: { confidence: 'medium' },
+            context: {
+              street: { name: 'Rua Ildefonso Galeano' },
+              neighborhood: { name: 'Tupiry' },
+              postcode: { name: '11719-100' },
+              place: { name: 'Praia Grande' },
+              region: { name: 'São Paulo', region_code: 'SP' },
+            },
+          },
+        },
+      ],
+    };
+    const b = bancada([PELO_CEP], { basesDeCep: 'fora-do-ar' });
+
+    const resolvido = await comRede(b.fetchFake, () =>
+      b.service.resolve({
+        postalCode: '11719-100',
+        number: '293',
+        pin: null,
+        gps: null,
+      }),
+    );
+
+    expect(resolvido.postalCodeStatus).toBe('unavailable');
+    expect(b.perguntas).toHaveLength(1);
+    expect(b.perguntas[0].searchParams.get('postcode')).toBe('11719100');
+    expect(b.perguntas[0].searchParams.get('address_number')).toBe('293');
+    expect(b.perguntas[0].searchParams.has('place')).toBe(false);
+    expect(resolvido.coordinate?.latitude).toBe(-24.01);
+    // Sem base de CEP, nunca passa de centro do CEP: a tela pede o pino.
+    expect(resolvido.coordinate?.source).toBe(
+      GeocodePrecisionSource.CEP_CENTROID,
+    );
+    expect(resolvido.coordinate?.meters).toBeGreaterThanOrEqual(800);
+    expect(resolvido.address).toEqual({
+      postalCode: '11719100',
+      street: 'Rua Ildefonso Galeano',
+      district: 'Tupiry',
+      city: 'Praia Grande',
+      state: 'SP',
+    });
+  });
+
+  it('bases de CEP fora do ar e a Mapbox devolvendo OUTRO CEP: nao aceita o ponto', async () => {
+    const OUTRO = {
+      features: [
+        {
+          properties: {
+            coordinates: {
+              latitude: -23.9,
+              longitude: -46.3,
+              accuracy: 'street',
+            },
+            feature_type: 'street',
+            context: {
+              postcode: { name: '11700-000' },
+              place: { name: 'Praia Grande' },
+              region: { region_code: 'SP' },
+            },
+          },
+        },
+      ],
+    };
+    const b = bancada([OUTRO], { basesDeCep: 'fora-do-ar' });
+
+    const resolvido = await comRede(b.fetchFake, () =>
+      b.service.resolve({
+        postalCode: '11719-100',
+        number: '293',
+        pin: null,
+        gps: null,
+      }),
+    );
+
+    expect(resolvido.coordinate).toBeNull();
+    expect(resolvido.address).toBeNull();
   });
 
   it('o pino confirmado preserva a porta e dispensa geocoding pago', async () => {

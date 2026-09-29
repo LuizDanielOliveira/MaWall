@@ -577,3 +577,49 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+
+/* OS RESULTADOS DA SINAPSE (Entregas V3 8.8), a secao do painel da Sinapse
+   que chega no toque em "Ver os resultados". As regras moram aqui, e nao numa
+   folha do chunk dela: um arquivo de estilo a mais no build pesa na abertura
+   de TODAS as rotas (a lista de dependencias dos chunks sob demanda viaja no
+   codigo estatico). Aqui so o respiro das listas e o alvo de 44px de cada
+   periodo; cores so por token. */
+.sinapse-outcome {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sinapse-outcome fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0.25rem 0.75rem 0.5rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.625rem;
+}
+
+.sinapse-outcome fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 44px;
+  cursor: pointer;
+}
+
+.sinapse-outcome h4 {
+  margin: 0.75rem 0 0;
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+}
+
+.sinapse-outcome ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.sinapse-outcome p {
+  margin: 0;
+}

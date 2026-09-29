@@ -10,6 +10,7 @@ import {
   Query,
   HttpException,
   HttpStatus,
+  Optional,
   ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
@@ -20,6 +21,11 @@ import {
   RequireReleaseCapability,
 } from '../config/release-capability.guard';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { normalizeIdempotencyKey } from '../domain-events/idempotency-key';
+import { runCriticalBranchCommand } from '../domain-events/critical-command';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -29,23 +35,41 @@ import {
   DeliveryAccountGate,
   OPEN_DELIVERY_ACCOUNT_GATE,
 } from './delivery-account-gate';
+import { DeliveryRunReceiptCorrectionService } from './delivery-run-receipt-correction.service';
+import {
+  DeliveryRunReceiptService,
+  STAFF_RECEIPT_SCOPE,
+} from './delivery-run-receipt.service';
+import { DeliveryRunReplanService } from './delivery-run-replan.service';
+import { DeliveryRunService } from './delivery-run.service';
+import { DeliveryIncidentService } from './delivery-incident.service';
 import { DeliveryService } from './delivery.service';
 import {
   AddressSearchDto,
   AssignDeliveryDto,
   CancelDeliveryDto,
+  CollectDeliveryRunDto,
   CompleteDeliveryDto,
   ConfirmCourierReturnDto,
+  CorrectRunCountDto,
   CourierSummaryQueryDto,
   CreateCourierDto,
   CreateDeliveryDto,
   DeliveryAddressDto,
-  DeliveryQuoteDto,
   DeliveryConfigDto,
+  DeliveryDestinationDto,
+  DeliveryIncidentInstructionDto,
+  DeliveryIncidentListQueryDto,
+  DeliveryIncidentResolveDto,
   DeliveryMapSnapshotQueryDto,
+  DeliveryQuoteDto,
   DispatchDeliveryDto,
+  FinanceRunHistoryQueryDto,
   IssueCourierLinkDto,
   ReassignDeliveryDto,
+  ReplanApplyDto,
+  ReplanPreviewDto,
+  RunHistoryQueryDto,
   UpdateCourierDto,
   UpdateCourierStatusDto,
   WaiveDeliveryCodeDto,
@@ -94,7 +118,139 @@ export class DeliveryController {
      * alcanca quem constroi este controller a mao.
      */
     private readonly links?: CourierLinkService,
+    /*
+     * A CORRIDA E O RECOLHIMENTO (26/09/2026). Servico proprio pelo mesmo
+     * motivo do link: ele orquestra a baixa de N paradas, o retorno e o recibo
+     * sobre o nucleo do `DeliveryService`, e nao o contrario. Mesmo contrato
+     * de construcao: o Nest injeta o real, o default so alcanca quem constroi
+     * este controller a mao.
+     */
+    private readonly runs?: DeliveryRunService,
+    /*
+     * O KERNEL DE COMANDOS CRITICOS, para a recuperacao dos efeitos fisicos
+     * (V3). Mesmo contrato dos vizinhos: o Nest injeta o real; construido a
+     * mao sem ele, a rota responde 503 `IDEMPOTENCY_KERNEL_UNAVAILABLE`.
+     */
+    @Optional() private readonly idempotency?: IdempotencyService,
+    /*
+     * O RECIBO CANONICO E O HISTORICO (Entregas V3 6.2): a unica leitura do
+     * recibo, para a doca e para o caixa. No FIM da lista pelo contrato de
+     * construcao por posicao; `grafo-de-injecao.spec.ts` confere que o Nest o
+     * injeta de verdade.
+     */
+    @Optional() private readonly receipts?: DeliveryRunReceiptService,
+    /*
+     * AS OCORRENCIAS DA ENTREGA (Entregas V3 4.5): ler, dar ciencia, instruir e
+     * resolver. No FIM pelo mesmo contrato de construcao por posicao;
+     * `grafo-de-injecao.spec.ts` confere a injecao.
+     */
+    @Optional() private readonly incidents?: DeliveryIncidentService,
+    /**
+     * A CORRECAO DA CONTAGEM DO RECIBO (Entregas V3 6.5). No FIM da lista,
+     * pelo mesmo contrato; `grafo-de-injecao.spec.ts` confere a injecao real.
+     */
+    @Optional()
+    private readonly receiptCorrections?: DeliveryRunReceiptCorrectionService,
+    /*
+     * O REPLANEJAMENTO DA CORRIDA (Entregas V3 5.5): previa e aplicacao. No
+     * FIM da lista pelo mesmo contrato de construcao por posicao — depois das
+     * ocorrencias (4.5) e da correcao do recibo (6.5), que chegaram antes na
+     * branch de integracao; `grafo-de-injecao.spec.ts` confere que o Nest o
+     * injeta de verdade.
+     */
+    @Optional() private readonly replans?: DeliveryRunReplanService,
   ) {}
+
+  /*
+   * AS OCORRENCIAS (Entregas V3 4.5, §3) — D8, as permissoes que ja existem:
+   * LER e DAR CIENCIA e `delivery.view` (quem acompanha a Central); INSTRUIR e
+   * RESOLVER sao `delivery.dispatch` (quem manda na rua). Estorno, ajuste de
+   * estoque e baixa NAO moram aqui: sao do dono, no endpoint do dono, com a
+   * permissao dele — a ocorrencia so e encaminhada e fechada com a prova.
+   * As mutacoes passam pelo recibo HTTP da classe; a resposta e so id, estado e
+   * versao (o texto fica na linha e no fio, nunca no recibo).
+   */
+  @RequirePermissions('delivery.view')
+  @Get('incidents')
+  listIncidents(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: DeliveryIncidentListQueryDto,
+  ) {
+    return this.deliveryIncidents().list(this.scope(user), query);
+  }
+
+  @RequirePermissions('delivery.view')
+  @Get('incidents/:incidentId')
+  incident(
+    @CurrentUser() user: JwtPayload,
+    @Param('incidentId') incidentId: string,
+  ) {
+    return this.deliveryIncidents().detail(this.scope(user), incidentId);
+  }
+
+  @RequirePermissions('delivery.view')
+  @Post('incidents/:incidentId/seen')
+  incidentSeen(
+    @CurrentUser() user: JwtPayload,
+    @Param('incidentId') incidentId: string,
+  ) {
+    return this.deliveryIncidents().seen(user, this.scope(user), incidentId);
+  }
+
+  @RequirePermissions('delivery.dispatch')
+  @Post('incidents/:incidentId/instruction')
+  incidentInstruction(
+    @CurrentUser() user: JwtPayload,
+    @Param('incidentId') incidentId: string,
+    @Body() body: DeliveryIncidentInstructionDto,
+  ) {
+    return this.deliveryIncidents().instruction(
+      user,
+      this.scope(user),
+      incidentId,
+      body,
+    );
+  }
+
+  @RequirePermissions('delivery.dispatch')
+  @Post('incidents/:incidentId/resolve')
+  resolveIncident(
+    @CurrentUser() user: JwtPayload,
+    @Param('incidentId') incidentId: string,
+    @Body() body: DeliveryIncidentResolveDto,
+  ) {
+    return this.deliveryIncidents().resolve(
+      user,
+      this.scope(user),
+      incidentId,
+      body,
+    );
+  }
+
+  /**
+   * A CORRECAO DO DESTINO (Entregas V3 4.6, INC02): `delivery.dispatch` (D8),
+   * como instruir e resolver — quem manda na rua corrige para onde a rua vai.
+   * Nao mexe em preco, taxa nem repasse; a geometria nova e do replanejamento
+   * (inc. 5). A versao da ENTREGA vai em `If-Match` (obrigatorio), como na
+   * troca de entregador; o recibo HTTP da classe guarda so ids e versoes.
+   */
+  @RequirePermissions('delivery.dispatch')
+  @Post(':id/destination')
+  async correctDestination(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: DeliveryDestinationDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    // `async`: a falta do If-Match vira recusa da promessa, como as outras.
+    return await this.deliveryIncidents().correctDestination(
+      user,
+      this.scope(user),
+      id,
+      body,
+      this.deliveryVersion(ifMatch, true)!,
+    );
+  }
 
   @RequirePermissions('delivery.view')
   @Get('overview')
@@ -480,6 +636,216 @@ export class DeliveryController {
       id,
       body.routeIndex ?? 0,
       user.sub,
+      // Ausente e nulo: a loja nao registrou fundo. Nunca vira zero aqui.
+      body.changeFundCents ?? null,
+      // So `true` declara presenca (V2-C07); ausente nunca vira sim.
+      {
+        courierPresent: body.courierPresent === true,
+        // A composicao que o planejador mostrou (V2-U05). Ausente: sem
+        // conferencia, como o painel antigo.
+        ...(body.expectedStopIds
+          ? { expectedStopIds: body.expectedStopIds }
+          : {}),
+      },
+    );
+  }
+
+  /*
+   * A CORRIDA (26/09/2026) — tres rotas sob `runs/`.
+   *
+   *   - LER a corrida e `delivery.view`, como o mapa: o resumo do recolhimento
+   *     (especie esperada, eletronicos, pendencias) e leitura de estado.
+   *   - RECOLHER exige `delivery.deliver` E `delivery.return`, as duas: o
+   *     clique registra DINHEIRO (a baixa de cada parada, que no caminho
+   *     unitario custa `delivery.deliver`) e registra PRESENCA (o retorno, que
+   *     no unitario custa `delivery.return`). Um cargo que pode uma e nao a
+   *     outra nao pode o gesto que faz as duas. `@RequirePermissions` com
+   *     varias chaves e E logico — `PermissionGuard` exige TODAS
+   *     (`requiredPermissions.every`) —, entao as duas cabem no decorador.
+   *   - O RECIBO e `delivery.view`: e o que se confere depois.
+   *
+   * `runId` aceita o id persistido ou a chave legada `legacy:<courier>@<iso>`
+   * (codificada na URL; o Nest decodifica o parametro).
+   */
+  /*
+   * O HISTORICO E O RECIBO CANONICO (Entregas V3 6.2) — uma leitura so
+   * (`DeliveryRunReceiptService`), duas portas com a MESMA resposta:
+   *
+   *   - a da OPERACAO, `delivery.view`: `GET runs` e `GET runs/:runId/receipt`
+   *     (o recibo v2, com os campos v1 que a doca de hoje le);
+   *   - a do CAIXA, `cash_register.view`: `GET finance/runs` (com o filtro por
+   *     caixa) e `GET finance/runs/:runId/receipt`.
+   *
+   * Duas rotas, e nao uma com "uma OU outra": `PermissionGuard` exige TODAS
+   * as chaves listadas. E as do caixa moram AQUI porque um controller de
+   * caixa importando o modulo de entregas fecharia um ciclo (Delivery importa
+   * Bills, que importa CashRegisters).
+   */
+  @RequirePermissions('delivery.view')
+  @Get('runs')
+  listRuns(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: RunHistoryQueryDto,
+  ) {
+    return this.runReceipts().list(user.tenantId, this.branch(user), query);
+  }
+
+  @RequirePermissions('delivery.view')
+  @Get('runs/:runId')
+  readRun(@CurrentUser() user: JwtPayload, @Param('runId') runId: string) {
+    return this.deliveryRuns().readRun(user.tenantId, this.branch(user), runId);
+  }
+
+  @RequirePermissions('delivery.view')
+  @Get('runs/:runId/receipt')
+  runReceipt(@CurrentUser() user: JwtPayload, @Param('runId') runId: string) {
+    return this.runReceipts().receipt(
+      user.tenantId,
+      this.branch(user),
+      runId,
+      STAFF_RECEIPT_SCOPE,
+    );
+  }
+
+  @RequirePermissions('cash_register.view')
+  @Get('finance/runs')
+  listFinanceRuns(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: FinanceRunHistoryQueryDto,
+  ) {
+    return this.runReceipts().list(user.tenantId, this.branch(user), query);
+  }
+
+  @RequirePermissions('cash_register.view')
+  @Get('finance/runs/:runId/receipt')
+  financeRunReceipt(
+    @CurrentUser() user: JwtPayload,
+    @Param('runId') runId: string,
+  ) {
+    return this.runReceipts().receipt(
+      user.tenantId,
+      this.branch(user),
+      runId,
+      STAFF_RECEIPT_SCOPE,
+    );
+  }
+
+  /**
+   * CORRIGIR A CONTAGEM DO RECIBO (Entregas V3 6.5, FIN03, P5). Exige as DUAS
+   * autoridades (`PermissionGuard` e E logico): `delivery.deliver`, de quem
+   * mexe no dinheiro da porta, e `cash_register.adjust`, de quem pode
+   * reescrever o saldo esperado do caixa — corrigir o que foi CONTADO e a
+   * mesma autoridade. Uma revisao nova, so de acrescimo; nada de dinheiro se
+   * move. Mesmo contrato do Recolher: `Idempotency-Key` obrigatorio (400
+   * legivel), `If-Match` com a versao da corrida entre aspas (428 sem ele),
+   * journal de dominio proprio (`delivery.run.receipt.correct`) e o recibo
+   * HTTP herdado de `@RequireTransactionalMutations('delivery')`.
+   */
+  @RequirePermissions('delivery.deliver', 'cash_register.adjust')
+  @Post('runs/:runId/receipt/corrections')
+  correctRunCount(
+    @CurrentUser() user: JwtPayload,
+    @Param('runId') runId: string,
+    @Body() body: CorrectRunCountDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    const key = normalizeIdempotencyKey(idempotencyKey);
+    if (!key) {
+      throw new BadRequestException(
+        'Envie Idempotency-Key (8 a 200 caracteres) para corrigir a contagem.',
+      );
+    }
+    return this.runReceiptCorrections().correct(
+      user.tenantId,
+      this.branch(user),
+      runId,
+      body,
+      user,
+      key,
+      this.deliveryVersion(ifMatch, true, 'corrida')!,
+    );
+  }
+
+  /**
+   * RECOLHER. Journal de dominio proprio (`delivery.run.collect`), como a
+   * baixa unitaria; `Idempotency-Key` e obrigatorio e recusado com 400 legivel
+   * antes de tocar o servico — o interceptor HTTP ja o exige, e esta linha e
+   * o que mantem a exigencia quando o controller e chamado sem ele (spec,
+   * chamada interna). `If-Match` e a versao da corrida entre aspas (ETag
+   * forte), `"0"` para o grupo legado; sem ele, 428.
+   */
+  @RequirePermissions('delivery.deliver', 'delivery.return')
+  @Post('runs/:runId/collect')
+  collectRun(
+    @CurrentUser() user: JwtPayload,
+    @Param('runId') runId: string,
+    @Body() body: CollectDeliveryRunDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    const key = normalizeIdempotencyKey(idempotencyKey);
+    if (!key) {
+      throw new BadRequestException(
+        'Envie Idempotency-Key (8 a 200 caracteres) para recolher a corrida.',
+      );
+    }
+    return this.deliveryRuns().collect(
+      user.tenantId,
+      this.branch(user),
+      runId,
+      body,
+      user,
+      key,
+      this.deliveryVersion(ifMatch, true, 'corrida')!,
+    );
+  }
+
+  /**
+   * O REPLANEJAMENTO DA CORRIDA (Entregas V3 5.5). `delivery.dispatch`, a mesma
+   * autoridade de quem monta a saida (D12). Os dois sao comandos de DOMINIO
+   * (`execution: 'domain'`): a previa mede as pernas FORA de qualquer
+   * transacao e so grava a linha PREVIEW pelo kernel; a aplicacao roda
+   * inteira na transacao do kernel, sem roteirizador. `Idempotency-Key`
+   * obrigatorio nos dois; a aplicacao exige `If-Match` com a revisao da base
+   * (428 sem ele).
+   */
+  @RequirePermissions('delivery.dispatch')
+  @RequireIdempotency({
+    scope: 'delivery.run.replan.preview',
+    execution: 'domain',
+  })
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('runs/:runId/replan/preview')
+  replanPreview(
+    @CurrentUser() user: JwtPayload,
+    @Param('runId') runId: string,
+    @Body() body: ReplanPreviewDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    return this.runReplans().preview(user, runId, body, key);
+  }
+
+  @RequirePermissions('delivery.dispatch')
+  @RequireIdempotency({
+    scope: 'delivery.run.replan.apply',
+    execution: 'domain',
+  })
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('runs/:runId/replan/apply')
+  replanApply(
+    @CurrentUser() user: JwtPayload,
+    @Param('runId') runId: string,
+    @Body() body: ReplanApplyDto,
+    @Headers('idempotency-key') key?: string,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return this.runReplans().apply(
+      user,
+      runId,
+      body,
+      key,
+      this.deliveryVersion(ifMatch, true, 'corrida')!,
     );
   }
 
@@ -507,6 +873,43 @@ export class DeliveryController {
       user,
       idempotencyKey,
     );
+  }
+
+  /**
+   * REAPLICAR OS EFEITOS DE UMA ENTREGA JA ENTREGUE (V3, incremento 2).
+   *
+   * A saida da pendencia `DELIVERY_PHYSICAL_EFFECT_PENDING`: a regra de
+   * estoque recusou a baixa depois do fato (piso sem saldo, insumo ausente),
+   * alguem registrou a entrada, e agora o mesmo nucleo do "Entreguei" roda de
+   * novo — ou a entrega e legada, de antes da V3. `delivery.deliver` porque e
+   * a mesma autoridade de quem baixa a entrega; nada de dinheiro passa por
+   * aqui.
+   *
+   * Comando CRITICO de dominio (`runCriticalBranchCommand`, execucao
+   * `domain`): o kernel abre a transacao ambiente, o nucleo trava conta ->
+   * entrega e aplica, o recibo guarda so contagens e ids, e os avisos saem
+   * depois do commit. A mesma chave repete o recibo; outra chave e um no-op
+   * quando nao ha mais nada pendente.
+   */
+  @RequirePermissions('delivery.deliver')
+  @RequireIdempotency({
+    scope: 'delivery.physical-effects.apply',
+    execution: 'domain',
+  })
+  @Post(':id/physical-effects/apply')
+  applyPhysicalEffects(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    return runCriticalBranchCommand(this.idempotency, user, {
+      scope: 'delivery.physical-effects.apply',
+      key,
+      request: { deliveryId: id },
+      resourceType: 'DeliveryOrder',
+      resourceId: id,
+      handler: () => this.delivery.applyPhysicalEffects(user, id),
+    });
   }
 
   @RequirePermissions('delivery.return')
@@ -544,6 +947,18 @@ export class DeliveryController {
     return user.branchId;
   }
 
+  private scope(user: JwtPayload) {
+    return { tenantId: user.tenantId, branchId: this.branch(user) };
+  }
+
+  /** Falha alto se alguem construiu o controller sem o servico das ocorrencias. */
+  private deliveryIncidents(): DeliveryIncidentService {
+    if (!this.incidents) {
+      throw new ServiceUnavailableException('Ocorrências indisponíveis');
+    }
+    return this.incidents;
+  }
+
   /** Falha alto se alguem construiu o controller sem o servico do link. */
   private courierLinks(): CourierLinkService {
     if (!this.links) {
@@ -552,14 +967,53 @@ export class DeliveryController {
     return this.links;
   }
 
+  /** Falha alto se alguem construiu o controller sem o servico da corrida. */
+  private deliveryRuns(): DeliveryRunService {
+    if (!this.runs) {
+      throw new ServiceUnavailableException('Corrida indisponível');
+    }
+    return this.runs;
+  }
+
+  /** Falha alto se alguem construiu o controller sem o replanejamento. */
+  private runReplans(): DeliveryRunReplanService {
+    if (!this.replans) {
+      throw new ServiceUnavailableException('Replanejamento indisponível');
+    }
+    return this.replans;
+  }
+
+  /** Falha alto se alguem construiu o controller sem a leitura do recibo. */
+  private runReceipts(): DeliveryRunReceiptService {
+    if (!this.receipts) {
+      throw new ServiceUnavailableException('Recibo da corrida indisponível');
+    }
+    return this.receipts;
+  }
+
+  /** Falha alto se alguem construiu o controller sem a correcao do recibo. */
+  private runReceiptCorrections(): DeliveryRunReceiptCorrectionService {
+    if (!this.receiptCorrections) {
+      throw new ServiceUnavailableException(
+        'Correção do recibo da corrida indisponível',
+      );
+    }
+    return this.receiptCorrections;
+  }
+
+  /**
+   * `subject` so muda a frase: a versao da ENTREGA (assign/reassign) e a da
+   * CORRIDA (recolher) sao ETags fortes lidas do mesmo jeito.
+   */
   private deliveryVersion(
     raw: string | undefined,
     required: boolean,
+    subject: 'entrega' | 'corrida' = 'entrega',
   ): number | null {
     if (!raw) {
       if (required) {
         throw new HttpException(
-          'Envie If-Match com a versao atual da entrega.',
+          `Envie If-Match com a versao atual da ${subject}.`,
           HttpStatus.PRECONDITION_REQUIRED,
         );
       }
@@ -570,7 +1024,7 @@ export class DeliveryController {
     const match = raw.trim().match(/^(?:"(0|[1-9]\d*)"|(0|[1-9]\d*))$/u);
     const value = Number(match?.[1] ?? match?.[2]);
     if (!match || !Number.isSafeInteger(value)) {
-      throw new BadRequestException('If-Match de entrega invalido.');
+      throw new BadRequestException(`If-Match de ${subject} invalido.`);
     }
     return value;
   }

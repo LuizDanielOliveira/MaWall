@@ -2862,7 +2862,7 @@ function authenticatedQualityFixtureScript() {
           returnDueAt: null,
           returnLate: false,
           paymentStatus: "PREPAID",
-          paymentMethod: "PIX",
+          paymentMethod: "PIX_EXTERNAL",
           amountReceivedCents: 6840,
           changeCents: 0,
           dispatchedAt: "2026-07-14T11:55:00.000Z",
@@ -3204,6 +3204,16 @@ function authenticatedQualityFixtureScript() {
       heldCount: 0,
       byMethod: [],
       entries: [],
+    },
+    // As corridas no caixa (Entregas V3 6.4): com DELIVERY_ENABLED, o caixa
+    // pergunta pelas corridas recolhidas que esperam o caixa. Sem pendente o
+    // painel nao ocupa espaco — o estado auditado aqui e o do caixa vazio.
+    "/api/delivery/finance/runs": {
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+      asOf: now,
+      pendingCount: 0,
     },
     // DINHEIRO PRESO NO GATEWAY (`StuckChargesSection`, montado no caixa desde
     // 29/08/2026). Sem esta chave o fixture responde 503, e o `quiet` da secao
@@ -3567,6 +3577,27 @@ function authenticatedQualityFixtureScript() {
   fixtures["/api/delivery/summary"] = {
     stats: deliveryOverviewFixture.stats,
     lateCount: deliveryOverviewFixture.intel.late.length,
+  };
+  // Sinapse Chegada em OBSERVE (26/09/2026): o servidor calcula e registra, mas
+  // nao sugere — a doca nao desenha cartao e a cozinha nao ve dica. E o modo
+  // padrao do produto; o gate mede a tela como ela nasce. Sem estas duas
+  // respostas as rotas caiam no fixture generico e a doca mostrava um erro.
+  const sinapseNow = "2026-09-26T12:00:00.000Z";
+  fixtures["/api/delivery/sinapse/departures"] = {
+    mode: "OBSERVE",
+    basedOnNow: sinapseNow,
+    computedAt: sinapseNow,
+    expiresAt: "2026-09-26T12:02:00.000Z",
+    decisionId: null,
+    plan: null,
+    suggestion: null,
+    stops: [],
+    missing: [],
+  };
+  fixtures["/api/kitchen/departure-hints"] = {
+    basedOnNow: sinapseNow,
+    expiresAt: "2026-09-26T12:02:00.000Z",
+    hints: [],
   };
   const serialized = JSON.stringify(fixtures);
   const serializedWaiter = JSON.stringify(waiterFixtures);
@@ -7905,9 +7936,10 @@ async function browserInteractionAudit(pathname) {
       );
     }
 
-    // "O mapa e a tela" (17/09/2026): cadastrar e a ficha tracejada
-    // "+ Cadastrar" na base do dock (`.rd-couriers .rd-courier.is-new`), um
-    // botao como qualquer ficha — o texto continua sendo a assinatura.
+    // "O mapa e a tela" (17/09/2026): cadastrar mora na secao da equipe, na
+    // base do dock. Desde 27/09/2026 e uma acao da barra da equipe
+    // (`.rd-couriers .rd-team-register`), nao mais uma ficha tracejada — o
+    // texto continua sendo a assinatura, e o toque tem de alcanca-la.
     const registerCourier = [
       ...document.querySelectorAll(".rd-couriers button"),
     ].find((button) => button.textContent?.includes("Cadastrar"));

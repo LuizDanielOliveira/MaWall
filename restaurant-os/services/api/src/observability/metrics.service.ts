@@ -555,6 +555,15 @@ export class MetricsService {
   private rateLimitDegraded = 0;
   private rateLimitDependencyDenied = 0;
   private quotesWithoutCartSession = 0;
+  private readonly publicAddressLookupFailures = {
+    postal_code: 0,
+    geocoder: 0,
+  };
+  private deliveryRunCollectLegacyNullExpected = 0;
+  /** `null` ate o primeiro instantaneo do painel neste processo. */
+  private deliveryLegacyRunGroups: number | null = null;
+  /** Voltas que a derivacao pos-commit desistiu de medir (Entregas V3 5.3). */
+  private deliveryReturnLegFailures = 0;
   private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
   private outbox: OutboxMetricSnapshot | null = null;
   private integrations: IntegrationMetricSnapshot | null = null;
@@ -894,6 +903,42 @@ export class MetricsService {
     this.quotesWithoutCartSession += 1;
   }
 
+  /** A cotacao publica nao localizou o endereco (503 ao cliente), por causa. */
+  observePublicAddressLookupFailure(cause: 'postal_code' | 'geocoder') {
+    this.publicAddressLookupFailures[cause] += 1;
+  }
+
+  /**
+   * Recolhimento de corrida aceito com `expectedCashCents: null` junto das
+   * resolucoes (Entregas V3, P10) — a forma da tela anterior a correcao D-A,
+   * que ainda pode estar em cache. Mesmo papel do contador acima: quando
+   * zerar, a tolerancia sai e o nulo com resolucao passa a ser 409.
+   */
+  observeDeliveryRunCollectLegacyNullExpected() {
+    this.deliveryRunCollectLegacyNullExpected += 1;
+  }
+
+  /**
+   * Grupos LEGADOS (paradas sem `DeliveryRun`, agrupadas por entregador +
+   * saida) que o ultimo instantaneo do painel montou (Entregas V3, 5.0). Gauge
+   * sem rotulo, de proposito: nada de tenant nem filial na serie. Enquanto for
+   * maior que zero em algum lugar, o adaptador legado nao pode sair; a conta
+   * exata por tenant e filial e do CLI `delivery:legacy-runs --dry-run`.
+   */
+  /**
+   * A volta derivada da parada onde a corrida terminou (Entregas V3 5.3)
+   * falhou duas vezes e desistiu: a corrida fica com a volta "pendente" ate
+   * um replanejamento explicito. Contador sem rotulo.
+   */
+  incDeliveryReturnLegFailure() {
+    this.deliveryReturnLegFailures += 1;
+  }
+
+  setDeliveryLegacyRunGroups(groups: number) {
+    if (!Number.isFinite(groups) || groups < 0) return;
+    this.deliveryLegacyRunGroups = Math.floor(groups);
+  }
+
   observeInboxDelivery(
     consumer: string,
     outcome: InboxDeliveryOutcome,
@@ -1100,6 +1145,7 @@ export class MetricsService {
     this.renderPublicQuoteQuota(lines);
     this.renderPublicOrder(lines);
     this.renderRouting(lines);
+    this.renderDeliveryRunCollect(lines);
     this.renderRateLimit(lines);
     this.renderRum(lines);
 
@@ -1231,6 +1277,28 @@ export class MetricsService {
     }
   }
 
+  private renderDeliveryRunCollect(lines: string[]) {
+    lines.push(
+      '# HELP restaurant_os_delivery_run_collect_legacy_null_expected_total Recolhimentos aceitos com expectedCashCents nulo junto das resolucoes (tela antiga em cache); enquanto for maior que zero, recusar o nulo derrubaria o recolhimento dessa tela.',
+      '# TYPE restaurant_os_delivery_run_collect_legacy_null_expected_total counter',
+      `restaurant_os_delivery_run_collect_legacy_null_expected_total ${this.deliveryRunCollectLegacyNullExpected}`,
+    );
+    // So depois do primeiro instantaneo: um zero antes dele afirmaria "sem
+    // legado" sem ninguem ter olhado.
+    lines.push(
+      '# HELP restaurant_os_delivery_return_leg_failures_total Voltas de corrida que a derivacao pos-commit (a partir da parada onde a execucao terminou) desistiu de medir depois de duas tentativas; a volta fica pendente ate o replanejamento.',
+      '# TYPE restaurant_os_delivery_return_leg_failures_total counter',
+      `restaurant_os_delivery_return_leg_failures_total ${this.deliveryReturnLegFailures}`,
+    );
+    if (this.deliveryLegacyRunGroups !== null) {
+      lines.push(
+        '# HELP restaurant_os_delivery_legacy_run_groups Grupos de paradas sem DeliveryRun (adaptador legado) no ultimo instantaneo do painel de entregas; o adaptador so sai quando isto e o CLI delivery:legacy-runs ficarem em zero.',
+        '# TYPE restaurant_os_delivery_legacy_run_groups gauge',
+        `restaurant_os_delivery_legacy_run_groups ${this.deliveryLegacyRunGroups}`,
+      );
+    }
+  }
+
   private renderRateLimit(lines: string[]) {
     lines.push(
       '# HELP restaurant_os_rate_limit_degraded_total Requisicoes cujo teto por IP foi contado na memoria do processo porque o Redis estava indisponivel; com N instancias o teto efetivo vira N vezes o configurado.',
@@ -1242,6 +1310,12 @@ export class MetricsService {
       '# HELP restaurant_os_public_quote_without_cart_session_total Cotacoes aceitas sem sessao de carrinho; enquanto for maior que zero, exigir a sessao derrubaria cliente com a aba ja aberta.',
       '# TYPE restaurant_os_public_quote_without_cart_session_total counter',
       `restaurant_os_public_quote_without_cart_session_total ${this.quotesWithoutCartSession}`,
+      // As duas causas saem SEMPRE, zeradas inclusive: sem isso "nenhuma
+      // falha" e "a metrica sumiu" teriam a mesma cara.
+      '# HELP restaurant_os_public_address_lookup_failures_total Cotacoes publicas que nao localizaram o endereco (503 ao cliente): postal_code = nenhuma base de CEP respondeu; geocoder = o CEP resolveu e o mapa nao devolveu ponto.',
+      '# TYPE restaurant_os_public_address_lookup_failures_total counter',
+      `restaurant_os_public_address_lookup_failures_total{cause="postal_code"} ${this.publicAddressLookupFailures.postal_code}`,
+      `restaurant_os_public_address_lookup_failures_total{cause="geocoder"} ${this.publicAddressLookupFailures.geocoder}`,
     );
   }
 

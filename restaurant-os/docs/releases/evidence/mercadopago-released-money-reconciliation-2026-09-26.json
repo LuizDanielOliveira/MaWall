@@ -12,7 +12,7 @@
     "note": "A fixture são as 14 linhas transcritas em 25/09/2026 da captura de tela do relatório, com o cabeçalho de 15 colunas e separador `;`. O CSV real do titular (B4) ainda não foi recebido; o cabeçalho real pode ter colunas a mais, e por isso o parser lê por lista fechada e tolera colunas extras (descartadas por construção, só o nome é relatado)."
   },
   "proof": {
-    "how": "services/api/src/payments/payment-settlement-import.integration.spec.ts contra Postgres descartável (TenantIntegrationHarness, TENANT_GUARD_MODE=enforce), com a migration 20260926180000_payment_settlement_reconciliation aplicada pelo run-db-suite.",
+    "how": "services/api/src/payments/payment-settlement-import.integration.spec.ts contra Postgres descartável (TenantIntegrationHarness, TENANT_GUARD_MODE=enforce), com a migration 20260929020000_payment_settlement_reconciliation aplicada pelo run-db-suite.",
     "seed": "3 PaymentCharge provider=mercadopago SETTLED de R$ 1,00 com providerChargeId = SOURCE_ID (rail CARD, CARD, PIX) + 3 RefundIntent SUCCEEDED/REFUNDED de R$ 1,00 + 1 PaymentCharge SETTLED paga em 10/09 ausente do relatório (providerChargeId 999999999999).",
     "importSummary": {
       "rowCount": 14,

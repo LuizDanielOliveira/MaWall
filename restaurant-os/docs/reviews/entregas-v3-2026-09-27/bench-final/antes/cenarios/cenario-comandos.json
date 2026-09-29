@@ -1,0 +1,3099 @@
+{
+  "bench": "delivery-scenarios",
+  "version": 1,
+  "scenario": "comandos",
+  "startedAt": "2026-09-28T22:13:34.365Z",
+  "finishedAt": "2026-09-28T22:18:36.898Z",
+  "settings": {
+    "runs": 5,
+    "seed": 1,
+    "hiddenMin": 5,
+    "soakMin": 30,
+    "idleMs": 10000,
+    "latencies": [
+      0,
+      800,
+      3000
+    ],
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "route": "/app/delivery",
+    "headless": true
+  },
+  "environment": {
+    "capturedAt": "2026-09-28T22:13:31.512Z",
+    "gitSha": null,
+    "gitDirty": null,
+    "node": "v22.23.2",
+    "platform": "linux 6.18.44-fc-v37 x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpuCount": 4,
+    "memoryTotalBytes": 16877547520,
+    "chromium": "Chrome/141.0.7390.37",
+    "chromiumExecutable": "/opt/pw-browsers/chromium-1194/chrome-linux/chrome",
+    "distMtime": "2026-09-28T22:05:08.644Z"
+  },
+  "result": {
+    "profile": "pico",
+    "snapshot": {
+      "deliveries": 250,
+      "couriers": 60,
+      "runs": 83,
+      "legacyRuns": 16,
+      "byStatus": {
+        "DELIVERED": 125,
+        "DISPATCHED": 67,
+        "PENDING": 38,
+        "ASSIGNED": 20
+      },
+      "byPhase": {
+        "AT_STORE": 29,
+        "ON_ROUTE": 42,
+        "RETURNING": 12
+      },
+      "onRoad": 192,
+      "returned": 0,
+      "unsettledDelivered": 69,
+      "freshPositions": 25,
+      "vertices": 68145,
+      "bytes": 2084854
+    },
+    "latencies": [
+      0,
+      800,
+      3000
+    ],
+    "cells": [
+      {
+        "latencyMs": 0,
+        "moving": false,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 40.199999999813826,
+                  "afterPaintMs": 161.89999999990687,
+                  "eventTiming": {
+                    "name": "pointerup",
+                    "startTime": 2711.9000000003725,
+                    "duration": 160,
+                    "inputDelay": 17.59999999962747,
+                    "processing": 0.5,
+                    "interactionId": 7818,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 141.89999999990687,
+                "routeReadyMs": 185.60000000009313
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 73.49999999981355,
+                  "afterPaintMs": 272.29999999981374,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 3354.2000000001863,
+                    "duration": 280,
+                    "inputDelay": 74,
+                    "processing": 84.39999999990687,
+                    "interactionId": 7825,
+                    "target": null
+                  }
+                },
+                "busyMs": 257.10000000009313,
+                "doneMs": 323.79999999981374
+              },
+              "window": {
+                "durationMs": 590.5,
+                "longtasks": {
+                  "count": 3,
+                  "maxMs": 100,
+                  "totalMs": 231
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 7,
+                  "p50": 83.29999999999973,
+                  "p95": 111.69000000000018,
+                  "max": 116.70000000000027
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 12.099999999906686,
+                "afterPaintMs": 90.8000000002794,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 5115.600000000093,
+                  "duration": 96,
+                  "inputDelay": 9,
+                  "processing": 4.800000000279397,
+                  "interactionId": 7839,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 67.39999999990687,
+              "doneMs": 140.89999999990687,
+              "window": {
+                "durationMs": 367.3000000002794,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 51,
+                  "totalMs": 51
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 10,
+                  "p50": 24.999999999999545,
+                  "p95": 50,
+                  "max": 50
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 3530.100000000093
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 5182.800000000279
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 7.899999999720421,
+                  "afterPaintMs": 127.79999999981374,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2198.3000000002794,
+                    "duration": 112,
+                    "inputDelay": 9.199999999720603,
+                    "processing": 0.7000000001862645,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 113.6999999997206,
+                "routeReadyMs": 141.1999999997206
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 61.79999999962729,
+                  "afterPaintMs": 166,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 2844.4000000003725,
+                    "duration": 200,
+                    "inputDelay": 54.59999999962747,
+                    "processing": 3.1000000000931323,
+                    "interactionId": 5283,
+                    "target": null
+                  }
+                },
+                "busyMs": 188.89999999990687,
+                "doneMs": 238.1999999997206
+              },
+              "window": {
+                "durationMs": 524.2000000001863,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 55,
+                  "totalMs": 55
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 9,
+                  "p50": 66.59999999999991,
+                  "p95": 76.65999999999994,
+                  "max": 83.29999999999973
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": -9.276845958083868e-11,
+                "afterPaintMs": 98.89999999990687,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 4406.100000000093,
+                  "duration": 104,
+                  "inputDelay": 8.600000000093132,
+                  "processing": 9.700000000186265,
+                  "interactionId": 5297,
+                  "target": null
+                }
+              },
+              "busyMs": 72.60000000009313,
+              "doneMs": 105.10000000009313,
+              "window": {
+                "durationMs": 186.1999999997206,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 5,
+                  "p50": 33.29999999999927,
+                  "p95": 46.59999999999963,
+                  "max": 49.899999999999636
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 2952.3000000002794
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 4478.200000000186
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 32.400000000279306,
+                  "afterPaintMs": 121.89999999990687,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2246.6999999997206,
+                    "duration": 96,
+                    "inputDelay": 47.39999999990687,
+                    "processing": 0.8000000002793968,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 109.89999999990687,
+                "routeReadyMs": 127.8000000002794
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 9.400000000279306,
+                  "afterPaintMs": 99,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 2919.6999999997206,
+                    "duration": 144,
+                    "inputDelay": 2.3999999999068677,
+                    "processing": 6.100000000093132,
+                    "interactionId": 8556,
+                    "target": null
+                  }
+                },
+                "busyMs": 124.39999999990687,
+                "doneMs": 176.5
+              },
+              "window": {
+                "durationMs": 504.20000000018626,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 67,
+                  "totalMs": 67
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 7,
+                  "p50": 33.40000000000009,
+                  "p95": 100.06999999999994,
+                  "max": 100.09999999999991
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": -5.699999999720603,
+                "afterPaintMs": 101.89999999990687,
+                "eventTiming": null
+              },
+              "busyMs": 44.8000000002794,
+              "doneMs": 108.39999999990687,
+              "window": {
+                "durationMs": 196.70000000018626,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 5,
+                  "p50": 16.699999999999818,
+                  "p95": 59.95999999999967,
+                  "max": 66.59999999999945
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 3005.5
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 4629.0999999996275
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 53.10000000037235,
+                  "afterPaintMs": 176.10000000009313,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2283.5999999996275,
+                    "duration": 152,
+                    "inputDelay": 67,
+                    "processing": 1,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 148.10000000009313,
+                "routeReadyMs": 199.5
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": -4.199999999999818,
+                  "afterPaintMs": 69.29999999981374,
+                  "eventTiming": {
+                    "name": "pointerup",
+                    "startTime": 3127.1999999997206,
+                    "duration": 128,
+                    "inputDelay": 37.8000000002794,
+                    "processing": 0.19999999972060323,
+                    "interactionId": 1477,
+                    "target": null
+                  }
+                },
+                "busyMs": 127,
+                "doneMs": 183.5
+              },
+              "window": {
+                "durationMs": 458.6999999997206,
+                "longtasks": {
+                  "count": 3,
+                  "maxMs": 69,
+                  "totalMs": 174
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 7,
+                  "p50": 66.59999999999991,
+                  "p95": 66.70000000000027,
+                  "max": 66.70000000000027
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 7.200000000279033,
+                "afterPaintMs": 99.89999999990687,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 4762.699999999721,
+                  "duration": 112,
+                  "inputDelay": 11.399999999906868,
+                  "processing": 4,
+                  "interactionId": 1491,
+                  "target": null
+                }
+              },
+              "busyMs": 84.8000000002794,
+              "doneMs": 151.70000000018626,
+              "window": {
+                "durationMs": 248.09999999962747,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 50,
+                  "totalMs": 50
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 6,
+                  "p50": 16.700000000000273,
+                  "p95": 62.44999999999959,
+                  "max": 66.59999999999945
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 3166.399999999907
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 4847.199999999721
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 8.599999999813917,
+                  "afterPaintMs": 113.29999999981374,
+                  "eventTiming": {
+                    "name": "pointerup",
+                    "startTime": 2279.600000000093,
+                    "duration": 120,
+                    "inputDelay": 52,
+                    "processing": 0.6000000000931323,
+                    "interactionId": 1638,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 102.10000000009313,
+                "routeReadyMs": 128.60000000009313
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 15.999999999813554,
+                  "afterPaintMs": 134.6999999997206,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 2960.2000000001863,
+                    "duration": 136,
+                    "inputDelay": 5,
+                    "processing": 3,
+                    "interactionId": 1645,
+                    "target": null
+                  }
+                },
+                "busyMs": 133.6999999997206,
+                "doneMs": 207.39999999990687
+              },
+              "window": {
+                "durationMs": 482.39999999990687,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 68,
+                  "totalMs": 126
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 6,
+                  "p50": 66.64999999999986,
+                  "p95": 108.34999999999991,
+                  "max": 116.69999999999982
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 14.299999999720967,
+                "afterPaintMs": 131,
+                "eventTiming": {
+                  "name": "mousedown",
+                  "startTime": 4645.300000000279,
+                  "duration": 104,
+                  "inputDelay": 15.899999999906868,
+                  "processing": 0.10000000009313226,
+                  "interactionId": 0,
+                  "target": null
+                }
+              },
+              "busyMs": 79.1999999997206,
+              "doneMs": 139.59999999962747,
+              "window": {
+                "durationMs": 307.70000000018626,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 59,
+                  "totalMs": 59
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 7,
+                  "p50": 16.700000000000728,
+                  "p95": 61.659999999999755,
+                  "max": 66.69999999999982
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 2983.8000000002794
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 4724.200000000186
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "latencyMs": 0,
+        "moving": true,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 13.400000000186083,
+                  "afterPaintMs": 63.8000000002794,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 2641.2999999998137,
+                    "duration": 88,
+                    "inputDelay": 7.399999999906868,
+                    "processing": 2.2000000001862645,
+                    "interactionId": 723,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 49.10000000009313,
+                "routeReadyMs": 70
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 146.10000000027958,
+                  "afterPaintMs": 540.1000000000931,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 5225.199999999721,
+                    "duration": 576,
+                    "inputDelay": 265.40000000037253,
+                    "processing": 0,
+                    "interactionId": 0,
+                    "target": null
+                  }
+                },
+                "busyMs": 562.6000000000931,
+                "doneMs": 647.7000000001863
+              },
+              "window": {
+                "durationMs": 2986.100000000093,
+                "longtasks": {
+                  "count": 19,
+                  "maxMs": 267,
+                  "totalMs": 2422
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 21,
+                  "p50": 133.4000000000001,
+                  "p95": 183.40000000000055,
+                  "max": 233.39999999999964
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 11.600000000279579,
+                "afterPaintMs": 40.60000000009313,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 7976.199999999721,
+                  "duration": 80,
+                  "inputDelay": 4.5,
+                  "processing": 3.8000000002793968,
+                  "interactionId": 758,
+                  "target": null
+                }
+              },
+              "busyMs": 26.100000000093132,
+              "doneMs": 53.8000000002794,
+              "window": {
+                "durationMs": 752.8000000002794,
+                "longtasks": {
+                  "count": 3,
+                  "maxMs": 80,
+                  "totalMs": 216
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 22,
+                  "p50": 16.700000000000273,
+                  "p95": 82.47000000000016,
+                  "max": 83.39999999999964
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 5619.199999999721
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 8001.899999999907
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 3.700000000372711,
+                  "afterPaintMs": 117.70000000018626,
+                  "eventTiming": {
+                    "name": "pointerup",
+                    "startTime": 2646.899999999907,
+                    "duration": 136,
+                    "inputDelay": 47.799999999813735,
+                    "processing": 0.7000000001862645,
+                    "interactionId": 3555,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 105,
+                "routeReadyMs": 151.8000000002794
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 28.10000000027958,
+                  "afterPaintMs": 111.70000000018626,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 4906.199999999721,
+                    "duration": 136,
+                    "inputDelay": 6.399999999906868,
+                    "processing": 0.7000000001862645,
+                    "interactionId": 3569,
+                    "target": null
+                  }
+                },
+                "busyMs": 59.10000000009313,
+                "doneMs": 160.39999999990687
+              },
+              "window": {
+                "durationMs": 1650.3000000002794,
+                "longtasks": {
+                  "count": 8,
+                  "maxMs": 269,
+                  "totalMs": 1025
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 22,
+                  "p50": 50,
+                  "p95": 150.0949999999999,
+                  "max": 216.60000000000036
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 11.400000000186083,
+                "afterPaintMs": 78,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 6746.5,
+                  "duration": 72,
+                  "inputDelay": 10,
+                  "processing": 3.099999999627471,
+                  "interactionId": 3590,
+                  "target": null
+                }
+              },
+              "busyMs": 46.89999999990687,
+              "doneMs": 123.5,
+              "window": {
+                "durationMs": 630.3999999999069,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 68,
+                  "totalMs": 118
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 25,
+                  "p50": 16.699999999999818,
+                  "p95": 50,
+                  "max": 100
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 4917.399999999907
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 6769.399999999907
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 44.500000000186446,
+                  "afterPaintMs": 134.90000000037253,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2606.2999999998137,
+                    "duration": 120,
+                    "inputDelay": 49.90000000037253,
+                    "processing": 0.19999999972060323,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 106.10000000009313,
+                "routeReadyMs": 149.90000000037253
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 13,
+                  "afterPaintMs": 73.29999999981374,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 4671,
+                    "duration": 88,
+                    "inputDelay": 42.200000000186265,
+                    "processing": 0.8999999999068677,
+                    "interactionId": 7341,
+                    "target": null
+                  }
+                },
+                "busyMs": 89.5,
+                "doneMs": 127
+              },
+              "window": {
+                "durationMs": 1806.5,
+                "longtasks": {
+                  "count": 11,
+                  "maxMs": 251,
+                  "totalMs": 1238
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 20,
+                  "p50": 75.04999999999995,
+                  "p95": 184.22999999999968,
+                  "max": 200
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 19.300000000000182,
+                "afterPaintMs": 84,
+                "eventTiming": {
+                  "name": "mousedown",
+                  "startTime": 6664.5,
+                  "duration": 88,
+                  "inputDelay": 33.299999999813735,
+                  "processing": 0.10000000009313226,
+                  "interactionId": 0,
+                  "target": null
+                }
+              },
+              "busyMs": 69.20000000018626,
+              "doneMs": 143.29999999981374,
+              "window": {
+                "durationMs": 839.2000000001863,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 65,
+                  "totalMs": 117
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 24,
+                  "p50": 16.699999999999818,
+                  "p95": 80.79500000000017,
+                  "max": 100.10000000000036
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 4734.100000000093
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 6733.200000000186
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 13.19999999990705,
+                  "afterPaintMs": 61.5,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 2752.100000000093,
+                    "duration": 96,
+                    "inputDelay": 8.599999999627471,
+                    "processing": 1.6000000000931323,
+                    "interactionId": 378,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 47,
+                "routeReadyMs": 97.89999999990687
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 6.4999999999072315,
+                  "afterPaintMs": 36.59999999962747,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 4542.100000000093,
+                    "duration": 56,
+                    "inputDelay": 2.2999999998137355,
+                    "processing": 0.8999999999068677,
+                    "interactionId": 392,
+                    "target": null
+                  }
+                },
+                "busyMs": 36.09999999962747,
+                "doneMs": 109.59999999962747
+              },
+              "window": {
+                "durationMs": 1494.2999999998137,
+                "longtasks": {
+                  "count": 9,
+                  "maxMs": 318,
+                  "totalMs": 1037
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 19,
+                  "p50": 50.100000000000364,
+                  "p95": 184.96000000000015,
+                  "max": 199.9000000000001
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 6.19999999990705,
+                "afterPaintMs": 134.89999999990687,
+                "eventTiming": {
+                  "name": "mousedown",
+                  "startTime": 6325.600000000093,
+                  "duration": 88,
+                  "inputDelay": 20.699999999720603,
+                  "processing": 0.10000000009313226,
+                  "interactionId": 0,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 58.1999999997206,
+              "doneMs": 154.6999999997206,
+              "window": {
+                "durationMs": 649.3999999999069,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 25,
+                  "p50": 16.699999999999818,
+                  "p95": 46.59999999999977,
+                  "max": 50
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 4549.199999999721
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 6383.399999999907
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 11.000000000279215,
+                  "afterPaintMs": 100.90000000037253,
+                  "eventTiming": {
+                    "name": "pointerup",
+                    "startTime": 2735.399999999907,
+                    "duration": 104,
+                    "inputDelay": 38.700000000186265,
+                    "processing": 0.39999999990686774,
+                    "interactionId": 4313,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 86.8000000002794,
+                "routeReadyMs": 126.70000000018626
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 14.599999999906686,
+                  "afterPaintMs": 70.1999999997206,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 3433.100000000093,
+                    "duration": 56,
+                    "inputDelay": 4.5,
+                    "processing": 0.5,
+                    "interactionId": 4327,
+                    "target": null
+                  }
+                },
+                "busyMs": 51.799999999813735,
+                "doneMs": 106.39999999990687
+              },
+              "window": {
+                "durationMs": 535.5,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 66,
+                  "totalMs": 66
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 21,
+                  "p50": 16.700000000000273,
+                  "p95": 50.09999999999991,
+                  "max": 66.59999999999991
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 9.299999999906504,
+                "afterPaintMs": 86.1999999997206,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 5229.5,
+                  "duration": 80,
+                  "inputDelay": 12.399999999906868,
+                  "processing": 3.3999999999068677,
+                  "interactionId": 4348,
+                  "target": null
+                }
+              },
+              "busyMs": 56.1999999997206,
+              "doneMs": 162.59999999962747,
+              "window": {
+                "durationMs": 638.3999999999069,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 65,
+                  "totalMs": 130
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 23,
+                  "p50": 16.700000000000728,
+                  "p95": 50.09000000000033,
+                  "max": 66.80000000000018
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 3442.100000000093
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 5260.899999999907
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "latencyMs": 800,
+        "moving": false,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 29.79999999962729,
+                  "afterPaintMs": 96.59999999962747,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2342.9000000003725,
+                    "duration": 96,
+                    "inputDelay": 39.09999999962747,
+                    "processing": 0.7000000001862645,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 86.39999999990687,
+                "routeReadyMs": 891.2999999998137
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": -0.900000000372529,
+                  "afterPaintMs": 179.39999999990687,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 3556.9000000003725,
+                    "duration": 200,
+                    "inputDelay": 64.29999999981374,
+                    "processing": 0.20000000018626451,
+                    "interactionId": 0,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 201.09999999962747,
+                "doneMs": 977.6999999997206
+              },
+              "window": {
+                "durationMs": 1109,
+                "longtasks": {
+                  "count": 3,
+                  "maxMs": 89,
+                  "totalMs": 223
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 40,
+                  "p50": 16.699999999999818,
+                  "p95": 84.13500000000012,
+                  "max": 116.60000000000036
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 13.699999999720603,
+                "afterPaintMs": 42.5,
+                "eventTiming": null
+              },
+              "busyMs": 26,
+              "doneMs": 831.5,
+              "window": {
+                "durationMs": 884.5999999996275,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 58,
+                  "totalMs": 110
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 36,
+                  "p50": 16.699999999999818,
+                  "p95": 54.125,
+                  "max": 66.69999999999982
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 4442.200000000186
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 6584.700000000186
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 45.59999999981392,
+                  "afterPaintMs": 115.10000000009313,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2187.7000000001863,
+                    "duration": 96,
+                    "inputDelay": 48.1999999997206,
+                    "processing": 0.7000000001862645,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 99.1999999997206,
+                "routeReadyMs": 904.6000000000931
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 10.499999999813554,
+                  "afterPaintMs": 187.6999999997206,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 3422.7000000001863,
+                    "duration": 208,
+                    "inputDelay": 76.29999999981374,
+                    "processing": 0.10000000009313226,
+                    "interactionId": 0,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 207.5,
+                "doneMs": 944.1000000000931
+              },
+              "window": {
+                "durationMs": 1055.2999999998137,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 87,
+                  "totalMs": 152
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 39,
+                  "p50": 16.699999999999818,
+                  "p95": 68.35999999999987,
+                  "max": 100.10000000000036
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 13.499999999720785,
+                "afterPaintMs": 87.59999999962747,
+                "eventTiming": null
+              },
+              "busyMs": 57.89999999990687,
+              "doneMs": 865.7999999998137,
+              "window": {
+                "durationMs": 946.5,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 48,
+                  "p50": 16.699999999999818,
+                  "p95": 33.400000000000226,
+                  "max": 50
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 4320.899999999907
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 6494.100000000093
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 67.29999999990696,
+                  "afterPaintMs": 148.29999999981374,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2303.600000000093,
+                    "duration": 120,
+                    "inputDelay": 55.700000000186265,
+                    "processing": 1.099999999627471,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 129.79999999981374,
+                "routeReadyMs": 932.8999999999069
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": -9.199999999999818,
+                  "afterPaintMs": 214.5,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 3580,
+                    "duration": 240,
+                    "inputDelay": 96.20000000018626,
+                    "processing": 0.10000000009313226,
+                    "interactionId": 0,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 242,
+                "doneMs": 965.3000000002794
+              },
+              "window": {
+                "durationMs": 1066.8999999999069,
+                "longtasks": {
+                  "count": 3,
+                  "maxMs": 89,
+                  "totalMs": 215
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 33,
+                  "p50": 16.699999999999818,
+                  "p95": 80.0400000000001,
+                  "max": 133.39999999999964
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 6.80000000009295,
+                "afterPaintMs": 118.10000000009313,
+                "eventTiming": {
+                  "name": "mousedown",
+                  "startTime": 5813.899999999907,
+                  "duration": 112,
+                  "inputDelay": 12.600000000093132,
+                  "processing": 0.10000000009313226,
+                  "interactionId": 0,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 82.90000000037253,
+              "doneMs": 891.3000000002794,
+              "window": {
+                "durationMs": 982.5,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 51,
+                  "totalMs": 51
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 39,
+                  "p50": 16.699999999999818,
+                  "p95": 51.670000000000094,
+                  "max": 83.29999999999927
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 4512.399999999907
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 6696.600000000093
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 20.499999999906777,
+                  "afterPaintMs": 103.6999999997206,
+                  "eventTiming": {
+                    "name": "pointerup",
+                    "startTime": 2499.100000000093,
+                    "duration": 96,
+                    "inputDelay": 13.399999999906868,
+                    "processing": 0.5,
+                    "interactionId": 9258,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 89.1999999997206,
+                "routeReadyMs": 892.8999999999069
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 9.800000000000182,
+                  "afterPaintMs": 146.10000000009313,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 3801.5,
+                    "duration": 184,
+                    "inputDelay": 3.3999999999068677,
+                    "processing": 0,
+                    "interactionId": 0,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 170,
+                "doneMs": 950
+              },
+              "window": {
+                "durationMs": 1023.2999999998137,
+                "longtasks": {
+                  "count": 3,
+                  "maxMs": 81,
+                  "totalMs": 223
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 37,
+                  "p50": 16.699999999999818,
+                  "p95": 83.21999999999989,
+                  "max": 83.40000000000009
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": -1.4999999998135536,
+                "afterPaintMs": 99.8000000002794,
+                "eventTiming": null
+              },
+              "busyMs": 82.70000000018626,
+              "doneMs": 890.9000000003725,
+              "window": {
+                "durationMs": 959.3000000002794,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 44,
+                  "p50": 16.699999999999818,
+                  "p95": 50,
+                  "max": 50
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 4714
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 6945.299999999814
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 40.999999999813554,
+                  "afterPaintMs": 108.10000000009313,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2165.7000000001863,
+                    "duration": 88,
+                    "inputDelay": 42.89999999990687,
+                    "processing": 0.7000000001862645,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 92.89999999990687,
+                "routeReadyMs": 895.8999999999069
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": -1.80000000037262,
+                  "afterPaintMs": 79.1999999997206,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 3541.9000000003725,
+                    "duration": 96,
+                    "inputDelay": 12.599999999627471,
+                    "processing": 0.10000000009313226,
+                    "interactionId": 0,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 100.29999999981374,
+                "doneMs": 860.8999999999069
+              },
+              "window": {
+                "durationMs": 970.7999999998137,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 46,
+                  "p50": 16.699999999999818,
+                  "p95": 45.85000000000002,
+                  "max": 50.09999999999991
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 12.69999999990705,
+                "afterPaintMs": 61.8000000002794,
+                "eventTiming": null
+              },
+              "busyMs": 27.200000000186265,
+              "doneMs": 833.3000000002794,
+              "window": {
+                "durationMs": 894.5,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 39,
+                  "p50": 16.699999999999818,
+                  "p95": 50,
+                  "max": 50
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 4371.5
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 6337.700000000186
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "latencyMs": 800,
+        "moving": true,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 19.198000000186312,
+                  "afterPaintMs": 131,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2679.7999999998137,
+                    "duration": 104,
+                    "inputDelay": 19.100000000093132,
+                    "processing": 0.10000000009313226,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 109.39999999990687,
+                "routeReadyMs": 920
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 6.5000000000927685,
+                  "afterPaintMs": 149.5,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 4542.399999999907,
+                    "duration": 88,
+                    "inputDelay": 36.39999999990687,
+                    "processing": 0.7000000001862645,
+                    "interactionId": 7534,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 168.20000000018626,
+                "doneMs": 892.1000000000931
+              },
+              "window": {
+                "durationMs": 1462.7000000001863,
+                "longtasks": {
+                  "count": 4,
+                  "maxMs": 87,
+                  "totalMs": 287
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 51,
+                  "p50": 16.699999999999818,
+                  "p95": 66.69999999999982,
+                  "max": 100
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 24.799999999906504,
+                "afterPaintMs": 93.39999999990687,
+                "eventTiming": {
+                  "name": "mousedown",
+                  "startTime": 6990.600000000093,
+                  "duration": 104,
+                  "inputDelay": 39,
+                  "processing": 0,
+                  "interactionId": 0,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 70.5,
+              "doneMs": 887.7999999998137,
+              "window": {
+                "durationMs": 1384.4000000003725,
+                "longtasks": {
+                  "count": 4,
+                  "maxMs": 83,
+                  "totalMs": 259
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 58,
+                  "p50": 16.699999999999818,
+                  "p95": 66.61499999999951,
+                  "max": 100
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 5396
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 7860.899999999907
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 23.39999999972042,
+                  "afterPaintMs": 119.5,
+                  "eventTiming": {
+                    "name": "pointerup",
+                    "startTime": 2795,
+                    "duration": 96,
+                    "inputDelay": 14.100000000093132,
+                    "processing": 0.5,
+                    "interactionId": 1954,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 99.59999999962747,
+                "routeReadyMs": 1408.5
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 7,
+                  "afterPaintMs": 45.3000000002794,
+                  "eventTiming": null
+                },
+                "busyMs": 38.39999999990687,
+                "doneMs": 857.5
+              },
+              "window": {
+                "durationMs": 1707.1000000000931,
+                "longtasks": {
+                  "count": 7,
+                  "maxMs": 96,
+                  "totalMs": 481
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 51,
+                  "p50": 16.699999999999818,
+                  "p95": 91.59999999999991,
+                  "max": 116.69999999999982
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 11.999999999813554,
+                "afterPaintMs": 61,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 7699.399999999907,
+                  "duration": 64,
+                  "inputDelay": 10.400000000372529,
+                  "processing": 2.1999999997206032,
+                  "interactionId": 1989,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 38.60000000009313,
+              "doneMs": 846.2999999998137,
+              "window": {
+                "durationMs": 1212.7999999998137,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 80,
+                  "totalMs": 130
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 56,
+                  "p50": 16.699999999999818,
+                  "p95": 49.899999999999636,
+                  "max": 83.30000000000109
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 6160.200000000186
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 8521.30000000028
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 1.2000000002794877,
+                  "afterPaintMs": 64.70000000018626,
+                  "eventTiming": null
+                },
+                "plannerVisibleMs": 54.89999999990687,
+                "routeReadyMs": 994.3999999999069
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 4.100000000093132,
+                  "afterPaintMs": 44.6999999997206,
+                  "eventTiming": null
+                },
+                "busyMs": 38.1999999997206,
+                "doneMs": 1018.2999999998137
+              },
+              "window": {
+                "durationMs": 1691.2999999998137,
+                "longtasks": {
+                  "count": 9,
+                  "maxMs": 100,
+                  "totalMs": 644
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 46,
+                  "p50": 16.699999999999818,
+                  "p95": 83.30000000000018,
+                  "max": 116.69999999999982
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 7.30000000009295,
+                "afterPaintMs": 55.89999999990687,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 7368.899999999907,
+                  "duration": 104,
+                  "inputDelay": 9.699999999720603,
+                  "processing": 3.2000000001862645,
+                  "interactionId": 8453,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 41,
+              "doneMs": 851,
+              "window": {
+                "durationMs": 1243,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 75,
+                  "totalMs": 146
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 55,
+                  "p50": 16.699999999999818,
+                  "p95": 55.0099999999999,
+                  "max": 83.40000000000055
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 5581.199999999721
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 8191.799999999814
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 58.59999999962747,
+                  "afterPaintMs": 158.5,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2614.9000000003725,
+                    "duration": 184,
+                    "inputDelay": 63,
+                    "processing": 0.19999999972060323,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 146.79999999981374,
+                "routeReadyMs": 946.5999999996275
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 43.79999999972097,
+                  "afterPaintMs": 197.1999999997206,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 4596.300000000279,
+                    "duration": 112,
+                    "inputDelay": 57.60000000009313,
+                    "processing": 0.7999999998137355,
+                    "interactionId": 1830,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 251.60000000009313,
+                "doneMs": 934.3999999999069
+              },
+              "window": {
+                "durationMs": 1616.6000000000931,
+                "longtasks": {
+                  "count": 9,
+                  "maxMs": 86,
+                  "totalMs": 552
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 51,
+                  "p50": 16.699999999999818,
+                  "p95": 83.35000000000014,
+                  "max": 116.69999999999982
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 11.899999999999636,
+                "afterPaintMs": 56.8000000002794,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 7161.5,
+                  "duration": 64,
+                  "inputDelay": 6.600000000093132,
+                  "processing": 3.8999999999068677,
+                  "interactionId": 1851,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 36.8000000002794,
+              "doneMs": 842,
+              "window": {
+                "durationMs": 1232.1000000000931,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 87,
+                  "totalMs": 137
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 60,
+                  "p50": 16.699999999999818,
+                  "p95": 34.229999999999606,
+                  "max": 116.69999999999982
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 5470.700000000186
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 7998.200000000186
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 14.600000000186355,
+                  "afterPaintMs": 143.39999999990687,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2742.7999999998137,
+                    "duration": 120,
+                    "inputDelay": 25.100000000093132,
+                    "processing": 0,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 106,
+                "routeReadyMs": 910.7999999998137
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": -2.600000000000364,
+                  "afterPaintMs": 49.39999999990687,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 4726.5,
+                    "duration": 72,
+                    "inputDelay": 12.699999999720603,
+                    "processing": 0.10000000009313226,
+                    "interactionId": 0,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 68.5,
+                "doneMs": 870.7999999998137
+              },
+              "window": {
+                "durationMs": 1542,
+                "longtasks": {
+                  "count": 7,
+                  "maxMs": 97,
+                  "totalMs": 476
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 53,
+                  "p50": 16.699999999999818,
+                  "p95": 73.23999999999958,
+                  "max": 116.70000000000073
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 10.399999999999636,
+                "afterPaintMs": 112.6999999997206,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 7136.299999999814,
+                  "duration": 64,
+                  "inputDelay": 15.600000000093132,
+                  "processing": 2.2999999998137355,
+                  "interactionId": 2814,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 54.6999999997206,
+              "doneMs": 861.5,
+              "window": {
+                "durationMs": 1315.3000000002794,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 96,
+                  "totalMs": 159
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 58,
+                  "p50": 16.699999999999818,
+                  "p95": 52.589999999999485,
+                  "max": 100
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 5548.5
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 7968
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "latencyMs": 3000,
+        "moving": false,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 33.99999999990678,
+                  "afterPaintMs": 101.70000000018626,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2235.100000000093,
+                    "duration": 80,
+                    "inputDelay": 37,
+                    "processing": 0.8000000002793968,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 90.70000000018626,
+                "routeReadyMs": 3093.5
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 3.4999999998135536,
+                  "afterPaintMs": 167.89999999990687,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 5832.200000000186,
+                    "duration": 152,
+                    "inputDelay": 4.399999999906868,
+                    "processing": 2.3999999999068677,
+                    "interactionId": 1540,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 165.79999999981374,
+                "doneMs": 3066.5
+              },
+              "window": {
+                "durationMs": 3197.100000000093,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 56,
+                  "totalMs": 56
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 172,
+                  "p50": 16.699999999999818,
+                  "p95": 16.800000000000182,
+                  "max": 83.30000000000018
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 24.09999999962747,
+                "afterPaintMs": 52.09999999962747,
+                "eventTiming": null
+              },
+              "busyMs": 35.799999999813735,
+              "doneMs": 3044,
+              "window": {
+                "durationMs": 3078.399999999907,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 54,
+                  "totalMs": 108
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 164,
+                  "p50": 16.69999999999891,
+                  "p95": 33.29999999999927,
+                  "max": 66.70000000000073
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 8845.5
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 13047.100000000093
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 19.799999999813735,
+                  "afterPaintMs": 88,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2274.2000000001863,
+                    "duration": 64,
+                    "inputDelay": 25.799999999813735,
+                    "processing": 0.8000000002793968,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 73.39999999990687,
+                "routeReadyMs": 3080
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 3.899999999627653,
+                  "afterPaintMs": 89.1999999997206,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 5923.4000000003725,
+                    "duration": 96,
+                    "inputDelay": 21.199999999720603,
+                    "processing": 0.10000000009313226,
+                    "interactionId": 0,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 113.1999999997206,
+                "doneMs": 3105.1999999997206
+              },
+              "window": {
+                "durationMs": 3277.5999999996275,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 59,
+                  "totalMs": 116
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 171,
+                  "p50": 16.699999999999818,
+                  "p95": 33.34999999999991,
+                  "max": 83.30000000000018
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 3.9999999997198756,
+                "afterPaintMs": 80,
+                "eventTiming": null
+              },
+              "busyMs": 49,
+              "doneMs": 3054.899999999907,
+              "window": {
+                "durationMs": 3119.6999999997206,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 165,
+                  "p50": 16.69999999999891,
+                  "p95": 33.399999999999636,
+                  "max": 50
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 8988.400000000373
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 13338.600000000093
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 4.900000000093314,
+                  "afterPaintMs": 133,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2273.399999999907,
+                    "duration": 64,
+                    "inputDelay": 22.700000000186265,
+                    "processing": 0.7999999998137355,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 88.20000000018626,
+                "routeReadyMs": 3092.5
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 53.700000000093496,
+                  "afterPaintMs": 138.90000000037253,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 5874.399999999907,
+                    "duration": 160,
+                    "inputDelay": 46.200000000186265,
+                    "processing": 0.20000000018626451,
+                    "interactionId": 0,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 171.60000000009313,
+                "doneMs": 3118.8000000002794
+              },
+              "window": {
+                "durationMs": 3277.7999999998137,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 51,
+                  "totalMs": 101
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 180,
+                  "p50": 16.699999999999818,
+                  "p95": 17.624999999999854,
+                  "max": 66.60000000000036
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 13.900000000092405,
+                "afterPaintMs": 97.90000000037253,
+                "eventTiming": {
+                  "name": "mousedown",
+                  "startTime": 10297.399999999907,
+                  "duration": 96,
+                  "inputDelay": 13.900000000372529,
+                  "processing": 0,
+                  "interactionId": 0,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 74.20000000018626,
+              "doneMs": 3079.8000000002794,
+              "window": {
+                "durationMs": 3127.2000000001863,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 53,
+                  "totalMs": 53
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 169,
+                  "p50": 16.69999999999891,
+                  "p95": 33.29999999999927,
+                  "max": 66.70000000000073
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 8957.399999999907
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 13371.399999999907
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 16.80000000009295,
+                  "afterPaintMs": 87.79999999981374,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2287.399999999907,
+                    "duration": 88,
+                    "inputDelay": 18,
+                    "processing": 0.7000000001862645,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 70.5,
+                "routeReadyMs": 3074.7000000001863
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 12.200000000279033,
+                  "afterPaintMs": 126.60000000009313,
+                  "eventTiming": null
+                },
+                "busyMs": 126.60000000009313,
+                "doneMs": 3055.100000000093
+              },
+              "window": {
+                "durationMs": 3176.2999999998137,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 74,
+                  "totalMs": 74
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 176,
+                  "p50": 16.699999999999818,
+                  "p95": 16.799999999999272,
+                  "max": 66.60000000000036
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 13.599999999907595,
+                "afterPaintMs": 59.59999999962747,
+                "eventTiming": null
+              },
+              "busyMs": 42.299999999813735,
+              "doneMs": 3051.7999999998137,
+              "window": {
+                "durationMs": 3098.600000000093,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 51,
+                  "totalMs": 51
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 166,
+                  "p50": 16.69999999999891,
+                  "p95": 33.30000000000064,
+                  "max": 66.69999999999891
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 8893.19999999972
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 13065.69999999972
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 25.999999999906777,
+                  "afterPaintMs": 123.39999999990687,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2199.600000000093,
+                    "duration": 104,
+                    "inputDelay": 37.5,
+                    "processing": 0.7999999998137355,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 107.6999999997206,
+                "routeReadyMs": 3111.5999999996275
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 2.6000000000931323,
+                  "afterPaintMs": 59.89999999990687,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 5772.899999999907,
+                    "duration": 104,
+                    "inputDelay": 9.799999999813735,
+                    "processing": 0.10000000009313226,
+                    "interactionId": 0,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 112.39999999990687,
+                "doneMs": 3109.2000000001863
+              },
+              "window": {
+                "durationMs": 3172.5,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 164,
+                  "p50": 16.699999999999818,
+                  "p95": 33.400000000000546,
+                  "max": 66.70000000000073
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 3.899999999999636,
+                "afterPaintMs": 60.39999999990687,
+                "eventTiming": null
+              },
+              "busyMs": 47.1999999997206,
+              "doneMs": 3053.399999999907,
+              "window": {
+                "durationMs": 3128.7000000001863,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 169,
+                  "p50": 16.69999999999891,
+                  "p95": 33.36000000000022,
+                  "max": 50.099999999998545
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 8825.69999999972
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 13185.19999999972
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "latencyMs": 3000,
+        "moving": true,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 17.19999999990705,
+                  "afterPaintMs": 194.89999999990687,
+                  "eventTiming": {
+                    "name": "pointerup",
+                    "startTime": 2796.5,
+                    "duration": 176,
+                    "inputDelay": 43.39999999990687,
+                    "processing": 0.7000000001862645,
+                    "interactionId": 4564,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 119.20000000018626,
+                "routeReadyMs": 3120.600000000093
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 37.799999999813735,
+                  "afterPaintMs": 204.60000000009313,
+                  "eventTiming": null
+                },
+                "busyMs": 220.1999999997206,
+                "doneMs": 3234.5
+              },
+              "window": {
+                "durationMs": 5225.300000000279,
+                "longtasks": {
+                  "count": 15,
+                  "maxMs": 230,
+                  "totalMs": 1894
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 192,
+                  "p50": 16.69999999999891,
+                  "p95": 124.16999999999989,
+                  "max": 233.30000000000018
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 7.599999999720239,
+                "afterPaintMs": 59.799999999813735,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 13344.700000000186,
+                  "duration": 80,
+                  "inputDelay": 19.799999999813735,
+                  "processing": 2.8999999999068677,
+                  "interactionId": 4599,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 47.799999999813735,
+              "doneMs": 3053.6999999997206,
+              "window": {
+                "durationMs": 3533.5999999996275,
+                "longtasks": {
+                  "count": 3,
+                  "maxMs": 80,
+                  "totalMs": 207
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 191,
+                  "p50": 16.69999999999891,
+                  "p95": 33.25,
+                  "max": 66.70000000000073
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 11507.80000000028
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 16380.399999999907
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 48.19999999990705,
+                  "afterPaintMs": 131.60000000009313,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2654.100000000093,
+                    "duration": 136,
+                    "inputDelay": 54,
+                    "processing": 0.10000000009313226,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 121,
+                "routeReadyMs": 3254.1999999997206
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 2.6000000001859007,
+                  "afterPaintMs": 52,
+                  "eventTiming": null
+                },
+                "busyMs": 43.200000000186265,
+                "doneMs": 3053.600000000093
+              },
+              "window": {
+                "durationMs": 3715.7000000001863,
+                "longtasks": {
+                  "count": 6,
+                  "maxMs": 124,
+                  "totalMs": 465
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 171,
+                  "p50": 16.699999999999818,
+                  "p95": 50.04999999999973,
+                  "max": 133.39999999999964
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 10.600000000093132,
+                "afterPaintMs": 127,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 11591.399999999907,
+                  "duration": 56,
+                  "inputDelay": 8.899999999906868,
+                  "processing": 4.5,
+                  "interactionId": 7548,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 38.700000000186265,
+              "doneMs": 3045.100000000093,
+              "window": {
+                "durationMs": 3454.600000000093,
+                "longtasks": {
+                  "count": 2,
+                  "maxMs": 88,
+                  "totalMs": 155
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 193,
+                  "p50": 16.69999999999891,
+                  "p95": 16.80000000000109,
+                  "max": 83.29999999999927
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 9976.899999999907
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 14630
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 14.399999999906868,
+                  "afterPaintMs": 156.09999999962747,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2857.100000000093,
+                    "duration": 112,
+                    "inputDelay": 23.59999999962747,
+                    "processing": 0.10000000009313226,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 112.6999999997206,
+                "routeReadyMs": 3116
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 4.399999999999636,
+                  "afterPaintMs": 76.10000000009313,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 7333.5,
+                    "duration": 104,
+                    "inputDelay": 46.39999999990687,
+                    "processing": 0.20000000018626451,
+                    "interactionId": 0,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 96.89999999990687,
+                "doneMs": 3116.7999999998137
+              },
+              "window": {
+                "durationMs": 4085.2999999998137,
+                "longtasks": {
+                  "count": 16,
+                  "maxMs": 131,
+                  "totalMs": 1199
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 137,
+                  "p50": 16.700000000000728,
+                  "p95": 83.4,
+                  "max": 133.30000000000018
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 18.099999999907595,
+                "afterPaintMs": 87.39999999990687,
+                "eventTiming": {
+                  "name": "mousedown",
+                  "startTime": 12219.600000000093,
+                  "duration": 96,
+                  "inputDelay": 30,
+                  "processing": 0.09999999962747097,
+                  "interactionId": 0,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 64.29999999981374,
+              "doneMs": 3070.5999999996275,
+              "window": {
+                "durationMs": 3597,
+                "longtasks": {
+                  "count": 3,
+                  "maxMs": 96,
+                  "totalMs": 265
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 183,
+                  "p50": 16.69999999999891,
+                  "p95": 33.30000000000091,
+                  "max": 116.59999999999854
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 10400.399999999907
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 15283.600000000093
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 22.43199999990702,
+                  "afterPaintMs": 100.6999999997206,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2953.100000000093,
+                    "duration": 104,
+                    "inputDelay": 31.199999999720603,
+                    "processing": 0.10000000009313226,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 87.39999999990687,
+                "routeReadyMs": 3088.399999999907
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 28.900000000186083,
+                  "afterPaintMs": 88.5,
+                  "eventTiming": null
+                },
+                "busyMs": 88.20000000018626,
+                "doneMs": 3064.9000000003725
+              },
+              "window": {
+                "durationMs": 3972.4000000003725,
+                "longtasks": {
+                  "count": 8,
+                  "maxMs": 102,
+                  "totalMs": 589
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 175,
+                  "p50": 16.699999999999818,
+                  "p95": 50.100000000000364,
+                  "max": 166.69999999999982
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 11.300000000186628,
+                "afterPaintMs": 57,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 12113.799999999814,
+                  "duration": 56,
+                  "inputDelay": 13.300000000279397,
+                  "processing": 5.2999999998137355,
+                  "interactionId": 4406,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 45.200000000186265,
+              "doneMs": 3053.4000000003725,
+              "window": {
+                "durationMs": 3522.7000000001863,
+                "longtasks": {
+                  "count": 3,
+                  "maxMs": 76,
+                  "totalMs": 203
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 190,
+                  "p50": 16.69999999999891,
+                  "p95": 33.254999999999924,
+                  "max": 83.29999999999927
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 10355.5
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 15158.799999999814
+              }
+            ]
+          },
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000055",
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 66.69999999999982,
+                  "afterPaintMs": 185.79999999981374,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 2789,
+                    "duration": 176,
+                    "inputDelay": 68.6999999997206,
+                    "processing": 0.10000000009313226,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  }
+                },
+                "plannerVisibleMs": 145.79999999981374,
+                "routeReadyMs": 3149.2999999998137
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": -1.1000000000931323,
+                  "afterPaintMs": 101.5,
+                  "eventTiming": {
+                    "name": "mousedown",
+                    "startTime": 7256.600000000093,
+                    "duration": 136,
+                    "inputDelay": 4.7999999998137355,
+                    "processing": 0,
+                    "interactionId": 0,
+                    "target": "button.is-primary"
+                  }
+                },
+                "busyMs": 124.59999999962747,
+                "doneMs": 3063.0999999996275
+              },
+              "window": {
+                "durationMs": 3986.399999999907,
+                "longtasks": {
+                  "count": 14,
+                  "maxMs": 96,
+                  "totalMs": 974
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 167,
+                  "p50": 16.699999999999818,
+                  "p95": 66.69999999999982,
+                  "max": 100
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00073",
+              "interaction": {
+                "nextFrameMs": 11.500000000280124,
+                "afterPaintMs": 56.90000000037253,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 11927.19999999972,
+                  "duration": 56,
+                  "inputDelay": 6.400000000372529,
+                  "processing": 3.5,
+                  "interactionId": 893,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 36.60000000009313,
+              "doneMs": 3042.600000000093,
+              "window": {
+                "durationMs": 3463.5,
+                "longtasks": {
+                  "count": 3,
+                  "maxMs": 83,
+                  "totalMs": 213
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 184,
+                  "p50": 16.69999999999891,
+                  "p95": 33.29999999999927,
+                  "max": 83.39999999999964
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000055",
+                "respondedAt": 10282.600000000093
+              },
+              {
+                "kind": "collect",
+                "id": "run-00073",
+                "respondedAt": 14963.799999999814
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

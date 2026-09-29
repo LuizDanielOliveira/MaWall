@@ -14,9 +14,17 @@ import {
   runTokenMatches,
 } from './courier-run';
 
-/** O que o guard entrega ao handler: a corrida resolvida, nunca a URL. */
+/**
+ * O que o guard entrega ao handler: o link resolvido, nunca a URL.
+ *
+ * `linkId` e o id da `CourierRunToken` — a CREDENCIAL do entregador, que dura
+ * mais que qualquer corrida. Ate 27/09/2026 o campo se chamava `runId`, o
+ * mesmo nome de `DeliveryOrder.runId` (a `DeliveryRun`, a saida fisica): com a
+ * identidade da corrida entrando na vista do portal (Entregas V3), o nome
+ * antigo faria o id da credencial passar por id de corrida.
+ */
 export type CourierRunContext = {
-  runId: string;
+  linkId: string;
   tenantId: string;
   branchId: string;
   courierId: string;
@@ -92,7 +100,7 @@ export class CourierLinkGuard implements CanActivate {
     if (!row || !matches || !checkCourierRun(row).ok) throw notFound();
 
     request.courierRun = {
-      runId: row.id,
+      linkId: row.id,
       tenantId: row.tenantId,
       branchId: row.branchId,
       courierId: row.courierId,

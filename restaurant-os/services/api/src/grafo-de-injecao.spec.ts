@@ -20,9 +20,21 @@ import { RefundIntentService } from './payments/refund-intent.service';
 import { PublicStoreController } from './public-store/public-store.controller';
 import { PublicOrderInboxService } from './public-store/public-order-inbox.service';
 import { CouponsService } from './coupons/coupons.service';
+import { OpaqueCursorCodec } from './common/pagination/cursor-page';
+import { DeliveryController } from './delivery/delivery.controller';
+import { CourierLinkPublicController } from './delivery/courier-link-public.controller';
+import { DeliveryRunReceiptCorrectionService } from './delivery/delivery-run-receipt-correction.service';
+import { DeliveryRunReplanService } from './delivery/delivery-run-replan.service';
+import { DeliveryRunReceiptService } from './delivery/delivery-run-receipt.service';
+import { CourierLinkService } from './delivery/courier-link.service';
+import { DeliveryIncidentService } from './delivery/delivery-incident.service';
+import { DeliveryRunService } from './delivery/delivery-run.service';
 import { DeliveryService } from './delivery/delivery.service';
 import { DomainEventsService } from './domain-events/domain-events.service';
+import { IdempotencyService } from './domain-events/idempotency.service';
 import { StockService } from './inventory/stock.service';
+import { OperationalAlertsService } from './operational-alerts/operational-alerts.service';
+import { MetricsService } from './observability/metrics.service';
 
 /**
  * O TESTE QUE FALTAVA, e o dia em que a falta apareceu.
@@ -181,6 +193,98 @@ describe('o grafo de injecao monta', () => {
     expect(
       (delivery as unknown as { domainEvents?: unknown }).domainEvents,
     ).toBeInstanceOf(DomainEventsService);
+    /*
+     * E A CONCLUSAO FISICA CANONICA (Entregas V3, 27/09/2026) RECEBEU O ESTOQUE
+     * E OS ALERTAS. O nucleo e construido dentro do `DeliveryService` com as
+     * dependencias dele; `alerts` e `@Optional()` no fim do construtor pelo
+     * motivo de sempre. Sem o estoque, o "Entreguei" concluiria o pedido sem
+     * baixar insumo; sem os alertas, a recusa da regra de estoque depois do
+     * fato viraria pendencia MUDA — gravada no evento, sem ninguem avisado.
+     */
+    const physical = (
+      delivery as unknown as {
+        physical?: { stock?: unknown; alerts?: unknown };
+      }
+    ).physical;
+    expect(physical?.stock).toBeInstanceOf(StockService);
+    expect(physical?.alerts).toBeInstanceOf(OperationalAlertsService);
+    /*
+     * E O RECIBO DA CORRIDA (Entregas V3 6.2) CHEGOU AO CONTROLLER, COM O
+     * CURSOR. `receipts` e o ultimo parametro `@Optional()` do
+     * `DeliveryController` (specs constroem por posicao), e o codec e
+     * `@Optional()` na leitura: sem um, a doca e o caixa responderiam 503 no
+     * recibo; sem o outro, 503 no historico — com o boot verde.
+     */
+    const deliveryController = modulo.get(DeliveryController, {
+      strict: false,
+    });
+    const receipts = (deliveryController as unknown as { receipts?: unknown })
+      .receipts;
+    expect(receipts).toBeInstanceOf(DeliveryRunReceiptService);
+    expect(
+      (receipts as { cursors?: unknown } | undefined)?.cursors,
+    ).toBeInstanceOf(OpaqueCursorCodec);
+    /*
+     * E A CORRECAO DA CONTAGEM (Entregas V3 6.5), com o JOURNAL. Os dois sao
+     * `@Optional()` (specs por posicao): sem o servico a rota responderia 503;
+     * sem o journal a correcao continuaria certa, mas a MESMA chave deixaria
+     * de devolver a mesma resposta — com o boot verde nos dois casos.
+     */
+    const receiptCorrections = (
+      deliveryController as unknown as { receiptCorrections?: unknown }
+    ).receiptCorrections;
+    expect(receiptCorrections).toBeInstanceOf(
+      DeliveryRunReceiptCorrectionService,
+    );
+    expect(
+      (receiptCorrections as { idempotency?: unknown } | undefined)
+        ?.idempotency,
+    ).toBeInstanceOf(IdempotencyService);
+    /*
+     * E O REPLANEJAMENTO (Entregas V3 5.5), com o kernel. `replans` e o ultimo
+     * `@Optional()` do controller e `idempotency` o ultimo do servico: sem um,
+     * as duas rotas responderiam 503; sem o outro, 503
+     * `IDEMPOTENCY_KERNEL_UNAVAILABLE` — com o boot verde.
+     */
+    const replans = (deliveryController as unknown as { replans?: unknown })
+      .replans;
+    expect(replans).toBeInstanceOf(DeliveryRunReplanService);
+    expect(
+      (replans as { idempotency?: unknown } | undefined)?.idempotency,
+    ).toBeInstanceOf(IdempotencyService);
+    /*
+     * E O GAUGE DO LEGADO DA CORRIDA (Entregas V3, 5.0). `metrics` e
+     * `@Optional()` no fim do construtor pelo motivo de sempre; sem ele o
+     * instantaneo continua certo e o `/metrics` nunca diz quanto legado resta
+     * — a regra de retirada do adaptador ficaria sem o numero que a decide.
+     */
+    expect(
+      (delivery as unknown as { metrics?: unknown }).metrics,
+    ).toBeInstanceOf(MetricsService);
+    /*
+     * E AS OCORRENCIAS DA ENTREGA (Entregas V3 4.4/4.5) CHEGARAM AO PORTAL E
+     * AO RECOLHIMENTO. `incidents` e `@Optional()` no fim dos dois construtores
+     * pelo motivo de sempre; sem ele o conflito de pagamento e o relato do
+     * motoboy continuam gravados, mas a Central nunca e avisada — nem
+     * `notifiedAt` carimbado, e o detector reemitiria para sempre.
+     */
+    const links = modulo.get(CourierLinkService, { strict: false });
+    expect(
+      (links as unknown as { incidents?: unknown }).incidents,
+    ).toBeInstanceOf(DeliveryIncidentService);
+    const runs = modulo.get(DeliveryRunService, { strict: false });
+    expect(
+      (runs as unknown as { incidents?: unknown }).incidents,
+    ).toBeInstanceOf(DeliveryIncidentService);
+    /*
+     * E O RECIBO DA CORRIDA CHEGOU AO PORTAL (Entregas V3 6.6). `receipts` e
+     * o ultimo `@Optional()` do controller publico; sem ele as duas rotas do
+     * recibo responderiam 503 — com o boot verde.
+     */
+    const portal = modulo.get(CourierLinkPublicController, { strict: false });
+    expect(
+      (portal as unknown as { receipts?: unknown }).receipts,
+    ).toBeInstanceOf(DeliveryRunReceiptService);
     await modulo.close();
   }, 120_000);
 

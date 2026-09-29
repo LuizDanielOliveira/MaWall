@@ -1,6 +1,10 @@
 import { DeliveryStatus } from '@prisma/client';
 import { CourierPayModel } from '@prisma/client';
 import { DeliveryService } from './delivery.service';
+import {
+  emptyDeliveryIncidentDelegate,
+  emptyDeliveryIncidentEntryDelegate,
+} from '../testing/fake-delivery-incident';
 
 /**
  * DINHEIRO NAO E STATUS: QUEM PERGUNTA POR DINHEIRO PERGUNTA POR `settledAt`.
@@ -87,6 +91,8 @@ function cenarioCancelamento(options: {
         .fn()
         .mockResolvedValue({ latitude: -23.55, longitude: -46.63 }),
     },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     channelDriverRequest: { findFirst: jest.fn().mockResolvedValue(null) },
     bill: {
@@ -223,6 +229,8 @@ function cenarioRelatorio(settledAt: Date | null) {
         locale: 'pt-BR',
       }),
     },
+    deliveryIncident: emptyDeliveryIncidentDelegate(),
+    deliveryIncidentEntry: emptyDeliveryIncidentEntryDelegate(),
     courier: {
       findMany: jest.fn().mockResolvedValue([
         {

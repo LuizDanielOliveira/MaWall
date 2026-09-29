@@ -30,6 +30,7 @@ import { SettingsService } from '../settings/settings.service';
 import {
   ALERT_MODULE_PERMISSIONS,
   CHANNEL_ORDER_HELD,
+  DELIVERY_PHYSICAL_EFFECT_PENDING,
   MODULES,
   PAYMENT_CHARGE_DISPUTED,
   PAYMENT_REFUND_DEAD_LETTER,
@@ -39,6 +40,7 @@ import {
   type AlertModule,
 } from './alert.constants';
 import { PrintFeedWatchService } from '../edge-print/print-feed-watch.service';
+import { findPendingPhysicalEffects } from '../delivery/physical-completion-selector';
 
 export type AlertInput = {
   tenantId: string;
@@ -62,11 +64,19 @@ export type AlertTarget = {
     | 'inventory'
     | 'reservations'
     | 'integrations'
-    | 'alerts';
+    | 'alerts'
+    /** A Central de entregas (Entregas V3 4.8): a ocorrencia da entrega. */
+    | 'delivery';
   entity: string | null;
   entityId: string | null;
   label: string;
   date?: string;
+  /**
+   * O ENDERECO do destino, quando ele e mais que a secao: a ocorrencia da
+   * entrega abre em `/app/delivery?run=<corrida>&incident=<ocorrencia>`
+   * (Entregas V3 4.8, §2.6 do projeto do inc. 4). So ids.
+   */
+  href?: string;
 };
 
 export type AlertView = OperationalAlertRecord & {
@@ -295,6 +305,45 @@ export class OperationalAlertsService {
         entity,
         entityId,
       });
+    }
+    return result.count;
+  }
+
+  /**
+   * Resolve os alertas ativos de EXATAMENTE estas entidades — e de nenhuma
+   * outra. E o contrario de `resolveStale` (que fecha tudo o que NAO esta na
+   * lista): serve a quem so pode afirmar que a condicao sumiu para o que ele
+   * mesmo reconferiu, como a varredura da pendencia fisica, que le os abertos
+   * com teto e convive com o nucleo abrindo alertas no meio dela.
+   */
+  async resolveByReferences(
+    tenantId: string,
+    branchId: string,
+    types: string[],
+    entity: string,
+    entityIds: readonly string[],
+    db: OperationalAlertsDb = this.prisma,
+    publishRealtime = true,
+  ) {
+    if (entityIds.length === 0) return 0;
+    const result = await db.operationalAlert.updateMany({
+      where: {
+        tenantId,
+        branchId,
+        type: { in: types },
+        entity,
+        entityId: { in: [...entityIds] },
+        status: { in: ACTIVE },
+      },
+      data: {
+        status: AlertStatus.RESOLVED,
+        resolvedAt: new Date(),
+        autoResolved: true,
+        resolvedReason: 'A condição deixou de existir.',
+      },
+    });
+    if (result.count > 0 && publishRealtime) {
+      this.emit(tenantId, branchId, 'operational_alert.resolved', { types });
     }
     return result.count;
   }
@@ -1039,6 +1088,33 @@ export class OperationalAlertsService {
         : emDisputa
           ? 'A contestação continua aberta no Mercado Pago. Responda lá, dentro do prazo, com os comprovantes do pedido; a cobrança volta ao normal sozinha se a disputa for ganha.'
           : 'A cobrança não está mais em disputa: ou a contestação foi ganha, ou já foi encerrada.';
+    } else if (alert.type === DELIVERY_PHYSICAL_EFFECT_PENDING) {
+      /*
+       * A PENDENCIA E RELIDA AGORA, pelo MESMO predicado do nucleo, do
+       * recolhimento, do reparo e do detector — nunca presumida do metadata
+       * gravado quando o alerta nasceu. Entre um e outro a entrada do insumo
+       * pode ter acontecido e os efeitos, reaplicados.
+       */
+      const pending = alert.entityId
+        ? await findPendingPhysicalEffects(
+            this.prisma,
+            { tenantId: user.tenantId, branchId },
+            { deliveryIds: [alert.entityId], limit: 1 },
+          )
+        : [];
+      const row = pending[0];
+      conditionActive = Boolean(row);
+      details = {
+        deliveryId: alert.entityId,
+        orderStatus: row?.orderStatus ?? null,
+        evidence: row?.evidence ?? null,
+        readyTickets: row?.readyTickets ?? 0,
+        readyItems: row?.readyItems ?? 0,
+        dueUnconsumedItems: row?.dueUnconsumedItems ?? 0,
+      };
+      message = conditionActive
+        ? 'A entrega aconteceu e a conclusao do pedido ou a baixa de estoque continua pendente. Registre a entrada do insumo que faltou e reaplique os efeitos da entrega em Rotas & Entregas.'
+        : 'Os efeitos desta entrega ja foram aplicados.';
     } else if (alert.type === PRINT_FEED_UNATTENDED) {
       // A condicao e VERIFICADA AGORA, e nao lida do alerta: entre a varredura
       // e o clique do operador o aparelho pode ter voltado, e o padrao do
@@ -1086,6 +1162,35 @@ export class OperationalAlertsService {
         label: 'Vincular o item em Integrações',
       };
     }
+    /*
+     * A OCORRENCIA DA ENTREGA (Entregas V3 4.8): nao vista a tempo, pagamento
+     * pendente ou encaminhada ao dono. O MODULO continua o do dono (BILLS,
+     * INVENTORY, SYSTEM) — e ele que decide quem ve o alerta —, mas o alvo e a
+     * OCORRENCIA, e ela so tem contexto na Central de entregas: a mesa, o
+     * ingrediente ou a lista de alertas nao a mostram. O painel da ocorrencia
+     * diz o que aconteceu, o que a conta deve e o que o dono ja fez.
+     */
+    if (alert.entity === 'DeliveryIncident' && alert.entityId) {
+      const runId = this.metadataString(alert.metadata, 'runId');
+      const query = new URLSearchParams();
+      if (runId) query.set('run', runId);
+      query.set('incident', alert.entityId);
+      return {
+        ...base,
+        section: 'delivery',
+        label: 'Abrir a ocorrência na Central de entregas',
+        href: `/app/delivery?${query.toString()}`,
+      };
+    }
+    // A entrega que nao concluiu: o modulo e INVENTORY (quem age e o estoque),
+    // mas o alvo e a ENTREGA, e nao um ingrediente.
+    if (alert.type === DELIVERY_PHYSICAL_EFFECT_PENDING) {
+      return {
+        ...base,
+        section: 'inventory',
+        label: 'Registrar a entrada do insumo e reaplicar a entrega',
+      };
+    }
     switch (moduleOfType(alert.type)) {
       case 'KITCHEN':
         return {
@@ -1120,6 +1225,18 @@ export class OperationalAlertsService {
       default:
         return { ...base, section: 'alerts', label: 'Abrir ocorrência' };
     }
+  }
+
+  /** Um id de texto do `metadata` gravado (so ids moram la), ou nulo. */
+  private metadataString(
+    metadata: OperationalAlertRecord['metadata'],
+    key: string,
+  ): string | null {
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+      return null;
+    }
+    const value = (metadata as Record<string, unknown>)[key];
+    return typeof value === 'string' && value.length > 0 ? value : null;
   }
 
   private serialize(alert: OperationalAlertRecord): AlertView {

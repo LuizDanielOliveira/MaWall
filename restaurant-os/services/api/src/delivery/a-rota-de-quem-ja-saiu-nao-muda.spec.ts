@@ -27,15 +27,24 @@ const BRANCH = 'branch-1';
 const COURIER = 'courier-1';
 
 /** O que o laco de escrita grava, na forma que os casos leem. */
-type Escrita = { where: { id: string }; data: { routeSeq: number } };
+type Escrita = {
+  where: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    courierId: string;
+    status: string;
+  };
+  data: { routeSeq: number; version: { increment: number } };
+};
 
 function prismaCom(paradas: AnyRecord[]) {
   const updates: Escrita[] = [];
   const tx: AnyRecord = {
     deliveryOrder: {
-      update: jest.fn((args: Escrita) => {
+      updateMany: jest.fn((args: Escrita) => {
         updates.push(args);
-        return Promise.resolve({});
+        return Promise.resolve({ count: 1 });
       }),
     },
   };
@@ -93,7 +102,17 @@ describe('a rota de quem ja saiu nao muda', () => {
     // O LACO DE ESCRITA E A PROVA: uma unica linha tocada, e nao a que ja esta
     // na rua. Se `ja-saiu` aparecer aqui, a rota dele foi reescrita.
     expect(updates).toHaveLength(1);
-    expect(updates[0].where).toEqual({ id: 'na-fila' });
+    // E A ESCRITA E UM CAS (Entregas V3, 5.1): tenant e filial literais, a
+    // linha ainda na fila DESTE entregador, e a versao sobe junto. Uma
+    // parada que saiu da fila entre a leitura e a escrita nao e tocada.
+    expect(updates[0].where).toEqual({
+      id: 'na-fila',
+      tenantId: TENANT,
+      branchId: BRANCH,
+      courierId: COURIER,
+      status: 'ASSIGNED',
+    });
+    expect(updates[0].data.version).toEqual({ increment: 1 });
   });
 
   it('a fila e numerada DEPOIS de quem ja saiu, sem colidir', async () => {

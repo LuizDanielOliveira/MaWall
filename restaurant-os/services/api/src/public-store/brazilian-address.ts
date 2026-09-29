@@ -1,3 +1,5 @@
+import { Logger } from '@nestjs/common';
+
 /**
  * Endereço brasileiro: CEP primeiro, coordenada depois.
  *
@@ -75,61 +77,186 @@ export function resetPostalCodeCache() {
   cache.clear();
 }
 
+/**
+ * O RESULTADO DA CONSULTA, com o motivo (28/09/2026).
+ *
+ * `null` sozinho misturava duas coisas opostas: "esse CEP nao existe" (o
+ * cliente precisa corrigir) e "nenhuma base respondeu" (o cliente precisa
+ * tentar de novo). A cotacao respondia as duas com o mesmo 503 "tente
+ * novamente" — e para o CEP que nao existe isso e uma parede.
+ */
+export type PostalCodeLookup =
+  | { status: 'found'; address: BrazilianAddress }
+  | { status: 'not_found'; address: null }
+  | { status: 'unavailable'; address: null };
+
+type ProviderAnswer =
+  | { kind: 'found'; address: BrazilianAddress }
+  | { kind: 'not_found' }
+  | { kind: 'unavailable'; reason: string };
+
+type BrasilApiResponse = {
+  cep?: string;
+  street?: string;
+  neighborhood?: string;
+  city?: string;
+  state?: string;
+};
+
+// O cliente está digitando o endereço com o dedo, numa rede móvel: duas bases
+// em sequência não podem somar mais que alguns segundos.
+const PROVIDER_TIMEOUT_MS = 3_500;
+
+const logger = new Logger('BrazilianAddress');
+
+async function fetchWithTimeout(
+  fetchImpl: typeof fetch,
+  url: string,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS);
+  try {
+    return await fetchImpl(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function structured(
+  postalCode: string,
+  parts: {
+    street?: string;
+    district?: string;
+    city?: string;
+    state?: string;
+  },
+): ProviderAnswer {
+  const address: BrazilianAddress = {
+    postalCode,
+    street: (parts.street ?? '').trim(),
+    district: (parts.district ?? '').trim(),
+    city: (parts.city ?? '').trim(),
+    state: (parts.state ?? '').trim().toUpperCase(),
+  };
+  // CEP de cidade inteira (final 000) vem sem logradouro. É válido, e o
+  // cliente vai ter que digitar a rua — mas cidade e UF já economizam dois
+  // campos e evitam erro de digitação no que importa para a taxa. Sem cidade
+  // ou UF a resposta nao serve para nada.
+  if (!address.city || !address.state) return { kind: 'not_found' };
+  return { kind: 'found', address };
+}
+
+const reasonOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+async function viaCep(
+  postalCode: string,
+  fetchImpl: typeof fetch,
+): Promise<ProviderAnswer> {
+  try {
+    const response = await fetchWithTimeout(
+      fetchImpl,
+      `https://viacep.com.br/ws/${postalCode}/json/`,
+    );
+    if (!response.ok)
+      return { kind: 'unavailable', reason: `HTTP ${response.status}` };
+    const body = (await response.json()) as ViaCepResponse;
+    // O ViaCEP responde 200 com `{ "erro": true }` para CEP inexistente — o
+    // status HTTP sozinho não distingue "não existe" de "achei".
+    if (body.erro) return { kind: 'not_found' };
+    return structured(postalCode, {
+      street: body.logradouro,
+      district: body.bairro,
+      city: body.localidade,
+      state: body.uf,
+    });
+  } catch (error) {
+    return { kind: 'unavailable', reason: reasonOf(error) };
+  }
+}
+
+/**
+ * A SEGUNDA BASE (28/09/2026). O ViaCEP derruba conexao vinda de datacenter
+ * de tempos em tempos ("connection reset"), e com ele como UNICA base a loja
+ * inteira parava de cotar entrega: sem CEP nao ha rua, sem rua o geocoder nem
+ * e chamado, e a cotacao respondia 503 para todo endereco valido. A BrasilAPI
+ * consulta Correios, ViaCEP, WideNet e OpenCEP por conta propria; o 404 dela
+ * quer dizer que nenhuma dessas conhece o CEP.
+ */
+async function brasilApi(
+  postalCode: string,
+  fetchImpl: typeof fetch,
+): Promise<ProviderAnswer> {
+  try {
+    const response = await fetchWithTimeout(
+      fetchImpl,
+      `https://brasilapi.com.br/api/cep/v1/${postalCode}`,
+    );
+    if (response.status === 404) return { kind: 'not_found' };
+    if (!response.ok)
+      return { kind: 'unavailable', reason: `HTTP ${response.status}` };
+    const body = (await response.json()) as BrasilApiResponse;
+    return structured(postalCode, {
+      street: body.street,
+      district: body.neighborhood,
+      city: body.city,
+      state: body.state,
+    });
+  } catch (error) {
+    return { kind: 'unavailable', reason: reasonOf(error) };
+  }
+}
+
+const PROVIDERS = [
+  ['viacep', viaCep],
+  ['brasilapi', brasilApi],
+] as const;
+
+export async function lookupPostalCodeDetailed(
+  raw: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<PostalCodeLookup> {
+  const postalCode = normalizePostalCode(raw);
+  if (!postalCode) return { status: 'not_found', address: null };
+
+  const cached = readCache(postalCode);
+  if (cached !== undefined) {
+    return cached
+      ? { status: 'found', address: cached }
+      : { status: 'not_found', address: null };
+  }
+
+  const failures: string[] = [];
+  let notFound = false;
+  for (const [name, provider] of PROVIDERS) {
+    const answer = await provider(postalCode, fetchImpl);
+    if (answer.kind === 'found') {
+      writeCache(postalCode, answer.address);
+      return { status: 'found', address: answer.address };
+    }
+    if (answer.kind === 'not_found') notFound = true;
+    else failures.push(`${name}: ${answer.reason}`);
+  }
+
+  if (notFound) {
+    // Uma base AFIRMOU que o CEP nao existe e nenhuma o achou. So cacheia
+    // quando TODAS responderam: com uma fora do ar, a que disse "nao existe"
+    // pode so estar desatualizada (CEP novo), e 24 horas de recusa seria caro.
+    if (failures.length === 0) writeCache(postalCode, null);
+    return { status: 'not_found', address: null };
+  }
+  // Nenhuma respondeu. NÃO cacheia: cachear a falha faria um soluço de rede
+  // virar 24 horas de CEP quebrado. E vai para o log (sem o CEP): e isto que
+  // derruba a venda, e em silencio ninguem descobre.
+  logger.warn(`Consulta de CEP indisponivel (${failures.join('; ')})`);
+  return { status: 'unavailable', address: null };
+}
+
 export async function lookupPostalCode(
   raw: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<BrazilianAddress | null> {
-  const postalCode = normalizePostalCode(raw);
-  if (!postalCode) return null;
-
-  const cached = readCache(postalCode);
-  if (cached !== undefined) return cached;
-
-  const controller = new AbortController();
-  // 4s: o cliente está digitando o endereço com o dedo, numa rede móvel. Além
-  // disso ele já desistiu de esperar e vai preencher na mão.
-  const timer = setTimeout(() => controller.abort(), 4_000);
-
-  try {
-    const response = await fetchImpl(
-      `https://viacep.com.br/ws/${postalCode}/json/`,
-      { signal: controller.signal },
-    );
-    if (!response.ok) return null;
-
-    const body = (await response.json()) as ViaCepResponse;
-    // O ViaCEP responde 200 com `{ "erro": true }` para CEP inexistente — o
-    // status HTTP sozinho não distingue "não existe" de "achei".
-    if (body.erro) {
-      writeCache(postalCode, null);
-      return null;
-    }
-
-    const address: BrazilianAddress = {
-      postalCode,
-      street: (body.logradouro ?? '').trim(),
-      district: (body.bairro ?? '').trim(),
-      city: (body.localidade ?? '').trim(),
-      state: (body.uf ?? '').trim().toUpperCase(),
-    };
-
-    // CEP de cidade inteira (final 000) vem sem logradouro. É válido, e o
-    // cliente vai ter que digitar a rua — mas cidade e UF já economizam dois
-    // campos e evitam erro de digitação no que importa para a taxa.
-    if (!address.city || !address.state) {
-      writeCache(postalCode, null);
-      return null;
-    }
-
-    writeCache(postalCode, address);
-    return address;
-  } catch {
-    // Timeout ou rede: NÃO cacheia. Cachear a falha faria um soluço de 4
-    // segundos virar 24 horas de CEP quebrado.
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  return (await lookupPostalCodeDetailed(raw, fetchImpl)).address;
 }
 
 /**

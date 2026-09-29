@@ -113,21 +113,21 @@ const tetosDeliberados = new Set([
 ]);
 
 const ruleBudgets = Object.freeze({
-  '@typescript-eslint/no-unsafe-argument': 113,
-  '@typescript-eslint/no-unsafe-member-access': 245,
+  '@typescript-eslint/no-unsafe-argument': 112,
+  '@typescript-eslint/no-unsafe-member-access': 240,
   // 300 -> 299 em 19/09/2026. O portao vinha dizendo "abaixo do teto — abaixe
   // o teto" e ninguem abaixava: uma vaga livre que o proximo `async` sem
   // `await` ocuparia sem reprovar ninguem. A folga NAO e desta frente — medi
   // com as fontes da `main` no lugar e a contagem ja dava 299 la.
-  '@typescript-eslint/require-await': 299,
+  '@typescript-eslint/require-await': 294,
   // 21/09/2026: medicao completa 162; preserva a reducao obtida no lote de midia.
-  '@typescript-eslint/no-unsafe-assignment': 162,
+  '@typescript-eslint/no-unsafe-assignment': 161,
   // 32 -> 30 em 29/08/2026: os dois `where: AnyRecord` do dublê de Prisma em
   // catalog-publication.service.spec.ts ganharam FORMA, e `where.X.in.includes`
   // deixou de ser chamada sobre `any`.
-  '@typescript-eslint/no-unsafe-call': 30,
-  '@typescript-eslint/no-unsafe-return': 41,
-  '@typescript-eslint/no-base-to-string': 22,
+  '@typescript-eslint/no-unsafe-call': 29,
+  '@typescript-eslint/no-unsafe-return': 38,
+  '@typescript-eslint/no-base-to-string': 21,
   // ZERO desde 09/08/2026. Os 5 sites (11 com typescript-eslint 8.66) eram
   // todos a MESMA coisa: `Reflect.getMetadata(CHAVE, Controller.prototype.m)`
   // em spec de contrato de rota, lendo metadado de decorator. A regra procura

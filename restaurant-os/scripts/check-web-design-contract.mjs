@@ -40,6 +40,12 @@ const visualCssFiles = [
   "apps/web/src/components/alerts/alerts-bell.css",
   "apps/web/src/components/table-action/table-operation-v2.css",
   "apps/web/src/components/delivery/delivery-v2.css",
+  // Folha da recusa do despacho no planejador (chunk sob demanda, Entregas V3
+  // 5.6): entra na lista no mesmo PR em que nasce.
+  "apps/web/src/components/delivery/dispatch-presence.css",
+  // Folha da confirmacao "Despachar esta corrida" da Sinapse (chunk sob
+  // demanda, Entregas V3 8.7): entra na lista no mesmo PR em que nasce.
+  "apps/web/src/components/delivery/sinapse-dispatch.css",
   // Folha do dialogo "Nova entrega" (viaja com Pedidos, nao com a Central):
   // entra na lista no mesmo PR em que nasce, pelo mesmo motivo das de cima.
   "apps/web/src/components/delivery/new-delivery-v2.css",
@@ -47,6 +53,9 @@ const visualCssFiles = [
   // Entra na lista no mesmo PR em que nasce: a lista e FIXA e uma folha nova
   // ficaria fora da proibicao de gradiente ate alguem lembrar dela.
   "apps/web/src/components/settings/settlement-reconciliation-panel.css",
+  // Folha do recibo e do historico de corridas (Entregas V3 6.3/6.4): viaja
+  // com o inspetor da Central e com o painel do Caixa. Entra no mesmo PR.
+  "apps/web/src/components/delivery/run-receipt/run-receipt.css",
   "apps/web/src/customers.css",
   "apps/web/src/ui/components.css",
 ];

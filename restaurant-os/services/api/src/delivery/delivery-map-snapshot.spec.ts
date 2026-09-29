@@ -110,6 +110,15 @@ function fixture(includeReturned = false, historyCount = 2) {
     // O link do entregador (18/09/2026): a lista de entregadores do overview
     // passou a carregar `linkActive`/`position`; sem link vivo, tudo fechado.
     courierRunToken: { findMany: readMock<unknown[]>([]) },
+    // As corridas saem no MESMO retrato das entregas (Entregas V3, 5.1):
+    // nenhuma corrida persistida nem cancelada na rua nesta filial.
+    deliveryRun: { findMany: readMock<unknown[]>([]) },
+    // As ocorrencias ativas da filial (Entregas V3 4.8): a pilula da doca.
+    // Nenhuma nesta filial.
+    deliveryIncident: {
+      count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     deliveryOrder: {
       findMany: readMock<unknown[]>([])
         .mockResolvedValueOnce(current)
@@ -236,6 +245,8 @@ describe('lightweight delivery map reads', () => {
       pendingValueCents: 2500,
       avgTicketCents: 2500,
       feesTodayCents: 2500,
+      // A pilula da doca (Entregas V3 4.8): nenhuma ocorrencia ativa aqui.
+      openIncidents: 0,
     });
     expect(data.couriers[0].activeCount).toBe(3);
     // Sem link vivo o painel nao inventa posicao nem "visto por ultimo".
@@ -401,5 +412,40 @@ describe('lightweight delivery map reads', () => {
         branchId: 'branch',
       });
     }
+  });
+});
+
+describe('o contrato U04 do DTO da entrega (27/09/2026)', () => {
+  it('toda entrega do map-snapshot e do overview carrega kitchenState, kitchenReadyAt e scheduledFor — nulos quando nao ha pedido', async () => {
+    const h = fixture();
+    const snapshot = await h.service.mapSnapshot(
+      'tenant',
+      'branch',
+      false,
+      now,
+    );
+    const legado = fixture();
+    legado.prisma.deliveryOrder.findMany
+      .mockReset()
+      .mockResolvedValue([...legado.active, legado.awaiting]);
+    const overview = await legado.service.overview('tenant', 'branch', now);
+
+    for (const entrega of [...snapshot.deliveries, ...overview.deliveries]) {
+      // As linhas desta bancada nao tem pedido: nada de cozinha nem agenda, e
+      // o servidor nao inventa "pronto" nem "para agora" no lugar.
+      expect({
+        id: entrega.id,
+        kitchenState: entrega.kitchenState,
+        kitchenReadyAt: entrega.kitchenReadyAt,
+        scheduledFor: entrega.scheduledFor,
+      }).toEqual({
+        id: entrega.id,
+        kitchenState: null,
+        kitchenReadyAt: null,
+        scheduledFor: null,
+      });
+    }
+    expect(snapshot.deliveries.length).toBeGreaterThan(0);
+    expect(overview.deliveries.length).toBeGreaterThan(0);
   });
 });

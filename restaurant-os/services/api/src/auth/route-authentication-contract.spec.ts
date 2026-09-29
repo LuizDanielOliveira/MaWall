@@ -205,7 +205,67 @@ const EXPECTED_PUBLIC_ROUTES = [
    * prenderia a entrega legitima num 409 de idempotencia.
    */
   'POST /public/v1/run/:token/stops/:deliveryId/code',
+  /*
+   * 28/09/2026 (Entregas V3 4.3, D2) — a correcao da declaracao da porta.
+   * Rota anonima NOVA, com a justificativa ao lado: o motoboy corrige o que
+   * disse na porta ("era debito") enquanto a loja nao acertou. Mesmo portal,
+   * mesmos guards (`CourierLinkGuard` com o token do caminho), mesma
+   * fronteira: DECLARACAO, nunca recebimento — nao grava baixa, pagamento nem
+   * conta, so uma revisao nova (no maximo tres) na entrega do proprio
+   * entregador, com a base conferida sob trava e recibo de idempotencia.
+   */
+  'POST /public/v1/run/:token/stops/:deliveryId/payment',
   'POST /public/v1/run/:token/return',
+  /*
+   * 28/09/2026 (Entregas V3 4.5) — as OCORRENCIAS do portal. Tres rotas
+   * anonimas NOVAS, com a justificativa ao lado: o motoboy relata o problema
+   * na parada ("cliente nao atende", "pagamento") ou na corrida ("pneu
+   * furou"), e confirma que leu a instrucao da Central ("Entendi"). Mesmos
+   * guards (`CourierLinkGuard` com o token do caminho), mesmo 404 uniforme,
+   * recibo de idempotencia com chave da intencao. RELATO, nunca efeito:
+   * nenhuma baixa, pagamento, estorno, estoque ou caixa — so a linha da
+   * ocorrencia (vocabulario fechado, nota de ate 140 caracteres) na
+   * entrega/corrida do proprio entregador. A resposta devolve a MESMA vista
+   * do `GET :token`, sem dado a mais.
+   */
+  'POST /public/v1/run/:token/stops/:deliveryId/incidents',
+  'POST /public/v1/run/:token/incidents',
+  'POST /public/v1/run/:token/incidents/:incidentId/ack',
+  /*
+   * 28/09/2026 (Entregas V3 5.7) — o RECEBIDO e a CIENCIA da rota atualizada
+   * pela loja. Duas rotas anonimas novas, com a justificativa ao lado: a tela
+   * do motoboy diz "chegou ao celular" sozinha e "Entendi" num toque. Mesmos
+   * guards e mesmo 404 das irmas; so carimbam a revisao em vigor da corrida
+   * ATIVA do proprio entregador (outra corrida ou revisao: 409), sem
+   * dinheiro, status ou dado de cliente, e sem subir a revisao do portal.
+   */
+  'POST /public/v1/run/:token/plan/received',
+  'POST /public/v1/run/:token/plan/ack',
+  /*
+   * 28/09/2026 — o CANAL DE MUDANCAS do portal (Entregas V3 3.6). Long-poll
+   * atras dos MESMOS guards e do MESMO 404: quem tem o token ja le a vista
+   * inteira, e esta rota diz MENOS que ela — so `{ revision, serverNow }`
+   * ("a sua vista mudou, releia"), nunca nome, endereco, valor ou parada. O
+   * link revogado durante a espera responde o 404 do guard (a credencial e
+   * relida a cada despertar e a cada 10 s). Teto proprio de 20/min, um pedido
+   * segurado por vez por aparelho, e 503 com Retry-After quando a instancia
+   * ja segura o maximo de esperas. GET sem efeito: nenhuma politica de
+   * idempotencia.
+   */
+  'GET /public/v1/run/:token/changes',
+  /*
+   * 28/09/2026 (Entregas V3 6.6, FIN06) — o RECIBO DA CORRIDA no portal. Duas
+   * leituras anonimas novas, com a justificativa ao lado: o motoboy ve, das
+   * PROPRIAS corridas (a de outro entregador e o mesmo 404 da inexistente), a
+   * mesma projecao canonica que a doca e o caixa leem, reduzida por
+   * `toCourierView` — especie esperada, fundo, eletronicos por parada,
+   * contado e diferenca, estado e a remuneracao num bloco separado. Nada de
+   * operador, texto do motivo, pagamento, conta ou caixa. A lista e dos
+   * ultimos 30 dias, por cursor assinado com o entregador e a janela. GET sem
+   * efeito: nenhuma politica de idempotencia.
+   */
+  'GET /public/v1/run/:token/runs',
+  'GET /public/v1/run/:token/runs/:runId/receipt',
   // Funil público de signup self-service (ONB-SELF-001). DEFAULT-OFF em três
   // camadas: `SELF_SIGNUP_ENABLED` nasce false, o `SelfSignupGuard` responde
   // 404 indistinguível de rota inexistente enquanto a flag não for true, e o
