@@ -51,10 +51,15 @@
  * Saida: docs/reviews/entregas-v2-2026-09-26/bench/cenario-<nome>.json e .md.
  * Flags: --scenarios=a,b --runs=N --seed=N --hidden-min=5 --soak-min=30
  *        --heap-every=5 --heap-dump-dir=<dir> --latencies=0,800,3000
- *        --viewport=1440x900 --out=<dir>
+ *        --viewport=1440x900 --out=<dir> --trace=<arquivo.json>
+ *        --quality=full|lite|auto (so `comandos`; padrao: o automatico)
  *        (`--heap-dump-dir` grava o `.heapsnapshot` cru, comprimido, para
  *        analise local: ele tem o conteudo das strings e nao vai para o
  *        relatorio nem para o repositorio.)
+ *        (`--trace`, so no cenario `comandos`: um trace do CDP por pagina,
+ *        do primeiro toque ao fim do recolher, em
+ *        `<base>-comandos-<latencia>-<par|mov>-<n>.json`. O trace pesa no
+ *        thread: serve para ATRIBUIR o tempo do toque, nao para medir.)
  */
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
@@ -84,11 +89,13 @@ import {
   resolveChromium,
   scrollDock,
   selectCards,
+  startTrace,
   stopBrowser,
   mainThreadDelta,
   mainThreadMetrics,
   storagePinScript,
   summarizeWindow,
+  traceFileFor,
   typeSearch,
   waitCount,
   waitForDocument,
@@ -759,9 +766,13 @@ async function scenarioCommands(context) {
     for (const moving of [false, true]) {
       const runs = [];
       for (let run = 0; run < options.runs; run += 1) {
-        const opened = await openPage(context, { snapshot });
+        const opened = await openPage(context, {
+          snapshot,
+          quality: options.commandQuality,
+        });
         try {
           await bench(opened.page, `(bench.latencyMs = ${latencyMs})`);
+          const tracing = options.trace ? await startTrace(opened.page) : null;
           const dispatch = await measureDispatch(opened.page, {
             latencyMs,
             moving,
@@ -771,9 +782,18 @@ async function scenarioCommands(context) {
             latencyMs,
             moving,
           });
+          const traceFile = tracing
+            ? await tracing.stop(
+                traceFileFor(
+                  options.trace,
+                  `comandos-${latencyMs}-${moving ? "mov" : "par"}`,
+                  run + 1,
+                ),
+              )
+            : null;
           const errors = await runtimeErrors(opened.page);
           const commands = await bench(opened.page, "bench.commands");
-          runs.push({ dispatch, collect, errors, commands });
+          runs.push({ dispatch, collect, errors, commands, traceFile });
           process.stdout.write(
             `[comandos] latencia ${latencyMs} ms, mapa ${moving ? "em movimento" : "parado"}, execucao ${run + 1}: ` +
               `despachar toque->quadro ${formatMs(dispatch.confirm?.interaction?.afterPaintMs)} ms, em andamento ${formatMs(dispatch.confirm?.busyMs)} ms, concluido ${formatMs(dispatch.confirm?.doneMs)} ms · ` +
@@ -788,6 +808,7 @@ async function scenarioCommands(context) {
   }
   return {
     profile: "pico",
+    quality: options.commandQuality ?? "auto",
     snapshot: snapshotSummary(snapshot),
     latencies: options.latencies,
     cells,
@@ -1476,7 +1497,7 @@ function commandsMarkdown(result) {
   return [
     "## Comandos com o mapa ocupado e rede lenta (P04, P36)",
     "",
-    `Perfil **pico** (${result.snapshot.deliveries} entregas, ${result.snapshot.runs} corridas). Cada celula: ${result.cells[0]?.runs.length ?? 0} paginas novas; em cada uma, um despacho (linha -> planejador -> confirmar) e um recolhimento (aba Recolher -> botao do cartao). "Em movimento" = arrasto rapido solto sobre o mapa (inercia do Leaflet) + um passo de zoom imediatamente antes de CADA toque. A latencia vale para TODA resposta de \`/api/delivery/*\` (leituras, opcoes de rota e comandos).`,
+    `Perfil **pico** (${result.snapshot.deliveries} entregas, ${result.snapshot.runs} corridas), modo do mapa **${result.quality ?? "auto"}**. Cada celula: ${result.cells[0]?.runs.length ?? 0} paginas novas; em cada uma, um despacho (linha -> planejador -> confirmar) e um recolhimento (aba Recolher -> botao do cartao). "Em movimento" = arrasto rapido solto sobre o mapa (inercia do Leaflet) + um passo de zoom imediatamente antes de CADA toque. A latencia vale para TODA resposta de \`/api/delivery/*\` (leituras, opcoes de rota e comandos).`,
     "",
     "Mediana / maximo, em ms, contados do `pointerdown`:",
     "",
@@ -1971,6 +1992,12 @@ const RUNNERS = {
 // main
 // ---------------------------------------------------------------------------
 
+function parseQuality(value) {
+  if (value === undefined) return null;
+  if (value === "full" || value === "lite" || value === "auto") return value;
+  throw new Error(`BENCH_INVALID_QUALITY: ${value} (use full, lite ou auto)`);
+}
+
 async function main() {
   const flags = parseFlags(process.argv.slice(2), [
     "scenarios",
@@ -1984,6 +2011,8 @@ async function main() {
     "idle-ms",
     "viewport",
     "out",
+    "trace",
+    "quality",
   ]);
   const scenarios = parseList(flags.scenarios) ?? DEFAULT_SCENARIOS;
   for (const scenario of scenarios) {
@@ -2009,6 +2038,10 @@ async function main() {
       (value) => parseInteger(value, 0, "latencies"),
     ),
     viewport: parseViewport(flags.viewport),
+    trace: typeof flags.trace === "string" ? resolve(flags.trace) : null,
+    // So o cenario `comandos`: fixa o modo do mapa (o `qualidade` ja roda os
+    // tres). Sem a flag, o automatico, como o operador abre a Central.
+    commandQuality: parseQuality(flags.quality),
   };
   const outDir = resolve(
     root,
