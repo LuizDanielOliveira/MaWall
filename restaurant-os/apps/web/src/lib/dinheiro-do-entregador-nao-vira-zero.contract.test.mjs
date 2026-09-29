@@ -58,15 +58,17 @@ const linkActions = ler(
 );
 const folha = ler(lib, "..", "components", "delivery", "delivery-v2.css");
 const clienteApi = ler(lib, "api.ts");
-// Nucleo + parte `delivery`: `delivery.couriers` mora na parte lazy da
-// Central desde 27/09/2026 (o mesmo texto de antes, em dois arquivos).
+// Nucleo + partes da Central: o cadastro exclusivo chega com o modal,
+// enquanto pagamento e rotulos compartilhados continuam em delivery.
 const ptBR = [
   ler(lib, "..", "i18n", "locales", "pt-BR.ts"),
   ler(lib, "..", "i18n", "locales", "parts", "pt-BR.delivery.ts"),
+  ler(lib, "..", "i18n", "locales", "parts", "pt-BR.deliveryOnDemand.ts"),
 ].join("\n");
 const enUS = [
   ler(lib, "..", "i18n", "locales", "en-US.ts"),
   ler(lib, "..", "i18n", "locales", "parts", "en-US.delivery.ts"),
+  ler(lib, "..", "i18n", "locales", "parts", "en-US.deliveryOnDemand.ts"),
 ].join("\n");
 const courierPayServidor = ler(
   raiz,
