@@ -14,6 +14,7 @@ import {
   Post,
   Query,
   Res,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -36,6 +37,7 @@ import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.deco
 import { CurrentStore } from './decorators/current-store.decorator';
 import { readPublicStoreStatus } from './branch-opening-hours.service';
 import {
+  DELIVERY_LOCATION_UNAVAILABLE,
   DeliveryQuoteService,
   quoteInputsFingerprint,
 } from './delivery-quote.service';
@@ -926,7 +928,29 @@ export class PublicStoreController {
       });
     }
 
-    return this.quotes.quote(store, {
+    /*
+     * O ENDERECO QUE NAO VIROU PONTO vira sinal (28/09/2026): a terceira falha
+     * em dez minutos na mesma loja acende alerta na central. Antes disto a
+     * loja passou uma noite sem localizar endereco nenhum e so soube por
+     * reclamacao de cliente.
+     */
+    const lookupFailed = (error: unknown) => {
+      if (!(error instanceof ServiceUnavailableException)) return;
+      const body = error.getResponse();
+      if (
+        typeof body !== 'object' ||
+        body === null ||
+        (body as { code?: unknown }).code !== DELIVERY_LOCATION_UNAVAILABLE
+      )
+        return;
+      this.signals.addressLookupFailed(
+        { tenantId: store.tenantId, branchId: store.branchId },
+        located.postalCodeStatus === 'unavailable' ? 'postal_code' : 'geocoder',
+      );
+    };
+
+    try {
+      return await this.quotes.quote(store, {
       address: located.address,
       // O texto que só o morador conhece é sanitizado aqui e viaja DENTRO do
       // token: reenviá-lo no corpo do pedido deixaria a comanda dizer uma coisa
@@ -952,6 +976,10 @@ export class PublicStoreController {
       couponCode: release.PUBLIC_COUPON ? dto.couponCode : undefined,
       subtotalCents: release.PUBLIC_COUPON ? dto.subtotalCents : undefined,
     });
+    } catch (error) {
+      lookupFailed(error);
+      throw error;
+    }
   }
 
   /**

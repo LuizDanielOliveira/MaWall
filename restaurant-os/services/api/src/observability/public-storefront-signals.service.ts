@@ -24,7 +24,13 @@ export type PublicStorefrontScope = { tenantId: string; branchId: string };
  * com o adquirente antes que o chargeback chegue.
  */
 export type PublicStorefrontPressureKind =
-  'order_cap' | 'delivery_quote' | 'card_testing';
+  'order_cap' | 'delivery_quote' | 'card_testing' | 'address_lookup';
+
+/**
+ * Por que o endereco nao virou ponto (28/09/2026): `postal_code` e nenhuma base
+ * de CEP respondeu; `geocoder` e o CEP resolveu e o mapa nao devolveu ponto.
+ */
+export type PublicAddressLookupFailureCause = 'postal_code' | 'geocoder';
 
 export type PublicStorefrontPressure = {
   scope: PublicStorefrontScope;
@@ -43,6 +49,8 @@ export type PublicStorefrontPressure = {
   activeUntilMs: number;
   /** Qual teto recusou. `null` quando a pressao nao vem de teto de pedido. */
   reason: PublicOrderRefusalReason | null;
+  /** So em `address_lookup`: onde a localizacao do endereco falhou. */
+  lookupCause?: PublicAddressLookupFailureCause;
 };
 
 export type PublicStorefrontPressureHandler = (
@@ -72,6 +80,19 @@ const ORDER_CAP_THRESHOLD = 10;
  * esta na tela, e a loja nao escolheu isso.
  */
 const DELIVERY_QUOTE_THRESHOLD = 1;
+
+/**
+ * O ENDERECO QUE NAO VIRA PONTO (28/09/2026): tres em dez minutos.
+ *
+ * Em producao a loja passou uma noite respondendo "Nao conseguimos localizar
+ * esse endereco" para CEP valido, porque a unica base de CEP derrubava a
+ * conexao do servidor — e ninguem soube ate um cliente reclamar. Uma falha
+ * isolada e um cliente numa rua que o mapa nao conhece; tres em dez minutos na
+ * mesma loja e o servico de localizacao fora, com todo cliente de entrega
+ * batendo na mesma parede.
+ */
+const ADDRESS_LOOKUP_WINDOW_MS = 600_000;
+const ADDRESS_LOOKUP_THRESHOLD = 3;
 
 /**
  * Acima disto o mapa e varrido. A chave e (tenant, filial, tipo), entao o
@@ -215,6 +236,29 @@ export class PublicStorefrontSignalsService {
       null,
     );
     if (pressure) this.emit(pressure);
+  }
+
+  /**
+   * A cotacao nao conseguiu transformar o endereco em ponto e o cliente
+   * recebeu 503 "Nao conseguimos localizar esse endereco".
+   *
+   * Metrica por causa (sem filial, pela regra do `/metrics`) e pressao por
+   * filial: a terceira falha em dez minutos vira alerta na central, e ele se
+   * encerra sozinho quando a janela passa sem falha nova.
+   */
+  addressLookupFailed(
+    scope: PublicStorefrontScope,
+    cause: PublicAddressLookupFailureCause,
+  ) {
+    this.metrics.observePublicAddressLookupFailure(cause);
+    const pressure = this.accumulate(
+      scope,
+      'address_lookup',
+      ADDRESS_LOOKUP_WINDOW_MS,
+      ADDRESS_LOOKUP_THRESHOLD,
+      null,
+    );
+    if (pressure) this.emit({ ...pressure, lookupCause: cause });
   }
 
   /**

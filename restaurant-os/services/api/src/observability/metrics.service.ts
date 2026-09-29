@@ -555,6 +555,10 @@ export class MetricsService {
   private rateLimitDegraded = 0;
   private rateLimitDependencyDenied = 0;
   private quotesWithoutCartSession = 0;
+  private readonly publicAddressLookupFailures = {
+    postal_code: 0,
+    geocoder: 0,
+  };
   private deliveryRunCollectLegacyNullExpected = 0;
   /** `null` ate o primeiro instantaneo do painel neste processo. */
   private deliveryLegacyRunGroups: number | null = null;
@@ -897,6 +901,11 @@ export class MetricsService {
    */
   observeQuoteWithoutCartSession() {
     this.quotesWithoutCartSession += 1;
+  }
+
+  /** A cotacao publica nao localizou o endereco (503 ao cliente), por causa. */
+  observePublicAddressLookupFailure(cause: 'postal_code' | 'geocoder') {
+    this.publicAddressLookupFailures[cause] += 1;
   }
 
   /**
@@ -1301,6 +1310,12 @@ export class MetricsService {
       '# HELP restaurant_os_public_quote_without_cart_session_total Cotacoes aceitas sem sessao de carrinho; enquanto for maior que zero, exigir a sessao derrubaria cliente com a aba ja aberta.',
       '# TYPE restaurant_os_public_quote_without_cart_session_total counter',
       `restaurant_os_public_quote_without_cart_session_total ${this.quotesWithoutCartSession}`,
+      // As duas causas saem SEMPRE, zeradas inclusive: sem isso "nenhuma
+      // falha" e "a metrica sumiu" teriam a mesma cara.
+      '# HELP restaurant_os_public_address_lookup_failures_total Cotacoes publicas que nao localizaram o endereco (503 ao cliente): postal_code = nenhuma base de CEP respondeu; geocoder = o CEP resolveu e o mapa nao devolveu ponto.',
+      '# TYPE restaurant_os_public_address_lookup_failures_total counter',
+      `restaurant_os_public_address_lookup_failures_total{cause="postal_code"} ${this.publicAddressLookupFailures.postal_code}`,
+      `restaurant_os_public_address_lookup_failures_total{cause="geocoder"} ${this.publicAddressLookupFailures.geocoder}`,
     );
   }
 
