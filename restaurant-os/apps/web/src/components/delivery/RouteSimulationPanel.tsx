@@ -79,6 +79,7 @@ export function RouteSimulationPanel({
     <aside
       className="rd-sim-panel rd-glass"
       aria-label={t("delivery.simulation.title")}
+      tabIndex={-1}
     >
       <header>
         <div>

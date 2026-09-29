@@ -2489,7 +2489,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             o trabalho dele: a rota ate o endereco escolhido, com o selo de
             medicao e o repasse do entregador. */}
         {simPick && canQuote && (
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <DeliveryPanelLoading
+                panelClass="rd-sim-panel"
+                intent={simPick}
+                onClose={() => setSimPick(null)}
+              />
+            }
+          >
             <RouteSimulationPanel
               query={simPick.label}
               originConfigured={simSearchQuery.data?.originConfigured ?? null}
@@ -2558,7 +2566,16 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
         {/* O INSPETOR DA CORRIDA: um painel so, no contexto do cartao, nunca
             sobre o planejador (os dois disputariam o mesmo canto). */}
         {inspector && !routePlanningId && (
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <DeliveryPanelLoading
+                panelClass="rd-inspector"
+                intent={inspector}
+                returnFocusRef={inspectorTriggerRef}
+                onClose={closeInspector}
+              />
+            }
+          >
             <RunInspector
               view={inspector}
               dock={inspectorDock}
@@ -3584,6 +3601,70 @@ function CourierLinkSendPlaceholder({ phone }: { phone: string | null }) {
         ? t("delivery.courierLink.send")
         : t("delivery.courierLink.noPhone")}
     </button>
+  );
+}
+
+function DeliveryPanelLoading({
+  panelClass,
+  intent,
+  returnFocusRef,
+  onClose,
+}: {
+  panelClass: string;
+  intent: unknown;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const panelRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const trigger = returnFocusRef?.current ?? document.activeElement;
+    panelRef.current?.focus({ preventScroll: true });
+    return () => {
+      window.requestAnimationFrame(() => {
+        if (returnFocusRef && returnFocusRef.current !== trigger) return;
+        const next = document.querySelector<HTMLElement>(`.${panelClass}`);
+        if (!next && returnFocusRef?.current === trigger)
+          returnFocusRef.current = null;
+        // A resolved chunk or a newer gesture owns focus. Only a focus lost
+        // with the removed placeholder is handed back to the live surface.
+        if (document.activeElement === document.body)
+          (next ?? (trigger instanceof HTMLElement ? trigger : null))?.focus({
+            preventScroll: true,
+          });
+      });
+    };
+  }, [panelClass, intent, returnFocusRef]);
+  return (
+    <aside
+      id={panelClass}
+      ref={panelRef}
+      className={`${panelClass} rd-glass`}
+      data-loading="true"
+      aria-label={t("common.loading")}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <header className="rd-inspector-head">
+        <p className="rd-inspector-loading" role="status">
+          {t("common.loading")}
+        </p>
+        <button
+          type="button"
+          className="rd-btn rd-inspector-close"
+          onClick={onClose}
+          aria-label={t("common.close")}
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      </header>
+    </aside>
   );
 }
 

@@ -201,7 +201,15 @@ export function RunInspector({
    */
   useLayoutEffect(() => {
     const trigger = returnFocusRef.current;
-    panelRef.current?.focus({ preventScroll: true });
+    // A lazy download must not override a newer gesture in another field.
+    // The original trigger, a removed placeholder, or navigation inside the
+    // existing inspector still transfers focus to this view.
+    if (
+      document.activeElement === document.body ||
+      document.activeElement === trigger ||
+      panelRef.current?.contains(document.activeElement)
+    )
+      panelRef.current?.focus({ preventScroll: true });
     return () => {
       window.requestAnimationFrame(() => {
         if (
